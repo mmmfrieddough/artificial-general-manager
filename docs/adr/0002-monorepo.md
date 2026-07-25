@@ -1,0 +1,37 @@
+# ADR 0002: Use one monorepo with independently packageable components
+
+**Status:** Accepted  
+**Date:** July 21, 2026
+
+## Context
+
+ESPN response changes can affect normalized models, MCP schemas, event watchers, fixtures, tests, skills, and calculations together. Multiple repositories would add coordination and versioning work before an external consumer exists.
+
+The ESPN integration should nevertheless remain clean enough to extract or publish later.
+
+## Decision
+
+Keep application packages, event services, OpenClaw configuration/workspace, infrastructure, fixtures, documentation, and root tooling in one repository.
+
+Maintain independent Python package boundaries for:
+
+- `espn-fantasy`;
+- `espn-fantasy-mcp`;
+- `fantasy-engine`;
+- `fantasy-tools-mcp`;
+- `fantasy-events`.
+
+Each subproject must remain independently testable and packageable. Cross-cutting changes may land atomically with fixtures, contracts, tests, skills, and documentation.
+
+## Consequences
+
+- One change can update ESPN parsing, event behavior, tool schemas, and skills coherently.
+- CI and dependency tooling can be shared.
+- Package dependency rules are still required to prevent wire details and credentials from leaking across boundaries.
+- Publication/extraction of ESPN packages is deferred until an actual external consumer exists.
+
+## Alternatives rejected
+
+- Multiple Git repositories initially.
+- Early generic multi-platform fantasy abstractions.
+- A single undifferentiated application package.

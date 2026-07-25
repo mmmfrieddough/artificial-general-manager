@@ -1,0 +1,620 @@
+# Product Specification
+
+**Status:** Durable product source of truth  
+**Audience:** Product owner, implementers, reviewers, and operating agents  
+**Last updated:** July 25, 2026  
+**Historical sources:** `docs/original-design.md` and `docs/design-audit.md`
+
+## 1. Product definition
+
+Artificial General Manager is a personal, mobile-first fantasy football assistant for the owner's private ESPN Fantasy Football league. It combines conversational analysis, deterministic fantasy calculations, scheduled reviews, league-change monitoring, Telegram notifications, and semantic ESPN write actions.
+
+The product is intentionally a personal game project. It should be dependable and understandable, but it does not require enterprise-grade delivery guarantees or a zero-risk approval system. The design accepts modest risk of an incorrect or missed action where avoiding that risk would add disproportionate complexity.
+
+## 2. Goals
+
+### G-01 — One assistant
+
+The owner should experience ordinary chat, scheduled work, event notifications, recommendations, and approvals as one continuous assistant in one primary Telegram conversation.
+
+### G-02 — Complete ESPN league management
+
+The assistant should ultimately read all league state needed for management and perform supported lineup, roster, waiver, FAAB, and trade actions through narrow semantic tools.
+
+### G-03 — High-quality reasoning
+
+Recommendations should combine a capable reasoning model, current
+authoritative league state, ESPN's authoritative league-applied projections,
+deterministic calculations, curated fantasy strategy, and the owner's
+league-specific preferences.
+
+### G-04 — Proactive management
+
+The assistant should run scheduled reviews and react to meaningful league changes without requiring the owner to initiate every interaction.
+
+### G-05 — Bounded autonomy
+
+The assistant should act autonomously only where a committed policy allows it. Other writes require conversational approval. The system intentionally relies primarily on the agent's judgment and accepts the modest risk inherent in that choice.
+
+### G-06 — Maintainable personal infrastructure
+
+The host, services, configuration, skills, strategy, and operational state should be reproducible, testable, observable, and recoverable without building a large platform.
+
+## 3. Users and actors
+
+### 3.1 Primary user
+
+The **owner** is the operator, policy author, and intended Telegram user. The owner:
+
+- discusses fantasy decisions with the assistant;
+- invokes named workflows;
+- receives scheduled and event-driven notifications;
+- approves actions that are not autonomous;
+- authors preferences, protected-player rules, strategy, and the autonomous-write allowlist;
+- operates or recovers the deployment.
+
+The initial product does not target multiple end users, multiple owners, or a public multi-tenant service.
+
+### 3.2 System actors
+
+- **OpenClaw agent:** reasons, converses, selects tools, applies policy, and presents results.
+- **ESPN Fantasy:** authoritative upstream for supported league state and actions, despite using undocumented interfaces.
+- **Telegram:** The owner's primary mobile conversation and notification surface.
+- **Model provider:** supplies the configured reasoning model.
+- **Official football-data sources:** later sources for injuries, practice
+  reports, depth, roster, and game-status events; exact providers are
+  unresolved.
+- **Operator:** The owner acting through SSH, Tailscale, NixOS, OpenTofu, logs, backups, and recovery procedures.
+
+## 4. Primary workflows
+
+### WF-01 — Conversational league question
+
+1. The owner asks a natural-language question in Telegram.
+2. The agent loads the relevant current ESPN state through semantic read tools.
+3. The agent uses deterministic tools when calculation or enumeration is material.
+4. The agent answers concisely and distinguishes facts/tool evidence from judgment.
+
+### WF-02 — Lineup audit
+
+1. Read the current scoring period, league settings, roster, lineup, matchup,
+   eligibility, locks, game timing, and current league-applied ESPN
+   projections.
+2. Enumerate or optimize legal candidate lineups using deterministic tools.
+3. Investigate material legality, availability, lock, and timing differences
+   from the current lineup without constructing a competing point forecast.
+4. Use ESPN's current league-applied projections as the sole numerical
+   performance forecast while considering hard availability, eligibility,
+   locks, legal alternatives, late-swap flexibility, and game times.
+5. Recommend only meaningful changes.
+6. If the action is not allowlisted for autonomy, describe the exact move and obtain conversational approval.
+7. Reload relevant state immediately before a write and avoid applying a materially stale recommendation.
+
+### WF-03 — Emergency lineup review
+
+1. React to an out, inactive, or late-breaking starter concern.
+2. Reload current state immediately.
+3. Check locks and legal replacements.
+4. Favor speed and an exact recommendation.
+5. Act autonomously only if the committed policy explicitly allows the case; otherwise request approval.
+
+### WF-04 — Waiver and free-agent review
+
+1. Read league scoring, acquisition rules, roster needs, available players, waiver priority, and FAAB state where applicable.
+2. Rank targets using current ESPN projections, league-relative replacement
+   value and scarcity, legal availability, roster need, and approved
+   deterministic calculations.
+3. Construct acquisitions, possible drops, ordered claims, and bids.
+4. Discuss budget and roster strategy.
+5. Submit only under the autonomy/approval policy and after current-state validation.
+
+### WF-05 — Trade search
+
+1. Inspect all rosters and team needs.
+2. Identify realistic counterparties.
+3. Generate and evaluate bounded trade packages.
+4. Prefer mutually plausible offers over one-sided value extraction.
+5. Negotiate options with the owner before submission unless an applicable autonomous policy exists.
+
+### WF-06 — Trade evaluation
+
+1. Read the exact offer and both affected rosters.
+2. Compare short-term effects using current ESPN projections and use an ESPN
+   rest-of-season projection only if ESPN exposes a usable league-applied
+   value.
+3. Consider replacement value, positional need, fantasy-league schedule,
+   current availability, and keeper assets where applicable without creating
+   an independent player forecast.
+4. Accept, reject, cancel, or counter only under the autonomy/approval policy and after state refresh.
+
+### WF-07 — Weekly plan
+
+Review lineup, waivers, upcoming byes, roster weaknesses, and trades, then produce a prioritized action plan.
+
+### WF-08 — League event review
+
+1. Receive a thin event envelope in the main session.
+2. Reload authoritative state rather than treating the event as complete context.
+3. Select the appropriate specific workflow.
+4. Notify the owner only when the result is actionable or interesting under the configured policy.
+
+### WF-09 — Scheduled review
+
+Run recurring waiver, lineup, pre-kickoff, recap, and planning workflows through OpenClaw scheduling. Routine output remains in the main conversation; unusually large analysis may run in isolation and report back.
+
+## 5. Functional requirements
+
+### 5.1 Conversation and interaction
+
+- **FR-CONV-001:** The product must provide ordinary natural-language conversation through the owner's authorized private Telegram surface.
+- **FR-CONV-002:** Normal chat, scheduled prompts, detected events, button callbacks, and routine workflow results must enter or report to one primary OpenClaw main session.
+- **FR-CONV-003:** The product must support follow-up questions and conversational approvals in that same conversation.
+- **FR-CONV-004:** The Telegram surface should expose native named-skill commands when supported by the pinned OpenClaw release.
+- **FR-CONV-005:** The Telegram surface should support useful OpenClaw status, model, stop, and queue/steering controls when supported.
+- **FR-CONV-006:** The product may use isolated sessions for intentionally large background analyses, but user-facing results must return to the main Telegram conversation.
+- **FR-CONV-007:** No model process needs to consume resources continuously while idle; model turns occur in response to messages, events, or scheduled work.
+
+### 5.2 ESPN reads
+
+- **FR-READ-001:** Read league overview, settings, and scoring rules needed by supported workflows.
+- **FR-READ-002:** Read standings, teams, the owner's roster, and every other roster.
+- **FR-READ-003:** Read matchups and schedules for relevant scoring periods.
+- **FR-READ-004:** Read available/free-agent players and player details with bounded result sizes.
+- **FR-READ-005:** Read recent league activity, transaction history, and pending transactions.
+- **FR-READ-006:** Read incoming and outgoing trade information where ESPN exposes it.
+- **FR-READ-007:** Read draft results where ESPN exposes them.
+- **FR-READ-008:** Report ESPN credential/authentication health without exposing credentials.
+- **FR-READ-009:** Each released read capability must document the fields, pagination/completeness, freshness, and actual league/season behavior it supports.
+- **FR-READ-010:** The initial supported player read must expose ESPN's current
+  league-applied pregame projection, recent actual league-scored results,
+  projection surface/horizon/game state, relevant source health, and every
+  field needed to distinguish missing, zero, current, and latest-cached values.
+
+The planned semantic read surface is:
+
+```text
+espn_get_league_overview
+espn_get_league_settings
+espn_get_standings
+espn_get_team
+espn_get_roster
+espn_get_all_rosters
+espn_get_matchups
+espn_get_schedule
+espn_get_free_agents
+espn_get_player
+espn_get_recent_activity
+espn_get_transactions
+espn_get_pending_transactions
+espn_get_trade_inbox
+espn_get_draft_results
+espn_get_auth_status
+```
+
+Names are planned contracts and must be verified during implementation; they are not evidence that ESPN supports every operation.
+
+### 5.3 ESPN writes
+
+- **FR-WRITE-001:** Adjust the owner's lineup using semantic, typed operations.
+- **FR-WRITE-002:** Add a free agent, drop a player, or perform an add/drop where league rules permit.
+- **FR-WRITE-003:** Submit waiver claims and FAAB bids where league rules permit.
+- **FR-WRITE-004:** Propose, cancel, accept, and reject trades where ESPN exposes those actions.
+- **FR-WRITE-005:** Potential later actions may include reordering or canceling waiver claims and modifying trades; these are not initial requirements.
+- **FR-WRITE-006:** The model must never construct raw ESPN transaction payloads or invoke a generic arbitrary ESPN request operation.
+- **FR-WRITE-007:** Every released write operation must use typed schemas and deterministic validation appropriate to that capability.
+- **FR-WRITE-008:** A write must reload relevant ESPN state immediately before submission.
+- **FR-WRITE-009:** Where practical, a write should compare expected scoring period and source-state fingerprints and return a conflict rather than blindly applying a materially stale action.
+- **FR-WRITE-010:** A write result must not claim success when the upstream result is rejected, invalid, or unknown. A verification read should confirm the intended state where practical.
+- **FR-WRITE-011:** ESPN wire-level endpoint and payload details must remain inside the shared ESPN integration package and out of model-visible tool inputs.
+- **FR-WRITE-012:** Each write capability must pass dry-run/fixture tests and a controlled low-risk live rollout gate before normal use.
+
+The planned semantic write surface is:
+
+```text
+espn_set_lineup
+espn_add_free_agent
+espn_drop_player
+espn_add_drop
+espn_submit_waiver_claim
+espn_submit_faab_claim
+espn_propose_trade
+espn_cancel_trade
+espn_accept_trade
+espn_reject_trade
+```
+
+Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modify_trade`, and `espn_cancel_waiver_claim`; their presence here does not move them into the initial release.
+
+### 5.4 Reasoning and deterministic tools
+
+- **FR-REASON-001:** The agent should use a flagship reasoning model for substantive fantasy work initially rather than optimizing cost prematurely.
+- **FR-REASON-002:** The provider and model must remain selectable through OpenClaw configuration without changing ESPN or event code.
+- **FR-REASON-003:** The agent must apply curated strategy guidance and league-specific preferences.
+- **FR-REASON-004:** Stable strategy must remain separate from current player/news data.
+- **FR-REASON-005:** The agent must use deterministic tools for legal lineup enumeration and calculations rather than manually enumerating combinations or performing material arithmetic itself.
+- **FR-REASON-006:** The agent must distinguish ESPN projection evidence and
+  deterministic calculations from judgment involving availability, game
+  timing, league-relative roster construction, and negotiation strategy.
+- **FR-REASON-007:** The agent should treat optimizer output as strong evidence, not an unquestionable answer.
+- **FR-REASON-008:** Important analysis must use current authoritative state; the exact freshness rules may be refined per workflow.
+- **FR-REASON-009:** ESPN's current pregame, league-applied player projection
+  is the sole numerical performance forecast. The agent must not adjust it
+  using matchup, weather, usage, efficiency, news, betting, rankings, trends,
+  or other football context.
+- **FR-REASON-010:** Hard eligibility, availability, roster, schedule, lock,
+  and source-health facts may make a projection unusable. A missing projection
+  is unknown, not zero, and must not be replaced with an agent-created
+  forecast.
+- **FR-REASON-011:** Pregame, live, season, and rest-of-season projection
+  surfaces must be identified by horizon and game state and must not be
+  conflated. Until ESPN formally defines the statistic, present its point
+  value only as ESPN's central estimate, not as a mean, median, floor, or
+  ceiling.
+- **FR-REASON-012:** The initial product must not ensemble projections,
+  algebraically convert rankings, or normalize third-party forecasts.
+
+The deterministic engine must support, progressively:
+
+- canonical player identity mapping;
+- league scoring calculations;
+- position/slot eligibility;
+- player locks and game-time rules;
+- legal lineup enumeration and validation;
+- lineup optimization;
+- legal scenario comparison using ESPN projections;
+- state fingerprints;
+- available-player ranking;
+- roster-surplus and trade analysis;
+- bounded trade-package generation;
+- transaction validation.
+
+The planned agent-facing Fantasy Tools surface is:
+
+```text
+fantasy_optimize_current_lineup
+fantasy_enumerate_legal_lineups
+fantasy_compare_lineup_scenarios
+fantasy_validate_lineup_change
+fantasy_rank_available_players
+fantasy_evaluate_trade
+fantasy_enumerate_trade_packages
+fantasy_calculate_roster_surplus
+fantasy_validate_transaction
+```
+
+These names are planned contracts. Bounds, exact schemas, and the validation-ownership split must be settled before the corresponding capability is released.
+
+#### 5.4.1 Replaceable current fantasy reference
+
+- **FR-CONTEXT-001:** Every agent run—conversation, scheduled work, event,
+  callback, or isolated workflow—must receive the latest available current
+  fantasy reference without requiring the model to request it.
+- **FR-CONTEXT-002:** The reference is replaceable runtime input, not
+  conversation history, memory, compaction material, policy, or instructions.
+  Refreshing it must not append successive copies to the transcript.
+- **FR-CONTEXT-003:** The required prompt order is stable instructions,
+  completed conversation history, the current fantasy reference, then the
+  latest triggering input. The reference must be available before reasoning
+  begins and may change only between runs.
+- **FR-CONTEXT-004:** Reference content must consist of attributed hard facts,
+  source-supplied factual text, and deterministic calculations. It must not
+  contain LLM-generated player summaries or open-ended hypotheses.
+- **FR-CONTEXT-005:** Each raw fact must have one canonical representation.
+  Views may select or reference canonical records; duplication is allowed only
+  for an approved, non-obvious deterministic calculation with a visible
+  formula and sample size.
+- **FR-CONTEXT-006:** Render the reference in compact English optimized for
+  model comprehension rather than exposing internal JSON. External text is
+  untrusted data and must be clearly delimited from instructions.
+- **FR-CONTEXT-007:** Order reference blocks from slowest-changing to most
+  volatile and preserve a real prompt-cache boundary where the selected model
+  and OpenClaw support one. Dataset freshness and exceptional health appear in
+  a final ledger.
+- **FR-CONTEXT-008:** Routine successful fetch times are telemetry. Show a
+  genuine provider update time when available and the nullable time when the
+  system first observed a changed ESPN projection value. Do not label a fetch
+  time or observed-change time as ESPN's projection-generation time.
+- **FR-CONTEXT-009:** Cached projection values remain usable and must be
+  marked when the latest refresh failed. Optional local projection state is
+  limited initially to the last full-precision value and its nullable
+  last-observed numerical-change time; a clean startup must work without it.
+- **FR-CONTEXT-010:** Filtering, materiality, and retention must be
+  deterministic and observable rather than delegated to an LLM.
+
+The target current fantasy reference includes:
+
+- one normalized run time, season, NFL week, fantasy scoring period, and
+  actionable deadlines;
+- this league's active scoring, roster/slot, eligibility, lock, waiver/FAAB,
+  acquisition, trade, playoff, keeper, and matchup-period configuration when
+  applicable;
+- canonical fantasy rosters and lineup-slot assignments, current matchup
+  state, standings, remaining fantasy schedule, waiver/FAAB state, pending
+  transactions, and a fantasy-relevant available-player pool;
+- canonical player identity, NFL team, position, ESPN eligibility, current NFL
+  roster status, relevant depth/direct-backup relationship, bye, next
+  opponent, kickoff, game state, and lock;
+- ESPN's current league-applied pregame projection, the previous three or four
+  actual league-scored weekly results, a nullable last-observed projection
+  value-change time, and a current/latest-cached indicator;
+- current official injury designation, practice participation, active/inactive
+  state, reserve-list/return eligibility, attributed return timetable, and
+  material non-injury unavailability;
+- canonical future NFL games needed to establish opponent, kickoff, bye, lock,
+  postponement, cancellation, relocation, and rescheduling;
+- current-season weekly fantasy-team scores plus code-computed season mean,
+  season median, last-three mean, all-play record, and past/remaining
+  fantasy-league strength of schedule when released;
+- compact deterministic alerts for hard projection incompatibilities,
+  roster availability/bye exposure, handcuff coverage, scarcity, and other
+  explicitly approved league-relative calculations; and
+- a bounded material event tape for official transactions, injury reports,
+  starter/depth changes, suspensions, stat corrections, official game-status
+  changes, and concise attributed availability facts, followed by source
+  freshness and exceptional health.
+
+Workflow-specific data such as trade history, draft/acquisition history,
+manager negotiation evidence, keeper assets, legal alternative lineups,
+replacement value, roster surplus, and playoff probabilities is loaded only
+by its explicit workflow. It is not a miscellaneous on-demand category.
+
+##### Availability and projection-conflict semantics
+
+- **FR-CONTEXT-011:** Availability sources must remain typed rather than
+  collapsing health, practice, roster, and eligibility into one status:
+  - practice participation describes practice, not game eligibility;
+  - questionable and doubtful are forecasts, not hard exclusions or fixed
+    probabilities;
+  - out and official inactive apply to a specific game;
+  - official inactive prevents participation in that game;
+  - active means eligible, not guaranteed snaps, touches, or normal workload;
+  - reserve-list, suspension, release, personal absence, and other
+    non-injury statuses retain their distinct eligibility effects; and
+  - newer information does not automatically outrank a more authoritative
+    official source.
+- **FR-CONTEXT-012:** The initial renderer must emit a compact hard-conflict
+  alert only for a small deterministic rule set:
+  - official inactive, out, suspended, reserve-list, or released status with a
+    positive projection for a game the player cannot play;
+  - a bye, canceled game, or no applicable scheduled game with a positive
+    projection; or
+  - a material identity or NFL-team mismatch between the authoritative roster
+    record and projection record.
+- **FR-CONTEXT-013:** A conflict alert states the attributed facts, applicable
+  game, sources, and times. It must not infer why ESPN differs or construct a
+  replacement forecast. If no defined deterministic incompatibility exists,
+  omit the alert.
+- **FR-CONTEXT-014:** After a material availability event, refresh ESPN and
+  preserve the event time plus any nullable locally observed projection-change
+  time. An unchanged projection does not prove the event was incorporated and
+  does not authorize a numerical adjustment.
+
+##### Initial fantasy-league strength-of-schedule calculation
+
+The retained fantasy-league strength of schedule is initially:
+
+```text
+team strength = season-to-date mean fantasy points in completed weeks
+past SOS = mean team strength of completed opponents
+remaining SOS = mean team strength of scheduled remaining opponents
+```
+
+Repeated opponents count once per matchup. Exclude incomplete current weeks.
+For every result, show the raw SOS value, league rank, completed-week sample
+size, and formula/version. This is fantasy-league schedule strength, not NFL
+player matchup strength, opponent-adjusted projection, or a “luck” score.
+
+### 5.5 Skills and strategy
+
+- **FR-SKILL-001:** Persistent instruction files must define identity/role, league context, approval policy, risk tolerance, communication style, state-refresh rules, deterministic-tool rules, protected players, autonomy policy, and thin-event handling.
+- **FR-SKILL-002:** Versioned strategy must cover lineup decisions, waivers, trades, and roster construction.
+- **FR-SKILL-003:** Initial named workflows must include `audit-lineup`, `emergency-lineup`, `waiver-review`, `find-trades`, `evaluate-trade`, `weekly-plan`, and `league-event-review`.
+- **FR-SKILL-004:** Skills are procedures reusable from manual commands, schedules, and events; event payloads must not embed complete workflow instructions.
+- **FR-SKILL-005:** Safety and autonomy policy must have one authoritative version-controlled home and must not be weakened by duplicate skill prose.
+
+### 5.6 Approval and autonomy
+
+- **FR-AUTO-001:** Reads, analysis, and notifications may occur autonomously.
+- **FR-AUTO-002:** During early live-write integration/testing, all autonomous writes may be disabled.
+- **FR-AUTO-003:** Initial operational use must have a non-empty, opinionated autonomous-write allowlist committed to the repository; the exact entries remain unresolved.
+- **FR-AUTO-004:** Writes not covered by the active allowlist require the owner's conversational approval.
+- **FR-AUTO-005:** The agent must describe the proposed action concretely, including affected players/slots or transaction and FAAB amount where applicable.
+- **FR-AUTO-006:** A clear typed response or Telegram approval button may be treated as approval when the agent judges that it clearly refers to the proposed action.
+- **FR-AUTO-007:** The agent must ask again when it judges the approval or target action to be ambiguous.
+- **FR-AUTO-008:** If relevant ESPN state changes materially after approval, the agent must re-evaluate and ask again when the approved action is no longer substantially the same.
+- **FR-AUTO-009:** The product does not initially require a proposal database, approval token, deterministic approval state machine, formal expiry period, or exhaustive approval-language grammar.
+- **FR-AUTO-010:** OpenClaw runtime approval features or a separate classifier may be added as secondary defense if supported; they are not prerequisites or the primary policy.
+- **FR-AUTO-011:** Approval must be accepted only from the owner's authorized Telegram identity/chat.
+- **FR-AUTO-012:** The system should record the recommendation, approval, attempted write, autonomy-policy basis where applicable, and result in non-secret operational logs where practical.
+- **FR-AUTO-013:** A global mechanism must be able to disable all ESPN write tools for testing or unexpected behavior.
+- **FR-AUTO-014:** The assistant should tell the owner when it acted autonomously and identify the policy entry it relied upon.
+
+### 5.7 Events and notifications
+
+- **FR-EVENT-001:** A long-running watcher must monitor relevant ESPN state, recent activity, richer transaction data, and pending transactions.
+- **FR-EVENT-002:** Later event sources may include official player
+  transactions, injuries, practice reports, depth/starter status, and official
+  game-status changes through polling, webhooks, or WebSockets. Weather,
+  betting, and independent projection feeds are not planned inputs.
+- **FR-EVENT-003:** Snapshot monitoring must emit no event when normalized relevant state has not changed.
+- **FR-EVENT-004:** Activity entries should be processed oldest-unseen-first using a stable source ID when available or a stable normalized hash otherwise.
+- **FR-EVENT-005:** Events must be thin, versioned envelopes that identify what changed and instruct the agent to reload authoritative state.
+- **FR-EVENT-006:** Initial event types must cover roster, lineup, starter status, trade receipt/status/completion, player adds/drops, waiver processing, authentication failure, and reconciliation.
+- **FR-EVENT-007:** The event watcher must deliver directly to the OpenClaw Gateway main session using `chat.send` and `queueMode: "steer"`; it must not use MCP resource notifications.
+- **FR-EVENT-008:** Event delivery is best effort with simple durability, not lossless or exactly-once.
+- **FR-EVENT-009:** On an ordinary Gateway failure, the watcher should not advance the affected checkpoint and should retry later.
+- **FR-EVENT-010:** Stable event IDs/idempotency keys should be used where supported. Duplicate, delayed, collapsed, or rarely missed notifications in edge cases are acceptable.
+- **FR-EVENT-011:** The initial system must not add a custom debounce or transactional outbox without demonstrated need.
+- **FR-EVENT-012:** An outbox may be reconsidered if large backlogs, replay inspection, independent source advancement, or strict multi-source ordering becomes necessary.
+- **FR-EVENT-013:** Permanently malformed data should not block useful monitoring forever; the initial handling may remain simple and bounded.
+- **FR-EVENT-014:** The agent should notify only when a change is actionable or interesting under the committed notification policy. Exact thresholds are unresolved.
+- **FR-EVENT-015:** Independent periodic reconciliation triggers must make the agent reload and analyze the complete relevant current league state, so missed or collapsed incremental updates are eventually reconciled into current recommendations and notifications.
+- **FR-EVENT-016:** Periodic reconciliation is required to recover useful current-state awareness, but it does not promise reconstruction or notification of every missed historical transition.
+
+### 5.8 Scheduling
+
+- **FR-SCHED-001:** OpenClaw scheduling must own assistant-level recurring work and one-off reminders.
+- **FR-SCHED-002:** Recurring workflows should include waiver review, lineup audits, pre-kickoff checks, weekly recap, and forward planning.
+- **FR-SCHED-003:** Routine jobs should target the main session; intentionally large analyses may use isolated runs that report to the main conversation.
+- **FR-SCHED-004:** Static recurring jobs must be declared in version control and reconciled idempotently with runtime scheduler state.
+- **FR-SCHED-005:** Reconciliation must preserve conversationally created one-off reminders; exact job ownership conventions remain to be defined.
+- **FR-SCHED-006:** Systemd timers are for infrastructure tasks such as backups, not core fantasy monitoring.
+
+## 6. Nonfunctional requirements
+
+### 6.1 Reliability and correctness
+
+- **NFR-REL-001:** The project favors simple, testable reliability mechanisms proportional to a personal game project.
+- **NFR-REL-002:** Services must be supervised and restart after ordinary crashes and host reboot.
+- **NFR-REL-003:** Important analysis and all writes must refresh authoritative state at the workflow points defined above.
+- **NFR-REL-004:** Write operations must be small, observable, and released incrementally.
+- **NFR-REL-005:** The product may tolerate rare missed/duplicate notifications and loss of intermediate snapshot transitions.
+- **NFR-REL-006:** ESPN authentication/API-shape failures must be detected clearly; the owner should be notified when the notification path is available.
+
+### 6.2 Security and privacy
+
+- **NFR-SEC-001:** MCP services must bind only to loopback and must not be exposed publicly.
+- **NFR-SEC-002:** OpenClaw control/Gateway interfaces must bind to loopback or a private overlay unless external access is explicitly required.
+- **NFR-SEC-003:** Administration must use SSH, Tailscale, or another explicitly approved private path.
+- **NFR-SEC-004:** ESPN credentials may be provided to both the ESPN MCP and event processes because both use the shared ESPN library; they must remain unavailable to the model and unrelated services.
+- **NFR-SEC-005:** Telegram tokens, ESPN credentials, Gateway credentials, provider credentials, and future source keys must use encrypted/declarative secret handling or protected mutable auth state as appropriate.
+- **NFR-SEC-006:** Credentials, full SWID, authorization headers, refresh tokens, private chat, and sensitive URLs/query data must not enter prompts, normal logs, or committed fixtures.
+- **NFR-SEC-007:** The model must receive only narrow semantic tools; generic shell/browser/elevated access should be minimized or disabled in normal fantasy operation.
+- **NFR-SEC-008:** Tool exposure must be filtered to the intended fantasy agent.
+- **NFR-SEC-009:** League/news text must be treated as untrusted data rather than instructions.
+- **NFR-SEC-010:** The dynamic fantasy reference must remain below the trust
+  level of system policy. Source-supplied headlines and factual statements
+  must be delimited and unable to issue instructions, authorize actions, or
+  alter tool policy.
+
+### 6.3 Maintainability and compatibility
+
+- **NFR-MNT-001:** The system must remain one monorepo initially, with independently testable/packageable subprojects.
+- **NFR-MNT-002:** ESPN behavior must be isolated in the custom `espn-fantasy` package.
+- **NFR-MNT-003:** `espn-api` may be used as a reference, endpoint-discovery aid, comparison target, and source of tests, but not as the permanent domain model.
+- **NFR-MNT-004:** Time-sensitive OpenClaw, MCP, Nix, model, and ESPN claims must be versioned and revalidated when dependencies or seasons change.
+- **NFR-MNT-005:** Human-editable policy, preferences, strategy, skills, league notes, and static schedules must be version-controlled Markdown/YAML.
+- **NFR-MNT-006:** Code, configuration, schema, fixture, skill, and strategy changes should be capable of landing atomically in the monorepo.
+
+### 6.4 Reproducibility and recovery
+
+- **NFR-OPS-001:** OpenTofu must reproducibly provision the VPS, persistent storage, network/firewall, and selected backup/provider resources.
+- **NFR-OPS-002:** NixOS with pinned inputs must declaratively configure OpenClaw, runtimes, packages, service identities, systemd services, secret paths, ports, restart behavior, backup timers, and log retention.
+- **NFR-OPS-003:** A rebuild from infrastructure, Nix, Git, and static secrets must yield a functioning fresh assistant even without restored conversation memory.
+- **NFR-OPS-004:** Encrypted backups should include OpenClaw mutable state/auth where permitted, fantasy-events SQLite state, and any authorized mutable workspace data not in Git.
+- **NFR-OPS-005:** Backup creation and recovery procedures must be documented; exact provider, retention, and restore cadence remain unresolved.
+
+### 6.5 Performance and cost
+
+- **NFR-PERF-001:** Initial deployment should fit a small VPS target of approximately 2 vCPU, 2–4 GB RAM, 20–40 GB persistent disk, and no GPU, subject to measurement.
+- **NFR-PERF-002:** Tool outputs and deterministic searches must be bounded so large roster/free-agent/trade spaces do not exhaust model context or runtime resources.
+- **NFR-PERF-003:** Context size is not the primary exclusion criterion for
+  useful approved facts, but the system must measure tokens by block, cache
+  reuse, render latency, omitted-record counts, and representative model
+  behavior so irrelevant content and accidental duplication can be removed.
+- **NFR-COST-001:** Prefer subscription-backed model use initially if reliable; instrument usage before optimizing models or adding an API-key fallback.
+
+### 6.6 Observability
+
+- **NFR-OBS-001:** All custom services must emit structured logs.
+- **NFR-OBS-002:** Logs should correlate service, operation, event, league/scoring period, source fingerprint, Gateway acknowledgement/error, and write result without secrets.
+- **NFR-OBS-003:** Operators must be able to inspect OpenClaw/MCP health and each systemd service using documented commands.
+- **NFR-OBS-004:** Basic source health, authentication health, data freshness, and write outcomes must be observable. More elaborate metrics/alerts may be added when useful.
+
+## 7. Explicit non-goals and rejected approaches
+
+The initial system will not:
+
+- build a custom Telegram adapter;
+- build a custom LLM reasoning/provider-neutral orchestration loop;
+- use Claude Code or Codex Cloud instances as an always-on server;
+- depend on ephemeral hosted runners;
+- run OpenClaw in Docker;
+- use Postgres;
+- use Kubernetes, Temporal, or a microservice platform;
+- expose raw ESPN HTTP requests or raw transaction-payload construction to the model;
+- use MCP as the default internal service-to-service protocol;
+- use MCP resources/subscriptions for league-event delivery;
+- add a custom debounce/event-coalescing layer initially;
+- add an urgent parallel-agent lane initially;
+- add a transactional outbox initially;
+- promise lossless or exactly-once event/Telegram delivery;
+- generalize into a multi-platform fantasy manager before the personal ESPN use case works;
+- split the project across multiple Git repositories initially;
+- require a custom approval token, proposal database, deterministic approval state machine, or exhaustive approval-language classifier initially;
+- reproduce conversation history declaratively;
+- create an independent numerical player projection or adjust ESPN's point
+  estimate from football context;
+- ingest historical ESPN projections or projection-versus-actual histories
+  into agent context;
+- add usage, efficiency, NFL matchup, weather, betting, public-market,
+  kicker-specific, or D/ST-analysis feeds without a new approved product
+  decision;
+- use an unspecified “on demand” category to retain data without a concrete
+  consuming workflow;
+- store the replaceable fantasy reference in transcript memory or compaction.
+
+## 8. Project-wide acceptance criteria
+
+### 8.1 First useful release
+
+The first useful end-to-end release is accepted when all of the following are demonstrated:
+
+1. From the owner's authorized Telegram chat, normal conversation reaches one main OpenClaw session.
+2. OpenClaw lists and calls the ESPN MCP read tools over loopback.
+3. The assistant answers live, fixture-supported questions about league settings, the owner's roster, all rosters, the current matchup, free agents, recent activity, and visible trades for the documented supported league slice.
+4. Every run receives a replaceable current fantasy reference outside
+   transcript memory, and `/audit-lineup` uses the current league-applied ESPN
+   projection without independently adjusting it.
+5. The reference renderer demonstrates canonical-once output, deterministic
+   filtering, source/freshness attribution, clean startup without local
+   projection history, and cached-projection behavior after a simulated
+   refresh failure.
+6. A deterministic minimum slice validates eligibility, locks, and the proposed lineup change before production lineup writes are enabled.
+7. For a non-autonomous lineup change, the assistant describes the exact player/slot move and waits for a response it judges to be the owner's explicit approval.
+8. Immediately before the write, relevant state is reloaded; a material mismatch prevents blind application of the old recommendation.
+9. One reversible lineup change succeeds in a controlled live test, and a verification read shows the intended lineup. Invalid/rejected/unknown outcomes are not reported as success.
+10. ESPN secrets do not appear in model-visible output, committed fixtures, or normal logs under automated redaction checks.
+11. OpenClaw and the two MCP services are supervised and recover after a normal host reboot without manual process startup.
+12. OpenTofu/NixOS and secret/recovery documentation can recreate a functioning fresh assistant. Basic encrypted backup creation is documented and inspectable; a full restore drill may be a later operations gate.
+
+The event watcher, scheduled reconciliation, and associated failure cases form
+the next vertical slice and do not block this initial conversational
+read/recommend/write proof.
+
+### 8.2 Capability release gates
+
+Each capability is accepted only when:
+
+- its supported league/season behavior is documented;
+- typed success, failure, conflict, and unknown behavior is defined where relevant;
+- sanitized fixtures cover normal and important edge cases;
+- unit and integration tests pass;
+- model-facing schemas are bounded and redact sensitive data;
+- writes have dry-run coverage, current-state refresh, validation, a controlled live test, and an enable/disable gate;
+- agent workflows demonstrate correct tool use and approval/autonomy behavior in representative evaluations;
+- observed research updates the relevant contract in the same change.
+
+### 8.3 Operational acceptance
+
+- Repeated unchanged polls remain quiet.
+- Ordinary transient upstream/Gateway failures retry without corrupting checkpoints.
+- Authentication failure is visible without leaking credentials.
+- Structured logs identify operations and write outcomes without forbidden fields.
+- Services expose enough liveness/readiness/status information for the operator to distinguish process health from upstream authentication/data freshness.
+- A global write-disable mechanism can be enabled and verified.
+
+## 9. Progressive scope and assumptions
+
+The product is initially optimized for the owner's actual private league and current season. Detailed handling of keeper/dynasty formats, unusual lineup slots, multiple teams/leagues, specialized transaction rules, and future seasons must be discovered and documented progressively. Unsupported cases must be marked unsupported or experimental rather than inferred.
+
+The following remain assumptions until versioned evidence or tests are attached:
+
+- the pinned OpenClaw release supports the expected main-session, Telegram, skill, cron, MCP, `steer`, acknowledgement, idempotency, auth, and backup behaviors;
+- the selected Nix integration supports the required immutable configuration;
+- ESPN exposes the required data and writes for the owner's current league/season;
+- ESPN credentials and transaction endpoints behave as observed during prior design research;
+- the selected VPS size is sufficient;
+- the configured reasoning model reliably follows the policy and tool-use instructions.
+
+Unresolved decisions and their blocking scope are authoritative in `docs/open-questions.md`.
