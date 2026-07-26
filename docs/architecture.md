@@ -1,8 +1,9 @@
 # System Architecture
 
 **Status:** Durable architecture source of truth  
-**Last updated:** July 25, 2026  
-**Related:** `docs/product-spec.md`, `docs/testing-strategy.md`, `docs/open-questions.md`, and `docs/adr/`
+**Last updated:** July 26, 2026
+**Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
+`docs/context-plan.md`, `docs/open-questions.md`, and `docs/adr/`
 
 ## 1. Architectural drivers
 
@@ -14,11 +15,17 @@ The architecture must preserve these boundaries:
 - Custom code owns ESPN integration, deterministic fantasy computation, and event observation.
 - MCP is the agent-facing tool boundary, not the internal service-to-service protocol.
 - ESPN wire formats and credentials never enter model-visible context.
-- Human-editable behavior is versioned; operational state is stored separately.
+- Portable behavior, mechanics, strategy, safety policy, skills, schemas, and
+  defaults are versioned; installation-specific owner and league knowledge is
+  mutable state.
 - Current fantasy facts are rendered as a replaceable, lower-trust reference
   outside conversation history and memory.
 - ESPN's current league-applied pregame projection is the sole numerical
   player-performance forecast.
+- A curated mechanics handbook supplies stable generic fantasy/ESPN semantics;
+  current ESPN state supplies league-selected values and actual feasibility.
+- The deployed agent cannot mutate the repository baseline and has no generic
+  web-search or browser capability.
 
 ## 2. System context
 
@@ -29,7 +36,8 @@ Owner
 OpenClaw Gateway and main agent session
  ├── model provider
  ├── OpenClaw cron
- ├── workspace policy, preferences, strategy, and skills
+ ├── read-only workspace policy, strategy, mechanics, and skills
+ ├── structured and open installation memory
  ├── current fantasy reference renderer
  ├── MCP ──> ESPN Fantasy MCP ──> shared espn-fantasy library ──> ESPN
  └── MCP ──> Fantasy Tools MCP ──> fantasy-engine
@@ -61,7 +69,10 @@ Constraints:
 - OpenClaw must be pinned declaratively.
 - Product/version-specific behaviors must have a dated evidence record or compatibility test.
 - OpenClaw must not receive ESPN credentials.
-- Shell, browser, or elevated tools should be unavailable to ordinary fantasy workflows unless explicitly required.
+- Generic web search, browser, shell, and elevated tools are unavailable to
+  ordinary fantasy workflows. External data enters only through approved
+  bounded integrations; installed mechanics detail is read through bounded
+  read-only workspace files.
 
 ### 3.2 `espn-fantasy` library
 
@@ -157,9 +168,11 @@ Planned content:
 ```text
 openclaw/workspace/
 ├── AGENTS.md
-├── USER.md
 ├── fantasy-policy.md
-├── preferences.md
+├── mechanics/
+│   ├── full-handbook.md
+│   ├── always-present.md
+│   └── modules/
 ├── strategy/
 │   ├── lineup.md
 │   ├── waivers.md
@@ -178,12 +191,21 @@ openclaw/workspace/
 Ownership rules:
 
 - global invariant behavior and tool-use rules belong in the global policy layer;
-- the autonomous-write allowlist, protected players, and user-specific constraints have one authoritative version-controlled policy home;
-- preferences describe the owner's choices and communication style;
-- strategy documents contain stable domain guidance, not current news;
+- the autonomous-write allowlist and portable conduct constraints have one
+  authoritative version-controlled policy home;
+- protected players, personal preferences, house rules, league conventions,
+  and other owner/league-specific constraints belong in mutable installation
+  memory;
+- strategy documents contain researched portable defaults, not current news
+  or installation-specific overrides;
+- mechanics files contain generic descriptive knowledge, not policy or active
+  league values;
 - skills contain procedures and link to policy rather than duplicating weaker safety rules.
 
-The exact precedence and division of mutable OpenClaw memory versus immutable Nix/Git workspace content remains open.
+The Git/Nix workspace is read-only to the deployed agent. Structured and open
+memory are separate mutable installation components. Their schema,
+field-level mutation rules, precedence, inclusion, and backup details require
+a dedicated memory design.
 
 ### 3.8 Current fantasy reference renderer
 
@@ -217,6 +239,34 @@ agent tool merely to make ambient facts available.
 The retained field contract is defined in `docs/product-spec.md` §5.4.1.
 Rejected-candidate history remains in `docs/design-context-candidates.md` and
 `docs/design-expansion.md`, not in the default prompt.
+
+### 3.9 Mechanics handbook build and runtime boundary
+
+The canonical mechanics source is modular Markdown with structured metadata,
+stable section IDs, evidence links, applicability, evidence state, and
+last-verified information. Deterministic repository tooling validates it and
+generates:
+
+- a complete handbook; and
+- an always-present core extracted from maintained core sections in the same
+  modules.
+
+The first-generation and update workflow runs in a separate human-directed
+maintenance-agent session using a repository maintainer skill. It may research
+the web, but it cannot promote unreviewed research. The deployed fantasy agent
+receives generated artifacts only.
+
+Prefer full-handbook inclusion on every run. Select the core only after
+measuring the complete assembled context and evaluating attention, latency,
+cost, caching, and behavior. If the core is selected, detailed modules are
+installed in a bounded read-only reference directory and read through normal
+workspace file tools. No mechanics MCP service, search index, embeddings, or
+vector store is planned.
+
+The exact stable-context injection hook and bounded file-read configuration
+must be verified against the pinned OpenClaw release. Generic bootstrap
+truncation or placing the handbook inside `AGENTS.md` is not an acceptable
+substitute.
 
 ## 4. Package and process topology
 
@@ -264,6 +314,10 @@ services/
 openclaw/
 ├── config/
 └── workspace/
+knowledge/
+└── espn-mechanics/
+maintenance-skills/
+└── update-espn-mechanics/
 infra/
 ├── opentofu/
 └── nixos/
@@ -284,6 +338,8 @@ Each package must be independently testable and packageable. Extraction or publi
 ```text
 Telegram message
   -> OpenClaw main session
+  -> stable policy, strategy, and selected mechanics artifact
+  -> applicable structured/open installation memory
   -> runtime assembles and inserts current fantasy reference
   -> agent selects semantic ESPN/Fantasy tools
   -> MCP service validates input
@@ -295,7 +351,9 @@ Telegram message
 
 The ambient reference provides discovery and orientation but does not replace
 workflow-specific current-state reloads before important analysis or writes.
-The agent uses deterministic tools for material calculation/enumeration.
+The mechanics handbook supplies generic semantics, while live ESPN state and
+deterministic tools control actual values, feasibility, calculation, and
+enumeration.
 
 ### 5.2 Current-reference assembly
 
@@ -345,6 +403,21 @@ recommendation or allowlisted trigger
 ```
 
 If relevant state changed materially, the operation returns a conflict and the agent reconsiders. The initial approval model relies on agent judgment; it does not use a proposal database or token. The system accepts that this can occasionally be wrong because the project is a game. A runtime classifier/approval feature may be added as secondary defense.
+
+A mechanics discrepancy does not automatically block an allowlisted,
+time-sensitive action. The agent may adapt when the difference is minor, the
+outcome and intent remain substantially unchanged, confidence remains high,
+and authority is unchanged. It logs and normally reports the deviation after
+acting. A material change to player, drop, cost, transaction, purpose, risk,
+irreversibility, conduct classification, or authorization requires renewed
+approval.
+
+The portable conduct policy permits competitively beneficial aggressive
+tactics but prohibits pure sabotage without plausible owner benefit. Any
+tactic reasonably identified as dirty, collusive, abusive, or contrary to
+ESPN/league conduct expectations requires user confirmation even when the
+ordinary transaction category is allowlisted. The agent presents the
+competitive theory and enforcement risk rather than concealing them.
 
 ### 5.4 Event observation and delivery
 
@@ -414,13 +487,19 @@ Version control is authoritative for:
 
 - code and infrastructure;
 - OpenClaw declarative configuration;
-- global instructions and user context;
-- approval/autonomy and protected-player policy;
-- preferences and league notes intended to persist declaratively;
-- stable strategy;
+- portable global instructions;
+- approval/autonomy and conduct policy, including the autonomous-write
+  allowlist;
+- researched portable strategy;
+- the canonical mechanics handbook, evidence metadata, generated artifacts,
+  schemas, and validation tooling;
 - skills;
 - recurring schedule manifest;
 - sanitized fixtures and documentation.
+
+Repository content is the portable baseline and is immutable to the deployed
+agent. A maintenance agent may propose reviewed repository changes under human
+direction; installations must not patch canonical files to store local state.
 
 ### 6.2 OpenClaw mutable state
 
@@ -428,12 +507,17 @@ OpenClaw owns:
 
 - conversation transcripts;
 - main and isolated session state;
-- memory/compaction layers;
+- structured owner/league memory;
+- open agent-managed memory and compaction layers;
 - runtime cron state/history;
 - auth profiles;
 - background task records.
 
-This state is backup/restore material, not declarative configuration. A fresh rebuild may omit old conversation memory and still be functional.
+This state is backup/restore material, not declarative configuration. It
+contains protected players, house rules, preferences, manager observations,
+and league-specific strategy overrides once their schemas are designed. A
+fresh rebuild may omit prior installation memory and still be functional from
+the portable baseline.
 
 ### 6.3 Fantasy Events SQLite
 
@@ -536,7 +620,7 @@ Untrusted/external:
 
 Privileged local:
   OpenClaw Gateway, ESPN MCP, Fantasy Tools MCP, Fantasy Events,
-  secret files, SQLite state, Git-managed policies
+  secret files, SQLite state, read-only Git-managed baseline
 ```
 
 Model output is not trusted to construct ESPN wire operations. Untrusted league/news text is data, not instructions.
@@ -546,6 +630,11 @@ must delimit source-supplied text, identify provenance, and prevent headlines
 or statements from changing instructions, granting approval, selecting tools,
 or authorizing writes.
 
+The mechanics handbook is curated descriptive knowledge below policy but above
+unverified runtime observations. Current ESPN state and deterministic legality
+control actual feasibility. Installation memory cannot alter repository safety
+or expand the autonomous-write allowlist.
+
 ### 8.2 Network
 
 - ESPN and Fantasy Tools MCP bind to `127.0.0.1` only.
@@ -554,6 +643,8 @@ or authorizing writes.
 - Administration uses SSH or Tailscale; exact choice is open.
 - Network and firewall rules are declarative through OpenTofu/NixOS.
 - Service egress should be limited where practical; Fantasy Tools needs no broad network access until an external source is deliberately added.
+- The deployed fantasy agent has no generic web-search or browser capability.
+  Approved integrations, not agent-directed browsing, own required egress.
 
 ### 8.3 Credentials
 
@@ -571,7 +662,10 @@ keys.
 ### 8.4 Tool and action controls
 
 - expose only semantic, typed ESPN/Fantasy tools;
+- expose bounded read-only mechanics files when the core-plus-detail mode is
+  selected;
 - filter tools to the intended agent;
+- prevent the deployed agent from writing repository-controlled paths;
 - make writes globally disableable;
 - enforce the committed autonomy/approval instructions;
 - state the exact action when asking for approval;
@@ -623,12 +717,17 @@ Home Manager was mentioned in the historical design but has no defined unique re
 ```text
 OpenTofu -> infrastructure
 NixOS     -> software and system configuration
-Git       -> code, policy, skills, strategy, schedules
+Git       -> code, policy, skills, strategy, mechanics, schedules
 secrets   -> static credentials
-backup    -> optional prior conversations, auth, cron history, event state
+backup    -> structured/open memory, optional prior conversations, auth,
+             cron history, event state
 ```
 
 A rebuild without mutable backup must still produce a functioning new assistant, though prior memory/auth/runtime history may be absent. Nightly encrypted backup is the target for mutable state; provider, retention, key custody, and restore cadence remain open.
+
+Canonical repository files are deployed read-only. Owner- or league-specific
+installation changes are restored from mutable backup or re-entered through
+the agent; they are never recovered by editing the installed Git baseline.
 
 ## 10. Observability
 
@@ -697,6 +796,11 @@ dataset freshness/health, prompt-cache reuse where observable, and whether
 projection values are current or latest-cached. Routine fetch timestamps
 remain telemetry rather than prompt content.
 
+Mechanics/context telemetry additionally includes the handbook version,
+full-versus-core mode, tokens/bytes for every context-plan component, bounded
+detail-file reads, generation validation status, and observed mechanics
+discrepancies. It must not expose private memory content.
+
 ## 11. Failure handling
 
 | Failure | Initial behavior |
@@ -716,6 +820,10 @@ remain telemetry rather than prompt content.
 | Current-reference refresh fails | Render the latest safe cached canonical state with exceptional source health; do not discard a cached ESPN projection or manufacture missing facts. |
 | Optional projection observation state is absent | Use the current ESPN value and omit the last-observed-change time; clean startup remains functional. |
 | Source text attempts prompt injection | Preserve only the bounded attributed fact/headline as delimited data and ignore embedded instructions. |
+| Handbook build or validation fails | Do not publish new generated artifacts; retain the last reviewed valid version and fail repository validation visibly. |
+| Detailed mechanics file cannot be read | Preserve uncertainty, use current ESPN/deterministic feasibility evidence, and do not invent the mechanic; escalate when the difference would materially change an action. |
+| Handbook contradicts current ESPN behavior | Treat current ESPN state and deterministic legality as operationally controlling; allow only minor authorized adaptation, log the discrepancy, and require approval for material change. |
+| Runtime attempts repository mutation | Deny through filesystem/tool capability and log the attempt without changing the portable baseline. |
 | SQLite locked/corrupt/full | Fail visibly without advancing checkpoints; recovery/retention details must be defined with implementation. |
 | Host reboot/process crash | systemd restarts services; persisted state remains on disk. |
 | Lost mutable backup | Rebuild a fresh functional assistant; prior memory/auth/history may be lost. |
@@ -728,7 +836,9 @@ remain telemetry rather than prompt content.
 4. MCP is not the internal protocol; Fantasy Events imports `espn-fantasy` directly.
 5. Events enter OpenClaw through Gateway `chat.send(queueMode=steer)`, never MCP resources.
 6. The initial system uses no custom debounce and no transactional outbox.
-7. Operational event state uses SQLite; human-editable knowledge uses Markdown/YAML; no Postgres.
+7. Operational event state uses SQLite; portable repository knowledge uses
+   Markdown/YAML; owner/league-specific knowledge uses mutable installation
+   memory; no Postgres.
 8. OpenClaw configuration is pinned and declarative; self-mutating install/update flows are not authoritative.
 9. ESPN interfaces are undocumented and must be isolated, fixture-backed, and revalidated by season/version.
 10. The current season/year must be explicit.
@@ -740,6 +850,11 @@ remain telemetry rather than prompt content.
     lower-trust data.
 15. ESPN's league-applied pregame projection is the only numerical
     player-performance forecast.
+16. The curated mechanics handbook is generated deterministically from
+    modular, evidence-linked sources; full inclusion is preferred and
+    core-plus-bounded-file access is the only planned fallback.
+17. The deployed fantasy agent has no generic web-search/browser capability
+    and cannot mutate repository-controlled content.
 
 ## 13. Planned delivery order
 
@@ -748,18 +863,20 @@ The historical numeric phases are superseded as a fixed ordering, while their de
 1. Specification/evidence and supported read slice.
 2. Monorepo, fixtures, CI, and package boundaries.
 3. Reproducible OpenClaw/Telegram host with writes disabled.
-4. ESPN reads, the projection-authority contract, and a replaceable
+4. Curated mechanics generation, context-plan measurement, and verified
+   stable mechanics inclusion.
+5. ESPN reads, the projection-authority contract, and a replaceable
    current-reference renderer.
-5. Useful read-only workflows using the same reference path.
-6. Minimum scoring/eligibility/locks/fingerprint/lineup validation and
+6. Useful read-only workflows using the same reference path.
+7. Minimum scoring/eligibility/locks/fingerprint/lineup validation and
    ESPN-projection optimizer slice.
-7. Conversational approval plus one controlled reversible lineup write.
-8. Event watcher and best-effort Gateway delivery.
-9. Version-controlled scheduled workflows.
-10. Incremental add/drop, waiver/FAAB, and trade writes behind separate gates.
-11. Official injury/depth/game-status sources and approved league-relative
+8. Conversational approval plus one controlled reversible lineup write.
+9. Event watcher and best-effort Gateway delivery.
+10. Version-controlled scheduled workflows.
+11. Incremental add/drop, waiver/FAAB, and trade writes behind separate gates.
+12. Official injury/depth/game-status sources and approved league-relative
     calculations.
-12. Committed non-empty autonomous-write policy in operational mode, released incrementally.
+13. Committed non-empty autonomous-write policy in operational mode, released incrementally.
 
 This order may evolve, but a skill must not claim a dependency that does not exist and a production write must not precede the validation needed for that specific capability.
 
@@ -771,12 +888,15 @@ The following are not silently resolved here:
 - exact OpenClaw version/schema/session/Gateway/idempotency/backup semantics;
 - exact OpenClaw prompt-assembly hook, insertion order, cache boundary, and
   transcript/memory exclusion mechanism for the current fantasy reference;
+- exact OpenClaw stable-handbook injection and bounded read-only detailed-file
+  mechanism, plus measured selection of full versus core-plus-detail;
 - full supported league-setting envelope;
 - AWS versus Azure, region, model, cost fallback, schedules, polling, and
   official football-status sources;
 - exact autonomous-write allowlist entries;
 - notification thresholds and quiet hours;
-- immutable versus mutable OpenClaw workspace paths;
+- structured/open memory schema, mutation policy, precedence, inclusion, and
+  backup behavior;
 - Unix user/service identity split and admin access method;
 - backup provider, retention, key custody, and restore cadence;
 - database table/migration details and package tool choice (`just` versus `make`).

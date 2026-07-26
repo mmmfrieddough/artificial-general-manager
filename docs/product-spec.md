@@ -2,7 +2,7 @@
 
 **Status:** Durable product source of truth  
 **Audience:** Product owner, implementers, reviewers, and operating agents  
-**Last updated:** July 25, 2026  
+**Last updated:** July 26, 2026
 **Historical sources:** `docs/original-design.md` and `docs/design-audit.md`
 
 ## 1. Product definition
@@ -10,6 +10,13 @@
 Artificial General Manager is a personal, mobile-first fantasy football assistant for the owner's private ESPN Fantasy Football league. It combines conversational analysis, deterministic fantasy calculations, scheduled reviews, league-change monitoring, Telegram notifications, and semantic ESPN write actions.
 
 The product is intentionally a personal game project. It should be dependable and understandable, but it does not require enterprise-grade delivery guarantees or a zero-risk approval system. The design accepts modest risk of an incorrect or missed action where avoiding that risk would add disproportionate complexity.
+
+The repository is also a portable product baseline usable across owners and
+leagues. Reusable mechanics, researched strategy, behavior, safety policy,
+skills, schemas, and defaults belong in version control. Owner-, league-,
+player-, manager-, season-, and situation-specific knowledge belongs in
+mutable installation state or memory. The deployed fantasy agent cannot alter
+the repository baseline.
 
 ## 2. Goals
 
@@ -25,8 +32,8 @@ The assistant should ultimately read all league state needed for management and 
 
 Recommendations should combine a capable reasoning model, current
 authoritative league state, ESPN's authoritative league-applied projections,
-deterministic calculations, curated fantasy strategy, and the owner's
-league-specific preferences.
+deterministic calculations, curated fantasy and ESPN mechanics, researched
+portable strategy, and installation-specific preferences and league knowledge.
 
 ### G-04 — Proactive management
 
@@ -50,14 +57,18 @@ The **owner** is the operator, policy author, and intended Telegram user. The ow
 - invokes named workflows;
 - receives scheduled and event-driven notifications;
 - approves actions that are not autonomous;
-- authors preferences, protected-player rules, strategy, and the autonomous-write allowlist;
+- supplies and corrects installation-specific preferences, protected-player
+  constraints, house rules, and league knowledge;
+- authors or approves portable strategy, conduct policy, and the
+  version-controlled autonomous-write allowlist;
 - operates or recovers the deployment.
 
 The initial product does not target multiple end users, multiple owners, or a public multi-tenant service.
 
 ### 3.2 System actors
 
-- **OpenClaw agent:** reasons, converses, selects tools, applies policy, and presents results.
+- **OpenClaw agent:** reasons, converses, selects bounded tools, applies policy,
+  and presents results without generic web-search or browser access.
 - **ESPN Fantasy:** authoritative upstream for supported league state and actions, despite using undocumented interfaces.
 - **Telegram:** The owner's primary mobile conversation and notification surface.
 - **Model provider:** supplies the configured reasoning model.
@@ -252,6 +263,17 @@ Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modi
   ceiling.
 - **FR-REASON-012:** The initial product must not ensemble projections,
   algebraically convert rankings, or normalize third-party forecasts.
+- **FR-REASON-013:** The agent must have a curated, version-controlled
+  handbook covering generic fantasy-football concepts, ESPN mechanics,
+  platform-enforced constraints, configurable-setting semantics,
+  commissioner controls, conduct/enforcement, and important edge cases.
+- **FR-REASON-014:** The handbook explains what settings and mechanics mean;
+  current ESPN state supplies the active values for a league. House rules and
+  other league-specific conventions come from structured installation memory,
+  not the generic handbook.
+- **FR-REASON-015:** Mechanics claims must preserve whether they are
+  documented, observed, inferred, contradictory, or unresolved. The agent
+  must not invent a missing mechanic.
 
 The deterministic engine must support, progressively:
 
@@ -404,13 +426,60 @@ For every result, show the raw SOS value, league rank, completed-week sample
 size, and formula/version. This is fantasy-league schedule strength, not NFL
 player matchup strength, opponent-adjusted projection, or a “luck” score.
 
+#### 5.4.2 Curated mechanics context
+
+- **FR-MECH-001:** The canonical mechanics handbook must be modular,
+  human-reviewable Markdown with structured metadata, stable section
+  identifiers, claim-linked evidence, applicability, and last-verified
+  information.
+- **FR-MECH-002:** Deterministic builds must produce a complete handbook and
+  an always-present core from the same canonical modules. The core is an
+  authored extraction, not a separately generated summary.
+- **FR-MECH-003:** Build and validation must check schema, stable identifiers,
+  evidence references, links, coverage, generation consistency, and token
+  size.
+- **FR-MECH-004:** Prefer including the complete handbook on every run. Select
+  the generated core only if complete assembled-context measurements and
+  attention, latency, cost, caching, and behavior evaluations show that the
+  full handbook is unsuitable.
+- **FR-MECH-005:** If the core is selected, detailed modules must be available
+  through ordinary bounded read-only workspace file access. A mechanics MCP
+  lookup service, search index, embeddings, or vector store is not planned.
+- **FR-MECH-006:** The deployed agent has no generic web-search or browser
+  capability. It must not use live web content to establish mechanics,
+  strategy, news, or other operational knowledge; external data arrives only
+  through approved bounded integrations and repository-controlled references.
+- **FR-MECH-007:** Current ESPN state and deterministic legality checks
+  control actual feasibility. A handbook discrepancy does not automatically
+  block an authorized action.
+- **FR-MECH-008:** The agent may adapt and proceed through a minor,
+  time-sensitive discrepancy when the competitive outcome remains
+  substantially unchanged, confidence remains high, and the adjusted action
+  remains within the original intent and autonomous-write authority. It must
+  log and normally report the deviation afterward.
+- **FR-MECH-009:** The agent must seek approval when a discrepancy materially
+  changes the player, dropped player, transaction, cost, strategic purpose,
+  risk, irreversibility, conduct classification, or authorization basis.
+  Uncertainty cannot expand authority or bypass a hard constraint.
+
 ### 5.5 Skills and strategy
 
-- **FR-SKILL-001:** Persistent instruction files must define identity/role, league context, approval policy, risk tolerance, communication style, state-refresh rules, deterministic-tool rules, protected players, autonomy policy, and thin-event handling.
-- **FR-SKILL-002:** Versioned strategy must cover lineup decisions, waivers, trades, and roster construction.
+- **FR-SKILL-001:** Repository-controlled instruction files must define the
+  portable identity/role, approval and autonomy policy, state-refresh rules,
+  deterministic-tool rules, conduct baseline, and thin-event handling.
+- **FR-SKILL-002:** Versioned, research-backed default strategy must cover
+  lineup decisions, waivers, trades, and roster construction, including its
+  rationale, assumptions, uncertainty, and applicable formats.
 - **FR-SKILL-003:** Initial named workflows must include `audit-lineup`, `emergency-lineup`, `waiver-review`, `find-trades`, `evaluate-trade`, `weekly-plan`, and `league-event-review`.
 - **FR-SKILL-004:** Skills are procedures reusable from manual commands, schedules, and events; event payloads must not embed complete workflow instructions.
 - **FR-SKILL-005:** Safety and autonomy policy must have one authoritative version-controlled home and must not be weakened by duplicate skill prose.
+- **FR-SKILL-006:** Protected players, player targets/avoidances, house rules,
+  manager-specific preferences, and personal or league-specific strategy
+  overrides belong in mutable installation memory, not version control.
+- **FR-SKILL-007:** Repository strategy is the portable default; explicit
+  current direction and structured installation memory may override it within
+  the repository-controlled safety and authorization envelope. Exact memory
+  schema and precedence require their own design.
 
 ### 5.6 Approval and autonomy
 
@@ -428,6 +497,25 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-AUTO-012:** The system should record the recommendation, approval, attempted write, autonomy-policy basis where applicable, and result in non-secret operational logs where practical.
 - **FR-AUTO-013:** A global mechanism must be able to disable all ESPN write tools for testing or unexpected behavior.
 - **FR-AUTO-014:** The assistant should tell the owner when it acted autonomously and identify the policy entry it relied upon.
+- **FR-AUTO-015:** The repository conduct baseline permits competitively
+  beneficial tactics even when they may be considered aggressive, unsporting,
+  or “dirty”; ESPN conduct guidance is relevant evidence but is not
+  automatically an absolute prohibition where interpretation or enforcement
+  is discretionary.
+- **FR-AUTO-016:** An action undertaken purely to harm another participant,
+  without a plausible competitive benefit to the owner, is prohibited.
+  Roster dumping, giving away value without competitive return, and
+  post-elimination manipulation solely to hurt another participant are
+  representative prohibited cases.
+- **FR-AUTO-017:** A tactic that may reasonably be dirty, collusive, abusive,
+  or contrary to ESPN or league conduct expectations requires user
+  confirmation before pursuit, even when its transaction category would
+  otherwise be autonomously allowlisted.
+- **FR-AUTO-018:** When requesting confirmation, the agent must disclose the
+  tactic's competitive theory, likely effects, conduct concern, and
+  enforcement or commissioner risk. Installation memory may steer toward or
+  away from particular tactics but cannot silently enlarge autonomous
+  authority.
 
 ### 5.7 Events and notifications
 
@@ -479,13 +567,23 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **NFR-SEC-004:** ESPN credentials may be provided to both the ESPN MCP and event processes because both use the shared ESPN library; they must remain unavailable to the model and unrelated services.
 - **NFR-SEC-005:** Telegram tokens, ESPN credentials, Gateway credentials, provider credentials, and future source keys must use encrypted/declarative secret handling or protected mutable auth state as appropriate.
 - **NFR-SEC-006:** Credentials, full SWID, authorization headers, refresh tokens, private chat, and sensitive URLs/query data must not enter prompts, normal logs, or committed fixtures.
-- **NFR-SEC-007:** The model must receive only narrow semantic tools; generic shell/browser/elevated access should be minimized or disabled in normal fantasy operation.
+- **NFR-SEC-007:** The model must receive only narrow semantic tools and
+  bounded read-only access to installed repository references. Generic web
+  search and browser access are disabled; generic shell and elevated access
+  must be disabled in normal fantasy operation.
 - **NFR-SEC-008:** Tool exposure must be filtered to the intended fantasy agent.
 - **NFR-SEC-009:** League/news text must be treated as untrusted data rather than instructions.
 - **NFR-SEC-010:** The dynamic fantasy reference must remain below the trust
   level of system policy. Source-supplied headlines and factual statements
   must be delimited and unable to issue instructions, authorize actions, or
   alter tool policy.
+- **NFR-SEC-011:** Repository-controlled policy, strategy, skills, mechanics,
+  and the autonomous-write allowlist must be immutable to the deployed agent
+  through filesystem/deployment ownership and tool capability where
+  practical, not prompt instruction alone.
+- **NFR-SEC-012:** Detailed handbook file reads must be confined to the
+  intentional installed reference area and must not expose secrets, mutable
+  installation state, or arbitrary host files.
 
 ### 6.3 Maintainability and compatibility
 
@@ -493,16 +591,36 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **NFR-MNT-002:** ESPN behavior must be isolated in the custom `espn-fantasy` package.
 - **NFR-MNT-003:** `espn-api` may be used as a reference, endpoint-discovery aid, comparison target, and source of tests, but not as the permanent domain model.
 - **NFR-MNT-004:** Time-sensitive OpenClaw, MCP, Nix, model, and ESPN claims must be versioned and revalidated when dependencies or seasons change.
-- **NFR-MNT-005:** Human-editable policy, preferences, strategy, skills, league notes, and static schedules must be version-controlled Markdown/YAML.
+- **NFR-MNT-005:** Portable policy, strategy, skills, mechanics, schemas,
+  defaults, and static recurring schedules must be version-controlled
+  Markdown/YAML where appropriate. Owner-, league-, player-, manager-,
+  season-, and situation-specific knowledge must remain outside Git in
+  mutable installation state.
 - **NFR-MNT-006:** Code, configuration, schema, fixture, skill, and strategy changes should be capable of landing atomically in the monorepo.
+- **NFR-MNT-007:** A maintainer-side skill must support comprehensive
+  preseason and focused mechanics-handbook updates. It is a repository
+  maintenance workflow, not a deployed fantasy-agent skill.
+- **NFR-MNT-008:** A lightweight repository-maintenance document must list
+  only genuine recurring, project-specific maintenance of version-controlled
+  artifacts, initially the mechanics audit and ESPN API contract audit.
+- **NFR-MNT-009:** A living context plan must inventory planned context
+  components together, including source, inclusion, lifecycle, trust,
+  mutability, measured/estimated tokens, caching, rationale, degradation,
+  validation, and review date.
 
 ### 6.4 Reproducibility and recovery
 
 - **NFR-OPS-001:** OpenTofu must reproducibly provision the VPS, persistent storage, network/firewall, and selected backup/provider resources.
 - **NFR-OPS-002:** NixOS with pinned inputs must declaratively configure OpenClaw, runtimes, packages, service identities, systemd services, secret paths, ports, restart behavior, backup timers, and log retention.
 - **NFR-OPS-003:** A rebuild from infrastructure, Nix, Git, and static secrets must yield a functioning fresh assistant even without restored conversation memory.
-- **NFR-OPS-004:** Encrypted backups should include OpenClaw mutable state/auth where permitted, fantasy-events SQLite state, and any authorized mutable workspace data not in Git.
+- **NFR-OPS-004:** Encrypted backups should include OpenClaw mutable
+  state/auth where permitted, structured and open installation memory,
+  fantasy-events SQLite state, and any authorized mutable workspace data not
+  in Git.
 - **NFR-OPS-005:** Backup creation and recovery procedures must be documented; exact provider, retention, and restore cadence remain unresolved.
+- **NFR-OPS-006:** A fresh rebuild may lose installation-specific memory but
+  must restore an operational portable baseline from Git. Canonical
+  repository files must never be patched as installation state.
 
 ### 6.5 Performance and cost
 
@@ -512,6 +630,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   useful approved facts, but the system must measure tokens by block, cache
   reuse, render latency, omitted-record counts, and representative model
   behavior so irrelevant content and accidental duplication can be removed.
+- **NFR-PERF-004:** Full-versus-core handbook selection must use the complete
+  assembled context and representative attention evaluations, not an
+  isolated handbook token threshold.
 - **NFR-COST-001:** Prefer subscription-backed model use initially if reliable; instrument usage before optimizing models or adding an API-key fallback.
 
 ### 6.6 Observability
@@ -520,6 +641,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **NFR-OBS-002:** Logs should correlate service, operation, event, league/scoring period, source fingerprint, Gateway acknowledgement/error, and write result without secrets.
 - **NFR-OBS-003:** Operators must be able to inspect OpenClaw/MCP health and each systemd service using documented commands.
 - **NFR-OBS-004:** Basic source health, authentication health, data freshness, and write outcomes must be observable. More elaborate metrics/alerts may be added when useful.
+- **NFR-OBS-005:** The deployed handbook version, generated-artifact mode,
+  handbook tokens/bytes, bounded detail-file reads, and mechanics
+  discrepancies must be observable without exposing private memory.
 
 ## 7. Explicit non-goals and rejected approaches
 
@@ -552,7 +676,15 @@ The initial system will not:
   decision;
 - use an unspecified “on demand” category to retain data without a concrete
   consuming workflow;
-- store the replaceable fantasy reference in transcript memory or compaction.
+- store the replaceable fantasy reference in transcript memory or compaction;
+- give the deployed fantasy agent generic web-search or browser access;
+- treat scraped ESPN pages as a coherent runtime rulebook;
+- add a mechanics MCP lookup service, search index, embeddings, or vector
+  store without a new approved design decision supported by concrete failure
+  evidence from bounded file reading;
+- allow unreviewed research to update authoritative mechanics; or
+- allow the deployed agent to modify repository-controlled mechanics,
+  strategy, policy, skills, or its autonomous-write allowlist.
 
 ## 8. Project-wide acceptance criteria
 
@@ -577,6 +709,17 @@ The first useful end-to-end release is accepted when all of the following are de
 10. ESPN secrets do not appear in model-visible output, committed fixtures, or normal logs under automated redaction checks.
 11. OpenClaw and the two MCP services are supervised and recover after a normal host reboot without manual process startup.
 12. OpenTofu/NixOS and secret/recovery documentation can recreate a functioning fresh assistant. Basic encrypted backup creation is documented and inspectable; a full restore drill may be a later operations gate.
+13. The reviewed mechanics handbook and deterministic full/core artifacts
+    pass schema, evidence, coverage, generation-consistency, link, and token
+    validation.
+14. Complete-context evaluations select full-handbook injection or the
+    core-plus-bounded-file configuration, and the selected artifact is
+    available before reasoning on every supported run.
+15. The deployed agent has no generic web-search or browser capability and
+    cannot mutate repository-controlled content.
+16. Agent evaluations demonstrate both safe minor-discrepancy adaptation and
+    escalation for material changes, plus confirmation for
+    conduct-questionable tactics.
 
 The event watcher, scheduled reconciliation, and associated failure cases form
 the next vertical slice and do not block this initial conversational
@@ -593,6 +736,9 @@ Each capability is accepted only when:
 - model-facing schemas are bounded and redact sensitive data;
 - writes have dry-run coverage, current-state refresh, validation, a controlled live test, and an enable/disable gate;
 - agent workflows demonstrate correct tool use and approval/autonomy behavior in representative evaluations;
+- mechanics-dependent workflows use the selected handbook path, preserve
+  uncertainty, and do not substitute live web research;
+- repository-controlled content is immutable to the deployed runtime; and
 - observed research updates the relevant contract in the same change.
 
 ### 8.3 Operational acceptance
@@ -603,6 +749,9 @@ Each capability is accepted only when:
 - Structured logs identify operations and write outcomes without forbidden fields.
 - Services expose enough liveness/readiness/status information for the operator to distinguish process health from upstream authentication/data freshness.
 - A global write-disable mechanism can be enabled and verified.
+- Handbook version/mode and bounded detail-file access are observable.
+- Structured and open installation memory are treated as mutable backup
+  material rather than Git-managed user configuration.
 
 ## 9. Progressive scope and assumptions
 

@@ -1,0 +1,264 @@
+# ESPN Mechanics Handbook: First-Generation Authoring Brief
+
+**Status:** Approved handoff for a dedicated future authoring session
+**Last updated:** July 26, 2026
+**Authority:** The authoring session must follow the living requirements and
+ADRs. This brief supplies the task contract; it is not itself mechanics
+authority.
+
+## 1. Objective
+
+Independently research and author the first canonical handbook that teaches an
+LLM:
+
+- how fantasy football works at a basic and complete operational level;
+- how ESPN Fantasy Football specifically implements it;
+- what ESPN enforces mechanically;
+- what league settings mean and how selected values affect behavior;
+- what commissioners control;
+- how conduct guidance and enforcement operate; and
+- how edge cases, corrections, unusual games, and uncertainty should be
+  understood.
+
+The result must be usable as stable deployed-agent context without runtime web
+research and maintainable through repeatable, human-reviewed repository work.
+
+## 2. Required governing inputs
+
+Read before research:
+
+- `docs/product-spec.md` §§5.4–5.6 and §§6.2–6.5;
+- `docs/architecture.md` §§3.7–3.9 and §§6–8;
+- `docs/testing-strategy.md`;
+- `docs/context-plan.md`;
+- `docs/repository-maintenance.md`;
+- ADR 0013, ADR 0014, and ADR 0015;
+- `docs/design-expansion.md` §5 for rationale and preliminary source leads,
+  not factual authority.
+
+The session must receive or establish:
+
+- the target ESPN fantasy-football season and supported product surfaces;
+- final repository output paths;
+- manifest and module schemas;
+- stable-ID and cross-reference conventions;
+- required module headings and templates;
+- source-priority and research policy;
+- evidence taxonomy;
+- claim-attribution requirements;
+- coverage and review rubrics;
+- build, validation, link-check, and token-measurement commands; and
+- the update-report template.
+
+## 3. Scope and coverage
+
+Required domains:
+
+1. Fantasy-football foundations and glossary.
+2. League creation and setting categories.
+3. Drafts, draft order, keepers, and relevant format distinctions.
+4. Scoring and stat categories.
+5. Rosters, positions, eligibility, lineup slots, and limits.
+6. Lineup changes, kickoff/game locks, postponed/rescheduled games, and
+   unusual timing.
+7. Player availability states and injured-reserve mechanics.
+8. Free agency, waivers, priority, FAAB, claims, drops, processing, and
+   tiebreakers.
+9. Trades, deadlines, review/veto, pending states, cancellation, and
+   commissioner controls.
+10. Fantasy schedules, matchups, standings, tiebreakers, playoffs, byes, and
+    corrections.
+11. League-manager powers, platform controls, and what ESPN versus a
+    commissioner can change.
+12. ESPN conduct/fair-play guidance, enforcement boundaries, and the
+    distinction between documented expectations and technical constraints.
+13. Stat corrections, canceled/suspended/relocated games, failures, and other
+    important edge cases.
+14. The semantics of every supported configurable value, without embedding
+    one league's selected values.
+
+For every domain, cover core mechanics, terminology, controlling settings,
+lifecycle/timing, legality/enforcement, interactions, failure behavior, edge
+cases, and known uncertainty.
+
+## 4. Explicit exclusions
+
+Do not include:
+
+- the owner's league-selected values;
+- house rules or informal league conventions;
+- protected players, preferences, manager observations, or personal strategy;
+- current player/news data;
+- independent performance projections or rankings;
+- repository strategy or conduct instructions beyond describing ESPN's
+  mechanics and guidance;
+- a scraped runtime page corpus;
+- copyrighted full-page copies when attributed summaries/evidence records are
+  sufficient; or
+- inferred claims promoted as documented fact.
+
+Generic mechanics explain what a setting means. Current ESPN tools provide
+the active value. Structured installation memory will later provide house
+rules and personal/league-specific overlays.
+
+## 5. Research policy
+
+There is no assumed single authoritative ESPN rulebook. Treat that as a
+starting orientation, then verify independently.
+
+Use source priority:
+
+1. Current official ESPN Fan Support, product help, and product documentation.
+2. Current ESPN fantasy guides or announcements by responsible product
+   authors.
+3. Sanitized empirical ESPN settings/state/API observations.
+4. Current maintained integration source and technical research used as
+   behavioral leads.
+5. Community reports only for discovering gaps or contradictory behavior that
+   must be labeled and independently tested where possible.
+
+For every material claim record:
+
+- claim/section ID;
+- source ID and URL or empirical artifact;
+- source type and authority;
+- access or observation date;
+- season/version/applicability;
+- evidence state: documented, observed, inferred, contradictory, or unknown;
+- concise supporting note;
+- conflicts and limitations; and
+- last-verified date/revalidation trigger.
+
+Official text can still be incomplete, stale, or inconsistent. Do not erase
+conflicts through prose synthesis. Preserve uncertainty and distinguish
+platform enforcement, configured behavior, commissioner discretion, and
+conduct guidance.
+
+The preliminary ESPN links in `docs/design-expansion.md` §5.16 are leads.
+Verify them and find additional necessary sources. Do not treat the prior
+session's conclusions as an answer key.
+
+## 6. Canonical information architecture
+
+Use modular Markdown with a YAML manifest and structured frontmatter. The
+logical layout is:
+
+```text
+espn-mechanics/
+├── manifest.yaml
+├── glossary.md
+├── foundations.md
+├── league-settings.md
+├── scoring.md
+├── rosters-and-eligibility.md
+├── lineups-and-locks.md
+├── waivers-and-free-agency.md
+├── trades.md
+├── injured-reserve.md
+├── schedules-standings-and-playoffs.md
+├── draft-and-keepers.md
+├── corrections-and-unusual-games.md
+├── commissioner-and-platform-controls.md
+├── conduct-and-enforcement.md
+├── evidence/
+│   ├── sources.yaml
+│   ├── contradictions.md
+│   └── observations.md
+└── generated/
+    ├── full-handbook.md
+    └── always-present.md
+```
+
+Paths may be refined before authoring, but do not collapse the logical
+separation.
+
+Each module requires stable ID, title, topics, applicability, supported
+season/version, last verified, evidence IDs, and a maintained `Core mechanics`
+section. Use consistent headings for concepts, settings, lifecycle, legality,
+interactions, failure behavior, edge cases, and evidence/unknowns.
+
+## 7. Generation and size contract
+
+Author the complete canonical modules first.
+
+The deterministic build must:
+
+1. validate module/frontmatter/evidence schemas;
+2. validate stable IDs, ordering, cross-references, and required coverage;
+3. concatenate modules into the complete handbook;
+4. extract maintained core sections into the always-present artifact;
+5. verify that generated artifacts are current and reproducible;
+6. check links and evidence references; and
+7. measure bytes and tokens using the intended model tokenizer when
+   available.
+
+Do not ask an LLM to independently summarize the handbook during each build.
+Initial planning estimates are 25,000–50,000 tokens for full and 8,000–15,000
+for core; measurements, not these estimates, control evaluation.
+
+## 8. Maintainer skill contract
+
+Create a maintainer-side skill used in human-directed repository sessions,
+not by the deployed fantasy agent.
+
+It must support:
+
+- **comprehensive audit:** preseason coverage/source revalidation across all
+  modules; and
+- **focused correction:** named module, claim, source, contradiction, or
+  observed discrepancy.
+
+The skill must:
+
+- read current modules, evidence, generated artifacts, and review history;
+- research official sources first;
+- state facts it must not infer;
+- distinguish every evidence state;
+- update canonical and core sections together;
+- run deterministic build/validation/link/token checks;
+- update affected tests/evaluations;
+- produce a human review report; and
+- never commit or promote unreviewed research automatically.
+
+Prefer a concise `SKILL.md` with linked references, templates, and
+deterministic scripts rather than embedding the full research manual in the
+activation file.
+
+## 9. Required outputs
+
+The first-generation session must deliver:
+
+- canonical manifest and glossary;
+- complete mechanics modules covering every required domain;
+- claim-linked source records with URLs, access dates, authority,
+  applicability, evidence state, and last-verified data;
+- contradiction, observation, unknown, and coverage-gap records;
+- deterministically generated full and always-present artifacts;
+- the maintainer skill, references, templates, and validation/build/measurement
+  scripts;
+- schema, link, stable-ID, coverage, generation-consistency, and token-size
+  validation results;
+- a source-and-coverage report showing what was and was not established;
+- an update/review report listing claims, evidence, unresolved questions,
+  limitations, and recommended follow-up; and
+- a clean handoff package or instructions for a separate fresh review session.
+
+It must not deliver league-specific values, house rules, personal preferences,
+an unreviewed scraped corpus, or inferred claims disguised as established
+mechanics.
+
+## 10. Review and acceptance
+
+The authoring session is not self-approving. Prefer a separate fresh review
+session that:
+
+- samples claims against primary evidence;
+- checks every required domain;
+- challenges contradictions and unsupported certainty;
+- verifies full/core generation and token measurements;
+- runs representative mechanics and distant-attention evaluations;
+- checks that core mode, if later selected, can find detailed modules through
+  bounded files; and
+- confirms no deployed-agent web or repository-write capability is implied.
+
+Only reviewed outputs may be promoted into the runtime context path.

@@ -9,7 +9,9 @@ fantasy agent outside conversation history
 
 This file is the detailed review trail, not the product specification,
 architecture contract, roadmap, or primary source of final decisions. The
-approved decisions were promoted to living documents on July 25, 2026.
+projection/context decisions were promoted on July 25, 2026, and the
+repository-versus-installation and no-runtime-web corrections were promoted on
+July 26, 2026.
 
 ## Current decision frame
 
@@ -40,8 +42,9 @@ ambiently only when it materially helps with at least one of:
 Information that merely helps a human build a weekly projection from scratch
 is no longer a reason for permanent inclusion. Nor is possible usefulness in
 an unspecified investigation enough to create an on-demand product
-integration. Exceptional research can use ordinary browsing without giving
-the datum a planned schema, source, or workflow.
+integration. The deployed agent has no generic browsing capability;
+exceptional research belongs in a separate human-directed maintainer session
+without giving the datum a planned runtime schema, source, or workflow.
 
 ## Placement and release legend
 
@@ -156,9 +159,9 @@ incompatibility exists, omit A07 entirely.
 
 Configuration is split into three layers:
 
-1. **Generic ESPN/platform semantics** belong in stable adapter contracts,
-   implementation documentation, or workflow instructions. Do not repeat
-   generic prose in the live fantasy reference.
+1. **Generic ESPN/platform semantics** belong in the curated mechanics
+   handbook and stable adapter contracts. Do not repeat generic prose in the
+   live fantasy reference.
 2. **This league's selected configuration values** belong in a slow-changing,
    cacheable league-config block. They are factual data and must be refreshed
    if the commissioner changes them.
@@ -177,7 +180,7 @@ Configuration is split into three layers:
 | B07 | Acquisition and roster-move limits | **Split · Planned.** Configured weekly/season limits stay in slow-changing league config. Current used/remaining counters stay live. Generic enforcement semantics belong in the adapter contract. |
 | B08 | Trade rules | **Slow-changing league config · Planned.** Include enabled state, deadline, review/veto mechanism, review period, and configured limits. Generic ESPN trade semantics stay outside; pending trades remain live. |
 | B09 | Playoff format and tiebreakers | **Slow-changing league config · Planned.** Include this league's teams, seeds, byes, weeks, round lengths, and tiebreakers. Generic bracket prose stays outside; current seeds and clinch/elimination state remain live. |
-| B10 | Keeper or dynasty rules and costs | **Conditional league policy/config · Planned.** ESPN-configured values are slow-changing data. Commissioner or house rules not represented by ESPN belong in an authoritative versioned league-policy record, not generic prose or model memory. Omit in redraft leagues. |
+| B10 | Keeper or dynasty rules and costs | **Conditional league policy/config · Planned.** ESPN-configured values are slow-changing data. Commissioner or house rules not represented by ESPN belong in structured installation memory, not generic prose or Git. Omit in redraft leagues. |
 | B11 | League schedule and matchup-period mapping | **Slow-changing league config plus live period · Initial.** Keep the mapping; expose only the current period separately in live orientation. |
 | B12 | League-specific stat corrections | **Conditional live event · Planned.** Generic stat-correction behavior belongs outside the reference; include only an actual correction that affects current results or standings. |
 
@@ -233,8 +236,9 @@ separate context; do not collapse them into a subjective “luck” score.
 This category was intentionally pruned after adopting ESPN projection
 authority. “The agent might occasionally answer a question about it” is not
 enough to justify a planned source, schema, refresh process, tests, or dedicated
-tool. General browsing can answer an exceptional team-statistics question
-without making the datum a product feature.
+tool. The absence of a product integration means the deployed agent does not
+research the question through generic browsing; a human-directed maintainer
+session may investigate whether a durable integration is justified.
 
 | ID | Candidate | Revised disposition and rationale |
 |---|---|---|
@@ -520,33 +524,36 @@ E/F/I/K records.
 
 ## N. Structured knowledge and memory
 
-This remains separate from transcript memory and the replaceable live
-reference. A working name is **structured league notebook**.
+This remains separate from transcript memory, the repository baseline, and
+the replaceable live reference. Its schema and relationship to open
+agent-managed memory require a dedicated design session. A working name is
+**structured installation memory**.
 
 | ID | Candidate | Revised disposition and rationale |
 |---|---|---|
-| N01 | Owner's durable preferences and strategy | **Policy/notebook · Initial.** Explicit user-controlled preferences. |
-| N02 | Protected players and hard constraints | **Policy · Initial.** Authoritative and version-controlled. |
-| N03 | Manager negotiation tendencies | **Notebook · Planned.** Structured, sourced observations for trade workflows. |
+| N01 | Owner's durable preferences and strategy | **Structured memory · Initial.** Explicit owner-specific preferences and strategy overrides remain outside Git. |
+| N02 | Protected players and hard constraints | **Structured memory · Initial.** Authoritative installation-specific constraints; exact mutation and confirmation rules require the memory design. |
+| N03 | Manager negotiation tendencies | **Structured memory · Planned.** Structured, sourced observations for trade workflows. |
 | N04 | Manager behavioral patterns backed by history | **Derived in the relevant workflow · Planned.** Compute measurable patterns from C17/C19 rather than storing a duplicate notebook assertion. Only a user-confirmed interpretation may become N03. |
-| N05 | Manager fandom or known player preferences | **Conditional notebook · Planned.** Retain only when explicitly supplied or confirmed and useful to negotiation; never infer it from a small transaction sample. |
-| N06 | League norms | **Split without duplication · Planned.** Compute measurable norms from league history inside the relevant workflow. Store only explicit commissioner conventions or user-confirmed social norms in the notebook. |
+| N05 | Manager fandom or known player preferences | **Conditional structured memory · Planned.** Retain only when explicitly supplied or confirmed and useful to negotiation; never infer it from a small transaction sample. |
+| N06 | League norms | **Split without duplication · Planned.** Compute measurable norms from league history inside the relevant workflow. Store only explicit commissioner conventions or user-confirmed social norms in structured memory. |
 | N07 | Player scouting narratives | **Retired · Reject product integration.** They create an unstructured competing player assessment. |
 | N08 | Agent-generated hypotheses | **Retired from the initial notebook design · Reject.** An open-ended hypothesis store adds provenance, contradiction, expiry, and self-reinforcement complexity without an approved consumer. |
-| N09 | User corrections | **Notebook/policy · Initial.** High priority until superseded by authoritative current facts. |
-| N10 | Negotiation history and prior conversations | **Notebook · Planned.** Structured records rather than transcript dependence. |
+| N09 | User corrections | **Structured memory · Initial.** High priority until superseded by authoritative current facts. |
+| N10 | Negotiation history and prior conversations | **Structured memory · Planned.** Structured records rather than transcript dependence. |
 | N11 | Decisions and lessons learned | **Retired · Reject.** Risks hindsight overfitting and self-reinforcing errors; retain auditable action history as operations data, not generalized model lessons. |
-| N12 | Explicitly rejected recurring ideas | **Notebook/policy · Planned.** Prevents repeated unwanted proposals. |
+| N12 | Explicitly rejected recurring ideas | **Structured memory · Planned.** Prevents repeated unwanted proposals. |
 
 Required separation:
 
 - Hard current facts remain in the replaceable live reference.
 - Deterministic metrics are regenerated when practical.
 - Only approved, typed subjective observations such as negotiation tendencies
-  live in the structured notebook.
+  live in structured memory.
 - Generic memory and compaction do not absorb or rewrite live data.
-- Notebook writes require explicit evidence, provenance, contradiction, review,
-  and expiry rules.
+- Structured-memory writes require the field-level provenance, contradiction,
+  review, confirmation, and expiry rules selected in the dedicated memory
+  design.
 
 ## O. Rejected and out-of-scope candidates
 
@@ -616,4 +623,4 @@ ambient reference.
    size, and sourcing feasibility.
 3. Review waiver, trade, keeper, and deterministic calculation workflows.
 4. Set event-tape materiality and bounded-retention rules.
-5. Define the deliberately narrow structured league notebook.
+5. Complete the dedicated structured/open installation-memory design.

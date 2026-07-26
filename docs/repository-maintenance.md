@@ -1,0 +1,56 @@
+# Repository Maintenance
+
+**Status:** Living project-specific recurring-maintenance checklist
+**Last updated:** July 26, 2026
+
+## Scope
+
+This file records only recurring maintenance obligations specific to
+version-controlled artifacts in this project. It is intentionally short.
+
+It does not restate ordinary development practices, dependency hygiene,
+backup operations, deployment administration, or personal installation and
+memory review. Detailed steps belong in the owning skill or verification
+procedure rather than being duplicated here.
+
+## Recurring tasks
+
+### RM-01 — ESPN mechanics preseason audit
+
+- **Trigger:** Once per fantasy season after ESPN exposes the new season's
+  product behavior and before the owner's draft; also when a focused
+  discrepancy demonstrates that the handbook may be wrong.
+- **Procedure:** Run the repository's `update-espn-mechanics` maintainer skill
+  in comprehensive mode for the preseason audit or focused mode for a named
+  correction.
+- **Owned artifacts:** Canonical mechanics modules and manifest, evidence and
+  contradiction records, generated full/core handbooks, validation scripts,
+  related fixtures/evaluations, and context-plan measurements.
+- **Completion evidence:** Human-reviewed update report; schema, stable-ID,
+  evidence, link, coverage, generation-consistency, and token checks; fresh
+  review when claims materially changed.
+- **Approval:** Research does not become authority until the repository change
+  is reviewed and approved.
+
+### RM-02 — ESPN API contract audit
+
+- **Trigger:** Once per fantasy season before relying on the new season in
+  production, and whenever ESPN behavior, fields, views, writes, or response
+  shapes materially diverge from committed contracts.
+- **Procedure:** Revalidate only the ESPN fields, views, mappings, projection
+  surfaces, legality/lock behavior, and write outcomes upon which released
+  capabilities depend.
+- **Owned artifacts:** Dated capability/evidence records, sanitized fixtures,
+  parsers/models, schemas, contracts, and affected tests/documentation.
+- **Completion evidence:** Current-season sanitized captures, passing contract
+  tests, explicit unsupported/unknown cases, and a review of any mechanics
+  handbook implications.
+- **Approval:** Live probes are read-only by default. Writes follow the
+  controlled-live gates in `docs/testing-strategy.md`.
+
+## Adding an entry
+
+Add a recurring task only after the project identifies a concrete artifact
+that predictably becomes stale and a project-specific procedure that prevents
+meaningful failure. Do not add generic reminders merely because they are good
+engineering practice.

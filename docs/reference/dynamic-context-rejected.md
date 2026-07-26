@@ -1,7 +1,7 @@
 # Rejected Dynamic-Context Candidates
 
 **Status:** Decision rationale reference  
-**Last updated:** July 25, 2026  
+**Last updated:** July 26, 2026
 **Authoritative retained set:** `docs/product-spec.md` §5.4.1  
 **Detailed exploration:** `docs/design-context-candidates.md` and
 `docs/design-expansion.md`
@@ -128,9 +128,11 @@ the model, with its formula and sample size visible.
 ## 7. No miscellaneous on-demand bucket
 
 Data is not retained as a planned integration merely because the agent could
-conceivably investigate it. Exceptional questions may use ordinary browsing,
-but that does not create a source, schema, refresh process, test obligation, or
-runtime-context field.
+conceivably investigate it. The deployed agent has no generic browsing
+capability. A separate human-directed maintainer session may research whether
+an exceptional need justifies a durable source and bounded integration, but
+that possibility does not create a runtime schema, refresh process, test
+obligation, or context field.
 
 Reopening a rejected integration requires:
 

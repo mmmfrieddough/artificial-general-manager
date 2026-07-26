@@ -1,6 +1,6 @@
 # ADR 0007: Split storage among Git, OpenClaw state, and SQLite
 
-**Status:** Accepted  
+**Status:** Superseded by ADR 0014
 **Date:** July 21, 2026
 
 ## Context

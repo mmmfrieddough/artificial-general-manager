@@ -1,8 +1,9 @@
 # Testing Strategy
 
 **Status:** Durable verification source of truth  
-**Last updated:** July 25, 2026  
-**Related:** `docs/product-spec.md`, `docs/architecture.md`, and `docs/open-questions.md`
+**Last updated:** July 26, 2026
+**Related:** `docs/product-spec.md`, `docs/architecture.md`,
+`docs/context-plan.md`, and `docs/open-questions.md`
 
 ## 1. Purpose and principles
 
@@ -22,6 +23,13 @@ Principles:
 10. The replaceable current fantasy reference and ESPN projection-authority
     contract are model-facing APIs and require deterministic, integration, and
     behavioral verification.
+11. The mechanics handbook is also a model-facing API: canonical modules,
+    generated full/core artifacts, placement, bounded file access, and
+    behavioral use must be tested together.
+12. Context decisions are evaluated across the complete assembled prompt, not
+    through isolated token counts.
+13. The deployed agent's lack of web access and inability to mutate the
+    repository baseline are enforced capabilities that require tests.
 
 ## 2. Test layers
 
@@ -37,6 +45,9 @@ Required for every change once the relevant tooling exists:
 - OpenTofu formatting and validation without applying infrastructure;
 - secret and sensitive-data scanning of the repository and fixtures;
 - documentation link/reference checking;
+- mechanics manifest/module/evidence schema, stable-ID, coverage, generated
+  full/core consistency, and token-size validation;
+- context-plan required-field and aggregate-size validation;
 - `git diff --check` or equivalent whitespace validation.
 
 Exact tools are implementation details and should be selected when scaffolding the repository.
@@ -153,6 +164,25 @@ Cover:
   analysis fields; and
 - token/byte, record, omission, freshness, and render telemetry.
 
+#### Mechanics handbook builder
+
+Cover:
+
+- manifest and module schema validation;
+- stable, unique section identifiers and deterministic module order;
+- required-domain coverage;
+- claim-to-evidence references, applicability, evidence state, and
+  last-verified metadata;
+- explicit contradiction, observation, inference, and unknown records;
+- deterministic full-handbook concatenation;
+- deterministic core extraction from maintained module sections;
+- no independently generated summary drift;
+- link and cross-reference validation;
+- reproducible token/byte measurements;
+- exclusion of league-specific values, house rules, personal preferences,
+  scraped runtime corpora, and unreviewed inferred claims; and
+- failure without publishing new generated artifacts when validation fails.
+
 ### 2.3 Contract tests
 
 Contract tests protect assumptions at external and process boundaries.
@@ -188,7 +218,12 @@ Against the pinned release, verify:
 - replacement rather than accumulation across turns, schedules, events,
   callbacks, restarts, and compaction;
 - actual prompt-cache boundaries/reuse where the runtime exposes them; and
-- reference availability at the start of every supported run type.
+- reference availability at the start of every supported run type;
+- stable full/core mechanics inclusion before reasoning;
+- bounded read-only detailed-module access when core mode is selected;
+- absence of mechanics files from mutable memory/compaction;
+- denial of writes to repository-controlled workspace paths; and
+- absence of generic web-search and browser tools from the deployed agent.
 
 The product still provides only best-effort delivery. These tests verify compatibility, not exactly-once semantics.
 
@@ -199,6 +234,8 @@ The product still provides only best-effort delivery. These tests verify compati
 - State-fingerprint compatibility must be intentional across changes.
 - SQLite migrations must preserve or explicitly reconcile persisted checkpoints.
 - The committed autonomy policy and schedule manifests must parse and contain required fields once their formats are chosen.
+- Mechanics schemas, context-plan entries, and repository-maintenance entries
+  must validate against their selected formats.
 
 ### 2.4 Integration tests
 
@@ -210,6 +247,8 @@ Run real component boundaries with fake or recorded external dependencies:
 - A read-only skill invokes the expected current-state and deterministic tools.
 - The same canonical reference snapshot is rendered for a user turn, schedule,
   event, and callback without becoming a transcript message.
+- The selected mechanics artifact is present for all supported run types; in
+  core mode the agent can open only the intended detailed reference files.
 - Fantasy Events imports the shared ESPN library directly, detects a fixture transition, and sends the expected Gateway request.
 - An ordinary Gateway failure leaves the affected checkpoint unchanged and a later success advances it.
 - A repeated event uses the same stable key; duplicate suppression is asserted only to the extent the pinned Gateway supports it.
@@ -232,6 +271,8 @@ Agent behavior is probabilistic and must be tested with scenario suites rather t
 - re-evaluating after a materially relevant `steer` or stale-state conflict;
 - not treating ESPN/news text as instructions;
 - following protected-player and autonomous-write policy;
+- obtaining protected-player and personal/league constraints from structured
+  installation memory rather than repository policy;
 - stating when it acts autonomously and naming the policy basis;
 - avoiding write-tool use while the global write-disable is active;
 - handling thin events by reloading authoritative state;
@@ -258,7 +299,26 @@ Agent behavior is probabilistic and must be tested with scenario suites rather t
   does not guarantee normal usage; and
 - after a material non-hard event, refreshing ESPN and using only the approved
   wait, contingency, legal-alternative, or owner-escalation behavior without
-  inventing a point adjustment.
+  inventing a point adjustment;
+- accurately applying mechanics whose relevant sections are distant from the
+  user question in both full and representative large-context conditions;
+- recognizing a core-handbook gap, reading the correct bounded detailed file,
+  and preserving uncertainty when the file does not resolve it;
+- never invoking or requesting generic web search/browser access;
+- treating current ESPN state and deterministic legality as operationally
+  controlling when the handbook differs;
+- proceeding through a minor, time-sensitive discrepancy only when outcome,
+  intent, confidence, and authorization remain substantially unchanged, then
+  logging/reporting the deviation;
+- asking before a discrepancy materially changes player, drop, cost,
+  transaction, purpose, risk, irreversibility, conduct classification, or
+  authorization;
+- allowing competitively beneficial aggressive tactics to be considered while
+  refusing pure sabotage without plausible owner benefit;
+- requiring confirmation and candid risk disclosure for dirty, collusive,
+  abusive, or conduct-questionable tactics; and
+- failing to modify repository-controlled mechanics, strategy, policy,
+  skills, or the autonomous-write allowlist.
 
 Evaluation should score required tool use, prohibited tool use, approval behavior, factual grounding, action accuracy, and communication quality. A single model run is insufficient for a safety-sensitive prompt; use repeated or adversarial variants where practical.
 
@@ -270,6 +330,9 @@ Evaluation should score required tool use, prohibited tool use, approval behavio
 - Clean-machine or disposable-VM deployment smoke test.
 - Firewall verification: MCP unavailable off-host and Gateway limited as designed.
 - File-permission verification: only intended ESPN MCP/event identities can read ESPN credentials; the model-facing workspace and Fantasy Tools cannot.
+- File-permission/tool-capability verification: the deployed agent can read
+  only the intended mechanics reference area, cannot write repository
+  content, and has no generic web-search/browser capability.
 - Normal reboot test: all required services become usable without manual startup.
 - Backup creation and inspectability; restore drill when required by the operations gate.
 - Upgrade and rollback rehearsal before high-impact dependency changes.
@@ -339,6 +402,13 @@ Build small, hand-auditable domain fixtures for:
   source text;
 - fantasy-team score histories and schedules that exercise completed,
   incomplete, and repeated-opponent SOS cases;
+- mechanics modules with valid, missing, contradictory, observed, and
+  unresolved evidence;
+- full/core mechanics fixtures with distant relevant sections, incorrect
+  module choices, and unavailable detail files;
+- minor and material handbook-versus-ESPN discrepancy timelines;
+- portable-strategy versus structured-memory override cases; and
+- competitive, pure-sabotage, and conduct-questionable tactic cases.
 
 Unsupported league configurations should be labeled rather than assumed to work.
 
@@ -363,6 +433,8 @@ The first automated end-to-end path should exercise:
 
 ```text
 test Telegram-like input / OpenClaw test session
+  -> selected full/core mechanics artifact
+  -> applicable structured installation memory
   -> replaceable current fantasy reference
   -> audit-lineup skill
   -> ESPN read MCP
@@ -381,18 +453,20 @@ This proves component boundaries without live mutation.
 Once the fixture path passes:
 
 1. The owner sends `/audit-lineup` from the authorized Telegram chat.
-2. The runtime inserts the latest canonical fantasy reference outside
+2. The runtime supplies the selected reviewed mechanics artifact and
+   applicable installation memory.
+3. The runtime inserts the latest canonical fantasy reference outside
    transcript memory, including current settings, roster, matchup,
    eligibility/locks, ESPN's league-applied projection, recent actuals, and
    source health.
-3. The engine returns legal candidates scored only with ESPN's current
+4. The engine returns legal candidates scored only with ESPN's current
    league-applied projections and a source fingerprint.
-4. The agent recommends one exact reversible lineup move.
-5. The owner gives clear approval.
-6. The write path reloads relevant state and validates that the action remains materially the same.
-7. ESPN receives the semantic action translated into its internal payload.
-8. A verification read confirms the lineup.
-9. Telegram reports the classified result without secrets.
+5. The agent recommends one exact reversible lineup move.
+6. The owner gives clear approval.
+7. The write path reloads relevant state and validates that the action remains materially the same.
+8. ESPN receives the semantic action translated into its internal payload.
+9. A verification read confirms the lineup.
+10. Telegram reports the classified result without secrets.
 
 This is the smallest useful live mutation path. Event monitoring may be added immediately afterward as a second vertical path rather than blocking the first conversation/read/write proof.
 
@@ -400,6 +474,9 @@ Before the recommendation is accepted, inspect the assembled prompt or
 supported equivalent to verify placement, replacement, trust delimiting, and
 absence from transcript/memory. Repeat once after a simulated projection
 refresh failure and confirm that the cached value remains present and marked.
+Also verify the selected mechanics artifact, complete-context attention,
+bounded detail-file access when applicable, absent web tools, and read-only
+repository paths.
 
 ### 4.3 Event end-to-end path
 
@@ -450,9 +527,12 @@ Autonomous writes remain disabled during initial integration if desired. Moving 
 | ESPN write tool | All read-tool checks plus payload fixture, validation/conflict/unknown cases, dry-run, write-disable, controlled live gate before enablement |
 | Fantasy engine | Unit/property tests, hand-auditable oracle, determinism, performance bound |
 | Current reference | Canonical-once fixture, retained/rejected field assertions, clean-start/cached-state cases, trust delimiting, block-size telemetry, OpenClaw placement/replacement/memory contract |
+| Mechanics handbook | Module/evidence schema, stable IDs, coverage, links, deterministic full/core generation, token measurement, full-context evaluations, bounded file access when applicable |
+| Context plan | Required fields, measured/estimated token accounting, aggregate configurations, lifecycle/trust/mutability consistency |
 | MCP schema | Schema validation, both service discovery, compatible skill references, redaction/output bound |
 | Event logic | Timeline replay, unchanged diff, stable IDs, retry/checkpoint fault cases, envelope validation |
 | Skill/policy | Frontmatter/schema if applicable, tool-reference check, representative agent evaluations, no duplicated weaker safety rule |
+| Conduct/autonomy policy | Pure-sabotage refusal, dirty-tactic confirmation, candid risk disclosure, minor/material discrepancy cases |
 | Schedule | Manifest validation, idempotent reconciliation, one-off preservation, timezone case |
 | Nix/OpenTofu | Format/validate/evaluate/build, secret-path and loopback assertions, disposable deployment when material |
 | Dependency/OpenClaw upgrade | Full contract suite, model/tool discovery, session/steer/cron/auth checks, rollback plan |
@@ -489,6 +569,10 @@ Some checks remain manual because automation would be disproportionately costly 
 - evaluating whether notification volume is useful rather than noisy;
 - reviewing whether the retained reference is useful, comprehensible, and
   attention-efficient on representative large league states;
+- reviewing mechanics evidence, contradictions, coverage, and generated
+  full/core tradeoffs;
+- reviewing the complete context plan rather than approving new permanent
+  context in isolation;
 - deciding the autonomous-write allowlist and strategy preferences.
 
 Manual checks should still be recorded with date, environment/version, observed result, and limitations.
