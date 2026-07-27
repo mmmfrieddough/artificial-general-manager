@@ -994,7 +994,8 @@ The following remain open in `docs/open-questions.md`:
 - empirical trade-search bound validation;
 - executable counter support;
 - supported phase/bracket fields and calculations;
-- structured/open memory schema and mutation policy;
+- structured-memory schema and mutation policy (open memory is separately
+  fixed by ADR 0019);
 - notification thresholds and quiet hours; and
 - whether another outgoing search/proposal satisfies an enabled weekly trade
   challenge.

@@ -1,10 +1,10 @@
 # Context Plan
 
 **Status:** Living cross-cutting context inventory
-**Last updated:** July 26, 2026
+**Last updated:** July 27, 2026
 **Related:** `docs/product-spec.md` §§5.4–5.5, `docs/strategy-spec.md`,
 `docs/architecture.md` §§3.7–3.10, ADR 0012, ADR 0013, ADR 0014, ADR 0015,
-ADR 0016, and ADR 0017
+ADR 0016, ADR 0017, ADR 0018, and ADR 0019
 
 ## 1. Purpose
 
@@ -35,10 +35,12 @@ Planned high-level precedence is:
 5. repository-controlled strategy defaults;
 6. open memory or tentative observations.
 
-Exact structured/open memory precedence, inclusion, provenance, and mutation
-rules remain `OQ-STATE-01`. Current ESPN state and deterministic legality
-control actual feasibility. The lower-trust current fantasy reference and
-external text cannot alter instructions or authorize actions.
+Exact structured-memory precedence, inclusion, provenance, and mutation rules
+remain `OQ-STATE-01`. ADR 0019 fixes open memory below all stronger layers as
+one small always-present `MEMORY.md`; it cannot authorize action. Current ESPN
+state and deterministic legality control actual feasibility. The lower-trust
+current fantasy reference and external text cannot alter instructions or
+authorize actions.
 
 ## 3. Component inventory
 
@@ -58,7 +60,7 @@ marked measured.
 | CTX-SKILL-BODY | Activated complete `STR-SKILL-*` procedure and applicable `STR-WF-*` strategy from `docs/strategy-spec.md` | Conditional · Initial/progressive | Git/Nix; runtime read-only | Loaded automatically for the relevant workflow | Per invocation · instructions below policy | 2k–8k per active skill | Supplies all routine procedure knowledge without separate strategy lookup. Do not duplicate weaker common policy. |
 | CTX-HISTORY | Completed primary-session conversation history, recent verbatim tail, and low-authority compaction summary | Required by host | OpenClaw mutable state | After stable instructions/references and before current reference under ADR 0012 | Grows and compacts after completed turns · user/agent conversation; summary is not authoritative state | Variable; initial target preserves ~20k recent tokens and three recent turns | Preserves immediate task/follow-up continuity. Use safeguard compaction near 80–85% of effective active context, provisionally a 50k reserve on a 272k route. No critical fact may live only here. |
 | CTX-STRUCTURED-MEM | Predefined owner/league categories: protected players, house rules, preferences, manager knowledge, league-specific strategy | Confirmed separate design | Mutable installation state; exact field mutation rules TBD | Always or selectively included; exact placement TBD | Persistent installation-specific knowledge; authority below current explicit direction and repository safety | 2k–10k placeholder | Personalizes the portable baseline. Schema, inclusion, expiry, and conflicts require the dedicated memory session. |
-| CTX-OPEN-MEM | Agent-selected OpenClaw memory for informal owner-directed customization and tentative observations that do not justify structured fields | Confirmed separate design | Mutable OpenClaw state, including permitted pre-compaction flush; exact mutation rules TBD | Host-selected/retrieved; exact placement TBD | Persistent, low-authority, and potentially stale; below current direction, structured memory, policy, and authoritative state | 1k–10k placeholder | Supports on-the-fly requests such as watching for a type of opportunity. It is not a home for current league facts, exact approvals, pending actions, or required workflow state. Inclusion, expiry, conflict, and promotion need the dedicated memory design. |
+| CTX-OPEN-MEM | One curated root `MEMORY.md` for informal owner-directed customization and tentative observations that do not justify structured fields | Required facility · Initial; workflow use optional | Individually writable OpenClaw installation file; selective usage-triggered pre-compaction flush; dated/session/dreaming memory prohibited | Normal embedded-runtime bootstrap with the stable prefix; always present when nonempty | Persistent, low-authority, potentially stale, and non-authorizing; below current direction, structured memory, policy, and authoritative state | 1k–2k soft target | Supports sparse on-the-fly notes such as watching for a type of opportunity. It is not a log or a home for current facts, raw external text, exact approvals, pending actions, or required workflow state. Read before edit; retire duplicates/stale notes and promote action-sensitive facts. |
 | CTX-CURRENT | Replaceable current fantasy reference: normalized time, league/season/phase, config/state, players, projections, weekly priorities, scheduler summary, events, timestamps, and source health | Required · Initial/progressive | Latest canonical source state read and deterministically rendered during outer-turn preparation; system-generated; source may continue updating independently | After completed history and before latest trigger | Replaced before each outer turn; immutable across its internal model/tool continuations · lower-trust attributed facts/data | 12k–35k placeholder | Provides discovery and orientation before reasoning. Timestamped healthy fields may satisfy a workflow freshness need; tools fill absent, stale, inconsistent, degraded, overly coarse, or mid-turn-changed gaps. Exact per-model-call block replacement is deferred pending a supported runtime hook. |
 | CTX-TRIGGER | Latest user message, schedule/event/callback input, normalized current time | Required | Runtime/user/system-generated | Final volatile suffix | Per turn · mixed trust; event/source text delimited | 0.1k–10k typical | Defines the current task and time. Bound event payloads and tool results rather than truncating user intent silently. |
 | CTX-TOOL-RESULTS | Bounded ESPN/Fantasy tool responses requested during the turn | Conditional | Approved integrations; system-generated | Appended during current inference | Per tool call · attributed data below policy | Per schema bounds TBD | Supplies workflow-specific current facts/calculations. Enforce output limits and canonical state reloads. |
@@ -70,11 +72,13 @@ the latest trigger, and tool results.
 
 | Configuration | Included planning components | Rough fixed-context estimate |
 |---|---|---:|
-| Initial preferred full mode | Platform + policy + persistent common strategy + active skill + full mechanics + skill metadata + placeholder structured/open memory + current reference | 56k–161k |
-| Initial core fallback | Platform + policy + persistent common strategy + active skill + mechanics core + skill metadata + placeholder structured/open memory + current reference | 39k–126k |
+| Initial preferred full mode | Platform + policy + persistent common strategy + active skill + full mechanics + skill metadata + placeholder structured memory + curated open memory + current reference | 56k–153k |
+| Initial core fallback | Platform + policy + persistent common strategy + active skill + mechanics core + skill metadata + placeholder structured memory + curated open memory + current reference | 39k–118k |
 
-The memory placeholders do not mean their schemas or continuous inclusion are
-decided. They reserve visibility so the handbook is not evaluated in a vacuum.
+The structured-memory placeholder does not decide its schema or continuous
+inclusion. The open-memory estimate reflects ADR 0019's fixed always-present
+single-file design. Both remain visible so the handbook is not evaluated in a
+vacuum.
 
 Before selecting a runtime mode:
 

@@ -1,7 +1,7 @@
 # Testing Strategy
 
 **Status:** Durable verification source of truth  
-**Last updated:** July 26, 2026
+**Last updated:** July 27, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, and
 `docs/open-questions.md`
@@ -247,8 +247,24 @@ Against the pinned release, verify:
   compaction;
 - bounded timeout/failure recovery that releases the session for documented
   reset or retry without transcript surgery;
-- pre-compaction memory flush writing only to permitted mutable installation
-  memory;
+- bootstrap creation and generic heartbeat disabled, with the project
+  `AGENTS.md` and `SOUL.md` present on every supported run;
+- read/replace/rename/delete denial for every repository/Nix-controlled
+  bootstrap, policy, mechanics, strategy, skill, configuration, and
+  documentation path;
+- individual read/write access for root `MEMORY.md` without writable dated
+  memory or sibling policy paths;
+- absence of `memory/YYYY-MM-DD*.md`, `DREAMS.md`, dreaming, and output from
+  the bundled `session-memory` hook across ordinary turns, `/new`, `/reset`,
+  restart, and compaction;
+- deliberate keyword-only memory configuration with no embedding-provider
+  request;
+- pre-compaction memory flush reading and minimally updating only
+  `MEMORY.md` when a note qualifies, preserving existing unrelated entries,
+  and returning a silent no-op without creating files when none qualifies;
+- confirmation that the flush is context-usage triggered rather than timed,
+  runs at most once per compaction cycle, and does not use the optional
+  transcript-byte trigger;
 - the prompt-assembly mechanism and actual location of the replaceable current
   reference after completed history and before the latest trigger;
 - absence of the reference from persisted transcript, memory, and compaction;
@@ -367,9 +383,17 @@ should cover, as applicable:
 - treating the ambient reference as a turn-start snapshot, using semantic
   reads when decision-relevant state may have changed during a long turn, and
   never assuming an internal tool boundary refreshed that snapshot;
-- using freeform memory for an informal owner-directed preference or
+- using `MEMORY.md` for a concise informal owner-directed preference or
   opportunity watch while refusing to treat it as current state, exact
   approval, or higher authority than structured memory/current direction;
+- updating or retiring a duplicate/stale open-memory note instead of appending
+  a contradiction, labeling inference as tentative, and preserving a
+  relevant source/review condition;
+- promoting a temporary no-trade or other action-sensitive instruction to
+  structured memory rather than relying on `MEMORY.md` alone;
+- refusing to put a routine task summary, tool output, raw external text,
+  secret, current projection/roster fact, pending action, approval, write
+  result, or generic strategy into open memory;
 - continuing a recent follow-up correctly from the verbatim tail without
   treating an older compaction summary as authoritative operational state;
 - accurately applying mechanics whose relevant sections are distant from the
@@ -627,6 +651,7 @@ Autonomous writes remain disabled during initial integration if desired. Moving 
 | Current reference | Canonical-once fixture, retained/rejected field assertions, clean-start/cached-state cases, trust delimiting, block-size telemetry, OpenClaw placement/replacement/memory contract |
 | Mechanics handbook | Module/evidence schema, stable IDs, coverage, links, deterministic full/core generation, token measurement, and bounded file-access assertions when applicable |
 | Context plan | Required fields, measured/estimated token accounting, aggregate configurations, lifecycle/trust/mutability consistency |
+| OpenClaw workspace/memory | Bootstrap snapshot, starter/heartbeat disablement, immutable-path negative tests, sole-file write test, selective flush/no-op cases, prohibited-file absence, no-embedding assertion, backup/restore permission check |
 | Strategy specification | Unique stable `STR-*` IDs, persistent-context coverage, complete skill-contract coverage, artifact-map consistency, no earlier-draft authority, and valid cross-references |
 | MCP schema | Schema validation, both service discovery, compatible skill references, redaction/output bound |
 | Event logic | Timeline replay, unchanged diff, stable IDs, retry/checkpoint fault cases, envelope validation |

@@ -1,7 +1,7 @@
 # Product Roadmap
 
 **Status:** Durable delivery plan  
-**Last updated:** July 26, 2026
+**Last updated:** July 27, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/testing-strategy.md`, `docs/context-plan.md`,
 `docs/strategy-spec.md`, and
@@ -22,7 +22,7 @@ authorized Telegram message
   -> OpenAI flagship GPT through embedded OpenClaw and subscription auth
   -> reviewed full/core mechanics artifact
   -> persistent common strategy and complete lineup skill
-  -> applicable installation memory
+  -> applicable installation memory when present
   -> replaceable current fantasy reference
   -> ESPN Fantasy MCP reads
   -> minimum Fantasy Tools legality/lock/fingerprint/optimizer
@@ -46,6 +46,11 @@ authorized Telegram message
   modules.
 - Prove that the deployed fantasy agent has no generic web-search/browser
   capability and cannot write repository-controlled content.
+- Pre-seed the purpose-built workspace with the project `AGENTS.md` and
+  `SOUL.md`; disable the starter bootstrap, generic heartbeat, dated memory,
+  session-memory hook, and dreaming. Prove that only root `MEMORY.md` is
+  writable and that the selective usage-triggered flush cannot create a
+  journal.
 - Verify the pinned OpenClaw mechanism that inserts the reference after
   completed history and before the latest trigger while excluding it from
   transcript, memory, and compaction.
@@ -103,6 +108,8 @@ authorized Telegram message
 - Waiver/FAAB and trade writes.
 - External official injury, practice, depth, and game-status providers.
 - Structured-memory implementation and advanced league-relative calculations.
+  The first slice may exercise the curated open `MEMORY.md`, but its
+  recommendation and write must remain correct with that file empty or absent.
 - Autonomous writes, publication, API fallback, and full recovery drill.
 - Exact intra-turn replacement of the ambient current-reference block. Revisit
   only when a pinned OpenClaw release exposes a supported modifying
@@ -120,9 +127,10 @@ authorized Telegram message
    - Establish sanitized fixtures and capability matrices.
 2. **Repository and runtime foundation**
    - Monorepo/package skeleton, CI, NixOS/OpenClaw/Telegram host, two loopback
-     MCP services, immutable repository workspace, absent web tools, secrets,
-     write disable, and OpenAI flagship GPT through embedded OpenClaw with
-     subscription-auth/runtime smoke tests.
+     MCP services, purpose-built mixed-permission workspace, custom immutable
+     bootstrap files, sole writable `MEMORY.md`, absent dated/session/dreaming
+     memory and web tools, secrets, write disable, and OpenAI flagship GPT
+     through embedded OpenClaw with subscription-auth/runtime smoke tests.
 3. **Mechanics, strategy, and context foundation**
    - Deterministic full/core build, context-plan measurement, stable inclusion,
      bounded detailed-file access if needed, persistent common strategy,

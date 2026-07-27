@@ -41,11 +41,14 @@ the deployed agent.
 Installation memory will have two forms:
 
 - structured owner/league memory with predefined categories; and
-- open agent-managed memory through the selected OpenClaw facility.
+- one small open agent-managed `MEMORY.md` through the selected OpenClaw
+  facility.
 
-Their exact schemas, mutation rules, precedence, inclusion, provenance,
-expiry, and backup behavior require a dedicated design. Open memory must not
-silently override structured memory or repository safety policy.
+Structured-memory schemas, mutation rules, provenance, expiry, inclusion, and
+backup behavior require a dedicated design. ADR 0019 defines the open-memory
+file, inclusion policy, authority boundary, and prohibition on dated journals.
+Open memory must not silently override structured memory or repository safety
+policy.
 
 Repository-controlled paths are read-only to the deployed agent. The owner
 may directly change the canonical repository or direct a separate maintenance
@@ -53,9 +56,9 @@ agent to prepare a reviewed change. Do not patch installed canonical files to
 store local state.
 
 Operational Fantasy Events state remains in SQLite. Mutable OpenClaw state,
-structured/open memory, auth, and other installation data are backup/restore
-material. A fresh rebuild remains functional from the portable baseline even
-when prior memory is unavailable.
+structured memory, curated `MEMORY.md`, auth, and other installation data are
+backup/restore material. A fresh rebuild remains functional from the portable
+baseline even when prior memory is unavailable.
 
 ## Consequences
 
@@ -68,6 +71,8 @@ when prior memory is unavailable.
   responsibilities.
 - Structured memory needs a separate focused design before protected-player
   or house-rule behavior is considered complete.
+- Open memory remains intentionally sparse rather than becoming a parallel
+  operational or transcript store.
 
 ## Alternatives rejected
 

@@ -58,7 +58,8 @@ Keep the pinned release's defaults where they remain close enough:
 - three recent user/assistant turns retained in safeguard mode;
 - strict opaque-identifier preservation and safeguard quality checks;
 - the normal primary model and reasoning setting for compaction;
-- pre-compaction memory flush enabled; and
+- pre-compaction memory flush enabled with the selective `MEMORY.md`-only
+  prompt defined by ADR 0019; and
 - mid-turn pressure precheck disabled initially.
 
 Do not add an agent-selected `/compact` policy, background compaction job,
@@ -75,10 +76,12 @@ tail or explicit pending workflow state.
 
 Freeform memory remains useful for low-stakes, owner-directed customization and
 tentative recollection that does not justify a structured field—for example,
-an informal request to watch for a type of opportunity. Its exact inclusion,
-expiry, conflict, and promotion rules remain part of the dedicated memory
-design. It cannot silently override current direction, structured memory,
-repository policy, or authoritative current state.
+an informal request to watch for a type of opportunity. ADR 0019 confines it
+to one small curated `MEMORY.md`; dated notes, reset-time transcript capture,
+and dreaming are disabled. The usage-triggered flush reads and minimally
+updates only that file when a note qualifies and otherwise remains silent. It
+cannot override current direction, structured memory, repository policy, or
+authoritative current state.
 
 The design-time evidence is recorded in
 `docs/research/openclaw-context-window-and-compaction.md` and must be
@@ -113,6 +116,8 @@ Revisit this decision when:
 - compaction happens after nearly every ordinary exchange;
 - compaction latency, quota consumption, failure, or session blocking becomes
   material;
+- selective memory flushes frequently consume quota without producing a useful
+  update;
 - tool-result growth justifies enabling the mid-turn precheck or pruning; or
 - a different provider/runtime offers a materially better total fit.
 
@@ -127,3 +132,4 @@ Revisit this decision when:
 - Treating compaction summaries as durable workflow state.
 - Disabling freeform memory merely because compaction summaries have little
   durable value; the two mechanisms serve different purposes.
+- Using the default dated-note flush prompt or accumulating a daily journal.

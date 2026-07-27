@@ -1,7 +1,7 @@
 # System Architecture
 
 **Status:** Durable architecture source of truth  
-**Last updated:** July 26, 2026
+**Last updated:** July 27, 2026
 **Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, `docs/open-questions.md`, and
 `docs/adr/`
@@ -179,6 +179,8 @@ Planned content:
 ```text
 openclaw/workspace/
 ├── AGENTS.md
+├── SOUL.md
+├── IDENTITY.md                 # optional if a product identity is selected
 ├── fantasy-policy.md
 ├── fantasy-strategy.md
 ├── mechanics/
@@ -198,6 +200,15 @@ openclaw/workspace/
     └── manage-season-phase/SKILL.md
 ```
 
+The workspace is a purpose-built agent package, not OpenClaw's mutable
+personal-assistant home. Pre-seed it and disable the starter bootstrap ritual.
+Replace the stock `AGENTS.md` rather than extending it. `AGENTS.md` contains
+the concise operating contract and standing authority; `SOUL.md` contains only
+the short conversational posture. `USER.md`, `TOOLS.md`, and `HEARTBEAT.md`
+are unused initially, and `BOOTSTRAP.md` is absent. Blank read-only
+placeholders may be packaged only if the pinned release otherwise emits
+missing-file markers.
+
 Ownership rules:
 
 - global invariant behavior and tool-use rules belong in the global policy layer;
@@ -215,10 +226,13 @@ Ownership rules:
 - optional strategy examples are narrow, read-only, and consulted only through
   explicit triggers in an owning skill.
 
-The Git/Nix workspace is read-only to the deployed agent. Structured and open
-memory are separate mutable installation components. Their schema,
-field-level mutation rules, precedence, inclusion, and backup details require
-a dedicated memory design.
+The installed OpenClaw workspace is a mixed-permission namespace. Git/Nix
+bootstrap files, policy, mechanics, strategy, and skills are read-only to the
+deployed agent. One root `MEMORY.md` is an individually writable installation
+file; no dated `memory/` journal, `DREAMS.md`, or other writable workspace
+knowledge path exists. Structured memory and OpenClaw runtime/index state are
+separate mutable installation components. The exact pinned mount/sandbox
+mechanism remains `OQ-STATE-02`.
 
 ### 3.8 Current fantasy reference renderer
 
@@ -333,12 +347,30 @@ checkpoint, or write outcome depends on old transcript text or a generated
 summary. Immediate proposals and follow-ups remain protected by the recent
 verbatim tail; durable operational state uses its owning component.
 
-Open memory is separate from compaction. It may retain low-stakes informal
-customization or tentative observations that do not merit a structured field.
-Pre-compaction memory flush may write only to mutable installation memory. Open
-memory remains lower authority than explicit current direction, structured
-memory, repository policy, and authoritative current state; its detailed
-expiry, inclusion, conflict, and promotion rules remain unresolved.
+Open memory is separate from compaction and consists of one small curated
+root `MEMORY.md` that is included in normal embedded-runtime context. It may
+retain low-stakes owner-directed customization or tentative observations that
+do not merit a structured field. It is a notebook, not a log: no routine
+conversation summaries, tool output, raw external text, current facts,
+approvals, pending work, or generic fantasy knowledge belong there.
+
+The agent reads before editing and replaces or retires stale/duplicate entries.
+Tentative inference is labeled, and temporary notes retain source, scope, and
+a review or expiry condition when relevant. Action-sensitive information is
+promoted to structured memory. Open memory remains lower authority than
+explicit current direction, structured memory, repository policy, and
+authoritative current state.
+
+OpenClaw's dated notes, session-memory hook, dreaming, and `DREAMS.md` are
+disabled. Memory search uses deliberate keyword-only mode initially, without
+an embedding API dependency. Approximately 1,000–2,000 tokens is the initial
+soft `MEMORY.md` budget.
+
+Pre-compaction memory flush remains enabled as a context-usage-triggered safety
+net, not a timer. Replace its default dated-note prompt: it may read and
+minimally update only `MEMORY.md` when information satisfies the policy and
+must otherwise remain silent. Leave the transcript-byte force trigger off and
+measure no-op flush frequency and quota cost.
 
 ## 4. Package and process topology
 
@@ -619,7 +651,7 @@ OpenClaw owns:
 - conversation transcripts;
 - main and isolated session state;
 - structured owner/league memory;
-- open agent-managed memory and compaction layers;
+- the single curated open `MEMORY.md` and compaction layers;
 - runtime cron state/history;
 - current weekly plan, phase snapshot, pending workflow state, and concrete
   league-season jobs;
@@ -633,9 +665,11 @@ fresh rebuild may omit prior installation memory and still be functional from
 the portable baseline.
 
 Compaction summaries and freeform memory are not authoritative workflow state.
-Informal requests such as watching for a type of opportunity may live in open
-memory, while exact pending actions, current state, and approvals remain in
-their explicit owning paths.
+Informal requests such as watching for a type of opportunity may live in the
+curated file, while action-sensitive constraints are promoted to structured
+memory and exact pending actions, current state, and approvals remain in their
+explicit owning paths. Dated journals and automatic transcript-memory capture
+are not part of mutable state.
 
 ### 6.3 Fantasy Events SQLite
 
@@ -859,8 +893,8 @@ OpenTofu -> infrastructure
 NixOS     -> software and system configuration
 Git       -> code, policy, skills, strategy, mechanics, schedules
 secrets   -> static credentials
-backup    -> structured/open memory, optional prior conversations, auth,
-             cron history, event state
+backup    -> structured memory, curated MEMORY.md, optional prior
+             conversations, auth, cron history, event state
 ```
 
 A rebuild without mutable backup must still produce a functioning new assistant, though prior memory/auth/runtime history may be absent. Nightly encrypted backup is the target for mutable state; provider, retention, key custody, and restore cadence remain open.
@@ -1032,6 +1066,11 @@ tokens, memory-flush outcome, and queued-message delay.
 22. Safeguard compaction occurs at completed-turn thresholds with provisional
     50k next-task headroom, default recent-tail preservation, and no
     correctness dependency on generated summaries.
+23. The OpenClaw workspace is a purpose-built, pre-seeded mixed-permission
+    namespace: repository-controlled bootstrap files and skills are immutable,
+    `MEMORY.md` is the sole writable workspace knowledge file, and the default
+    personal-assistant bootstrap, heartbeat, dated journals, session-memory
+    hook, and dreaming are disabled.
 
 ## 13. Planned delivery order
 
@@ -1081,8 +1120,9 @@ The following are not silently resolved here:
 - executable trade-counter support;
 - exact autonomous-write allowlist entries;
 - notification thresholds and quiet hours;
-- structured/open memory schema, mutation policy, precedence, inclusion, and
-  backup behavior;
+- structured-memory schema, mutation policy, precedence, inclusion, and backup
+  behavior, plus the exact pinned per-path enforcement for the accepted
+  single-file open-memory design;
 - Unix user/service identity split and admin access method;
 - backup provider, retention, key custody, and restore cadence;
 - database table/migration details and package tool choice (`just` versus `make`).

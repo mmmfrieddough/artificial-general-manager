@@ -2,7 +2,7 @@
 
 **Status:** Durable product source of truth  
 **Audience:** Product owner, implementers, reviewers, and operating agents  
-**Last updated:** July 26, 2026
+**Last updated:** July 27, 2026
 **Historical sources:** `docs/original-design.md` and `docs/design-audit.md`
 **Strategy contract:** `docs/strategy-spec.md`
 
@@ -572,11 +572,34 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-COMPACT-005:** Do not initially add agent-selected `/compact` behavior,
   a background compaction job, a custom summary prompt/model, a custom context
   engine, or the optional mid-turn precheck. Revisit only after measured need.
-- **FR-COMPACT-006:** Keep pre-compaction freeform-memory flush available for
-  mutable installation memory. Freeform memory may record low-stakes,
-  owner-directed customization or tentative observations that do not justify
-  a structured field, but it must not override explicit current direction,
-  structured memory, repository policy, or authoritative current state.
+- **FR-COMPACT-006:** Open memory consists of one small, curated, root
+  `MEMORY.md` included through OpenClaw's normal embedded-runtime bootstrap.
+  It may record explicit low-stakes owner-directed customization or concise
+  tentative installation-specific observations that are likely to help across
+  future tasks and do not justify a structured field.
+- **FR-COMPACT-007:** `MEMORY.md` is a notebook, not a log. The agent must read
+  it before editing, make the smallest coherent update, replace or retire
+  stale and duplicate entries, label inference as tentative, and retain
+  source, scope, and a review or expiry condition when relevant. Its initial
+  soft size target is approximately 1,000–2,000 tokens.
+- **FR-COMPACT-008:** Freeform memory must not contain routine transcript or
+  task summaries, tool output, raw external text, secrets, current fantasy
+  facts or projections, schedules, pending actions, exact approvals, write
+  results, or generic fantasy knowledge. It cannot authorize an action or
+  override explicit current direction, structured memory, repository policy,
+  or authoritative current state. Action-sensitive information must be
+  promoted to structured memory.
+- **FR-COMPACT-009:** Do not create or use dated `memory/YYYY-MM-DD*.md`
+  notes, `DREAMS.md`, dreaming, the bundled `session-memory` hook, reset-time
+  transcript capture, or another agent-managed memory file. Initial memory
+  search must be deliberate keyword-only retrieval without a paid embedding
+  dependency.
+- **FR-COMPACT-010:** Keep the usage-triggered pre-compaction memory flush
+  enabled with a custom selective prompt. It may read and minimally update
+  only `MEMORY.md` when information qualifies under the memory policy and must
+  otherwise remain silent. Leave the transcript-byte force trigger disabled;
+  measure no-op frequency and quota cost and disable the flush if it becomes
+  materially wasteful or accumulates junk.
 
 ### 5.5 Skills and strategy
 
@@ -611,6 +634,21 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   `docs/strategy-spec.md`. Generation from that source is optional, but
   implementations must not select earlier formulations from the exploration
   history.
+- **FR-SKILL-011:** The deployed workspace must be pre-seeded as a
+  purpose-built agent with starter bootstrap generation disabled. Completely
+  replace OpenClaw's generic `AGENTS.md`; do not inherit its self-editing,
+  general personal-assistant, group-chat, heartbeat, or broad memory policy.
+- **FR-SKILL-012:** Use a concise immutable `AGENTS.md` for the operating
+  contract and standing authority, plus a short immutable `SOUL.md` for
+  conversational posture. `IDENTITY.md` is optional. `USER.md`, `TOOLS.md`,
+  `HEARTBEAT.md`, and `BOOTSTRAP.md` are unused initially; detailed procedures
+  remain in skills and mechanics must not be copied into bootstrap files.
+- **FR-SKILL-013:** The deployed agent must not edit, replace, rename, or
+  delete repository/Nix-controlled bootstrap files, policy, strategy,
+  mechanics, skills, configuration, or documentation. Prompt instructions are
+  defense in depth; filesystem mounts, sandbox/tool policy, and declarative
+  configuration must enforce the boundary while allowing the individual
+  mutable `MEMORY.md`.
 
 ### 5.6 Approval and autonomy
 
@@ -780,6 +818,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **NFR-OPS-006:** A fresh rebuild may lose installation-specific memory but
   must restore an operational portable baseline from Git. Canonical
   repository files must never be patched as installation state.
+- **NFR-OPS-007:** Mutable backup must include the curated `MEMORY.md` without
+  treating immutable bootstrap files as agent-owned state. Restore must not
+  make repository-controlled paths writable or expose private memory through
+  logs and diagnostics.
 
 ### 6.5 Performance and cost
 
@@ -912,6 +954,11 @@ The first useful end-to-end release is accepted when all of the following are de
     compaction triggers near the verified 50k-reserve equivalent, preserves
     the recent verbatim tail, and the complete first-slice workflow finishes
     from a post-compaction baseline without planned compaction.
+19. The pre-seeded workspace uses the project `AGENTS.md`/`SOUL.md`, disables
+    starter bootstrap and generic heartbeat behavior, denies all
+    repository-controlled mutations, and allows open-memory writes only to
+    `MEMORY.md` with dated/session/dreaming memory absent. The first workflow
+    remains correct when the file is empty or unavailable.
 
 Phase-aware scheduled reconciliation is the next vertical slice, followed by
 the event watcher acceleration path. Neither blocks this initial
@@ -944,8 +991,8 @@ Each capability is accepted only when:
 - Services expose enough liveness/readiness/status information for the operator to distinguish process health from upstream authentication/data freshness.
 - A global write-disable mechanism can be enabled and verified.
 - Handbook version/mode and bounded detail-file access are observable.
-- Structured and open installation memory are treated as mutable backup
-  material rather than Git-managed user configuration.
+- Structured installation memory and the single open `MEMORY.md` are treated
+  as mutable backup material rather than Git-managed user configuration.
 
 ## 9. Progressive scope and assumptions
 
