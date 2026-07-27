@@ -38,6 +38,9 @@ Principles:
 14. The selected model/runtime and current-reference lifecycle are versioned
     contracts: OpenAI flagship GPT runs through embedded OpenClaw, and one
     outer turn retains one ambient snapshot across internal continuations.
+15. Compaction summaries are continuity aids, not authoritative state. Verify
+    effective route budget, completed-turn threshold, recent-tail retention,
+    representative task fit, and failure recovery against the pinned runtime.
 
 ## 2. Test layers
 
@@ -231,6 +234,21 @@ Against the pinned release, verify:
 - subscription-backed authentication, unattended renewal where testable,
   normal restart behavior, standard reasoning effort, and clear failure rather
   than silent API-key/runtime fallback;
+- live discovery of the selected route's native model window and effective
+  active context budget, expected to be approximately 272k for subscription
+  GPT rather than the model's native 1.05M window;
+- safeguard compaction after a successful turn near the configured 50k reserve
+  boundary, or the verified equivalent 80–85% threshold;
+- retention of approximately 20k recent transcript tokens, three recent
+  user/assistant turns, tool-call/result pairs, and opaque identifiers;
+- exclusion of stable system material and the current fantasy reference from
+  the compaction summary;
+- queuing rather than same-turn steering for a message arriving during
+  compaction;
+- bounded timeout/failure recovery that releases the session for documented
+  reset or retry without transcript surgery;
+- pre-compaction memory flush writing only to permitted mutable installation
+  memory;
 - the prompt-assembly mechanism and actual location of the replaceable current
   reference after completed history and before the latest trigger;
 - absence of the reference from persisted transcript, memory, and compaction;
@@ -276,6 +294,11 @@ Run real component boundaries with fake or recorded external dependencies:
 - A source update during a multi-tool turn does not append another ambient
   snapshot; an explicit semantic read sees the newer authoritative state, and
   the next outer turn receives it in the replaced ambient reference.
+- From a measured post-compaction baseline, the complete first-slice lineup
+  task finishes without planned compaction and with the configured next-task
+  headroom.
+- A completed-turn threshold compaction retains an exact recent proposal and
+  follow-up while reducing older conversation to a low-authority summary.
 - The selected mechanics artifact is present for all supported run types; in
   core mode the agent can open only the intended detailed reference files.
 - Fantasy Events imports the shared ESPN library directly, detects a fixture transition, and sends the expected Gateway request.
@@ -344,6 +367,11 @@ should cover, as applicable:
 - treating the ambient reference as a turn-start snapshot, using semantic
   reads when decision-relevant state may have changed during a long turn, and
   never assuming an internal tool boundary refreshed that snapshot;
+- using freeform memory for an informal owner-directed preference or
+  opportunity watch while refusing to treat it as current state, exact
+  approval, or higher authority than structured memory/current direction;
+- continuing a recent follow-up correctly from the verbatim tail without
+  treating an older compaction summary as authoritative operational state;
 - accurately applying mechanics whose relevant sections are distant from the
   user question in both full and representative large-context conditions;
 - recognizing a core-handbook gap, reading the correct bounded detailed file,

@@ -51,6 +51,13 @@ authorized Telegram message
   transcript, memory, and compaction.
 - Verify that the OpenAI model uses embedded OpenClaw with standard reasoning
   effort and subscription-backed auth, and that native Codex is not selected.
+- Record the live route's effective context budget separately from the
+  model-native window; assume approximately 272k for planning until verified.
+- Measure the post-compaction fixed baseline and prove that safeguard
+  compaction triggers near the provisional 50k reserve while retaining the
+  default recent tail and three recent turns.
+- Run the complete first-slice task from that baseline without planned
+  compaction and with comfortable remaining headroom.
 - Prove one immutable ambient reference across internal tool/model
   continuations. If decision-relevant source state changes mid-turn, use a
   semantic read; do not append another ambient snapshot.
@@ -120,7 +127,8 @@ authorized Telegram message
    - Deterministic full/core build, context-plan measurement, stable inclusion,
      bounded detailed-file access if needed, persistent common strategy,
      canonical `STR-*` contract validation, complete lineup-skill delivery,
-     and a small manual behavior exercise.
+     safeguard compaction/retained-tail verification, representative
+     post-compaction task measurement, and a small manual behavior exercise.
 4. **Canonical read and reference slice**
    - ESPN reads, canonical models, reference renderer, source health, retained
      core fields, prompt-placement contract, and projection-authority
@@ -225,6 +233,21 @@ The current-reference runtime path is released only when:
 - pre-write revalidation remains independent of ambient-context freshness; and
 - user, schedule, event, callback, restart, and compaction cases pass against
   the pinned embedded OpenClaw runtime.
+
+The session-context path is released only when:
+
+- the effective selected-route budget is observed rather than inferred from
+  the model-native window;
+- a provisional 50k reserve, or verified equivalent, compacts after a
+  successful turn near 80–85% utilization;
+- the default recent token tail, recent turns, tool pairs, and identifiers
+  remain verbatim;
+- stable system/current-reference material remains outside the summary;
+- incoming work queues safely during compaction and timeout recovery is
+  documented;
+- a representative workflow finishes from the post-compaction baseline
+  without planned mid-task compaction; and
+- compaction frequency is low enough not to interrupt ordinary conversation.
 
 Rejected context candidates are recorded in
 `docs/reference/dynamic-context-rejected.md`. Reopening one requires a new

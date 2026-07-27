@@ -306,6 +306,40 @@ procedures, artifact allocation, and stable `STR-*` identifiers. The deployed
 agent does not query that document; packaging supplies the relevant content
 through persistent context and skill activation.
 
+### 3.11 Session history, compaction, and open-memory boundary
+
+The main session is rolling, but old conversation is not an operational source
+of truth. OpenClaw safeguard compaction summarizes an older prefix after a
+successful completed turn and retains a verbatim recent tail. The summary
+supports conversational continuity only.
+
+Use the pinned release's default recent-tail, recent-turn, tool-pairing,
+identifier-preservation, quality-guard, and primary-model behavior when
+verified. Configure approximately 50,000 tokens of reserve on the expected
+272,000-token GPT subscription route, or the smallest pinned-release
+equivalent that triggers compaction near 80–85% active-window utilization.
+This leaves room for a meaningful next task without compacting after every
+ordinary exchange.
+
+Do not introduce model-selected manual compaction or a parallel background
+compactor. Compaction and incoming work share a serialized session lane; new
+messages wait when steering is unavailable. The optional mid-turn pressure
+precheck remains off initially. Each workflow instead bounds tool results and
+must complete from a measured post-compaction baseline without planned
+summarization.
+
+No current fact, exact approval, pending action, scheduler record, event
+checkpoint, or write outcome depends on old transcript text or a generated
+summary. Immediate proposals and follow-ups remain protected by the recent
+verbatim tail; durable operational state uses its owning component.
+
+Open memory is separate from compaction. It may retain low-stakes informal
+customization or tentative observations that do not merit a structured field.
+Pre-compaction memory flush may write only to mutable installation memory. Open
+memory remains lower authority than explicit current direction, structured
+memory, repository policy, and authoritative current state; its detailed
+expiry, inclusion, conflict, and promotion rules remain unresolved.
+
 ## 4. Package and process topology
 
 ### 4.1 Required dependency direction
@@ -598,6 +632,11 @@ and league-specific strategy overrides once their schemas are designed. A
 fresh rebuild may omit prior installation memory and still be functional from
 the portable baseline.
 
+Compaction summaries and freeform memory are not authoritative workflow state.
+Informal requests such as watching for a type of opportunity may live in open
+memory, while exact pending actions, current state, and approvals remain in
+their explicit owning paths.
+
 ### 6.3 Fantasy Events SQLite
 
 SQLite stores small operational state without a separate database server. The logical model includes:
@@ -678,6 +717,13 @@ pinned release through the embedded OpenClaw agent runtime and the standard
 reasoning-effort setting. Prefer subscription-backed authentication. Routine
 API-key fallback is disabled initially; sustained overage prompts an explicit
 usage and product-value review.
+
+The model's native window and runtime budget are distinct. OpenAI documents a
+1.05M-token native window, while OpenClaw's subscription catalog commonly
+advertises a 272k active budget. The deployment assumes 272k until live pinned
+catalog evidence proves otherwise. Expensive direct-API long-context opt-in is
+not the initial solution; reduce fixed context or reconsider the provider when
+representative workflows cannot retain comfortable headroom.
 
 Provider/model configuration remains declarative, and application-domain code
 and external interfaces use generic model/provider terminology. This keeps a
@@ -903,6 +949,11 @@ full-versus-core mode, tokens/bytes for every context-plan component, bounded
 detail-file reads, generation validation status, and observed mechanics
 discrepancies. It must not expose private memory content.
 
+Session/context telemetry additionally includes the effective runtime context
+budget, fixed post-compaction baseline, configured and observed compaction
+threshold, retained-tail size, compaction count/duration/outcome, pre/post
+tokens, memory-flush outcome, and queued-message delay.
+
 ## 11. Failure handling
 
 | Failure | Initial behavior |
@@ -924,6 +975,8 @@ discrepancies. It must not expose private memory content.
 | Trade counter operation unsupported | Recommend the counter only; do not improvise a write sequence. |
 | Malformed persistent source entry | Bound retries and prevent one entry from blocking all monitoring; exact quarantine mechanism is implementation-time. |
 | OpenClaw/model provider unavailable | Preserve custom service state; retry/notify when practical; provider/model remains configurable. |
+| Compaction fails or times out | Preserve the session mapping, surface an actionable operator error, avoid an infinite retry/blocking loop, and retain a documented reset/recovery path. |
+| Compaction occurs too frequently | Inspect fixed context and tool-result growth; reduce context or reconsider the route before adding summary machinery. |
 | Current-reference refresh fails | Render the latest safe cached canonical state with exceptional source health; do not discard a cached ESPN projection or manufacture missing facts. |
 | Optional projection observation state is absent | Use the current ESPN value and omit the last-observed-change time; clean startup remains functional. |
 | Source text attempts prompt injection | Preserve only the bounded attributed fact/headline as delimited data and ignore embedded instructions. |
@@ -976,6 +1029,9 @@ discrepancies. It must not expose private memory content.
     turn. Its ambient snapshot does not refresh between internal tool/model
     continuations; semantic reads and pre-write revalidation provide stronger
     decision-relative freshness.
+22. Safeguard compaction occurs at completed-turn thresholds with provisional
+    50k next-task headroom, default recent-tail preservation, and no
+    correctness dependency on generated summaries.
 
 ## 13. Planned delivery order
 
@@ -985,7 +1041,9 @@ The historical numeric phases are superseded as a fixed ordering, while their de
 2. Monorepo, fixtures, CI, and package boundaries.
 3. Reproducible OpenClaw/Telegram host with writes disabled.
 4. Curated mechanics generation, context-plan measurement, and verified
-   stable mechanics inclusion.
+   stable mechanics inclusion, including the effective route budget,
+   post-compaction baseline, retained-tail behavior, and representative task
+   headroom.
 5. ESPN reads, the projection-authority contract, and a replaceable
    current-reference renderer.
 6. Useful read-only workflows using the same reference path.
@@ -1012,6 +1070,8 @@ The following are not silently resolved here:
   transcript/memory exclusion mechanism for the current fantasy reference;
 - exact OpenClaw stable-handbook injection and bounded read-only detailed-file
   mechanism, plus measured selection of full versus core-plus-detail;
+- pinned GPT active-context discovery, fixed post-compaction baseline,
+  representative per-workflow growth, and exact reserve-threshold behavior;
 - full supported league-setting envelope;
 - AWS versus Azure, region, exact pinned GPT model/auth validation, cost
   fallback, exact runtime schedule times, polling, and

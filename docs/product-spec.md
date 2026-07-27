@@ -551,6 +551,33 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   risk, irreversibility, conduct classification, or authorization basis.
   Uncertainty cannot expand authority or bypass a hard constraint.
 
+#### 5.4.3 Session history, compaction, and open memory
+
+- **FR-COMPACT-001:** OpenClaw must use safeguard compaction after successful
+  completed turns with enough reserved headroom for a representative new task.
+  The initial target is 50,000 reserved tokens, or the pinned-release
+  equivalent of triggering near 80–85% of the selected route's active window.
+- **FR-COMPACT-002:** Keep the pinned release's default recent-tail behavior
+  when verified: approximately 20,000 transcript tokens, three recent
+  user/assistant turns, tool-call/result pairing, and strict identifier
+  preservation remain verbatim across compaction.
+- **FR-COMPACT-003:** Compaction summaries are low-authority conversational
+  continuity. No correctness-critical, authorization-relevant, current-state,
+  pending-action, scheduler, event-checkpoint, or write-result fact may exist
+  only in a compaction summary or old conversation history.
+- **FR-COMPACT-004:** A representative task for each released workflow must
+  complete from a measured post-compaction baseline without planned
+  compaction. Bound deterministic searches and tool results rather than
+  depending on mid-task summarization.
+- **FR-COMPACT-005:** Do not initially add agent-selected `/compact` behavior,
+  a background compaction job, a custom summary prompt/model, a custom context
+  engine, or the optional mid-turn precheck. Revisit only after measured need.
+- **FR-COMPACT-006:** Keep pre-compaction freeform-memory flush available for
+  mutable installation memory. Freeform memory may record low-stakes,
+  owner-directed customization or tentative observations that do not justify
+  a structured field, but it must not override explicit current direction,
+  structured memory, repository policy, or authoritative current state.
+
 ### 5.5 Skills and strategy
 
 - **FR-SKILL-001:** Repository-controlled instruction files must define the
@@ -765,6 +792,12 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **NFR-PERF-004:** Full-versus-core handbook selection must use the complete
   assembled context and representative attention evaluations, not an
   isolated handbook token threshold.
+- **NFR-PERF-005:** Distinguish the provider's native model window from the
+  effective active runtime budget. Plan the initial GPT subscription route as
+  approximately 272,000 active tokens unless pinned live catalog evidence
+  establishes a different value.
+- **NFR-PERF-006:** Compaction frequency, latency, failures, pre/post context
+  usage, retained-tail size, and queued-message delay must be observable.
 - **NFR-COST-001:** Prefer the owner's OpenAI subscription-backed allowance and
   do not enable routine API-key fallback initially. Instrument usage, quota
   pressure, and any overage/API spend; sustained overage requires an explicit
@@ -875,6 +908,10 @@ The first useful end-to-end release is accepted when all of the following are de
     embedded runtime using the standard reasoning effort. Subscription
     authentication survives the required unattended/restart smoke test, and
     the native Codex harness is not selected.
+18. The live route's effective context budget is recorded; safeguard
+    compaction triggers near the verified 50k-reserve equivalent, preserves
+    the recent verbatim tail, and the complete first-slice workflow finishes
+    from a post-compaction baseline without planned compaction.
 
 Phase-aware scheduled reconciliation is the next vertical slice, followed by
 the event watcher acceleration path. Neither blocks this initial

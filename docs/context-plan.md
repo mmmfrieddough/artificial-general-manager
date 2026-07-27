@@ -56,9 +56,9 @@ marked measured.
 | CTX-MECH-DETAIL | Detailed mechanics modules not injected in core mode | Conditional · Initial | Reviewed Git modules installed read-only | Ordinary bounded file reads when needed | On demand within a run · same trust as handbook | Per read bounded; corpus included in full estimate | Resolve consequential detail without a service or index. Preserve unknown when files do not answer. |
 | CTX-SKILL-META | Available skill names/descriptions and activation metadata | Required by host · Initial/progressive | Git/Nix plus OpenClaw; runtime read-only | Stable host-managed context | Per deployment · instructions | 1k–5k | Enables correct workflow discovery. Keep descriptions concise and remove unused skills. |
 | CTX-SKILL-BODY | Activated complete `STR-SKILL-*` procedure and applicable `STR-WF-*` strategy from `docs/strategy-spec.md` | Conditional · Initial/progressive | Git/Nix; runtime read-only | Loaded automatically for the relevant workflow | Per invocation · instructions below policy | 2k–8k per active skill | Supplies all routine procedure knowledge without separate strategy lookup. Do not duplicate weaker common policy. |
-| CTX-HISTORY | Completed primary-session conversation history or compaction | Required by host | OpenClaw mutable state | After stable instructions/references and before current reference under ADR 0012 | Grows/compacts · user/agent conversation | Variable; measure realistic high-history cases | Preserves continuity. Governed by OpenClaw session/compaction, not repository generation. |
+| CTX-HISTORY | Completed primary-session conversation history, recent verbatim tail, and low-authority compaction summary | Required by host | OpenClaw mutable state | After stable instructions/references and before current reference under ADR 0012 | Grows and compacts after completed turns · user/agent conversation; summary is not authoritative state | Variable; initial target preserves ~20k recent tokens and three recent turns | Preserves immediate task/follow-up continuity. Use safeguard compaction near 80–85% of effective active context, provisionally a 50k reserve on a 272k route. No critical fact may live only here. |
 | CTX-STRUCTURED-MEM | Predefined owner/league categories: protected players, house rules, preferences, manager knowledge, league-specific strategy | Confirmed separate design | Mutable installation state; exact field mutation rules TBD | Always or selectively included; exact placement TBD | Persistent installation-specific knowledge; authority below current explicit direction and repository safety | 2k–10k placeholder | Personalizes the portable baseline. Schema, inclusion, expiry, and conflicts require the dedicated memory session. |
-| CTX-OPEN-MEM | Agent-selected OpenClaw memory | Confirmed separate design | Mutable OpenClaw state | Host-selected/retrieved; exact placement TBD | Persistent/compacted, tentative below structured memory | 1k–10k placeholder | General continuity and useful recollection. Must not silently override structured memory or policy. |
+| CTX-OPEN-MEM | Agent-selected OpenClaw memory for informal owner-directed customization and tentative observations that do not justify structured fields | Confirmed separate design | Mutable OpenClaw state, including permitted pre-compaction flush; exact mutation rules TBD | Host-selected/retrieved; exact placement TBD | Persistent, low-authority, and potentially stale; below current direction, structured memory, policy, and authoritative state | 1k–10k placeholder | Supports on-the-fly requests such as watching for a type of opportunity. It is not a home for current league facts, exact approvals, pending actions, or required workflow state. Inclusion, expiry, conflict, and promotion need the dedicated memory design. |
 | CTX-CURRENT | Replaceable current fantasy reference: normalized time, league/season/phase, config/state, players, projections, weekly priorities, scheduler summary, events, timestamps, and source health | Required · Initial/progressive | Latest canonical source state read and deterministically rendered during outer-turn preparation; system-generated; source may continue updating independently | After completed history and before latest trigger | Replaced before each outer turn; immutable across its internal model/tool continuations · lower-trust attributed facts/data | 12k–35k placeholder | Provides discovery and orientation before reasoning. Timestamped healthy fields may satisfy a workflow freshness need; tools fill absent, stale, inconsistent, degraded, overly coarse, or mid-turn-changed gaps. Exact per-model-call block replacement is deferred pending a supported runtime hook. |
 | CTX-TRIGGER | Latest user message, schedule/event/callback input, normalized current time | Required | Runtime/user/system-generated | Final volatile suffix | Per turn · mixed trust; event/source text delimited | 0.1k–10k typical | Defines the current task and time. Bound event payloads and tool results rather than truncating user intent silently. |
 | CTX-TOOL-RESULTS | Bounded ESPN/Fantasy tool responses requested during the turn | Conditional | Approved integrations; system-generated | Appended during current inference | Per tool call · attributed data below policy | Per schema bounds TBD | Supplies workflow-specific current facts/calculations. Enforce output limits and canonical state reloads. |
@@ -80,11 +80,17 @@ Before selecting a runtime mode:
 
 1. replace estimates with tokenizer measurements from the pinned model;
 2. inspect the actual OpenClaw-assembled context;
-3. test realistic long-history and large-league states;
-4. measure cache reuse, latency, and cost where observable;
-5. evaluate retrieval-free full mode and core-plus-file mode for mechanics
+3. record the native model window separately from the live route's effective
+   active budget and measure the post-compaction fixed baseline;
+4. test realistic long-history, large-league, and representative
+   single-workflow growth from that baseline;
+5. verify that the provisional 50k reserve leaves useful next-task headroom
+   without compacting after nearly every ordinary exchange;
+6. measure cache reuse, latency, compaction frequency, and cost where
+   observable;
+7. evaluate retrieval-free full mode and core-plus-file mode for mechanics
    accuracy, distant-rule attention, and workflow behavior; and
-6. record the selected mode, evidence, and review date here.
+8. record the selected mode, evidence, and review date here.
 
 ## 5. Addition and review rule
 

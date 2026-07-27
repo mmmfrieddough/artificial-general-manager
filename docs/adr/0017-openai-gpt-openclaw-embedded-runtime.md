@@ -65,9 +65,16 @@ and remains immutable for all internal model/tool continuations in that turn,
 as refined by ADR 0012. Consequential actions still use direct authoritative
 tool reads and mandatory pre-write revalidation.
 
+OpenAI documents a 1.05M-token native window for the selected model family, but
+OpenClaw's ChatGPT subscription catalog commonly advertises only a 272k active
+budget. Plan the initial route around the smaller effective value unless the
+live pinned catalog proves otherwise. ADR 0018 governs completed-turn
+compaction and task headroom.
+
 The design-time runtime/context evidence is recorded in
-`docs/research/openclaw-model-runtime-and-context.md` and must be revalidated
-against the pinned release.
+`docs/research/openclaw-model-runtime-and-context.md` and
+`docs/research/openclaw-context-window-and-compaction.md`; both must be
+revalidated against the pinned release.
 
 ## Consequences
 
@@ -79,6 +86,10 @@ against the pinned release.
 - Usage instrumentation must distinguish subscription allowance, overage/API
   spend where observable, turn count, model, context size, and unusually
   expensive workflows.
+- The provider decision remains subject to complete assembled-context and
+  representative-workflow measurements. Reconsider it if fixed context exceeds
+  roughly half of the effective active window or a bounded workflow cannot
+  finish with comfortable headroom.
 - A provider switch is a deliberate configuration and evaluation project, not
   an automatic fallback path.
 - Native Codex improvements do not automatically benefit the product; the
