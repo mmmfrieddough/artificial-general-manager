@@ -24,7 +24,10 @@ External operational data enters only through explicitly designed, bounded
 project integrations with source, authority, freshness, privacy, and failure
 contracts. Stable knowledge enters through reviewed repository-controlled
 references. Unknown information remains unknown rather than triggering
-unbounded browsing.
+unbounded browsing. When missing information could materially change a
+recommendation, the agent identifies the gap, explains its effect, and asks
+the owner or gives a qualified answer. A sanitized recurring capability gap
+may enter the maintainer backlog; it does not belong in `MEMORY.md`.
 
 Human-directed maintainer sessions may use the web to research repository
 updates. Their results become operational authority only after review and a
@@ -40,13 +43,16 @@ insufficient.
 - Runtime provenance and authority remain bounded.
 - The agent cannot answer every exceptional current-information question
   without a dedicated integration or later repository update.
+- Observed gaps, rather than anticipated completeness, determine whether a
+  bounded source deserves implementation.
 - Research and operations have an explicit trust boundary.
 - OpenClaw tool filtering and deployment tests must prove the capability is
-  absent.
+  absent from the model-visible catalog, not merely denied at invocation.
 
 ## Alternatives rejected
 
 - Unrestricted browser or web-search tools.
 - Web search used only when the agent feels uncertain.
+- Keeping search available only for an owner phrase or prompt instruction.
 - Live search results overriding the mechanics handbook or strategy.
 - Relying only on prompt instructions while leaving generic web tools exposed.

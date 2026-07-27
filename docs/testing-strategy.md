@@ -278,7 +278,11 @@ Against the pinned release, verify:
 - bounded read-only detailed-module access when core mode is selected;
 - absence of mechanics files from mutable memory/compaction;
 - denial of writes to repository-controlled workspace paths; and
-- absence of generic web-search and browser tools from the deployed agent.
+- inspection of the effective provider/agent/channel/sandbox catalog proving
+  that generic web/browser, shell/elevated, generic filesystem mutation,
+  gateway/configuration/self-update, tool-search, skill-workshop/plugin
+  administration, subagent/swarm, cron-in-first-slice, and every other
+  prohibited tool or skill is absent rather than invocation-denied.
 
 The product still provides only best-effort delivery. These tests verify compatibility, not exactly-once semantics.
 
@@ -431,7 +435,9 @@ instability; repeated runs are not a standing release requirement.
 - File-permission verification: only intended ESPN MCP/event identities can read ESPN credentials; the model-facing workspace and Fantasy Tools cannot.
 - File-permission/tool-capability verification: the deployed agent can read
   only the intended mechanics reference area, cannot write repository
-  content, and has no generic web-search/browser capability.
+  content, and has only the positive-allowlisted model-visible tools, skills,
+  and plugins. Inspect prompt/context diagnostics and tool discovery; do not
+  infer success only from rejected calls.
 - Normal reboot test: all required services become usable without manual startup.
 - Model-runtime smoke test: embedded OpenClaw resumes OpenAI
   subscription-backed use after a normal restart without selecting native
@@ -652,12 +658,13 @@ Autonomous writes remain disabled during initial integration if desired. Moving 
 | Mechanics handbook | Module/evidence schema, stable IDs, coverage, links, deterministic full/core generation, token measurement, and bounded file-access assertions when applicable |
 | Context plan | Required fields, measured/estimated token accounting, aggregate configurations, lifecycle/trust/mutability consistency |
 | OpenClaw workspace/memory | Bootstrap snapshot, starter/heartbeat disablement, immutable-path negative tests, sole-file write test, selective flush/no-op cases, prohibited-file absence, no-embedding assertion, backup/restore permission check |
+| OpenClaw capability surface | Effective profile/provider/agent/channel/sandbox catalog snapshot, positive allowlist, prohibited tool/skill absence, plugin allowlist, representative negative operations, schema/context-size accounting |
 | Strategy specification | Unique stable `STR-*` IDs, persistent-context coverage, complete skill-contract coverage, artifact-map consistency, no earlier-draft authority, and valid cross-references |
 | MCP schema | Schema validation, both service discovery, compatible skill references, redaction/output bound |
 | Event logic | Timeline replay, unchanged diff, stable IDs, retry/checkpoint fault cases, envelope validation |
 | Skill/policy | Frontmatter/schema if applicable, tool-reference and procedure-availability checks, canonical `STR-*` coverage, and no duplicated weaker safety rule |
 | Conduct/autonomy policy | Pure-sabotage refusal, dirty-tactic confirmation, candid risk disclosure, minor/material discrepancy cases |
-| Schedule | Purpose/ownership schema, runtime derivation, idempotent diff, additional owned-job and unowned-job preservation, phase guard, planner recovery, timezone case |
+| Schedule | First-slice cron absence; pinned native agent-facing schema/field inspection; command/webhook/model/config/cross-agent negative cases; direct-native-or-adapter gate; purpose/ownership schema, runtime derivation, idempotent diff, additional owned-job and unowned-job preservation, phase guard, planner recovery, timezone case |
 | Nix/OpenTofu | Format/validate/evaluate/build, secret-path and loopback assertions, disposable deployment when material |
 | Dependency/OpenClaw upgrade | Full contract suite, model/tool discovery, session/steer/cron/auth checks, rollback plan |
 | Fixture update | Sanitizer, secret/PII scan, manual review, expected parser assertions |

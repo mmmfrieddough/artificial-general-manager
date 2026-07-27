@@ -98,7 +98,11 @@ repository/Nix-controlled bootstrap files and skills are immutable, while
 `MEMORY.md` is an individually writable and backed-up installation file.
 OpenClaw runtime/index state remains writable in its owning state directory.
 Instructions are defense in depth; filesystem mounts, sandbox/tool policy,
-and declarative configuration enforce the boundary.
+and declarative configuration enforce the boundary. Consistent with ADR 0020,
+generic mutation or self-customization tools are absent from the model-visible
+catalog rather than exposed and expected to fail. Only the reviewed project
+skills are visible; skill workshop, skill/plugin administration, tool search,
+gateway configuration, and self-update facilities are not agent capabilities.
 
 ## Consequences
 

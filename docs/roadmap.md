@@ -44,8 +44,12 @@ authorized Telegram message
 - Verify the pinned OpenClaw mechanism for stable mechanics inclusion and, if
   core mode is selected, bounded read-only access to installed detailed
   modules.
-- Prove that the deployed fantasy agent has no generic web-search/browser
-  capability and cannot write repository-controlled content.
+- Inspect the effective provider/agent/channel/sandbox catalog and prove that
+  only positive-allowlisted semantic tools, bounded mechanics/memory access,
+  minimal runtime necessities, and reviewed project skills are visible.
+  Generic web/browser, shell/elevated, repository mutation,
+  self-configuration/extension, tool search, subagent, and cron capabilities
+  must be absent rather than merely invocation-denied.
 - Pre-seed the purpose-built workspace with the project `AGENTS.md` and
   `SOUL.md`; disable the starter bootstrap, generic heartbeat, dated memory,
   session-memory hook, and dreaming. Prove that only root `MEMORY.md` is
@@ -151,6 +155,9 @@ authorized Telegram message
    - Runtime-derived installation-owned jobs, weekly planning, phase guards,
      scheduler inventory/diff, planner-liveness recovery, and an independent
      full-state backstop.
+   - Inspect the pinned native agent-facing scheduler first. Use it directly
+     when its effective schema is narrow enough; add a thin adapter only if
+     unacceptable control-plane fields cannot be removed.
 8. **Events**
    - SQLite checkpoints, thin Gateway events, best-effort retry, bounded
      material event tape, and smallest-workflow routing.
@@ -184,6 +191,9 @@ Later roadmap-only features include:
   behavior and whether another outgoing proposal satisfies the week;
 - a dedicated projection-change event source only if scheduled freshness
   proves inadequate; and
+- a restricted read-only, attributed, approved-domain search lane only if
+  observed recurring capability gaps justify revisiting ADR 0015; never a
+  generic browser fallback; and
 - positive-projection matchup-clinching bench logic only if later evidence and
   owner demand justify the edge-case complexity.
 

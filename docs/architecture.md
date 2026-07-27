@@ -27,6 +27,9 @@ The architecture must preserve these boundaries:
   current ESPN state supplies league-selected values and actual feasibility.
 - The deployed agent cannot mutate the repository baseline and has no generic
   web-search or browser capability.
+- The model sees a positive-allowlisted purpose-built capability catalog;
+  prohibited tools and skills are removed before model invocation rather than
+  left visible behind permission failures.
 
 ## 2. System context
 
@@ -37,7 +40,7 @@ Owner
 OpenClaw Gateway and main agent session
  ├── embedded OpenClaw agent runtime
  │    └── OpenAI flagship GPT through subscription-backed auth
- ├── OpenClaw cron
+ ├── OpenClaw cron                    # later scheduling slice only
  ├── read-only workspace policy, strategy, mechanics, and skills
  ├── structured and open installation memory
  ├── current fantasy reference renderer
@@ -79,6 +82,14 @@ Constraints:
   ordinary fantasy workflows. External data enters only through approved
   bounded integrations; installed mechanics detail is read through bounded
   read-only workspace files.
+- Start from the smallest compatible profile and expose only required
+  semantic tools, bounded knowledge/memory access, minimal runtime
+  necessities, and reviewed project skills. Tool search, skill workshop,
+  plugin administration, gateway/configuration/self-update, generic
+  filesystem mutation, and subagent/swarm facilities are absent.
+- Tool policy removes unsupported schemas before the model call. Sandbox,
+  filesystem, credential, service, network, and approval controls remain
+  independent backstops.
 
 ### 3.2 `espn-fantasy` library
 
@@ -581,6 +592,15 @@ backstop.
 
 ### 5.5 Scheduled work
 
+Cron is absent from the first vertical slice. Before this flow is enabled, the
+pinned agent-facing scheduler schema is inspected and tested. Direct native
+use is preferred when policy can remove operator-grade fields and operations;
+instructions then govern the allowed low-stakes fantasy purposes. If the
+native surface cannot exclude host commands, arbitrary webhooks,
+model/configuration overrides, cross-agent targets, or equivalent authority,
+it remains hidden and a thin fixed-shape adapter is introduced at this later
+boundary.
+
 ```text
 repository schedule policy and non-exhaustive baseline purpose catalog
   + current date, league rules, season phase, deadlines, preferences, plan
@@ -835,10 +855,22 @@ keys.
 
 ### 8.4 Tool and action controls
 
-- expose only semantic, typed ESPN/Fantasy tools;
+- begin with the smallest compatible OpenClaw profile and a positive
+  per-agent allowlist;
+- expose only semantic, typed ESPN/Fantasy tools, selected bounded
+  knowledge/memory access, minimal runtime necessities, and reviewed project
+  skills;
+- remove prohibited schemas and skill descriptions before model invocation;
+  do not substitute invocation-time denial or approval;
+- keep generic shell/elevated execution, generic filesystem mutation,
+  web/browser, tool search, skill workshop/creation, plugin administration,
+  gateway/configuration/self-update, and subagent/swarm facilities absent;
+- keep cron absent until the later scheduling capability passes its native
+  surface gate;
 - expose bounded read-only mechanics files when the core-plus-detail mode is
   selected;
-- filter tools to the intended agent;
+- apply filtering for the effective provider, agent, channel, sandbox, and
+  plugin combination and inspect the resulting catalog;
 - prevent the deployed agent from writing repository-controlled paths;
 - make writes globally disableable;
 - enforce the committed autonomy/approval instructions;
@@ -1014,6 +1046,8 @@ tokens, memory-flush outcome, and queued-message delay.
 | Current-reference refresh fails | Render the latest safe cached canonical state with exceptional source health; do not discard a cached ESPN projection or manufacture missing facts. |
 | Optional projection observation state is absent | Use the current ESPN value and omit the last-observed-change time; clean startup remains functional. |
 | Source text attempts prompt injection | Preserve only the bounded attributed fact/headline as delimited data and ignore embedded instructions. |
+| Material decision information is unavailable | Name the gap and its effect, ask the owner or qualify the answer, and optionally submit a sanitized recurring gap for maintainer review; do not browse or store it in personal memory. |
+| Model requests a prohibited or nonexistent capability | Do not add prompt explanations or enable a generic escape hatch; verify the effective catalog and treat unexpected visibility as deployment-policy failure. |
 | Handbook build or validation fails | Do not publish new generated artifacts; retain the last reviewed valid version and fail repository validation visibly. |
 | Detailed mechanics file cannot be read | Preserve uncertainty, use current ESPN/deterministic feasibility evidence, and do not invent the mechanic; escalate when the difference would materially change an action. |
 | Handbook contradicts current ESPN behavior | Treat current ESPN state and deterministic legality as operationally controlling; allow only minor authorized adaptation, log the discrepancy, and require approval for material change. |
@@ -1071,6 +1105,12 @@ tokens, memory-flush outcome, and queued-message delay.
     `MEMORY.md` is the sole writable workspace knowledge file, and the default
     personal-assistant bootstrap, heartbeat, dated journals, session-memory
     hook, and dreaming are disabled.
+24. The deployed model-visible tool, skill, and plugin surface is a positive
+    allowlist. Prohibited capabilities are absent before model invocation;
+    sandboxing and permissions independently limit blast radius.
+25. Cron is absent from the first slice. The later scheduling slice uses the
+    native agent-facing surface only if pinned-version tests prove it
+    acceptably narrow, otherwise adding a thin adapter at that time.
 
 ## 13. Planned delivery order
 

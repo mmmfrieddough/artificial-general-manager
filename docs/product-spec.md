@@ -550,6 +550,13 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   changes the player, dropped player, transaction, cost, strategic purpose,
   risk, irreversibility, conduct classification, or authorization basis.
   Uncertainty cannot expand authority or bypass a hard constraint.
+- **FR-MECH-010:** When unavailable information could materially change a
+  recommendation, the agent must name the missing fact and its likely effect,
+  then ask the owner or give a clearly qualified answer. It must not silently
+  substitute generic web research.
+- **FR-MECH-011:** A recurring missing-information case may be recorded as a
+  sanitized capability gap for maintainer review. Capability gaps are not
+  personal memory and do not authorize new sources or tools.
 
 #### 5.4.3 Session history, compaction, and open memory
 
@@ -742,6 +749,16 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   one-shot jobs that are absent from the baseline purpose catalog. It must
   record their purpose and retire them when expired, duplicated, or no longer
   useful.
+- **FR-SCHED-010:** Cron must not be exposed to the deployed agent in the
+  first vertical slice. The later scheduling slice must first verify the
+  exact pinned agent-facing scheduler schema and prefer direct native use when
+  its effective operations and fields are acceptably narrow.
+- **FR-SCHED-011:** Purpose and lifecycle limits may be instruction-enforced
+  for the low-stakes fantasy scheduler. If unacceptable host-command,
+  arbitrary-webhook, model/configuration-override, cross-agent, or equivalent
+  control-plane authority cannot be removed from the model-visible scheduler
+  surface, that surface must remain absent and a thin restricted adapter may
+  be added then.
 
 ## 6. Nonfunctional requirements
 
@@ -781,6 +798,22 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **NFR-SEC-012:** Detailed handbook file reads must be confined to the
   intentional installed reference area and must not expose secrets, mutable
   installation state, or arbitrary host files.
+- **NFR-SEC-013:** A prohibited capability must be absent from the deployed
+  agent's effective model-visible tool and skill catalog, not merely rejected
+  at invocation. Runtime permissions and approvals are defense in depth, not
+  substitutes for schema removal.
+- **NFR-SEC-014:** The deployed agent must start from the smallest compatible
+  tool profile with a positive per-agent allowlist of required semantic tools,
+  bounded knowledge/memory access, and minimal runtime necessities. Explicit
+  denials must protect against dangerous groups and configuration drift.
+- **NFR-SEC-015:** Only reviewed required plugins and project skills may be
+  visible. Normal fantasy operation must not expose generic shell/elevated
+  execution, generic filesystem mutation, gateway/configuration/self-update,
+  browser/web search, tool search, skill workshop/creation, plugin
+  administration, or subagent/swarm facilities.
+- **NFR-SEC-016:** Filesystem ownership, sandboxing, service identity,
+  credential isolation, and network restrictions must independently backstop
+  the minimal visible capability surface.
 
 ### 6.3 Maintainability and compatibility
 
@@ -886,6 +919,10 @@ The initial system will not:
 - add usage, efficiency, NFL matchup, weather, betting, public-market,
   kicker-specific, or D/ST-analysis feeds without a new approved product
   decision;
+- expose a broad tool or skill catalog and rely on failed calls, approvals, or
+  instructions to constrain it;
+- let the deployed agent discover, install, author, or enable new tools,
+  skills, plugins, hooks, or configuration;
 - use an unspecified “on demand” category to retain data without a concrete
   consuming workflow;
 - store the replaceable fantasy reference in transcript memory or compaction;
@@ -940,8 +977,12 @@ The first useful end-to-end release is accepted when all of the following are de
 14. Complete-context evaluations select full-handbook injection or the
     core-plus-bounded-file configuration, and the selected artifact is
     available before reasoning on every supported run.
-15. The deployed agent has no generic web-search or browser capability and
-    cannot mutate repository-controlled content.
+15. The deployed agent's inspected effective catalog contains only the
+    approved semantic tools, bounded knowledge/memory access, minimal runtime
+    necessities, and reviewed project skills. Generic web/browser,
+    shell/elevated, repository-mutation, self-configuration, extension,
+    tool-search, and subagent capabilities are absent rather than merely
+    invocation-denied.
 16. A small manual toy exercise or controlled dry run demonstrates the lineup
     procedure's hard feasibility, soft-status fallback, missing-projection,
     FLEX, stale-approval, and conduct/authorization boundaries. Automated
@@ -962,7 +1003,9 @@ The first useful end-to-end release is accepted when all of the following are de
 
 Phase-aware scheduled reconciliation is the next vertical slice, followed by
 the event watcher acceleration path. Neither blocks this initial
-conversational read/recommend/write proof.
+conversational read/recommend/write proof. Cron is absent from the first
+slice; the scheduling slice first proves whether the pinned native
+agent-facing surface is narrow enough before introducing any adapter.
 
 ### 8.2 Capability release gates
 

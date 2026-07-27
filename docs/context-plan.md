@@ -4,7 +4,7 @@
 **Last updated:** July 27, 2026
 **Related:** `docs/product-spec.md` §§5.4–5.5, `docs/strategy-spec.md`,
 `docs/architecture.md` §§3.7–3.10, ADR 0012, ADR 0013, ADR 0014, ADR 0015,
-ADR 0016, ADR 0017, ADR 0018, and ADR 0019
+ADR 0016, ADR 0017, ADR 0018, ADR 0019, and ADR 0020
 
 ## 1. Purpose
 
@@ -49,14 +49,14 @@ marked measured.
 
 | ID | Component and contents | Status/release | Source and mutation | Inclusion and position | Lifecycle/trust | Estimated tokens | Why present / degradation |
 |---|---|---|---|---|---|---:|---|
-| CTX-PLATFORM | Model/OpenClaw system material, tool definitions, session envelope | Required · Initial | OpenClaw/model; system-generated; not agent-editable | System-owned prefix | Per runtime/version · highest instruction layer | 5k–20k | Required by host. Measure pinned output; remove unused exposed tools rather than summarize required controls. |
+| CTX-PLATFORM | Model/OpenClaw system material, positive-allowlisted tool definitions, session envelope | Required · Initial | OpenClaw/model; system-generated; repository-selected effective profile/policy; not agent-editable | System-owned prefix | Per runtime/version · highest instruction layer | 5k–20k | Required by host. Measure pinned output and inspect the effective provider/agent/channel/sandbox catalog. Prohibited tools must be absent before invocation, not described or merely denied. |
 | CTX-POLICY | Portable identity, role, tool-use, state-refresh, approval/autonomy, conduct, and communication defaults | Required · Initial | Git/Nix; human-reviewed; runtime read-only | Stable instruction prefix | Per deployment/repository version · policy | 3k–8k | Defines safe portable behavior. Keep concise and authoritative; never degrade safety or autonomy rules. |
 | CTX-STRATEGY | `STR-EDGE-*`, `STR-PRIN-*`, and `STR-POL-*` from the canonical strategy specification, including why ESPN projections are not adjusted | Required · Initial/progressive | Git/Nix; human-reviewed; runtime read-only | Persistent stable strategy context | Seasonal or repository version · guidance below policy | 5k–15k placeholder | Supplies portable defaults without a retrieval step. Workflow procedures remain in skills; personal overrides belong in structured memory. |
 | CTX-STRATEGY-EXAMPLES | Narrow do/don't examples and unusual exceptions | Optional · Progressive | Git/Nix; human-reviewed; runtime read-only | Read only through an explicit owning-skill trigger | Repository version · same strategy authority | Per read bounded; minimal corpus | Handles rare recurring reasoning traps without carrying a general strategy library. No generic “load if unsure” behavior. |
 | CTX-MECH-FULL | Complete generic fantasy/ESPN mechanics handbook | Preferred required mode · Initial | Deterministically generated from reviewed Git modules; runtime read-only | Stable reference before history; exact hook `OQ-CONTEXT-03` | Seasonal/focused updates · curated descriptive knowledge below policy | 25k–50k | Simplest and most reliable access. Use if complete-context evaluations pass. |
 | CTX-MECH-CORE | Authored core extracted from every mechanics module | Fallback required mode · Initial | Same canonical modules/build as full; runtime read-only | Stable reference before history | Same version as full · curated descriptive knowledge | 8k–15k | Used only if full mode fails evaluation. Detailed modules remain available through bounded files. |
 | CTX-MECH-DETAIL | Detailed mechanics modules not injected in core mode | Conditional · Initial | Reviewed Git modules installed read-only | Ordinary bounded file reads when needed | On demand within a run · same trust as handbook | Per read bounded; corpus included in full estimate | Resolve consequential detail without a service or index. Preserve unknown when files do not answer. |
-| CTX-SKILL-META | Available skill names/descriptions and activation metadata | Required by host · Initial/progressive | Git/Nix plus OpenClaw; runtime read-only | Stable host-managed context | Per deployment · instructions | 1k–5k | Enables correct workflow discovery. Keep descriptions concise and remove unused skills. |
+| CTX-SKILL-META | Positive-allowlisted project skill names/descriptions and activation metadata | Required by host · Initial/progressive | Git/Nix plus OpenClaw; runtime read-only and repository-selected | Stable host-managed context | Per deployment · instructions | 1k–5k | Enables correct workflow discovery. Keep descriptions concise; exclude unused, bundled, plugin, workshop, and self-extension skills rather than explaining why they are unavailable. |
 | CTX-SKILL-BODY | Activated complete `STR-SKILL-*` procedure and applicable `STR-WF-*` strategy from `docs/strategy-spec.md` | Conditional · Initial/progressive | Git/Nix; runtime read-only | Loaded automatically for the relevant workflow | Per invocation · instructions below policy | 2k–8k per active skill | Supplies all routine procedure knowledge without separate strategy lookup. Do not duplicate weaker common policy. |
 | CTX-HISTORY | Completed primary-session conversation history, recent verbatim tail, and low-authority compaction summary | Required by host | OpenClaw mutable state | After stable instructions/references and before current reference under ADR 0012 | Grows and compacts after completed turns · user/agent conversation; summary is not authoritative state | Variable; initial target preserves ~20k recent tokens and three recent turns | Preserves immediate task/follow-up continuity. Use safeguard compaction near 80–85% of effective active context, provisionally a 50k reserve on a 272k route. No critical fact may live only here. |
 | CTX-STRUCTURED-MEM | Predefined owner/league categories: protected players, house rules, preferences, manager knowledge, league-specific strategy | Confirmed separate design | Mutable installation state; exact field mutation rules TBD | Always or selectively included; exact placement TBD | Persistent installation-specific knowledge; authority below current explicit direction and repository safety | 2k–10k placeholder | Personalizes the portable baseline. Schema, inclusion, expiry, and conflicts require the dedicated memory session. |
@@ -83,7 +83,8 @@ vacuum.
 Before selecting a runtime mode:
 
 1. replace estimates with tokenizer measurements from the pinned model;
-2. inspect the actual OpenClaw-assembled context;
+2. inspect the actual OpenClaw-assembled context and effective direct tool,
+   plugin, and skill catalogs, proving prohibited capabilities are absent;
 3. record the native model window separately from the live route's effective
    active budget and measure the post-compaction fixed baseline;
 4. test realistic long-history, large-league, and representative

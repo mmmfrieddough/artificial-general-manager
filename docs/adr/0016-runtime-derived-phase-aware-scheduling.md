@@ -28,6 +28,22 @@ Use OpenClaw scheduling for assistant-level recurring work and one-shot
 reminders. Prefer the main session; use isolated runs only for intentionally
 large analyses that report back to the main conversation.
 
+Do not expose cron to the deployed agent in the first vertical slice;
+scheduled reconciliation is a later capability. When that capability is
+built, first inspect and exercise the agent-facing scheduler schema in the
+exact pinned OpenClaw release. Use the native tool directly, with explicit
+purpose and ownership instructions, if its exposed operations and fields are
+acceptably narrow. Instruction enforcement is sufficient for semantic limits
+such as which low-stakes fantasy purposes justify a job.
+
+Instructions are not sufficient to compensate for an agent-facing scheduler
+surface that exposes unacceptable host commands, arbitrary webhooks,
+configuration/model overrides, cross-agent targets, or equivalent
+control-plane authority. If those capabilities cannot be removed through
+OpenClaw tool/configuration policy, add only a thin adapter that fixes the
+permitted operations, identity fields, target, and payload shapes. Do not
+build that adapter speculatively.
+
 Version-control:
 
 - scheduling policy;
@@ -73,6 +89,10 @@ limited to infrastructure work such as backups.
   baseline.
 - Scheduler reconciliation requires explicit ownership and identity, current
   phase derivation, mutation verification, and planner-liveness recovery.
+- The initial slice carries no cron schema or adapter complexity.
+- The later scheduling slice prefers the native agent-facing tool when
+  pinned-version evidence proves it narrow enough; an adapter is contingent,
+  not foundational.
 - Additional agent-created jobs must be observable and retired when their
   purpose expires.
 - Exact cron expressions, quiet hours, retry timing, and owner-specific
@@ -82,6 +102,10 @@ limited to infrastructure work such as backups.
 
 - A version-controlled manifest of concrete recurring league-season jobs.
 - Treating the baseline purpose catalog as an exhaustive allowlist.
+- Building a scheduler adapter before the native agent-facing surface is
+  inspected and tested.
+- Relying on instructions over an operator-grade scheduler surface with host
+  execution or unrelated control-plane authority.
 - Using infrastructure cron or systemd timers for core fantasy workflows.
 - Relying on event delivery as the only recovery path.
 - Letting reconciliation delete unfamiliar or unowned jobs.
