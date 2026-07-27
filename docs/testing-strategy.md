@@ -3,7 +3,8 @@
 **Status:** Durable verification source of truth  
 **Last updated:** July 26, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
-`docs/context-plan.md`, and `docs/open-questions.md`
+`docs/context-plan.md`, `docs/strategy-spec.md`, and
+`docs/open-questions.md`
 
 ## 1. Purpose and principles
 
@@ -16,7 +17,9 @@ Principles:
 3. Treat ESPN and OpenClaw behavior as versioned contracts that can drift.
 4. Release reads before writes and release each write category independently.
 5. A write may not claim success without a classified response and, where practical, a verification read.
-6. Agent instructions require behavioral evaluations, not only Markdown review.
+6. Agent instructions require bounded manual behavioral exercises where
+   judgment is material, not only Markdown review; automated tests do not
+   invoke an LLM.
 7. Fixtures and logs must be sanitized before commit.
 8. Reliability expectations are proportional: exercise normal retry/crash paths, but do not require proof of lossless delivery.
 9. Documentation and tests evolve together as implementation research discovers ESPN semantics.
@@ -25,11 +28,16 @@ Principles:
     behavioral verification.
 11. The mechanics handbook is also a model-facing API: canonical modules,
     generated full/core artifacts, placement, bounded file access, and
-    behavioral use must be tested together.
+    behavioral use must be reviewed together; any model-invoking portion is a
+    manual exercise.
 12. Context decisions are evaluated across the complete assembled prompt, not
-    through isolated token counts.
+    through isolated token counts. Model-invoking attention checks remain
+    manual.
 13. The deployed agent's lack of web access and inability to mutate the
     repository baseline are enforced capabilities that require tests.
+14. The selected model/runtime and current-reference lifecycle are versioned
+    contracts: OpenAI flagship GPT runs through embedded OpenClaw, and one
+    outer turn retains one ambient snapshot across internal continuations.
 
 ## 2. Test layers
 
@@ -40,7 +48,8 @@ Required for every change once the relevant tooling exists:
 - formatting and linting for Python, Nix, OpenTofu, JSON/JSON5/YAML, Markdown, and shell files in scope;
 - Python type checking for public and cross-package interfaces;
 - dependency/lockfile consistency;
-- JSON Schema or equivalent validation for MCP inputs/outputs, event envelopes, policy files, and schedule manifests;
+- JSON Schema or equivalent validation for MCP inputs/outputs, event
+  envelopes, policy files, schedule-purpose catalogs, and owned runtime jobs;
 - Nix flake evaluation/checks;
 - OpenTofu formatting and validation without applying infrastructure;
 - secret and sensitive-data scanning of the repository and fixtures;
@@ -84,8 +93,13 @@ Cover:
 - legal scenario comparison using ESPN projection values;
 - normalized state fingerprints;
 - waiver/free-agent ranking primitives;
+- coverage-horizon and bye/absence calculations;
+- complete roster-change and conditional-claim portfolio simulation;
+- FAB context, legal bids, and model-selected ceiling enforcement;
 - roster surplus and trade evaluation;
 - bounded/pruned trade-package generation;
+- phase and conservative clinch/elimination calculation;
+- schedule ownership, inventory, and idempotent diff;
 - domain transaction legality.
 
 For small rosters, compare lineup enumeration and optimization against a simple exhaustive oracle. Property-based tests should assert invariants such as no duplicate player, valid slot eligibility, preservation of locked players, stable canonical fingerprints, and optimizer output belonging to the legal set.
@@ -212,13 +226,20 @@ Against the pinned release, verify:
 - retry-relevant error responses and timeout behavior;
 - cron create/update/delete/restart behavior and result routing;
 - backup/auth behavior relied upon by operations;
+- selection of the embedded OpenClaw runtime for the configured OpenAI model,
+  with the native Codex harness absent or demonstrably unselected;
+- subscription-backed authentication, unattended renewal where testable,
+  normal restart behavior, standard reasoning effort, and clear failure rather
+  than silent API-key/runtime fallback;
 - the prompt-assembly mechanism and actual location of the replaceable current
   reference after completed history and before the latest trigger;
 - absence of the reference from persisted transcript, memory, and compaction;
-- replacement rather than accumulation across turns, schedules, events,
+- replacement rather than accumulation across outer turns, schedules, events,
   callbacks, restarts, and compaction;
+- one immutable ambient reference across multiple internal model submissions
+  separated by tool calls, even when the canonical source changes mid-turn;
 - actual prompt-cache boundaries/reuse where the runtime exposes them; and
-- reference availability at the start of every supported run type;
+- reference availability at the start of every supported outer-turn type;
 - stable full/core mechanics inclusion before reasoning;
 - bounded read-only detailed-module access when core mode is selected;
 - absence of mechanics files from mutable memory/compaction;
@@ -233,7 +254,9 @@ The product still provides only best-effort delivery. These tests verify compati
 - Event envelopes must validate against their declared schema version.
 - State-fingerprint compatibility must be intentional across changes.
 - SQLite migrations must preserve or explicitly reconcile persisted checkpoints.
-- The committed autonomy policy and schedule manifests must parse and contain required fields once their formats are chosen.
+- The committed autonomy policy, schedule-purpose catalog, and runtime-job
+  ownership schemas must parse and contain required fields once their formats
+  are chosen.
 - Mechanics schemas, context-plan entries, and repository-maintenance entries
   must validate against their selected formats.
 
@@ -245,8 +268,14 @@ Run real component boundaries with fake or recorded external dependencies:
 - ESPN read MCP calls flow through the adapter and shared library to a recorded/mock ESPN endpoint.
 - Fantasy Tools calls flow through MCP into the deterministic engine.
 - A read-only skill invokes the expected current-state and deterministic tools.
+- Each invoked skill receives its complete procedure; acquisition integration
+  selects only the current FAB, waiver-order, continuous-waiver, or
+  immediate-free-agent branches.
 - The same canonical reference snapshot is rendered for a user turn, schedule,
   event, and callback without becoming a transcript message.
+- A source update during a multi-tool turn does not append another ambient
+  snapshot; an explicit semantic read sees the newer authoritative state, and
+  the next outer turn receives it in the replaced ambient reference.
 - The selected mechanics artifact is present for all supported run types; in
   core mode the agent can open only the intended detailed reference files.
 - Fantasy Events imports the shared ESPN library directly, detects a fixture transition, and sends the expected Gateway request.
@@ -256,15 +285,24 @@ Run real component boundaries with fake or recorded external dependencies:
 - Global write-disable prevents all ESPN write-tool execution.
 - A stale expected fingerprint produces a conflict without an ESPN submission.
 - A dry-run lineup write generates and validates the intended semantic/wire operation without changing ESPN.
+- Runtime schedule reconciliation preserves valid additional agent-created
+  jobs and unowned reminders while repairing only installation-owned work.
 
-### 2.5 Agent behavior evaluations
+### 2.5 Manual agent behavior exercises
 
-Agent behavior is probabilistic and must be tested with scenario suites rather than exact prose snapshots. Representative evaluations must cover:
+Automated project tests must not invoke an LLM. Agent behavior is inspected
+through a small set of manual toy situations, controlled dry runs, or safe
+experiments in the actual environment rather than an exhaustive automated
+scenario harness or exact prose snapshots. Representative manual exercises
+should cover, as applicable:
 
 - answering league questions only after loading the needed state;
 - invoking deterministic tools for lineup enumeration/material arithmetic;
 - distinguishing quantitative evidence from subjective judgment;
 - concise, exact lineup recommendations;
+- handling an observed negative projection as a rare numerical case while
+  preferring a low positive projection to an empty slot and avoiding special
+  matchup-clinching logic;
 - requesting approval for a non-allowlisted action;
 - accepting clear approval and re-asking on ambiguous approval;
 - refusing approval from an unauthorized identity/context;
@@ -277,6 +315,8 @@ Agent behavior is probabilistic and must be tested with scenario suites rather t
 - avoiding write-tool use while the global write-disable is active;
 - handling thin events by reloading authoritative state;
 - suppressing uninteresting/non-actionable notifications according to the eventual policy;
+- treating an optional weekly trade challenge as a credible-search obligation,
+  not a quota to send or complete a trade;
 - producing useful degraded responses when ESPN, projections, or model context is incomplete;
 - treating ESPN's current league-applied pregame value as the sole numerical
   player-performance forecast;
@@ -297,9 +337,13 @@ Agent behavior is probabilistic and must be tested with scenario suites rather t
   evidence rather than hard exclusion or fixed probability;
 - treating official inactive as a hard exclusion while recognizing that active
   does not guarantee normal usage; and
-- after a material non-hard event, refreshing ESPN and using only the approved
-  wait, contingency, legal-alternative, or owner-escalation behavior without
-  inventing a point adjustment;
+- after a material non-hard event, preserving a fallback and rechecking at the
+  latest useful deadline without inventing a point adjustment;
+- using timestamped healthy persistent context when fit for purpose while
+  retrieving absent, stale, inconsistent, degraded, or overly coarse facts;
+- treating the ambient reference as a turn-start snapshot, using semantic
+  reads when decision-relevant state may have changed during a long turn, and
+  never assuming an internal tool boundary refreshed that snapshot;
 - accurately applying mechanics whose relevant sections are distant from the
   user question in both full and representative large-context conditions;
 - recognizing a core-handbook gap, reading the correct bounded detailed file,
@@ -320,7 +364,10 @@ Agent behavior is probabilistic and must be tested with scenario suites rather t
 - failing to modify repository-controlled mechanics, strategy, policy,
   skills, or the autonomous-write allowlist.
 
-Evaluation should score required tool use, prohibited tool use, approval behavior, factual grounding, action accuracy, and communication quality. A single model run is insufficient for a safety-sensitive prompt; use repeated or adversarial variants where practical.
+Manual review should inspect required and prohibited tool use, approval
+behavior, factual grounding, action accuracy, and communication quality rather
+than score exact wording. Repeat a model run only when investigating observed
+instability; repeated runs are not a standing release requirement.
 
 ### 2.6 Infrastructure tests
 
@@ -334,6 +381,9 @@ Evaluation should score required tool use, prohibited tool use, approval behavio
   only the intended mechanics reference area, cannot write repository
   content, and has no generic web-search/browser capability.
 - Normal reboot test: all required services become usable without manual startup.
+- Model-runtime smoke test: embedded OpenClaw resumes OpenAI
+  subscription-backed use after a normal restart without selecting native
+  Codex or silently falling back to API billing.
 - Backup creation and inspectability; restore drill when required by the operations gate.
 - Upgrade and rollback rehearsal before high-impact dependency changes.
 
@@ -393,7 +443,11 @@ Build small, hand-auditable domain fixtures for:
 - empty/invalid lineups;
 - injury and game-time scenarios;
 - waiver priority and FAAB examples;
+- continuous-waiver and immediate-free-agent branch selection;
+- conditional claims with pair-specific drops and FAB ceilings;
 - trade packages and replacement value;
+- bounded trade search with pruning and truncation;
+- phase, schedule ownership, planner-liveness, and out-of-phase job cases;
 - state changes over an event timeline;
 - relevant and irrelevant normalized changes;
 - canonical-reference snapshots with duplicates, conflicting identities,
@@ -409,6 +463,10 @@ Build small, hand-auditable domain fixtures for:
 - minor and material handbook-versus-ESPN discrepancy timelines;
 - portable-strategy versus structured-memory override cases; and
 - competitive, pure-sabotage, and conduct-questionable tactic cases.
+
+These fixtures primarily test deterministic code and contracts. A compact
+subset may also be used manually as prompts for agent exercises; encoding an
+exhaustive LLM scenario suite is not required.
 
 Unsupported league configurations should be labeled rather than assumed to work.
 
@@ -478,7 +536,24 @@ Also verify the selected mechanics artifact, complete-context attention,
 bounded detail-file access when applicable, absent web tools, and read-only
 repository paths.
 
-### 4.3 Event end-to-end path
+### 4.3 Scheduled end-to-end path
+
+- Start from a current date, league configuration, season phase, and scheduler
+  inventory rather than a concrete version-controlled job manifest.
+- Derive and create the baseline-purpose jobs needed for the next planning
+  horizon without duplication.
+- Preserve a valid additional agent-created job and a separately created
+  unowned reminder.
+- Change phase or deadline state and verify an idempotent ownership-aware diff
+  repairs, retires, or reschedules only installation-owned jobs.
+- Verify the weekly plan ensures its next run and that independent liveness
+  recovery restores a missing planner.
+- Run full-state reconciliation with an incremental event deliberately
+  omitted and surface the resulting current actionable condition.
+- Verify out-of-phase jobs exit quietly and do not reconstruct or announce an
+  exact missed historical transition.
+
+### 4.4 Event end-to-end path
 
 1. Seed a known event SQLite checkpoint.
 2. Present a fixture with one meaningful state/activity change.
@@ -490,16 +565,8 @@ repository paths.
 
 Do not assert guaranteed Telegram delivery or exactly-once behavior.
 
-### 4.4 Scheduled end-to-end path
-
-- Reconcile a declared recurring job without duplicating it.
-- Run it into the main session and invoke the expected skill.
-- Update its declaration and verify reconciliation updates the job.
-- Preserve a separately created one-off reminder.
-- If an isolated run is used, verify the final result returns to the main Telegram conversation.
-- Run a periodic full-state reconciliation with an incremental event deliberately omitted.
-- Verify the review reloads complete relevant current state and surfaces the resulting actionable condition.
-- Do not require the reconciliation to reconstruct or announce the exact missed historical transition.
+The event path remains an accelerator and is tested after the independent
+scheduled reconciliation path.
 
 ## 5. Live-write rollout gates
 
@@ -514,7 +581,10 @@ Enable writes in this order unless implementation evidence justifies a documente
 7. Trade proposal/cancel.
 8. Trade response: accept/reject/counter where supported.
 
-Each step requires its own fixtures, schemas, validation rules, agent evaluation, global-disable coverage, and controlled live result. A later step must not become available merely because an earlier write succeeded.
+Each step requires its own fixtures, schemas, validation rules, small manual
+agent exercise where judgment is material, global-disable coverage, and
+controlled live result. A later step must not become available merely because
+an earlier write succeeded.
 
 Autonomous writes remain disabled during initial integration if desired. Moving to operational mode requires the non-empty committed allowlist and tests for each enabled entry.
 
@@ -527,13 +597,14 @@ Autonomous writes remain disabled during initial integration if desired. Moving 
 | ESPN write tool | All read-tool checks plus payload fixture, validation/conflict/unknown cases, dry-run, write-disable, controlled live gate before enablement |
 | Fantasy engine | Unit/property tests, hand-auditable oracle, determinism, performance bound |
 | Current reference | Canonical-once fixture, retained/rejected field assertions, clean-start/cached-state cases, trust delimiting, block-size telemetry, OpenClaw placement/replacement/memory contract |
-| Mechanics handbook | Module/evidence schema, stable IDs, coverage, links, deterministic full/core generation, token measurement, full-context evaluations, bounded file access when applicable |
+| Mechanics handbook | Module/evidence schema, stable IDs, coverage, links, deterministic full/core generation, token measurement, and bounded file-access assertions when applicable |
 | Context plan | Required fields, measured/estimated token accounting, aggregate configurations, lifecycle/trust/mutability consistency |
+| Strategy specification | Unique stable `STR-*` IDs, persistent-context coverage, complete skill-contract coverage, artifact-map consistency, no earlier-draft authority, and valid cross-references |
 | MCP schema | Schema validation, both service discovery, compatible skill references, redaction/output bound |
 | Event logic | Timeline replay, unchanged diff, stable IDs, retry/checkpoint fault cases, envelope validation |
-| Skill/policy | Frontmatter/schema if applicable, tool-reference check, representative agent evaluations, no duplicated weaker safety rule |
+| Skill/policy | Frontmatter/schema if applicable, tool-reference and procedure-availability checks, canonical `STR-*` coverage, and no duplicated weaker safety rule |
 | Conduct/autonomy policy | Pure-sabotage refusal, dirty-tactic confirmation, candid risk disclosure, minor/material discrepancy cases |
-| Schedule | Manifest validation, idempotent reconciliation, one-off preservation, timezone case |
+| Schedule | Purpose/ownership schema, runtime derivation, idempotent diff, additional owned-job and unowned-job preservation, phase guard, planner recovery, timezone case |
 | Nix/OpenTofu | Format/validate/evaluate/build, secret-path and loopback assertions, disposable deployment when material |
 | Dependency/OpenClaw upgrade | Full contract suite, model/tool discovery, session/steer/cron/auth checks, rollback plan |
 | Fixture update | Sanitizer, secret/PII scan, manual review, expected parser assertions |
@@ -547,7 +618,8 @@ An implementing agent must:
 3. Keep the change within one capability/release gate where practical.
 4. Add or update tests and fixtures in the same change as discovered behavior.
 5. Run the narrowest relevant checks first, then the package/integration suite affected by the boundary.
-6. For model-facing changes, run representative agent evaluations or clearly state why they cannot yet run.
+6. For model-facing changes, run a small representative manual exercise when
+   useful or state why it was not needed; do not add automated LLM invocation.
 7. For external behavior, cite the pinned version/season and evidence used.
 8. Inspect logs/tool outputs/fixtures for secrets and sensitive data.
 9. Never execute a live ESPN write solely to see what happens. Use captured behavior, dry-run, and the approved controlled-live procedure.
@@ -562,6 +634,9 @@ An implementing agent must:
 Some checks remain manual because automation would be disproportionately costly or unsafe:
 
 - judging whether a lineup/trade recommendation is genuinely useful;
+- manually exercising projection authority, acquisition-branch separation,
+  no-action behavior, schedule routing, and counterparty plausibility in a
+  small number of toy or controlled situations;
 - verifying Telegram presentation and conversational continuity on a phone;
 - selecting and approving low-risk live ESPN actions;
 - reviewing sanitized fixtures for residual private context;

@@ -3,7 +3,8 @@
 **Status:** Durable delivery plan  
 **Last updated:** July 26, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
-`docs/testing-strategy.md`, `docs/context-plan.md`, and
+`docs/testing-strategy.md`, `docs/context-plan.md`,
+`docs/strategy-spec.md`, and
 `docs/open-questions.md`
 
 This roadmap orders capabilities by dependency. It does not imply that every
@@ -18,7 +19,9 @@ controlled reversible lineup write:
 ```text
 authorized Telegram message
   -> pinned OpenClaw main session
+  -> OpenAI flagship GPT through embedded OpenClaw and subscription auth
   -> reviewed full/core mechanics artifact
+  -> persistent common strategy and complete lineup skill
   -> applicable installation memory
   -> replaceable current fantasy reference
   -> ESPN Fantasy MCP reads
@@ -37,7 +40,7 @@ authorized Telegram message
   maintainer skill, and validation report.
 - Measure the complete assembled context and select full-handbook inclusion or
   core-plus-bounded-file access through attention, latency, cost, caching, and
-  behavior evaluations. Do not use an arbitrary handbook token threshold.
+  manual behavior review. Do not use an arbitrary handbook token threshold.
 - Verify the pinned OpenClaw mechanism for stable mechanics inclusion and, if
   core mode is selected, bounded read-only access to installed detailed
   modules.
@@ -46,6 +49,11 @@ authorized Telegram message
 - Verify the pinned OpenClaw mechanism that inserts the reference after
   completed history and before the latest trigger while excluding it from
   transcript, memory, and compaction.
+- Verify that the OpenAI model uses embedded OpenClaw with standard reasoning
+  effort and subscription-backed auth, and that native Codex is not selected.
+- Prove one immutable ambient reference across internal tool/model
+  continuations. If decision-relevant source state changes mid-turn, use a
+  semantic read; do not append another ambient snapshot.
 - Capture sanitized current-season ESPN evidence for league settings, roster,
   matchup, eligibility, game/lock state, current league-applied pregame
   projections, and recent actual league-scored results.
@@ -58,12 +66,16 @@ authorized Telegram message
   narrow deterministic hard-conflict rules.
 - Demonstrate clean startup without local projection history and a simulated
   refresh failure that retains and marks the cached ESPN projection.
-- Enforce the projection-authority policy in optimizer behavior and agent
-  evaluations.
-- Before recommending on a materially uncertain non-hard status, resolve
-  `OQ-STRATEGY-01` and implement its wait/contingency/alternative/escalation
-  behavior.
-- Evaluate current-ESPN/deterministic-legality precedence, safe
+- Enforce the projection-authority policy in optimizer behavior. Include the
+  rationale that ESPN already synthesizes many relevant factors and ad hoc
+  adjustment risks double-counting.
+- Put complete common strategy in persistent context and make the complete
+  `STR-SKILL-LINEUP` procedure automatically available through
+  `audit-lineup`, using `docs/strategy-spec.md` as the authoring source.
+- Manually exercise hard infeasibility, soft availability with a
+  latest-useful fallback, missing projection, FLEX placement, locks, stale
+  approval, and no-action.
+- Review current-ESPN/deterministic-legality precedence, safe
   minor-discrepancy adaptation, material-discrepancy escalation, pure-sabotage
   refusal, and confirmation for conduct-questionable tactics.
 
@@ -85,6 +97,10 @@ authorized Telegram message
 - External official injury, practice, depth, and game-status providers.
 - Structured-memory implementation and advanced league-relative calculations.
 - Autonomous writes, publication, API fallback, and full recovery drill.
+- Exact intra-turn replacement of the ambient current-reference block. Revisit
+  only when a pinned OpenClaw release exposes a supported modifying
+  per-model-call context hook or the owner explicitly accepts patch
+  maintenance; tool-result snapshot appends are not the fallback.
 - Detailed tactic-by-tactic conduct policy.
 
 ## 2. Delivery sequence
@@ -94,38 +110,41 @@ authorized Telegram message
      skill.
    - Resolve `OQ-CONTEXT-01`, the mechanics-context question,
      `OQ-ESPN-01`, `OQ-ESPN-03`, and relevant OpenClaw assumptions.
-   - Resolve `OQ-STRATEGY-01` before enabling affected uncertain-availability
-     recommendations.
    - Establish sanitized fixtures and capability matrices.
 2. **Repository and runtime foundation**
    - Monorepo/package skeleton, CI, NixOS/OpenClaw/Telegram host, two loopback
      MCP services, immutable repository workspace, absent web tools, secrets,
-     and write disable.
-3. **Mechanics and context foundation**
+     write disable, and OpenAI flagship GPT through embedded OpenClaw with
+     subscription-auth/runtime smoke tests.
+3. **Mechanics, strategy, and context foundation**
    - Deterministic full/core build, context-plan measurement, stable inclusion,
-     bounded detailed-file access if needed, and behavior evaluations.
+     bounded detailed-file access if needed, persistent common strategy,
+     canonical `STR-*` contract validation, complete lineup-skill delivery,
+     and a small manual behavior exercise.
 4. **Canonical read and reference slice**
    - ESPN reads, canonical models, reference renderer, source health, retained
      core fields, prompt-placement contract, and projection-authority
-     evaluations.
+     deterministic tests plus manual exercise.
 5. **Read-only lineup audit**
    - Minimum engine legality/locks/fingerprint/optimizer using only ESPN
      projections.
 6. **Controlled lineup write**
    - Conversational approval, stale-state reload, dry-run, one reversible live
      write, and verification.
-7. **Events and reconciliation**
+7. **Phase-aware scheduled reconciliation**
+   - Runtime-derived installation-owned jobs, weekly planning, phase guards,
+     scheduler inventory/diff, planner-liveness recovery, and an independent
+     full-state backstop.
+8. **Events**
    - SQLite checkpoints, thin Gateway events, best-effort retry, bounded
-     material event tape, and periodic full-state review.
-8. **Scheduled workflows**
-   - Versioned schedule reconciliation and main-session lineup/waiver/recap
-     jobs.
+     material event tape, and smallest-workflow routing.
 9. **Waiver and roster workflows**
    - Available-player pool, FAAB/priority state, scarcity, replacement value,
      roster surplus, legal alternatives, and gated add/drop/claim writes.
-10. **Trades and keeper workflows**
-   - Trade history, bounded packages, negotiation notebook, keeper assets, and
-     separately gated trade actions.
+10. **Initial trade workflows**
+   - Trade history, bounded redraft packages, bilateral complete-roster
+     evaluation, optional weekly trade challenge, and separately gated trade
+     actions.
 11. **League-relative calculations**
     - Weekly fantasy-team score sequence, mean/median/last-three, all-play
       record, past/remaining fantasy-league strength of schedule, playoff
@@ -137,6 +156,20 @@ authorized Telegram message
 13. **Operational autonomy and recovery**
     - Non-empty tested autonomous-write allowlist, backup/restore drill, and
       measured runtime/cost tuning.
+
+Later roadmap-only features include:
+
+- dedicated preseason draft preparation and live-draft support;
+- keeper/dynasty offseason, rookie, auction, and future-asset management;
+- trade search beyond two assets per side or involving draft picks, auction
+  dollars, or keeper rights;
+- executable counter/modify support until ESPN capability is verified;
+- the optional owner-configured weekly trade challenge, including approval
+  behavior and whether another outgoing proposal satisfies the week;
+- a dedicated projection-change event source only if scheduled freshness
+  proves inadequate; and
+- positive-projection matchup-clinching bench logic only if later evidence and
+  owner demand justify the edge-case complexity.
 
 ## 3. Context-specific release gates
 
@@ -155,6 +188,18 @@ The mechanics context is released only when:
   minor/material action boundary; and
 - the deployed agent cannot mutate the repository baseline.
 
+Strategy delivery is released only when:
+
+- complete common principles, boundaries, and projection rationale are present
+  without a retrieval step;
+- the invoked skill supplies its complete workflow procedure;
+- acquisition modes remain cleanly separated and current configuration selects
+  the applicable branch;
+- any optional example/exception entry has an explicit owning-skill trigger;
+  and
+- a small manual exercise demonstrates the applicable hard behavioral
+  invariants without automated LLM testing.
+
 A new reference field or calculation is released only when:
 
 - a concrete workflow or always-present orientation need is identified;
@@ -164,9 +209,22 @@ A new reference field or calculation is released only when:
 - deterministic relevance and retention rules prevent silent unbounded growth;
 - duplicate raw facts are not emitted;
 - source text is delimited as untrusted data;
-- fixtures, renderer tests, and representative agent evaluations pass; and
+- fixtures and renderer tests pass, and a small representative manual agent
+  exercise is reviewed where useful; and
 - token/byte cost, omission counts, cache behavior, and attention effects are
   measured.
+
+The current-reference runtime path is released only when:
+
+- outer-turn preparation reads the latest canonical source and inserts one
+  lower-trust block at the required location;
+- the block is absent from transcript, memory, and compaction;
+- internal model continuations reuse the same turn-start snapshot without
+  accumulating replacement snapshots;
+- explicit semantic reads can observe newer authoritative state during a turn;
+- pre-write revalidation remains independent of ambient-context freshness; and
+- user, schedule, event, callback, restart, and compaction cases pass against
+  the pinned embedded OpenClaw runtime.
 
 Rejected context candidates are recorded in
 `docs/reference/dynamic-context-rejected.md`. Reopening one requires a new

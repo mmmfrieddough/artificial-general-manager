@@ -1,7 +1,8 @@
-# ADR 0012: Inject a replaceable current fantasy reference on every run
+# ADR 0012: Inject a replaceable current fantasy reference on every outer turn
 
 **Status:** Accepted  
 **Date:** July 25, 2026
+**Refined:** July 26, 2026
 
 ## Context
 
@@ -17,15 +18,19 @@ data to instruction trust.
 
 ## Decision
 
-Before every agent run, assemble one latest-available current fantasy reference
-and place it after completed conversation history but before the latest
-triggering input.
+Before every outer agent turn, read the latest available canonical source
+state, assemble one current fantasy reference, and place it after completed
+conversation history but before the latest triggering input. “Outer turn”
+means one user-, schedule-, event-, callback-, or isolated-workflow-triggered
+agent invocation. Internal model continuations after tool calls remain part of
+that same outer turn.
 
 The reference:
 
 - is replaceable runtime input, not a transcript message, rules file, memory,
   or compaction source;
-- is immutable during one inference and may refresh between runs;
+- is immutable throughout one outer turn, including internal model
+  continuations after tool calls, and refreshes before the next outer turn;
 - contains compact English hard facts, attributed source text, and approved
   deterministic calculations, not LLM-generated summaries;
 - treats all external content as delimited lower-trust data;
@@ -42,9 +47,29 @@ be shown. For ESPN projections, optional local state contains only the last
 full-precision value and the nullable time a different value was first
 observed. Clean startup without this state is required.
 
+The canonical source can continue to update independently while a turn is in
+progress. That does not mutate the already assembled model context. When a
+workflow needs newer detail during the turn, it reads the authoritative source
+through a semantic tool. Every write still performs direct pre-write
+revalidation.
+
 The exact retained field contract lives in `docs/product-spec.md` §5.4.1. The
 exact OpenClaw insertion and cache mechanism remains an implementation-blocking
 open question rather than an assumed capability.
+
+OpenClaw's embedded runtime internally transforms context before each model
+submission, but the current supported plugin API does not expose a modifying
+per-model-call context-transform hook. `before_prompt_build` is an outer-turn
+hook, while model-input hooks are observational. Tool-result middleware could
+append a newer version after a tool call, but it cannot replace the older
+ambient block already active in the turn. The product therefore does not
+implement that approximation initially. Exact intra-turn replacement is
+planned future work only if the pinned runtime exposes a supported hook or the
+owner explicitly accepts maintaining a small OpenClaw patch.
+
+The design-time evidence is recorded in
+`docs/research/openclaw-model-runtime-and-context.md` and must be revalidated
+against the pinned release.
 
 ## Consequences
 
@@ -57,6 +82,9 @@ open question rather than an assumed capability.
   behavior must be measured.
 - Workflow tools remain necessary for detailed current-state reads,
   deterministic searches, and pre-write revalidation.
+- Ambient orientation can become stale during a long-running turn. No
+  consequential action may treat it as a substitute for decision-relative
+  freshness or pre-write revalidation.
 - Cached state must be clearly marked; failed refresh cannot silently erase a
   usable projection.
 
@@ -64,6 +92,8 @@ open question rather than an assumed capability.
 
 - Purely on-demand lookup for all background context.
 - Repeatedly appending snapshots to the transcript.
+- Appending versioned snapshots to tool results as an approximation of true
+  replacement.
 - Storing live fantasy facts in memory or compaction summaries.
 - Treating the reference as a high-trust rules file.
 - LLM-generated ambient summaries.

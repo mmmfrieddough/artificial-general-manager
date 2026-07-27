@@ -4,6 +4,7 @@
 **Audience:** Product owner, implementers, reviewers, and operating agents  
 **Last updated:** July 26, 2026
 **Historical sources:** `docs/original-design.md` and `docs/design-audit.md`
+**Strategy contract:** `docs/strategy-spec.md`
 
 ## 1. Product definition
 
@@ -71,7 +72,8 @@ The initial product does not target multiple end users, multiple owners, or a pu
   and presents results without generic web-search or browser access.
 - **ESPN Fantasy:** authoritative upstream for supported league state and actions, despite using undocumented interfaces.
 - **Telegram:** The owner's primary mobile conversation and notification surface.
-- **Model provider:** supplies the configured reasoning model.
+- **Model provider:** OpenAI initially, supplying its current flagship GPT
+  model through subscription-backed access where reliable.
 - **Official football-data sources:** later sources for injuries, practice
   reports, depth, roster, and game-status events; exact providers are
   unresolved.
@@ -88,59 +90,99 @@ The initial product does not target multiple end users, multiple owners, or a pu
 
 ### WF-02 — Lineup audit
 
-1. Read the current scoring period, league settings, roster, lineup, matchup,
-   eligibility, locks, game timing, and current league-applied ESPN
-   projections.
-2. Enumerate or optimize legal candidate lineups using deterministic tools.
-3. Investigate material legality, availability, lock, and timing differences
-   from the current lineup without constructing a competing point forecast.
-4. Use ESPN's current league-applied projections as the sole numerical
-   performance forecast while considering hard availability, eligibility,
-   locks, legal alternatives, late-swap flexibility, and game times.
-5. Recommend only meaningful changes.
-6. If the action is not allowlisted for autonomy, describe the exact move and obtain conversational approval.
-7. Reload relevant state immediately before a write and avoid applying a materially stale recommendation.
+1. Establish sufficiently current scoring period, league settings, roster,
+   lineup, matchup, eligibility, locks, game timing, availability, and
+   league-applied ESPN projections.
+2. Exclude hard-infeasible choices and optimize the highest-projected legal
+   lineup using deterministic tools.
+3. Preserve late-swap and FLEX flexibility among equal-projection assignments.
+4. Treat soft availability as uncertainty rather than a numerical projection
+   adjustment. Preserve a legal fallback and recheck at the latest useful
+   deadline, which may be the earlier fallback player's lock.
+5. Treat missing comparison-relevant projections as unknown and avoid claiming
+   a complete optimum until resolved or handled by the approved degraded-data
+   policy.
+6. Optimize only still-actionable slots after locks and recommend only
+   meaningful changes.
+7. If the action is not allowlisted for autonomy, describe the exact move and
+   obtain conversational approval.
+8. Reload relevant state immediately before a write and avoid applying a
+   materially stale recommendation.
 
 ### WF-03 — Emergency lineup review
 
+This is an urgent entry mode over the same lineup procedure as WF-02:
+
 1. React to an out, inactive, or late-breaking starter concern.
-2. Reload current state immediately.
-3. Check locks and legal replacements.
-4. Favor speed and an exact recommendation.
-5. Act autonomously only if the committed policy explicitly allows the case; otherwise request approval.
+2. Establish current affected state immediately.
+3. Check locks, hard availability, legal replacements, and the earliest
+   consequential fallback deadline.
+4. Favor speed, preserve the best legal fallback, and provide an exact
+   recommendation without inventing a projection adjustment.
+5. Act autonomously only if the committed policy explicitly allows the case;
+   otherwise request approval.
+6. Revalidate and verify any resulting write.
 
 ### WF-04 — Waiver and free-agent review
 
-1. Read league scoring, acquisition rules, roster needs, available players, waiver priority, and FAAB state where applicable.
-2. Rank targets using current ESPN projections, league-relative replacement
-   value and scarcity, legal availability, roster need, and approved
-   deterministic calculations.
-3. Construct acquisitions, possible drops, ordered claims, and bids.
-4. Discuss budget and roster strategy.
-5. Submit only under the autonomy/approval policy and after current-state validation.
+1. Establish league scoring, the exact acquisition mode, roster needs,
+   available players, and the applicable resource state.
+2. Evaluate complete add/drop pairs using current ESPN projections,
+   league-relative replacement value, scarcity, coverage, contingent value,
+   legal availability, and approved deterministic calculations.
+3. Apply exactly the relevant branch:
+   - FAB policy for a budget-governed claim;
+   - waiver-order policy for a priority-governed claim;
+   - continuous-waiver timing where configured; or
+   - immediate-free-agent policy for an immediate add.
+4. Construct a coherent portfolio of targets, pair-specific drops, fallbacks,
+   and conditional claims. For FAB, distinguish private ceiling, plausible
+   market range, and recommended bid.
+5. Submit only under the autonomy/approval policy and after current-state
+   validation; verify the actual processed result and replan when it differs.
 
 ### WF-05 — Trade search
 
 1. Inspect all rosters and team needs.
 2. Identify realistic counterparties.
-3. Generate and evaluate bounded trade packages.
-4. Prefer mutually plausible offers over one-sided value extraction.
-5. Negotiate options with the owner before submission unless an applicable autonomous policy exists.
+3. Generate bounded 1-for-1, 2-for-1, 1-for-2, and 2-for-2 packages, disclose
+   truncation, and evaluate complete resulting rosters. Initial working bounds
+   are eight candidate assets, five packages per counterparty, ten exact
+   package reviews, and five presented results, subject to `OQ-TRADE-01`
+   validation.
+4. Prefer mutually plausible offers over one-sided value extraction and
+   permit a no-trade result.
+5. Enter from an owner request, an identified opportunity, or an optional
+   owner-configured weekly trade challenge. A challenge requires a serious
+   search, not a guaranteed offer or completed trade.
+6. Negotiate options with the owner before submission unless an applicable
+   autonomous policy exists.
 
 ### WF-06 — Trade evaluation
 
 1. Read the exact offer and both affected rosters.
-2. Compare short-term effects using current ESPN projections and use an ESPN
+2. Construct both before-and-after rosters, including required drops,
+   replacement players, follow-on acquisitions, legal best lineups, coverage,
+   and roster-slot effects.
+3. Compare current-week effects using current ESPN projections and use an ESPN
    rest-of-season projection only if ESPN exposes a usable league-applied
-   value.
-3. Consider replacement value, positional need, fantasy-league schedule,
-   current availability, and keeper assets where applicable without creating
-   an independent player forecast.
-4. Accept, reject, cancel, or counter only under the autonomy/approval policy and after state refresh.
+   value; never extrapolate one current week across future weeks.
+4. Consider positional need, fantasy schedule, current availability,
+   contingent value, counterparty rationale, and keeper assets only where the
+   needed evidence and rules are supported.
+5. Accept, reject, propose, or cancel only under the autonomy/approval policy
+   and after state revalidation. A counter may be recommended, but execution
+   requires a verified semantic counter operation or separately approved
+   reject-and-propose sequence.
 
 ### WF-07 — Weekly plan
 
-Review lineup, waivers, upcoming byes, roster weaknesses, and trades, then produce a prioritized action plan.
+Determine the current season phase and planning horizon; verify prior-plan
+results; review roster legality, lineup, acquisition windows, byes, coverage,
+pending transactions, weaknesses, trade opportunities, and deadlines; produce
+a prioritized plan; create needed follow-ups; and reconcile the
+installation-owned scheduler jobs needed to execute the plan. A healthy week
+may produce a compact no-action plan.
 
 ### WF-08 — League event review
 
@@ -151,7 +193,13 @@ Review lineup, waivers, upcoming byes, roster weaknesses, and trades, then produ
 
 ### WF-09 — Scheduled review
 
-Run recurring waiver, lineup, pre-kickoff, recap, and planning workflows through OpenClaw scheduling. Routine output remains in the main conversation; unusually large analysis may run in isolation and report back.
+Run phase-appropriate planning, acquisition, lineup, transaction, and
+verification workflows through runtime-derived OpenClaw jobs. Repository
+policy defines a non-exhaustive baseline purpose catalog; current date, league
+rules, season phase, deadlines, and owner preferences determine concrete jobs
+and times. The agent may create additional justified recurring or one-shot
+jobs. Routine output remains in the main conversation; unusually large
+analysis may run in isolation and report back.
 
 ## 5. Functional requirements
 
@@ -238,8 +286,11 @@ Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modi
 
 ### 5.4 Reasoning and deterministic tools
 
-- **FR-REASON-001:** The agent should use a flagship reasoning model for substantive fantasy work initially rather than optimizing cost prematurely.
-- **FR-REASON-002:** The provider and model must remain selectable through OpenClaw configuration without changing ESPN or event code.
+- **FR-REASON-001:** The initial deployment must use OpenAI's current flagship
+  GPT model available through the pinned OpenClaw release.
+- **FR-REASON-002:** GPT must run through OpenClaw's embedded agent runtime,
+  not the native Codex harness. Provider and model remain declarative OpenClaw
+  configuration and must not change ESPN, engine, event, or semantic tool code.
 - **FR-REASON-003:** The agent must apply curated strategy guidance and league-specific preferences.
 - **FR-REASON-004:** Stable strategy must remain separate from current player/news data.
 - **FR-REASON-005:** The agent must use deterministic tools for legal lineup enumeration and calculations rather than manually enumerating combinations or performing material arithmetic itself.
@@ -251,7 +302,10 @@ Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modi
 - **FR-REASON-009:** ESPN's current pregame, league-applied player projection
   is the sole numerical performance forecast. The agent must not adjust it
   using matchup, weather, usage, efficiency, news, betting, rankings, trends,
-  or other football context.
+  or other football context. ESPN's professionally maintained forecast already
+  synthesizes many overlapping factors; this project has no evidence that
+  ad hoc agent adjustments improve it consistently, and adjustment risks
+  double-counting information ESPN already incorporated.
 - **FR-REASON-010:** Hard eligibility, availability, roster, schedule, lock,
   and source-health facts may make a projection unusable. A missing projection
   is unknown, not zero, and must not be replaced with an agent-created
@@ -274,6 +328,12 @@ Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modi
 - **FR-REASON-015:** Mechanics claims must preserve whether they are
   documented, observed, inferred, contradictory, or unresolved. The agent
   must not invent a missing mechanic.
+- **FR-REASON-016:** Use the selected model's standard OpenClaw reasoning
+  effort initially. Effort tuning requires measured latency, usage, quality,
+  or quota evidence.
+- **FR-REASON-017:** Provider neutrality requires generic naming and clean
+  application boundaries, not active implementation, testing, or automatic
+  fallback for an unselected provider.
 
 The deterministic engine must support, progressively:
 
@@ -286,8 +346,14 @@ The deterministic engine must support, progressively:
 - legal scenario comparison using ESPN projections;
 - state fingerprints;
 - available-player ranking;
+- coverage-horizon and bye/absence calculations;
+- complete add/drop and roster-change simulation;
+- conditional-claim portfolio validation;
+- FAB budget/history context and model-selected ceiling enforcement;
 - roster-surplus and trade analysis;
 - bounded trade-package generation;
+- phase and conservative clinch/elimination derivation;
+- scheduler inventory and ownership-aware diff;
 - transaction validation.
 
 The planned agent-facing Fantasy Tools surface is:
@@ -298,9 +364,15 @@ fantasy_enumerate_legal_lineups
 fantasy_compare_lineup_scenarios
 fantasy_validate_lineup_change
 fantasy_rank_available_players
+fantasy_calculate_coverage_horizon
+fantasy_simulate_roster_change
+fantasy_validate_claim_portfolio
+fantasy_calculate_fab_context
 fantasy_evaluate_trade
 fantasy_enumerate_trade_packages
 fantasy_calculate_roster_surplus
+fantasy_calculate_phase
+fantasy_diff_scheduled_jobs
 fantasy_validate_transaction
 ```
 
@@ -308,16 +380,20 @@ These names are planned contracts. Bounds, exact schemas, and the validation-own
 
 #### 5.4.1 Replaceable current fantasy reference
 
-- **FR-CONTEXT-001:** Every agent run—conversation, scheduled work, event,
-  callback, or isolated workflow—must receive the latest available current
-  fantasy reference without requiring the model to request it.
+- **FR-CONTEXT-001:** Every outer agent turn—conversation, scheduled work,
+  event, callback, or isolated workflow—must read the latest available
+  canonical source state during turn preparation and receive the resulting
+  current fantasy reference without requiring the model to request it. The
+  canonical source may continue updating independently while the turn runs.
 - **FR-CONTEXT-002:** The reference is replaceable runtime input, not
   conversation history, memory, compaction material, policy, or instructions.
   Refreshing it must not append successive copies to the transcript.
 - **FR-CONTEXT-003:** The required prompt order is stable instructions,
   completed conversation history, the current fantasy reference, then the
   latest triggering input. The reference must be available before reasoning
-  begins and may change only between runs.
+  begins and remains one immutable snapshot throughout that outer turn,
+  including internal model continuations after tool calls. It refreshes before
+  the next outer turn, not between continuations in the current turn.
 - **FR-CONTEXT-004:** Reference content must consist of attributed hard facts,
   source-supplied factual text, and deterministic calculations. It must not
   contain LLM-generated player summaries or open-ended hypotheses.
@@ -410,6 +486,19 @@ by its explicit workflow. It is not a miscellaneous on-demand category.
   preserve the event time plus any nullable locally observed projection-change
   time. An unchanged projection does not prove the event was incorporated and
   does not authorize a numerical adjustment.
+- **FR-CONTEXT-015:** A procedure establishes sufficiently current state
+  rather than blindly refetching every field. Timestamped healthy persistent
+  context may satisfy a requirement when it is fit for the decision and
+  deadline. The agent must retrieve missing, stale, inconsistent, degraded, or
+  overly coarse details on demand.
+- **FR-CONTEXT-016:** Thin events prompt current-state inspection and are not
+  complete decision state. Direct authoritative pre-write revalidation,
+  conflict detection, and post-write verification remain mandatory regardless
+  of prior context freshness.
+- **FR-CONTEXT-017:** A workflow that needs facts newer than the ambient
+  turn-start snapshot must use a semantic authoritative read tool. The initial
+  release must not append replacement snapshots to tool results or repeatedly
+  insert them into transcript history as an approximation of live context.
 
 ##### Initial fantasy-league strength-of-schedule calculation
 
@@ -440,7 +529,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   size.
 - **FR-MECH-004:** Prefer including the complete handbook on every run. Select
   the generated core only if complete assembled-context measurements and
-  attention, latency, cost, caching, and behavior evaluations show that the
+  attention, latency, cost, caching, and manual behavior review show that the
   full handbook is unsuitable.
 - **FR-MECH-005:** If the core is selected, detailed modules must be available
   through ordinary bounded read-only workspace file access. A mechanics MCP
@@ -467,10 +556,14 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-SKILL-001:** Repository-controlled instruction files must define the
   portable identity/role, approval and autonomy policy, state-refresh rules,
   deterministic-tool rules, conduct baseline, and thin-event handling.
-- **FR-SKILL-002:** Versioned, research-backed default strategy must cover
-  lineup decisions, waivers, trades, and roster construction, including its
-  rationale, assumptions, uncertainty, and applicable formats.
-- **FR-SKILL-003:** Initial named workflows must include `audit-lineup`, `emergency-lineup`, `waiver-review`, `find-trades`, `evaluate-trade`, `weekly-plan`, and `league-event-review`.
+- **FR-SKILL-002:** Complete common research-backed strategy, boundaries, and
+  important rationale must be present in repository-controlled persistent
+  context. Complete repeatable procedures and workflow-specific strategy must
+  be supplied automatically by the invoked skill. `docs/strategy-spec.md` is
+  the canonical authoring source for both.
+- **FR-SKILL-003:** Initial named workflows must include `audit-lineup`,
+  `emergency-lineup`, `waiver-review`, `find-trades`, `evaluate-trade`,
+  `weekly-plan`, `league-event-review`, and `manage-season-phase`.
 - **FR-SKILL-004:** Skills are procedures reusable from manual commands, schedules, and events; event payloads must not embed complete workflow instructions.
 - **FR-SKILL-005:** Safety and autonomy policy must have one authoritative version-controlled home and must not be weakened by duplicate skill prose.
 - **FR-SKILL-006:** Protected players, player targets/avoidances, house rules,
@@ -480,6 +573,17 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   current direction and structured installation memory may override it within
   the repository-controlled safety and authorization envelope. Exact memory
   schema and precedence require their own design.
+- **FR-SKILL-008:** Acquisition strategy must keep FAB, waiver-order,
+  continuous-waiver, and immediate-free-agent branches visibly separate and
+  select only the branches supported by current league/player state.
+- **FR-SKILL-009:** Ordinary strategy use must not depend on generic library
+  search. An optional read-only examples/exceptions collection may contain
+  only narrow do/don't cases with explicit owning-skill retrieval triggers.
+- **FR-SKILL-010:** Persistent strategy and skill implementations must preserve
+  the stable `STR-*` contracts and artifact mapping in
+  `docs/strategy-spec.md`. Generation from that source is optional, but
+  implementations must not select earlier formulations from the exploration
+  history.
 
 ### 5.6 Approval and autonomy
 
@@ -538,15 +642,41 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-EVENT-014:** The agent should notify only when a change is actionable or interesting under the committed notification policy. Exact thresholds are unresolved.
 - **FR-EVENT-015:** Independent periodic reconciliation triggers must make the agent reload and analyze the complete relevant current league state, so missed or collapsed incremental updates are eventually reconciled into current recommendations and notifications.
 - **FR-EVENT-016:** Periodic reconciliation is required to recover useful current-state awareness, but it does not promise reconstruction or notification of every missed historical transition.
+- **FR-EVENT-017:** Event routing must establish current league/season state,
+  collapse superseded transitions, select the smallest affected workflow, and
+  avoid duplicate jobs, recommendations, and notifications.
+- **FR-EVENT-018:** The initial registry does not require a dedicated
+  projection-change event. Decision-timed state establishment is the initial
+  backstop unless production evidence demonstrates inadequate latency.
 
 ### 5.8 Scheduling
 
 - **FR-SCHED-001:** OpenClaw scheduling must own assistant-level recurring work and one-off reminders.
-- **FR-SCHED-002:** Recurring workflows should include waiver review, lineup audits, pre-kickoff checks, weekly recap, and forward planning.
+- **FR-SCHED-002:** The portable baseline must define a non-exhaustive catalog
+  of recurring workflow purposes and deadline constraints, including weekly
+  planning/full-state reconciliation, acquisition review, lineup audits,
+  decision rechecks, and transaction verification.
 - **FR-SCHED-003:** Routine jobs should target the main session; intentionally large analyses may use isolated runs that report to the main conversation.
-- **FR-SCHED-004:** Static recurring jobs must be declared in version control and reconciled idempotently with runtime scheduler state.
-- **FR-SCHED-005:** Reconciliation must preserve conversationally created one-off reminders; exact job ownership conventions remain to be defined.
+- **FR-SCHED-004:** Concrete recurring and one-off jobs must be derived and
+  maintained at runtime from the authoritative date, league/season phase,
+  rules, deadlines, owner preferences, and current weekly plan. The repository
+  does not contain a manifest of concrete league-season jobs.
+- **FR-SCHED-005:** Every installation-owned job must have league, season,
+  purpose, instance, timezone, and ownership identity sufficient for
+  idempotent reconciliation. Reconciliation must preserve valid agent-created
+  jobs beyond the baseline catalog and must not mutate unowned jobs.
 - **FR-SCHED-006:** Systemd timers are for infrastructure tasks such as backups, not core fantasy monitoring.
+- **FR-SCHED-007:** The primary weekly plan must reconcile the next planning
+  horizon and ensure its next planning/reconciliation run exists. A minimal
+  independent liveness mechanism must detect and recover a missing or overdue
+  planner.
+- **FR-SCHED-008:** Runtime phase guards must suppress expired or out-of-phase
+  work. Specialized workflows own decision-timed one-shots, and weekly recap
+  is prior-plan verification rather than reflective strategy learning.
+- **FR-SCHED-009:** The agent may create additional justified recurring or
+  one-shot jobs that are absent from the baseline purpose catalog. It must
+  record their purpose and retire them when expired, duplicated, or no longer
+  useful.
 
 ## 6. Nonfunctional requirements
 
@@ -554,7 +684,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 - **NFR-REL-001:** The project favors simple, testable reliability mechanisms proportional to a personal game project.
 - **NFR-REL-002:** Services must be supervised and restart after ordinary crashes and host reboot.
-- **NFR-REL-003:** Important analysis and all writes must refresh authoritative state at the workflow points defined above.
+- **NFR-REL-003:** Important analysis must establish authoritative state at
+  the decision-relative freshness defined by its workflow; all writes still
+  require direct immediate pre-write revalidation.
 - **NFR-REL-004:** Write operations must be small, observable, and released incrementally.
 - **NFR-REL-005:** The product may tolerate rare missed/duplicate notifications and loss of intermediate snapshot transitions.
 - **NFR-REL-006:** ESPN authentication/API-shape failures must be detected clearly; the owner should be notified when the notification path is available.
@@ -592,10 +724,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **NFR-MNT-003:** `espn-api` may be used as a reference, endpoint-discovery aid, comparison target, and source of tests, but not as the permanent domain model.
 - **NFR-MNT-004:** Time-sensitive OpenClaw, MCP, Nix, model, and ESPN claims must be versioned and revalidated when dependencies or seasons change.
 - **NFR-MNT-005:** Portable policy, strategy, skills, mechanics, schemas,
-  defaults, and static recurring schedules must be version-controlled
-  Markdown/YAML where appropriate. Owner-, league-, player-, manager-,
-  season-, and situation-specific knowledge must remain outside Git in
-  mutable installation state.
+  schedule-purpose definitions, and defaults must be version-controlled
+  Markdown/YAML where appropriate. Concrete runtime jobs and owner-, league-,
+  player-, manager-, season-, and situation-specific knowledge must remain
+  outside Git in mutable installation state.
 - **NFR-MNT-006:** Code, configuration, schema, fixture, skill, and strategy changes should be capable of landing atomically in the monorepo.
 - **NFR-MNT-007:** A maintainer-side skill must support comprehensive
   preseason and focused mechanics-handbook updates. It is a repository
@@ -633,7 +765,12 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **NFR-PERF-004:** Full-versus-core handbook selection must use the complete
   assembled context and representative attention evaluations, not an
   isolated handbook token threshold.
-- **NFR-COST-001:** Prefer subscription-backed model use initially if reliable; instrument usage before optimizing models or adding an API-key fallback.
+- **NFR-COST-001:** Prefer the owner's OpenAI subscription-backed allowance and
+  do not enable routine API-key fallback initially. Instrument usage, quota
+  pressure, and any overage/API spend; sustained overage requires an explicit
+  usage and product-value review.
+- **NFR-COST-002:** Lightweight provider neutrality must not create ongoing
+  implementation or evaluation work for an unused provider.
 
 ### 6.6 Observability
 
@@ -682,6 +819,15 @@ The initial system will not:
 - add a mechanics MCP lookup service, search index, embeddings, or vector
   store without a new approved design decision supported by concrete failure
   evidence from bounded file reading;
+- require a general strategy handbook, strategy search service, embeddings, or
+  an instruction to search a strategy library when unsure;
+- blend FAB, waiver priority, continuous-waiver timing, and immediate free
+  agency into one hybrid acquisition policy;
+- create an agent-authored reflective decision journal or let the deployed
+  agent rewrite portable strategy from realized fantasy outcomes;
+- infer live-draft or keeper capabilities from draft-results access;
+- add special matchup-clinching bench logic for a positive-projection player
+  in the initial release;
 - allow unreviewed research to update authoritative mechanics; or
 - allow the deployed agent to modify repository-controlled mechanics,
   strategy, policy, skills, or its autonomous-write allowlist.
@@ -695,9 +841,13 @@ The first useful end-to-end release is accepted when all of the following are de
 1. From the owner's authorized Telegram chat, normal conversation reaches one main OpenClaw session.
 2. OpenClaw lists and calls the ESPN MCP read tools over loopback.
 3. The assistant answers live, fixture-supported questions about league settings, the owner's roster, all rosters, the current matchup, free agents, recent activity, and visible trades for the documented supported league slice.
-4. Every run receives a replaceable current fantasy reference outside
-   transcript memory, and `/audit-lineup` uses the current league-applied ESPN
-   projection without independently adjusting it.
+4. Every outer turn receives one turn-start current fantasy reference outside
+   transcript memory. The same immutable snapshot remains in place across
+   internal tool/model continuations, and `/audit-lineup` uses the current
+   league-applied ESPN projection without independently adjusting it.
+   `STR-EDGE-*`, `STR-PRIN-*`, and `STR-POL-*` from
+   `docs/strategy-spec.md` are present, and the lineup skill receives
+   `STR-SKILL-LINEUP` plus its applicable workflow policy automatically.
 5. The reference renderer demonstrates canonical-once output, deterministic
    filtering, source/freshness attribution, clean startup without local
    projection history, and cached-projection behavior after a simulated
@@ -717,13 +867,18 @@ The first useful end-to-end release is accepted when all of the following are de
     available before reasoning on every supported run.
 15. The deployed agent has no generic web-search or browser capability and
     cannot mutate repository-controlled content.
-16. Agent evaluations demonstrate both safe minor-discrepancy adaptation and
-    escalation for material changes, plus confirmation for
-    conduct-questionable tactics.
+16. A small manual toy exercise or controlled dry run demonstrates the lineup
+    procedure's hard feasibility, soft-status fallback, missing-projection,
+    FLEX, stale-approval, and conduct/authorization boundaries. Automated
+    tests do not invoke an LLM.
+17. The deployed model is OpenAI's selected flagship GPT through OpenClaw's
+    embedded runtime using the standard reasoning effort. Subscription
+    authentication survives the required unattended/restart smoke test, and
+    the native Codex harness is not selected.
 
-The event watcher, scheduled reconciliation, and associated failure cases form
-the next vertical slice and do not block this initial conversational
-read/recommend/write proof.
+Phase-aware scheduled reconciliation is the next vertical slice, followed by
+the event watcher acceleration path. Neither blocks this initial
+conversational read/recommend/write proof.
 
 ### 8.2 Capability release gates
 
@@ -735,7 +890,9 @@ Each capability is accepted only when:
 - unit and integration tests pass;
 - model-facing schemas are bounded and redact sensitive data;
 - writes have dry-run coverage, current-state refresh, validation, a controlled live test, and an enable/disable gate;
-- agent workflows demonstrate correct tool use and approval/autonomy behavior in representative evaluations;
+- a small representative manual exercise demonstrates agent tool use and
+  approval/autonomy behavior where model judgment is material; automated
+  project tests do not invoke an LLM;
 - mechanics-dependent workflows use the selected handbook path, preserve
   uncertainty, and do not substitute live web research;
 - repository-controlled content is immutable to the deployed runtime; and

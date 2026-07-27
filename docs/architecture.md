@@ -3,7 +3,8 @@
 **Status:** Durable architecture source of truth  
 **Last updated:** July 26, 2026
 **Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
-`docs/context-plan.md`, `docs/open-questions.md`, and `docs/adr/`
+`docs/context-plan.md`, `docs/strategy-spec.md`, `docs/open-questions.md`, and
+`docs/adr/`
 
 ## 1. Architectural drivers
 
@@ -34,7 +35,8 @@ Owner
  │ Telegram conversation, commands, approvals, notifications
  ▼
 OpenClaw Gateway and main agent session
- ├── model provider
+ ├── embedded OpenClaw agent runtime
+ │    └── OpenAI flagship GPT through subscription-backed auth
  ├── OpenClaw cron
  ├── read-only workspace policy, strategy, mechanics, and skills
  ├── structured and open installation memory
@@ -57,7 +59,8 @@ Responsibilities:
 
 - private Telegram adapter and authorization surface;
 - one primary rolling main session, expected to use `agent:main:main` if verified for the pinned release;
-- provider/model selection and subscription-backed authentication where practical;
+- OpenAI flagship-GPT selection and subscription-backed authentication through
+  the embedded OpenClaw agent runtime;
 - persistent sessions, memory, compaction, and background-result routing;
 - `steer` queue behavior for user messages and event delivery;
 - MCP client/tool filtering;
@@ -68,6 +71,9 @@ Constraints:
 
 - OpenClaw must be pinned declaratively.
 - Product/version-specific behaviors must have a dated evidence record or compatibility test.
+- The native Codex harness must not claim the initial model route. The exact
+  configuration must fail visibly rather than silently changing agent
+  runtimes.
 - OpenClaw must not receive ESPN credentials.
 - Generic web search, browser, shell, and elevated tools are unavailable to
   ordinary fantasy workflows. External data enters only through approved
@@ -123,8 +129,13 @@ Responsibilities:
 - legal scenario comparison using ESPN projection values;
 - roster-state fingerprints;
 - available-player ranking;
+- coverage-horizon and bye/absence calculation;
+- complete roster-change and conditional-claim portfolio simulation;
+- FAB context and bid-bound validation;
 - roster-surplus and trade/waiver analysis;
 - bounded trade-package generation;
+- phase and conservative clinch/elimination calculation;
+- scheduler inventory and ownership-aware diff;
 - fantasy-domain transaction legality.
 
 The engine provides evidence and legal candidates. The agent remains responsible for synthesis and judgment.
@@ -169,15 +180,13 @@ Planned content:
 openclaw/workspace/
 ├── AGENTS.md
 ├── fantasy-policy.md
+├── fantasy-strategy.md
 ├── mechanics/
 │   ├── full-handbook.md
 │   ├── always-present.md
 │   └── modules/
-├── strategy/
-│   ├── lineup.md
-│   ├── waivers.md
-│   ├── trades.md
-│   └── roster-construction.md
+├── strategy-examples/
+│   └── explicitly-triggered-do-dont-cases.md
 └── skills/
     ├── audit-lineup/SKILL.md
     ├── emergency-lineup/SKILL.md
@@ -185,7 +194,8 @@ openclaw/workspace/
     ├── find-trades/SKILL.md
     ├── evaluate-trade/SKILL.md
     ├── weekly-plan/SKILL.md
-    └── league-event-review/SKILL.md
+    ├── league-event-review/SKILL.md
+    └── manage-season-phase/SKILL.md
 ```
 
 Ownership rules:
@@ -196,11 +206,14 @@ Ownership rules:
 - protected players, personal preferences, house rules, league conventions,
   and other owner/league-specific constraints belong in mutable installation
   memory;
-- strategy documents contain researched portable defaults, not current news
-  or installation-specific overrides;
+- persistent strategy context contains complete common researched principles,
+  boundaries, and important rationale;
 - mechanics files contain generic descriptive knowledge, not policy or active
   league values;
-- skills contain procedures and link to policy rather than duplicating weaker safety rules.
+- skills contain complete workflow procedures and workflow-specific strategy
+  and link to policy rather than duplicating weaker safety rules;
+- optional strategy examples are narrow, read-only, and consulted only through
+  explicit triggers in an owning skill.
 
 The Git/Nix workspace is read-only to the deployed agent. Structured and open
 memory are separate mutable installation components. Their schema,
@@ -216,7 +229,7 @@ verification; it is not assumed to be an ordinary mutable rules file.
 Responsibilities:
 
 - assemble the latest available canonical league, player, game, availability,
-  projection, event, and source-health records before every agent run;
+  projection, event, and source-health records before every outer agent turn;
 - render compact English after completed conversation history and before the
   latest user, schedule, event, or callback input;
 - keep the reference outside transcript persistence, memory, and compaction;
@@ -267,6 +280,31 @@ The exact stable-context injection hook and bounded file-read configuration
 must be verified against the pinned OpenClaw release. Generic bootstrap
 truncation or placing the handbook inside `AGENTS.md` is not an acceptable
 substitute.
+
+### 3.10 Strategy delivery boundary
+
+Normal strategy is delivered without an agent-initiated retrieval step:
+
+- complete portable principles, policies, boundaries, and important rationale
+  are persistent repository-controlled context;
+- invoking a workflow supplies its complete skill procedure and
+  workflow-specific strategy;
+- deterministic current state selects clearly separated branches such as FAB,
+  waiver order, continuous waivers, and immediate free agency; and
+- only narrow do/don't examples or unusual exceptions may live in an optional
+  read-only collection, each with an explicit owning-skill trigger.
+
+There is no general strategy handbook, semantic strategy search, embeddings,
+or generic “look it up when unsure” path. Deterministic assembly from shared
+reviewed source is allowed as an implementation consistency technique but is
+not required architecture. Strategy remains a normative authority class
+separate from the descriptive mechanics handbook.
+
+`docs/strategy-spec.md` is the canonical authoring source for persistent
+common strategy, shared procedure contracts, workflow-specific skill
+procedures, artifact allocation, and stable `STR-*` identifiers. The deployed
+agent does not query that document; packaging supplies the relevant content
+through persistent context and skill activation.
 
 ## 4. Package and process topology
 
@@ -338,7 +376,8 @@ Each package must be independently testable and packageable. Extraction or publi
 ```text
 Telegram message
   -> OpenClaw main session
-  -> stable policy, strategy, and selected mechanics artifact
+  -> stable policy, persistent common strategy, and selected mechanics artifact
+  -> invoked skill supplies complete workflow procedure
   -> applicable structured/open installation memory
   -> runtime assembles and inserts current fantasy reference
   -> agent selects semantic ESPN/Fantasy tools
@@ -349,8 +388,11 @@ Telegram message
   -> Telegram
 ```
 
-The ambient reference provides discovery and orientation but does not replace
-workflow-specific current-state reloads before important analysis or writes.
+The ambient reference may itself satisfy a workflow fact when its timestamp,
+source health, and detail are fit for that decision. The workflow retrieves
+only absent, stale, inconsistent, degraded, or overly coarse state. It never
+replaces the direct authoritative reload and conflict check immediately before
+a write.
 The mechanics handbook supplies generic semantics, while live ESPN state and
 deterministic tools control actual values, feasibility, calculation, and
 enumeration.
@@ -367,9 +409,21 @@ latest normalized source records
   -> insertion after completed history and before the latest trigger
 ```
 
-The reference is replaced for each run; it is never appended as a transcript
-message. A run sees one immutable snapshot. Refreshes become visible on the
-next run or breakpoint that starts a new model inference.
+The reference is replaced during preparation for each outer agent turn; it is
+never appended as a transcript message. Preparation reads the latest canonical
+source state, but one outer turn sees one immutable snapshot across all
+internal model continuations after tool calls. The canonical source may keep
+updating independently. Those updates become ambient context on the next outer
+turn; a current turn obtains newer decision-relevant facts through semantic
+tools.
+
+This is an intentional runtime boundary, not a claim that the source file
+itself is stale. OpenClaw's current public plugin surface has no modifying hook
+that replaces a named context block before every internal model submission.
+Tool-result middleware can append an update but cannot remove the older active
+snapshot, so the initial design does not use that approximation. Exact
+intra-turn replacement requires a future supported context-transform hook or
+an explicitly accepted OpenClaw patch.
 
 Canonical records remain the single source of raw facts. For example, matchup
 and player views reference one roster-slot assignment and one game record
@@ -452,24 +506,40 @@ instruction to reload authoritative state
 
 The initial planned event registry includes `STARTER_STATUS_CHANGED`, `ROSTER_CHANGED`, `LINEUP_CHANGED`, `TRADE_RECEIVED`, `TRADE_STATUS_CHANGED`, `PLAYER_ADDED`, `PLAYER_DROPPED`, `WAIVER_PROCESSED`, `TRADE_COMPLETED`, `AUTH_FAILED`, and `RECONCILE_LINEUP_STATE`. Exact fields and compatibility rules become authoritative only with a versioned schema and tests.
 
+On delivery, the agent validates league/season identity, establishes current
+state, collapses superseded transitions, and routes to the smallest workflow
+whose decision can change. Event delivery accelerates awareness; it is not the
+only reliability path. A dedicated projection-change event is not in the
+initial registry because decision-timed state establishment is the first
+backstop.
+
 ### 5.5 Scheduled work
 
 ```text
-versioned recurring schedule manifest or conversational one-off reminder
-  -> OpenClaw cron
+repository schedule policy and non-exhaustive baseline purpose catalog
+  + current date, league rules, season phase, deadlines, preferences, plan
+  + installation-owned scheduler inventory
+  -> agent derives ownership-aware job diff
+  -> OpenClaw cron mutations
   -> main-session system event or intentionally isolated run
   -> named workflow
   -> main Telegram conversation
 ```
 
-The reconciliation mechanism must distinguish declared recurring jobs from one-off runtime reminders. Exact schedules depend on waiver and kickoff timing.
+Concrete job times and active-season bounds are runtime installation state,
+not version-controlled declarations. Jobs carry installation ownership plus
+league, season, purpose, instance, and timezone identity. Reconciliation
+repairs missing baseline-purpose work, preserves still-useful additional
+agent-created jobs, retires expired or duplicate owned jobs, and never mutates
+unowned jobs.
 
 ### 5.6 Periodic full-state reconciliation
 
-Periodic OpenClaw triggers must run a comprehensive review independently of incremental event delivery:
+The primary active-season weekly plan must run a comprehensive review
+independently of incremental event delivery:
 
 ```text
-recurring reconciliation schedule
+runtime-derived weekly planning/reconciliation job
   -> OpenClaw main session
   -> reload complete relevant ESPN league state
   -> run lineup, roster, transaction, waiver, and trade checks appropriate to the schedule
@@ -478,6 +548,12 @@ recurring reconciliation schedule
 ```
 
 This is the primary backstop for rare missed, collapsed, or undelivered incremental events. It reconciles the assistant to useful current state; it does not guarantee reconstruction of every historical transition that occurred between reviews. The exact cadence and review breadth remain configurable and must be chosen with the normal schedule policy.
+
+The weekly plan also verifies prior-plan results, derives the next planning
+horizon, creates decision-timed one-shots, reconciles installation-owned jobs,
+and ensures its own next run exists. A minimal independent liveness mechanism
+recovers a missing or overdue planner. Every recurrence has a runtime phase
+guard.
 
 ## 6. Storage and data model overview
 
@@ -494,7 +570,8 @@ Version control is authoritative for:
 - the canonical mechanics handbook, evidence metadata, generated artifacts,
   schemas, and validation tooling;
 - skills;
-- recurring schedule manifest;
+- schedule policy, non-exhaustive baseline purpose catalog, ownership schema,
+  and portable defaults;
 - sanitized fixtures and documentation.
 
 Repository content is the portable baseline and is immutable to the deployed
@@ -510,6 +587,8 @@ OpenClaw owns:
 - structured owner/league memory;
 - open agent-managed memory and compaction layers;
 - runtime cron state/history;
+- current weekly plan, phase snapshot, pending workflow state, and concrete
+  league-season jobs;
 - auth profiles;
 - background task records.
 
@@ -559,7 +638,11 @@ The domain model will be defined progressively from the owner's actual league an
   value-change time, and current/latest-cached state;
 - transaction, waiver claim/FAAB bid, trade offer, and lifecycle status;
 - normalized relevant source state and versioned fingerprint;
-- event envelope and stable event ID.
+- event envelope and stable event ID;
+- phase snapshot and transition fingerprint;
+- schedule ownership plus league/season/purpose/instance identity;
+- configured acquisition branch;
+- bounded trade-search limits and truncation.
 
 Raw facts use canonical identifiers and one source path. Calculated summaries
 record their formula, inputs, and sample size. The prompt renderer selects
@@ -590,7 +673,18 @@ Exact bot-versus-channel setup and authorization fields must be verified in the 
 
 ### 7.3 Model providers
 
-The initial policy prefers a flagship subscription-backed reasoning model when reliable. The exact provider/model and API-key fallback/cost ceiling are open. Provider choice must not change ESPN, engine, or event code.
+The initial provider is OpenAI, using its current flagship GPT available in the
+pinned release through the embedded OpenClaw agent runtime and the standard
+reasoning-effort setting. Prefer subscription-backed authentication. Routine
+API-key fallback is disabled initially; sustained overage prompts an explicit
+usage and product-value review.
+
+Provider/model configuration remains declarative, and application-domain code
+and external interfaces use generic model/provider terminology. This keeps a
+future switch possible without committing the project to implement, test, or
+automatically fail over to another provider. The native Codex harness is not
+the selected runtime because its native thread and compaction ownership do not
+preserve the required ephemeral prompt-placement boundary.
 
 ### 7.4 Official football-status sources
 
@@ -745,6 +839,9 @@ league_id
 scoring_period
 ESPN request category
 source state fingerprint
+phase/season fingerprint
+workflow and strategy/procedure version
+schedule ownership, purpose, and instance
 OpenClaw session key
 Gateway acknowledgement/error
 write action and result classification
@@ -790,6 +887,11 @@ journalctl -u <service>
 
 Basic useful metrics include poll success/latency, last successful fetch, upstream failures, cursor lag, Gateway acknowledgement latency, event attempts, write outcomes, SQLite size, CPU, memory, and disk. Elaborate SLOs are not required initially.
 
+Scheduler visibility additionally includes the current phase, next weekly
+planner run, owned job inventory, reconciliation diff, preserved unowned jobs,
+and recovery actions. Bounded trade/claim generation reports configured caps,
+pruning, and truncation.
+
 Reference-rendering telemetry additionally includes tokens/bytes by block,
 canonical and omitted record counts, omission reasons, render latency,
 dataset freshness/health, prompt-cache reuse where observable, and whether
@@ -815,6 +917,11 @@ discrepancies. It must not expose private memory content.
 | Duplicate event after crash/timeout | Acceptable; stable keys should reduce duplicates where supported. |
 | Several state changes during outage | Latest snapshot transition may collapse intermediate changes; activity cursors preserve observed chronological entries when available. |
 | Incremental event missed or never delivered | Periodic comprehensive reviews reload full current state and eventually surface actionable current conditions; missed historical transitions may remain unreported. |
+| Weekly planner missing or overdue | Independent liveness recovery recreates or invokes the planner before the next material deadline and verifies its next run. |
+| Schedule reconciliation sees an unowned job | Preserve it and report any material collision; never mutate it. |
+| Owned job is out of phase or from another season | Exit quietly or retire it through the ownership-aware diff; never perform stale fantasy work. |
+| Comparison-relevant projection unavailable at deadline | Preserve a legal safe state, expose the unknown, and request owner direction unless a separately approved degraded-data policy applies. |
+| Trade counter operation unsupported | Recommend the counter only; do not improvise a write sequence. |
 | Malformed persistent source entry | Bound retries and prevent one entry from blocking all monitoring; exact quarantine mechanism is implementation-time. |
 | OpenClaw/model provider unavailable | Preserve custom service state; retry/notify when practical; provider/model remains configurable. |
 | Current-reference refresh fails | Render the latest safe cached canonical state with exceptional source health; do not discard a cached ESPN projection or manufacture missing facts. |
@@ -845,9 +952,9 @@ discrepancies. It must not expose private memory content.
 11. Raw ESPN wire operations, cookies, and transaction payload construction are hidden from the model.
 12. Deterministic legality/calculation exists before the corresponding production write or recommendation claims that support.
 13. The architecture targets best-effort personal-project reliability, not lossless distributed delivery.
-14. Every agent run receives one replaceable current fantasy reference outside
-    transcript memory; raw facts are canonical once and external text remains
-    lower-trust data.
+14. Every outer agent turn receives one replaceable current fantasy reference
+    outside transcript memory; raw facts are canonical once and external text
+    remains lower-trust data.
 15. ESPN's league-applied pregame projection is the only numerical
     player-performance forecast.
 16. The curated mechanics handbook is generated deterministically from
@@ -855,6 +962,20 @@ discrepancies. It must not expose private memory content.
     core-plus-bounded-file access is the only planned fallback.
 17. The deployed fantasy agent has no generic web-search/browser capability
     and cannot mutate repository-controlled content.
+18. Complete common strategy is persistent context, complete workflow
+    procedures come from skills, and optional strategy examples require
+    explicit triggers rather than generic search.
+19. Version control owns non-exhaustive schedule purposes and policy; concrete
+    phase-aware jobs are installation state and may include additional
+    agent-created work.
+20. OpenAI's current flagship GPT runs through the embedded OpenClaw runtime
+    with standard reasoning effort and preferred subscription-backed auth. The
+    native Codex harness and automatic alternate-provider fallback are not part
+    of the initial deployment.
+21. “Every run” for the current fantasy reference means every outer agent
+    turn. Its ambient snapshot does not refresh between internal tool/model
+    continuations; semantic reads and pre-write revalidation provide stronger
+    decision-relative freshness.
 
 ## 13. Planned delivery order
 
@@ -871,8 +992,9 @@ The historical numeric phases are superseded as a fixed ordering, while their de
 7. Minimum scoring/eligibility/locks/fingerprint/lineup validation and
    ESPN-projection optimizer slice.
 8. Conversational approval plus one controlled reversible lineup write.
-9. Event watcher and best-effort Gateway delivery.
-10. Version-controlled scheduled workflows.
+9. Phase-aware runtime scheduling, weekly planning, and full-state
+   reconciliation with planner-liveness recovery.
+10. Event watcher and best-effort Gateway delivery.
 11. Incremental add/drop, waiver/FAAB, and trade writes behind separate gates.
 12. Official injury/depth/game-status sources and approved league-relative
     calculations.
@@ -891,8 +1013,12 @@ The following are not silently resolved here:
 - exact OpenClaw stable-handbook injection and bounded read-only detailed-file
   mechanism, plus measured selection of full versus core-plus-detail;
 - full supported league-setting envelope;
-- AWS versus Azure, region, model, cost fallback, schedules, polling, and
+- AWS versus Azure, region, exact pinned GPT model/auth validation, cost
+  fallback, exact runtime schedule times, polling, and
   official football-status sources;
+- runtime scheduler mutation/ownership support and phase-field capability;
+- degraded-projection behavior at a final consequential deadline;
+- executable trade-counter support;
 - exact autonomous-write allowlist entries;
 - notification thresholds and quiet hours;
 - structured/open memory schema, mutation policy, precedence, inclusion, and

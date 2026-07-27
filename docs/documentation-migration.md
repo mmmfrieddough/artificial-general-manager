@@ -33,10 +33,10 @@ The original design and audit remain historical context. When durable documents 
 | §9 ESPN Integration | Product spec read/write requirements; Architecture §§3.2, 5.2, 7.1; Testing §§2–5; ADR 0004; ESPN questions | Tool surfaces, auth, activity sources, wire capture, state refresh, and `espn-api` posture retained. |
 | §10 MCP Design | Architecture §§3.3, 3.5, 4; ADR 0005; Testing contract/integration sections | Separate processes and loopback Streamable HTTP retained; optional resources remain nonblocking and are not event delivery. |
 | §11 Deterministic Fantasy Engine | Product spec §5.4; Architecture §§3.4, 6.4; Testing §2.2 | All named calculation responsibilities and planned tool categories retained without freezing illustrative output JSON. |
-| §12 Skills and Prompt Architecture | Product spec §§4, 5.5; Architecture §3.7; Testing §2.5 | Global instruction topics, four strategy domains, all seven initial skills, and workflow behavior retained. |
+| §12 Skills and Prompt Architecture | `docs/strategy-spec.md`; Product spec §§4, 5.5; Architecture §§3.7, 3.10; Testing §2.5 | Canonical principles, policies, procedure contracts, artifact destinations, phase workflow, and automatic persistent-context/skill delivery supersede the earlier four-file strategy sketch. |
 | §13 Event and Trigger System | Product spec §5.7; Architecture §§3.6, 5.3, 11; Testing event sections; ADR 0006; event questions | Sources, thin events, diff/cursor behavior, Gateway delivery, best-effort checkpointing, and deferred outbox/debounce retained. |
-| §14 OpenClaw Cron | Product spec §5.8; Architecture §5.4; Testing §4.4; ADR 0009; schedule questions | Recurring workflows, main/isolated preference, manifest reconciliation, one-off reminders, and timer split retained. |
-| §15 Conversation, Notifications, Approvals | Product spec conversation/autonomy/event requirements; Architecture §§5.1–5.2, 8.4; Testing agent evaluations; ADRs 0001 and 0008 | Later clarification accepting agent judgment and requiring a non-empty operational allowlist supersedes the original “if any” posture. |
+| §14 OpenClaw Cron | Product spec §5.8; Architecture §5.5; Testing §4.3; ADR 0016; schedule questions | OpenClaw ownership, main/isolated preference, runtime-derived phase-aware jobs, non-exhaustive purpose catalog, agent-created follow-ups, and infrastructure-timer split retained; ADR 0016 supersedes the original manifest design. |
+| §15 Conversation, Notifications, Approvals | Product spec conversation/autonomy/event requirements; Architecture §§5.1–5.2, 8.4; Testing manual agent exercises; ADRs 0001 and 0008 | Later clarification accepting agent judgment and requiring a non-empty operational allowlist supersedes the original “if any” posture. |
 | §16 Persistence and Memory | Architecture §6; Product spec NFR-MNT/NFR-OPS; ADR 0007; state questions | Git, OpenClaw mutable state, SQLite, backup ownership, and no-Postgres decision retained. |
 | §17 Security Model | Product spec §6.2; Architecture §8; Testing security/static/infrastructure checks; ADRs 0004, 0005, 0008 | Credential contradiction resolved: both ESPN MCP and Events receive credentials, never the model/unrelated services. |
 | §18 Testing Strategy | `docs/testing-strategy.md` throughout | Unit areas, fixture set, integration cases, and live-write rollout expanded and made authoritative. |
@@ -57,7 +57,7 @@ The original design and audit remain historical context. When durable documents 
 
 | Audit clarification | Durable destination |
 |---|---|
-| Agent judgment is the primary approval mechanism; risk accepted | Product spec §5.6; Architecture §§5.2, 8.4; ADR 0008; Testing agent evaluations |
+| Agent judgment is the primary approval mechanism; risk accepted | Product spec §5.6; Architecture §§5.2, 8.4; ADR 0008; Testing manual agent exercises |
 | Optional classifier/runtime approval only as secondary defense | Product spec FR-AUTO-010; ADR 0008; Open Question OQ-APPROVAL-01 |
 | Gateway delivery is best effort, not enterprise/lossless | Product spec §5.7; Architecture §§5.3, 11; ADR 0006; Testing event contract/E2E |
 | Both ESPN MCP and Events need ESPN credentials | Product spec NFR-SEC-004; Architecture §§3.2–3.6, 8.3; ADR 0005 |

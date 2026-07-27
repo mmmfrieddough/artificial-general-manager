@@ -1,6 +1,6 @@
 # ADR 0010: Use a configurable flagship model through OpenClaw
 
-**Status:** Accepted  
+**Status:** Superseded by ADR 0017
 **Date:** July 21, 2026
 
 ## Context

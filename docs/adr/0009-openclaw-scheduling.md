@@ -1,6 +1,6 @@
 # ADR 0009: Use OpenClaw cron for assistant work and a long-running watcher for monitoring
 
-**Status:** Accepted  
+**Status:** Superseded by ADR 0016
 **Date:** July 21, 2026
 
 ## Context

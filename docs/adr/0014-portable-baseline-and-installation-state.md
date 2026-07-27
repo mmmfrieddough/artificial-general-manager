@@ -18,8 +18,10 @@ contains opinionated strategy, conduct, safety, and autonomy decisions.
 
 The repository contains the portable product baseline: reusable behavior,
 mechanics, researched strategy, safety and conduct policy, skills, schemas,
-procedures, schedules, and defaults intended to apply across installations
-and leagues.
+procedures, scheduling policy, a non-exhaustive baseline catalog of job
+purposes, and defaults intended to apply across installations and leagues.
+Concrete league-season jobs and their times are mutable installation state,
+not portable repository declarations.
 
 Owner-, league-, player-, manager-, season-, and situation-specific knowledge
 belongs in mutable installation state. This includes protected players,
