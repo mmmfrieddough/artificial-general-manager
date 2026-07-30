@@ -1,7 +1,7 @@
 # Product Roadmap
 
 **Status:** Durable delivery plan  
-**Last updated:** July 27, 2026
+**Last updated:** July 29, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/testing-strategy.md`, `docs/context-plan.md`,
 `docs/strategy-spec.md`, and
@@ -20,6 +20,9 @@ controlled reversible lineup write:
 authorized Telegram message
   -> pinned OpenClaw main session
   -> OpenAI flagship GPT through embedded OpenClaw and subscription auth
+  -> two first-slice OpenClaw-owned stdio MCP adapters
+  -> if unconfigured, private-chat league ID + ESPN credential initialization
+  -> verified one-league installation profile and atomic credential bundle
   -> reviewed full/core mechanics artifact
   -> persistent common strategy and complete lineup skill
   -> applicable installation memory when present
@@ -44,6 +47,18 @@ authorized Telegram message
 - Verify the pinned OpenClaw mechanism for stable mechanics inclusion and, if
   core mode is selected, bounded read-only access to installed detailed
   modules.
+- Verify native Telegram DM pairing/first-owner bootstrap and the private-chat
+  metadata needed to reject group, channel, forwarded, and unauthorized
+  credential input before a privileged connection tool runs.
+- Configure and probe both first-slice local stdio MCP adapters, including
+  child cleanup, tool filters, stdout/stderr discipline, and an initially
+  unconfigured ESPN connection. Validate the reusable third-adapter packaging
+  pattern without enabling Fantasy Data tools before an approved source
+  exists.
+- Exercise private-chat `espn_initialize_connection`: supply league ID plus a
+  synthetic credential pair, verify the recognized league/team, atomically
+  activate mutable installation state, and prove that normal reads become
+  healthy without a restart.
 - Inspect the effective provider/agent/channel/sandbox catalog and prove that
   only positive-allowlisted semantic tools, bounded mechanics/memory access,
   minimal runtime necessities, and reviewed project skills are visible.
@@ -73,6 +88,14 @@ authorized Telegram message
 - Capture sanitized current-season ESPN evidence for league settings, roster,
   matchup, eligibility, game/lock state, current league-applied pregame
   projections, and recent actual league-scored results.
+- Verify the shared browser-compatible ESPN request profile against the
+  current first-party application, including the stable `User-Agent`,
+  meaningful ESPN application headers, required-cookie-only behavior, and
+  omission of fabricated browser headers.
+- Demonstrate exact-request ETag revalidation and `304` reuse, bounded
+  concurrency/retry/cooldown behavior, shared persistent cache/freshness state,
+  expiring per-key refresh coordination, and a low-volume read smoke test from
+  the actual deployed VPS egress IP. Do not probe for a blocking threshold.
 - Build canonical league, roster-slot, player, game, availability, and
   projection records needed by the slice.
 - Render one compact-English reference with stable-to-volatile blocks, source
@@ -104,13 +127,18 @@ authorized Telegram message
 - Immediate state reload, stale/conflict handling, classified write result,
   and verification read.
 - One controlled reversible live action after fixture-backed tests.
+- A simulated invalid-credential condition that stops writes, preserves event
+  progress where applicable, sends deduplicated browser/iPhone recovery
+  instructions, accepts a verified pair atomically, and reports recovery
+  without echoing credentials or restarting services.
 
 ### Deferred from the first slice
 
 - Fantasy Events and Gateway delivery.
 - Recurring schedules and full-state reconciliation.
 - Waiver/FAAB and trade writes.
-- External official injury, practice, depth, and game-status providers.
+- Fantasy Data MCP, NFL.com latest weekly injury reports/current game-day
+  inactives, and optional consumer-backed ESPN general NFL enrichments.
 - Structured-memory implementation and advanced league-relative calculations.
   The first slice may exercise the curated open `MEMORY.md`, but its
   recommendation and write must remain correct with that file empty or absent.
@@ -120,6 +148,8 @@ authorized Telegram message
   per-model-call context hook or the owner explicitly accepts patch
   maintenance; tool-result snapshot appends are not the fallback.
 - Detailed tactic-by-tactic conduct policy.
+- A network ESPN request broker or distributed coalescer unless the selected
+  SQLite-backed shared cache and refresh lease prove insufficient.
 
 ## 2. Delivery sequence
 
@@ -130,11 +160,20 @@ authorized Telegram message
      `OQ-ESPN-01`, `OQ-ESPN-03`, and relevant OpenClaw assumptions.
    - Establish sanitized fixtures and capability matrices.
 2. **Repository and runtime foundation**
-   - Monorepo/package skeleton, CI, NixOS/OpenClaw/Telegram host, two loopback
-     MCP services, purpose-built mixed-permission workspace, custom immutable
-     bootstrap files, sole writable `MEMORY.md`, absent dated/session/dreaming
-     memory and web tools, secrets, write disable, and OpenAI flagship GPT
-     through embedded OpenClaw with subscription-auth/runtime smoke tests.
+   - Monorepo/package skeleton, CI, NixOS/OpenClaw/Telegram host, native
+     first-owner pairing, three independently packageable stdio MCP adapters
+     with only ESPN Fantasy MCP and Fantasy Tools MCP enabled initially,
+     single-league mutable installation profile, protected atomic ESPN
+     credential bundle, purpose-built mixed-permission workspace, custom
+     immutable bootstrap files, sole writable `MEMORY.md`, absent
+     dated/session/dreaming memory and web tools, static bootstrap secrets,
+     write disable, and OpenAI flagship GPT through embedded OpenClaw with
+     subscription-auth/runtime smoke tests.
+   - Add the single shared ESPN HTTP policy adapter with the versioned request
+     profile, timeouts, conservative per-process budget, shared persistent
+     cache/freshness state, cache/ETag handling, expiring per-key refresh
+     coordination, server-directed pacing, bounded retry/backoff, cooldown,
+     and secret-safe telemetry.
 3. **Mechanics, strategy, and context foundation**
    - Deterministic full/core build, context-plan measurement, stable inclusion,
      bounded detailed-file access if needed, persistent common strategy,
@@ -142,9 +181,10 @@ authorized Telegram message
      safeguard compaction/retained-tail verification, representative
      post-compaction task measurement, and a small manual behavior exercise.
 4. **Canonical read and reference slice**
-   - ESPN reads, canonical models, reference renderer, source health, retained
-     core fields, prompt-placement contract, and projection-authority
-     deterministic tests plus manual exercise.
+   - ESPN reads, canonical models and shared state, on-demand reference
+     preparation, source health, retained core fields, prompt-placement
+     contract, and projection-authority deterministic tests plus manual
+     exercise.
 5. **Read-only lineup audit**
    - Minimum engine legality/locks/fingerprint/optimizer using only ESPN
      projections.
@@ -172,10 +212,27 @@ authorized Telegram message
     - Weekly fantasy-team score sequence, mean/median/last-three, all-play
       record, past/remaining fantasy-league strength of schedule, playoff
       state, and visible formulas/sample sizes.
-12. **Official football-status sources**
-    - Approved injury, practice, roster/depth, return-timeline, and official
-      game-status sources with identity, authority, licensing, freshness, and
-      outage contracts.
+12. **External football-status data**
+    - Enable Fantasy Data MCP first with NFL.com's latest published weekly
+      injury report: practice participation, injury reason, and game
+      designation.
+    - Add NFL.com's current game-day inactive publication with complete
+      provider-native offensive/defensive/special-teams rows, game-scoped hard
+      availability for confident identity joins, a compact current-reference
+      block, and exact changed-player events backed by one last-good snapshot.
+      Begin with bounded afternoon weekly-report checks and approximately
+      95/85/75-minute pre-kickoff inactive checks rather than player-aware
+      polling, a manual watchlist, or a hard-coded reporting calendar.
+    - Add normalized team/name/position identity matching with explicit
+      ambiguity, source authority/freshness, public-access/terms and
+      fixture-retention review, HTML parser drift, partial/rollover/outage,
+      cross-week isolation, reference-parity, and bounded on-demand-refresh
+      contracts.
+    - Add ESPN general NFL listed-depth, roster/list, transaction, game-status,
+      or attributed-note enrichment only for a defined consumer. Do not promise
+      daily practice history, complete transactions/roster lists, exact return
+      eligibility, historical official inactives, or guaranteed return
+      timelines.
 13. **Operational autonomy and recovery**
     - Non-empty tested autonomous-write allowlist, backup/restore drill, and
       measured runtime/cost tuning.
@@ -195,7 +252,24 @@ Later roadmap-only features include:
   observed recurring capability gaps justify revisiting ADR 0015; never a
   generic browser fallback; and
 - positive-projection matchup-clinching bench logic only if later evidence and
-  owner demand justify the edge-case complexity.
+  owner demand justify the edge-case complexity; and
+- a live Sleeper or nflverse adapter, paid consolidated provider, or automated
+  source shadow-comparison subsystem only after a new decision supported by an
+  observed seasonal gap; and
+- a bounded national- or team-reporter feed only if a stable, complete-enough,
+  zero-cost and policy-compatible delivery source emerges. X API payment or
+  public-page scraping is not the planned implementation, raw social feeds do
+  not enter ambient context, and any future source must preserve provisional
+  claim authority below official facts.
+
+Direct ESPN credential replacement over SSH and an Apple Shortcut that invokes
+such a command are documented break-glass possibilities, not roadmap
+commitments. A custom Telegram form/operator endpoint, custom iPhone
+extension, and automated ESPN login/refresh are intentionally not planned.
+Residential proxies, proxy rotation, browser/TLS fingerprint emulation, and
+challenge bypass are rejected. A private home egress tunnel is only a
+break-glass contingency after a demonstrated cloud-IP false positive, not a
+planned feature.
 
 ## 3. Context-specific release gates
 

@@ -5,7 +5,11 @@
 
 ## Context
 
-The product needs an always-on, stateful, inexpensive host for OpenClaw, two MCP servers, event monitoring, and SQLite state. The operator is familiar with Terraform-style provisioning and wants the host to be reproducible and disposable without operating a platform.
+The product needs an always-on, stateful, inexpensive host for OpenClaw,
+agent-facing MCP adapters, event monitoring, and SQLite state. ADR 0024 later
+set the target at three MCP domains, with only released capabilities enabled.
+The operator is familiar with Terraform-style provisioning and wants the host
+to be reproducible and disposable without operating a platform.
 
 ## Decision
 

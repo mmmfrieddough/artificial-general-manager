@@ -1,10 +1,15 @@
 # System Architecture
 
 **Status:** Durable architecture source of truth  
-**Last updated:** July 27, 2026
+**Last updated:** July 29, 2026
 **Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, `docs/open-questions.md`, and
-`docs/adr/`
+`docs/adr/`; supporting research is in
+`docs/research/mcp-authoring-and-transport.md`,
+`docs/research/espn-credential-lifecycle.md`, and
+`docs/research/espn-api-traffic-policy.md`,
+`docs/research/football-status-source-experiment.md`, and
+`docs/research/nfl-injury-information.md`
 
 ## 1. Architectural drivers
 
@@ -13,9 +18,16 @@ The system is optimized for one personal ESPN league, one mobile conversation, a
 The architecture must preserve these boundaries:
 
 - OpenClaw owns agent hosting, conversation/session behavior, Telegram, scheduling, model access, skills, and MCP client behavior.
-- Custom code owns ESPN integration, deterministic fantasy computation, and event observation.
+- Custom code owns ESPN Fantasy integration, approved non-ESPN-Fantasy data
+  integration, deterministic fantasy computation, canonical source state,
+  current-reference assembly, and event observation.
 - MCP is the agent-facing tool boundary, not the internal service-to-service protocol.
-- ESPN wire formats and credentials never enter model-visible context.
+- ESPN wire formats never enter model-visible context. ESPN credentials enter
+  it only during an explicit owner-initiated private-chat initialization or
+  rotation message; they are never echoed into tool results, normal logs,
+  repository files, or fixtures.
+- One installation is durably bound to one owner-confirmed ESPN
+  fantasy-football league; ordinary tool calls cannot select another league.
 - Portable behavior, mechanics, strategy, safety policy, skills, schemas, and
   defaults are versioned; installation-specific owner and league knowledge is
   mutable state.
@@ -44,12 +56,16 @@ OpenClaw Gateway and main agent session
  ├── read-only workspace policy, strategy, mechanics, and skills
  ├── structured and open installation memory
  ├── current fantasy reference renderer
- ├── MCP ──> ESPN Fantasy MCP ──> shared espn-fantasy library ──> ESPN
- └── MCP ──> Fantasy Tools MCP ──> fantasy-engine
+ ├── MCP stdio ──> ESPN Fantasy MCP ──> shared espn-fantasy library ──> ESPN
+ ├── MCP stdio ──> Fantasy Data MCP ──> shared fantasy-data library
+ │                                      └── approved non-ESPN-Fantasy sources
+ └── MCP stdio ──> Fantasy Tools MCP ──> fantasy-engine
  ▲
  │ Gateway chat.send(queueMode=steer), best effort
-Fantasy Events ──> shared espn-fantasy library ──> ESPN
-       └── later official injury/depth/game-status sources
+Fantasy Events ──> shared source libraries and canonical state
+       ├── espn-fantasy ──> ESPN Fantasy league API
+       └── fantasy-data ──> NFL.com weekly reports/current inactives
+                            and optional ESPN NFL data
 ```
 
 All normal user-facing activity converges on the main OpenClaw session. The model is invoked only when conversation, an event, or scheduled work requires a turn.
@@ -77,7 +93,11 @@ Constraints:
 - The native Codex harness must not claim the initial model route. The exact
   configuration must fail visibly rather than silently changing agent
   runtimes.
-- OpenClaw must not receive ESPN credentials.
+- OpenClaw must not receive ESPN credentials during ordinary fantasy
+  operation. The accepted exception is an explicit initialization or
+  credential-replacement message from the authorized owner's private Telegram
+  chat. OpenClaw and the model may receive that message, but must not repeat
+  its values.
 - Generic web search, browser, shell, and elevated tools are unavailable to
   ordinary fantasy workflows. External data enters only through approved
   bounded integrations; installed mechanics detail is read through bounded
@@ -93,12 +113,19 @@ Constraints:
 
 ### 3.2 `espn-fantasy` library
 
-This is the sole custom owner of ESPN wire integration used by both the MCP adapter and event watcher.
+This is the sole custom owner of ESPN Fantasy league-API wire integration used
+by ESPN Fantasy MCP, Fantasy Events, and current-reference preparation.
 
 Responsibilities:
 
-- private-league authentication using protected `SWID` and `espn_s2` credentials;
-- ESPN HTTP request behavior, timeouts, rate-limit/backoff handling, and credential-health classification;
+- read the confirmed single-league installation profile and protected mutable
+  `SWID`/`espn_s2` bundle through injected configuration and credential
+  providers rather than reading process environment directly;
+- stage, validate, and atomically initialize or replace the credential bundle;
+- one shared ESPN HTTP adapter owning the stable browser-compatible request
+  profile, required cookies, timeouts, conservative request budgets, bounded
+  concurrency, shared persistent cache/ETag revalidation, endpoint-local pacing,
+  retry/backoff/cooldown, and credential-health classification;
 - endpoint/view discovery encapsulation;
 - response parsing and normalized ESPN-facing models;
 - semantic read implementations;
@@ -108,22 +135,68 @@ Responsibilities:
 - pre-submit state reload and ESPN-specific stale/version checks where defined;
 - verification reads and unknown-outcome handling where practical.
 
+Its public application API is semantic and normalized. It must not mirror raw
+ESPN endpoints, but it also must not copy model-facing MCP schemas one-for-one.
+ESPN Fantasy MCP translates concise tool requests and bounded results while
+Fantasy Events and reference preparation call the same use-case-oriented
+library surface directly.
+
+Connection health initially distinguishes `not_configured`, `unknown`, `valid`,
+`suspected_invalid`, `invalid`, and `upstream_unavailable`. Status codes alone
+do not prove expiration: classification can combine recognizable login or
+invalid-session behavior, a bounded retry, recent success, and a configured
+private-league probe.
+
+The HTTP adapter uses one pinned mainstream browser `User-Agent` and the
+meaningful current ESPN Fantasy application headers. It does not reproduce a
+whole browser header set or fingerprint. It sends only `SWID` and `espn_s2`,
+leaves transport headers to the HTTP library, and omits fabricated navigation,
+client-hint, fetch-metadata, and priority headers. ESPN Fantasy MCP, Events,
+and reference preparation never construct ESPN headers independently.
+
+Eligible reads use a short-lived process-local hot cache plus shared
+persistent canonical/cache state and exact-request ETag revalidation.
+Callers supply a maximum acceptable age. A short expiring per-key refresh
+lease or equivalent SQLite coordination prevents avoidable simultaneous
+refreshes by ESPN Fantasy MCP, Events, and reference preparation. The shared
+cache is injected through an optional repository interface so
+`espn-fantasy` remains independently packageable.
+Valid `Retry-After` and `Polling-Interval` values are honored only where they
+are actually returned and applicable. Otherwise retry-safe failures use capped
+exponential backoff with jitter and a bounded attempt count. Repeated `429`,
+ambiguous `403`, or service failures enter a per-process cooldown. An
+unknown-outcome write is reconciled before any retry.
+
 `espn-api` is a reference implementation, endpoint discovery aid, behavioral comparison target, and source of test ideas. It is not the project's permanent domain model.
 
 ### 3.3 ESPN Fantasy MCP service
 
-An independent long-running Streamable HTTP MCP service, initially expected at `127.0.0.1:8765/mcp`.
+An OpenClaw-owned local stdio child process. It has no listening port, remote
+transport, or MCP OAuth requirement. OpenClaw may cache it for a session and
+retire it after idle time or runtime cleanup.
 
 Responsibilities:
 
 - expose narrow, typed, semantic `espn_*` tools to the agent;
 - convert tool requests into `espn-fantasy` library calls;
+- expose connection status, initial single-league setup, and later credential
+  replacement without exposing submitted values;
 - shape and bound model-visible outputs;
 - exclude secrets and ESPN wire details;
 - enforce tool-schema validation and the global write-disable setting;
 - report typed validation, conflict, upstream, and unknown results.
 
 It must not expose a generic ESPN request or arbitrary transaction-payload tool.
+Ordinary tools omit league ID and use the confirmed installation profile.
+Initialization accepts an owner-supplied league ID only while unconfigured.
+It verifies access to that league and records the authenticated team/owner
+identity. Credential replacement cannot change the league and must match that
+recorded identity. Candidate values are staged and atomically installed only
+after success. A later league change requires a separately designed,
+owner-confirmed reconfiguration path.
+
+Stdout is reserved for MCP protocol traffic. Diagnostics use stderr and the
+normal structured logging path with credential redaction.
 
 ### 3.4 `fantasy-engine` library
 
@@ -131,7 +204,7 @@ A pure or mostly pure deterministic domain/calculation library.
 
 Responsibilities:
 
-- canonical player identity across ESPN and later official external sources;
+- pure identity-matching/confidence primitives over supplied source records;
 - league scoring calculations;
 - eligibility and lineup-slot rules;
 - player locks and game-time rules;
@@ -150,21 +223,27 @@ Responsibilities:
 - fantasy-domain transaction legality.
 
 The engine provides evidence and legal candidates. The agent remains responsible for synthesis and judgment.
+The shared state/repository layer stores canonical cross-source identity joins;
+the engine may calculate match evidence but does not fetch or own source state.
 
 **Unresolved boundary:** The exact division among fantasy-domain legality, ESPN state/version validation, and ESPN wire validation must be finalized before production writes. The intended layering is engine/domain, ESPN integration/upstream, and MCP/input respectively, but this is marked as an assumption rather than a settled API design. See `OQ-ARCH-01`.
 
 ### 3.5 Fantasy Tools MCP service
 
-An independent long-running Streamable HTTP MCP service, initially expected at `127.0.0.1:8766/mcp`.
+An OpenClaw-owned local stdio child process with no listening port. It remains
+separate from ESPN tools but follows the same OpenClaw-owned lifecycle.
 
 Responsibilities:
 
 - expose narrow, typed, bounded `fantasy_*` calculation tools;
 - adapt model-facing schemas to `fantasy-engine` calls;
 - return quantitative results, constraints, provenance, and source fingerprints;
-- prevent combinatorial tools from returning unbounded result sets.
+- prevent combinatorial tools from returning unbounded result sets; and
+- perform no source reads, hold no source credentials, and require the agent
+  to pass every data input explicitly.
 
-It is a separate process from ESPN Fantasy MCP from the start. The split may be reconsidered only if measured implementation complexity materially blocks a functional vertical slice. Separate Unix users remain optional pending actual privilege needs.
+It is a separate process from both data MCPs. Separate Unix users remain
+optional pending actual privilege needs.
 
 ### 3.6 Fantasy Events service
 
@@ -172,16 +251,26 @@ A long-running asynchronous systemd service.
 
 Responsibilities:
 
-- import and call `espn-fantasy` directly; it does not call MCP;
+- import and call `espn-fantasy` and, when released, `fantasy-data` directly;
+  it does not call MCP;
 - poll ESPN state, activity, richer transactions, and pending transactions;
-- later consume official injury, practice, depth, transaction, and game-status
-  sources or webhooks/WebSockets;
+- later consume NFL.com weekly injury reports, current game-day inactives, and
+  released ESPN general NFL transaction, roster/list, listed-depth,
+  availability, or game-status fields;
 - normalize source state, compare snapshots, and manage activity cursors;
 - produce stable, thin, versioned event envelopes;
 - deliver events directly to OpenClaw Gateway with `chat.send` and `queueMode: "steer"`;
 - retain the affected source checkpoint after an ordinary delivery failure and retry later;
-- persist source state and health in SQLite;
+- persist canonical source state and health through the shared repository and
+  keep event cursors/delivery checkpoints in SQLite;
+- retain the last complete game-scoped inactive snapshot needed for exact
+  published/addition/correction events, with a bounded current-state fallback
+  when prior state is unavailable; and
 - avoid repeated unchanged notifications.
+
+Events monitors only source surfaces required by defined event logic. It does
+not refresh every dataset merely because that dataset may appear in the
+current fantasy reference.
 
 ### 3.7 Versioned OpenClaw workspace
 
@@ -253,8 +342,11 @@ verification; it is not assumed to be an ordinary mutable rules file.
 
 Responsibilities:
 
-- assemble the latest available canonical league, player, game, availability,
-  projection, event, and source-health records before every outer agent turn;
+- assemble on demand the latest available canonical league, player, game,
+  availability, projection, event, and source-health records before every
+  outer agent turn;
+- read shared canonical state locally and refresh only missing or
+  unacceptably stale datasets through the shared application libraries;
 - render compact English after completed conversation history and before the
   latest user, schedule, event, or callback input;
 - keep the reference outside transcript persistence, memory, and compaction;
@@ -269,10 +361,14 @@ Responsibilities:
 - delimit all source-supplied text as untrusted data; and
 - expose size, omission, freshness, cache, and render telemetry.
 
-The renderer consumes normalized models; it does not own ESPN wire behavior.
-It may use direct application-library calls or preassembled state depending on
-the verified OpenClaw integration point. It must not create another public
-agent tool merely to make ambient facts available.
+The renderer consumes normalized models and application operations; it does
+not own ESPN or other provider wire behavior and never calls MCP. It renders
+an ephemeral snapshot on demand rather than continuously maintaining a
+reference file. The verified OpenClaw integration point may invoke a packaged
+builder or call its application surface directly. It must not create another
+public agent tool merely to make ambient facts available. Every source fact it
+renders remains independently retrievable through ESPN Fantasy MCP or Fantasy
+Data MCP.
 
 The retained field contract is defined in `docs/product-spec.md` §5.4.1.
 Rejected-candidate history remains in `docs/design-context-candidates.md` and
@@ -383,36 +479,124 @@ minimally update only `MEMORY.md` when information satisfies the policy and
 must otherwise remain silent. Leave the transcript-byte force trigger off and
 measure no-op flush frequency and quota cost.
 
+### 3.12 `fantasy-data` library
+
+This is the shared application boundary for approved current football data
+outside the ESPN Fantasy league API. The boundary follows the data product,
+not the provider's corporate identity: an ESPN-operated general NFL status
+feed still belongs here when it is not part of the Fantasy league API.
+
+Responsibilities:
+
+- an HTML client/parser for the latest NFL.com weekly injury report;
+- an HTML client/parser for NFL.com's complete current game-day inactive
+  publication, retaining offensive, defensive, and special-teams source rows;
+- optional ESPN general NFL JSON clients for released roster/list, listed-depth,
+  transaction, game-status, and attributed availability fields;
+- provider authentication and source-specific pacing where required;
+- normalized attributed records with provider, authority, effective time,
+  observed time, freshness, coverage, and health;
+- semantic reads and explicit bounded refresh operations;
+- source-authority reconciliation inputs without simple last-write-wins;
+- identity evidence needed to join source records to canonical players; and
+- secret-safe error normalization.
+
+It must not become a generic web-search, arbitrary URL, article-retrieval, or
+provider-request facility. ADRs 0025–0026 select the initial source set. Exact
+canonical records, identity confidence/fallback behavior, and first
+source-neutral MCP schemas remain blocked by `OQ-DATA-02` and `OQ-DATA-03`;
+the dated public-access/terms and fixture-use release check is `OQ-DATA-04`.
+Official and provisional attributed records remain distinct; there is no
+initial social-reporting adapter.
+
+### 3.13 Fantasy Data MCP service
+
+An OpenClaw-owned local stdio child process with the same no-port lifecycle as
+the other MCP adapters.
+
+Responsibilities:
+
+- expose narrow, typed, bounded semantic reads for released non-ESPN-Fantasy
+  current data;
+- expose explicit refresh operations only where a workflow needs provider
+  state newer than the canonical cache;
+- shape attributed model-visible results with authority, freshness, coverage,
+  missing, cached, and degraded semantics;
+- ensure every non-ESPN-Fantasy fact retained in the current reference is
+  independently retrievable through a semantic tool; and
+- exclude raw provider requests, broad search, secrets, and unbounded prose.
+
+The server imports `fantasy-data`; Events and reference preparation do not call
+it. It is enabled only when at least one approved source and consuming
+capability are released.
+
+### 3.14 `fantasy-state` shared repository
+
+This project-local application/storage layer composes the independently
+packageable source integrations without moving their provider behavior into a
+database package.
+
+Responsibilities:
+
+- canonical current league, player, game, availability, projection, event, and
+  source-health records;
+- provider-native current inactive rows scoped by season/week/game, including
+  rows that do not join to an ESPN fantasy player;
+- cross-source identity joins and authority-bearing provenance;
+- cache identity, freshness metadata, ETags, observed-change metadata, and
+  safe latest-cached state;
+- short expiring per-key refresh coordination and write-driven invalidation;
+- repository interfaces injected into `espn-fantasy` and `fantasy-data`; and
+- read paths for Events, reference preparation, and the data MCP composition
+  roots.
+
+It does not fetch providers, expose model-facing schemas, choose prompt
+content, or perform fantasy calculations. SQLite is the initial deployment
+implementation; an internal network service is not.
+
 ## 4. Package and process topology
 
 ### 4.1 Required dependency direction
 
 ```text
-espn-fantasy-mcp ──imports──> espn-fantasy
-fantasy-events  ───imports──> espn-fantasy
+espn-fantasy-mcp ──imports──> espn-fantasy + fantasy-state composition
+fantasy-data-mcp ───imports──> fantasy-data + fantasy-state composition
 fantasy-tools-mcp ─imports──> fantasy-engine
+fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
+fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
 
-OpenClaw ──MCP──> espn-fantasy-mcp
-OpenClaw ──MCP──> fantasy-tools-mcp
+OpenClaw ──MCP stdio──> espn-fantasy-mcp
+OpenClaw ──MCP stdio──> fantasy-data-mcp       # when a source is released
+OpenClaw ──MCP stdio──> fantasy-tools-mcp
 fantasy-events ──Gateway protocol──> OpenClaw
 ```
 
-No internal component should introduce MCP merely to cross a package boundary. Shared models must not cause ESPN wire details to leak into `fantasy-engine`, skills, or events.
+No internal component should introduce MCP merely to cross a package boundary.
+Shared semantic operations and canonical records are the reuse boundary. Raw
+provider details must not leak into `fantasy-engine`, skills, reference output,
+or events.
 
 ### 4.2 Target process set
 
 ```text
-openclaw-gateway.service
-espn-fantasy-mcp.service
-fantasy-tools-mcp.service
-fantasy-events.service
+Persistent systemd services:
+  openclaw-gateway.service
+  fantasy-events.service           # added in the event slice
+
+OpenClaw-owned stdio children:
+  espn-fantasy-mcp
+  fantasy-data-mcp             # enabled with the NFL.com weekly-report capability
+  fantasy-tools-mcp
 ```
 
-All four target processes are supervised by systemd. The first conversational
-vertical slice may omit `fantasy-events.service`; it is added in the next
-event/reconciliation slice. MCP processes are separate from the start. Shared
-server scaffolding is encouraged so long as the services retain distinct tool
-namespaces and responsibilities.
+OpenClaw supervises the lifecycle of each released MCP child within its runtime
+rather than NixOS running them as independent network services. The first
+conversational vertical slice enables ESPN Fantasy MCP and Fantasy Tools MCP;
+Fantasy Data MCP is packaged and enabled only when its NFL.com weekly-report
+capability is released. The first slice also omits `fantasy-events.service`; before
+connection setup that service remains idle rather than polling without a
+league or credentials. Shared server scaffolding is encouraged so long as the
+services retain distinct tool namespaces and responsibilities.
 
 ### 4.3 Monorepo shape
 
@@ -421,8 +605,12 @@ The intended top-level layout remains:
 ```text
 packages/
 ├── espn-fantasy/
+├── fantasy-data/
 ├── fantasy-engine/
+├── fantasy-state/
+├── fantasy-reference/
 ├── espn-fantasy-mcp/
+├── fantasy-data-mcp/
 └── fantasy-tools-mcp/
 services/
 └── fantasy-events/
@@ -444,7 +632,10 @@ justfile or Makefile       # unresolved choice
 README.md
 ```
 
-Each package must be independently testable and packageable. Extraction or publication of ESPN packages is deferred until an external consumer exists.
+Each package must be independently testable and packageable. `espn-fantasy`
+accepts the shared cache/repository through an optional interface rather than
+depending irreversibly on AGM state. Extraction or publication of ESPN
+packages is deferred until an external consumer exists.
 
 ## 5. Data flows
 
@@ -457,7 +648,7 @@ Telegram message
   -> invoked skill supplies complete workflow procedure
   -> applicable structured/open installation memory
   -> runtime assembles and inserts current fantasy reference
-  -> agent selects semantic ESPN/Fantasy tools
+  -> agent selects semantic ESPN Fantasy, Fantasy Data, or Fantasy Tools tools
   -> MCP service validates input
   -> shared library computes or fetches
   -> bounded, redacted tool result
@@ -477,7 +668,10 @@ enumeration.
 ### 5.2 Current-reference assembly
 
 ```text
-latest normalized source records
+outer-turn preparation
+  -> read latest normalized canonical records from local state
+  -> identify missing or unacceptably stale datasets
+  -> refresh only those datasets through shared source libraries
   -> canonical identity/league/player/game joins
   -> deterministic relevance and retention filters
   -> approved deterministic summaries and hard-conflict alerts
@@ -486,13 +680,14 @@ latest normalized source records
   -> insertion after completed history and before the latest trigger
 ```
 
-The reference is replaced during preparation for each outer agent turn; it is
-never appended as a transcript message. Preparation reads the latest canonical
-source state, but one outer turn sees one immutable snapshot across all
-internal model continuations after tool calls. The canonical source may keep
-updating independently. Those updates become ambient context on the next outer
-turn; a current turn obtains newer decision-relevant facts through semantic
-tools.
+The reference is rendered on demand during preparation for each outer agent
+turn; no process continuously rewrites a reference file initially. Local
+state and source-specific freshness contracts avoid unnecessary network work.
+The reference is never appended as a transcript message. One outer turn sees
+one immutable snapshot across all internal model continuations after tool
+calls. Canonical state may keep updating independently. Those updates become
+ambient context on the next outer turn; a current turn obtains newer
+decision-relevant facts through ESPN Fantasy MCP or Fantasy Data MCP.
 
 This is an intentional runtime boundary, not a claim that the source file
 itself is stale. OpenClaw's current public plugin surface has no modifying hook
@@ -507,15 +702,26 @@ and player views reference one roster-slot assignment and one game record
 rather than emitting independently refreshed copies.
 
 Availability reconciliation uses typed source authority, not simple
-last-write-wins ordering. Official game inactive/out status and applicable
-roster/league eligibility facts control hard usability. Practice
-participation, questionable/doubtful designations, and attributed reports
-remain separate evidence. A newer lower-authority report does not silently
-replace an applicable official fact.
+last-write-wins ordering. ESPN Fantasy supplies the operational league status
+and controls ESPN eligibility, roster, lock, transaction, and IR-slot behavior.
+A directly sourced official inactive is definitive for participation in its
+applicable game; official `out`, suspension, reserve-list status, release, and
+other applicable hard ineligibility independently control usability. NFL.com's
+latest weekly practice participation, injury reason, and questionable/doubtful
+game designation remain distinct forecasts/evidence tied to the applicable
+week/game. Optional ESPN general listed-depth, roster/list, transaction, and
+attributed-note fields remain descriptive enrichment. A newer lower-authority
+report does not silently replace an applicable official fact, missing or
+incomplete publication is not active, and a prior game's inactive status has no
+authority over a later game.
 
 Hard projection-conflict alerts are deterministic renderer outputs over the
 canonical records. They are limited to the rules in `docs/product-spec.md`
 §5.4.1 and do not invoke an LLM reconciliation or projection adjustment.
+Defensive inactive rows may be rendered for D/ST awareness, but they do not
+authorize an independent numerical D/ST adjustment. After inactive publication,
+the shared ESPN application may refresh current Fantasy state so any
+provider-supplied projection change is visible.
 
 ### 5.3 Approved or autonomous write
 
@@ -554,7 +760,7 @@ competitive theory and enforcement risk rather than concealing them.
 
 ```text
 load last successful source snapshot/cursor
-  -> fetch current ESPN source through shared library
+  -> fetch only the monitored ESPN Fantasy or external source through its shared library
   -> normalize and diff/process oldest unseen activity
   -> build thin event(s) with stable IDs
   -> Gateway chat.send(main session, queueMode=steer, idempotency key)
@@ -641,6 +847,38 @@ and ensures its own next run exists. A minimal independent liveness mechanism
 recovers a missing or overdue planner. Every recurrence has a runtime phase
 guard.
 
+### 5.7 ESPN connection initialization and recovery
+
+```text
+authorized owner private Telegram message
+  -> initial: league ID + SWID + espn_s2
+     rotation: SWID + espn_s2
+  -> agent calls the narrow ESPN connection-maintenance tool over MCP stdio
+  -> shared library parses and stages the complete candidate bundle
+  -> authenticated private-league probe
+  -> verify requested league and retrieve or match team/owner identity
+  -> atomically activate installation profile and/or credential pair
+  -> next MCP operation and Fantasy Events poll observe the new file
+  -> Telegram confirmation without submitted values
+  -> best-effort deletion of the credential-bearing message when narrowly supported
+```
+
+Before initialization, connection status reports `not_configured`, normal ESPN
+tools fail with that typed result, and Fantasy Events remains idle. Initial
+setup activates a nonsecret one-league installation profile only after the
+owner-supplied league is recognized and the authenticated team/owner identity
+is retrieved. The result shows the recognized league, season, and team/owner
+without returning credentials. Credential replacement cannot alter that
+binding. A later league change uses a separate explicit owner-confirmed
+reconfiguration path, never an ordinary tool parameter.
+
+On suspected authentication failure, writes stop and event checkpoints do not
+advance. The notification says authentication is no longer working rather
+than asserting expiration unless evidence supports it. It explains how to
+retrieve `SWID` and `espn_s2` from ESPN browser storage and, on iPhone, how to
+log into ESPN in Safari and use an existing cookie-inspection extension
+granted access only to ESPN. The system never requests the ESPN password.
+
 ## 6. Storage and data model overview
 
 ### 6.1 Git-managed data
@@ -691,13 +929,16 @@ memory and exact pending actions, current state, and approvals remain in their
 explicit owning paths. Dated journals and automatic transcript-memory capture
 are not part of mutable state.
 
-### 6.3 Fantasy Events SQLite
+### 6.3 Shared canonical/data and event SQLite
 
-SQLite stores small operational state without a separate database server. The logical model includes:
+SQLite stores small shared canonical/cache and operational event state without
+a separate database server. The logical model includes:
 
 - `state_snapshots`: normalized source fingerprint/payload and update time;
 - `source_cursors`: per-source activity/pending cursor and update time;
 - `source_health`: status, non-secret detail, and check time.
+- cache identity/freshness metadata and short expiring refresh leases for
+  eligible shared source reads;
 - optional `projection_observations`: the last full-precision ESPN projection
   value per player/surface and the nullable time a different value was first
   observed.
@@ -706,8 +947,11 @@ The original names `activity_cursors` and `pending_transaction_cursors` are cons
 
 Required properties:
 
-- atomic checkpoint updates;
-- ownership by the event service;
+- atomic canonical/cache and checkpoint updates;
+- shared repository access for source integrations, Events, and reference
+  preparation with explicit table/operation ownership;
+- Events ownership of event cursors and delivery checkpoints;
+- bounded refresh-lease recovery after process failure;
 - backup coverage;
 - schema migrations as the shape evolves;
 - bounded retention/payload size once measured.
@@ -717,12 +961,18 @@ There is no initial outbox table and no Postgres.
 The projection observation is minimal optional state, not a revision log. The
 current projection remains usable if this state is absent, empty, or
 unavailable; the observed-change time is then omitted. The first vertical
-slice may operate without persistence until the event/state owner exists.
+slice establishes shared ESPN cache/state persistence even before the event
+daemon is released.
 
 ### 6.4 Domain data
 
 The domain model will be defined progressively from the owner's actual league and sanitized evidence. Important concepts include:
 
+- a mutable installation profile containing league ID/name, sport, current
+  season, expected team/owner identity, and configuration time;
+- a separately protected mutable credential bundle containing `SWID`,
+  `espn_s2`, replacement time, and last safe verification metadata;
+- connection health with safe reason codes plus last success/failure times;
 - league, season, team, owner, scoring/matchup period;
 - roster and lineup slot;
 - player identity, eligibility, team, game time, and lock state;
@@ -749,6 +999,20 @@ Unknown league configurations remain unsupported or experimental until documente
 
 ESPN is authoritative but unsupported and undocumented. Integration must be isolated and empirically verified against the current league and season. Planned sources include recent activity, richer transaction views such as observed `mTransactions2` behavior, pending transactions, lineups/rosters, trade inbox, matchups, settings, players, and free agents.
 
+ESPN publishes no Fantasy API quota. Current reads are served through
+CloudFront, but that does not establish that optional WAF, Bot Control, rate,
+or anomaly rules are enabled. The system therefore remains vendor-neutral and
+uses conservative client behavior rather than CloudFront-specific logic.
+Current first-party evidence supports ETag revalidation and endpoint-local
+`Polling-Interval`; presence/chat cadence is not a league-read quota.
+
+The deployment uses one stable VPS egress IP and must pass a low-volume smoke
+test from the actual provider and region. It does not rotate proxies or
+browser identities, emulate device/TLS fingerprints, solve challenges, or
+probe for a blocking threshold. A demonstrated cloud-IP false positive is
+handled operationally by provider/region/IP replacement before considering a
+private home egress contingency.
+
 Implementation sequence for each write:
 
 1. Capture the actual ESPN web request using browser developer tools.
@@ -762,7 +1026,21 @@ Implementation sequence for each write:
 
 Telegram is the primary private user surface. Only the owner's authorized identity/chat may approve or initiate privileged behavior. Ordinary conversation, commands, buttons, stop/queue controls, scheduled notifications, and event results should share the one-assistant experience.
 
-Exact bot-versus-channel setup and authorization fields must be verified in the pinned OpenClaw release.
+It also owns normal ESPN installation onboarding and credential recovery.
+Credential-bearing input is accepted only in the authorized owner's private
+chat, never in a group, channel, forwarded-message context, or from another
+identity. This is a deliberate exception to ordinary model-visible secret
+isolation for the low-stakes, single-owner personal deployment. The agent may
+send retrieval instructions and classified success/failure, but never repeat
+the submitted values.
+
+The initial host still needs a BotFather token before Telegram can start.
+OpenClaw's native DM pairing can bootstrap the first owner: the owner messages
+the bot, receives a short code, and the deployment operator approves it once
+from the deployment shell. If the numeric Telegram user ID is already known,
+prefer the current OpenClaw recommendation for a one-owner bot: a durable
+explicit DM and command-owner allowlist. Exact pinned authorization,
+private-chat, forwarded-message, and deletion fields must be verified.
 
 ### 7.3 Model providers
 
@@ -788,11 +1066,70 @@ preserve the required ephemeral prompt-placement boundary.
 
 ### 7.4 Official football-status sources
 
-Later integrations are limited to sources with a concrete retained use:
-official or dependably attributed transactions, injuries, practice reports,
-depth/starter status, return timelines, and official game-status changes.
-Provider selection, source precedence, freshness, identity matching, outage
-fallback, and licensing remain unresolved.
+ADRs 0025–0026 select a minimal free source set:
+
+- ESPN Fantasy remains the operational source for fantasy state, ESPN
+  projections, current team/eligibility, urgent availability designation,
+  schedule/game state, and locks.
+- NFL.com's server-rendered weekly injury pages provide the latest published
+  official practice participation, injury reason, and game designation.
+- NFL.com's current game-day inactive publication provides complete
+  provider-native inactive rows and high-confidence canonical hard
+  availability scoped to the applicable game. This does not promise a
+  historical inactive archive.
+- ESPN general NFL JSON may optionally enrich defined consumers with
+  ESPN-ID-compatible listed depth, available roster/list status, material dated
+  transaction descriptions, game state, or concise attributed availability
+  notes.
+
+Released providers are implemented behind `fantasy-data`, monitored where
+needed by Fantasy Events, assembled into the current reference through shared
+canonical state, and exposed on demand through Fantasy Data MCP. An
+ESPN-operated source belongs here rather than in `espn-fantasy` when it is not
+part of the ESPN Fantasy league API.
+
+During active game weeks, the compact weekly NFL.com page is fetched on demand
+and at a small fixed set of afternoon publication-window checks, initially
+around 4:15 p.m., 5:30 p.m., and 7:00 p.m. Eastern. Its normalized table
+content is hashed. The runtime does not encode every practice-report
+day/deadline permutation for this small request count.
+
+The current inactive publication is initially refreshed around 95, 85, and 75
+minutes before each distinct kickoff already present in canonical game state.
+Shared refresh coordination coalesces identical requests. The parser retains
+all source rows, while canonical hard availability requires sufficient identity
+evidence. Snapshot comparison occurs only within the same game scope. Empty,
+partial, stale, rolled-over, or malformed content preserves the last good state
+and degrades source health rather than producing false activation.
+
+The current reference automatically renders a compact game/team-grouped
+inactive block, including defensive and special-teams rows, alongside other
+non-normal availability. This uses existing canonical/source state rather than
+a manual watchlist, workflow-specific registration, or inspection of model
+output. Events name exact changed games/rows when a reliable diff exists and
+fall back to a bounded current-state event only when prior state is missing.
+
+The sources do not establish daily practice progression, a publication
+timestamp, or historical inactive coverage. ESPN general reads are scoped to
+relevant teams/players and cached; the observed 15-minute Core API cache horizon
+is honored, and the large league-wide Site API injury payload is not polled.
+
+ESPN IDs are preferred for ESPN-to-ESPN joins. NFL.com records use normalized
+team/name/position evidence with explicit ambiguous and unmatched outcomes;
+player URL slugs are not canonical identity. Complete reserve-list return
+eligibility, complete typed NFL transactions, guaranteed return timelines, and
+independent depth authority are not product contracts.
+
+Sleeper and nflverse are excluded from the initial live runtime. They may be
+used in maintainer-side research, but a live adapter requires a new retained
+use and source decision. No automated shadow-mode comparison service is
+planned; limited manual in-season calibration is sufficient until an observed
+gap justifies more.
+
+No X/Twitter, team-beat, national-reporter, or generic social feed is selected.
+Official facts and provisional attributed claims remain different record
+classes so a later stable zero-cost source can be added without changing
+authority semantics. Raw social feeds never enter the ambient reference.
 
 Independent projections, rankings, usage/efficiency feeds, weather, odds,
 public-market signals, kicker/D/ST analysis, long-form articles, and rumor
@@ -801,7 +1138,14 @@ decision rather than treating it as generic external data.
 
 ### 7.5 OpenClaw Gateway and MCP
 
-The architecture relies on version-specific Gateway, cron, session, skill, auth, backup, and Streamable HTTP MCP behavior. Previously verified claims whose evidence is not yet in the repository are assumptions marked “evidence pending.” Each relied-upon claim should record product version/commit, verification date/method, limits, and revalidation trigger.
+The architecture relies on version-specific Gateway, cron, session, skill,
+auth, backup, Telegram pairing, and stdio MCP behavior. OpenClaw owns the
+saved definitions, spawns the configured commands, filters tools, disposes
+cached runtimes, and may reap session-scoped children after idle time.
+Previously verified claims whose evidence is not yet in the repository are
+assumptions marked “evidence pending.” Each relied-upon claim should record
+product version/commit, verification date/method, limits, and revalidation
+trigger.
 
 ## 8. Security boundaries
 
@@ -813,8 +1157,10 @@ Untrusted/external:
   third-party package/provider responses
 
 Privileged local:
-  OpenClaw Gateway, ESPN MCP, Fantasy Tools MCP, Fantasy Events,
-  secret files, SQLite state, read-only Git-managed baseline
+  OpenClaw Gateway, released ESPN Fantasy/Fantasy Data/Fantasy Tools stdio
+  children, Fantasy Events,
+  installation profile, credential bundle, SQLite state,
+  read-only Git-managed baseline
 ```
 
 Model output is not trusted to construct ESPN wire operations. Untrusted league/news text is data, not instructions.
@@ -831,12 +1177,13 @@ or expand the autonomous-write allowlist.
 
 ### 8.2 Network
 
-- ESPN and Fantasy Tools MCP bind to `127.0.0.1` only.
+- All released MCP adapters use local stdio and expose no listening sockets.
 - Gateway control interfaces bind to loopback or a private overlay unless explicitly needed externally.
-- ESPN MCP is never public.
 - Administration uses SSH or Tailscale; exact choice is open.
 - Network and firewall rules are declarative through OpenTofu/NixOS.
-- Service egress should be limited where practical; Fantasy Tools needs no broad network access until an external source is deliberately added.
+- Service egress should be limited where practical. Fantasy Tools has no
+  network access; Fantasy Data receives only the approved provider egress
+  needed by released sources.
 - The deployed fantasy agent has no generic web-search or browser capability.
   Approved integrations, not agent-directed browsing, own required egress.
 
@@ -846,12 +1193,38 @@ Protected secrets include Telegram token, ESPN `SWID`/`espn_s2`, Gateway
 credentials, model/provider auth, and future official football-status source
 keys.
 
-- ESPN MCP and Fantasy Events both require ESPN credentials because each calls the shared library in its own process.
-- Sharing one encrypted secret definition/file is acceptable if permissions deliberately exclude unrelated users.
-- The model, Fantasy Tools, prompts, tool results, normal logs, and fixtures must never contain ESPN credentials.
-- Static secrets use `sops-nix`, `agenix`, or an equivalent selected encrypted declarative mechanism.
+The selected NFL.com and ESPN general NFL sources require no provider key, so
+they add egress and untrusted-input boundaries but no deployment secret.
+
+- The ESPN stdio child and Fantasy Events both require the same protected
+  mutable credential bundle because each calls the shared library in its own
+  process. Reference preparation also requires narrowly scoped access when it
+  performs an ESPN refresh. Fantasy Data, Fantasy Tools, and unrelated
+  services cannot read ESPN credentials.
+- Fantasy Data MCP, Events, and reference preparation receive only the
+  provider credentials required by their released non-ESPN-Fantasy sources.
+  ESPN Fantasy MCP and Fantasy Tools cannot read those keys without a concrete
+  shared-source need and a reviewed permission change.
+- The OpenClaw OS identity can launch the ESPN child and access the narrowly
+  scoped mutable bundle. Ordinary model tools still have no generic shell,
+  filesystem, or secret-reading capability.
+- The model may receive `SWID` and `espn_s2` only in an explicit
+  owner-initiated private-chat initialization or replacement message. Those
+  values must not be echoed into tool results, normal logs, repository files,
+  fixtures, or notifications.
+- Candidate values are accepted only as a complete pair, staged, checked
+  against the confirmed league and expected team/owner identity, and
+  atomically installed. ESPN passwords are never accepted.
+- Static bootstrap secrets use `sops-nix`, `agenix`, or an equivalent selected
+  encrypted declarative mechanism. ESPN cookies are protected mutable auth
+  state and may be re-entered through Telegram after a fresh rebuild.
 - Subscription OAuth/CLI auth is mutable state restored from permitted encrypted backup or reauthenticated after rebuild.
 - Rotation/replacement procedures must be documented before the relevant integration is considered operational.
+- Telegram message deletion is best effort and does not retract copies already
+  delivered to Telegram cloud storage, OpenClaw state, model-provider
+  requests, or backups. This exposure is accepted only for the initial
+  single-owner personal installation and must be reconsidered for a hosted,
+  multi-user, or materially higher-impact deployment.
 
 ### 8.4 Tool and action controls
 
@@ -910,9 +1283,12 @@ NixOS and the selected pinned OpenClaw integration manage:
 - OpenClaw release/configuration;
 - Python/`uv` and Node requirements;
 - packaged or checked-out monorepo release;
-- service users/groups and secret paths;
-- four systemd services and their dependency/restart behavior;
-- loopback ports;
+- service users/groups, installation-state paths, and secret paths;
+- the OpenClaw and Fantasy Events systemd services and their
+  dependency/restart behavior;
+- all three stdio MCP command definitions, arguments, working directories,
+  tool filters, capability enablement, and child-process lifecycle
+  expectations;
 - backup timers and log retention;
 - health/readiness behavior appropriate to the first release.
 
@@ -926,7 +1302,8 @@ NixOS     -> software and system configuration
 Git       -> code, policy, skills, strategy, mechanics, schedules
 secrets   -> static credentials
 backup    -> structured memory, curated MEMORY.md, optional prior
-             conversations, auth, cron history, event state
+             conversations, auth, installation profile, optional ESPN
+             credential bundle, cron history, canonical/cache and event state
 ```
 
 A rebuild without mutable backup must still produce a functioning new assistant, though prior memory/auth/runtime history may be absent. Nightly encrypted backup is the target for mutable state; provider, retention, key custody, and restore cadence remain open.
@@ -934,6 +1311,20 @@ A rebuild without mutable backup must still produce a functioning new assistant,
 Canonical repository files are deployed read-only. Owner- or league-specific
 installation changes are restored from mutable backup or re-entered through
 the agent; they are never recovered by editing the installed Git baseline.
+
+A fresh deployment is useful before ESPN setup: OpenClaw and both first-slice
+stdio MCP definitions load, the packaged Fantasy Data adapter remains disabled
+until an approved source exists, connection status reports `not_configured`,
+and Fantasy Events remains idle. After Telegram owner pairing, the owner
+supplies league ID and ESPN cookies through the private conversation. Host
+bootstrap still requires the Telegram bot token, OpenAI/OpenClaw
+authentication, generated Gateway/internal secrets, infrastructure
+credentials, administrative recovery access, and secret-management key
+material outside that conversation.
+
+Direct protected-file replacement over SSH and a personal Apple Shortcut that
+submits to such a command are documented break-glass possibilities only. They
+are not planned product features and no phone SSH identity is required.
 
 ## 10. Observability
 
@@ -950,6 +1341,9 @@ event_id
 league_id
 scoring_period
 ESPN request category
+ESPN status/result class, latency, and response size
+ESPN cache/revalidation outcome
+ESPN retry reason, server-directed delay, attempt, and cooldown state
 source state fingerprint
 phase/season fingerprint
 workflow and strategy/procedure version
@@ -970,6 +1364,11 @@ subscription refresh tokens
 private chat content unless explicitly required and protected
 ```
 
+Credential initialization and rotation may log only a correlation ID, safe
+health/reason classification, expected league/team verification outcome, and
+replacement time. They never log the submitted message, tool arguments,
+cookie values, fragments, or password-like input.
+
 ### 10.2 Health and operator visibility
 
 Distinguish:
@@ -982,7 +1381,9 @@ Distinguish:
 - write-enabled/disabled state;
 - backup status.
 
-Expected operator checks include OpenClaw status/MCP diagnostics, `systemctl status` for all four services, and `journalctl` inspection. Exact CLI commands must be verified against the pinned release.
+Expected operator checks include OpenClaw status/MCP diagnostics, persistent
+service status, and `journalctl` inspection. Exact CLI commands must be
+verified against the pinned release.
 
 The historical expected command surface to verify is:
 
@@ -991,8 +1392,6 @@ openclaw status
 openclaw mcp status --verbose
 openclaw mcp doctor --probe
 systemctl status openclaw-gateway
-systemctl status espn-fantasy-mcp
-systemctl status fantasy-tools-mcp
 systemctl status fantasy-events
 journalctl -u <service>
 ```
@@ -1024,9 +1423,10 @@ tokens, memory-flush outcome, and queued-message delay.
 
 | Failure | Initial behavior |
 |---|---|
-| ESPN auth expired | Classify clearly, avoid writes, expose auth health, and notify the owner when possible. |
+| ESPN authentication no longer works | Distinguish suspected/confirmed invalid credentials from upstream drift where evidence permits; stop writes, preserve event checkpoints, expose safe health, and send one deduplicated notice with generic and iPhone Safari cookie-retrieval instructions. Stage and verify a complete owner-supplied replacement pair against the configured league/team before atomic installation, then send one recovery notice without requiring a restart. |
 | ESPN API shape changed | Fail explicitly, preserve raw sanitized diagnostic evidence where safe, avoid interpreting missing data as a real state deletion, and update fixtures/contracts. |
-| ESPN rate limit/transient error | Bounded retry/backoff appropriate to observed behavior; do not create request storms. |
+| ESPN rate limit/transient error | Honor valid `Retry-After` or endpoint-local pacing, otherwise use bounded capped backoff with jitter. Enter cooldown after repeated failures and do not create request storms. |
+| ESPN `403` | Treat as ambiguous among authentication, endpoint drift, policy/edge rejection, and upstream behavior. Cool down, preserve safe diagnostics, and use the credential-health probe before requesting rotation. |
 | Write validation or stale state | Return a typed validation/conflict result and let the agent reconsider. |
 | Write response lost/ambiguous | Do not claim success; reconcile through a current-state read before any retry where practical. |
 | Gateway unavailable | Keep the affected checkpoint and retry later. |
@@ -1060,55 +1460,66 @@ tokens, memory-flush outcome, and queued-message delay.
 
 1. One Git monorepo initially.
 2. Python packages/executables with a root `uv` workspace and lockfile are the intended application layout.
-3. Two separate agent-facing MCP processes use official Streamable HTTP on loopback.
-4. MCP is not the internal protocol; Fantasy Events imports `espn-fantasy` directly.
+3. Three distinct agent-facing MCP domains use local stdio under OpenClaw
+   ownership and expose no listening ports: ESPN Fantasy data/actions,
+   non-ESPN-Fantasy current data, and pure Fantasy Tools calculations. Only
+   released capabilities are enabled.
+4. MCP is not the internal protocol; Events and reference preparation import
+   the same source application libraries used by the data MCP adapters.
 5. Events enter OpenClaw through Gateway `chat.send(queueMode=steer)`, never MCP resources.
 6. The initial system uses no custom debounce and no transactional outbox.
-7. Operational event state uses SQLite; portable repository knowledge uses
-   Markdown/YAML; owner/league-specific knowledge uses mutable installation
-   memory; no Postgres.
+7. Shared canonical/cache and operational event state use SQLite; portable
+   repository knowledge uses Markdown/YAML; owner/league-specific knowledge
+   uses mutable installation memory; no Postgres.
 8. OpenClaw configuration is pinned and declarative; self-mutating install/update flows are not authoritative.
 9. ESPN interfaces are undocumented and must be isolated, fixture-backed, and revalidated by season/version.
 10. The current season/year must be explicit.
 11. Raw ESPN wire operations, cookies, and transaction payload construction are hidden from the model.
 12. Deterministic legality/calculation exists before the corresponding production write or recommendation claims that support.
 13. The architecture targets best-effort personal-project reliability, not lossless distributed delivery.
-14. Every outer agent turn receives one replaceable current fantasy reference
-    outside transcript memory; raw facts are canonical once and external text
-    remains lower-trust data.
-15. ESPN's league-applied pregame projection is the only numerical
+14. ESPN access uses a stable browser-compatible request profile, not full
+    browser impersonation or bot-control evasion.
+15. ESPN request budgets and cooldowns remain conservative per process, while
+    eligible reads share persistent cache/freshness metadata and a short
+    expiring per-key refresh lease. A network broker requires evidence that
+    local SQLite coordination is insufficient.
+16. Every outer agent turn receives one on-demand replaceable current fantasy
+    reference outside transcript memory; raw facts are canonical once,
+    external text remains lower-trust data, and every rendered source fact is
+    independently retrievable through one of the two data MCPs.
+17. ESPN's league-applied pregame projection is the only numerical
     player-performance forecast.
-16. The curated mechanics handbook is generated deterministically from
+18. The curated mechanics handbook is generated deterministically from
     modular, evidence-linked sources; full inclusion is preferred and
     core-plus-bounded-file access is the only planned fallback.
-17. The deployed fantasy agent has no generic web-search/browser capability
+19. The deployed fantasy agent has no generic web-search/browser capability
     and cannot mutate repository-controlled content.
-18. Complete common strategy is persistent context, complete workflow
+20. Complete common strategy is persistent context, complete workflow
     procedures come from skills, and optional strategy examples require
     explicit triggers rather than generic search.
-19. Version control owns non-exhaustive schedule purposes and policy; concrete
+21. Version control owns non-exhaustive schedule purposes and policy; concrete
     phase-aware jobs are installation state and may include additional
     agent-created work.
-20. OpenAI's current flagship GPT runs through the embedded OpenClaw runtime
+22. OpenAI's current flagship GPT runs through the embedded OpenClaw runtime
     with standard reasoning effort and preferred subscription-backed auth. The
     native Codex harness and automatic alternate-provider fallback are not part
     of the initial deployment.
-21. “Every run” for the current fantasy reference means every outer agent
+23. “Every run” for the current fantasy reference means every outer agent
     turn. Its ambient snapshot does not refresh between internal tool/model
     continuations; semantic reads and pre-write revalidation provide stronger
     decision-relative freshness.
-22. Safeguard compaction occurs at completed-turn thresholds with provisional
+24. Safeguard compaction occurs at completed-turn thresholds with provisional
     50k next-task headroom, default recent-tail preservation, and no
     correctness dependency on generated summaries.
-23. The OpenClaw workspace is a purpose-built, pre-seeded mixed-permission
+25. The OpenClaw workspace is a purpose-built, pre-seeded mixed-permission
     namespace: repository-controlled bootstrap files and skills are immutable,
     `MEMORY.md` is the sole writable workspace knowledge file, and the default
     personal-assistant bootstrap, heartbeat, dated journals, session-memory
     hook, and dreaming are disabled.
-24. The deployed model-visible tool, skill, and plugin surface is a positive
+26. The deployed model-visible tool, skill, and plugin surface is a positive
     allowlist. Prohibited capabilities are absent before model invocation;
     sandboxing and permissions independently limit blast radius.
-25. Cron is absent from the first slice. The later scheduling slice uses the
+27. Cron is absent from the first slice. The later scheduling slice uses the
     native agent-facing surface only if pinned-version tests prove it
     acceptably narrow, otherwise adding a thin adapter at that time.
 
@@ -1119,11 +1530,15 @@ The historical numeric phases are superseded as a fixed ordering, while their de
 1. Specification/evidence and supported read slice.
 2. Monorepo, fixtures, CI, and package boundaries.
 3. Reproducible OpenClaw/Telegram host with writes disabled.
+   The host supports native first-owner Telegram pairing, starts with
+   `not_configured` ESPN state, and accepts verified league ID plus credentials
+   through the private onboarding conversation.
 4. Curated mechanics generation, context-plan measurement, and verified
    stable mechanics inclusion, including the effective route budget,
    post-compaction baseline, retained-tail behavior, and representative task
    headroom.
-5. ESPN reads, the projection-authority contract, and a replaceable
+5. ESPN reads, shared persistent source cache/freshness coordination, the
+   projection-authority contract, and an on-demand replaceable
    current-reference renderer.
 6. Useful read-only workflows using the same reference path.
 7. Minimum scoring/eligibility/locks/fingerprint/lineup validation and
@@ -1133,7 +1548,9 @@ The historical numeric phases are superseded as a fixed ordering, while their de
    reconciliation with planner-liveness recovery.
 10. Event watcher and best-effort Gateway delivery.
 11. Incremental add/drop, waiver/FAAB, and trade writes behind separate gates.
-12. Official injury/depth/game-status sources and approved league-relative
+12. Fantasy Data MCP with NFL.com latest weekly injury reports and current
+    game-day inactives, then only consumer-backed ESPN general NFL enrichments,
+    cross-source identity/authority rules, and approved league-relative
     calculations.
 13. Committed non-empty autonomous-write policy in operational mode, released incrementally.
 
@@ -1144,7 +1561,10 @@ This order may evolve, but a skill must not claim a dependency that does not exi
 The following are not silently resolved here:
 
 - exact validation API ownership across the engine, ESPN integration, and MCP adapter;
-- exact OpenClaw version/schema/session/Gateway/idempotency/backup semantics;
+- exact shared canonical/cache schema, dataset freshness ages, refresh-lease
+  timing/recovery, and source-state permission split;
+- exact OpenClaw version/schema/session/Gateway/idempotency/backup, Telegram
+  pairing/private-chat/message-deletion, and stdio child-lifecycle semantics;
 - exact OpenClaw prompt-assembly hook, insertion order, cache boundary, and
   transcript/memory exclusion mechanism for the current fantasy reference;
 - exact OpenClaw stable-handbook injection and bounded read-only detailed-file
@@ -1153,8 +1573,8 @@ The following are not silently resolved here:
   representative per-workflow growth, and exact reserve-threshold behavior;
 - full supported league-setting envelope;
 - AWS versus Azure, region, exact pinned GPT model/auth validation, cost
-  fallback, exact runtime schedule times, polling, and
-  official football-status sources;
+  fallback, exact runtime schedule times, source polling cadence, identity
+  fallback, and Fantasy Data MCP schemas;
 - runtime scheduler mutation/ownership support and phase-field capability;
 - degraded-projection behavior at a final consequential deadline;
 - executable trade-counter support;
@@ -1163,7 +1583,8 @@ The following are not silently resolved here:
 - structured-memory schema, mutation policy, precedence, inclusion, and backup
   behavior, plus the exact pinned per-path enforcement for the accepted
   single-file open-memory design;
-- Unix user/service identity split and admin access method;
+- persistent OpenClaw/Fantasy Events identity split, shared credential-file
+  permissions, and admin access method;
 - backup provider, retention, key custody, and restore cadence;
 - database table/migration details and package tool choice (`just` versus `make`).
 

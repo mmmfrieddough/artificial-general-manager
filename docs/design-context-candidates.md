@@ -11,7 +11,11 @@ This file is the detailed review trail, not the product specification,
 architecture contract, roadmap, or primary source of final decisions. The
 projection/context decisions were promoted on July 25, 2026, and the
 repository-versus-installation and no-runtime-web corrections were promoted on
-July 26, 2026.
+July 26, 2026. ADR 0025 narrowed the retained external-data fields and selected
+their initial sources on July 29, 2026; ADR 0026 then added complete current,
+game-scoped official inactive rows, including defensive players for D/ST
+awareness, without changing ESPN projection authority. The rows below reflect
+those limits.
 
 ## Current decision frame
 
@@ -242,7 +246,7 @@ session may investigate whether a durable integration is justified.
 
 | ID | Candidate | Revised disposition and rationale |
 |---|---|---|
-| D01 | Current NFL roster and fantasy-relevant depth chart | **Supporting source input · Planned.** Keep only because current team, roster status, depth position, and backup relationships correct stale model knowledge and feed E/F records. Do not create a duplicate team-directory block if those player records already contain the facts. |
+| D01 | Current NFL roster and fantasy-relevant depth chart | **Supporting source input · Planned, source-limited.** ESPN Fantasy supplies current team; optional ESPN general NFL data may add available source-reported roster/list state and descriptive listed depth. Completeness and an independent backup authority are not guaranteed. |
 | D02 | Team record and division position | **Retired · Reject product integration.** No identified fantasy workflow needs it once current projections and explicit late-season availability events exist. |
 | D03 | Home and away record | **Retired · Reject.** Weak value and easy to overinterpret. |
 | D04 | Points scored, allowed, and differential | **Retired · Reject product integration.** General football context, not a required fantasy decision input. |
@@ -254,9 +258,9 @@ session may investigate whether a durable integration is justified.
 | D10 | Play-action, motion, and no-huddle rates | **Retired · Reject.** Specialized projection-building detail. |
 | D11 | Red-zone and goal-line tendencies | **Retired · Reject product integration.** ESPN already incorporates opportunity and team tendencies. |
 | D12 | Fourth-down aggressiveness | **Retired · Reject.** No independent use case. |
-| D13 | Backfield and receiver rotation | **Narrowed and merged into E05/E15.** Retain only the current depth order and direct-backup relationship needed for contingencies; do not build a rotation or usage dataset. |
+| D13 | Backfield and receiver rotation | **Narrowed and merged into E05/E15.** Retain only optional source-listed depth relationships needed for contingencies; do not claim workload, an authoritative direct backup, or a rotation dataset. |
 | D14 | Offensive-line starters, injuries, continuity, and performance | **Retired · Reject product integration.** These facts and metrics would be used only to challenge ESPN's forecast. |
-| D15 | Defensive-front, linebacker, and secondary injuries | **Retired · Reject product integration.** No independent decision use after projection authority. |
+| D15 | Defensive-front, linebacker, and secondary injuries | **Retired as a maintained injury dataset, with a narrow inactive exception.** Current official defensive inactive rows may appear for D/ST awareness, but they do not support an independent rating or numerical projection adjustment. |
 | D16 | Blitz, pressure, sack, man, and zone rates | **Retired · Reject.** Projection-building detail. |
 | D17 | Run and pass defense performance | **Retired · Reject product integration.** Already synthesized by ESPN. |
 | D18 | Fantasy points allowed by position | **Retired · Reject product integration.** Commonly overinterpreted and already synthesized by ESPN. |
@@ -265,9 +269,9 @@ session may investigate whether a durable integration is justified.
 | D21 | NFL playoff, elimination, and starter-rest incentives | **Narrowed and merged into availability/news · Planned.** Include an official rest announcement or confirmed lineup consequence. Do not preload standings or ask the agent to infer rest and then override ESPN. |
 | D22 | Named-source power rankings | **Retired · Reject.** Opinion adds no required decision value. |
 
-The only retained D sourcing commitment is enough current roster/depth data to
-populate canonical player identity, roster status, depth, and backup
-relationships. An official starter-rest decision is represented as current
+The retained D commitment is ESPN's current team plus optional available
+source-reported roster/list and listed-depth facts. Unknown coverage remains
+unknown. An explicitly sourced starter-rest decision is represented as current
 availability plus a bounded event under F/K. Everything else in D is removed
 from the planned product.
 
@@ -278,18 +282,18 @@ from the planned product.
 | E01 | Current name, NFL team, position, and fantasy eligibility | **Ambient · Initial.** Primary correction for stale model weights. |
 | E02 | Age, career year, and draft year | **Conditional keeper/dynasty workflow · Planned.** Omit in ordinary redraft and weekly workflows. These fields describe roster horizon; they must not be used to manufacture injury or weekly-performance forecasts. |
 | E03 | Draft capital | **Conditional draft/dynasty workflow · Planned.** No identified redraft or weekly use. |
-| E04 | Current NFL roster status | **Ambient · Initial.** Must distinguish active roster, practice squad, reserve lists, suspension, and release. |
-| E05 | Current depth-chart position | **Conditional ambient · Planned.** Concise role order helps interpret availability events and backups. |
+| E04 | Current NFL roster status | **Ambient · Initial ESPN team; optional enrichment.** Preserve any source-reported roster/list state, but do not infer active roster, practice squad, reserve list, suspension, or release from an absent field. |
+| E05 | Current depth-chart position | **Conditional ambient · Planned enrichment.** ESPN general listed order may help interpret availability; label it advisory and do not translate it into workload. |
 | E06 | Current fantasy owner and lineup slot | **Merged into C04 · Initial.** Essential fact, but include it once in the canonical fantasy-team and lineup-slot assignment. |
 | E07 | Bye week, next opponent, kickoff, and lock state | **Ambient · Initial.** High-value and small. |
 | E08 | Recent team changes and former team | **Merged into E01 and K01.** Current team remains canonical; a trade/signing/release is a bounded event. Former team is not retained after it stops being relevant. |
-| E09 | Player archetype and role description | **Retired · Reject product integration.** Current identity, eligibility, depth, and direct-backup facts are sufficient. Subjective labels invite independent forecasting. |
+| E09 | Player archetype and role description | **Retired · Reject product integration.** Current identity, eligibility, and optional listed-depth facts are sufficient. Subjective labels invite independent forecasting. |
 | E10 | Return-game role | **Retired · Reject product integration.** ESPN already applies any active return-scoring categories to its league projection; the role has no separate use. |
 | E11 | Contract year, holdout, or major contract dispute | **Merged into K08/F13.** Only an active availability-relevant dispute survives as a bounded event. Contract year alone has no identified use. |
 | E12 | Career workload | **Retired · Reject product integration.** No approved decision uses it independently of ESPN's forecast, and treating it as injury evidence would require a separate validated risk model. |
 | E13 | Prior-season and career baseline | **Retired · Reject ambient integration.** Recent actuals and the current ESPN projection under H provide the relevant context; long career baselines would primarily invite re-projection. |
 | E14 | Rookie college production and athletic profile | **Retired for the in-season product · Reject integration.** Reconsider only if a future rookie-draft product is separately approved. |
-| E15 | Handcuff and direct-backup relationships | **Conditional ambient · Planned.** Important for injury contingencies and waivers. |
+| E15 | Handcuff and direct-backup relationships | **Conditional ambient · Planned, advisory.** Derive only a source-supported listed-depth relationship for contingencies and expose uncertainty; do not claim an independent authoritative backup graph. |
 | E16 | Teammate competition relationships | **Merged into E05/E15.** Do not maintain a separate broad relationship or usage graph. |
 
 ### Future availability versus performance
@@ -300,8 +304,9 @@ keeper, waiver, or roster-horizon decisions.
 
 The product must not construct a numerical injury probability from age,
 position, archetype, or workload. Longer-horizon workflows may use current
-injuries, official status and return rules, and attributed return timelines as
-availability facts. If ESPN supplies a usable future or rest-of-season
+injuries, official status, and optional attributed availability narrative as
+nullable facts. Exact return eligibility and a guaranteed return window are not
+available from the selected source set. If ESPN supplies a usable future or rest-of-season
 projection, use it rather than extrapolating performance from identity or
 medical history.
 
@@ -309,17 +314,17 @@ medical history.
 
 | ID | Candidate | Revised disposition and rationale |
 |---|---|---|
-| F01 | Current injury report and first-reported time | **Conditional canonical availability fact · Planned.** Keep the source's current injury description and first-report time for event identity and projection-lag reasoning. Do not add body-side detail or infer prognosis from the diagnosis. |
-| F02 | Daily practice participation | **Ambient bounded sequence · Planned.** Directly relevant to availability and projection-lag assessment. |
-| F03 | Official game designation | **Ambient · Initial.** Must include source, effective game, event time, and exact semantics. |
-| F04 | Game-day active or inactive status | **Ambient · Initial.** Official inactive is a hard exclusion; active does not guarantee workload. |
-| F05 | IR/PUP and earliest possible return | **Conditional ambient · Planned.** Include precise list, eligibility, and effective dates. |
-| F06 | Reported return timetable | **Conditional ambient · Planned.** Attributed, timestamped, and clearly nonofficial where applicable. |
+| F01 | Current injury report and first-reported time | **Conditional canonical availability fact · Planned, narrowed.** Keep ESPN's current designation and NFL.com's latest weekly injury reason with provider and observed time. Do not claim a source publication/first-report time or infer prognosis. |
+| F02 | Daily practice participation | **Narrowed to latest weekly report · Planned.** NFL.com supplies the latest published weekly status; no Wednesday-to-Friday sequence or row timestamp is promised. |
+| F03 | Official game designation | **Ambient · Initial ESPN status; planned NFL.com confirmation.** Preserve exact provider and applicable week/game; observation time is not source publication time. |
+| F04 | Game-day active or inactive status | **Ambient when explicitly sourced · Planned direct source.** ESPN remains operational; NFL.com's current publication supplies complete provider-native inactive rows and hard canonical status only on a confident game/player join. Scope the fact to one game; active does not guarantee workload. |
+| F05 | IR/PUP and earliest possible return | **Narrowed · Optional source-reported list status only.** Do not promise exact earliest return eligibility until a source proves it. |
+| F06 | Reported return timetable | **Speculative nullable enrichment.** A concise attributed note may be retained for a concrete workflow, but no initial source guarantees a return date/window. |
 | F07 | Surgery and rehabilitation milestones | **Merged into K12 material events.** Preserve only a recent attributed milestone that changes the current return expectation; do not build a separate rehabilitation history. |
 | F08 | Recurring or reinjured condition | **Retired · Reject product integration.** A dependable recurrence assessment would require medical-history sourcing and an injury-risk model that is not planned. A newly reported injury remains an ordinary current injury event. |
 | F09 | Post-return workload and performance | **Retired · Reject product integration.** This would be a second role/performance forecasting layer. Current ESPN projection and recent actual fantasy points remain sufficient. |
 | F10 | Coach or player statements about availability | **Merged into K12 material events.** Keep only a short, attributed, timestamped statement that materially changes current availability understanding. |
-| F11 | Replacement and backup chain | **Merged into E15.** Emit the canonical direct-backup relationship once; an availability workflow may select it without duplicating the data. |
+| F11 | Replacement and backup chain | **Merged into E15.** Emit one advisory source-listed depth relationship when available; an availability workflow must preserve ambiguity. |
 | F12 | Usage with and without absent teammate | **Retired · Reject product integration.** It exists chiefly to construct a competing opportunity forecast. |
 | F13 | Non-injury unavailability | **Ambient · Initial.** Suspensions, personal absence, holdout, and discipline can override a projection. |
 
@@ -342,7 +347,7 @@ The system must not flatten all health data into one status:
 
 This category is retired under projection authority. It previously remained
 as a collection of possible workflow or on-demand inputs, but no approved
-behavior needs a second opportunity model. Current depth and direct-backup
+behavior needs a second opportunity model. Optional source-listed depth
 relationships remain under E; recent actual fantasy points remain under H.
 If a future product proposal identifies a concrete use for usage data, it must
 reopen the source, licensing, schema, and double-counting questions rather
@@ -471,11 +476,11 @@ LLM-generated summaries.
 
 | ID | Candidate | Revised disposition and rationale |
 |---|---|---|
-| K01 | Official NFL and team transactions | **Ambient bounded events · Initial.** Include trades, releases, signings, reserve-list moves, and practice-squad promotions that correct current roster or availability. |
-| K02 | Official injury reports | **Ambient bounded events · Initial.** Central to hard and uncertain availability. |
+| K01 | NFL and team transactions | **Ambient bounded events · Planned, material only.** Optional ESPN general data may supply dated descriptions for trades, releases, signings, reserve-list moves, and promotions. This is not a complete typed official ledger. |
+| K02 | Official weekly injury reports | **Ambient bounded events · Planned.** NFL.com's latest published weekly table supplies practice and game-designation changes; it is not a daily report history. |
 | K03 | Starting-quarterback announcements | **Merged into K04.** A quarterback change is one kind of material depth/status change, not a separate feed. |
-| K04 | Material depth-chart or starter-status changes | **Ambient bounded events · Planned.** Correct current role knowledge and identify a possible hard mismatch or projection lag; do not translate the change into points. |
-| K05 | Practice observations from identified beat reporters | **Retired · Reject dedicated integration.** Official practice reports supply the planned availability sequence without adding a lower-authority observation feed. |
+| K04 | Material listed-depth or starter-status changes | **Ambient bounded events · Planned enrichment.** Correct descriptive role knowledge and identify a possible mismatch or projection lag; do not treat ESPN depth order as independent authority or translate it into points. |
+| K05 | Practice observations from identified beat reporters | **Retired · Reject dedicated integration.** NFL.com's latest official weekly report supplies the retained practice fact without adding a lower-authority observation feed or implying daily progression. |
 | K06 | Coach and player press-conference statements | **Merged into K12.** Retain only a material, concise, attributed availability fact; do not create a press-conference corpus. |
 | K07 | Suspensions and discipline | **Ambient bounded events · Initial.** Can make a projection unusable. |
 | K08 | Contract disputes and holdouts | **Merged into F13/K12.** Keep a current unavailability state and its material attributed event, not a separate dispute dataset. |
@@ -562,8 +567,8 @@ Required separation:
 | O01 | Revenge-game narratives | **Retired · Reject product integration.** Unsupported narrative and direct re-projection risk. |
 | O02 | Generic television power rankings | **Retired · Reject product integration.** Little decision value. |
 | O03 | Tiny-sample splits | **Retired · Reject product integration.** No approved workflow needs them. |
-| O04 | Full defensive-player records | **Retired for the current non-IDP format · Reject integration.** An IDP league would be a product-scope change requiring a new review. |
-| O05 | Completely inactive deep reserves | **Excluded by the canonical player relevance filter.** They are not a separate dataset. If a roster/depth/status change makes a player fantasy-relevant, the same canonical player record enters scope. |
+| O04 | Full defensive-player records | **Retired for the current non-IDP format, with a narrow inactive exception.** Do not maintain complete defensive player profiles. Retain and compactly render provider-native current official inactive rows for D/ST awareness; they do not authorize a numerical projection adjustment. An IDP league remains a product-scope change. |
+| O05 | Completely inactive deep reserves | **Excluded as full player profiles, with a narrow inactive exception.** The current official publication may name them in its compact game/team block and source snapshot; this does not bring their complete player record into ambient context. |
 | O06 | Old historical facts with no current relevance | **Retired · Reject product integration.** |
 | O07 | Full articles and long-form commentary | **Retired · Reject product integration.** |
 | O08 | Unsupported rumor aggregation | **Retired · Reject product integration.** |

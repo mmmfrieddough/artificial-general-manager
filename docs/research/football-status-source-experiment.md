@@ -1,0 +1,260 @@
+# Football-status source experiment
+
+> **Subsequent decision:** ADR 0026 selected NFL.com's current game-day
+> inactive publication after separating the required current-game contract
+> from the historical inactive coverage this experiment did not prove. See
+> `docs/research/nfl-injury-information.md`.
+
+**Status:** Focused source-selection evidence
+
+**Experiment date:** July 29, 2026
+
+**Decision:** [ADR 0025](../adr/0025-zero-cost-football-status-sources.md)
+
+**Scope:** Free non-ESPN-Fantasy sources needed by Fantasy Data MCP, Fantasy
+Events, and the current fantasy reference
+
+## 1. Question and method
+
+The experiment asked which smallest free source set can support the retained
+availability, practice, roster/depth, transaction, and game-status use cases
+without creating a broad scraping system.
+
+It inspected live public responses and cache behavior from:
+
+- ESPN Fantasy public league/player views;
+- ESPN Site API NFL injury, transaction, roster, depth-chart, scoreboard, and
+  schedule surfaces;
+- ESPN Core API team/athlete injury and note surfaces;
+- NFL.com weekly injury-report, inactive, transaction, and roster pages;
+- Sleeper's documented NFL player endpoint; and
+- nflverse documentation and published data status.
+
+The probe was performed in the NFL offseason against 2025 historical/currently
+available data. It can prove field presence, shapes, identity compatibility,
+payload size, and HTTP behavior. It cannot establish in-season update latency,
+private-league-only fields, or every rare schedule/status case.
+It also does not constitute legal advice or prove permission to retain or
+redistribute provider content; that requires a dated pre-release terms,
+robots, attribution, and fixture-use review.
+
+## 2. ESPN Fantasy findings
+
+Observed player and league records expose:
+
+- ESPN player ID, full/display names, jersey, NFL team, default position,
+  fantasy eligibility slots, active/injured flags, injury status, ownership,
+  ratings, and statistics;
+- fantasy-team membership, acquisition/waiver processing dates, and lineup,
+  roster, and trade lock state;
+- actual statistics (`statSourceId=0`) and ESPN projections
+  (`statSourceId=1`); and
+- opponent, game ID, kickoff, bye/scoring period, locking validity, progress,
+  percent complete, official-stat state, and observed postponed/suspended/TBD
+  fields.
+
+Responses used CloudFront, a short cache lifetime, ETags, and `304 Not
+Modified`, supporting the shared conditional-cache design.
+
+The tested views did not demonstrate structured DNP/limited/full practice
+reports, injury body part/reason, practice dates, a typed return timetable,
+fact authority, or a reliable injury-change timestamp. Some community examples
+from other seasons/views mention outlook text, but the experiment did not
+observe it and the product must not depend on it.
+
+A sampled player—Marvin Harrison Jr.—used ESPN athlete ID `4432708` in both
+ESPN Fantasy and ESPN general NFL data. This supports ESPN-ID-first joins but
+does not eliminate fixture tests for exceptions.
+
+ESPN's support material says Fantasy Football injury/inactive status is based
+on the NFL's official injury and inactive lists. That makes Fantasy suitable as
+the initial operational availability source, while the product still labels
+the provider and avoids claiming a more specific official fact than the
+response contains.
+
+### Remaining owner-league evidence
+
+Sanitized current-season captures from the owner's private league are still
+required for projections under its scoring, eligibility, locks, transaction
+views, and league-specific reads. Those are tracked separately by
+`OQ-ESPN-03`; this public experiment does not close that question.
+
+## 3. ESPN general NFL findings
+
+Useful unauthenticated JSON surfaces included:
+
+```text
+https://site.api.espn.com/apis/site/v2/sports/football/nfl/injuries
+https://site.api.espn.com/apis/site/v2/sports/football/nfl/transactions
+https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{team}/roster
+https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{team}/depthcharts
+https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard
+https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{team}/schedule
+```
+
+The ESPN Core API also exposed narrow team injury references, individual injury
+objects, and athlete notes. Together these surfaces can add:
+
+- ESPN-ID-compatible roster and injury records;
+- injury date/status/comments/source and concise RotoWire-attributed notes;
+- listed depth ranks and formations;
+- dated prose NFL transaction descriptions; and
+- rich general game/schedule state.
+
+Important constraints:
+
+- The league-wide injury response was roughly 9 MB and must not be polled.
+  Reads should be scoped to relevant teams or players.
+- Filtering the transaction surface to one team reduced an observed response
+  from roughly 102 KB to 4.5 KB.
+- Site API responses showed very short cache lifetimes and no validators in the
+  sample. Core API responses showed `max-age=900` and
+  `stale-while-revalidate=7200`, without ETag/Last-Modified.
+- The surfaces did not demonstrate a complete structured official daily
+  practice report.
+- Completeness across IR, PUP, NFI, practice squad, suspension, and all other
+  roster-list states remains unproven.
+- A depth chart is a descriptive listed order, not a workload forecast.
+
+## 4. NFL.com findings
+
+Historical weekly injury pages follow a stable observed pattern such as:
+
+```text
+https://www.nfl.com/injuries/league/2025/reg17
+```
+
+They are server-rendered semantic HTML tables and did not require JavaScript,
+login, a token, or a private endpoint. The rows expose:
+
+- player name;
+- position;
+- injury reason/body part;
+- latest published practice status; and
+- game status.
+
+Observed values included full, limited, did not participate, questionable,
+doubtful, out, non-injury/rest, and personal designations.
+
+The page is a compact league-wide artifact (about 75 KB in the sample), but
+showed only a short cache lifetime and no ETag/Last-Modified. It appears to
+represent the latest/final report for that week, not a Wednesday-through-Friday
+history. Rows do not expose a report timestamp, player ID/GSIS ID, or stable
+record ID. Player URL slugs are unsuitable as canonical identity, so
+normalization must join team/name/position and expose ambiguity rather than
+guessing.
+
+`https://www.nfl.com/inactives/` was server-rendered during the experiment, but
+no stable historical structured contract was verified. Official game-day
+inactive retrieval was therefore not selected by this experiment. ADR 0026
+later approved bounded **current**, game-scoped retrieval without claiming a
+historical archive, subject to live-season completeness and latency
+revalidation.
+
+NFL.com transaction and roster HTML was also parseable, but ESPN's JSON is the
+simpler bounded machine source for those optional enrichments. Older NFL feeds
+and Data Exchange paths found in community code returned `403`, `404`, or
+otherwise did not offer a current dependable unauthenticated contract; they are
+not selected.
+
+## 5. Sleeper findings
+
+Sleeper's documented warning to retrieve data at most once per day applies
+specifically to:
+
+```text
+https://api.sleeper.app/v1/players/nfl
+```
+
+and its filtered forms. It is a client polling constraint, not evidence that
+every underlying field updates only daily. The same large player record
+contains injury, practice, depth, team, and status metadata.
+
+The live sample contained about 12,202 records and was approximately 14.6 MB
+decompressed/2.54 MB compressed. It supported a strong ETag and `304` with
+`s-maxage=600`, but offseason coverage was sparse: one non-null practice
+participation value, about 541 injury statuses, 112 injury notes, and 1,856
+depth-order values. Of roughly 3,096 records with active/team/fantasy-position
+data, only 727 had ESPN IDs and 535 had GSIS IDs. A sampled Marvin Harrison Jr.
+record also illustrated suffix/identity gaps.
+
+Sleeper could be a convenient daily advisory mirror, but it does not add enough
+proven value to justify another live adapter and identity surface.
+
+## 6. nflverse findings
+
+nflverse remains useful for historical fixtures, identity research, schedules,
+rosters, and analysis datasets. It is not selected for live status:
+
+- its published injury source stopped after the 2024 season, with no 2025
+  injury data or delivery date;
+- rosters and depth charts are daily rather than urgent;
+- its depth-chart pipeline switched to ESPN after 2024, making it a delayed
+  normalized copy rather than an independent authority.
+
+## 7. Resulting field contract
+
+### Retained
+
+- ESPN current identity, team, fantasy position/eligibility, projection, recent
+  actuals, opponent, kickoff, bye, game state, lock, and current injury
+  designation;
+- latest published official NFL.com weekly practice status, injury reason, and
+  game designation when available;
+- complete provider-native rows from NFL.com's current game-day inactive
+  publication and high-confidence canonical official-inactive facts scoped to
+  the applicable game, as subsequently approved by ADR 0026;
+- optional ESPN general listed depth order, available source-reported
+  roster/list status, material NFL transaction description, and concise
+  attributed availability note;
+- provider, observation time, effective/game scope when available,
+  cache/freshness, missing, conflict, and degraded semantics.
+
+### Explicitly not guaranteed
+
+- full daily practice-report progression;
+- exact reserve-list return eligibility;
+- a complete typed NFL transaction ledger;
+- automated historical official inactive retrieval beyond the current
+  game-scoped snapshot;
+- a complete independent depth/backup authority;
+- an attributed or deterministic return date/window; or
+- every rare postponement, relocation, suspension, and rescheduling category
+  before it has appeared in a captured contract.
+
+## 8. Revalidation
+
+Before enabling each provider:
+
+1. capture sanitized in-season fixtures for normal, missing, ambiguous, and
+   changed states;
+2. verify parser behavior and source cache headers from the deployed VPS;
+3. compare a small relevant-player sample manually across ESPN Fantasy,
+   NFL.com, and any enabled ESPN general enrichment;
+4. tune freshness and expected report-window cadence without probing a blocking
+   threshold; and
+5. preserve unknown/degraded output whenever identity, completeness, or
+   authority is uncertain.
+
+For the subsequently approved current-inactive capability, additionally capture
+first-publication, correction, successive kickoff-wave, partial, stale,
+rollover, ambiguous-identity, and non-fantasy defensive-player fixtures. Verify
+that a new game/week establishes a new scope and that missing content never
+produces false activation.
+
+No automated shadow-mode subsystem is planned. A material observed seasonal
+gap can reopen the source decision.
+
+## 9. Primary references
+
+- [ESPN Fantasy Football API community client](https://github.com/cwendt94/espn-api)
+- [ESPN Fantasy Football support: injury designations](https://support.espn.com/hc/en-us/articles/115003849911-Players-on-Injured-Reserve-IR)
+- [NFL.com weekly injury reports](https://www.nfl.com/injuries/league/2025/reg17)
+- [NFL countdown to kickoff and inactive-list exchange](https://operations.nfl.com/gameday/pre-game/countdown-to-kickoff)
+- [NFL.com 2025 Week 1 inactive reports](https://www.nfl.com/news/inactive-reports-for-sunday-s-week-1-games-of-2025-nfl-season)
+- [Sleeper API documentation](https://docs.sleeper.com/)
+- [nflverse data update status](https://nflreadr.nflverse.com/articles/nflverse_data_schedule.html)
+- [nflverse depth charts](https://nflreadr.nflverse.com/articles/dictionary_depth_charts.html)
+
+Undocumented ESPN URLs above are experiment inputs, not provider guarantees.
+Their retained schemas must be fixture-backed and allowed to degrade safely.

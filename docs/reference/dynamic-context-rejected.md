@@ -82,10 +82,13 @@ Rejected:
 - detailed rehabilitation histories; and
 - a dedicated lower-authority beat-reporter practice-observation feed.
 
-Reason: current official status, practice participation, reserve/return rules,
-attributed return timelines, and material availability events are sufficient
-for the retained availability behavior. The rejected fields would require a
-medical-risk or opportunity model the product has not approved.
+Reason: ESPN operational status, the latest published official weekly practice
+and game designation, current game-scoped official inactive rows when
+available, optional source-reported roster/list state, and bounded attributed
+availability events are sufficient for the retained behavior. Exact
+reserve-return eligibility and guaranteed return timelines are not promised by
+the selected sources. The rejected fields would require a medical-risk or
+opportunity model the product has not approved.
 
 Age, career year, and draft year may still appear only in an applicable
 keeper/dynasty workflow as roster-horizon facts, not injury or weekly-point

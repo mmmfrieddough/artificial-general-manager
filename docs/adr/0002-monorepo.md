@@ -17,8 +17,12 @@ Maintain independent Python package boundaries for:
 
 - `espn-fantasy`;
 - `espn-fantasy-mcp`;
+- `fantasy-data`;
+- `fantasy-data-mcp`;
 - `fantasy-engine`;
 - `fantasy-tools-mcp`;
+- `fantasy-state`;
+- `fantasy-reference`;
 - `fantasy-events`.
 
 Each subproject must remain independently testable and packageable. Cross-cutting changes may land atomically with fixtures, contracts, tests, skills, and documentation.

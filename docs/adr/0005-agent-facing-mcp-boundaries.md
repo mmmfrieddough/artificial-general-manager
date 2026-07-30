@@ -1,6 +1,6 @@
 # ADR 0005: Keep MCP agent-facing and run two separate MCP services
 
-**Status:** Accepted  
+**Status:** Superseded by [ADR 0021](0021-single-league-stdio-mcp.md)
 **Date:** July 22, 2026
 
 ## Context

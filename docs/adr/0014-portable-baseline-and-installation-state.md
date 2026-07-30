@@ -55,10 +55,11 @@ may directly change the canonical repository or direct a separate maintenance
 agent to prepare a reviewed change. Do not patch installed canonical files to
 store local state.
 
-Operational Fantasy Events state remains in SQLite. Mutable OpenClaw state,
-structured memory, curated `MEMORY.md`, auth, and other installation data are
-backup/restore material. A fresh rebuild remains functional from the portable
-baseline even when prior memory is unavailable.
+Shared canonical/cache state and operational Fantasy Events state remain in
+SQLite under the ownership split established by ADR 0024. Mutable OpenClaw
+state, structured memory, curated `MEMORY.md`, auth, and other installation
+data are backup/restore material. A fresh rebuild remains functional from the
+portable baseline even when prior memory is unavailable.
 
 ## Consequences
 

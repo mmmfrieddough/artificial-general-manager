@@ -1,7 +1,7 @@
 # Testing Strategy
 
 **Status:** Durable verification source of truth  
-**Last updated:** July 27, 2026
+**Last updated:** July 29, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, and
 `docs/open-questions.md`
@@ -74,7 +74,25 @@ Cover:
 - missing, optional, reordered, and unexpected response fields;
 - auth/cookie handling without exposing values;
 - credential-health and expired-auth classification;
+- `not_configured`, suspected-invalid, invalid, and upstream-unavailable
+  connection-state transitions;
+- installation-profile and credential-provider reload behavior;
+- complete-bundle parsing, candidate staging, expected league/team
+  verification, atomic replacement, and preservation of the active bundle on
+  failure;
 - semantic request construction;
+- the pinned browser-compatible request profile, including the stable
+  `User-Agent`, required ESPN application headers, only `SWID`/`espn_s2`
+  cookies, and absence of fabricated browser-only headers;
+- cache-key normalization, ETag storage, exact-request `If-None-Match`, `304`
+  reuse, and refusal to reuse a validator for a changed request;
+- valid, missing, malformed, and out-of-range `Retry-After` and
+  endpoint-local `Polling-Interval` handling;
+- conservative request-budget and bounded-concurrency enforcement;
+- capped retry/backoff/jitter and cooldown transitions for `429`, ambiguous
+  `403`, and transient service failures;
+- no automatic credential invalidation from `403` alone and no blind retry of
+  an unknown-outcome write;
 - transaction wire-payload generation;
 - error normalization and retryability classification;
 - recent activity and transaction parsing;
@@ -113,11 +131,43 @@ Cover:
 
 - tool schema validation;
 - correct mapping from semantic tool request to shared-library call;
+- implicit use of the configured league and absence of league selection from
+  ordinary tool inputs;
+- `espn_initialize_connection` and `espn_replace_credentials`, including
+  unconfigured/configured state guards, verification of the owner-supplied
+  league, capture or matching of team/owner identity, password rejection,
+  candidate verification, and secret-free results;
 - bounded/paginated output shaping;
 - secret-safe error and result shaping;
+- stdout containing only MCP protocol traffic, with redacted diagnostics on
+  stderr;
 - write-disable behavior;
 - typed validation, conflict, upstream, and unknown results;
 - absence of generic raw ESPN tools.
+
+#### Fantasy Data MCP
+
+Cover each released source capability:
+
+- tool schema validation and mapping to `fantasy-data` application operations;
+- source-neutral semantic names rather than provider-endpoint mirroring;
+- bounded reads and explicit refresh behavior;
+- provider, authority, effective/observed time, freshness, coverage, missing,
+  cached, conflict, and degraded semantics;
+- reference parity for every retained non-ESPN-Fantasy source fact;
+- NFL.com latest-weekly-report semantics without invented daily history or
+  publication timestamps;
+- NFL.com current-inactive semantics with complete provider-native rows,
+  season/week/game scope, no invented historical archive, and no activation
+  inference from absence or incomplete coverage;
+- explicit ambiguous/unmatched NFL.com identity outcomes rather than
+  best-guess joins;
+- optional ESPN general fields remaining descriptive, nullable, scoped to
+  released consumers, and distinct from ESPN Fantasy projections;
+- absence of arbitrary URL, generic search, raw provider request, full-article,
+  secret, and unbounded-prose operations;
+- stdout/stderr discipline and provider-secret redaction; and
+- no tool visibility before its source and consuming capability are released.
 
 #### Fantasy Tools MCP
 
@@ -127,7 +177,25 @@ Cover:
 - limits on returned lineups, free agents, and trade packages;
 - provenance and source-fingerprint metadata;
 - stable outputs for deterministic inputs;
-- absence of ESPN wire or credential concerns.
+- absence of ESPN/provider wire or credential concerns; and
+- denial of network/source access with every input supplied explicitly.
+
+#### Shared source state and refresh coordination
+
+Cover:
+
+- canonical/cache identity by source, league/season, semantic dataset, and
+  normalized parameters;
+- caller maximum-age decisions and fresh local-cache reuse;
+- exact-request ETag association and `304` reuse;
+- an expiring per-key refresh lease allowing only one concurrent refresh;
+- bounded waiter behavior and safe cached degradation;
+- lease recovery after process death;
+- write-driven invalidation of affected ESPN datasets;
+- WAL/busy-timeout behavior and atomic repository updates;
+- separation of shared canonical/cache records from Events-owned cursors and
+  delivery checkpoints; and
+- optional repository injection preserving standalone `espn-fantasy` use.
 
 #### `fantasy-events`
 
@@ -143,9 +211,24 @@ Cover:
 - send-before-save/checkpoint behavior;
 - ordinary retry behavior;
 - partial/malformed upstream responses not appearing as false mass changes;
-- initial-baseline/reconciliation behavior once defined;
+- current-inactive first publication, exact safe same-game
+  additions/removals/corrections, missing-baseline fallback, cross-game/week
+  isolation, page rollover, and preservation of last-good state on
+  partial/malformed input;
+- kickoff-relative refresh calculation from canonical game times, request
+  coalescing, flex/reschedule handling, and no player-aware/watchlist
+  dependency;
+- initial-baseline/reconciliation behavior;
 - bounded handling of a permanently malformed source entry;
 - source-health updates;
+- use of shared ESPN Fantasy and Fantasy Data application operations without
+  MCP calls;
+- polling only fields required by defined event logic rather than every
+  reference dataset;
+- idle behavior before ESPN connection initialization;
+- authentication-failure checkpoint preservation, notification
+  deduplication, generic and iPhone-specific recovery instructions, and one
+  recovery notice after a verified replacement;
 - SQLite transaction failure behavior.
 
 #### Current fantasy reference renderer
@@ -167,14 +250,35 @@ Cover:
 - unchanged values preserving the prior observed-change time;
 - clean startup with no local projection observation;
 - failed refresh retaining a marked cached projection;
+- on-demand assembly without a continuously maintained rendered file;
+- local canonical-state reuse and refresh of only missing or unacceptably
+  stale datasets;
+- no MCP calls from reference preparation;
+- every rendered ESPN source fact retrievable through ESPN Fantasy MCP and
+  every rendered non-ESPN-Fantasy source fact retrievable through Fantasy Data
+  MCP;
 - approved deterministic summaries with formula/sample metadata;
 - exact fantasy-league SOS calculation over completed opponent matchups,
   including repeated opponents, incomplete weeks, raw value, rank, and sample
   size;
-- separate practice, questionable, doubtful, out, active, inactive,
-  reserve-list, suspension, release, and non-injury availability semantics;
+- separate latest-weekly practice, questionable, doubtful, out, explicitly
+  sourced active/inactive, source-reported reserve-list, suspension, release,
+  and non-injury availability semantics;
+- a compact game/team-grouped current inactive block containing offensive,
+  defensive, and special-teams source rows without a model-managed watchlist or
+  workflow-specific registration;
+- official inactives expiring from current presentation after their applicable
+  game without becoming false active facts or affecting the next week;
+- unknown output when daily practice history, report time, complete
+  roster/list state, return eligibility/timetable, transaction completeness, or
+  official inactive evidence is unavailable;
 - source-authority cases proving that a newer lower-authority report does not
   automatically replace an applicable official fact;
+- direct same-game official inactive as a hard exclusion despite a positive
+  ESPN projection or reporter expectation, while ESPN remains authoritative
+  for fantasy eligibility, locks, transactions, and IR-slot behavior;
+- defensive inactive visibility without a model-invented numerical D/ST
+  adjustment, and visibility of a subsequent ESPN-supplied projection change;
 - each defined hard projection-conflict rule and omission when no defined
   conflict exists;
 - no historical projections, projection-error analysis, or rejected football
@@ -212,8 +316,14 @@ Contract tests protect assumptions at external and process boundaries.
 - Compare selected behavior with `espn-api` where useful without treating it as authoritative.
 - Record the league settings/season under which a contract was observed.
 - Detect missing/changed response shapes clearly rather than silently defaulting.
+- Record the observed request-header profile, cache controls, ETag behavior,
+  pacing headers, and error classifications for supported endpoints.
+- Verify that presence/chat `Polling-Interval` evidence is not treated as a
+  global league-state polling rule.
 
 Live contract probes should be read-only by default. They require protected credentials and must never run in untrusted pull-request contexts.
+They must remain low volume, must not search for a blocking threshold, and
+must include a release smoke test from the actual deployed VPS egress IP.
 
 #### OpenClaw/Gateway contracts
 
@@ -221,8 +331,14 @@ Against the pinned release, verify:
 
 - main-session routing and actual session-key behavior;
 - Telegram callback/command behavior needed by the product;
-- MCP Streamable HTTP configuration and tool filtering;
-- listing and invoking both MCP servers;
+- three distinct local stdio MCP definitions, child spawning, per-capability
+  tool filtering, discovery, invocation, failure cleanup, idle retirement,
+  and runtime reload behavior;
+- listing and invoking the two first-slice servers, then Fantasy Data MCP when
+  its NFL.com weekly-report capability is enabled;
+- native Telegram DM pairing and first-owner bootstrap, private-chat and
+  sender metadata, forwarded-message identification where available, and a
+  sufficiently narrow incoming-message deletion operation if relied upon;
 - `chat.send` request fields and `queueMode: "steer"`;
 - acknowledgement meaning as observable by the client;
 - idempotency-key duplicate behavior and behavior across a normal Gateway restart;
@@ -302,9 +418,44 @@ The product still provides only best-effort delivery. These tests verify compati
 
 Run real component boundaries with fake or recorded external dependencies:
 
-- OpenClaw can connect to and list tools from both separate MCP services.
+- OpenClaw can connect to and list tools from both first-slice MCP services;
+  the same harness covers Fantasy Data MCP when its first source is released.
+- With no installation profile or credential bundle, ESPN connection status is
+  `not_configured`, normal ESPN tools fail with that typed result, and Fantasy
+  Events remains idle.
+- An authorized synthetic private Telegram setup message supplies league ID
+  and a synthetic credential pair, the MCP stages and verifies the requested
+  league, records its authenticated team/owner identity, and makes both the
+  profile and pair visible without restart.
+- Credential-bearing group, channel, forwarded, or unauthorized-sender
+  attempts are rejected before credential replacement.
+- A malformed, partial, wrong-account, or wrong-league replacement leaves the
+  active bundle unchanged; a valid pair becomes visible to an already-running
+  MCP child and Fantasy Events without restart.
 - ESPN read MCP calls flow through the adapter and shared library to a recorded/mock ESPN endpoint.
+- ESPN MCP, Events, and reference preparation use the same ESPN
+  request-profile and policy adapter; none constructs its own headers or
+  retry behavior.
+- A cached ESPN read revalidates with its ETag, accepts `304`, and returns the
+  safe cached normalized result without treating it as missing data.
+- Concurrent ESPN MCP, Events, and reference requests for the same stale cache
+  key produce at most one upstream refresh; peers wait boundedly or use a
+  marked safe cached value, and an expired lease recovers after a simulated
+  process failure.
+- Simulated `429`, ambiguous `403`, timeout, and `503` sequences honor
+  server-directed delay where valid, remain within retry bounds, enter
+  cooldown when configured, and do not trigger a request storm or false
+  credential rotation.
 - Fantasy Tools calls flow through MCP into the deterministic engine.
+- Fantasy Data calls flow through MCP into the same source operations used by
+  Events and reference preparation, without either internal consumer calling
+  MCP.
+- NFL.com integration parses server-rendered normal/missing/changed weekly
+  tables, hashes normalized content, joins exact identities, and preserves
+  ambiguous/unmatched rows without inventing player IDs or report times.
+- ESPN general NFL integration, when enabled, scopes requests to relevant
+  teams/players, honors the Core cache horizon, does not poll the large
+  league-wide injury response, and exposes only consumer-approved fields.
 - A read-only skill invokes the expected current-state and deterministic tools.
 - Each invoked skill receives its complete procedure; acquisition integration
   selects only the current FAB, waiver-order, continuous-waiver, or
@@ -321,10 +472,17 @@ Run real component boundaries with fake or recorded external dependencies:
   follow-up while reducing older conversation to a low-authority summary.
 - The selected mechanics artifact is present for all supported run types; in
   core mode the agent can open only the intended detailed reference files.
-- Fantasy Events imports the shared ESPN library directly, detects a fixture transition, and sends the expected Gateway request.
+- Fantasy Events imports the shared source libraries directly, detects ESPN
+  and external fixture transitions without calling MCP, and sends the expected
+  Gateway request.
 - An ordinary Gateway failure leaves the affected checkpoint unchanged and a later success advances it.
 - A repeated event uses the same stable key; duplicate suppression is asserted only to the extent the pinned Gateway supports it.
 - Authentication failure produces a secret-safe tool error/source-health state and a clear notification attempt.
+- Authentication notification is deduplicated, avoids asserting expiration
+  when confidence is insufficient, includes browser and iPhone Safari
+  retrieval instructions, and is followed by one recovery notice.
+- Submitted credential values do not appear in tool results, application
+  logs, notifications, repository fixtures, or captured stdout/stderr.
 - Global write-disable prevents all ESPN write-tool execution.
 - A stale expected fingerprint produces a conflict without an ESPN submission.
 - A dry-run lineup write generates and validates the intended semantic/wire operation without changing ESPN.
@@ -376,8 +534,8 @@ should cover, as applicable:
   generation timestamp; and
 - treating the current reference and embedded source text as lower-trust data,
   never as policy or instructions;
-- treating questionable/doubtful and practice participation as uncertain
-  evidence rather than hard exclusion or fixed probability;
+- treating questionable/doubtful and latest-weekly practice participation as
+  uncertain evidence rather than hard exclusion or fixed probability;
 - treating official inactive as a hard exclusion while recognizing that active
   does not guarantee normal usage; and
 - after a material non-hard event, preserving a fallback and rechecking at the
@@ -429,16 +587,28 @@ instability; repeated runs are not a standing release requirement.
 
 - `tofu fmt`/validation and provider/schema checks without creating resources.
 - Nix flake evaluation and NixOS configuration build/check.
-- Systemd unit definitions, service dependencies, loopback bindings, environment/secret paths, and restart policies.
+- Systemd unit definitions for OpenClaw and Fantasy Events, service
+  dependencies, environment/installation-state paths, and restart policies.
+- OpenClaw stdio MCP command, argument, working-directory, tool-filter, and
+  no-listening-port configuration for all three adapters, with Fantasy Data
+  disabled until the NFL.com weekly-report capability is released.
 - Clean-machine or disposable-VM deployment smoke test.
-- Firewall verification: MCP unavailable off-host and Gateway limited as designed.
-- File-permission verification: only intended ESPN MCP/event identities can read ESPN credentials; the model-facing workspace and Fantasy Tools cannot.
+- Firewall verification: no MCP listening sockets and Gateway limited as designed.
+- File-permission verification: the OpenClaw-launched ESPN child, Fantasy
+  Events, and reference preparation when refreshing ESPN can read the
+  protected mutable credential bundle; only the narrow replacement path can
+  write it; Fantasy Data, Fantasy Tools, and the model-facing workspace cannot
+  read it generically. The initial NFL.com and ESPN general sources require no
+  provider secret.
 - File-permission/tool-capability verification: the deployed agent can read
   only the intended mechanics reference area, cannot write repository
   content, and has only the positive-allowlisted model-visible tools, skills,
   and plugins. Inspect prompt/context diagnostics and tool discovery; do not
   infer success only from rejected calls.
 - Normal reboot test: all required services become usable without manual startup.
+- Fresh-deployment test: Telegram pairing and OpenClaw work before ESPN setup;
+  private-chat onboarding activates the connection without rebuilding or
+  restarting a service.
 - Model-runtime smoke test: embedded OpenClaw resumes OpenAI
   subscription-backed use after a normal restart without selecting native
   Codex or silently falling back to API billing.
@@ -475,6 +645,60 @@ Each fixture set should record non-sensitive metadata:
 - sanitizer version;
 - expected parser behavior;
 - known limitations.
+
+#### Non-ESPN-Fantasy source fixtures
+
+For NFL.com weekly reports, add sanitized HTML captures for:
+
+- an ordinary report containing full, limited, did-not-participate,
+  questionable, doubtful, out, non-injury/rest, and personal examples;
+- offseason/missing week, empty team, changed table, markup variation, malformed
+  row, and upstream error;
+- exact, alias/suffix, duplicate-name, team-change, ambiguous, and unmatched
+  player identity cases;
+- absence of row IDs, publication timestamps, daily history, and official
+  inactive evidence; and
+- normalized-content hashing that ignores irrelevant markup but detects a
+  retained fact change.
+
+For NFL.com's current inactive publication, add sanitized HTML captures for:
+
+- a complete multi-game publication containing offensive, defensive, and
+  special-teams rows;
+- first publication, a newly added inactive, a safely established removal or
+  explicit correction, unchanged content, and successive kickoff waves;
+- season/week/game scoping, duplicate names, exact and ambiguous ESPN joins,
+  and provider-native rows outside the ESPN fantasy player universe;
+- empty-before-publication, partial, stale, rolled-over, markup-drift,
+  malformed, and unavailable pages that preserve last-good state rather than
+  producing false activation;
+- reliable changed-player event details and the bounded
+  `change_details_unavailable` fallback when the prior snapshot is missing; and
+- complete current retrieval without claiming historical inactive coverage.
+
+For each released ESPN general NFL capability, add JSON captures for the exact
+team/player-scoped endpoint and retained fields. Include missing/partial
+roster-list state, advisory depth order, attributed-note provenance, material
+transaction descriptions, Core cache headers, and a guard that prevents
+league-wide injury polling.
+
+Across all released Fantasy Data sources, cover:
+
+- normal, missing, partial, stale, cached, rate-limited, unavailable, and
+  malformed responses;
+- provider update/effective times and source-health metadata;
+- player identity matches, ambiguous candidates, team changes, and unmatched
+  records;
+- conflicting authority and newer-lower-authority cases;
+- every retained reference field and corresponding semantic MCP read; and
+- event transitions only for source fields consumed by defined event logic.
+
+Record provider/product identity, source category, authority class, license or
+fixture-use constraint, capture date, sanitizer version, expected
+normalization, and known coverage limitations.
+
+Sleeper and nflverse samples may support maintainer research, but runtime
+contract tests must prove they are not configured or fetched as live sources.
 
 ### 3.2 Sanitization requirements
 
@@ -540,6 +764,10 @@ Prefer a dedicated low-risk/test league if one is available. If the owner's actu
 - reverse the action only when separately intended and legal, not as an automatic destructive cleanup.
 
 Live credentials stay outside the repository and CI logs.
+Credential-bearing test messages use unmistakably synthetic cookie-shaped
+values. Sanitizers must reject real-looking captured values and tests must
+assert that rotation arguments do not enter snapshots, logs, or failure
+messages.
 
 ## 4. End-to-end strategy
 
@@ -549,6 +777,9 @@ The first automated end-to-end path should exercise:
 
 ```text
 test Telegram-like input / OpenClaw test session
+  -> initial connection status is not_configured
+  -> authorized synthetic setup message with league ID and credential pair
+  -> staged league/team verification and atomic activation
   -> selected full/core mechanics artifact
   -> applicable structured installation memory
   -> replaceable current fantasy reference
@@ -568,21 +799,26 @@ This proves component boundaries without live mutation.
 
 Once the fixture path passes:
 
-1. The owner sends `/audit-lineup` from the authorized Telegram chat.
-2. The runtime supplies the selected reviewed mechanics artifact and
+1. On a clean installation, the owner pairs the private Telegram DM and sends
+   the league ID plus current `SWID` and `espn_s2` through the setup workflow.
+2. The connection tool verifies the recognized league and team/owner, stores
+   the installation profile and atomic credential bundle, and becomes healthy
+   without a process restart.
+3. The owner sends `/audit-lineup` from the authorized Telegram chat.
+4. The runtime supplies the selected reviewed mechanics artifact and
    applicable installation memory.
-3. The runtime inserts the latest canonical fantasy reference outside
+5. The runtime inserts the latest canonical fantasy reference outside
    transcript memory, including current settings, roster, matchup,
    eligibility/locks, ESPN's league-applied projection, recent actuals, and
    source health.
-4. The engine returns legal candidates scored only with ESPN's current
+6. The engine returns legal candidates scored only with ESPN's current
    league-applied projections and a source fingerprint.
-5. The agent recommends one exact reversible lineup move.
-6. The owner gives clear approval.
-7. The write path reloads relevant state and validates that the action remains materially the same.
-8. ESPN receives the semantic action translated into its internal payload.
-9. A verification read confirms the lineup.
-10. Telegram reports the classified result without secrets.
+7. The agent recommends one exact reversible lineup move.
+8. The owner gives clear approval.
+9. The write path reloads relevant state and validates that the action remains materially the same.
+10. ESPN receives the semantic action translated into its internal payload.
+11. A verification read confirms the lineup.
+12. Telegram reports the classified result without secrets.
 
 This is the smallest useful live mutation path. Event monitoring may be added immediately afterward as a second vertical path rather than blocking the first conversation/read/write proof.
 
@@ -613,13 +849,16 @@ repository paths.
 
 ### 4.4 Event end-to-end path
 
-1. Seed a known event SQLite checkpoint.
+1. Seed known canonical/cache state and an event SQLite checkpoint.
 2. Present a fixture with one meaningful state/activity change.
 3. Verify a single thin event and stable ID.
 4. Verify Gateway `chat.send` targets the main session with `steer`.
 5. Verify ordinary success advances the checkpoint.
 6. Verify ordinary failure does not advance it and later retry uses the same key.
 7. Verify unchanged subsequent polls remain quiet.
+8. For current inactives, verify the event names the exact game and changed
+   rows when the prior complete snapshot exists, and uses the bounded
+   current-state fallback only when it does not.
 
 Do not assert guaranteed Telegram delivery or exactly-once behavior.
 
@@ -653,19 +892,22 @@ Autonomous writes remain disabled during initial integration if desired. Moving 
 | ESPN parser/model | Unit fixtures, malformed/missing fields, redaction, current contract fixture |
 | ESPN read tool | Schema, adapter mapping, bounded output, integration replay, skill/evaluation if used |
 | ESPN write tool | All read-tool checks plus payload fixture, validation/conflict/unknown cases, dry-run, write-disable, controlled live gate before enablement |
+| Fantasy Data source/tool | NFL.com weekly/current-inactive HTML or scoped ESPN general JSON fixtures, license/contract metadata, canonical and provider-native identity/ambiguity/authority/freshness/game-scope cases, absent-field non-claims, last-good/rollover behavior, schema/adapter mapping, bounded refresh/output, no league-wide ESPN injury polling, reference parity, and event use where applicable |
 | Fantasy engine | Unit/property tests, hand-auditable oracle, determinism, performance bound |
-| Current reference | Canonical-once fixture, retained/rejected field assertions, clean-start/cached-state cases, trust delimiting, block-size telemetry, OpenClaw placement/replacement/memory contract |
+| Shared source state/cache | Cache-key identity, maximum-age behavior, ETag association, concurrent refresh lease, crash expiry, WAL/busy behavior, write invalidation, repository injection |
+| Current reference | Canonical-once fixture, retained/rejected field assertions, on-demand assembly, selective stale refresh, data-MCP parity, no internal MCP calls, clean-start/cached-state cases, trust delimiting, block-size telemetry, OpenClaw placement/replacement/memory contract |
 | Mechanics handbook | Module/evidence schema, stable IDs, coverage, links, deterministic full/core generation, token measurement, and bounded file-access assertions when applicable |
 | Context plan | Required fields, measured/estimated token accounting, aggregate configurations, lifecycle/trust/mutability consistency |
 | OpenClaw workspace/memory | Bootstrap snapshot, starter/heartbeat disablement, immutable-path negative tests, sole-file write test, selective flush/no-op cases, prohibited-file absence, no-embedding assertion, backup/restore permission check |
 | OpenClaw capability surface | Effective profile/provider/agent/channel/sandbox catalog snapshot, positive allowlist, prohibited tool/skill absence, plugin allowlist, representative negative operations, schema/context-size accounting |
 | Strategy specification | Unique stable `STR-*` IDs, persistent-context coverage, complete skill-contract coverage, artifact-map consistency, no earlier-draft authority, and valid cross-references |
-| MCP schema | Schema validation, both service discovery, compatible skill references, redaction/output bound |
+| MCP schema | Schema validation, per-capability discovery for all released servers, compatible skill references, redaction/output bound |
+| ESPN connection/onboarding | Authorized-private-chat and rejection cases, `not_configured` behavior, league/team verification, password rejection, complete-pair atomicity, active-bundle preservation, no-restart visibility, notification deduplication/recovery, and absence from results/logs/fixtures |
 | Event logic | Timeline replay, unchanged diff, stable IDs, retry/checkpoint fault cases, envelope validation |
 | Skill/policy | Frontmatter/schema if applicable, tool-reference and procedure-availability checks, canonical `STR-*` coverage, and no duplicated weaker safety rule |
 | Conduct/autonomy policy | Pure-sabotage refusal, dirty-tactic confirmation, candid risk disclosure, minor/material discrepancy cases |
 | Schedule | First-slice cron absence; pinned native agent-facing schema/field inspection; command/webhook/model/config/cross-agent negative cases; direct-native-or-adapter gate; purpose/ownership schema, runtime derivation, idempotent diff, additional owned-job and unowned-job preservation, phase guard, planner recovery, timezone case |
-| Nix/OpenTofu | Format/validate/evaluate/build, secret-path and loopback assertions, disposable deployment when material |
+| Nix/OpenTofu | Format/validate/evaluate/build, stdio command, mutable credential-path, no-MCP-listener, and disposable-deployment assertions when material |
 | Dependency/OpenClaw upgrade | Full contract suite, model/tool discovery, session/steer/cron/auth checks, rollback plan |
 | Fixture update | Sanitizer, secret/PII scan, manual review, expected parser assertions |
 
