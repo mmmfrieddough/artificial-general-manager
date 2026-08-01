@@ -1,7 +1,12 @@
 # ADR 0003: Deploy natively on one NixOS VPS provisioned with OpenTofu
 
-**Status:** Accepted  
+**Status:** Superseded by ADR 0030  
 **Date:** July 21, 2026
+
+> Superseded July 31, 2026. The native NixOS VPS and the rejection of Docker,
+> Kubernetes, and ephemeral runners survive. The provider narrowing, the
+> OpenTofu provisioning choice, the sizing target, and the backup posture do
+> not. See ADR 0030.
 
 ## Context
 

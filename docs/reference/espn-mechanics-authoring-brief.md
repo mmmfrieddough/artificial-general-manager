@@ -86,8 +86,13 @@ cases, and known uncertainty.
 Do not include:
 
 - the owner's league-selected values;
+- typical, default, or representative values from other leagues. Describe what
+  a setting means, never what it usually is. Actionable consequences such as
+  scarcity and replacement level are computed from the actual configuration
+  and player pool, so a baseline adds nothing and places values in context
+  that are never the correct ones to act on;
 - house rules or informal league conventions;
-- protected players, preferences, manager observations, or personal strategy;
+- preferences, manager observations, or personal strategy;
 - current player/news data;
 - independent performance projections or rankings;
 - repository strategy or conduct instructions beyond describing ESPN's

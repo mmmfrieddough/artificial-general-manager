@@ -1,6 +1,6 @@
 # ADR 0019: Use a purpose-built immutable OpenClaw workspace with one curated open-memory file
 
-**Status:** Accepted  
+**Status:** Accepted; memory layering amended by ADR 0027  
 **Date:** July 27, 2026
 
 ## Context
@@ -43,29 +43,47 @@ Replace the stock `AGENTS.md` completely. The initial bootstrap-file policy is:
   safety or authorization rules.
 - `IDENTITY.md`: optional and read-only if a distinct product identity is
   selected.
-- `USER.md` and `TOOLS.md`: unused initially. Do not duplicate installation
-  memory, tool schemas, skills, or environment contracts in always-present
-  files.
+- `USER.md`: adopted by ADR 0027 as the directive memory layer. `TOOLS.md`:
+  unused initially. Do not duplicate tool schemas, skills, or environment
+  contracts in always-present files.
 - `HEARTBEAT.md`: unused. Generic heartbeat polling is disabled; Fantasy
   Events and OpenClaw scheduling own monitoring and timed work.
 - `BOOTSTRAP.md`: absent, with bootstrap generation disabled.
-- `MEMORY.md`: the only agent-writable workspace knowledge file.
+- `MEMORY.md`: the observational memory layer. With `USER.md` it forms the
+  complete set of agent-writable workspace knowledge files.
 
 Detailed workflow procedures remain in read-only skills. The mechanics
 handbook and persistent strategy retain their existing context paths and must
 not be copied into `AGENTS.md`.
 
-Use `MEMORY.md` as one small, curated, always-present open notebook. Do not
-create or use `memory/YYYY-MM-DD*.md`, `DREAMS.md`, the bundled
-`session-memory` hook, dreaming, automatic transcript capture, or another
-agent-managed memory file. Keep the normal memory plugin available, with
-deliberate keyword-only retrieval initially and no paid embedding dependency.
+Use `MEMORY.md` as one small, curated, always-present open notebook. Keep the
+normal memory plugin available, with deliberate keyword-only retrieval
+initially and no paid embedding dependency; `memory.search.provider` defaults
+to `"openai"`, so keyword-only operation must be configured explicitly.
+
+Dated `memory/YYYY-MM-DD*.md` notes, `DREAMS.md`, dreaming, the bundled
+`session-memory` hook, and automatic transcript capture are absent. This is a
+**deployment configuration directive, not prompt content**. Prefer a supported
+setting where the pinned release provides one; otherwise enforce it through
+filesystem lockdown. Dreaming defaults to enabled and must be positively
+disabled rather than left alone.
+
+Consistent with ADR 0020, the prompt must not enumerate absent memory
+facilities. Naming them would introduce the model to capabilities it would
+otherwise never consider. The prompt names the destination, never the
+prohibition: memory means `MEMORY.md` and `USER.md`, full stop. The custom
+flush prompt likewise directs writes positively rather than listing exclusions.
+This trades an instruction layer of defense for a smaller model-visible
+capability surface, which makes the configuration and filesystem boundary
+solely responsible for the outcome and raises the weight of the corresponding
+absence tests.
 
 `MEMORY.md` is not a log. Write only:
 
 - an explicit owner request to remember installation-specific information; or
 - a concise, installation-specific observation likely to help across future
-  tasks and not already owned by an authoritative source or structured field.
+  tasks and not already owned by an authoritative source or by a `USER.md`
+  directive.
 
 Before editing, read the file and make the smallest coherent update. Replace
 or retire stale and duplicate entries rather than appending contradictions.
@@ -75,12 +93,12 @@ routine conversation summaries, tool output, raw external text, secrets,
 current fantasy facts, projections, schedules, pending actions, exact
 approvals, write results, or generic fantasy knowledge.
 
-Action-sensitive information must be promoted to structured memory. For
-example, a temporary no-trade instruction is a structured owner constraint;
-an owner-reported belief that a manager rarely accepts offers may remain a
-tentative open note until it becomes a defined manager-memory field. Open
-memory cannot authorize an action or override explicit current direction,
-structured memory, repository policy, or authoritative current state.
+Action-sensitive information must be promoted to the directive layer defined by
+ADR 0027. For example, a temporary no-trade instruction is a `USER.md`
+directive; an owner-reported belief that a manager rarely accepts offers
+remains a tentative `MEMORY.md` observation. Open memory cannot authorize an
+action or override explicit current direction, directive memory, repository
+policy, or authoritative current state.
 
 Keep automatic pre-compaction memory flush enabled as a usage-triggered safety
 net, but replace its dated-note prompt. The flush may update only `MEMORY.md`
@@ -89,9 +107,17 @@ produce the silent no-op response. Leave the transcript-byte force trigger
 disabled. Measure no-op flush frequency and quota cost; disable the flush if
 it is materially wasteful or produces junk.
 
-Treat approximately 1,000–2,000 tokens as an initial soft size budget for
-`MEMORY.md`. Consolidate, retire, or promote entries instead of raising the
-bootstrap budget merely to accommodate growth.
+Treat approximately 1,000–2,000 tokens as a provisional soft size budget for
+`MEMORY.md`, superseded by measurement under ADR 0027. Consolidate, retire, or
+promote entries instead of raising the bootstrap budget merely to accommodate
+growth.
+
+The governing concern is attention hygiene rather than recurring token cost. At
+this scale the cost against the active window is minor; the real risk is that
+an always-present file competes for attention on every task, including those
+where none of its content is relevant. Bootstrap budgets are separately
+enforced by silent truncation of the injected copy, so the caps must not be
+treated as backstops. See `docs/research/agent-memory-structures.md`.
 
 Assemble the OpenClaw workspace as a mixed-permission namespace:
 repository/Nix-controlled bootstrap files and skills are immutable, while
@@ -107,8 +133,11 @@ gateway configuration, and self-update facilities are not agent capabilities.
 ## Consequences
 
 - Sparse informal memory is always visible without a retrieval decision.
-- Every retained memory token has recurring prompt cost, so curation and size
-  telemetry are required.
+- Every retained memory token consumes attention on every task, so curation and
+  size telemetry are required.
+- Because absent memory facilities are unmentioned in the prompt, no
+  instruction backstop exists if the filesystem or configuration boundary has a
+  gap.
 - The agent cannot accumulate a hidden dated journal or reset-time transcript
   archive.
 - Pre-compaction flush needs a pinned, tested custom prompt rather than the
@@ -126,7 +155,7 @@ Revisit this decision if:
   inclusion;
 - `MEMORY.md` regularly exceeds its soft budget;
 - the flush frequently consumes quota while making no useful update;
-- structured memory makes open memory redundant; or
+- the `USER.md` directive layer makes open memory redundant; or
 - a stable OpenClaw packaging or memory facility provides the same authority,
   cost, and filesystem boundaries with less custom configuration.
 

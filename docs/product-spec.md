@@ -2,7 +2,7 @@
 
 **Status:** Durable product source of truth  
 **Audience:** Product owner, implementers, reviewers, and operating agents  
-**Last updated:** July 29, 2026
+**Last updated:** July 31, 2026
 **Historical sources:** `docs/original-design.md` and `docs/design-audit.md`
 **Strategy contract:** `docs/strategy-spec.md`
 
@@ -58,8 +58,8 @@ The **owner** is the operator, policy author, and intended Telegram user. The ow
 - invokes named workflows;
 - receives scheduled and event-driven notifications;
 - approves actions that are not autonomous;
-- supplies and corrects installation-specific preferences, protected-player
-  constraints, house rules, and league knowledge;
+- supplies and corrects installation-specific preferences, house rules, and
+  league knowledge;
 - authors or approves portable strategy, conduct policy, and the
   version-controlled autonomous-write allowlist;
 - initializes the one supported ESPN league and replaces invalid ESPN session
@@ -83,8 +83,8 @@ The initial product does not target multiple end users, multiple owners, or a pu
 - **ESPN general NFL data:** optional non-Fantasy enrichment for defined
   roster/list, depth, transaction, game, or attributed availability uses.
 - **Operator:** The owner acting through Telegram for normal onboarding and
-  credential recovery, and through deployment tooling, SSH/Tailscale, logs,
-  backups, and recovery procedures for host administration.
+  credential recovery, and through manually triggered deployment workflows,
+  key-only SSH, and logs for host administration.
 
 ## 4. Primary workflows
 
@@ -159,9 +159,11 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
    validation.
 4. Prefer mutually plausible offers over one-sided value extraction and
    permit a no-trade result.
-5. Enter from an owner request, an identified opportunity, or an optional
-   owner-configured weekly trade challenge. A challenge requires a serious
-   search, not a guaranteed offer or completed trade.
+5. Enter from an owner request, an identified opportunity, or the optional
+   weekly trade challenge configured during setup. A challenge requires a
+   serious search, not a guaranteed offer or completed trade. Another
+   deliberate outgoing search satisfies the week; merely evaluating an
+   incoming offer does not.
 6. Negotiate options with the owner before submission unless an applicable
    autonomous policy exists.
 
@@ -208,6 +210,16 @@ and times. The agent may create additional justified recurring or one-shot
 jobs. Routine output remains in the main conversation; unusually large
 analysis may run in isolation and report back.
 
+### WF-10 — Owner setup
+
+Connect the installation and gather the small set of knowledge the system
+cannot read or compute. Phase one performs ESPN connection. Phase two, driven
+by the now-readable league, covers manager knowledge the data cannot supply,
+league conventions ESPN does not model, and the weekly trade challenge
+setting. The workflow follows a coverage list rather than a fixed question
+script, resumes by inspecting what is already recorded, and is never a
+precondition for correct operation.
+
 ## 5. Functional requirements
 
 ### 5.1 Conversation and interaction
@@ -215,9 +227,9 @@ analysis may run in isolation and report back.
 - **FR-CONV-001:** The product must provide ordinary natural-language conversation through the owner's authorized private Telegram surface.
 - **FR-CONV-002:** Normal chat, scheduled prompts, detected events, button callbacks, and routine workflow results must enter or report to one primary OpenClaw main session.
 - **FR-CONV-003:** The product must support follow-up questions and conversational approvals in that same conversation.
-- **FR-CONV-004:** The Telegram surface should expose native named-skill commands when supported by the pinned OpenClaw release.
+- **FR-CONV-004:** The Telegram surface should expose native named-skill commands when supported by the pinned OpenClaw release. Registered command names must match the platform's `[a-z0-9_]{1,32}` form; hyphenated skill names fail registration.
 - **FR-CONV-005:** The Telegram surface should support useful OpenClaw status, model, stop, and queue/steering controls when supported.
-- **FR-CONV-006:** The product may use isolated sessions for intentionally large background analyses, but user-facing results must return to the main Telegram conversation.
+- **FR-CONV-006:** The product may use isolated sessions for intentionally large background analyses, but user-facing results must return to the main Telegram conversation. A permanent background session lane separate from conversation is rejected.
 - **FR-CONV-007:** No model process needs to consume resources continuously while idle; model turns occur in response to messages, events, or scheduled work.
 - **FR-CONV-008:** Initial ESPN connection and later credential replacement
   must be possible from the owner's authorized private Telegram conversation;
@@ -229,6 +241,39 @@ analysis may run in isolation and report back.
   sufficiently narrow deletion operation. Telegram, OpenClaw conversation
   state, and the model provider may already have received the values; that
   residual exposure is an explicitly accepted personal-project risk.
+
+#### 5.1.1 Delivery, silence, and turn discipline
+
+- **FR-CONV-010:** A turn triggered by anything other than an owner message
+  must not deliver its output to Telegram automatically. Event injections omit
+  the Gateway delivery flag and scheduled jobs use the no-delivery mode; the
+  turn still runs and produces a complete transcript. The agent speaks by
+  explicitly invoking the messaging tool when it has something worth reporting.
+  A triggering component cannot know in advance whether an outcome merits a
+  message, so the decision must follow reasoning rather than precede it.
+- **FR-CONV-011:** The primary weekly plan may use fallback delivery, which
+  sends the final text only when the agent did not already send.
+- **FR-CONV-012:** Errors and degraded-source conditions must never be
+  suppressed by the silence mechanism. Silent turns must remain observable
+  through structured logs. The product must not add a heartbeat, status ping,
+  or still-alive message to compensate for expected quiet.
+- **FR-CONV-013:** The agent selects notification loudness when it sends, using
+  the platform's silent-send option to distinguish a message that should alert
+  the owner from one that should appear quietly. Loudness is a conclusion about
+  what was found, not a property of the triggering event. A notification
+  carrying an action deadline must never be sent silently.
+- **FR-CONV-014:** Agent turns must stay short. A turn spans one input through
+  its final output, including internal tool calls and model continuations.
+  Short turns are what make queue serialization, unreliable mid-turn steering,
+  and single-lane session operation acceptable. No facility may park a turn
+  awaiting human input, and workflows must be bounded with this in mind.
+- **FR-CONV-015:** The Telegram transport must use outbound long polling. No
+  webhook, inbound port, TLS certificate, or public DNS name is required or
+  configured.
+- **FR-CONV-016:** The deployed bot must carry a deliberate identity: display
+  name, avatar, and the descriptions shown before a conversation starts. A
+  fresh unconfigured deployment must present a usable first-contact message
+  that leads into owner setup.
 
 ### 5.2 Authoritative fantasy-data reads
 
@@ -435,9 +480,10 @@ Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modi
   platform-enforced constraints, configurable-setting semantics,
   commissioner controls, conduct/enforcement, and important edge cases.
 - **FR-REASON-014:** The handbook explains what settings and mechanics mean;
-  current ESPN state supplies the active values for a league. House rules and
-  other league-specific conventions come from structured installation memory,
-  not the generic handbook.
+  current ESPN state supplies the active values for a league. Only league
+  conventions ESPN does not model come from installation memory; settings ESPN
+  enforces must be read from authoritative state rather than restated in
+  memory.
 - **FR-REASON-015:** Mechanics claims must preserve whether they are
   documented, observed, inferred, contradictory, or unresolved. The agent
   must not invent a missing mechanic.
@@ -730,30 +776,92 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   `MEMORY.md` included through OpenClaw's normal embedded-runtime bootstrap.
   It may record explicit low-stakes owner-directed customization or concise
   tentative installation-specific observations that are likely to help across
-  future tasks and do not justify a structured field.
+  future tasks and do not justify a directive.
 - **FR-COMPACT-007:** `MEMORY.md` is a notebook, not a log. The agent must read
   it before editing, make the smallest coherent update, replace or retire
   stale and duplicate entries, label inference as tentative, and retain
-  source, scope, and a review or expiry condition when relevant. Its initial
-  soft size target is approximately 1,000–2,000 tokens.
+  source, scope, and a review or expiry condition when relevant.
 - **FR-COMPACT-008:** Freeform memory must not contain routine transcript or
   task summaries, tool output, raw external text, secrets, current fantasy
   facts or projections, schedules, pending actions, exact approvals, write
-  results, or generic fantasy knowledge. It cannot authorize an action or
-  override explicit current direction, structured memory, repository policy,
+  results, generic fantasy knowledge, or owner-stated and agent-inferred
+  player, team, and personnel affinities. It cannot authorize an action or
+  override explicit current direction, directive memory, repository policy,
   or authoritative current state. Action-sensitive information must be
-  promoted to structured memory.
-- **FR-COMPACT-009:** Do not create or use dated `memory/YYYY-MM-DD*.md`
-  notes, `DREAMS.md`, dreaming, the bundled `session-memory` hook, reset-time
-  transcript capture, or another agent-managed memory file. Initial memory
-  search must be deliberate keyword-only retrieval without a paid embedding
-  dependency.
+  promoted to the directive layer.
+- **FR-COMPACT-011:** The product carries no player, team, or personnel
+  preference feature. Affinities must not be captured, inferred, or acted on,
+  and no prompt may describe how to apply one. An affinity can only reduce
+  expected competitive performance, and an uncaptured affinity would tilt
+  decisions without threshold, disclosure, or audit.
+- **FR-COMPACT-012:** Manager knowledge retained in memory is limited to
+  information league data cannot supply, such as stated intent, self-reported
+  habits, known allegiance, or first-season status. The product must not
+  maintain a manager skill or strength rating, initial or evolving; skill is
+  derivable from observable behavior and a computed measure supersedes a
+  subjective one. Pre-season priors must carry a review or expiry condition,
+  and offers must be evaluated on their merits regardless of sender.
+- **FR-COMPACT-009:** Dated `memory/YYYY-MM-DD*.md` notes, `DREAMS.md`,
+  dreaming, the bundled `session-memory` hook, and reset-time transcript
+  capture must be absent. This must be achieved through a supported setting
+  where the pinned release provides one and otherwise through filesystem
+  lockdown; dreaming defaults to enabled and must be positively disabled.
+  Prompts must not enumerate these absent facilities. Initial memory search
+  must be deliberate keyword-only retrieval without a paid embedding
+  dependency, which requires explicit configuration because the default
+  provider is `"openai"`.
 - **FR-COMPACT-010:** Keep the usage-triggered pre-compaction memory flush
   enabled with a custom selective prompt. It may read and minimally update
-  only `MEMORY.md` when information qualifies under the memory policy and must
-  otherwise remain silent. Leave the transcript-byte force trigger disabled;
-  measure no-op frequency and quota cost and disable the flush if it becomes
-  materially wasteful or accumulates junk.
+  only the agent-editable memory files when information qualifies under the
+  memory policy and must otherwise remain silent. Leave the transcript-byte
+  force trigger disabled; measure no-op frequency and quota cost and disable
+  the flush if it becomes materially wasteful or accumulates junk.
+
+#### 5.4.4 Agent-editable memory layers
+
+- **FR-MEM-001:** Agent-editable memory consists of exactly two workspace
+  files: `USER.md` for directives and `MEMORY.md` for observations. No other
+  agent-managed knowledge file exists.
+- **FR-MEM-002:** `USER.md` uses OpenClaw's built-in user-model format:
+  imperative entries carrying one instruction each, with `observed:` date and
+  `active`/`superseded` status. Changed entries must be superseded in place,
+  with the superseded entry kept adjacent to its replacement.
+- **FR-MEM-003:** The layers divide by mood and authority. A `USER.md`
+  directive is complied with; a `MEMORY.md` observation is weighed against
+  current evidence. `USER.md` holds owner preferences, player and team
+  priorities, and league conventions ESPN does not model. `MEMORY.md` holds
+  manager tendencies, tentative inference, and low-stakes recollection.
+- **FR-MEM-004:** Neither file may restate a fact ESPN supplies. Trade
+  deadline, roster limits, waiver type, scoring, and FAAB budget arrive as
+  authoritative league state; storing them in memory creates a stale duplicate
+  and is prohibited.
+- **FR-MEM-005:** If a deterministic component reads a value, it is
+  installation configuration or state rather than memory. The product must not
+  add deterministic enforcement of memory contents.
+- **FR-MEM-006:** Layer selection is the agent's responsibility. The owner
+  states information conversationally; the agent routes it by mood, states
+  where it stored the item when the classification is not obvious, and asks
+  when intent is unclear.
+- **FR-MEM-007:** When ambiguity remains after asking, the agent must store the
+  item as a `MEMORY.md` observation rather than a directive. The failure modes
+  are asymmetric: a misfiled observation would be obeyed without scrutiny,
+  while a misfiled directive is merely weighed.
+- **FR-MEM-008:** Entries must distinguish owner-stated from agent-inferred
+  provenance. The agent may revise its own inference freely but must not
+  silently overwrite or supersede an entry the owner stated directly.
+- **FR-MEM-009:** Neither file may use pre-seeded fixed headings. Guidance
+  about qualifying content and granularity belongs in memory policy prose, not
+  in scaffolding that consumes injected budget permanently.
+- **FR-MEM-010:** Both file budgets must be set from measured seed output
+  rather than chosen in advance. The governing concern is attention hygiene:
+  always-present content competes for attention on every task, including those
+  where it is irrelevant.
+- **FR-MEM-011:** `agents.defaults.bootstrapMaxChars` and
+  `agents.defaults.bootstrapTotalMaxChars` must be pinned explicitly rather
+  than inherited. Bootstrap files exceeding budget are truncated silently in
+  the injected copy while the on-disk file remains intact, which is an
+  unacceptable failure mode for directives and memory. Injected size must
+  equal raw size for every bootstrap file.
 
 ### 5.5 Skills and strategy
 
@@ -765,18 +873,34 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   context. Complete repeatable procedures and workflow-specific strategy must
   be supplied automatically by the invoked skill. `docs/strategy-spec.md` is
   the canonical authoring source for both.
-- **FR-SKILL-003:** Initial named workflows must include `audit-lineup`,
-  `emergency-lineup`, `waiver-review`, `find-trades`, `evaluate-trade`,
-  `weekly-plan`, `league-event-review`, and `manage-season-phase`.
+- **FR-SKILL-003:** Initial named workflows must include `audit_lineup`,
+  `emergency_lineup`, `waiver_review`, `find_trades`, `evaluate_trade`,
+  `weekly_plan`, `league_event_review`, `manage_season_phase`, and
+  `owner_setup`. Underscores are required because the Telegram command surface
+  rejects hyphens.
+- **FR-SKILL-014:** Each skill must declare whether it is user-invocable.
+  `league_event_review` and `manage_season_phase` are not — the first consumes
+  an event envelope and the second is internal — while remaining invocable by
+  the model. All others are exposed as commands. Suppressing a skill from the
+  command menu must use the supported per-skill setting, never reliance on a
+  name that fails to register.
+- **FR-SKILL-015:** Output formatting must be deliberate and consistent, since
+  Telegram is the only interface. General posture belongs in `SOUL.md` and must
+  stay brief: prefer structure over prose, use the supported Telegram markup
+  subset, and keep monospace blocks readable at phone width. The platform has
+  no table support. Workflow-specific output shape belongs in the skill that
+  produces it, alongside its procedure.
 - **FR-SKILL-004:** Skills are procedures reusable from manual commands, schedules, and events; event payloads must not embed complete workflow instructions.
 - **FR-SKILL-005:** Safety and autonomy policy must have one authoritative version-controlled home and must not be weakened by duplicate skill prose.
-- **FR-SKILL-006:** Protected players, player targets/avoidances, house rules,
-  manager-specific preferences, and personal or league-specific strategy
-  overrides belong in mutable installation memory, not version control.
+- **FR-SKILL-006:** House rules ESPN does not model, knowledge about specific
+  managers, and personal or league-specific strategy overrides belong in
+  mutable installation memory, not version control. The product carries no
+  protected-player, target, or avoidance concept in any form: such a
+  constraint restricts the search space at unbounded and unobservable cost,
+  since the move it blocks is never surfaced.
 - **FR-SKILL-007:** Repository strategy is the portable default; explicit
-  current direction and structured installation memory may override it within
-  the repository-controlled safety and authorization envelope. Exact memory
-  schema and precedence require their own design.
+  current direction and directive installation memory may override it within
+  the repository-controlled safety and authorization envelope.
 - **FR-SKILL-008:** Acquisition strategy must keep FAB, waiver-order,
   continuous-waiver, and immediate-free-agent branches visibly separate and
   select only the branches supported by current league/player state.
@@ -794,15 +918,55 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   general personal-assistant, group-chat, heartbeat, or broad memory policy.
 - **FR-SKILL-012:** Use a concise immutable `AGENTS.md` for the operating
   contract and standing authority, plus a short immutable `SOUL.md` for
-  conversational posture. `IDENTITY.md` is optional. `USER.md`, `TOOLS.md`,
-  `HEARTBEAT.md`, and `BOOTSTRAP.md` are unused initially; detailed procedures
-  remain in skills and mechanics must not be copied into bootstrap files.
+  conversational posture. `IDENTITY.md` is optional. `USER.md` is the writable
+  directive memory layer defined in §5.4.4. `TOOLS.md`, `HEARTBEAT.md`, and
+  `BOOTSTRAP.md` are unused initially; detailed procedures remain in skills and
+  mechanics must not be copied into bootstrap files.
 - **FR-SKILL-013:** The deployed agent must not edit, replace, rename, or
   delete repository/Nix-controlled bootstrap files, policy, strategy,
   mechanics, skills, configuration, or documentation. Prompt instructions are
   defense in depth; filesystem mounts, sandbox/tool policy, and declarative
   configuration must enforce the boundary while allowing the individual
   mutable `MEMORY.md`.
+
+#### 5.5.1 Owner setup
+
+- **FR-SETUP-001:** One `owner_setup` skill must cover both setup phases.
+  ESPN connection runs first so that the knowledge phase is driven by real
+  league data rather than an open-ended questionnaire.
+- **FR-SETUP-002:** The skill must carry a coverage list rather than a fixed
+  question script, specifying what must be covered and leaving phrasing to the
+  conversation.
+- **FR-SETUP-003:** The coverage list is limited to ESPN connection under
+  ADR 0022; manager knowledge league data cannot supply; league conventions
+  ESPN does not model; and the weekly trade challenge setting. No other topic
+  is owner input.
+- **FR-SETUP-004:** Manager knowledge must be gathered by iterating over
+  managers enumerated from the connected league, not by open-ended recall.
+- **FR-SETUP-005:** The skill must not solicit anything readable from ESPN,
+  computable from the game schedule, or defined by repository policy.
+- **FR-SETUP-006:** Excluded subjects must be omitted from the coverage list
+  rather than prohibited within it, so that no prompt introduces a capability
+  the product does not have.
+- **FR-SETUP-007:** Resumption must require no separate completion state. The
+  skill must determine remaining work by inspecting connection status and
+  recorded memory entries, then cover only the gaps.
+- **FR-SETUP-008:** A covered topic with nothing to record must produce an
+  explicit negative entry so the subject is not raised indefinitely.
+- **FR-SETUP-009:** The skill must not be the only capture path. Qualifying
+  information supplied in ordinary conversation must be recorded under the
+  normal memory policy, and the agent may raise a specific gap when it becomes
+  relevant.
+- **FR-SETUP-010:** Setup must never be a precondition for correct operation.
+  Every workflow must remain correct with both memory files empty and only the
+  ESPN connection present.
+- **FR-SETUP-011:** The skill must close by reporting an orientation summary
+  of the connected league — team count, scoring, acquisition type, current
+  week, and record — which stores nothing and confirms the connection
+  functions end to end.
+- **FR-SETUP-012:** The skill must then invoke the reconciliation tick's own
+  procedure, building the schedule immediately and running any due work rather
+  than waiting for the next tick.
 
 ### 5.6 Approval and autonomy
 
@@ -815,7 +979,31 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-AUTO-007:** The agent must ask again when it judges the approval or target action to be ambiguous.
 - **FR-AUTO-008:** If relevant ESPN state changes materially after approval, the agent must re-evaluate and ask again when the approved action is no longer substantially the same.
 - **FR-AUTO-009:** The product does not initially require a proposal database, approval token, deterministic approval state machine, formal expiry period, or exhaustive approval-language grammar.
-- **FR-AUTO-010:** OpenClaw runtime approval features or a separate classifier may be added as secondary defense if supported; they are not prerequisites or the primary policy.
+- **FR-AUTO-010:** Approval is conversational agent judgment by design, not as
+  an interim measure. No runtime approval gate exists for MCP tool calls: the
+  host's model-backed automatic exec reviewer applies exclusively to host shell
+  commands, and this deployment exposes none. A custom classifier is also
+  rejected — the exec reviewer exists because shell commands are unbounded,
+  whereas released writes are narrow typed semantic operations already
+  constrained by schema, deterministic validation, pre-write revalidation, and
+  logging. Reviewing them post hoc would inspect something already provably
+  bounded.
+- **FR-AUTO-019:** Approval must never block a turn awaiting an answer. The
+  conversational path satisfies this because the turn ends and the owner's
+  reply begins a new one; a synchronous question facility does not and must not
+  be used for approvals. An unanswered question is never approval.
+- **FR-AUTO-020:** A hard-deadline action that would otherwise fail while the
+  owner is unavailable belongs on the `FR-AUTO-003` allowlist, declared in
+  advance and auditable, rather than in agent discretion to exceed authority
+  under time pressure. `FR-MECH-008` and `FR-MECH-009` govern the separate
+  question of adapting within authority already held; uncertainty may never
+  enlarge authority. Where a case is genuinely deadline-conditional, the agent
+  may state its intended default in the request so that silence executes a
+  disclosed action rather than a silent one, bounded to reversible lineup
+  changes and never to drops, FAAB, or trades.
+- **FR-AUTO-021:** Irreversible actions warrant a stricter bar than reversible
+  ones. A lineup change can be undone; a dropped player claimed by another team
+  cannot.
 - **FR-AUTO-011:** Approval must be accepted only from the owner's authorized Telegram identity/chat.
 - **FR-AUTO-012:** The system should record the recommendation, approval, attempted write, autonomy-policy basis where applicable, and result in non-secret operational logs where practical.
 - **FR-AUTO-013:** A global mechanism must be able to disable all ESPN write tools for testing or unexpected behavior.
@@ -852,14 +1040,33 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-EVENT-004:** Activity entries should be processed oldest-unseen-first using a stable source ID when available or a stable normalized hash otherwise.
 - **FR-EVENT-005:** Events must be thin, versioned envelopes that identify what changed and instruct the agent to reload authoritative state.
 - **FR-EVENT-006:** Initial event types must cover roster, lineup, starter status, trade receipt/status/completion, player adds/drops, waiver processing, authentication failure, and reconciliation.
-- **FR-EVENT-007:** The event watcher must deliver directly to the OpenClaw Gateway main session using `chat.send` and `queueMode: "steer"`; it must not use MCP resource notifications.
+- **FR-EVENT-007:** The event watcher must deliver directly to the OpenClaw
+  Gateway main session using `chat.send`; it must not use MCP resource
+  notifications. Each injection selects its queue mode from the event's
+  priority rather than always steering: urgent events interrupt the active run
+  so the newest work starts immediately, routine events run as followups, and
+  native coalescing remains available if volume warrants it. Mid-turn steering
+  must not be assumed to work.
+- **FR-EVENT-024:** The event envelope's `priority` field governs queue-mode
+  selection. It is an inbound property determining how urgently the event is
+  handled and must not be used to control outbound notification loudness, which
+  is decided after reasoning under `FR-CONV-013`.
+- **FR-EVENT-025:** Interrupting an active run ends the current turn, so the
+  replacing turn assembles a fresh current fantasy reference rather than
+  continuing against the turn-start snapshot. When the agent handles an
+  interrupt it must state what work was dropped. An aborted run may leave an
+  in-flight ESPN write with an unknown outcome, handled by `FR-WRITE-010` and
+  `NFR-REL-010` rather than by additional machinery.
+- **FR-EVENT-026:** The main session must be established from an inbound
+  Telegram message before Fantasy Events begins injecting, so the session does
+  not retain a non-Telegram delivery context that silently discards replies.
 - **FR-EVENT-008:** Event delivery is best effort with simple durability, not lossless or exactly-once.
 - **FR-EVENT-009:** On an ordinary Gateway failure, the watcher should not advance the affected checkpoint and should retry later.
 - **FR-EVENT-010:** Stable event IDs/idempotency keys should be used where supported. Duplicate, delayed, collapsed, or rarely missed notifications in edge cases are acceptable.
 - **FR-EVENT-011:** The initial system must not add a custom debounce or transactional outbox without demonstrated need.
 - **FR-EVENT-012:** An outbox may be reconsidered if large backlogs, replay inspection, independent source advancement, or strict multi-source ordering becomes necessary.
 - **FR-EVENT-013:** Permanently malformed data should not block useful monitoring forever; the initial handling may remain simple and bounded.
-- **FR-EVENT-014:** The agent should notify only when a change is actionable or interesting under the committed notification policy. Exact thresholds are unresolved.
+- **FR-EVENT-014:** The agent should notify only when a change is actionable or interesting under the committed notification policy. Exact thresholds are unresolved. The mechanism that makes this implementable is `FR-CONV-010`: an event turn concluding that nothing is notable simply does not invoke the messaging tool.
 - **FR-EVENT-015:** Independent periodic reconciliation triggers must make the agent reload and analyze the complete relevant current league state, so missed or collapsed incremental updates are eventually reconciled into current recommendations and notifications.
 - **FR-EVENT-016:** Periodic reconciliation is required to recover useful current-state awareness, but it does not promise reconstruction or notification of every missed historical transition.
 - **FR-EVENT-017:** Event routing must establish current league/season state,
@@ -911,11 +1118,29 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   purpose, instance, timezone, and ownership identity sufficient for
   idempotent reconciliation. Reconciliation must preserve valid agent-created
   jobs beyond the baseline catalog and must not mutate unowned jobs.
-- **FR-SCHED-006:** Systemd timers are for infrastructure tasks such as backups, not core fantasy monitoring.
-- **FR-SCHED-007:** The primary weekly plan must reconcile the next planning
-  horizon and ensure its next planning/reconciliation run exists. A minimal
-  independent liveness mechanism must detect and recover a missing or overdue
-  planner.
+- **FR-SCHED-006:** Systemd timers are for infrastructure tasks, not core
+  fantasy monitoring. Backups are provider-native and require no timer.
+- **FR-SCHED-007:** Exactly one scheduling entry must exist by configuration:
+  a recurring reconciliation tick defaulting to daily. It owns schedule
+  correctness — deriving which baseline-purpose jobs should exist, creating
+  missing ones, retiring expired or duplicate owned jobs, preserving
+  still-useful agent-created jobs, and invoking anything overdue.
+- **FR-SCHED-012:** The reconciliation tick must perform no fantasy strategy.
+  It reconciles baseline purposes through mechanical derivation from declared
+  policy and current state, and preserves rather than recreates agent-created
+  jobs beyond the catalog.
+- **FR-SCHED-013:** The tick must not be agent-modifiable. Its scheduled time
+  is deliberately arbitrary and defaults to early morning in the host's
+  configured timezone; cadence is a configuration value. Any work with real
+  timing requirements must become a baseline purpose with derived timing
+  rather than tick logic.
+- **FR-SCHED-014:** The primary weekly plan must not reconcile owned jobs or
+  ensure its own next run. It is one reconciled baseline job responsible for
+  planning and for creating strategic decision-timed one-shots.
+- **FR-SCHED-015:** Owner setup must complete by invoking the tick's own
+  reconciliation procedure rather than a setup-specific variant, so that one
+  implementation serves both paths and a fresh installation leaves setup with
+  its schedule fully built.
 - **FR-SCHED-008:** Runtime phase guards must suppress expired or out-of-phase
   work. Specialized workflows own decision-timed one-shots, and weekly recap
   is prior-plan verification rather than reflective strategy learning.
@@ -968,7 +1193,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   process owned by OpenClaw. No MCP adapter exposes a listening port or remote
   endpoint.
 - **NFR-SEC-002:** OpenClaw control/Gateway interfaces must bind to loopback or a private overlay unless external access is explicitly required.
-- **NFR-SEC-003:** Administration must use SSH, Tailscale, or another explicitly approved private path.
+- **NFR-SEC-003:** Administration must use key-only SSH with password
+  authentication disabled, through a dedicated deploy keypair for automated
+  access and the owner's key for break-glass access. Source-IP restriction is
+  not required, and no overlay network is used.
 - **NFR-SEC-004:** The ESPN stdio child and Fantasy Events may read the same
   protected mutable ESPN credential bundle through the shared library.
   Current-reference preparation may receive the same narrow access only when
@@ -976,12 +1204,13 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   services must not receive ESPN credentials. The OpenClaw OS identity
   necessarily can launch the ESPN child and reference builder and access the
   narrowly scoped bundle.
-- **NFR-SEC-005:** Telegram tokens, Gateway credentials, provider credentials,
-  and future source keys must use encrypted/declarative secret handling or
-  protected mutable auth state as appropriate. ESPN credentials are protected
+- **NFR-SEC-005:** No secret material and no installation-specific value may
+  exist in the repository, which is intended for publication. Provisioning
+  secrets that create the host, application secrets that must reach it, and
+  non-secret installation values are all held externally by the deployment
+  system and delivered at deploy time. ESPN credentials remain protected
   mutable authentication state initialized and rotated through the authorized
-  Telegram workflow and included in encrypted recovery only if explicitly
-  selected.
+  Telegram workflow, and are not part of the deployed secret set.
 - **NFR-SEC-006:** Credentials, authorization headers, refresh tokens, private
   chat, and sensitive URLs/query data must not enter normal logs, tool
   results, committed fixtures, or repository files. The sole prompt and
@@ -1012,7 +1241,14 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **NFR-SEC-014:** The deployed agent must start from the smallest compatible
   tool profile with a positive per-agent allowlist of required semantic tools,
   bounded knowledge/memory access, and minimal runtime necessities. Explicit
-  denials must protect against dangerous groups and configuration drift.
+  denials must protect against dangerous groups and configuration drift. The
+  host messaging tool is allowlisted because suppressed-delivery turns require
+  it to speak; its targeting scope must be confirmed and confined to the
+  owner's conversation, since arbitrary channel addressing would exceed intent.
+  No synchronous question tool is allowlisted.
+- **NFR-SEC-019:** The pinned OpenClaw release must be 2026.2.23 or later.
+  Earlier releases carry a published permission auto-approval bypass in which
+  tool calls were approved from untrusted call metadata.
 - **NFR-SEC-015:** Only reviewed required plugins and project skills may be
   visible. Normal fantasy operation must not expose generic shell/elevated
   execution, generic filesystem mutation, gateway/configuration/self-update,
@@ -1077,21 +1313,40 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 ### 6.4 Reproducibility and recovery
 
-- **NFR-OPS-001:** OpenTofu must reproducibly provision the VPS, persistent storage, network/firewall, and selected backup/provider resources.
-- **NFR-OPS-002:** NixOS with pinned inputs must declaratively configure OpenClaw, runtimes, packages, service identities, systemd services, secret paths, ports, restart behavior, backup timers, and log retention.
-- **NFR-OPS-003:** A rebuild from infrastructure, Nix, Git, and static secrets must yield a functioning fresh assistant even without restored conversation memory.
-- **NFR-OPS-004:** Encrypted backups should include OpenClaw mutable
-  state/auth where permitted, structured and open installation memory,
-  shared canonical/cache and Fantasy Events SQLite state, and any authorized
-  mutable workspace data not in Git.
-- **NFR-OPS-005:** Backup creation and recovery procedures must be documented; exact provider, retention, and restore cadence remain unresolved.
+- **NFR-OPS-001:** Provisioning must reproducibly create the VPS, network/
+  firewall, and SSH key without a persistent state file. Resources are matched
+  by name so that provisioning is idempotent from an ephemeral runner. This is
+  viable only because the infrastructure surface is small; growth beyond a
+  handful of resources reopens the choice.
+- **NFR-OPS-002:** NixOS with pinned inputs must declaratively configure
+  OpenClaw, runtimes, packages, service identities, systemd services, secret
+  paths, ports, restart behavior, and log retention.
+- **NFR-OPS-003:** A rebuild from infrastructure, Nix, Git, and externally held
+  secrets must yield a functioning fresh assistant even without restored
+  conversation memory. This guarantee is load-bearing rather than theoretical,
+  because no state is required to survive a teardown.
+- **NFR-OPS-004:** Provider-native backups may be enabled while the deployment
+  runs, justified by protecting operator time rather than the value of the
+  data. The repository must carry no retention policy, snapshot lifecycle,
+  archival step, or scheduled extraction, and must not add custom backup
+  tooling, encrypted object storage, or key custody.
+- **NFR-OPS-005:** `USER.md` and `MEMORY.md` are the only non-regenerable
+  state. Copying them off through existing operator access must remain
+  possible and must not be integrated into any workflow or require tooling.
+  Everything else regenerates: the baseline from Git, ESPN credentials through
+  the Telegram workflow, canonical cache from ESPN, and event checkpoints
+  through periodic reconciliation.
 - **NFR-OPS-006:** A fresh rebuild may lose installation-specific memory but
   must restore an operational portable baseline from Git. Canonical
   repository files must never be patched as installation state.
-- **NFR-OPS-007:** Mutable backup must include the curated `MEMORY.md` without
-  treating immutable bootstrap files as agent-owned state. Restore must not
-  make repository-controlled paths writable or expose private memory through
-  logs and diagnostics.
+- **NFR-OPS-007:** Any restore must not make repository-controlled paths
+  writable, must not treat immutable bootstrap files as agent-owned state, and
+  must not expose private memory through logs and diagnostics.
+- **NFR-OPS-010:** Teardown must be available on demand and must destroy
+  rather than archive. The product must carry no season concept, calendar
+  assumption, scheduled teardown, or offseason mode. An owner's teardown and
+  rebuild cadence is installation behavior; another installation may run
+  continuously.
 - **NFR-OPS-008:** The persistent application process set initially comprises
   OpenClaw Gateway and, when released, Fantasy Events. OpenClaw launches and
   retires each released MCP adapter as a stdio child; NixOS packages and
@@ -1107,7 +1362,14 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 ### 6.5 Performance and cost
 
-- **NFR-PERF-001:** Initial deployment should fit a small VPS target of approximately 2 vCPU, 2–4 GB RAM, 20–40 GB persistent disk, and no GPU, subject to measurement.
+- **NFR-PERF-001:** Host sizing is expressed as constraints rather than a
+  target, and the cheapest tier clearing them should be selected and resized
+  only if measurement disagrees. No GPU and no local model inference are
+  required; all reasoning is remote. CPU is effectively unconstrained for an
+  idle gateway, a small poller, and short-lived stdio children. RAM matters
+  materially only if Nix derivations are built on the host. Disk is the
+  binding constraint, driven by the Nix store and retained generations, with
+  roughly 20 GB as a floor and more preferred.
 - **NFR-PERF-002:** Tool outputs and deterministic searches must be bounded so large roster/free-agent/trade spaces do not exhaust model context or runtime resources.
 - **NFR-PERF-003:** Context size is not the primary exclusion criterion for
   useful approved facts, but the system must measure tokens by block, cache
@@ -1190,6 +1452,14 @@ The initial system will not:
   browser extension for initial credential recovery;
 - use Postgres;
 - use Kubernetes, Temporal, or a microservice platform;
+- maintain a persistent infrastructure state file, a remote state backend, or
+  a long-lived personal deployment branch;
+- commit encrypted secrets to the repository or hold installation-specific
+  values in version control;
+- deploy automatically on push;
+- add custom backup tooling, encrypted object storage, key custody, or a
+  backup retention policy;
+- encode a season, offseason, or teardown schedule into the product;
 - expose raw ESPN HTTP requests or raw transaction-payload construction to the model;
 - rotate proxies or browser identities, emulate TLS/device fingerprints,
   solve challenges, or reproduce every browser-generated header to avoid ESPN
@@ -1202,6 +1472,17 @@ The initial system will not:
 - continuously poll and rewrite a rendered reference file solely to keep
   ambient context warm;
 - use MCP resources/subscriptions for league-event delivery;
+- assume mid-turn queue steering works, or depend on it for event urgency;
+- use a synchronous question facility that parks a turn awaiting human input,
+  including for approvals and owner setup;
+- add a permanent background session lane separate from the conversation;
+- rely on a silent-reply sentinel token for turn suppression;
+- add a custom approval classifier or an LLM review layer over typed writes;
+- emit mid-turn progress narration for work the typing indicator already
+  signals;
+- pin messages in the Telegram conversation;
+- add a heartbeat, status ping, or still-alive message to compensate for
+  expected silence;
 - add a custom debounce/event-coalescing layer initially;
 - add an urgent parallel-agent lane initially;
 - add a transactional outbox initially;
@@ -1254,7 +1535,7 @@ The first useful end-to-end release is accepted when all of the following are de
 3. The assistant answers live, fixture-supported questions about league settings, the owner's roster, all rosters, the current matchup, free agents, recent activity, and visible trades for the documented supported league slice.
 4. Every outer turn receives one turn-start current fantasy reference outside
    transcript memory. The same immutable snapshot remains in place across
-   internal tool/model continuations, and `/audit-lineup` uses the current
+   internal tool/model continuations, and `/audit_lineup` uses the current
    league-applied ESPN projection without independently adjusting it.
    `STR-EDGE-*`, `STR-PRIN-*`, and `STR-POL-*` from
    `docs/strategy-spec.md` are present, and the lineup skill receives
@@ -1272,7 +1553,10 @@ The first useful end-to-end release is accepted when all of the following are de
     invoke both first-slice stdio MCP adapters without separately supervised
     MCP services. The same contract applies to Fantasy Data MCP when its first
     source is released.
-12. OpenTofu/NixOS and secret/recovery documentation can recreate a functioning fresh assistant. Basic encrypted backup creation is documented and inspectable; a full restore drill may be a later operations gate.
+12. The manually triggered deploy workflow recreates a functioning fresh
+    assistant from provisioning, NixOS, Git, and externally held secrets, and
+    the teardown workflow destroys it. Provider-native backups are enabled and
+    inspectable; a full restore drill may be a later operations gate.
 13. The reviewed mechanics handbook and deterministic full/core artifacts
     pass schema, evidence, coverage, generation-consistency, link, and token
     validation.
@@ -1306,6 +1590,12 @@ The first useful end-to-end release is accepted when all of the following are de
     profile, demonstrates ETag/`304` behavior on a supported read, applies
     bounded retry/cooldown without a request storm, and completes a low-volume
     read smoke test from the actual VPS egress IP.
+21. The Telegram surface is deliberately presented: long polling with no
+    webhook configuration, a named bot with an avatar and descriptions,
+    registered underscore skill commands with non-user-invocable skills
+    excluded, no tool-call narration or acknowledgement reactions in chat,
+    link previews disabled, and consistent output formatting at phone width.
+    The pinned release is 2026.2.23 or later.
 
 Phase-aware scheduled reconciliation is the next vertical slice, followed by
 the event watcher acceleration path. Neither blocks this initial
@@ -1354,8 +1644,11 @@ event-monitoring behavior only where a defined event consumes it.
 - Services expose enough liveness/readiness/status information for the operator to distinguish process health from upstream authentication/data freshness.
 - A global write-disable mechanism can be enabled and verified.
 - Handbook version/mode and bounded detail-file access are observable.
-- Structured installation memory and the single open `MEMORY.md` are treated
-  as mutable backup material rather than Git-managed user configuration.
+- The `USER.md` directive and `MEMORY.md` observation layers are treated as
+  mutable installation state rather than Git-managed user configuration, and
+  remain copyable through existing operator access without dedicated tooling.
+- Teardown destroys the deployment on demand, and a subsequent deploy produces
+  a working assistant from Git and externally held secrets alone.
 
 ## 9. Progressive scope and assumptions
 
@@ -1363,7 +1656,7 @@ The product is initially optimized for the owner's actual private league and cur
 
 The following remain assumptions until versioned evidence or tests are attached:
 
-- the pinned OpenClaw release supports the expected main-session, Telegram, skill, cron, MCP, `steer`, acknowledgement, idempotency, auth, and backup behaviors;
+- the pinned OpenClaw release supports the expected main-session, Telegram, skill, cron, MCP, queue-mode, delivery-suppression, acknowledgement, idempotency, auth, and backup behaviors;
 - the selected Nix integration supports the required immutable configuration;
 - ESPN exposes the required data and writes for the owner's current league/season;
 - ESPN credentials and transaction endpoints behave as observed during prior

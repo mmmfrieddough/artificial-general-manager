@@ -1,6 +1,6 @@
 # ADR 0014: Separate the portable repository baseline from installation state
 
-**Status:** Accepted
+**Status:** Accepted; memory forms amended by ADR 0027
 **Date:** July 26, 2026
 **Supersedes:** ADR 0007
 
@@ -24,10 +24,10 @@ Concrete league-season jobs and their times are mutable installation state,
 not portable repository declarations.
 
 Owner-, league-, player-, manager-, season-, and situation-specific knowledge
-belongs in mutable installation state. This includes protected players,
-targets and avoidances, house rules, league conventions, manager
-observations, personal tactical preferences, and league-specific strategy
-overrides.
+belongs in mutable installation state. This includes house rules, league
+conventions, manager observations, personal tactical preferences, and
+league-specific strategy overrides. ADR 0027 subsequently removed protected
+players, targets, and avoidances from the product entirely.
 
 Use this classification test:
 
@@ -38,17 +38,12 @@ The autonomous-write allowlist remains version-controlled because it defines
 the portable safety and authority envelope and must not be self-modifiable by
 the deployed agent.
 
-Installation memory will have two forms:
-
-- structured owner/league memory with predefined categories; and
-- one small open agent-managed `MEMORY.md` through the selected OpenClaw
-  facility.
-
-Structured-memory schemas, mutation rules, provenance, expiry, inclusion, and
-backup behavior require a dedicated design. ADR 0019 defines the open-memory
-file, inclusion policy, authority boundary, and prohibition on dated journals.
-Open memory must not silently override structured memory or repository safety
-policy.
+Installation memory will have two forms. ADR 0027 resolves them as OpenClaw's
+built-in `USER.md` directive layer and the open agent-managed `MEMORY.md`,
+divided by grammatical mood rather than by predefined category schemas. ADR
+0019 defines the open-memory file, inclusion policy, authority boundary, and
+prohibition on dated journals. Observational memory must not silently override
+directive memory or repository safety policy.
 
 Repository-controlled paths are read-only to the deployed agent. The owner
 may directly change the canonical repository or direct a separate maintenance
@@ -57,8 +52,8 @@ store local state.
 
 Shared canonical/cache state and operational Fantasy Events state remain in
 SQLite under the ownership split established by ADR 0024. Mutable OpenClaw
-state, structured memory, curated `MEMORY.md`, auth, and other installation
-data are backup/restore material. A fresh rebuild remains functional from the
+state, the curated `USER.md` and `MEMORY.md` layers, auth, and other
+installation data are backup/restore material. A fresh rebuild remains functional from the
 portable baseline even when prior memory is unavailable.
 
 ## Consequences
@@ -70,8 +65,7 @@ portable baseline even when prior memory is unavailable.
   functioning fresh assistant.
 - Runtime file ownership and memory backup become explicit implementation
   responsibilities.
-- Structured memory needs a separate focused design before protected-player
-  or house-rule behavior is considered complete.
+- House-rule behavior depends on the memory design resolved by ADR 0027.
 - Open memory remains intentionally sparse rather than becoming a parallel
   operational or transcript store.
 

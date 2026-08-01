@@ -1,15 +1,16 @@
 # System Architecture
 
 **Status:** Durable architecture source of truth  
-**Last updated:** July 29, 2026
+**Last updated:** July 31, 2026
 **Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, `docs/open-questions.md`, and
 `docs/adr/`; supporting research is in
 `docs/research/mcp-authoring-and-transport.md`,
-`docs/research/espn-credential-lifecycle.md`, and
+`docs/research/espn-credential-lifecycle.md`,
 `docs/research/espn-api-traffic-policy.md`,
-`docs/research/football-status-source-experiment.md`, and
-`docs/research/nfl-injury-information.md`
+`docs/research/football-status-source-experiment.md`,
+`docs/research/nfl-injury-information.md`, and
+`docs/research/openclaw-telegram-delivery-and-interaction.md`
 
 ## 1. Architectural drivers
 
@@ -42,6 +43,14 @@ The architecture must preserve these boundaries:
 - The model sees a positive-allowlisted purpose-built capability catalog;
   prohibited tools and skills are removed before model invocation rather than
   left visible behind permission failures.
+- Agent turns stay short. A turn spans one input through its final output,
+  including internal tool calls and model continuations. Because the session
+  processes work in one lane and mid-turn steering is unreliable, turn length
+  governs how quickly an urgent event can be handled. Nothing may park a turn
+  awaiting human input.
+- Outside conversation, delivery is suppressed by default and speech is an
+  explicit act. Scheduled and event turns run silently unless the agent decides
+  the outcome is worth reporting.
 
 ## 2. System context
 
@@ -54,14 +63,14 @@ OpenClaw Gateway and main agent session
  │    └── OpenAI flagship GPT through subscription-backed auth
  ├── OpenClaw cron                    # later scheduling slice only
  ├── read-only workspace policy, strategy, mechanics, and skills
- ├── structured and open installation memory
+ ├── directive and observational installation memory
  ├── current fantasy reference renderer
  ├── MCP stdio ──> ESPN Fantasy MCP ──> shared espn-fantasy library ──> ESPN
  ├── MCP stdio ──> Fantasy Data MCP ──> shared fantasy-data library
  │                                      └── approved non-ESPN-Fantasy sources
  └── MCP stdio ──> Fantasy Tools MCP ──> fantasy-engine
  ▲
- │ Gateway chat.send(queueMode=steer), best effort
+ │ Gateway chat.send(queueMode from event priority), best effort
 Fantasy Events ──> shared source libraries and canonical state
        ├── espn-fantasy ──> ESPN Fantasy league API
        └── fantasy-data ──> NFL.com weekly reports/current inactives
@@ -81,7 +90,7 @@ Responsibilities:
 - OpenAI flagship-GPT selection and subscription-backed authentication through
   the embedded OpenClaw agent runtime;
 - persistent sessions, memory, compaction, and background-result routing;
-- `steer` queue behavior for user messages and event delivery;
+- per-request queue behavior for user messages and event delivery;
 - MCP client/tool filtering;
 - skills and native commands;
 - assistant-level cron and one-off reminders.
@@ -107,6 +116,12 @@ Constraints:
   necessities, and reviewed project skills. Tool search, skill workshop,
   plugin administration, gateway/configuration/self-update, generic
   filesystem mutation, and subagent/swarm facilities are absent.
+- The host messaging tool is allowlisted so the agent can speak from
+  suppressed-delivery turns. Its targeting must be confined to the owner's
+  conversation. No synchronous question tool is allowlisted, because such a
+  tool pauses the turn while incoming work queues behind it.
+- The pinned release must be 2026.2.23 or later, which excludes a published
+  permission auto-approval bypass driven by untrusted tool-call metadata.
 - Tool policy removes unsupported schemas before the model call. Sandbox,
   filesystem, credential, service, network, and approval controls remain
   independent backstops.
@@ -259,7 +274,7 @@ Responsibilities:
   availability, or game-status fields;
 - normalize source state, compare snapshots, and manage activity cursors;
 - produce stable, thin, versioned event envelopes;
-- deliver events directly to OpenClaw Gateway with `chat.send` and `queueMode: "steer"`;
+- deliver events directly to OpenClaw Gateway with `chat.send`, selecting queue mode from event priority;
 - retain the affected source checkpoint after an ordinary delivery failure and retry later;
 - persist canonical source state and health through the shared repository and
   keep event cursors/delivery checkpoints in SQLite;
@@ -290,33 +305,40 @@ openclaw/workspace/
 ├── strategy-examples/
 │   └── explicitly-triggered-do-dont-cases.md
 └── skills/
-    ├── audit-lineup/SKILL.md
-    ├── emergency-lineup/SKILL.md
-    ├── waiver-review/SKILL.md
-    ├── find-trades/SKILL.md
-    ├── evaluate-trade/SKILL.md
-    ├── weekly-plan/SKILL.md
-    ├── league-event-review/SKILL.md
-    └── manage-season-phase/SKILL.md
+    ├── audit_lineup/SKILL.md
+    ├── emergency_lineup/SKILL.md
+    ├── waiver_review/SKILL.md
+    ├── find_trades/SKILL.md
+    ├── evaluate_trade/SKILL.md
+    ├── weekly_plan/SKILL.md
+    ├── league_event_review/SKILL.md
+    ├── manage_season_phase/SKILL.md
+    └── owner_setup/SKILL.md
 ```
 
 The workspace is a purpose-built agent package, not OpenClaw's mutable
 personal-assistant home. Pre-seed it and disable the starter bootstrap ritual.
 Replace the stock `AGENTS.md` rather than extending it. `AGENTS.md` contains
 the concise operating contract and standing authority; `SOUL.md` contains only
-the short conversational posture. `USER.md`, `TOOLS.md`, and `HEARTBEAT.md`
-are unused initially, and `BOOTSTRAP.md` is absent. Blank read-only
-placeholders may be packaged only if the pinned release otherwise emits
-missing-file markers.
+the short conversational posture. `USER.md` is the writable directive memory
+layer described in §3.11. `TOOLS.md` and `HEARTBEAT.md` are unused initially,
+and `BOOTSTRAP.md` is absent. Blank read-only placeholders may be packaged only
+if the pinned release otherwise emits missing-file markers.
+
+Total bootstrap injection is capped, and files exceeding budget are truncated
+silently in the injected copy. `agents.defaults.bootstrapMaxChars` and
+`agents.defaults.bootstrapTotalMaxChars` are pinned explicitly, and packaging
+verifies that injected size equals raw size for every bootstrap file. The total
+cap is shared between memory, bootstrap policy, and mechanics inclusion, so
+handbook sizing under §3.9 directly constrains memory headroom.
 
 Ownership rules:
 
 - global invariant behavior and tool-use rules belong in the global policy layer;
 - the autonomous-write allowlist and portable conduct constraints have one
   authoritative version-controlled policy home;
-- protected players, personal preferences, house rules, league conventions,
-  and other owner/league-specific constraints belong in mutable installation
-  memory;
+- personal preferences, house rules, league conventions, and other
+  owner/league-specific knowledge belong in mutable installation memory;
 - persistent strategy context contains complete common researched principles,
   boundaries, and important rationale;
 - mechanics files contain generic descriptive knowledge, not policy or active
@@ -328,11 +350,11 @@ Ownership rules:
 
 The installed OpenClaw workspace is a mixed-permission namespace. Git/Nix
 bootstrap files, policy, mechanics, strategy, and skills are read-only to the
-deployed agent. One root `MEMORY.md` is an individually writable installation
-file; no dated `memory/` journal, `DREAMS.md`, or other writable workspace
-knowledge path exists. Structured memory and OpenClaw runtime/index state are
-separate mutable installation components. The exact pinned mount/sandbox
-mechanism remains `OQ-STATE-02`.
+deployed agent. Root `USER.md` and `MEMORY.md` are individually writable
+installation files; no dated `memory/` journal, `DREAMS.md`, or other writable
+workspace knowledge path exists. OpenClaw runtime/index state is a separate
+mutable installation component. The exact pinned mount/sandbox mechanism
+remains `OQ-STATE-02`.
 
 ### 3.8 Current fantasy reference renderer
 
@@ -454,24 +476,55 @@ checkpoint, or write outcome depends on old transcript text or a generated
 summary. Immediate proposals and follow-ups remain protected by the recent
 verbatim tail; durable operational state uses its owning component.
 
-Open memory is separate from compaction and consists of one small curated
-root `MEMORY.md` that is included in normal embedded-runtime context. It may
-retain low-stakes owner-directed customization or tentative observations that
-do not merit a structured field. It is a notebook, not a log: no routine
-conversation summaries, tool output, raw external text, current facts,
-approvals, pending work, or generic fantasy knowledge belong there.
+Agent-editable memory is separate from compaction and consists of exactly two
+root files included in normal embedded-runtime context. They divide by
+grammatical mood and authority rather than by topic:
 
-The agent reads before editing and replaces or retires stale/duplicate entries.
-Tentative inference is labeled, and temporary notes retain source, scope, and
-a review or expiry condition when relevant. Action-sensitive information is
-promoted to structured memory. Open memory remains lower authority than
-explicit current direction, structured memory, repository policy, and
-authoritative current state.
+- **`USER.md`** holds imperative directives, which are complied with. It uses
+  OpenClaw's built-in user-model format: one instruction per entry, with
+  `observed:` date and `active`/`superseded` status, superseded in place with
+  the retired entry kept adjacent to its replacement. Owner preferences, player
+  and team priorities, and league conventions ESPN does not model live here.
+- **`MEMORY.md`** holds declarative observations, which are weighed rather than
+  obeyed. Manager tendencies, tentative inference, and low-stakes recollection
+  live here. It is a notebook, not a log: no routine conversation summaries,
+  tool output, raw external text, current facts, approvals, pending work,
+  generic fantasy knowledge, or player/team affinities belong there.
 
-OpenClaw's dated notes, session-memory hook, dreaming, and `DREAMS.md` are
-disabled. Memory search uses deliberate keyword-only mode initially, without
-an embedding API dependency. Approximately 1,000–2,000 tokens is the initial
-soft `MEMORY.md` budget.
+Neither file restates a fact ESPN supplies. Settings ESPN enforces arrive as
+authoritative league state; duplicating them in memory would create a stale
+second copy of a canonical fact. Where a value must be read by a deterministic
+component it is installation configuration or state, not memory — memory is
+what the model reads, and the product adds no deterministic enforcement of
+memory contents.
+
+Routing is the agent's responsibility rather than the owner's. The owner states
+information conversationally and the agent selects the layer by mood, naming
+its choice when the classification is not obvious and asking when intent is
+unclear. Where ambiguity survives, the item is stored as an observation: a
+misfiled observation would be obeyed without scrutiny, while a misfiled
+directive is merely weighed.
+
+The agent reads before editing and replaces or retires stale or duplicate
+entries. Tentative inference is labeled, temporary notes retain source, scope,
+and a review or expiry condition when relevant, and entries distinguish
+owner-stated from agent-inferred provenance so the agent revises its own
+inference without silently overwriting owner statements. Observational memory
+remains lower authority than explicit current direction, directive memory,
+repository policy, and authoritative current state.
+
+Neither file uses pre-seeded fixed headings; the entry format is the schema,
+and guidance about qualifying content and granularity lives in memory policy
+prose rather than in scaffolding that permanently consumes injected budget.
+There is no memory schema engine, field registry, memory write tool, or
+knowledge-graph store.
+
+Dated notes, the session-memory hook, dreaming, and `DREAMS.md` are absent
+through configuration and filesystem lockdown rather than prompt instruction;
+the prompt does not enumerate them. Memory search uses deliberate keyword-only
+mode initially, without an embedding API dependency. Budgets are set from
+measured seed output rather than chosen in advance, governed by attention
+hygiene rather than token cost.
 
 Pre-compaction memory flush remains enabled as a context-usage-triggered safety
 net, not a timer. Replace its default dated-note prompt: it may read and
@@ -622,8 +675,10 @@ knowledge/
 maintenance-skills/
 └── update-espn-mechanics/
 infra/
-├── opentofu/
-└── nixos/
+├── ansible/              # provisioning; portable role, no installation values
+└── nixos/                # portable modules plus one host definition
+.github/
+└── workflows/            # deploy and teardown, both workflow_dispatch
 fixtures/
 docs/
 pyproject.toml
@@ -646,7 +701,7 @@ Telegram message
   -> OpenClaw main session
   -> stable policy, persistent common strategy, and selected mechanics artifact
   -> invoked skill supplies complete workflow procedure
-  -> applicable structured/open installation memory
+  -> applicable directive/observational installation memory
   -> runtime assembles and inserts current fantasy reference
   -> agent selects semantic ESPN Fantasy, Fantasy Data, or Fantasy Tools tools
   -> MCP service validates input
@@ -762,13 +817,36 @@ competitive theory and enforcement risk rather than concealing them.
 load last successful source snapshot/cursor
   -> fetch only the monitored ESPN Fantasy or external source through its shared library
   -> normalize and diff/process oldest unseen activity
-  -> build thin event(s) with stable IDs
-  -> Gateway chat.send(main session, queueMode=steer, idempotency key)
+  -> build thin event(s) with stable IDs and priority
+  -> Gateway chat.send(main session, queueMode from priority, no deliver flag,
+                       idempotency key)
+  -> agent reloads state, decides, and speaks only if warranted
   -> on ordinary acknowledgement, advance affected checkpoint
   -> on ordinary failure, retain checkpoint and retry later
 ```
 
-The precise Gateway acknowledgement and idempotency behavior must be verified for the pinned release. The design promises best effort, not exactly-once or guaranteed Telegram delivery. It explicitly accepts rare duplicates, missed notifications, and collapsed intermediate snapshot transitions.
+Queue mode is selected per injection from the event's priority rather than
+always steering. Urgent events use `interrupt`, aborting the active run so the
+newest work begins immediately; routine events use `followup`; native
+coalescing is available if volume warrants it. Mid-turn steering is not
+assumed to work — current releases serialize messages so they arrive after the
+active turn has ended, one report of this is closed as not planned, and
+upstream documentation has drifted toward the degraded behavior. Even when
+healthy, steering only acts at model boundaries and never interrupts a running
+tool call.
+
+Interrupting ends the current turn, so the replacing turn assembles a fresh
+current fantasy reference instead of continuing against the turn-start
+snapshot. For an event whose whole content is "state changed," that is the
+correct footing. The agent states what work it dropped. An aborted run may
+leave an in-flight ESPN write with an unknown outcome, which the existing
+unknown-outcome reconciliation handles.
+
+The main session must be established from an inbound Telegram message before
+Fantasy Events starts injecting; a session first created by `chat.send` may
+retain a non-Telegram delivery context and silently discard replies.
+
+The precise Gateway acknowledgement and idempotency behavior must be verified for the pinned release, including whether an injection without the delivery flag runs a turn without delivering to Telegram. The design promises best effort, not exactly-once or guaranteed Telegram delivery. It explicitly accepts rare duplicates, missed notifications, and collapsed intermediate snapshot transitions.
 
 No custom debounce or transactional outbox is present initially. Reconsider an outbox only for demonstrated backlog, replay, independent cursor-advancement, or strict-ordering needs.
 
@@ -842,10 +920,17 @@ runtime-derived weekly planning/reconciliation job
 This is the primary backstop for rare missed, collapsed, or undelivered incremental events. It reconciles the assistant to useful current state; it does not guarantee reconstruction of every historical transition that occurred between reviews. The exact cadence and review breadth remain configurable and must be chosen with the normal schedule policy.
 
 The weekly plan also verifies prior-plan results, derives the next planning
-horizon, creates decision-timed one-shots, reconciles installation-owned jobs,
-and ensures its own next run exists. A minimal independent liveness mechanism
-recovers a missing or overdue planner. Every recurrence has a runtime phase
-guard.
+horizon, and creates decision-timed one-shots. It does not reconcile owned jobs
+or ensure its own next run.
+
+Schedule correctness belongs to a single declared reconciliation tick: the only
+scheduling entry that exists by configuration rather than derivation. It
+defaults to daily at an arbitrary early-morning host-local time, derives which
+baseline-purpose jobs should exist, creates missing ones, retires expired and
+duplicate owned jobs, preserves still-useful agent-created jobs, invokes
+anything overdue, and performs no fantasy strategy. It is not agent-modifiable.
+Work with real timing requirements becomes a baseline purpose with derived
+timing rather than tick logic. Every recurrence has a runtime phase guard.
 
 ### 5.7 ESPN connection initialization and recovery
 
@@ -908,19 +993,18 @@ OpenClaw owns:
 
 - conversation transcripts;
 - main and isolated session state;
-- structured owner/league memory;
-- the single curated open `MEMORY.md` and compaction layers;
+- the curated `USER.md` directive and `MEMORY.md` observation layers, plus
+  compaction layers;
 - runtime cron state/history;
 - current weekly plan, phase snapshot, pending workflow state, and concrete
   league-season jobs;
 - auth profiles;
 - background task records.
 
-This state is backup/restore material, not declarative configuration. It
-contains protected players, house rules, preferences, manager observations,
-and league-specific strategy overrides once their schemas are designed. A
-fresh rebuild may omit prior installation memory and still be functional from
-the portable baseline.
+This is mutable installation state, not declarative configuration. It contains
+house rules, preferences, manager observations, and league-specific strategy
+overrides. A fresh rebuild omits prior installation memory and must still be
+functional from the portable baseline.
 
 Compaction summaries and freeform memory are not authoritative workflow state.
 Informal requests such as watching for a type of opportunity may live in the
@@ -952,7 +1036,6 @@ Required properties:
   preparation with explicit table/operation ownership;
 - Events ownership of event cursors and delivery checkpoints;
 - bounded refresh-lease recovery after process failure;
-- backup coverage;
 - schema migrations as the shape evolves;
 - bounded retention/payload size once measured.
 
@@ -1041,6 +1124,52 @@ from the deployment shell. If the numeric Telegram user ID is already known,
 prefer the current OpenClaw recommendation for a one-owner bot: a durable
 explicit DM and command-owner allowlist. Exact pinned authorization,
 private-chat, forwarded-message, and deletion fields must be verified.
+
+Transport is outbound long polling, which is the platform default. No webhook
+URL is configured, so the deployment needs no inbound port, TLS certificate, or
+public DNS name. This is consistent with the loopback-bound Gateway and the
+key-only administrative access described in §9.
+
+#### Delivery and silence
+
+Owner messages deliver their replies normally. Every other trigger — event
+injection and scheduled work — runs with delivery suppressed: the turn executes
+and produces a full transcript, but nothing reaches Telegram unless the agent
+explicitly invokes the host messaging tool. The trigger sets the default and
+the agent overrides upward once it knows what it found, because no injecting
+component can know in advance whether an outcome deserves a message. This is
+what makes `FR-EVENT-014`'s notify-only-when-actionable policy implementable.
+
+When the agent does send, it chooses loudness. A message carrying an action
+deadline alerts normally; a routine informational message is sent silently and
+appears without alerting. Errors and degraded-source conditions are never
+suppressed, and silent turns remain visible in structured logs rather than
+being compensated for with a periodic status message.
+
+A silent-reply sentinel token exists in the platform but is not used: its
+suppression fails when the model emits reasoning alongside the token, which
+would deliver raw reasoning to the owner's chat.
+
+#### Interaction surface
+
+Skill commands register natively, so command names use underscores; the
+platform rejects hyphens. Skills that are not user-invocable — event review and
+season-phase management — are excluded through the supported per-skill setting
+rather than by relying on an unregistrable name.
+
+The synchronous question facility is not used anywhere. It pauses the agent
+turn while the session queue holds incoming work behind it, which is
+unacceptable for an assistant that must stay responsive to game-day events.
+Approvals therefore remain conversational, which is inherently non-blocking:
+the turn ends and the owner's reply begins a new one.
+
+Presentation is configured deliberately: no tool-call narration or status
+drafts in chat, no acknowledgement reactions, link previews disabled, and
+channel-level infrastructure errors delivered once per cooldown rather than on
+every occurrence. MCP tool failures do not use that path — they return as tool
+results and are explained in natural language. A typing indicator is enabled
+provisionally, with the platform's disable setting as the fallback if the known
+stuck-indicator defects appear.
 
 ### 7.3 Model providers
 
@@ -1179,8 +1308,11 @@ or expand the autonomous-write allowlist.
 
 - All released MCP adapters use local stdio and expose no listening sockets.
 - Gateway control interfaces bind to loopback or a private overlay unless explicitly needed externally.
-- Administration uses SSH or Tailscale; exact choice is open.
-- Network and firewall rules are declarative through OpenTofu/NixOS.
+- Administration uses key-only SSH with password authentication disabled: a
+  dedicated deploy keypair for automated access and the owner's key for
+  break-glass. No overlay network and no source-IP restriction; restricting to
+  a CI provider's published runner ranges would be close to no restriction.
+- Network and firewall rules are declarative through Ansible and NixOS.
 - Service egress should be limited where practical. Fantasy Tools has no
   network access; Fantasy Data receives only the approved provider egress
   needed by released sources.
@@ -1215,10 +1347,20 @@ they add egress and untrusted-input boundaries but no deployment secret.
 - Candidate values are accepted only as a complete pair, staged, checked
   against the confirmed league and expected team/owner identity, and
   atomically installed. ESPN passwords are never accepted.
-- Static bootstrap secrets use `sops-nix`, `agenix`, or an equivalent selected
-  encrypted declarative mechanism. ESPN cookies are protected mutable auth
-  state and may be re-entered through Telegram after a fresh rebuild.
-- Subscription OAuth/CLI auth is mutable state restored from permitted encrypted backup or reauthenticated after rebuild.
+- No secret material and no installation-specific value exists in the
+  repository, which is intended for publication. Provisioning secrets that
+  create the host, application secrets that must reach it, and non-secret
+  installation values are held by the deployment system and written to the
+  host at deploy time. An encrypted-in-repository mechanism such as `agenix`
+  or `sops-nix` was considered and rejected: committed ciphertext is permanent
+  once published, and host-key encryption would require rekeying every secret
+  on each rebuild.
+- ESPN cookies are protected mutable auth state and are re-entered through
+  Telegram after a fresh rebuild.
+- Subscription OAuth/CLI auth is mutable state. Whether the post-login
+  credential is portable between machines is unverified; if it is device- or
+  session-bound, or provider terms disallow it, each rebuild requires an
+  interactive login.
 - Rotation/replacement procedures must be documented before the relevant integration is considered operational.
 - Telegram message deletion is best effort and does not retract copies already
   delivered to Telegram cloud storage, OpenClaw state, model-provider
@@ -1258,22 +1400,32 @@ The architecture intentionally accepts reliance on agent judgment rather than ma
 
 ### 9.1 Infrastructure
 
-- One small, stateful NixOS VPS.
-- Initial sizing target: 2 vCPU, 2–4 GB RAM, 20–40 GB persistent disk, no GPU.
-- The provider is narrowed to AWS or Azure because the operator is familiar with both; the final provider and region remain open. Either choice must have suitable OpenTofu support, a reliable Linux VPS offering, and acceptable snapshot/backup capabilities.
-- No Docker, Kubernetes, Temporal, Postgres, or ephemeral runner dependency initially.
+- One small, stateful NixOS VPS on Hetzner Cloud, CPX21-class, in Ashburn,
+  Virginia, billed month-to-month.
+- Sizing is a constraint rather than a target: no GPU and no local model
+  inference, CPU effectively unconstrained, RAM material only if derivations
+  are built on the host, and disk the binding constraint at roughly a 20 GB
+  floor. Take the cheapest tier clearing these and resize on measurement.
+- No Docker, Kubernetes, Temporal, Postgres, or ephemeral runner dependency.
+- A single VM carries single-instance availability exposure. Multi-instance
+  redundancy is an explicit non-goal, so provider choice does not change the
+  availability class.
 
-### 9.2 OpenTofu ownership
+### 9.2 Provisioning ownership
 
-OpenTofu manages:
+Ansible with the `hetzner.hcloud` collection manages, matching resources by
+name so that no state file exists:
 
-- VPS and persistent disk/volume;
-- network/firewall rules;
-- static IP if useful;
-- DNS only if later required;
-- provider snapshot/backup policy;
-- optional encrypted backup object storage;
-- provider IAM/service identity.
+- the server;
+- firewall rules;
+- the registered SSH keys.
+
+The infrastructure surface is deliberately three resources. Drift detection, a
+dependency graph, and plan previews are given up in exchange for statelessness;
+growth beyond a handful of resources reopens that trade.
+
+DNS, static IP reservation, object storage, and provider IAM are not used. A
+rebuild yields a new IPv4, which must never be hardcoded.
 
 ### 9.3 NixOS ownership
 
@@ -1289,28 +1441,51 @@ NixOS and the selected pinned OpenClaw integration manage:
 - all three stdio MCP command definitions, arguments, working directories,
   tool filters, capability enablement, and child-process lifecycle
   expectations;
-- backup timers and log retention;
+- log retention;
 - health/readiness behavior appropriate to the first release.
 
-Home Manager was mentioned in the historical design but has no defined unique responsibility; whether it is used remains open rather than assumed.
+Backups are provider-native and need no NixOS timer.
+
+Home Manager is not used. Every configuration target here is system-level and
+NixOS modules express all of them. The one conditional exception is a pinned
+`nix-openclaw` integration that ships only a Home Manager module; confirm when
+pinning the version.
 
 ### 9.4 Recovery
 
 ```text
-OpenTofu -> infrastructure
+Ansible   -> server, firewall, SSH keys (matched by name, no state file)
 NixOS     -> software and system configuration
 Git       -> code, policy, skills, strategy, mechanics, schedules
-secrets   -> static credentials
-backup    -> structured memory, curated MEMORY.md, optional prior
-             conversations, auth, installation profile, optional ESPN
-             credential bundle, cron history, canonical/cache and event state
+CI store  -> provisioning secrets, application secrets, installation values
+regenerated -> ESPN credentials via Telegram, canonical cache from ESPN,
+               event checkpoints via periodic reconciliation
+lost      -> USER.md and MEMORY.md, prior conversations
 ```
 
-A rebuild without mutable backup must still produce a functioning new assistant, though prior memory/auth/runtime history may be absent. Nightly encrypted backup is the target for mutable state; provider, retention, key custody, and restore cadence remain open.
+A rebuild from Git and externally held secrets alone must produce a
+functioning new assistant. This guarantee is load-bearing rather than
+theoretical, because nothing is required to survive a teardown.
+
+`USER.md` and `MEMORY.md` are the only non-regenerable state, totalling a few
+kilobytes. The owner may copy them off through existing SSH access; that is
+deliberately not integrated into any workflow and needs no tooling. Losing
+them costs a short `owner_setup` conversation, which also refreshes league
+knowledge against current reality.
+
+Provider-native backups may be enabled while the deployment runs, justified by
+protecting operator time rather than the value of the data. The repository
+carries no retention policy, snapshot lifecycle, archival step, or scheduled
+extraction.
+
+Teardown is available on demand and destroys rather than archives. No season
+concept, calendar assumption, or offseason mode exists in the product; an
+owner's teardown cadence is installation behavior.
 
 Canonical repository files are deployed read-only. Owner- or league-specific
-installation changes are restored from mutable backup or re-entered through
-the agent; they are never recovered by editing the installed Git baseline.
+installation changes are re-entered through the agent or restored from a copy
+the owner chose to keep; they are never recovered by editing the installed Git
+baseline.
 
 A fresh deployment is useful before ESPN setup: OpenClaw and both first-slice
 stdio MCP definitions load, the packaged Fantasy Data adapter remains disabled
@@ -1318,9 +1493,17 @@ until an approved source exists, connection status reports `not_configured`,
 and Fantasy Events remains idle. After Telegram owner pairing, the owner
 supplies league ID and ESPN cookies through the private conversation. Host
 bootstrap still requires the Telegram bot token, OpenAI/OpenClaw
-authentication, generated Gateway/internal secrets, infrastructure
-credentials, administrative recovery access, and secret-management key
-material outside that conversation.
+authentication, generated Gateway/internal secrets, the provider API token,
+and deploy/administrative SSH keys outside that conversation. These are held
+by the deployment system and written to the host at deploy time.
+
+Connection is phase one of the `owner_setup` skill. Phase two, driven by the
+now-readable league, covers manager knowledge the data cannot supply, league
+conventions ESPN does not model, and the weekly trade challenge setting. The
+skill resumes by inspecting connection status and recorded memory entries
+rather than tracking completion state, so interruption is recoverable and the
+initial pass and later additions use one mechanism. Setup is never a
+precondition for correct operation.
 
 Direct protected-file replacement over SSH and a personal Apple Shortcut that
 submits to such a command are documented break-glass possibilities only. They
@@ -1378,8 +1561,7 @@ Distinguish:
 - upstream dependency health;
 - ESPN credential health;
 - source-data freshness;
-- write-enabled/disabled state;
-- backup status.
+- write-enabled/disabled state.
 
 Expected operator checks include OpenClaw status/MCP diagnostics, persistent
 service status, and `journalctl` inspection. Exact CLI commands must be
@@ -1434,7 +1616,7 @@ tokens, memory-flush outcome, and queued-message delay.
 | Duplicate event after crash/timeout | Acceptable; stable keys should reduce duplicates where supported. |
 | Several state changes during outage | Latest snapshot transition may collapse intermediate changes; activity cursors preserve observed chronological entries when available. |
 | Incremental event missed or never delivered | Periodic comprehensive reviews reload full current state and eventually surface actionable current conditions; missed historical transitions may remain unreported. |
-| Weekly planner missing or overdue | Independent liveness recovery recreates or invokes the planner before the next material deadline and verifies its next run. |
+| Any baseline job missing, overdue, or lost | The declared reconciliation tick recreates or invokes it on its next run; a never-created job is indistinguishable from a lost one. |
 | Schedule reconciliation sees an unowned job | Preserve it and report any material collision; never mutate it. |
 | Owned job is out of phase or from another season | Exit quietly or retire it through the ownership-aware diff; never perform stale fantasy work. |
 | Comparison-relevant projection unavailable at deadline | Preserve a legal safe state, expose the unknown, and request owner direction unless a separately approved degraded-data policy applies. |
@@ -1454,7 +1636,7 @@ tokens, memory-flush outcome, and queued-message delay.
 | Runtime attempts repository mutation | Deny through filesystem/tool capability and log the attempt without changing the portable baseline. |
 | SQLite locked/corrupt/full | Fail visibly without advancing checkpoints; recovery/retention details must be defined with implementation. |
 | Host reboot/process crash | systemd restarts services; persisted state remains on disk. |
-| Lost mutable backup | Rebuild a fresh functional assistant; prior memory/auth/history may be lost. |
+| Host or deployment lost | Re-run the deploy workflow for a fresh functional assistant from Git and externally held secrets; `USER.md`, `MEMORY.md`, and prior conversations are lost unless the owner kept a copy. |
 
 ## 12. Important technical constraints
 
@@ -1466,7 +1648,7 @@ tokens, memory-flush outcome, and queued-message delay.
    released capabilities are enabled.
 4. MCP is not the internal protocol; Events and reference preparation import
    the same source application libraries used by the data MCP adapters.
-5. Events enter OpenClaw through Gateway `chat.send(queueMode=steer)`, never MCP resources.
+5. Events enter OpenClaw through Gateway `chat.send`, with queue mode selected from event priority, never MCP resources.
 6. The initial system uses no custom debounce and no transactional outbox.
 7. Shared canonical/cache and operational event state use SQLite; portable
    repository knowledge uses Markdown/YAML; owner/league-specific knowledge
@@ -1513,9 +1695,9 @@ tokens, memory-flush outcome, and queued-message delay.
     correctness dependency on generated summaries.
 25. The OpenClaw workspace is a purpose-built, pre-seeded mixed-permission
     namespace: repository-controlled bootstrap files and skills are immutable,
-    `MEMORY.md` is the sole writable workspace knowledge file, and the default
-    personal-assistant bootstrap, heartbeat, dated journals, session-memory
-    hook, and dreaming are disabled.
+    `USER.md` and `MEMORY.md` are the only writable workspace knowledge files,
+    and the default personal-assistant bootstrap, heartbeat, dated journals,
+    session-memory hook, and dreaming are disabled.
 26. The deployed model-visible tool, skill, and plugin surface is a positive
     allowlist. Prohibited capabilities are absent before model invocation;
     sandboxing and permissions independently limit blast radius.
@@ -1545,7 +1727,7 @@ The historical numeric phases are superseded as a fixed ordering, while their de
    ESPN-projection optimizer slice.
 8. Conversational approval plus one controlled reversible lineup write.
 9. Phase-aware runtime scheduling, weekly planning, and full-state
-   reconciliation with planner-liveness recovery.
+   reconciliation driven by the single declared tick.
 10. Event watcher and best-effort Gateway delivery.
 11. Incremental add/drop, waiver/FAAB, and trade writes behind separate gates.
 12. Fantasy Data MCP with NFL.com latest weekly injury reports and current
@@ -1572,20 +1754,18 @@ The following are not silently resolved here:
 - pinned GPT active-context discovery, fixed post-compaction baseline,
   representative per-workflow growth, and exact reserve-threshold behavior;
 - full supported league-setting envelope;
-- AWS versus Azure, region, exact pinned GPT model/auth validation, cost
-  fallback, exact runtime schedule times, source polling cadence, identity
-  fallback, and Fantasy Data MCP schemas;
+- exact pinned GPT model/auth validation, whether the subscription credential
+  is portable between machines, cost fallback, exact runtime schedule times,
+  source polling cadence, identity fallback, and Fantasy Data MCP schemas;
 - runtime scheduler mutation/ownership support and phase-field capability;
 - degraded-projection behavior at a final consequential deadline;
 - executable trade-counter support;
 - exact autonomous-write allowlist entries;
-- notification thresholds and quiet hours;
-- structured-memory schema, mutation policy, precedence, inclusion, and backup
-  behavior, plus the exact pinned per-path enforcement for the accepted
-  single-file open-memory design;
-- persistent OpenClaw/Fantasy Events identity split, shared credential-file
-  permissions, and admin access method;
-- backup provider, retention, key custody, and restore cadence;
+- notification thresholds and rate limits;
+- measured budgets for the two accepted memory layers, the provenance marker
+  format, and the exact pinned per-path enforcement and bootstrap-cap values;
+- persistent OpenClaw/Fantasy Events identity split and shared credential-file
+  permissions;
 - database table/migration details and package tool choice (`just` versus `make`).
 
 `docs/open-questions.md` is authoritative for status and blocking scope.

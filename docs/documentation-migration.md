@@ -62,7 +62,7 @@ The original design and audit remain historical context. When durable documents 
 | Audit clarification | Durable destination |
 |---|---|
 | Agent judgment is the primary approval mechanism; risk accepted | Product spec §5.6; Architecture §§5.2, 8.4; ADR 0008; Testing manual agent exercises |
-| Optional classifier/runtime approval only as secondary defense | Product spec FR-AUTO-010; ADR 0008; Open Question OQ-APPROVAL-01 |
+| Optional classifier/runtime approval only as secondary defense | Product spec FR-AUTO-010; ADR 0008. Closed July 31, 2026 by ADR 0032: no runtime approval gate exists for MCP tool calls, and a custom classifier is redundant against typed bounded write schemas. |
 | Gateway delivery is best effort, not enterprise/lossless | Product spec §5.7; Architecture §§5.3, 11; ADR 0006; Testing event contract/E2E |
 | ESPN MCP, Events, and reference preparation need narrowly scoped ESPN credentials when they call the shared library | Product spec NFR-SEC-004; Architecture §§3.2–3.8, 8.3; ADRs 0022 and 0024 |
 | Implementation phase order may change | Architecture §13; Testing §5 |

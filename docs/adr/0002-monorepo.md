@@ -13,6 +13,14 @@ The ESPN integration should nevertheless remain clean enough to extract or publi
 
 Keep application packages, event services, OpenClaw configuration/workspace, infrastructure, fixtures, documentation, and root tooling in one repository.
 
+The repository is intended to become public. It is a product with one
+installation rather than a framework with one user: no compatibility is owed
+to anyone else, but the portable/installation seam defined by ADR 0014 is
+maintained regardless, because its value is present-tense data-lifecycle
+discipline rather than speculative portability. ADR 0031 keeps all
+installation-specific values and secret material outside the repository so
+that publication requires no disentangling.
+
 Maintain independent Python package boundaries for:
 
 - `espn-fantasy`;

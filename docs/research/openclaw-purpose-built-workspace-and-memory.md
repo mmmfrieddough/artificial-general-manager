@@ -75,8 +75,13 @@ recent-note priming after reset. `memory_search` and `memory_get` are retrieval
 tools; the agent writes Markdown through ordinary file tools.
 
 The bundled `session-memory` hook is separately enabled and writes a recent
-transcript excerpt to a dated memory file on `/new` or `/reset`. Dreaming is
-optional. Neither is required for root `MEMORY.md`.
+transcript excerpt to a dated memory file on `/new` or `/reset`. Dreaming
+**defaults to enabled** under `plugins.entries.memory-core.config.dreaming`
+and must be positively disabled; an earlier revision of this document
+incorrectly described it as opt-in. Neither is required for root `MEMORY.md`.
+
+`USER.md` is a built-in directive layer rather than an unused file. See
+`docs/research/agent-memory-structures.md` and ADR 0027.
 
 Memory search can deliberately use full-text search only with provider
 `none`, avoiding an embedding API dependency. This is sufficient for the
@@ -114,7 +119,8 @@ Before enabling open-memory writes:
 1. Inspect the actual injected bootstrap files and their sizes.
 2. Prove that `AGENTS.md`, `SOUL.md`, skills, and other repository paths reject
    write, replace, rename, and deletion attempts.
-3. Prove that `MEMORY.md` can be read and minimally edited.
+3. Prove that `USER.md` and `MEMORY.md` can be read and minimally edited, and
+   that injected size equals raw size for every bootstrap file.
 4. Prove that no dated memory, `DREAMS.md`, or session-memory output appears.
 5. Trigger a pre-compaction flush with and without qualifying content.
 6. Confirm the flush updates only `MEMORY.md`, preserves existing entries, and

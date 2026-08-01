@@ -1,7 +1,7 @@
 # Product Roadmap
 
 **Status:** Durable delivery plan  
-**Last updated:** July 29, 2026
+**Last updated:** July 31, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/testing-strategy.md`, `docs/context-plan.md`,
 `docs/strategy-spec.md`, and
@@ -50,6 +50,17 @@ authorized Telegram message
 - Verify native Telegram DM pairing/first-owner bootstrap and the private-chat
   metadata needed to reject group, channel, forwarded, and unauthorized
   credential input before a privileged connection tool runs.
+- Pin an OpenClaw release of 2026.2.23 or later and confirm long polling with
+  no webhook configuration.
+- Present the Telegram surface deliberately: bot name, avatar, and
+  pre-conversation descriptions; underscore skill commands registered with
+  non-user-invocable skills excluded; tool-call narration and status drafts
+  suppressed; no acknowledgement reactions; link previews off; the football
+  response prefix; channel error delivery limited to once per cooldown; and a
+  provisional typing indicator with its disable setting as the fallback.
+- Establish output formatting conventions: brief posture in `SOUL.md` covering
+  the supported markup subset, absence of tables, and phone-width monospace
+  blocks, with workflow-specific output shape carried by each owning skill.
 - Configure and probe both first-slice local stdio MCP adapters, including
   child cleanup, tool filters, stdout/stderr discipline, and an initially
   unconfigured ESPN connection. Validate the reusable third-adapter packaging
@@ -67,9 +78,13 @@ authorized Telegram message
   must be absent rather than merely invocation-denied.
 - Pre-seed the purpose-built workspace with the project `AGENTS.md` and
   `SOUL.md`; disable the starter bootstrap, generic heartbeat, dated memory,
-  session-memory hook, and dreaming. Prove that only root `MEMORY.md` is
-  writable and that the selective usage-triggered flush cannot create a
-  journal.
+  session-memory hook, and dreaming, preferring a supported setting over
+  filesystem denial where one exists. Prove that only root `USER.md` and
+  `MEMORY.md` are writable and that the selective usage-triggered flush cannot
+  create a journal.
+- Pin the bootstrap character caps and assert that injected size equals raw
+  size for every bootstrap file, since exceeding a cap truncates the injected
+  copy silently while leaving the on-disk file intact.
 - Verify the pinned OpenClaw mechanism that inserts the reference after
   completed history and before the latest trigger while excluding it from
   transcript, memory, and compaction.
@@ -110,7 +125,7 @@ authorized Telegram message
   adjustment risks double-counting.
 - Put complete common strategy in persistent context and make the complete
   `STR-SKILL-LINEUP` procedure automatically available through
-  `audit-lineup`, using `docs/strategy-spec.md` as the authoring source.
+  `audit_lineup`, using `docs/strategy-spec.md` as the authoring source.
 - Manually exercise hard infeasibility, soft availability with a
   latest-useful fallback, missing projection, FLEX placement, locks, stale
   approval, and no-action.
@@ -139,9 +154,19 @@ authorized Telegram message
 - Waiver/FAAB and trade writes.
 - Fantasy Data MCP, NFL.com latest weekly injury reports/current game-day
   inactives, and optional consumer-backed ESPN general NFL enrichments.
-- Structured-memory implementation and advanced league-relative calculations.
-  The first slice may exercise the curated open `MEMORY.md`, but its
-  recommendation and write must remain correct with that file empty or absent.
+- The `owner_setup` knowledge phase. ESPN connection is in the first slice;
+  the manager and league-convention pass is not, since every workflow must
+  remain correct with both memory files empty.
+- Advanced league-relative calculations, including computed manager-behavior
+  measures — optimal-lineup shortfall, transaction frequency, claim timing,
+  and injured-player resolution speed — which require historical rosters and
+  projections and are intended to supersede subjective manager assessment
+  rather than supplement it.
+  The first slice may exercise both curated memory layers, but its
+  recommendation and write must remain correct with those files empty or
+  absent. ADR 0027 removes structured memory from this list: it is the
+  built-in `USER.md` directive layer rather than a schema engine, so it carries
+  no implementation cost of its own.
 - Autonomous writes, publication, API fallback, and full recovery drill.
 - Exact intra-turn replacement of the ambient current-reference block. Revisit
   only when a pinned OpenClaw release exposes a supported modifying
@@ -160,13 +185,17 @@ authorized Telegram message
      `OQ-ESPN-01`, `OQ-ESPN-03`, and relevant OpenClaw assumptions.
    - Establish sanitized fixtures and capability matrices.
 2. **Repository and runtime foundation**
-   - Monorepo/package skeleton, CI, NixOS/OpenClaw/Telegram host, native
+   - Monorepo/package skeleton, CI, stateless Ansible provisioning of the
+     Hetzner host, manually triggered deploy and teardown workflows,
+     NixOS/OpenClaw/Telegram host, native
      first-owner pairing, three independently packageable stdio MCP adapters
      with only ESPN Fantasy MCP and Fantasy Tools MCP enabled initially,
      single-league mutable installation profile, protected atomic ESPN
      credential bundle, purpose-built mixed-permission workspace, custom
-     immutable bootstrap files, sole writable `MEMORY.md`, absent
-     dated/session/dreaming memory and web tools, static bootstrap secrets,
+     immutable bootstrap files, writable `USER.md` and `MEMORY.md`, pinned
+     bootstrap character caps with a no-truncation assertion, absent
+     dated/session/dreaming memory and web tools, externally held secrets
+     written to the host at deploy time,
      write disable, and OpenAI flagship GPT through embedded OpenClaw with
      subscription-auth/runtime smoke tests.
    - Add the single shared ESPN HTTP policy adapter with the versioned request
@@ -193,14 +222,21 @@ authorized Telegram message
      write, and verification.
 7. **Phase-aware scheduled reconciliation**
    - Runtime-derived installation-owned jobs, weekly planning, phase guards,
-     scheduler inventory/diff, planner-liveness recovery, and an independent
-     full-state backstop.
+     scheduler inventory/diff, the single declared reconciliation tick, and an
+     independent full-state backstop.
    - Inspect the pinned native agent-facing scheduler first. Use it directly
      when its effective schema is narrow enough; add a thin adapter only if
      unacceptable control-plane fields cannot be removed.
 8. **Events**
    - SQLite checkpoints, thin Gateway events, best-effort retry, bounded
      material event tape, and smallest-workflow routing.
+   - Prove the suppressed-delivery model before enabling monitoring: an
+     injection without the delivery flag runs a turn without speaking, the
+     messaging tool delivers from within that turn, and an event concluding
+     nothing notable produces no Telegram message.
+   - Select queue mode from event priority. Test `interrupt` for
+     partial-output leakage and next-turn state stability, and confirm the
+     main session was established from an inbound Telegram message first.
 9. **Waiver and roster workflows**
    - Available-player pool, FAAB/priority state, scarcity, replacement value,
      roster surplus, legal alternatives, and gated add/drop/claim writes.
@@ -234,8 +270,10 @@ authorized Telegram message
       eligibility, historical official inactives, or guaranteed return
       timelines.
 13. **Operational autonomy and recovery**
-    - Non-empty tested autonomous-write allowlist, backup/restore drill, and
-      measured runtime/cost tuning.
+    - Non-empty tested autonomous-write allowlist, a restore drill, and
+      measured runtime/cost tuning. No rebuild cadence is guaranteed, so the
+      drill remains a deliberate exercise rather than something normal
+      operation satisfies.
 
 Later roadmap-only features include:
 
@@ -246,6 +284,11 @@ Later roadmap-only features include:
 - executable counter/modify support until ESPN capability is verified;
 - the optional owner-configured weekly trade challenge, including approval
   behavior and whether another outgoing proposal satisfies the week;
+- tappable approval buttons using native command-action dispatch, resolving
+  the referenced proposal from the retained conversation tail. Typed approval
+  already works, so this is a mobile convenience. Callback-routed buttons are
+  not the path, since they require channel plugin code the project otherwise
+  avoids entirely;
 - a dedicated projection-change event source only if scheduled freshness
   proves inadequate; and
 - a restricted read-only, attributed, approved-domain search lane only if

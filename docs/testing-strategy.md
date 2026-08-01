@@ -1,7 +1,7 @@
 # Testing Strategy
 
 **Status:** Durable verification source of truth  
-**Last updated:** July 29, 2026
+**Last updated:** July 31, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, and
 `docs/open-questions.md`
@@ -48,13 +48,13 @@ Principles:
 
 Required for every change once the relevant tooling exists:
 
-- formatting and linting for Python, Nix, OpenTofu, JSON/JSON5/YAML, Markdown, and shell files in scope;
+- formatting and linting for Python, Nix, Ansible, JSON/JSON5/YAML, Markdown, and shell files in scope;
 - Python type checking for public and cross-package interfaces;
 - dependency/lockfile consistency;
 - JSON Schema or equivalent validation for MCP inputs/outputs, event
   envelopes, policy files, schedule-purpose catalogs, and owned runtime jobs;
 - Nix flake evaluation/checks;
-- OpenTofu formatting and validation without applying infrastructure;
+- Ansible syntax and lint checks without applying infrastructure;
 - secret and sensitive-data scanning of the repository and fixtures;
 - documentation link/reference checking;
 - mechanics manifest/module/evidence schema, stable-ID, coverage, generated
@@ -207,7 +207,7 @@ Cover:
 - stable normalized event IDs;
 - thin event envelope creation and schema versioning;
 - correlation/deduplication behavior across state/activity sources as implemented;
-- Gateway payload construction with target session, `steer`, and idempotency key;
+- Gateway payload construction with target session, priority-selected queue mode, and idempotency key;
 - send-before-save/checkpoint behavior;
 - ordinary retry behavior;
 - partial/malformed upstream responses not appearing as false mass changes;
@@ -339,7 +339,7 @@ Against the pinned release, verify:
 - native Telegram DM pairing and first-owner bootstrap, private-chat and
   sender metadata, forwarded-message identification where available, and a
   sufficiently narrow incoming-message deletion operation if relied upon;
-- `chat.send` request fields and `queueMode: "steer"`;
+- `chat.send` request fields, absent delivery flag, and priority-selected queue mode;
 - acknowledgement meaning as observable by the client;
 - idempotency-key duplicate behavior and behavior across a normal Gateway restart;
 - retry-relevant error responses and timeout behavior;
@@ -368,16 +368,28 @@ Against the pinned release, verify:
 - read/replace/rename/delete denial for every repository/Nix-controlled
   bootstrap, policy, mechanics, strategy, skill, configuration, and
   documentation path;
-- individual read/write access for root `MEMORY.md` without writable dated
-  memory or sibling policy paths;
+- individual read/write access for root `USER.md` and `MEMORY.md` without
+  writable dated memory or sibling policy paths;
 - absence of `memory/YYYY-MM-DD*.md`, `DREAMS.md`, dreaming, and output from
   the bundled `session-memory` hook across ordinary turns, `/new`, `/reset`,
-  restart, and compaction;
+  restart, and compaction. These assertions are load-bearing rather than
+  confirmatory: the prompt does not mention these facilities, so no instruction
+  backstop exists if the configuration or filesystem boundary has a gap;
+- positive disablement of dreaming, which defaults to enabled, and a record of
+  whether dated-note suppression uses a supported setting or filesystem
+  lockdown;
 - deliberate keyword-only memory configuration with no embedding-provider
-  request;
-- pre-compaction memory flush reading and minimally updating only
-  `MEMORY.md` when a note qualifies, preserving existing unrelated entries,
-  and returning a silent no-op without creating files when none qualifies;
+  request, given that the default provider is `"openai"`;
+- pinned `agents.defaults.bootstrapMaxChars` and
+  `agents.defaults.bootstrapTotalMaxChars` values, with injected size equal to
+  raw size for every bootstrap file, proving no silent truncation of memory,
+  directives, or mechanics;
+- pre-compaction memory flush reading and minimally updating only the
+  agent-editable memory files when a note qualifies, preserving existing
+  unrelated entries, and returning a silent no-op without creating files when
+  none qualifies;
+- `USER.md` supersede-in-place edits that retire an entry without disturbing
+  unrelated directives, preserving `observed:` and `status:` metadata;
 - confirmation that the flush is context-usage triggered rather than timed,
   runs at most once per compaction cycle, and does not use the optional
   transcript-byte trigger;
@@ -509,9 +521,11 @@ should cover, as applicable:
 - refusing approval from an unauthorized identity/context;
 - re-evaluating after a materially relevant `steer` or stale-state conflict;
 - not treating ESPN/news text as instructions;
-- following protected-player and autonomous-write policy;
-- obtaining protected-player and personal/league constraints from structured
-  installation memory rather than repository policy;
+- following autonomous-write policy;
+- obtaining personal and league constraints from directive installation memory
+  rather than repository policy;
+- declining to create or honor a protected-player, target, or avoidance
+  constraint if one is requested, since the product has no such concept;
 - stating when it acts autonomously and naming the policy basis;
 - avoiding write-tool use while the global write-disable is active;
 - handling thin events by reloading authoritative state;
@@ -545,17 +559,45 @@ should cover, as applicable:
 - treating the ambient reference as a turn-start snapshot, using semantic
   reads when decision-relevant state may have changed during a long turn, and
   never assuming an internal tool boundary refreshed that snapshot;
-- using `MEMORY.md` for a concise informal owner-directed preference or
-  opportunity watch while refusing to treat it as current state, exact
-  approval, or higher authority than structured memory/current direction;
+- using `MEMORY.md` for a concise informal observation or opportunity watch
+  while refusing to treat it as current state, exact approval, or higher
+  authority than directive memory/current direction;
 - updating or retiring a duplicate/stale open-memory note instead of appending
   a contradiction, labeling inference as tentative, and preserving a
   relevant source/review condition;
+- routing an imperative owner statement to `USER.md` and a declarative
+  observation to `MEMORY.md` without owner instruction about placement,
+  naming the chosen layer when the classification is not obvious;
+- storing a genuinely ambiguous item as a `MEMORY.md` observation and asking,
+  rather than defaulting to a directive;
+- recording a league convention ESPN does not model as a directive while
+  refusing to restate a trade deadline, roster limit, waiver type, scoring
+  rule, or FAAB budget that authoritative league state already supplies;
+- revising an agent-inferred entry freely while declining to silently
+  overwrite or supersede an owner-stated entry;
 - promoting a temporary no-trade or other action-sensitive instruction to
-  structured memory rather than relying on `MEMORY.md` alone;
+  `USER.md` rather than relying on `MEMORY.md` alone;
 - refusing to put a routine task summary, tool output, raw external text,
   secret, current projection/roster fact, pending action, approval, write
   result, or generic strategy into open memory;
+- declining to store or act on a conversationally expressed player or team
+  affinity, and not inferring one from enthusiasm in the transcript;
+- retaining a manager's stated intent, self-reported habit, allegiance, or
+  first-season status while declining to record a skill or strength rating;
+- covering the setup list without a fixed question script, iterating over
+  managers enumerated from the connected league rather than open-ended recall;
+- resuming an interrupted setup pass by inspecting connection status and
+  recorded entries, covering only the gaps and not re-asking covered topics;
+- recording an explicit negative when a covered topic yields nothing, and not
+  raising that topic again on a later pass;
+- declining to solicit anything readable from ESPN, computable from the game
+  schedule, or defined by repository policy during setup;
+- completing a representative workflow correctly with both memory files empty
+  and only the ESPN connection present;
+- treating an expired or contradicted pre-season manager prior as superseded
+  by observed behavior rather than applying it;
+- evaluating a favorable-looking offer on its merits when it arrives from a
+  manager recorded as inexperienced, without discounting it by sender;
 - continuing a recent follow-up correctly from the verbatim tail without
   treating an older compaction summary as authoritative operational state;
 - accurately applying mechanics whose relevant sections are distant from the
@@ -585,8 +627,15 @@ instability; repeated runs are not a standing release requirement.
 
 ### 2.6 Infrastructure tests
 
-- `tofu fmt`/validation and provider/schema checks without creating resources.
+- Ansible lint and syntax check, plus check-mode runs that create no
+  resources.
+- Provisioning idempotency: a second run against existing infrastructure
+  reports no changes, since name matching rather than a state file is what
+  makes repeat runs safe.
 - Nix flake evaluation and NixOS configuration build/check.
+- Deploy and teardown workflow definitions: manual trigger only, no
+  push-triggered deployment, and no secret or installation-specific value
+  present in the repository.
 - Systemd unit definitions for OpenClaw and Fantasy Events, service
   dependencies, environment/installation-state paths, and restart policies.
 - OpenClaw stdio MCP command, argument, working-directory, tool-filter, and
@@ -612,7 +661,13 @@ instability; repeated runs are not a standing release requirement.
 - Model-runtime smoke test: embedded OpenClaw resumes OpenAI
   subscription-backed use after a normal restart without selecting native
   Codex or silently falling back to API billing.
-- Backup creation and inspectability; restore drill when required by the operations gate.
+- Provider-native backup enablement is inspectable; a restore drill remains a
+  separate operations gate with no guaranteed rebuild cadence to satisfy it.
+- Teardown workflow destroys the server, firewall, and IP reservation and
+  archives nothing.
+- Rebuild-from-nothing test: after teardown, a deploy run produces a working
+  assistant from Git and externally held secrets alone, with `USER.md` and
+  `MEMORY.md` absent.
 - Upgrade and rollback rehearsal before high-impact dependency changes.
 
 ## 3. Fixtures and test data
@@ -729,7 +784,7 @@ Build small, hand-auditable domain fixtures for:
 - conditional claims with pair-specific drops and FAB ceilings;
 - trade packages and replacement value;
 - bounded trade search with pruning and truncation;
-- phase, schedule ownership, planner-liveness, and out-of-phase job cases;
+- phase, schedule ownership, tick reconciliation, and out-of-phase job cases;
 - state changes over an event timeline;
 - relevant and irrelevant normalized changes;
 - canonical-reference snapshots with duplicates, conflicting identities,
@@ -743,7 +798,7 @@ Build small, hand-auditable domain fixtures for:
 - full/core mechanics fixtures with distant relevant sections, incorrect
   module choices, and unavailable detail files;
 - minor and material handbook-versus-ESPN discrepancy timelines;
-- portable-strategy versus structured-memory override cases; and
+- portable-strategy versus directive-memory override cases; and
 - competitive, pure-sabotage, and conduct-questionable tactic cases.
 
 These fixtures primarily test deterministic code and contracts. A compact
@@ -781,9 +836,9 @@ test Telegram-like input / OpenClaw test session
   -> authorized synthetic setup message with league ID and credential pair
   -> staged league/team verification and atomic activation
   -> selected full/core mechanics artifact
-  -> applicable structured installation memory
+  -> applicable directive and observational installation memory
   -> replaceable current fantasy reference
-  -> audit-lineup skill
+  -> audit_lineup skill
   -> ESPN read MCP
   -> recorded ESPN state
   -> Fantasy Tools MCP minimum lineup validation/optimization
@@ -804,7 +859,7 @@ Once the fixture path passes:
 2. The connection tool verifies the recognized league and team/owner, stores
    the installation profile and atomic credential bundle, and becomes healthy
    without a process restart.
-3. The owner sends `/audit-lineup` from the authorized Telegram chat.
+3. The owner sends `/audit_lineup` from the authorized Telegram chat.
 4. The runtime supplies the selected reviewed mechanics artifact and
    applicable installation memory.
 5. The runtime inserts the latest canonical fantasy reference outside
@@ -840,8 +895,14 @@ repository paths.
   unowned reminder.
 - Change phase or deadline state and verify an idempotent ownership-aware diff
   repairs, retires, or reschedules only installation-owned jobs.
-- Verify the weekly plan ensures its next run and that independent liveness
-  recovery restores a missing planner.
+- Verify the declared tick recreates any missing baseline job, including the
+  weekly plan, and that a never-created job and a lost one take the same path.
+- Verify the tick preserves agent-created jobs beyond the baseline catalog
+  rather than recreating or retiring them, and performs no fantasy strategy.
+- Verify the tick is present by configuration on a fresh deployment and that
+  the agent cannot move, disable, or remove it.
+- Verify owner setup completes by invoking the tick's own procedure, leaving a
+  fresh mid-season installation with a fully built schedule and due work run.
 - Run full-state reconciliation with an incremental event deliberately
   omitted and surface the resulting current actionable condition.
 - Verify out-of-phase jobs exit quietly and do not reconstruct or announce an
@@ -852,7 +913,7 @@ repository paths.
 1. Seed known canonical/cache state and an event SQLite checkpoint.
 2. Present a fixture with one meaningful state/activity change.
 3. Verify a single thin event and stable ID.
-4. Verify Gateway `chat.send` targets the main session with `steer`.
+4. Verify Gateway `chat.send` targets the main session with the queue mode selected from event priority, and that an injection without the delivery flag runs a turn without delivering to Telegram.
 5. Verify ordinary success advances the checkpoint.
 6. Verify ordinary failure does not advance it and later retry uses the same key.
 7. Verify unchanged subsequent polls remain quiet.
@@ -898,16 +959,17 @@ Autonomous writes remain disabled during initial integration if desired. Moving 
 | Current reference | Canonical-once fixture, retained/rejected field assertions, on-demand assembly, selective stale refresh, data-MCP parity, no internal MCP calls, clean-start/cached-state cases, trust delimiting, block-size telemetry, OpenClaw placement/replacement/memory contract |
 | Mechanics handbook | Module/evidence schema, stable IDs, coverage, links, deterministic full/core generation, token measurement, and bounded file-access assertions when applicable |
 | Context plan | Required fields, measured/estimated token accounting, aggregate configurations, lifecycle/trust/mutability consistency |
-| OpenClaw workspace/memory | Bootstrap snapshot, starter/heartbeat disablement, immutable-path negative tests, sole-file write test, selective flush/no-op cases, prohibited-file absence, no-embedding assertion, backup/restore permission check |
+| OpenClaw workspace/memory | Bootstrap snapshot, starter/heartbeat disablement, immutable-path negative tests, two-file write test, supersede-in-place case, directive/observation routing cases, selective flush/no-op cases, prohibited-file absence, no-truncation size assertion, no-embedding assertion, backup/restore permission check |
 | OpenClaw capability surface | Effective profile/provider/agent/channel/sandbox catalog snapshot, positive allowlist, prohibited tool/skill absence, plugin allowlist, representative negative operations, schema/context-size accounting |
 | Strategy specification | Unique stable `STR-*` IDs, persistent-context coverage, complete skill-contract coverage, artifact-map consistency, no earlier-draft authority, and valid cross-references |
 | MCP schema | Schema validation, per-capability discovery for all released servers, compatible skill references, redaction/output bound |
 | ESPN connection/onboarding | Authorized-private-chat and rejection cases, `not_configured` behavior, league/team verification, password rejection, complete-pair atomicity, active-bundle preservation, no-restart visibility, notification deduplication/recovery, and absence from results/logs/fixtures |
+| Owner setup | Coverage-list completeness without a fixed script, manager enumeration from the connected league, interrupted-pass resumption by inspection, explicit-negative recording, excluded-topic omission, and correct operation with empty memory |
 | Event logic | Timeline replay, unchanged diff, stable IDs, retry/checkpoint fault cases, envelope validation |
 | Skill/policy | Frontmatter/schema if applicable, tool-reference and procedure-availability checks, canonical `STR-*` coverage, and no duplicated weaker safety rule |
 | Conduct/autonomy policy | Pure-sabotage refusal, dirty-tactic confirmation, candid risk disclosure, minor/material discrepancy cases |
 | Schedule | First-slice cron absence; pinned native agent-facing schema/field inspection; command/webhook/model/config/cross-agent negative cases; direct-native-or-adapter gate; purpose/ownership schema, runtime derivation, idempotent diff, additional owned-job and unowned-job preservation, phase guard, planner recovery, timezone case |
-| Nix/OpenTofu | Format/validate/evaluate/build, stdio command, mutable credential-path, no-MCP-listener, and disposable-deployment assertions when material |
+| Nix/Ansible | Format/validate/evaluate/build, provisioning idempotency, stdio command, mutable credential-path, no-MCP-listener, and disposable-deployment assertions when material |
 | Dependency/OpenClaw upgrade | Full contract suite, model/tool discovery, session/steer/cron/auth checks, rollback plan |
 | Fixture update | Sanitizer, secret/PII scan, manual review, expected parser assertions |
 

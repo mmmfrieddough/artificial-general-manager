@@ -532,16 +532,16 @@ E/F/I/K records.
 This remains separate from transcript memory, the repository baseline, and
 the replaceable live reference. Its schema and relationship to open
 agent-managed memory require a dedicated design session. A working name is
-**structured installation memory**.
+**directive or observational installation memory** under ADR 0027.
 
 | ID | Candidate | Revised disposition and rationale |
 |---|---|---|
 | N01 | Owner's durable preferences and strategy | **Structured memory · Initial.** Explicit owner-specific preferences and strategy overrides remain outside Git. |
-| N02 | Protected players and hard constraints | **Structured memory · Initial.** Authoritative installation-specific constraints; exact mutation and confirmation rules require the memory design. |
+| N02 | Protected players and hard constraints | **Rejected.** A constraint of this kind restricts the search space at unbounded and unobservable cost, because the move it blocks is never surfaced for review. Removed from the plan entirely rather than deferred. |
 | N03 | Manager negotiation tendencies | **Structured memory · Planned.** Structured, sourced observations for trade workflows. |
 | N04 | Manager behavioral patterns backed by history | **Derived in the relevant workflow · Planned.** Compute measurable patterns from C17/C19 rather than storing a duplicate notebook assertion. Only a user-confirmed interpretation may become N03. |
-| N05 | Manager fandom or known player preferences | **Conditional structured memory · Planned.** Retain only when explicitly supplied or confirmed and useful to negotiation; never infer it from a small transaction sample. |
-| N06 | League norms | **Split without duplication · Planned.** Compute measurable norms from league history inside the relevant workflow. Store only explicit commissioner conventions or user-confirmed social norms in structured memory. |
+| N05 | Manager fandom or known player preferences | **Conditional observational memory · Planned.** Retain only when explicitly supplied or confirmed and useful to negotiation; never infer it from a small transaction sample. Observations are weighed, not obeyed. |
+| N06 | League norms | **Split without duplication · Planned.** Compute measurable norms from league history inside the relevant workflow. Store only explicit commissioner conventions or user-confirmed social norms, as directives where compliance is intended. Never restate a setting ESPN enforces. |
 | N07 | Player scouting narratives | **Retired · Reject product integration.** They create an unstructured competing player assessment. |
 | N08 | Agent-generated hypotheses | **Retired from the initial notebook design · Reject.** An open-ended hypothesis store adds provenance, contradiction, expiry, and self-reinforcement complexity without an approved consumer. |
 | N09 | User corrections | **Structured memory · Initial.** High priority until superseded by authoritative current facts. |

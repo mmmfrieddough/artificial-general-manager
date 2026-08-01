@@ -1,6 +1,6 @@
 # ADR 0022: Accept owner-only Telegram delivery for ESPN connection setup and credential rotation
 
-**Status:** Accepted
+**Status:** Accepted; setup flow extended by ADR 0028
 **Date:** July 28, 2026
 
 ## Context

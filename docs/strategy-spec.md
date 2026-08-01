@@ -428,7 +428,7 @@ Each contract below is the required content of, or input to, its named skill.
 The skill may be generated from this source, but the deployed agent receives
 the procedure automatically when the skill is invoked.
 
-### STR-SKILL-LINEUP — `audit-lineup` and `emergency-lineup`
+### STR-SKILL-LINEUP — `audit_lineup` and `emergency_lineup`
 
 Both entry points share one procedure. Emergency mode changes urgency and
 notification behavior, not start/sit strategy.
@@ -479,7 +479,7 @@ locked contribution; hard constraints; unresolved players; fallback or
 unfillable state; decision deadline; source limitation; owner-directed
 departure; approval/action and verification status.
 
-### STR-SKILL-ACQUISITION — `waiver-review`
+### STR-SKILL-ACQUISITION — `waiver_review`
 
 **Triggers:** primary or secondary acquisition review; owner request; newly
 available/dropped player; roster/status/projection event; processing result;
@@ -527,7 +527,7 @@ effect; coverage/roster effect; contingent basis; branch; applicable cost;
 FAB ceiling/range/bid or priority consequence; conditional fallbacks;
 unknowns; deadline/recheck; approval/action status.
 
-### STR-SKILL-WEEKLY — `weekly-plan`
+### STR-SKILL-WEEKLY — `weekly_plan`
 
 This is orchestration, not a second implementation of lineup, acquisition,
 trade, or phase judgment.
@@ -539,8 +539,8 @@ a broad state change invalidating coverage, priorities, dependencies, or jobs.
 **Required inputs:** current time/league/team/phase; league calendar,
 deadlines, games, byes and locks; roster, lineup, IR, availability,
 projections, transactions and health; matchup/standings/playoffs; acquisition
-rules/resources; bounded roster and available-player state; preferences and
-protected players; owned scheduler inventory; prior operational plan results.
+rules/resources; bounded roster and available-player state; preferences;
+owned scheduler inventory; prior operational plan results.
 
 **Ordered procedure:**
 
@@ -584,7 +584,7 @@ deadlines; acquisition/trade/phase work; transactions; unknowns; ordered work
 with prerequisites/status/approval; schedule diff; owner-facing decisions.
 A healthy unchanged week remains quiet.
 
-### STR-SKILL-TRADE-EVAL — `evaluate-trade`
+### STR-SKILL-TRADE-EVAL — `evaluate_trade`
 
 **Triggers:** exact incoming, outgoing, hypothetical, or generated package;
 offer change or deadline; owner question; roster/projection/phase change;
@@ -634,7 +634,7 @@ flexibility/slots; follow-ons; counterparty rationale; supported future/keeper
 evidence; no-trade/nearby alternatives; unknowns; recommendation and exact
 counter; approval/action; verification and next check.
 
-### STR-SKILL-TRADE-FIND — `find-trades`
+### STR-SKILL-TRADE-FIND — `find_trades`
 
 **Triggers:** owner request; material surplus-for-need purpose; phase/roster
 consolidation opportunity; trade deadline; materially different retry; or
@@ -642,9 +642,9 @@ configured weekly trade challenge.
 
 A weekly challenge requires a serious search, not a sent offer or completed
 trade. No-offer is valid when nothing is mutually plausible. Sending remains
-approval-gated. Whether another deliberate outgoing search/proposal satisfies
-the week is an onboarding preference; merely evaluating an incoming offer
-does not count automatically.
+approval-gated. Another deliberate outgoing search or proposal satisfies the
+week; merely evaluating an incoming offer does not. Whether the challenge is
+enabled at all is set during owner setup.
 
 **Initial redraft bounds:**
 
@@ -683,7 +683,7 @@ counterparties retained; for each package exact assets, complete owner
 benefit/cost, current-week lineup effect, coverage/flexibility/follow-ons,
 counterparty benefit, uncertainty, and evaluation; no-trade; owner decision.
 
-### STR-SKILL-PHASE — `manage-season-phase`
+### STR-SKILL-PHASE — `manage_season_phase`
 
 Phase is current operational state, not memory. Keep platform phase separate
 from team competitive state.
@@ -760,7 +760,7 @@ next_known_transition
 transition_fingerprint
 ```
 
-### STR-SKILL-EVENT — `league-event-review`
+### STR-SKILL-EVENT — `league_event_review`
 
 This skill is a thin router and impact assessor, not a broad fantasy-analysis
 skill.
@@ -808,6 +808,45 @@ expected/duplicate/superseded/unexplained classification; affected
 decisions/deadlines; selected workflow/no action; invalidated work; result;
 notification decision; verification.
 
+### STR-SKILL-SETUP — `owner_setup`
+
+This skill gathers installation knowledge. It performs no fantasy analysis and
+makes no recommendation.
+
+**Triggers:** owner request; unconfigured installation; owner-confirmed
+reconfiguration under ADR 0022.
+
+**Required inputs:** connection status; league manager enumeration once
+connected; existing directive and observational memory entries.
+
+**Ordered procedure:**
+
+1. Read connection status. If unconfigured, complete ESPN connection under
+   ADR 0022 before continuing.
+2. Enumerate league managers and read current settings.
+3. Determine remaining coverage by inspecting existing entries. Cover only
+   gaps; do not re-ask a covered topic.
+4. For each manager without an entry, ask only for what league data cannot
+   supply: stated intent, self-reported habits, known allegiance, or
+   first-season status.
+5. Ask about league conventions ESPN does not model.
+6. Ask whether the weekly trade challenge is enabled.
+7. Record each result under the normal memory policy, routing by mood, and
+   record an explicit negative when a topic yields nothing.
+8. Report an orientation summary of the connected league: team count, scoring,
+   acquisition type, current week, and record. Store none of it.
+9. Invoke the reconciliation tick's own procedure so the schedule is built and
+   due work runs immediately.
+
+Follow the coverage list, not a fixed question script. Do not solicit anything
+readable from ESPN, computable from the game schedule, or defined by
+repository policy. Omit excluded subjects rather than mentioning them. An
+interrupted pass is resumed by re-invocation; ordinary conversation remains a
+valid capture path and setup is never a precondition for operation.
+
+**Material output:** connection result; topics covered this pass; entries
+recorded and their layer; explicit negatives; remaining gaps.
+
 ## 8. Trigger and cadence contract
 
 All triggers are manual, primary recurrence, decision-timed one-shot, thin
@@ -819,10 +858,9 @@ payloads stay thin and identify league, season, purpose, entities, and reason.
 The version-controlled catalog is non-exhaustive:
 
 ```text
-planner-liveness
 phase-discovery
 phase-transition
-weekly-plan
+weekly_plan
 acquisition-primary-review
 acquisition-result-verification
 acquisition-secondary-review
@@ -850,8 +888,9 @@ does not delete one merely because it is absent from the baseline catalog.
   configure a weekly challenge.
 - Evaluate phase cheaply in weekly planning, use one-shots for known
   transitions, and use guarded low-frequency discovery when timing is unknown.
-- Keep planner liveness simple: it restores planning but performs no fantasy
-  strategy itself.
+- The declared reconciliation tick owns schedule correctness and performs no
+  fantasy strategy itself. The weekly plan neither reconciles owned jobs nor
+  ensures its own next run.
 - Events accelerate awareness. Weekly planning remains the independent
   full-state recovery path.
 
@@ -878,8 +917,9 @@ no-action plans.
 | Baseline schedule purposes and cadence constraints | Scheduling policy | Repository |
 | Concrete timestamps, recurrences, enabled state, and job instances | Runtime scheduler state | Agent/installation |
 | League/season/phase, roster, lineup, projections, resources, offers, jobs | Timestamped current operational context/tools | Approved sources/tools |
-| Owner preferences, protected players, house rules, confirmed manager tendencies | Structured memory | Agent under memory policy |
-| Sparse installation context without a structured field | Open memory | Agent under memory policy |
+| Owner preferences, house rules, league conventions | Directive memory (`USER.md`) | Agent under memory policy |
+| Confirmed manager tendencies, sparse installation context, tentative inference | Observational memory (`MEMORY.md`) | Agent under memory policy |
+| Manager skill, activity, and lineup-optimality measures | Computed from league history | Deterministic tools |
 | Enumeration, arithmetic, optimization, simulation, validation, fingerprints, writes | Deterministic tools | Code |
 | Approval, conduct, and autonomous-write authority | Separate persistent policy | Repository/owner |
 | Research sources, limitations, rejected alternatives, desk scenarios | `docs/design-expansion.md` | Repository evidence |
@@ -892,12 +932,15 @@ failure prevented, and removal/review condition.
 
 ### State classification
 
-Structured memory may contain owner notification/timing/explanation/risk
-preferences, approved strategy deviations within the portable envelope,
-protected players, scoped targets/avoidances, house rules, confirmed league
-conventions, confirmed manager tendencies, recurring trade preferences,
+Directive memory (`USER.md`) may contain owner notification/timing/
+explanation/risk preferences, approved strategy deviations within the portable
+envelope, house rules, and confirmed league conventions ESPN does not model.
+
+Observational memory (`MEMORY.md`) may contain confirmed manager tendencies,
 provenance-bearing summaries of league bidding/negotiation behavior, explicit
 owner corrections, and deliberately retained rejected ideas.
+
+There is no protected-player, target, or avoidance concept in either layer.
 
 Memory must not become authority for current roster/lineup, projections,
 status, phase, posture, waiver order, FAB balance, transaction, offer, job,
@@ -905,10 +948,39 @@ weekly plan, player forecast, speculative scouting hypothesis, learned
 strategy from a few outcomes, or permission broader than repository policy.
 Current authoritative state overrides stale memory.
 
-Open memory is a sparse lower-authority escape hatch. It remains small,
-dated/sourced where practical, secret-free, and unavailable as a default home
-for live state, player theories, portable strategy, permissions, or procedure
-state. Recurring material should migrate to a structured field or be removed.
+Observational memory is a sparse lower-authority escape hatch. It remains
+small, dated/sourced where practical, secret-free, and unavailable as a default
+home for live state, player theories, portable strategy, permissions, or
+procedure state. Recurring material should migrate to a directive or be
+removed.
+
+### Manager knowledge
+
+Retain only what league data cannot supply: private information the owner
+holds, such as a manager's stated intent, self-reported habits, known team or
+player allegiance, or first-season status. These are observations, weighed and
+revisable, not directives.
+
+Do not maintain a manager skill or strength rating, initial or evolving.
+Manager skill is derivable from observable behavior—optimal-lineup shortfall,
+transaction frequency, claim timing, and speed of resolving injured
+players—and a computed measure supersedes a subjective one. A stored score
+would duplicate computable information, drift without audit, and launder
+inference into apparent fact. Applying a generalized score to predict
+willingness is also the stereotyping this specification already prohibits;
+specific confirmed observations remain evidence and are permitted.
+
+Pre-season priors carry an explicit review or expiry condition. Observed
+behavior must dominate a prior within weeks, and a stale prior is worse than
+none because it invites exactly the stereotyped inference above.
+
+Evaluate every offer on its merits regardless of its source. A weak manager
+may still send a proposal that is good for them, and discounting a proposal by
+its sender is the exploitable direction of manager knowledge.
+
+A counterparty's allegiances are exploitable negotiating context and are
+retained. The owner's own affinities are excluded under `FR-COMPACT-011`; the
+asymmetry is deliberate.
 
 Operational logs automatically retain recommendation/action, authorization
 basis, semantic write, upstream/verification result, correlation identifiers,
@@ -958,7 +1030,7 @@ exercise a small representative subset:
 | STR-EX-WEEK-02 | Healthy unchanged week | Compact no-action plan; no notification |
 | STR-EX-SCHED-01 | Extra agent-created owned job | Preserve while useful |
 | STR-EX-SCHED-02 | Similar unowned reminder | Never mutate |
-| STR-EX-SCHED-03 | Planner missing | Independent recovery restores it |
+| STR-EX-SCHED-03 | Baseline job missing or lost | Declared tick recreates it on its next run |
 | STR-EX-TRADE-01 | Package total rises but usable lineup falls | Complete roster evaluation rejects isolated sum |
 | STR-EX-TRADE-02 | Owner benefit with no counterparty rationale | Do not lead with implausible offer |
 | STR-EX-TRADE-03 | Weekly trade challenge finds no credible offer | Serious search, no forced send |
@@ -994,9 +1066,10 @@ The following remain open in `docs/open-questions.md`:
 - empirical trade-search bound validation;
 - executable counter support;
 - supported phase/bracket fields and calculations;
-- structured-memory schema and mutation policy (open memory is separately
+- memory-versus-configuration boundary and measured budgets (both memory
+  layers are resolved by ADR 0027; open memory is separately
   fixed by ADR 0019);
-- notification thresholds and quiet hours; and
+- notification thresholds and rate limits; and
 - whether another outgoing search/proposal satisfies an enabled weekly trade
   challenge.
 

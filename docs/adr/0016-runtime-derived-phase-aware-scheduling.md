@@ -1,6 +1,7 @@
 # ADR 0016: Derive phase-aware assistant schedules at runtime
 
-**Status:** Accepted
+**Status:** Accepted; onboarding scope clarified by ADR 0028; reconciliation
+ownership amended by ADR 0029
 **Date:** July 26, 2026
 **Supersedes:** ADR 0009
 
@@ -70,9 +71,9 @@ instance, and timezone. Reconciliation:
 
 The primary active-season weekly plan is the comprehensive current-state
 reconciliation backstop. It verifies prior-plan results, derives the next
-planning horizon, creates decision-timed follow-ups, reconciles owned jobs, and
-ensures its own next run exists. A minimal independent installation-owned
-liveness mechanism detects and restores a missing or overdue planner.
+planning horizon, and creates decision-timed follow-ups. ADR 0029 subsequently
+moved owned-job reconciliation and next-run assurance to a single declared
+reconciliation tick and removed the separate planner-liveness mechanism.
 
 Fantasy Events remains the long-running watcher for ESPN and later approved
 sources. Events accelerate awareness and route to the smallest affected
@@ -88,14 +89,14 @@ limited to infrastructure work such as backups.
 - The agent can schedule newly discovered needs without editing the portable
   baseline.
 - Scheduler reconciliation requires explicit ownership and identity, current
-  phase derivation, mutation verification, and planner-liveness recovery.
+  phase derivation, and mutation verification.
 - The initial slice carries no cron schema or adapter complexity.
 - The later scheduling slice prefers the native agent-facing tool when
   pinned-version evidence proves it narrow enough; an adapter is contingent,
   not foundational.
 - Additional agent-created jobs must be observable and retired when their
   purpose expires.
-- Exact cron expressions, quiet hours, retry timing, and owner-specific
+- Exact cron expressions, retry timing, and owner-specific
   cadence remain runtime/onboarding choices.
 
 ## Alternatives rejected
