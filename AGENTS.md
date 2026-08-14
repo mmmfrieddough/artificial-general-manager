@@ -42,10 +42,10 @@ directory. Each tool's README carries its worked invocation.
 - **A document's authority is declared in its own status line.** Read it before
   trusting the contents. Several non-authoritative documents read as normative —
   `docs/original-design.md` is 1794 lines titled "Agreed design and
-  implementation handoff" and is superseded history. Where a historical,
-  research, or exploration document conflicts with a durable source of truth or
-  a later ADR, the durable document wins
-  (`docs/documentation-migration.md` §1).
+  implementation handoff" and is superseded history. Where any non-durable
+  document conflicts with a durable source of truth or a later ADR, the durable
+  document wins (`docs/documentation-migration.md` §1). A design that has not
+  been applied is not current structure, however finished it reads.
 
 - **`docs/research/` authorizes no feature.** Those documents record what was
   observed on a date, and the two draft ones say so in their status lines
@@ -77,12 +77,6 @@ directory. Each tool's README carries its worked invocation.
 - **Unresolved choices are not ADRs.** They stay in `docs/open-questions.md`
   until decided, classified by blocking scope: blocks implementation, blocks
   later feature, or nonblocking.
-
-- **Significant decisions go through `docs/proposals/`.** Each proposal's status
-  line is load-bearing: an applied one names its date and every file it was
-  applied to, while **"Proposed — not yet applied" means the design it describes
-  does not exist yet** — do not read it as current structure. See
-  `docs/proposals/draft-support.md` for the applied shape.
 
 - **Adding an ADR means adding its row** to the table in `docs/adr/README.md`,
   including any supersession it causes.
