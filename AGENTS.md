@@ -7,16 +7,13 @@ npm --prefix tools/espn-draft-harness install
 npm --prefix tools/espn-draft-harness run verify
 ```
 
-`verify` is 22 fidelity checks asserting the simulator still matches observed
-ESPN behaviour, each citing a section of `docs/research/espn-draft-api.md`. It is
-the only executable check in the repository.
+`verify` is the draft harness's fidelity suite: assertions that the simulator
+still matches observed ESPN behaviour, each citing a section of
+`docs/research/espn-draft-api.md`.
 
-The other tools are invoked directly and anchor their paths to the script, so
-they run from any directory. `python3 tools/draft-board/build.py --help` and
-`python3 tools/nfl-availability/derive.py --help` list the flags; each tool's
-README carries a worked invocation. `derive.py` downloads twelve seasons from
-nflverse on first run. `node tools/espn-draft-harness/src/sim.js` starts the
-draft simulator, which needs no credentials and makes no network calls.
+Everything under `tools/` is standalone and self-contained — Python tools are
+standard-library only and anchor their paths to the script, so they run from any
+directory. Each tool's README carries its worked invocation.
 
 ## Where to look
 
@@ -28,77 +25,68 @@ draft simulator, which needs no credentials and makes no network calls.
 | the change touches fantasy strategy or procedure — anything with a `STR-` id | `docs/strategy-spec.md` (1882 lines; find by id) |
 | you hit something undecided, or need the current assumption for an `OQ-` id | `docs/open-questions.md` |
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
-| you are touching ESPN draft protocol, wire formats, or `draftStrategy` | `docs/research/espn-draft-api.md` (1798 lines; evidence only, see Traps) |
 | you need delivery order or what is in the first vertical slice | `docs/roadmap.md`, and `docs/documentation-migration.md` §5 for the slice boundary |
+| you are working in `tools/` | that tool's own README, and the research document it cites |
+| you are touching ESPN wire behaviour — endpoints, fields, ids, draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts |
 | a seasonal audit may be due | `docs/repository-maintenance.md` |
 
 ## Traps
 
-- **ADRs supersede one another.** Six of the thirty-seven are superseded —
-  0003, 0005, 0007, 0009, 0010, 0021 — and several others carry "amended by"
-  qualifiers. Check the Status column in `docs/adr/README.md` before citing an
-  ADR; citing a superseded one is worse than citing none.
+- **`AGENTS.md` means two different things here.** This file is repository
+  guidance for coding agents. The `AGENTS.md` named throughout
+  `docs/product-spec.md` and `docs/architecture.md` is a *different, deployed*
+  artifact — the operating contract shipped in the OpenClaw workspace
+  (`FR-SKILL-011`, `FR-SKILL-012`). Requirements about that file do not describe
+  this one. Neither may absorb the mechanics handbook (`OQ-CONTEXT-03`).
 
-- **`docs/original-design.md` and `docs/design-audit.md` are historical.** The
-  original is titled "Agreed design and implementation handoff" and is 1794
-  lines, so it reads as authoritative and is not. Where it conflicts with the
-  durable documents or a later ADR, the durable documents win
+- **A document's authority is declared in its own status line.** Read it before
+  trusting the contents. Several non-authoritative documents read as normative —
+  `docs/original-design.md` is 1794 lines titled "Agreed design and
+  implementation handoff" and is superseded history. Where a historical,
+  research, or exploration document conflicts with a durable source of truth or
+  a later ADR, the durable document wins
   (`docs/documentation-migration.md` §1).
 
-- **`docs/research/` authorizes no feature.** `espn-draft-api.md` and
-  `draft-strategy.md` say so in their own status lines — "Not a specification,
-  and it authorizes no feature" — and the rest are dated evidence to be
-  revalidated against the pinned release. They record what was observed, not
-  what may be built. `docs/design-expansion.md` and
-  `docs/design-context-candidates.md` are likewise marked non-authoritative.
+- **`docs/research/` authorizes no feature.** Those documents record what was
+  observed on a date, and the two draft ones say so in their status lines
+  outright: "Not a specification, and it authorizes no feature." Evidence that a
+  thing is possible is not a decision to build it.
 
-- **ESPN D/ST player ids are negative.** `-1` is the unfilled-slot sentinel, so
-  the correct filled-pick test is `playerId !== -1`, never `playerId > 0`. That
-  filter once deleted every defence and produced a phantom "REST omits D/ST"
-  finding that survived four runs — see `docs/research/espn-draft-api.md` §4.3,
-  which also carries the methodology lesson: a measurement repeated through the
-  same code is one observation, not a replication.
+- **ADRs supersede and amend one another.** Check the Status column in
+  `docs/adr/README.md` before citing one — supersession chains more than one
+  step deep exist. Citing a superseded ADR is worse than citing none.
 
-- **Draft socket frames must end with `\n`.** An unterminated frame is silently
-  discarded on a socket that still looks healthy — no error, no close. `PING`
-  answered with `PONG` is the only proof the write path works.
+- **ESPN's league-applied pregame projection is the sole numerical forecast**
+  (ADR 0011). Do not invent, substitute, blend, or import a replacement, and do
+  not add a fallback projection when it is unavailable — missing stays missing
+  and unknown stays unknown.
 
-- **`PROVEN` in `tools/espn-draft-harness/src/mockserver.js` is observed ESPN
-  behaviour.** Changing an entry means you have new evidence. `HYPOTHESES` is
-  what is not established; those defaults are guesses and `--hyp` flips them.
-
-- **`captures/`, `artifacts/`, and `profile*/` are gitignored** because they
-  contain league and account identifiers. Do not commit them, and do not paste
-  their contents into documents.
-
-- **The QB tier availability factor is preseason-only.** In-season rest-of-season
-  projections may already encode role, which would double-count it — `OQ-DRAFT-B`
-  is open on exactly this.
-
-- **There is no application source yet.** `tools/` is standalone research
-  tooling, not the product. `docs/proposals/repository-scaffolding.md` is
-  "Proposed — not yet applied", so the package layout it describes does not
-  exist; do not treat it as the current structure or grow product code inside
-  `tools/`.
+- **The deployed agent's capability surface is deliberately minimal.** No
+  generic web search or browser (ADR 0015), and absence from the model-visible
+  catalog is the primary control for anything unsupported (ADR 0020). Adding a
+  tool, plugin, or skill to that surface is an ADR-level decision, not an
+  implementation convenience.
 
 ## Working here
 
 - **Requirement ids have one owning file.** `FR-`/`NFR-` in
   `docs/product-spec.md`, `STR-` in `docs/strategy-spec.md`, `OQ-` in
   `docs/open-questions.md`, `RM-` in `docs/repository-maintenance.md`. Cite the
-  id rather than copying the text.
+  id rather than copying the text — a copied requirement is a future wrong one.
 
 - **Unresolved choices are not ADRs.** They stay in `docs/open-questions.md`
-  until decided, classified by blocking scope (blocks implementation / blocks
-  later feature / nonblocking).
+  until decided, classified by blocking scope: blocks implementation, blocks
+  later feature, or nonblocking.
 
-- **Significant decisions go through `docs/proposals/`.** An applied proposal
-  records its status date and an "Applied to" list naming every file it changed;
-  see `docs/proposals/draft-support.md`. Adding an ADR means adding its row to
-  the table in `docs/adr/README.md`.
+- **Significant decisions go through `docs/proposals/`.** Each proposal's status
+  line is load-bearing: an applied one names its date and every file it was
+  applied to, while **"Proposed — not yet applied" means the design it describes
+  does not exist yet** — do not read it as current structure. See
+  `docs/proposals/draft-support.md` for the applied shape.
+
+- **Adding an ADR means adding its row** to the table in `docs/adr/README.md`,
+  including any supersession it causes.
 
 - **ADRs record decisions and rationale, not implementation detail** — no
-  filenames, table names, or helper libraries (`docs/adr/README.md`).
-
-- **There is no CI.** Verification is whatever you run locally, which is the
-  fidelity suite above.
+  filenames, table names, helper libraries, or formatting tools
+  (`docs/adr/README.md`).
