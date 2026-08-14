@@ -1,0 +1,70 @@
+# Contributing
+
+This project is early in development. Small, focused contributions that match
+the current implementation stage are easiest to review.
+
+Read `docs/product-spec.md` §7, "Explicit non-goals and rejected approaches",
+before proposing a feature. A number of plausible additions have already been
+considered and declined there, each with its reasoning.
+
+## Issues
+
+Bug reports and project ideas are welcome through the issue forms. Blank issues
+are disabled, so the forms are the way in.
+
+**An accepted issue is not queued work.** Submissions from outside the project
+begin as intake: they arrive without labels and enter the implementation queue
+only when they are placed there deliberately. If you would like to implement
+something, say so in the issue and wait for it to be placed before investing in
+a large change.
+
+Implementation work is organised with milestones, tracker issues, dependencies,
+and a label scheme. `AGENTS.md` documents that machinery; it is not something a
+submission needs to supply.
+
+## Pull requests
+
+Keep each pull request cohesive and reviewable. In the description:
+
+- explain what changed and why;
+- link the relevant issue, using `Closes #123` when merging should close it;
+- list the commands you ran and their results, rather than asserting that they
+  passed;
+- call out documentation changes, limitations, and follow-up work.
+
+**Keep the durable documents true.** A specification here may describe
+behaviour before it is built, so a change has to move the documents in both
+directions: implementing part of a specification must not leave that document
+describing the behaviour as planned, and no document may describe unbuilt
+behaviour as though it already exists. `AGENTS.md` explains how each document's
+status line declares its authority, and which documents are historical rather
+than current.
+
+## Working locally
+
+The draft harness is the only component with dependencies:
+
+```console
+npm --prefix tools/espn-draft-harness install
+npm --prefix tools/espn-draft-harness run verify
+```
+
+`verify` is a fidelity suite asserting that the bundled ESPN draft simulator
+still matches the behaviour recorded in `docs/research/espn-draft-api.md`.
+
+The remaining tools under `tools/` use the Python standard library only and need
+nothing beyond `python3`. They resolve their own paths, so they run from any
+directory, and each carries a README with a worked invocation.
+
+**Never commit credentials or league data.** ESPN captures, browser profiles,
+and downloaded datasets are gitignored because they contain account and league
+identifiers. Issue and pull request text is not covered by any gitignore, so the
+same care applies when quoting output.
+
+## Where things live
+
+`AGENTS.md` is the entry point: it routes to the durable documents by the kind
+of change you are making, and records the traps worth knowing before you start.
+
+`docs/` holds the specifications, `docs/adr/` the decisions and their reasoning,
+and `docs/open-questions.md` the questions that are deliberately still open.

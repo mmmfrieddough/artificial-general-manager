@@ -35,6 +35,7 @@ entry point.
 | you are working in `tools/` | that tool's own README, and the research document it cites |
 | you are touching ESPN wire behaviour — endpoints, fields, ids, draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts |
 | a seasonal audit may be due | `docs/repository-maintenance.md` |
+| an outside issue or pull request needs placing, or setup instructions change | `CONTRIBUTING.md` |
 
 Infer the relevant rows from the requested area instead of requiring the user to
 repeat them. Where a request is broad, choose a scoped first slice and say which.
