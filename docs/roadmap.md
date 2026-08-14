@@ -1,7 +1,7 @@
 # Product Roadmap
 
 **Status:** Durable delivery plan  
-**Last updated:** July 31, 2026
+**Last updated:** August 1, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/testing-strategy.md`, `docs/context-plan.md`,
 `docs/strategy-spec.md`, and
@@ -240,14 +240,43 @@ authorized Telegram message
 9. **Waiver and roster workflows**
    - Available-player pool, FAAB/priority state, scarcity, replacement value,
      roster surplus, legal alternatives, and gated add/drop/claim writes.
+   - Resolve the waiver order model from league settings and implement both
+     `STR-WF-PRIORITY` sub-policies plus the waiver-priority context tool. The
+     owner's league is priority-governed, so this branch is the one exercised
+     live; the FAB branch and its context tool are built and fixture-tested but
+     will not receive controlled live verification.
+   - Define positional scarcity and build the positional market survey. This is
+     repair rather than expansion: `STR-SKILL-ACQUISITION`, WF-04, and the
+     reference alert set already depend on a "scarcity" concept that has no
+     contract. The current-period version needs only weekly projections and
+     structural facts, so it does not wait on `OQ-ESPN-03`.
+   - Raise the Events cadence across the whole nightly waiver processing
+     window and activate dependent work on observed completion rather than a
+     clock. Record timestamps for waiver-related state transitions from the
+     first run so that `OQ-ESPN-05` becomes answerable from real data; the
+     season begins before any observation is possible, so the initial design
+     must not depend on the answer.
+   - Build the ADR 0034 plan artifact store, its Fantasy Tools write path, the
+     predicate and precondition evaluation, and the reconciliation-tick expiry
+     sweep. This is what makes `STR-WF-PRIORITY`'s deliberate wait realizable;
+     without it the strategy assumes a capability that does not exist.
 10. **Initial trade workflows**
    - Trade history, bounded redraft packages, bilateral complete-roster
      evaluation, optional weekly trade challenge, and separately gated trade
      actions.
+   - Counterparty positional vulnerability from the market survey, the
+     trade-leverage acquisition purpose, and its displacement test and
+     retirement trigger. Anything reasoning past the current scoring period is
+     gated on ADR 0033 and `OQ-ESPN-03`.
 11. **League-relative calculations**
     - Weekly fantasy-team score sequence, mean/median/last-three, all-play
       record, past/remaining fantasy-league strength of schedule, playoff
       state, and visible formulas/sample sizes.
+    - Recent-result surprise: per-period actual against the in-force
+      projection, two-tailed, ownership-tagged, components not composites.
+      Gated on `OQ-ESPN-03` establishing that a past period's stored projected
+      value preserves the pregame figure; if it is overwritten retrospectively
+      the comparison is meaningless and the block does not ship.
 12. **External football-status data**
     - Enable Fantasy Data MCP first with NFL.com's latest published weekly
       injury report: practice participation, injury reason, and game
@@ -269,15 +298,49 @@ authorized Telegram message
       daily practice history, complete transactions/roster lists, exact return
       eligibility, historical official inactives, or guaranteed return
       timelines.
+    - Add the ESPN general NFL headline block: one call per reference build,
+      no retained news state, drop video and premium items, take the top ten
+      in returned order without imposing a sort or a relevance filter. Record
+      top-ten composition weekly against `OQ-DATA-06`; the offseason sample
+      was dominated by evergreen trackers and the in-season yield is the
+      thing that decides whether this block survives. Add the player-scoped
+      fantasy news endpoint as an on-demand Fantasy Data read rather than
+      ambient context.
 13. **Operational autonomy and recovery**
     - Non-empty tested autonomous-write allowlist, a restore drill, and
       measured runtime/cost tuning. No rebuild cadence is guaranteed, so the
       drill remains a deliberate exercise rather than something normal
       operation satisfies.
+14. **Draft preparation**
+    - Build the league-aware value board from ESPN's league-applied projections
+      on the ADR 0036 VORP baseline, with the ADR 0035 availability factors, and
+      write it as `draftStrategy.draftList`. Refuse superflex and 2QB rather
+      than mis-rank them.
+    - Derive the ADR 0037 draft-day one-shots from live draft settings on every
+      run, guard each write with a fresh `inProgress` read, and report a
+      schedule that ESPN has deleted.
+    - Deliver the tier sheet: tier boundaries, the owner's own pick numbers,
+      which tiers cannot survive to the next pick, and the largest
+      board-versus-ESPN-rank disagreements.
+    - Read the completed draft record and produce roster reconciliation,
+      VORP baseline calibration against the actual undrafted set, the deviation
+      log, and the dual-currency roster ranking. No grade.
+    - Ordered last because it needs the write layer and derived scheduling, but
+      it is preseason work: it must land before the draft it serves, not before
+      the season it precedes.
 
 Later roadmap-only features include:
 
-- dedicated preseason draft preparation and live-draft support;
+- **live-draft support** — an agent present in the draft room, driving ESPN's
+  socket. ADR 0036 splits this from preseason draft preparation, which it
+  accepts as a REST-only pre-draft board the owner drafts from manually. What
+  the socket buys is now precisely known: control over **positional allocation**,
+  because the live queue is consumed in strict order while the stored board is
+  not. That is where the measurable draft edge sits. It still requires a
+  persistent transport reacting inside a 90-second clock, exclusive ownership of
+  the league seat — one session per team, so the owner is signed out of ESPN's
+  own clients while it runs — and a supervision surface that does not exist
+  (`OQ-DRAFT-C`). It is not an increment on the read layer;
 - keeper/dynasty offseason, rookie, auction, and future-asset management;
 - trade search beyond two assets per side or involving draft picks, auction
   dollars, or keeper rights;
@@ -291,9 +354,31 @@ Later roadmap-only features include:
   avoids entirely;
 - a dedicated projection-change event source only if scheduled freshness
   proves inadequate; and
+- a tighter post-clear acquisition path, held as one entry because its parts
+  depend on the same missing evidence from `OQ-ESPN-05`: narrowing the polling
+  burst to the league's observed processing band, and a deterministic staged
+  executor that resolves an approved plan's predicate and holds a prepared
+  write so that execution carries no reasoning. Both are worth building only if
+  processing exposes a detectable start, which converts a blind race into a
+  warm-up window; without one, the dominant term is when to begin looking and
+  neither part improves it. Neither is a prerequisite for the capability, whose
+  stated advantage is presence rather than speed, and neither is a reason to
+  enter a reaction-time contest against purpose-built automation; and
 - a restricted read-only, attributed, approved-domain search lane only if
-  observed recurring capability gaps justify revisiting ADR 0015; never a
-  generic browser fallback; and
+  recurring capability gaps the owner has noticed justify revisiting ADR 0015,
+  since no gap-tracking artifact exists; never a generic browser fallback; and
+- distribution-dependent strategy, held as one entry because these stand or
+  fall together on a single missing input: variance-aware lineup leverage
+  (favoring higher-variance starters when a heavy underdog and lower-variance
+  when favored), correlation-aware roster construction beyond bye coverage, and
+  optimizing championship probability directly rather than through weekly
+  points as a proxy. Each is well supported in the wider fantasy and daily
+  fantasy literature, and each requires a defensible player-outcome
+  distribution. ESPN supplies a point estimate whose statistical meaning
+  `FR-REASON-011` declines to assume, and manufacturing the distribution is a
+  competing forecast under ADR 0011. The unlock condition is evidence from
+  `OQ-ESPN-03` that ESPN exposes a usable range; absent that, all three stay
+  closed. Reopening one individually is not a reason to reopen the others;
 - positive-projection matchup-clinching bench logic only if later evidence and
   owner demand justify the edge-case complexity; and
 - a live Sleeper or nflverse adapter, paid consolidated provider, or automated

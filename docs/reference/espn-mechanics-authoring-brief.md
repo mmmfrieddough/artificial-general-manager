@@ -1,7 +1,7 @@
 # ESPN Mechanics Handbook: First-Generation Authoring Brief
 
 **Status:** Approved handoff for a dedicated future authoring session
-**Last updated:** July 26, 2026
+**Last updated:** August 1, 2026
 **Authority:** The authoring session must follow the living requirements and
 ADRs. This brief supplies the task contract; it is not itself mechanics
 authority.
@@ -63,7 +63,20 @@ Required domains:
    unusual timing.
 7. Player availability states and injured-reserve mechanics.
 8. Free agency, waivers, priority, FAAB, claims, drops, processing, and
-   tiebreakers.
+   tiebreakers. Processing coverage must record: that runs occur nightly
+   within a window rather than at a published instant and vary between leagues
+   and runs; the waiver period settings including the "no waivers" option that
+   makes every available player a permanent free agent; that unclaimed players
+   enter a first-come-first-served pool on completion; that a resolved claim
+   moves the receiving team to lowest priority; and the documented reasons a
+   claim fails for causes other than priority. Two questions are load-bearing
+   for `STR-WF-PRIORITY` and currently unresolved: whether one team's several
+   claims in a single run are evaluated round-robin or consecutively, and
+   therefore whether that team's demotion applies before its own later claims
+   in the same run. ESPN's published rules do not address this and secondary
+   sources assert an answer without citing one, so it must carry an explicit
+   evidence state rather than an inherited assertion, and be resolved from
+   observed processing behavior under `OQ-ESPN-05`.
 9. Trades, deadlines, review/veto, pending states, cancellation, and
    commissioner controls.
 10. Fantasy schedules, matchups, standings, tiebreakers, playoffs, byes, and
@@ -76,6 +89,16 @@ Required domains:
     important edge cases.
 14. The semantics of every supported configurable value, without embedding
     one league's selected values.
+15. Projection surface semantics: what ESPN's weekly, season, and any
+    rest-of-season figures each represent, and their stated methodology. This
+    must capture verbatim, with source and date, ESPN's published statement
+    that its multi-game numbers are 17-game projections carrying no injury
+    discount, together with the flat positional games-missed baseline it
+    advises applying — currently ~2 games for QB, WR, and TE and ~3 for RB.
+    ADR 0033 depends on this claim being source-published rather than derived,
+    so it must carry an explicit evidence state and last-verified date and must
+    be re-checked each season under RM-02. Record the semantics only; the
+    conversion policy itself is strategy and lives outside the handbook.
 
 For every domain, cover core mechanics, terminology, controlling settings,
 lifecycle/timing, legality/enforcement, interactions, failure behavior, edge

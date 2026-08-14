@@ -1,7 +1,7 @@
 # Rejected Dynamic-Context Candidates
 
 **Status:** Decision rationale reference  
-**Last updated:** July 26, 2026
+**Last updated:** August 1, 2026
 **Authoritative retained set:** `docs/product-spec.md` §5.4.1  
 **Detailed exploration:** `docs/design-context-candidates.md` and
 `docs/design-expansion.md`
@@ -69,6 +69,15 @@ Reason: they invite the inference that past projection error should alter the
 current ESPN forecast. The only local projection persistence is the latest
 full-precision value and nullable time when a different value was first
 observed.
+
+Scope clarified August 1, 2026: this rejection is about adjusting the forecast.
+It does not reach the counterparty-valuation use added in `STR-EDGE-04`, which
+compares the current projection against the three or four recent actual results
+already retained in the reference to locate where another manager's valuation
+may have drifted. That use makes a claim about a manager rather than a player,
+introduces no historical projection, and requires no new retention. Anything
+needing a stored history of what ESPN projected in a past week remains
+rejected.
 
 ## 4. Injury and availability overreach
 

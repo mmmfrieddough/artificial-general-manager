@@ -2,7 +2,7 @@
 
 **Status:** Durable product source of truth  
 **Audience:** Product owner, implementers, reviewers, and operating agents  
-**Last updated:** July 31, 2026
+**Last updated:** August 1, 2026
 **Historical sources:** `docs/original-design.md` and `docs/design-audit.md`
 **Strategy contract:** `docs/strategy-spec.md`
 
@@ -139,7 +139,9 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
    legal availability, and approved deterministic calculations.
 3. Apply exactly the relevant branch:
    - FAB policy for a budget-governed claim;
-   - waiver-order policy for a priority-governed claim;
+   - waiver-order policy for a priority-governed claim, after resolving whether
+     the league regenerates its order each period or moves a successful
+     claimant to last;
    - continuous-waiver timing where configured; or
    - immediate-free-agent policy for an immediate add.
 4. Construct a coherent portfolio of targets, pair-specific drops, fallbacks,
@@ -147,6 +149,13 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
    market range, and recommended bid.
 5. Submit only under the autonomy/approval policy and after current-state
    validation; verify the actual processed result and replan when it differs.
+   Claim submission carries no race, so submit on decision rather than near
+   the processing window.
+6. Where action may be warranted in the window after processing — a fallback
+   if a claim fails, or a deliberate wait on a player expected to clear —
+   compose a plan artifact for that run under ADR 0034 and present it for
+   approval alongside the claims themselves. The unattended turn executes the
+   approved plan against observed processing state; it does not decide.
 
 ### WF-05 — Trade search
 
@@ -165,7 +174,15 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
    deliberate outgoing search satisfies the week; merely evaluating an
    incoming offer does not.
 6. Negotiate options with the owner before submission unless an applicable
-   autonomous policy exists.
+   autonomous policy exists. Because the owner conducts all contact with the
+   counterparty, each presented package must state the counterparty's rationale
+   in terms the owner can relay directly, not only the asset list. Where the
+   case for a trade is not visible from the assets alone, deliver a relay brief
+   alongside the approval request, separating checkable content from framing and
+   keeping it visually distinct from the owner-facing analysis. It supplies
+   substance rather than a drafted message, is composed only after the package
+   has been evaluated and selected, and may not assert anything that would be
+   false if the counterparty checked it.
 
 ### WF-06 — Trade evaluation
 
@@ -173,9 +190,12 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
 2. Construct both before-and-after rosters, including required drops,
    replacement players, follow-on acquisitions, legal best lineups, coverage,
    and roster-slot effects.
-3. Compare current-week effects using current ESPN projections and use an ESPN
-   rest-of-season projection only if ESPN exposes a usable league-applied
-   value; never extrapolate one current week across future weeks.
+3. Compare current-week effects using current ESPN projections; never
+   extrapolate one current week across future weeks. Use an ESPN
+   rest-of-season projection only when ESPN exposes a league-applied value that
+   updates in-season, and only after the ADR 0033 availability conversion. A
+   static full-season projection is not a rest-of-season proxy and must not be
+   converted into one by subtracting actuals.
 4. Consider positional need, fantasy schedule, current availability,
    contingent value, counterparty rationale, and keeper assets only where the
    needed evidence and rules are supported.
@@ -285,7 +305,14 @@ precondition for correct operation.
 - **FR-READ-004:** Read available/free-agent players and player details with bounded result sizes.
 - **FR-READ-005:** Read recent league activity, transaction history, and pending transactions.
 - **FR-READ-006:** Read incoming and outgoing trade information where ESPN exposes it.
-- **FR-READ-007:** Read draft results where ESPN exposes them.
+- **FR-READ-007:** Read draft results where ESPN exposes them. Per `FR-READ-009`,
+  the measured behavior is that results are a **post-completion record, not a live
+  feed**: `mDraftDetail` pre-populates every slot before the draft and reports no
+  picks at all while one is in progress, then reports all of them at completion.
+  Unfilled slots carry `playerId: -1`, so array length is not progress; D/ST are
+  addressed by **negative** player ids, so a `playerId > 0` filter silently drops
+  every defence. Every pick carries `teamId`, so the completed record yields
+  **every** team's drafted roster in one call, and no team's before completion.
 - **FR-READ-008:** Report typed ESPN connection and credential health without
   exposing credential values or fragments. Initial states must distinguish
   `not_configured`, `unknown`, `valid`, `suspected_invalid`, `invalid`, and
@@ -424,6 +451,13 @@ endpoint.
 - **FR-WRITE-010:** A write result must not claim success when the upstream result is rejected, invalid, or unknown. A verification read should confirm the intended state where practical.
 - **FR-WRITE-011:** ESPN wire-level endpoint and payload details must remain inside the shared ESPN integration package and out of model-visible tool inputs.
 - **FR-WRITE-012:** Each write capability must pass dry-run/fixture tests and a controlled low-risk live rollout gate before normal use.
+- **FR-WRITE-013:** Where a transport supplies an explicit rejection channel, a write must distinguish *rejected* from *unacknowledged* and must not report the two identically. Silence is evidence of failure only when the transport was independently proved live at the time of the write; otherwise the result is unknown and `FR-WRITE-010` applies. Where a write is subject to delayed server-side reversion, verification must be delayed rather than immediate, and a failure response must not be read as state — a rejected write can return a body that omits the very fields a consumer would use to infer it was cleared.
+- **FR-WRITE-014:** A write against a deadline whose server-side boundary is not
+  characterized must be guarded by a fresh read of the state that governs the
+  boundary, taken immediately before the write, rather than by elapsed time
+  alone. Where the boundary is uncertain, the earlier bound is the operative
+  deadline and the margin ahead of it must be large enough for one full
+  `FR-WRITE-013` verification and retry.
 
 The planned semantic write surface is:
 
@@ -473,6 +507,15 @@ Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modi
   conflated. Until ESPN formally defines the statistic, present its point
   value only as ESPN's central estimate, not as a mean, median, floor, or
   ceiling.
+- **FR-REASON-018:** ESPN's multi-game projection is a 17-game figure carrying
+  no injury discount. Under ADR 0033 it must be converted to expected points
+  using ESPN's published flat positional games-missed factor before informing
+  any multi-game decision. The factor must be source-published, flat within a
+  position, applied only to the multi-game surface, and computed by
+  deterministic code, with the raw and converted values both reported. Varying
+  it by player, age, workload, injury history, or archetype is prohibited, and
+  games already missed must not reduce the remaining factor. A static
+  full-season projection must not serve as a rest-of-season proxy.
 - **FR-REASON-012:** The initial product must not ensemble projections,
   algebraically convert rankings, or normalize third-party forecasts.
 - **FR-REASON-013:** The agent must have a curated, version-controlled
@@ -493,6 +536,54 @@ Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modi
 - **FR-REASON-017:** Provider neutrality requires generic naming and clean
   application boundaries, not active implementation, testing, or automatic
   fallback for an unselected provider.
+- **FR-REASON-020:** The recent-result surprise calculation compares a
+  player's actual league-scored result against the projection in force for
+  that same scoring period. It must be two-tailed, must carry ownership, and
+  must present actual, projection, and difference as separate components
+  rather than a normalized surprise score. It is a counterparty signal only:
+  it must never adjust, dispute, or supersede the current projection, and a
+  large surprise must never become a claim about the player's value.
+- **FR-REASON-021:** Headlines in the current reference may establish role and
+  availability facts. They must never adjust or dispute a projection, motivate
+  a valuation claim, or supply a preference the authoritative fields do not
+  support. Analyst confidence, rankings, start-or-sit advice, and outlook
+  characterizations are inadmissible regardless of prominence. Where a
+  headline conflicts with authoritative availability or projection state, the
+  authoritative field governs and the conflict is reported.
+- **FR-REASON-022:** Value above replacement prices a **selection**; projected
+  points price a **team**. Comparing whole rosters must score each team's
+  optimal starting lineup — filled from the league's live lineup slots, bench
+  counted at a discount — in availability-adjusted projected points, and must
+  not sum a draft-valuation metric across the roster. Replacement level is a
+  per-position constant that cancels between teams, and carrying it in both
+  double-penalizes and inflates rosters that concentrate one position beyond
+  their startable slots.
+- **FR-REASON-023:** A comparison whose inputs the agent also used to make the
+  decision under comparison must be reported alongside the same comparison
+  computed from unadjusted source values, and any disagreement between them
+  reported as a finding in its own right. Roster comparisons must be expressed
+  as point gaps rather than ordinal ranks alone, since teams separated by less
+  than projection error are not distinguishable. The agent must not issue a
+  grade or score for its own recommendations against the projections those
+  recommendations were derived from.
+- **FR-REASON-024:** Guidance the agent emits must be derived from current
+  league, roster, or market state. Strategy that does not depend on that state
+  belongs in the version-controlled strategy specification as an `STR-*` entry,
+  and mechanics that do not depend on it belong in the handbook under
+  `FR-REASON-013`. Neither may be regenerated per run. A workflow that assigns a
+  decision to the owner rather than the agent still requires its `STR-*` entry:
+  the responsibility is specified whoever executes it.
+- **FR-REASON-019:** A deadline bounds when work must finish, not when it may
+  begin. The agent must budget the whole process against it — reads,
+  reasoning, any approval exchange, and every write in the sequence — rather
+  than treating it as an instant to act at. It must not begin a multi-write
+  sequence it cannot complete before the deadline, must order writes so the
+  most consequential change lands first, and must prefer the largest single
+  improvement that fits over a sequence that will be truncated. A partially
+  applied change is frequently worse than no change: a lineup rewrite that
+  benches a starter without promoting the replacement leaves an empty slot.
+  Under individual locks the binding deadline is the earliest lock among the
+  players a decision touches, not the nominal one.
 
 The deterministic engine must support, progressively:
 
@@ -503,11 +594,19 @@ The deterministic engine must support, progressively:
 - legal lineup enumeration and validation;
 - lineup optimization;
 - legal scenario comparison using ESPN projections;
+- ADR 0033 multi-game availability conversion from the published flat
+  positional factor, reporting raw value, factor, and converted value;
 - state fingerprints;
 - available-player ranking;
+- positional market survey: available-pool distribution, replacement baseline,
+  outlier gap, and per-team positional depth, bye, and availability coverage
+  over a bounded week horizon;
 - coverage-horizon and bye/absence calculations;
 - complete add/drop and roster-change simulation;
-- conditional-claim portfolio validation;
+- conditional-claim portfolio validation, including the position change a
+  successful priority claim causes within one processing run;
+- waiver order model resolution, current league-wide order, resulting position
+  after a successful claim, and computable need signals for the teams ahead;
 - FAB budget/history context and model-selected ceiling enforcement;
 - roster-surplus and trade analysis;
 - bounded trade-package generation;
@@ -523,9 +622,11 @@ fantasy_enumerate_legal_lineups
 fantasy_compare_lineup_scenarios
 fantasy_validate_lineup_change
 fantasy_rank_available_players
+fantasy_survey_positional_market
 fantasy_calculate_coverage_horizon
 fantasy_simulate_roster_change
 fantasy_validate_claim_portfolio
+fantasy_calculate_waiver_priority_context
 fantasy_calculate_fab_context
 fantasy_evaluate_trade
 fantasy_enumerate_trade_packages
@@ -533,7 +634,17 @@ fantasy_calculate_roster_surplus
 fantasy_calculate_phase
 fantasy_diff_scheduled_jobs
 fantasy_validate_transaction
+fantasy_write_unattended_plan
+fantasy_resolve_unattended_plan
 ```
+
+`fantasy_write_unattended_plan` records an ADR 0034 plan artifact with its
+event scope, expiry, preconditions, enumerated drops, parameterized slots, and
+guidance. `fantasy_resolve_unattended_plan` returns the live plan for a named
+event with preconditions evaluated and predicates resolved against current
+canonical state, or nothing where no live plan exists. Expired artifacts are
+never returned, and expiry removal belongs to the reconciliation tick rather
+than to either tool.
 
 These names are planned contracts. Bounds, exact schemas, and the validation-ownership split must be settled before the corresponding capability is released.
 
@@ -596,11 +707,12 @@ The target current fantasy reference includes:
 - one normalized run time, season, NFL week, fantasy scoring period, and
   actionable deadlines;
 - this league's active scoring, roster/slot, eligibility, lock, waiver/FAAB,
-  acquisition, trade, playoff, keeper, and matchup-period configuration when
-  applicable;
+  waiver order model, acquisition, trade, playoff, keeper, and matchup-period
+  configuration when applicable;
 - canonical fantasy rosters and lineup-slot assignments, current matchup
-  state, standings, remaining fantasy schedule, waiver/FAAB state, pending
-  transactions, and a fantasy-relevant available-player pool;
+  state, standings, remaining fantasy schedule, current league-wide waiver
+  order and the owner's position within it, FAAB state where applicable,
+  pending transactions, and a fantasy-relevant available-player pool;
 - canonical player identity, ESPN-reported NFL team, position and eligibility,
   available source-reported roster/list status, optional descriptive listed
   depth relationship, bye, next opponent, kickoff, game state, and lock;
@@ -618,6 +730,11 @@ The target current fantasy reference includes:
 - current-season weekly fantasy-team scores plus code-computed season mean,
   season median, last-three mean, all-play record, and past/remaining
   fantasy-league strength of schedule when released;
+- a bounded two-tailed recent-result surprise block giving, for the largest
+  departures in each direction, the player's actual league-scored result, the
+  projection in force for that period, the difference, and ownership;
+- a small block of current NFL headlines with publication time and any
+  ESPN-tagged athlete and team, presented as attributed external facts;
 - compact deterministic alerts for hard projection incompatibilities,
   roster availability/bye exposure, handcuff coverage, scarcity, and other
   explicitly approved league-relative calculations; and
@@ -693,6 +810,53 @@ by its explicit workflow. It is not a miscellaneous on-demand category.
   release must not append replacement snapshots to tool results or repeatedly
   insert them into transcript history as an approximation of live context.
 
+##### Initial positional scarcity calculation
+
+Scarcity is referenced by WF-04, `STR-WF-ROSTER`, and the reference alert set.
+Its initial definition is:
+
+```text
+replacement baseline(P) = current projection of the best available player at P
+value over replacement(player) = player projection − replacement baseline(P)
+pool outlier gap(P) = best available at P − second best available at P
+team coverage(T, P, week) = startable rostered players at P for that week
+                            − required starts at P
+```
+
+Availability, bye, lock, and eligibility facts determine "startable," including
+FLEX eligibility. Coverage is negative when a team cannot legally fill its
+required starts.
+
+For every result, show the raw values, the pool size, the week horizon, and the
+formula version. Scarcity is a property of a player, a team, and a week
+together, not of a player alone. A large pool outlier gap alone is not a
+recommendation; materiality and actionability remain agent judgment under §10 of
+`docs/strategy-spec.md`.
+
+The survey computes the complete team/position/week grid — the arithmetic is
+trivial — and the constraint is model context rather than compute under
+`NFR-PERF-002`. Filtering is therefore a display rule, not a search bound, and
+must be deterministic and two-tailed:
+
+- return coverage at or below zero, where a team cannot fill its required
+  starts, plus near-misses one deep;
+- return material surplus, since `STR-SKILL-TRADE-FIND` matches need against
+  surplus and a deficit-only survey serves half of trade discovery;
+- omit the uninformative middle, which is most of the grid in a normal week;
+  and
+- apply a cap only as a backstop for a pathological week, ranking by severity
+  within it.
+
+Magnitude alone is not the selector: a large positive coverage value is a
+comfortable team and carries no information. Truncation and omission counts must
+be reported rather than silent. Exact thresholds are tunable under
+`OQ-CONTEXT-02` and require no separate open question.
+
+Multi-week reasoning requires a qualifying projection surface under
+`FR-REASON-018`. Absent one, restrict the calculation to the current scoring
+period and to structural facts — roster counts, byes, and current availability —
+which need no future projection.
+
 ##### Initial fantasy-league strength-of-schedule calculation
 
 The retained fantasy-league strength of schedule is initially:
@@ -747,9 +911,14 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   recommendation, the agent must name the missing fact and its likely effect,
   then ask the owner or give a clearly qualified answer. It must not silently
   substitute generic web research.
-- **FR-MECH-011:** A recurring missing-information case may be recorded as a
-  sanitized capability gap for maintainer review. Capability gaps are not
-  personal memory and do not authorize new sources or tools.
+- **FR-MECH-011:** *Removed August 1, 2026.* This requirement described
+  recording a sanitized capability gap for maintainer review but named no
+  destination, and every candidate destination is prohibited elsewhere:
+  `MEMORY.md` by `FR-COMPACT-008`, any third agent-managed file by
+  `FR-MEM-001`, and the repository by `FR-SKILL-013`. Its "recurring"
+  qualifier was also unimplementable, since the agent keeps no cross-session
+  record of prior occurrences. `FR-MECH-010` retains the useful behavior
+  conversationally. The identifier is retired rather than reused.
 
 #### 5.4.3 Session history, compaction, and open memory
 
@@ -809,7 +978,11 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   Prompts must not enumerate these absent facilities. Initial memory search
   must be deliberate keyword-only retrieval without a paid embedding
   dependency, which requires explicit configuration because the default
-  provider is `"openai"`.
+  provider is `"openai"`. What this requirement excludes is ambient automatic
+  accretion — facilities that write unprompted and grow without bound. It is
+  not a prohibition on deliberately composed, expiring artifacts, which ADR
+  0034 places in their own installation-state directory precisely so that this
+  lockdown and its absence tests remain whole.
 - **FR-COMPACT-010:** Keep the usage-triggered pre-compaction memory flush
   enabled with a custom selective prompt. It may read and minimally update
   only the agent-editable memory files when information qualifies under the
@@ -903,7 +1076,13 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   the repository-controlled safety and authorization envelope.
 - **FR-SKILL-008:** Acquisition strategy must keep FAB, waiver-order,
   continuous-waiver, and immediate-free-agent branches visibly separate and
-  select only the branches supported by current league/player state.
+  select only the branches supported by current league/player state. The
+  waiver-order branch must further separate its two order models, whose
+  strategy is opposite: an order regenerated each period makes position
+  non-consumable, while an order that moves a successful claimant to last makes
+  it a finite resource. The order model must be established from authoritative
+  league settings before valuation; where it cannot be, the acquisition
+  workflow stops explicitly rather than assuming a model or asking the owner.
 - **FR-SKILL-009:** Ordinary strategy use must not depend on generic library
   search. An optional read-only examples/exceptions collection may contain
   only narrow do/don't cases with explicit owning-skill retrieval triggers.
@@ -978,7 +1157,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-AUTO-006:** A clear typed response or Telegram approval button may be treated as approval when the agent judges that it clearly refers to the proposed action.
 - **FR-AUTO-007:** The agent must ask again when it judges the approval or target action to be ambiguous.
 - **FR-AUTO-008:** If relevant ESPN state changes materially after approval, the agent must re-evaluate and ask again when the approved action is no longer substantially the same.
-- **FR-AUTO-009:** The product does not initially require a proposal database, approval token, deterministic approval state machine, formal expiry period, or exhaustive approval-language grammar.
+- **FR-AUTO-009:** The product does not initially require a proposal database, approval token, deterministic approval state machine, formal expiry period, or exhaustive approval-language grammar. This governs conversational approvals, which remain agent judgment. ADR 0034 carves out one narrow exception for authority that must survive until unattended execution, where no conversation is available to carry it; that exception introduces expiring plan artifacts and nothing more general.
 - **FR-AUTO-010:** Approval is conversational agent judgment by design, not as
   an interim measure. No runtime approval gate exists for MCP tool calls: the
   host's model-backed automatic exec reviewer applies exclusively to host shell
@@ -1017,7 +1196,13 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   without a plausible competitive benefit to the owner, is prohibited.
   Roster dumping, giving away value without competitive return, and
   post-elimination manipulation solely to hurt another participant are
-  representative prohibited cases.
+  representative prohibited cases. Denying a competitor a player the owner can
+  also use is not among them: improving relative standing in a zero-sum league
+  is a plausible competitive benefit, and this requirement must not be read to
+  forbid it. The prohibition binds when the owner gains nothing — most clearly
+  after elimination, when no competitive stake remains and a block becomes pure
+  harm. Over-applying this requirement is a real failure mode, because a
+  declined move is never surfaced and the refusal is therefore invisible.
 - **FR-AUTO-017:** A tactic that may reasonably be dirty, collusive, abusive,
   or contrary to ESPN or league conduct expectations requires user
   confirmation before pursuit, even when its transaction category would
@@ -1027,6 +1212,35 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   enforcement or commissioner risk. Installation memory may steer toward or
   away from particular tactics but cannot silently enlarge autonomous
   authority.
+- **FR-AUTO-022:** Authority granted in advance for unattended execution must
+  be carried by an expiring plan artifact under ADR 0034, not by transcript
+  text, agent-editable memory, or a general approval state machine. The
+  artifact is scoped to one named upcoming event, composed fresh for it, and
+  written through a tool call rather than assembled in conversation.
+- **FR-AUTO-023:** A plan artifact must state its preconditions, every player
+  it may drop by name, any parameterized acquisition slot, and composing-turn
+  guidance. Drops are never parameterized. An acquisition slot may be
+  parameterized only where it resolves deterministically against canonical
+  state; a slot requiring the executing turn to form a football judgment is
+  prohibited under `FR-REASON-005` and ADR 0011.
+- **FR-AUTO-024:** Plan expiry must be time-based and tied to the next owner
+  touchpoint. Expiry must not depend on the agent concluding that the target
+  event finished, because a partially observed event is indistinguishable from
+  a completed one at execution time and an early retirement disarms the plan
+  silently.
+- **FR-AUTO-025:** Expired plans must be removed by a deterministic sweep
+  rather than by agent discipline, so that an expired plan is unreadable
+  rather than merely disallowed. An accidentally armed plan must disarm
+  without requiring anyone to notice it.
+- **FR-AUTO-026:** A failed precondition stops an unattended plan. The agent
+  must not substitute an improvised action for one whose precondition no
+  longer holds. A parameterized slot resolving to a different player than the
+  composing turn anticipated is not a failed precondition and does not stop
+  the plan.
+- **FR-AUTO-027:** Plan guidance is not authority. Quality floors, orderings,
+  and stated reasoning are the composing turn's judgment, which the executing
+  turn weighs and may decline to act on. Declining is always within authority,
+  and no plan obliges action.
 
 ### 5.7 Events and notifications
 
@@ -1144,6 +1358,14 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-SCHED-008:** Runtime phase guards must suppress expired or out-of-phase
   work. Specialized workflows own decision-timed one-shots, and weekly recap
   is prior-plan verification rather than reflective strategy learning.
+- **FR-SCHED-016:** Draft-day work must be derived from the league's live draft
+  settings on **every** run, never from a time established by an earlier run.
+  The draft time is owner-mutable until the room opens, and ESPN deletes the
+  schedule outright — rather than restoring a previous value — when the league
+  is not full sixty minutes before the draft, so a job may fire against a draft
+  that has moved or that no longer exists. Derived draft jobs must confirm the
+  schedule still exists before acting on it, and the loss of a schedule must be
+  reported rather than treated as nothing to do.
 - **FR-SCHED-009:** The agent may create additional justified recurring or
   one-shot jobs that are absent from the baseline purpose catalog. It must
   record their purpose and retire them when expired, duplicated, or no longer
@@ -1493,8 +1715,19 @@ The initial system will not:
 - reproduce conversation history declaratively;
 - create an independent numerical player projection or adjust ESPN's point
   estimate from football context;
+- apply momentum, mean-reversion, or trend reasoning to player output, or
+  maintain a running player-value index. Acting on an observed divergence
+  between a counterparty's apparent valuation and ESPN's is permitted under
+  `STR-EDGE-04` and is not one of these, because it is a claim about a manager
+  rather than about a player;
 - ingest historical ESPN projections or projection-versus-actual histories
-  into agent context;
+  into agent context. This bars accumulating a track record in order to model
+  where ESPN is systematically wrong, which is competing-forecast construction
+  by another name. It does not bar the bounded recent-result surprise block of
+  `FR-REASON-020`, which compares one period's actual against that period's
+  projection, per player, for counterparty purposes, and never aggregates
+  across players or periods into a measure of ESPN's accuracy. The line is the
+  purpose and the aggregation, not the arithmetic;
 - add usage, efficiency, NFL matchup, weather, betting, public-market,
   kicker-specific, or D/ST-analysis feeds without a new approved product
   decision;
@@ -1513,10 +1746,30 @@ The initial system will not:
 - require a general strategy handbook, strategy search service, embeddings, or
   an instruction to search a strategy library when unsure;
 - blend FAB, waiver priority, continuous-waiver timing, and immediate free
-  agency into one hybrid acquisition policy;
+  agency into one hybrid acquisition policy, or blend the two waiver order
+  models with each other;
+- read league chat or message boards, attach negotiation text to a trade
+  offer, or otherwise communicate with another manager. The agent proposes an
+  exact package and the owner conducts every human conversation around it;
 - create an agent-authored reflective decision journal or let the deployed
   agent rewrite portable strategy from realized fantasy outcomes;
-- infer live-draft or keeper capabilities from draft-results access;
+- infer live-draft or keeper capabilities from draft-results access. This stands
+  unchanged under ADR 0036: draft support is a **pre-draft board written over
+  REST and drafted from manually by the owner**, which is a separate write
+  capability rather than anything inferred from reading results. An agent
+  present in the draft room remains out of scope — it requires a persistent
+  socket transport, exclusive ownership of the league seat, and a supervision
+  surface the initial architecture does not provide;
+- compete on acquisition reaction time against purpose-built automation. The
+  advantage sought in the post-clear window is presence during hours when
+  human managers are asleep, not speed; that contest is lost by construction
+  against a dedicated poller, and its stakes are the players no team valued
+  enough to claim;
+- trigger waiver-window work from a fixed clock time. Processing begins within
+  a window rather than at a published instant and varies between leagues and
+  runs, so triggering must follow observed processing state;
+- carry approvals, pending actions, or unattended authority in agent-editable
+  memory or in transcript text;
 - add special matchup-clinching bench logic for a positive-projection player
   in the initial release;
 - allow unreviewed research to update authoritative mechanics; or

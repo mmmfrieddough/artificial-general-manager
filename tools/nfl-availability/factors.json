@@ -1,0 +1,48 @@
+{
+  "basis_games": 17,
+  "seasons": "2014-2025",
+  "season_pairs": 11,
+  "method": "games played, prior-season ranking, cluster bootstrap by player",
+  "games_missed": {
+    "QB": 2.51,
+    "RB": 3.38,
+    "WR": 2.56,
+    "TE": 3.1,
+    "K": 3.15
+  },
+  "games_missed_ci": {
+    "QB": [
+      1.94,
+      3.23
+    ],
+    "RB": [
+      2.7,
+      4.13
+    ],
+    "WR": [
+      2.05,
+      3.17
+    ],
+    "TE": [
+      2.45,
+      3.82
+    ],
+    "K": [
+      2.28,
+      4.21
+    ]
+  },
+  "dst_games_missed": 0.0,
+  "qb_tier": {
+    "threshold_rank": 17,
+    "deep_games_missed": 4.44
+  },
+  "p": {
+    "QB": 0.8524,
+    "RB": 0.8012,
+    "WR": 0.8494,
+    "TE": 0.8176,
+    "K": 0.8147,
+    "DST": 1.0
+  }
+}

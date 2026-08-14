@@ -2,6 +2,9 @@
 
 **Status:** Accepted
 **Date:** July 26, 2026
+**Amended:** August 1, 2026 — removed the sanitized capability-gap backlog
+clause. The decision itself is unchanged; the removed clause named a mechanism
+that had no permitted destination. See the retired `FR-MECH-011`.
 
 ## Context
 
@@ -26,8 +29,8 @@ contracts. Stable knowledge enters through reviewed repository-controlled
 references. Unknown information remains unknown rather than triggering
 unbounded browsing. When missing information could materially change a
 recommendation, the agent identifies the gap, explains its effect, and asks
-the owner or gives a qualified answer. A sanitized recurring capability gap
-may enter the maintainer backlog; it does not belong in `MEMORY.md`.
+the owner or gives a qualified answer. That conversation is the whole record;
+the deployed agent writes no gap artifact anywhere.
 
 Human-directed maintainer sessions may use the web to research repository
 updates. Their results become operational authority only after review and a

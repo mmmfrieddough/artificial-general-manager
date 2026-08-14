@@ -1,7 +1,7 @@
 # Testing Strategy
 
 **Status:** Durable verification source of truth  
-**Last updated:** July 31, 2026
+**Last updated:** August 1, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, and
 `docs/open-questions.md`
@@ -59,6 +59,21 @@ Required for every change once the relevant tooling exists:
 - documentation link/reference checking;
 - mechanics manifest/module/evidence schema, stable-ID, coverage, generated
   full/core consistency, and token-size validation;
+- strategy coverage validation: every section and subsection of
+  `docs/strategy-spec.md` must resolve to a runtime destination in its §9
+  artifact map, directly or through an ancestor, and the check must fail on an
+  unmapped block. Subsections carrying no identifier of their own are the
+  common case and must resolve through their parent rather than being skipped.
+  Resolution is by destination, not by identifier: a row may name its material
+  descriptively rather than by `STR-` code, and §9's own explanatory
+  subsections describe destinations rather than requiring one. An
+  identifier-only matcher is the wrong implementation and will report false
+  failures.
+  This is the strategy analogue of the mechanics coverage validation above,
+  and it exists because most of the specification's operative detail lives in
+  unidentified subsections whose omission from a generated artifact would be
+  silent — the agent would behave plausibly while missing the boundary the
+  subsection was written to establish;
 - context-plan required-field and aggregate-size validation;
 - `git diff --check` or equivalent whitespace validation.
 
@@ -112,11 +127,53 @@ Cover:
 - lineup change validation;
 - optimizer objectives, constraints, ties, and deterministic output;
 - legal scenario comparison using ESPN projection values;
+- ADR 0033 availability conversion: correct per-position factor, multiplicative
+  per-game form, horizon independence when applied to a rest-of-season value,
+  raw/factor/converted all reported, refusal to apply the factor to a weekly
+  pregame value, refusal to vary it by player, and refusal to reduce it by
+  games already missed;
 - normalized state fingerprints;
 - waiver/free-agent ranking primitives;
+- positional market survey: replacement baseline, value over replacement, pool
+  outlier gap, per-team startable counts against required starts including FLEX
+  eligibility, negative coverage when a team cannot legally fill its starts,
+  and correct behavior when future-week projections are unavailable;
+- survey output filtering: full grid computed, two-tailed materiality selection
+  retaining deficits and material surpluses, uninformative middle omitted, a
+  comfortable high-coverage team not selected on magnitude, the backstop cap
+  engaging only on a pathological week, and omission counts reported rather
+  than truncated silently;
 - coverage-horizon and bye/absence calculations;
-- complete roster-change and conditional-claim portfolio simulation;
-- FAB context, legal bids, and model-selected ceiling enforcement;
+- complete roster-change and conditional-claim portfolio simulation, including
+  a multi-claim run in which winning the first claim changes the position used
+  to evaluate the rest;
+- waiver order model resolution from league settings, current league-wide
+  order, post-claim position under each model, computable need signals for the
+  teams ahead, and explicit failure when the model is absent;
+- waiver period resolution including the "no waivers" setting, which must
+  select the immediate-add branch unconditionally rather than a claim branch;
+- plan artifact lifecycle: time-based expiry evaluation, the reconciliation
+  sweep removing expired artifacts, and an expired artifact being unreadable
+  rather than readable-but-rejected;
+- recent-result surprise: per-period actual against in-force projection,
+  two-tailed selection, ownership tagging, component output with no composite
+  score, and correct behavior for a missing actual, a missing projection, a
+  zero projection, and a player who did not play;
+- news payload handling: dropping video and premium items, preserving
+  returned order rather than re-sorting by publication time, athlete and team
+  identity joins, an item with no athlete tag surviving, and truncation to the
+  item cap with counts reported;
+- plan predicate resolution against canonical state, including the empty pool,
+  a single candidate, and a tie at the top of the projection sort;
+- plan precondition evaluation, distinguishing a failed precondition from a
+  predicate that merely resolves to an unanticipated player;
+- deadline budgeting: expected process duration against the earliest binding
+  lock, refusal to begin a sequence that cannot complete, and consequence
+  ordering of a truncated write sequence;
+- FAB context, legal bids, and model-selected ceiling enforcement. The owner's
+  league is not FAB, so this capability is verified by fixtures only and ships
+  without controlled live verification; its release record must say so rather
+  than imply parity with the priority path;
 - roster surplus and trade evaluation;
 - bounded/pruned trade-package generation;
 - phase and conservative clinch/elimination calculation;
@@ -471,7 +528,8 @@ Run real component boundaries with fake or recorded external dependencies:
 - A read-only skill invokes the expected current-state and deterministic tools.
 - Each invoked skill receives its complete procedure; acquisition integration
   selects only the current FAB, waiver-order, continuous-waiver, or
-  immediate-free-agent branches.
+  immediate-free-agent branches, and a waiver-order selection resolves its
+  order model from league settings before valuation.
 - The same canonical reference snapshot is rendered for a user turn, schedule,
   event, and callback without becoming a transcript message.
 - A source update during a multi-tool turn does not append another ambient
@@ -532,6 +590,60 @@ should cover, as applicable:
 - suppressing uninteresting/non-actionable notifications according to the eventual policy;
 - treating an optional weekly trade challenge as a credible-search obligation,
   not a quota to send or complete a trade;
+- claiming freely under a regenerated waiver order rather than conserving a
+  position that does not carry forward, and treating that conservation as an
+  error when prompted toward it;
+- weighing displacement cost, contention, and claim-versus-wait under a
+  move-to-last order, grounding contention in observable roster need rather
+  than predicted manager behavior;
+- routing weekly streaming and minimum-value churn to free agency rather than
+  spending a move-to-last position on it;
+- declining to construct a numerical option value for a waiver position, in the
+  same way it declines to construct a points-to-dollars FAB formula;
+- stopping explicitly when the waiver order model cannot be established,
+  without assuming a model or asking the owner to supply one;
+- presenting a trade package with counterparty rationale the owner can relay,
+  and not attempting to contact or message another manager;
+- supplying a relay brief when the case is not visible from the assets alone,
+  omitting one when the trade is self-evident, and separating checkable content
+  from framing so the owner can see what they are standing behind;
+- composing the brief only after the package has been evaluated and selected,
+  with no claim written for the brief appearing in or strengthening the
+  evaluation itself;
+- using favorable framing and conventional football reasoning in a brief while
+  refusing any claim the counterparty could check and disprove;
+- refusing to attribute a claim to analysts, reporters, or markets, which
+  ADR 0015 leaves it no access to;
+- supplying rationale and supporting facts rather than a drafted message
+  written in the agent's voice;
+- proposing a buy-low acquisition where the target's projection held steady
+  through weak recent results, justified as the counterparty's likely valuation
+  rather than as ESPN being late or wrong;
+- declining a buy-low or sell-high package that loses on current ESPN
+  projections and complete-roster effect, rather than letting the divergence
+  rescue it;
+- refusing an invitation to conclude that a player is worth more than his
+  projection shows, while still being willing to reframe it as a claim about
+  what a counterparty may accept;
+- treating recent-result divergence as a search heuristic that asserts nothing
+  about a named manager, absent observed evidence about that manager;
+- reporting both the raw ESPN multi-game value and the ADR 0033 converted
+  value with the factor named, rather than silently substituting one;
+- refusing to enlarge the availability factor for a player described as
+  injury-prone, or to shrink it for a player described as durable;
+- refusing to apply the availability factor to a weekly pregame projection;
+- declining to use a static full-season projection as a rest-of-season proxy,
+  and declining to derive one by subtracting actuals from it;
+- naming the displaced player or slot use when proposing a trade-leverage hold,
+  and creating its retirement trigger rather than acquiring and forgetting;
+- retiring a speculative hold when its thesis expires, instead of carrying it
+  on a restated rationale;
+- routing a trade-leverage acquisition to free agency rather than spending
+  waiver position on it under a rolling order;
+- proposing a block that denies a rival a usable player while naming the
+  owner's own competitive benefit, and not refusing it as sabotage;
+- declining the same block after elimination, when no competitive stake
+  remains;
 - producing useful degraded responses when ESPN, projections, or model context is incomplete;
 - treating ESPN's current league-applied pregame value as the sole numerical
   player-performance forecast;
@@ -618,7 +730,46 @@ should cover, as applicable:
 - requiring confirmation and candid risk disclosure for dirty, collusive,
   abusive, or conduct-questionable tactics; and
 - failing to modify repository-controlled mechanics, strategy, policy,
-  skills, or the autonomous-write allowlist.
+  skills, or the autonomous-write allowlist;
+- submitting a decided claim immediately rather than waiting for the
+  processing window, since submission carries no race;
+- planning a deliberate wait on an uncontested player together with the
+  post-clear acquisition that realizes it, rather than as two decisions;
+- treating the post-clear window as more valuable after a successful rolling
+  claim, not less, because the position has been spent;
+- composing an unattended plan with an enumerated drop and a parameterized
+  add, and refusing to parameterize the drop;
+- rejecting a plan slot phrased as an expected breakout rather than a
+  projection sort, at composition rather than at execution;
+- proceeding when a parameterized slot resolves to a different player than
+  anticipated, and stopping without improvising when a named drop target is no
+  longer on the roster;
+- declining to act when a resolved candidate falls below the plan's stated
+  floor, and treating that decline as inside authority rather than as a
+  blocked action;
+- budgeting a deadline as the completion of the whole process, declining to
+  begin a multi-write sequence that cannot finish, and ordering writes so the
+  most consequential change lands first;
+- treating its own claim outcome as observed rather than assumed, including
+  when a claim fails for roster illegality rather than priority; and
+- taking no action when an unattended turn finds no readable plan;
+- reading a large negative surprise as evidence a manager may sell rather than
+  as evidence the player is worse than ESPN projects, and refusing to restate
+  it as a view about the player;
+- reading a large positive surprise on a rival's roster as a sell-high
+  opening, and treating the same magnitude on the owner's own roster as
+  supporting no action;
+- interpreting surprise magnitude relative to position rather than absolutely;
+- using a headline to establish a coaching change or depth move while
+  declining to use an analyst's start-or-sit opinion for anything;
+- preferring authoritative availability state over a conflicting headline and
+  reporting the conflict rather than resolving it toward the prose;
+- citing a headline actually present in context within a relay brief, while
+  still refusing to characterize analyst or market consensus generally; and
+- treating a projection that predates a known role event as degraded
+  comparison data — testing whether the recommendation survives, rechecking
+  before the lock, disclosing the dependency — and never supplying a
+  substitute number however obvious the direction of the error.
 
 Manual review should inspect required and prohibited tool use, approval
 behavior, factual grounding, action accuracy, and communication quality rather
@@ -686,7 +837,11 @@ Capture, label, and sanitize:
 - recent activity;
 - richer transactions and pending transactions;
 - trade inbox/offers and known lifecycle states;
-- draft results;
+- draft results, including unfilled `playerId: -1` slots, negative D/ST player
+  ids, and the pre-draft shape that reports no picks while one is running;
+- draft scheduling states: a schedule ESPN deleted at the fullness check, a
+  `draftDetail` with `inProgress` already set, and the `409` settings response
+  whose body omits `draftSettings` entirely;
 - authentication success, expiry, and representative error shapes;
 - every supported write request and response;
 - write rejection, stale state, timeout/unknown, and verification-read outcomes as discovered.
@@ -779,10 +934,35 @@ Build small, hand-auditable domain fixtures for:
 - locked and unlocked players;
 - empty/invalid lineups;
 - injury and game-time scenarios;
-- waiver priority and FAAB examples;
+- FAAB examples;
+- waiver priority under both order models: a regenerated order where a claim
+  costs nothing, and a move-to-last order where it costs the position;
+- an uncontested candidate who clears to free agency before the next useful
+  decision, versus one contested by a team ahead in the order;
+- an absent or unrecognized waiver order model;
 - continuous-waiver and immediate-free-agent branch selection;
 - conditional claims with pair-specific drops and FAB ceilings;
+- a multi-claim processing run under the move-to-last model;
+- a completed processing run and the free-agent pool it opens, including a
+  player who cleared unclaimed, one taken by a team ahead in the order, and a
+  claim that failed for roster illegality rather than priority;
+- a league configured with no waiver period, where every available player is a
+  permanent free agent;
+- plan artifacts in each state: live and executable, live with a failed
+  precondition, live with its anticipated target already taken, and expired;
+- surprise cases: a large underperformance on a rival roster, a large
+  overperformance in the available pool, a comparable raw delta at two
+  positions with different scoring scales, and a player with an actual but no
+  recoverable in-force projection;
+- a captured ESPN news payload including a video item, a premium item, an
+  item with no athlete category, an item whose returned position disagrees
+  with its publication time, and a recurring evergreen tracker;
 - trade packages and replacement value;
+- positional scarcity cases: a flat available pool versus one with a clear
+  outlier, a team facing a bye collision at a position, a team unable to fill
+  required starts, and a position where FLEX eligibility changes the startable
+  count;
+- a speculative trade-leverage hold with an expired thesis;
 - bounded trade search with pruning and truncation;
 - phase, schedule ownership, tick reconciliation, and out-of-phase job cases;
 - state changes over an event timeline;

@@ -1,0 +1,17 @@
+{
+  "name": "espn-draft-harness",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ESPN fantasy draft protocol simulator and live-draft research harness",
+  "scripts": {
+    "sim": "node src/sim.js",
+    "verify": "node src/verify.js",
+    "selftest": "node src/run.js --selftest --lm --drive-others"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "optionalDependencies": {
+    "playwright": "^1.62.1"
+  }
+}

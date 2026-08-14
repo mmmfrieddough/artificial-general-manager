@@ -1,7 +1,7 @@
 # Repository Maintenance
 
 **Status:** Living project-specific recurring-maintenance checklist
-**Last updated:** July 26, 2026
+**Last updated:** August 1, 2026
 
 ## Scope
 
@@ -39,7 +39,11 @@ procedure rather than being duplicated here.
   shapes materially diverge from committed contracts.
 - **Procedure:** Revalidate only the ESPN fields, views, mappings, projection
   surfaces, legality/lock behavior, and write outcomes upon which released
-  capabilities depend.
+  capabilities depend. Include ESPN's published projection methodology: whether
+  the multi-game figure remains a 17-game projection without injury discount,
+  and whether the flat positional games-missed factors ADR 0033 depends on have
+  changed. These are dated external claims that can change silently between
+  seasons, and the conversion is wrong rather than merely stale if they do.
 - **Owned artifacts:** Dated capability/evidence records, sanitized fixtures,
   parsers/models, schemas, contracts, and affected tests/documentation.
 - **Completion evidence:** Current-season sanitized captures, passing contract

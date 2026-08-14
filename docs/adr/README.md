@@ -42,5 +42,10 @@ Statuses:
 | [0030](0030-hetzner-vps-stateless-ansible-provisioning.md) | Hetzner NixOS VPS provisioned with stateless Ansible | Accepted |
 | [0031](0031-manual-github-actions-deployment.md) | Manual GitHub Actions deployment with externally-held secrets | Accepted |
 | [0032](0032-telegram-delivery-and-turn-discipline.md) | Suppressed-by-default delivery, explicit notification, and short turns | Accepted; amends ADR 0006 |
+| [0033](0033-multi-game-availability-conversion.md) | Published flat availability factor converts ESPN multi-game projections to expected points | Accepted, gated on `OQ-ESPN-03`; amends ADR 0011; factor source and values amended by ADR 0035 |
+| [0034](0034-pre-approved-unattended-plans.md) | Expiring purpose-built artifacts carry pre-approved authority for unattended overnight work | Accepted; amends ADR 0019 and ADR 0027, narrows `FR-AUTO-009` |
+| [0035](0035-measured-availability-factors.md) | Availability factor derived by measurement over public game logs rather than inherited from the publisher | Accepted; amends ADR 0033 |
+| [0036](0036-pre-draft-board-drafted-manually.md) | Draft support is a pre-draft board on a VORP baseline; the owner drafts manually; live-draft agency deferred | Accepted; extended by ADR 0037 |
+| [0037](0037-draft-day-schedule-and-post-draft-record.md) | Draft jobs derived live from a mutable schedule; tier sheet accepted; post-draft record with lineup-scored roster ranking and no grade | Accepted; extends ADR 0036 |
 
 Unresolved choices are not ADRs until decided; they remain in `docs/open-questions.md`.

@@ -1,7 +1,7 @@
 # System Architecture
 
 **Status:** Durable architecture source of truth  
-**Last updated:** July 31, 2026
+**Last updated:** August 1, 2026
 **Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, `docs/open-questions.md`, and
 `docs/adr/`; supporting research is in
@@ -226,10 +226,30 @@ Responsibilities:
 - legal lineup enumeration and validation;
 - lineup optimization and objective modes;
 - legal scenario comparison using ESPN projection values;
+- ADR 0033 multi-game availability conversion using the published flat
+  positional factor, emitting raw value, factor, and converted value together;
 - roster-state fingerprints;
 - available-player ranking;
+- positional market survey: available-pool distribution, replacement baseline,
+  outlier gap, and per-team positional depth/bye/availability coverage over a
+  bounded week horizon;
 - coverage-horizon and bye/absence calculation;
-- complete roster-change and conditional-claim portfolio simulation;
+- complete roster-change and conditional-claim portfolio simulation, including
+  the position change a successful priority claim causes within one run;
+- waiver order model resolution, waiver period including the "no waivers"
+  setting, current league-wide order, post-claim position, and computable need
+  signals for the teams ahead;
+- recent-result surprise: per-player actual-versus-in-force-projection
+  difference for one scoring period, two-tailed selection of the largest
+  departures in each direction, and ownership tagging, emitting actual,
+  projection, and difference as separate components and never a composite
+  score;
+- unattended plan evaluation under ADR 0034: expiry, precondition checks, and
+  predicate resolution against canonical state, distinguishing a failed
+  precondition from a predicate resolving to an unanticipated player;
+- deadline budgeting: expected process duration against the earliest binding
+  lock among the players a decision touches, and consequence ordering of a
+  write sequence;
 - FAB context and bid-bound validation;
 - roster-surplus and trade/waiver analysis;
 - bounded trade-package generation;
@@ -286,6 +306,31 @@ Responsibilities:
 Events monitors only source surfaces required by defined event logic. It does
 not refresh every dataset merely because that dataset may appear in the
 current fantasy reference.
+
+#### Waiver processing window
+
+ESPN begins waiver processing nightly within a window rather than at a
+published instant, and the effective time varies between leagues and between
+runs. Events therefore polls transaction and pending-transaction state at a
+raised cadence across the whole window rather than firing at a configured
+time, and the completion of processing — not a clock — is what activates any
+dependent work.
+
+Covering the full window is affordable and requires no prior observation: at a
+roughly ninety-second cadence it is on the order of eighty additional requests
+per night, small against the budget governed by `OQ-ESPN-04`. Narrowing the
+window to an observed band is a later request-economy optimization and is not
+a prerequisite for the capability.
+
+Whether processing exposes a detectable **start** is unknown and materially
+useful if it does, because a start signal converts a blind race into a warm-up
+window in which state can be pre-fetched and an action staged. Claims must
+resolve sequentially within a league, since each claim's legality depends on
+prior outcomes, so an ordering exists; whether it is externally observable is
+not established. Events records the timestamps of waiver-related state
+transitions across the window from first operation so that the question is
+answerable from the first weeks of real data. This is instrumentation only; no
+initial behavior depends on the answer. Tracked as `OQ-ESPN-05`.
 
 ### 3.7 Versioned OpenClaw workspace
 
@@ -542,6 +587,11 @@ feed still belongs here when it is not part of the Fantasy league API.
 Responsibilities:
 
 - an HTML client/parser for the latest NFL.com weekly injury report;
+- a JSON client/parser for ESPN's general NFL news endpoint, retaining
+  headline, description, publication time, and tagged athlete/team identity,
+  and dropping video and premium items;
+- an optional player-scoped client for ESPN's fantasy news endpoint, used for
+  on-demand depth on a player under evaluation rather than ambient context;
 - an HTML client/parser for NFL.com's complete current game-day inactive
   publication, retaining offensive, defensive, and special-teams source rows;
 - optional ESPN general NFL JSON clients for released roster/list, listed-depth,
@@ -599,9 +649,19 @@ Responsibilities:
 - cache identity, freshness metadata, ETags, observed-change metadata, and
   safe latest-cached state;
 - short expiring per-key refresh coordination and write-driven invalidation;
-- repository interfaces injected into `espn-fantasy` and `fantasy-data`; and
+- repository interfaces injected into `espn-fantasy` and `fantasy-data`;
 - read paths for Events, reference preparation, and the data MCP composition
-  roots.
+  roots; and
+- expiring pre-approved plan artifacts under ADR 0034, in their own
+  installation-state directory separate from the agent-editable memory files
+  and from the locked-down `memory/` tree.
+
+Plan artifacts are written through a Fantasy Tools call rather than assembled
+in conversation, read by the turn that executes them, and never injected into
+ordinary context. Expiry is time-based, and a deterministic sweep folded into
+the ADR 0029 reconciliation tick removes expired artifacts so that an expired
+plan is unreadable rather than merely disallowed. Losing them is safe: an
+unattended turn with no readable plan takes no action.
 
 It does not fetch providers, expose model-facing schemas, choose prompt
 content, or perform fantasy calculations. SQLite is the initial deployment
@@ -805,10 +865,12 @@ irreversibility, conduct classification, or authorization requires renewed
 approval.
 
 The portable conduct policy permits competitively beneficial aggressive
-tactics but prohibits pure sabotage without plausible owner benefit. Any
-tactic reasonably identified as dirty, collusive, abusive, or contrary to
-ESPN/league conduct expectations requires user confirmation even when the
-ordinary transaction category is allowlisted. The agent presents the
+tactics but prohibits pure sabotage without plausible owner benefit. Denying a
+rival a player the owner can also use is competitively beneficial and permitted;
+the prohibition binds where the owner gains nothing, most clearly after
+elimination. Any tactic reasonably identified as dirty, collusive, abusive, or
+contrary to ESPN/league conduct expectations requires user confirmation even
+when the ordinary transaction category is allowlisted. The agent presents the
 competitive theory and enforcement risk rather than concealing them.
 
 ### 5.4 Event observation and delivery
@@ -928,9 +990,51 @@ scheduling entry that exists by configuration rather than derivation. It
 defaults to daily at an arbitrary early-morning host-local time, derives which
 baseline-purpose jobs should exist, creates missing ones, retires expired and
 duplicate owned jobs, preserves still-useful agent-created jobs, invokes
-anything overdue, and performs no fantasy strategy. It is not agent-modifiable.
+anything overdue, removes expired pre-approved plan artifacts under ADR 0034,
+and performs no fantasy strategy. It is not agent-modifiable. The plan sweep
+belongs here rather than in agent behavior for the same reason the rest of the
+tick does: an authority that expires only when the agent remembers to retire it
+has not expired.
 Work with real timing requirements becomes a baseline purpose with derived
 timing rather than tick logic. Every recurrence has a runtime phase guard.
+
+#### Draft-day purposes
+
+Draft preparation is the first set of baseline purposes whose anchors come from
+a **mutable and deletable** upstream value, so it is described concretely here.
+ADR 0037 fixes the shape; the times below are derived, not configured.
+
+```text
+reconciliation tick, preseason phase
+  -> read draftSettings.date and availableDate live
+  -> derive/retire one-shots, all routing to draft_prep:
+       date − 7d              rehearsal      build and write the board
+       date − 24h             primary        board write
+       date − 60m (just after) schedule_check schedule survived the fullness check
+       availableDate − 30m    final          board write; deliver the tier sheet
+  -> on draft completion: draft_recap reads the record and produces the artifacts
+```
+
+The two workflows are `STR-SKILL-DRAFT-PREP` and `STR-SKILL-DRAFT-RECAP`; the
+owner-side policy they serve is `STR-WF-DRAFT`.
+
+Three properties of this derivation are load-bearing:
+
+- **Every run re-reads the settings and re-derives its successors.** The owner
+  may move the draft until the room opens, and ESPN deletes `date` and
+  `availableDate` outright — rather than restoring a prior value — when the
+  league is not full sixty minutes ahead. A job anchored to a date read once can
+  fire against a draft that has moved or that no longer exists (`FR-SCHED-016`).
+- **`availableDate` is read, never computed as `date − 1h`.** That offset holds
+  for `type: SNAKE` and not for `type: AUTOPICK`, where it equals `date`.
+- **The final write is guarded by a fresh read**, not by elapsed time. The
+  server-side boundary that locks `draftStrategy` is uncharacterized, so the
+  earlier bound is treated as operative and the flag is checked immediately
+  before writing (`FR-WRITE-014`).
+
+The board write is idempotent and team-scoped, so running it three times costs
+three projection reads and nothing else. That is what allows the late run to be
+a refresh rather than the critical path.
 
 ### 5.7 ESPN connection initialization and recovery
 
@@ -1105,6 +1209,34 @@ Implementation sequence for each write:
 5. Exercise a low-risk controlled live action.
 6. Add verification reads and document observed behavior.
 
+Step 6 assumes a read reflects the write. Two measured ESPN behaviours defeat
+that, and `FR-WRITE-013` governs both. Some writes are **silently reverted by a
+background process** — a draft schedule set inside ESPN's fullness window
+returns `200`, echoes the value, survives an immediate read-back, and is erased
+later — so verification for that class must be **delayed rather than immediate**.
+And a **failed write can look destructive when it is not**: a `409` on the league
+settings endpoint returns a body that omits `draftSettings` entirely, so a
+consumer reading the response as state concludes the schedule was cleared when a
+fresh `GET` shows it untouched.
+
+#### Credential blast radius
+
+The ESPN section otherwise treats credentials as read/write access to league
+state. One measured capability is qualitatively worse and is called out so the
+capability surface excludes it deliberately rather than by omission.
+
+A single request to `POST .../leagues/{id}/draftDetail` with
+`{"drafted":false,"inProgress":false}` **clears a completed draft — every roster,
+irreversibly** — and succeeded with session cookies alone, with no step-up
+challenge, despite ESPN's own web UI demanding password re-entry for the same
+action. The observation was made as the league's commissioner; whether an
+ordinary manager is refused is untested but expected.
+
+Consequently this endpoint is **excluded from the agent's ESPN capability
+surface explicitly**, not merely unused, and credential compromise in a
+commissioner-owned league must be treated as league-destroying rather than
+read-exposing.
+
 ### 7.2 Telegram
 
 Telegram is the primary private user surface. Only the owner's authorized identity/chat may approve or initiate privileged behavior. Ordinary conversation, commands, buttons, stop/queue controls, scheduled notifications, and event results should share the one-assistant experience.
@@ -1242,6 +1374,58 @@ The sources do not establish daily practice progression, a publication
 timestamp, or historical inactive coverage. ESPN general reads are scoped to
 relevant teams/players and cached; the observed 15-minute Core API cache horizon
 is honored, and the large league-wide Site API injury payload is not polled.
+
+#### Current NFL headlines
+
+ESPN's general NFL news endpoint supplies a small ambient headline block. It
+requires no authentication, returns structured JSON with `headline`,
+`description`, `published`, `type`, a `premium` flag, and typed `categories`
+carrying `athleteId` and `teamId`, and is the same undocumented-endpoint risk
+posture ADR 0004 and ADR 0023 already accept for the ESPN fantasy integration
+itself. It belongs in `fantasy-data` rather than `espn-fantasy` because it is
+not part of the Fantasy league API. ADR 0015 is not implicated: the boundary it
+draws is against agent-directed browsing, not against a deterministic fetcher
+with a fixed source and a bounded parser.
+
+Measured behavior as of August 1, 2026, which the implementation must not
+assume is permanent:
+
+- `limit` is capped server-side at 50 regardless of the value requested.
+- The result set is 50 items total. `now.core.api.espn.com/v1/sports/news`
+  reports `resultsCount=50` and returns nothing at `offset=50`, so there is no
+  pagination behind the ceiling.
+- Those 50 items spanned roughly 30 hours of publication time in the
+  offseason, and in-season volume will shorten that further.
+- Ordering is **not** by publication time. Returned sequence carried
+  timestamps out of order, so ESPN is applying its own ranking, and the block
+  therefore takes the top N in returned order rather than imposing a sort.
+
+Because a multi-day window is unreachable at any limit, the block is rendered
+from a single call per reference build and no news state is retained. The
+week-scale picture is already carried by the event tape and the surprise
+block, so accumulation would buy little for the persistence it costs.
+
+Filtering removes only what is structurally unusable — `type: Media`, which is
+video, and `premium: true`, which is paywalled and has nothing readable behind
+the headline. No relevance filter is applied. Filtering to league-relevant
+athletes would discard ESPN's ranking, which is the only reason the block is
+worth having, and would drop team-level items such as coaching and coordinator
+changes that carry no athlete tag and are among the most decision-relevant
+things the block can supply.
+
+Two known limitations are accepted rather than solved. ESPN ranks for general
+NFL audience interest, so the block delivers prominence and not fantasy
+importance; the fantasy-scoped per-player endpoint covers depth on demand
+instead. And an August 1 sample was dominated by recurring evergreen team
+training-camp trackers, seven of the top ten, with only two items of the
+discrete role-relevant kind the block exists for. In-season composition is
+unknown. The candidate remedies — keyword-matching headline templates, capping
+one item per team, or detecting a bumped tracker by watching an identifier
+recur — are respectively fragile, wrong in the observed case, and dependent on
+the retained state this design declines. Tracker dominance is therefore
+recorded as the first thing to evaluate against in-season data under
+`OQ-DATA-06` rather than pre-emptively engineered against a single offseason
+sample.
 
 ESPN IDs are preferred for ESPN-to-ESPN joins. NFL.com records use normalized
 team/name/position evidence with explicit ambiguous and unmatched outcomes;
@@ -1460,8 +1644,13 @@ Git       -> code, policy, skills, strategy, mechanics, schedules
 CI store  -> provisioning secrets, application secrets, installation values
 regenerated -> ESPN credentials via Telegram, canonical cache from ESPN,
                event checkpoints via periodic reconciliation
-lost      -> USER.md and MEMORY.md, prior conversations
+lost      -> USER.md and MEMORY.md, prior conversations, unexpired plan
+             artifacts
 ```
+
+Losing a plan artifact is safe by construction: an unattended turn that finds
+no readable plan takes no action, which is the same outcome as the expiry
+sweep. Plans are never restored, only recomposed.
 
 A rebuild from Git and externally held secrets alone must produce a
 functioning new assistant. This guarantee is load-bearing rather than
@@ -1628,7 +1817,8 @@ tokens, memory-flush outcome, and queued-message delay.
 | Current-reference refresh fails | Render the latest safe cached canonical state with exceptional source health; do not discard a cached ESPN projection or manufacture missing facts. |
 | Optional projection observation state is absent | Use the current ESPN value and omit the last-observed-change time; clean startup remains functional. |
 | Source text attempts prompt injection | Preserve only the bounded attributed fact/headline as delimited data and ignore embedded instructions. |
-| Material decision information is unavailable | Name the gap and its effect, ask the owner or qualify the answer, and optionally submit a sanitized recurring gap for maintainer review; do not browse or store it in personal memory. |
+| Material decision information is unavailable | Name the gap and its effect, then ask the owner or qualify the answer; do not browse or store it in personal memory. No gap-capture artifact exists — the conversation is the record. |
+| Waiver order model unreadable from league settings | Stop the acquisition workflow explicitly rather than assuming a model or asking the owner. This is an ESPN contract change; handle it under the API-shape row and the RM-02 audit. |
 | Model requests a prohibited or nonexistent capability | Do not add prompt explanations or enable a generic escape hatch; verify the effective catalog and treat unexpected visibility as deployment-policy failure. |
 | Handbook build or validation fails | Do not publish new generated artifacts; retain the last reviewed valid version and fail repository validation visibly. |
 | Detailed mechanics file cannot be read | Preserve uncertainty, use current ESPN/deterministic feasibility evidence, and do not invent the mechanic; escalate when the difference would materially change an action. |

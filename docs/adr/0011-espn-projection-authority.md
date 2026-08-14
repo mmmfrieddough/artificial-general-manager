@@ -1,7 +1,10 @@
 # ADR 0011: Treat ESPN's league-applied pregame projection as authoritative
 
 **Status:** Accepted  
-**Date:** July 25, 2026
+**Date:** July 25, 2026  
+**Amended:** August 1, 2026 — recorded the counter-evidence on ensembling, the
+affirmative rationale for adherence, and the market boundary that separates a
+claim about a player from a claim about a manager. The decision is unchanged.
 
 ## Context
 
@@ -16,6 +19,46 @@ process, and frequently double-count information. No investigated alternative
 met the project's requirements for free ongoing automated use, exact scoring
 compatibility, dependable coverage, freshness, licensing clarity, and
 demonstrated incremental value.
+
+### Counter-evidence, recorded deliberately
+
+Published accuracy work does not support single-source superiority. Aggregation
+consistently outperforms individual projection sources, while any single source
+swings unpredictably between seasons. Read narrowly, that is evidence an
+ensemble would beat ESPN alone, and this ADR should not read as though the
+choice were made without knowing it.
+
+Three constraints outweigh it here. ESPN's projection is already applied to the
+league's exact scoring rules, while third-party projections are raw-stat
+forecasts requiring a conversion step that introduces its own error. A
+qualifying free source with dependable coverage and licensing clarity has not
+been found, and `NFR-COST-003` excludes paid data. And an ensemble the agent
+assembles at reasoning time is indistinguishable in practice from the narrative
+adjustment this ADR exists to prevent.
+
+The decision therefore stands, but on a cost and containment argument rather
+than on a claim that ESPN alone is the most accurate obtainable forecast.
+
+### Why adherence is an advantage, not only a restriction
+
+The same accuracy research finds model projections outperform expert and crowd
+rankings by a wide margin, and that a consensus beats most of the individual
+experts composing it. Typical human adjustment subtracts accuracy. Against a
+field that sets lineups and values trades by feel, faithfully using a good
+projection is itself a source of edge, which is a stronger reason to hold the
+line than the absence of evidence for adjusting. That advantage narrows as
+opponents become more disciplined; the policy does not change with field
+strength, but claims about its magnitude should.
+
+### The market boundary
+
+The market in a fantasy league is the other managers' subjective valuations,
+not ESPN's projection. This ADR constrains what the agent may believe about a
+*player*. It does not require assuming other managers value players as ESPN
+does, and it does not prohibit acting on an observed divergence between a
+counterparty's apparent valuation and ESPN's, since such a trade is scored
+entirely in ESPN's numbers and needs no independent forecast. `STR-EDGE-04`
+and `STR-WF-TRADE` carry the operative rules.
 
 ## Decision
 
@@ -40,6 +83,17 @@ nullable time when the system first observed the numerical value change. Do
 not retain historical projection or projection-error histories in agent
 context.
 
+### Multi-game surfaces carry a known bias
+
+ESPN's multi-game projection is a 17-game figure containing no injury discount,
+and ESPN publishes the flat positional correction it expects consumers to apply.
+The multi-game surface is therefore not merely of uncertain availability — it is
+known-biased upward, and unevenly across positions. ADR 0033 governs the narrow
+published-factor conversion that makes it usable, the prohibition on
+player-specific injury modeling, and the prohibition on static-projection
+proxies. This ADR's rule remains unchanged for the weekly pregame surface, which
+is never converted.
+
 ## Consequences
 
 - Lineup optimization uses ESPN values without narrative point adjustments.
@@ -61,3 +115,7 @@ context.
 - Converting rankings or sportsbook information into projected fantasy points.
 - Using historical projection over/underperformance as a current-player bias
   signal.
+- Momentum, mean-reversion, or trend reasoning over player output, and any
+  running player-value index. These are competing forecasts wearing market
+  vocabulary. Counterparty valuation divergence is the permitted form and is
+  distinct: it makes a claim about a manager, not about a player.
