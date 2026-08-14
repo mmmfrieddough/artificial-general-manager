@@ -1,7 +1,7 @@
 # Product Roadmap
 
 **Status:** Durable delivery plan  
-**Last updated:** August 1, 2026
+**Last updated:** August 2, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/testing-strategy.md`, `docs/context-plan.md`,
 `docs/strategy-spec.md`, and

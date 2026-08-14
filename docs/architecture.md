@@ -1,7 +1,7 @@
 # System Architecture
 
 **Status:** Durable architecture source of truth  
-**Last updated:** August 1, 2026
+**Last updated:** August 2, 2026
 **Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, `docs/open-questions.md`, and
 `docs/adr/`; supporting research is in
@@ -1010,7 +1010,6 @@ reconciliation tick, preseason phase
   -> derive/retire one-shots, all routing to draft_prep:
        date − 7d              rehearsal      build and write the board
        date − 24h             primary        board write
-       date − 60m (just after) schedule_check schedule survived the fullness check
        availableDate − 30m    final          board write; deliver the tier sheet
   -> on draft completion: draft_recap reads the record and produces the artifacts
 ```

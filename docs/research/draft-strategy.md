@@ -494,10 +494,14 @@ disposition is recorded inline below.
   It returns as a design input only if live-draft agency is built (`OQ-DRAFT-C`).
 - **How many tiers, and by what rule?** The cluster count is a free parameter that
   changes the advice, and the located implementation did not justify its choice.
-  **→ Entered as `OQ-DRAFT-D`, and it was promoted.** ADR 0037 accepts the tier
-  sheet into the initial release and `STR-WF-DRAFT` makes the tier break the only
-  stated source of draft urgency, so this now blocks a released feature rather
-  than a later one.
+  **→ Entered as `OQ-DRAFT-D`, promoted, then largely answered.** It first rose
+  to blocking, because ADR 0037 accepts the tier sheet into the initial release
+  and `STR-WF-DRAFT` makes the tier break the only stated source of draft
+  urgency. ADR 0037 then fixed the rule — a gap exceeding `k` times the median
+  gap in a ±`W` neighbourhood within position — and measurement showed the
+  threshold is not the sensitive parameter, which is what a cluster count would
+  have been. The premise "the free parameter changes the advice" turned out to
+  be true of the *normalization* rather than the threshold. Now nonblocking.
 - **Is the ~5 points per game figure credible for this league?** It comes from one
   hobbyist analysis with an unrealistic opponent assumption. It is currently the
   only quantitative estimate of the size of the prize, and the scope decision

@@ -37,6 +37,7 @@ Usage:
 import argparse
 import json
 import os
+import statistics
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FACTORS = os.path.join(HERE, "..", "nfl-availability", "factors.json")
@@ -94,6 +95,30 @@ def build(players, cfg, factors):
     return pool, baseline
 
 
+def tier_breaks(board, k, window):
+    """Cliffs in the value curve, found within position.
+
+    Normalizing each gap against a rolling neighbourhood rather than against the
+    whole position is what makes the threshold usable at all: a positional tail
+    is nearly flat, so a position-wide median is tiny and almost every gap near
+    the top clears any plausible k.
+
+    Keyed by the overall board rank of the player *below* the cliff.
+    """
+    breaks = {}
+    for pos in POSITIONS:
+        ranked = [p for p in board if p["p"] == pos]
+        gaps = [ranked[i - 1]["v"] - ranked[i]["v"] for i in range(1, len(ranked))]
+        if len(gaps) < window:
+            continue
+        for i, gap in enumerate(gaps):
+            near = gaps[max(0, i - window):i + window + 1]
+            median = statistics.median(near)
+            if median > 0 and gap > k * median:
+                breaks[ranked[i + 1]["rank"]] = (pos, gap, gap / median)
+    return breaks
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--projections", required=True,
@@ -106,6 +131,12 @@ def main():
     ap.add_argument("--top", type=int, default=32)
     ap.add_argument("--compare", action="store_true",
                     help="show ESPN's own ranking beside ours")
+    ap.add_argument("--tiers", action="store_true",
+                    help="mark cliffs in the value curve")
+    ap.add_argument("--tier-k", type=float, default=4.0,
+                    help="a gap is a cliff at k x the local median gap")
+    ap.add_argument("--tier-window", type=int, default=10,
+                    help="half-width of the neighbourhood the median is taken over")
     ap.add_argument("--emit", metavar="PATH",
                     help="write the ordered playerId list for draftStrategy")
     args = ap.parse_args()
@@ -145,9 +176,23 @@ def main():
         print(f"\nsame players in both top {args.top}: {agree}/{args.top}"
               f"   (* marks a row where the two disagree)")
     else:
+        breaks = tier_breaks(board, args.tier_k, args.tier_window) if args.tiers else {}
         for p in board[:args.top]:
+            if p["rank"] in breaks:
+                pos, gap, ratio = breaks[p["rank"]]
+                print(f"{'':>6}===== {pos} cliff: {gap:.1f} pts ({ratio:.0f}x local) =====")
             print(f"{p['rank']:>4}. {p['p']:<5}{p['n']:<26}"
                   f"proj {p['j']:>6.1f}  exp {p['exp']:>6.1f}  value {p['v']:>6.1f}")
+        if args.tiers:
+            # The cut is only worth trusting if it survives the threshold moving,
+            # so the run that produces it also reports whether it does.
+            counts = [
+                (k, sum(1 for r in tier_breaks(board, k, args.tier_window)
+                        if r <= args.top))
+                for k in (args.tier_k * 0.75, args.tier_k, args.tier_k * 1.5)
+            ]
+            print("\nbreaks in top %d by k: " % args.top
+                  + "  ".join(f"k={k:.1f} -> {n}" for k, n in counts))
 
     if args.emit:
         with open(args.emit, "w") as handle:

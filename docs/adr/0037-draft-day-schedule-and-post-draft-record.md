@@ -44,7 +44,6 @@ No job trusts a date established by an earlier run.
 | reconciliation tick, preseason phase | derive and retire the one-shots below from live `draftSettings.date` |
 | `date − 7d` | rehearsal — build and **write** the board |
 | `date − 24h` | primary board write |
-| shortly after `date − 60m` | confirm the schedule survived the fullness check |
 | `availableDate − 30m` | final board write; deliver the tier sheet |
 | draft completion | read the record; produce the post-draft artifacts |
 
@@ -70,10 +69,7 @@ a failed write needs somewhere to retry.
 
 **`availableDate` is read from the league, never computed as `date − 1h`.** For
 `type: AUTOPICK` it equals `date` outright (§3.2), so the offset form would
-invent margin on exactly the drafts that have none. The fullness checkpoint
-anchors on `date − 60m` instead, because that check fires against the draft time
-regardless of type. The two orderings differ by draft type; each anchor is
-independent and neither is a precondition of the other.
+invent margin on exactly the drafts that have none.
 
 ### What the owner receives
 
@@ -96,10 +92,22 @@ It carries what the ordered list cannot:
 Those four fields are **derived from `STR-WF-DRAFT`**, not chosen independently
 of it: that policy makes a tier break the only stated source of draft urgency and
 assigns slot coverage to the owner, which is what the second and third items
-serve. **`OQ-DRAFT-D` gates the break rule** — the cluster count is a free
-parameter that changes the advice — so until it is resolved the sheet must print
-the value gap at each break alongside the break itself, leaving a poor cut
-visible rather than authoritative.
+serve.
+
+**A tier breaks where a gap exceeds `k` times the median gap in a ±`W`
+neighbourhood, within position** — `k=4.0`, `W=10`. This resolves what
+`OQ-DRAFT-D` asked, and the neighbourhood is the reason it resolves. Measured on
+the committed fixture: normalizing against the whole position puts eight breaks
+in the top twelve, because a positional tail is nearly flat and drags the median
+toward zero. Against a rolling window, `k` of 3.0, 4.0, and 6.0 give five, five,
+and four breaks in the top sixteen — **the threshold is not the sensitive
+parameter**, which is what makes a chosen constant defensible here where a fitted
+cluster count would not be.
+
+Gaussian-mixture clustering was the located alternative and is rejected: its
+component count is exactly the unjustified free parameter, and when a break looks
+wrong there is no local quantity to inspect. Each break prints its own gap in
+points for the same reason — a poor cut stays visible rather than authoritative.
 
 **No generic draft strategy is generated.** Advice that does not depend on this
 league, this board, and this seat is fixed truth, and rendering it through a
@@ -157,14 +165,14 @@ until the season ends.
 
 - Draft-day work becomes ADR 0016 baseline purposes with runtime-derived timing.
   No new scheduling mechanism, and the ADR 0029 tick already owns creation,
-  retirement, and overdue invocation. The four preparation anchors are modes of
+  retirement, and overdue invocation. The three preparation anchors are modes of
   one workflow, `STR-SKILL-DRAFT-PREP`; completion routes to
   `STR-SKILL-DRAFT-RECAP`.
 - **The board is written up to three times.** Writes are idempotent and the
   endpoint is team-scoped, so repetition is cheap; the cost is three sets of
   projections read instead of one.
-- **A destroyed schedule is detected rather than inferred.** The fullness
-  checkpoint reports that the draft ceased to exist, which is otherwise silent.
+- **A destroyed schedule is reported by whichever job meets it**, as a branch of
+  step 1 rather than by a job that exists to look for it.
 - The tier sheet is a **delivery surface outside ESPN**, so it inherits ADR 0032
   turn discipline and is an explicit notification rather than incidental output.
 - The roster ranking needs every team's lineup solved, not just the owner's. That
@@ -184,6 +192,14 @@ until the season ends.
   done about it.
 - **Scheduling from a date read once.** Contradicted by both the commissioner's
   ability to move the draft and ESPN's ability to delete the schedule outright.
+- **A dedicated fullness checkpoint just after `date − 60m`.** ESPN deletes the
+  schedule at that moment when a league is not full, and an earlier draft of this
+  ADR gave that its own anchor. In a full league the job reports nothing every
+  time it ever runs, and in a league that is *not* full the owner already knows —
+  an empty seat in August is the most visible fact about a league, and there is
+  no action the report would prompt. The measured behaviour is retained where it
+  costs nothing: any derived job that meets a deleted schedule reports it
+  (`FR-SCHED-016`). A check that cannot fail usefully is not a check.
 - **Grading the draft.** Circular against its own inputs, and a number invites
   belief in proportion to its precision.
 - **Summing board value across the roster.** Simpler, and wrong in the specific

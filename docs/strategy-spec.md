@@ -1,7 +1,7 @@
 # Fantasy Strategy and Procedure Specification
 
 **Status:** Authoritative implementation-facing strategy source  
-**Last updated:** August 1, 2026  
+**Last updated:** August 2, 2026  
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/testing-strategy.md`, `docs/context-plan.md`, `docs/roadmap.md`,
 `docs/open-questions.md`, and `docs/design-expansion.md`
@@ -1431,9 +1431,9 @@ recorded and their layer; explicit negatives; remaining gaps.
 
 ### STR-SKILL-DRAFT-PREP — `draft_prep`
 
-One procedure across four modes — `rehearsal`, `primary`, `final`, and
-`schedule_check`. The mode changes what is produced and how loudly a failure is
-reported, never how the board is computed. The board is written up to three
+One procedure across three modes — `rehearsal`, `primary`, and `final`. The mode
+changes what is produced and how loudly a failure is reported, never how the
+board is computed. The board is written up to three
 times because the write is idempotent and team-scoped, which is what makes the
 late run a refresh rather than the critical path (ADR 0037).
 
@@ -1455,27 +1455,28 @@ league's scoring archetype; repository availability factors; current
    no-op (`FR-SCHED-016`).
 2. Re-derive the remaining draft-day one-shots from the settings just read, and
    retire successors that no longer match.
-3. In `schedule_check` mode, stop here.
-4. Refuse an unsupported configuration rather than mis-rank it — superflex and
+3. Refuse an unsupported configuration rather than mis-rank it — superflex and
    2QB need the `SUPERFLEX` depth signal. A refusal in `rehearsal` is the
    intended early-warning path, not an error.
-5. Read projections and ranks; classify absent, zero, and stale values; refuse an
+4. Read projections and ranks; classify absent, zero, and stale values; refuse an
    unpopulated set rather than emit a partial board.
-6. Convert projections to expected points with the availability factors,
+5. Convert projections to expected points with the availability factors,
    including the deep-quarterback tier rule (ADR 0035).
-7. Estimate draft depth from ESPN rank **as a price signal only**, and derive the
+6. Estimate draft depth from ESPN rank **as a price signal only**, and derive the
    positional replacement baselines (VORP, ADR 0036).
-8. Order the board by value over replacement.
-9. Read `inProgress` immediately before writing. If set, do not write; report the
+7. Order the board by value over replacement.
+8. Read `inProgress` immediately before writing. If set, do not write; report the
    closed window (`FR-WRITE-014`).
-10. Write the ordered `draftStrategy.draftList`, clearing `positionStrategy` and
-    `roundStrategy` explicitly rather than assuming a reset cleared them.
-11. Verify by fresh read, never from the response body — a `409` omitting the
+9. Write the ordered `draftStrategy.draftList`, clearing `positionStrategy` and
+   `roundStrategy` explicitly rather than assuming a reset cleared them.
+10. Verify by fresh read, never from the response body — a `409` omitting the
     object is not evidence that it was cleared (`FR-WRITE-013`).
-12. In `final` mode, cut tiers and build the tier sheet: boundaries **with their
-    value gaps**, the owner's pick numbers, tiers that cannot reach the next
-    pick, and the largest board-versus-rank disagreements.
-13. Deliver the tier sheet as an explicit notification. Report refusals,
+11. In `final` mode, cut tiers and build the tier sheet. A tier breaks where a
+    gap exceeds `k` times the median gap in a ±`W` neighbourhood within position
+    (ADR 0037). Carry boundaries **with their value gaps**, the owner's pick
+    numbers, tiers that cannot reach the next pick, and the largest
+    board-versus-rank disagreements.
+12. Deliver the tier sheet as an explicit notification. Report refusals,
     unwritten boards, and unverified writes loudly; report an ordinary
     `rehearsal` or `primary` success quietly.
 
@@ -1564,7 +1565,6 @@ post-transaction-impact
 draft-board-rehearsal
 draft-board-primary
 draft-board-final
-draft-schedule-check
 draft-recap
 ```
 

@@ -1,7 +1,7 @@
 # Testing Strategy
 
 **Status:** Durable verification source of truth  
-**Last updated:** August 1, 2026
+**Last updated:** August 2, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, and
 `docs/open-questions.md`

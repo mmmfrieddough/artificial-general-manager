@@ -2,7 +2,7 @@
 
 **Status:** Durable product source of truth  
 **Audience:** Product owner, implementers, reviewers, and operating agents  
-**Last updated:** August 1, 2026
+**Last updated:** August 2, 2026
 **Historical sources:** `docs/original-design.md` and `docs/design-audit.md`
 **Strategy contract:** `docs/strategy-spec.md`
 

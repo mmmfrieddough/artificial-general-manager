@@ -64,7 +64,37 @@ drives good drafting, and the one a human can act on.
 A companion tier sheet, delivered outside ESPN, is the other half of this. ADR
 0037 accepts it and fixes its contents — tier boundaries, the owner's own pick
 numbers, which tiers cannot survive to the next pick, and the largest
-board-versus-ESPN-rank disagreements. It is not built here yet.
+board-versus-ESPN-rank disagreements. Only the break detection exists here;
+pick-number derivation and the sheet itself do not.
+
+```bash
+python3 build.py ... --tiers            # k=4.0, window=10
+```
+
+## Where a tier breaks
+
+Break where a gap exceeds **k times the median gap in a ±W neighbourhood**,
+computed **within position**. Defaults are `k=4.0`, `W=10`.
+
+The neighbourhood is the load-bearing part, and the naive version was measured
+wrong before it was fixed: normalizing against the median gap across the *whole*
+position puts 8 breaks in the top 12, because a positional tail is nearly flat
+and drags the median toward zero. Almost any early gap then clears any plausible
+threshold.
+
+Against a rolling window the threshold stops mattering much, which is the point:
+
+```
+breaks in top 16 by k: k=3.0 -> 5  k=4.0 -> 5  k=6.0 -> 4
+```
+
+Doubling `k` moves one break. Cliffs that survive that are structure in the value
+curve rather than an artifact of a chosen constant, so `--tiers` prints this line
+on every run — a cut worth trusting should be able to show it. `W` is now the
+sensitive parameter and has not been swept; see `OQ-DRAFT-D`.
+
+Each break also prints its own gap in points, so a bad cut is visible rather than
+authoritative.
 
 ## Two currencies, and they are not interchangeable
 
