@@ -27,7 +27,7 @@ entry point.
 | --- | --- |
 | the change touches a product requirement — anything with an `FR-` or `NFR-` id | `docs/product-spec.md` (1920 lines; find by id, don't read whole) |
 | the change touches system structure, components, or constraints | `docs/architecture.md` (1961 lines; find by section) |
-| the change touches verification, release gates, or live-write rollout | `docs/testing-strategy.md` (1212 lines) |
+| the change touches verification, release gates, or live-write rollout | `docs/testing-strategy.md` — §6 maps change type to required checks, §5 is the write-enablement order (1212 lines) |
 | the change touches fantasy strategy or procedure — anything with a `STR-` id | `docs/strategy-spec.md` (1882 lines; find by id) |
 | you hit something undecided, or need the current assumption for an `OQ-` id | `docs/open-questions.md` |
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
@@ -89,6 +89,37 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   implementation convenience.
 
 ## Working here
+
+- **GitHub issues are the implementation task tracker.** Milestone work uses
+  real GitHub milestones, a tracker issue per milestone, sub-issues, and issue
+  dependencies for true blockers. A finding from your own work is filed with its
+  labels already on it; only submissions from outside the project wait to be
+  placed.
+
+- **Every issue carries these labels.**
+
+  | Namespace | Values | Meaning |
+  | --- | --- | --- |
+  | `area:` | `espn`, `engine`, `data`, `state`, `reference`, `agent`, `events`, `infra`, `tools`, `docs` | which area of `docs/architecture.md` §4.3 the work lands in |
+  | `type:` | `task`, `decision`, `research` | `decision` resolves into an ADR; `research` produces dated evidence under `docs/research/` or answers an `OQ-` |
+  | `execution:` | `live-espn`, `in-season` | needs the owner's real league, or a particular season phase. Absent means fixtures suffice |
+  | `verification:` | `live-espn` | buildable and testable against fixtures, but needs a controlled live check before the capability is enabled |
+
+- **When choosing the next issue**, take a `type: task`, `type: decision`, or
+  `type: research` issue in the active milestone that is attached to its tracker
+  and has no open blockers. Treat an issue missing that metadata as intake
+  rather than as available work. An `execution:` label means the work cannot be
+  finished without that access. A `verification:` label means it can be built
+  and reviewed without it, leaving the live check to be routed separately.
+
+- **Evidence comes before the pull request is ready.** A change carries the
+  checks `docs/testing-strategy.md` §6 lists for its change type, and enabling a
+  write follows the §5 rollout order — a later step does not become available
+  merely because an earlier one succeeded.
+
+- **Research is not authority until it is reviewed.** A `type: research` issue
+  ends in a dated evidence record, not in a capability. Turning that evidence
+  into behaviour is a separate `type: task` or `type: decision` issue.
 
 - **Requirement ids have one owning file.** `FR-`/`NFR-` in
   `docs/product-spec.md`, `STR-` in `docs/strategy-spec.md`, `OQ-` in
