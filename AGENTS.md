@@ -17,6 +17,12 @@ directory. Each tool's README carries its worked invocation.
 
 ## Where to look
 
+`docs/adr/` holds why a choice was made, not what the rule is; the rule lives in
+the durable document that states it. Open a record when the reasoning behind a
+constraint matters — before changing or re-litigating one — rather than as
+background reading. There are dozens; reading them as a set is not the intended
+entry point.
+
 | Open when | File |
 | --- | --- |
 | the change touches a product requirement — anything with an `FR-` or `NFR-` id | `docs/product-spec.md` (1920 lines; find by id, don't read whole) |
@@ -29,6 +35,9 @@ directory. Each tool's README carries its worked invocation.
 | you are working in `tools/` | that tool's own README, and the research document it cites |
 | you are touching ESPN wire behaviour — endpoints, fields, ids, draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts |
 | a seasonal audit may be due | `docs/repository-maintenance.md` |
+
+Infer the relevant rows from the requested area instead of requiring the user to
+repeat them. Where a request is broad, choose a scoped first slice and say which.
 
 ## Traps
 
@@ -52,9 +61,21 @@ directory. Each tool's README carries its worked invocation.
   outright: "Not a specification, and it authorizes no feature." Evidence that a
   thing is possible is not a decision to build it.
 
-- **ADRs supersede and amend one another.** Check the Status column in
-  `docs/adr/README.md` before citing one — supersession chains more than one
-  step deep exist. Citing a superseded ADR is worse than citing none.
+- **ADRs supersede and amend one another.** Every superseded record names its
+  replacement in its own status line, so whichever one you land on says where to
+  go next — but follow the chain to its end before citing, because chains run
+  more than one step deep. Citing a superseded ADR is worse than citing none.
+
+- **Do not argue for a change in the document the routing table sent you to.**
+  That document states the current position. The reasoning behind it belongs in
+  an ADR, in `docs/open-questions.md` if it is genuinely unresolved, or in the
+  pull request when it has no lasting value.
+
+- **Controls are sized for a personal project.** Enterprise-grade suggestions
+  were deliberately reduced to controls proportionate to a personal game
+  project, and the stronger mechanisms remain reconsideration options rather
+  than hidden requirements (`docs/documentation-migration.md` §4.2). Do not
+  reintroduce them as though they were expected.
 
 - **ESPN's league-applied pregame projection is the sole numerical forecast**
   (ADR 0011). Do not invent, substitute, blend, or import a replacement, and do
