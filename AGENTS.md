@@ -1,0 +1,86 @@
+# Agent Guide
+
+## Commands
+
+```console agent-commands
+npm --prefix tools/espn-draft-harness install
+npm --prefix tools/espn-draft-harness run verify
+```
+
+`verify` is the draft harness's fidelity suite: assertions that the simulator
+still matches observed ESPN behaviour, each citing a section of
+`docs/research/espn-draft-api.md`.
+
+Everything under `tools/` is standalone and self-contained — Python tools are
+standard-library only and anchor their paths to the script, so they run from any
+directory. Each tool's README carries its worked invocation.
+
+## Where to look
+
+| Open when | File |
+| --- | --- |
+| the change touches a product requirement — anything with an `FR-` or `NFR-` id | `docs/product-spec.md` (1920 lines; find by id, don't read whole) |
+| the change touches system structure, components, or constraints | `docs/architecture.md` (1961 lines; find by section) |
+| the change touches verification, release gates, or live-write rollout | `docs/testing-strategy.md` (1212 lines) |
+| the change touches fantasy strategy or procedure — anything with a `STR-` id | `docs/strategy-spec.md` (1882 lines; find by id) |
+| you hit something undecided, or need the current assumption for an `OQ-` id | `docs/open-questions.md` |
+| you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
+| you need delivery order or what is in the first vertical slice | `docs/roadmap.md`, and `docs/documentation-migration.md` §5 for the slice boundary |
+| you are working in `tools/` | that tool's own README, and the research document it cites |
+| you are touching ESPN wire behaviour — endpoints, fields, ids, draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts |
+| a seasonal audit may be due | `docs/repository-maintenance.md` |
+
+## Traps
+
+- **`AGENTS.md` means two different things here.** This file is repository
+  guidance for coding agents. The `AGENTS.md` named throughout
+  `docs/product-spec.md` and `docs/architecture.md` is a *different, deployed*
+  artifact — the operating contract shipped in the OpenClaw workspace
+  (`FR-SKILL-011`, `FR-SKILL-012`). Requirements about that file do not describe
+  this one. Neither may absorb the mechanics handbook (`OQ-CONTEXT-03`).
+
+- **A document's authority is declared in its own status line.** Read it before
+  trusting the contents. Several non-authoritative documents read as normative —
+  `docs/original-design.md` is 1794 lines titled "Agreed design and
+  implementation handoff" and is superseded history. Where any non-durable
+  document conflicts with a durable source of truth or a later ADR, the durable
+  document wins (`docs/documentation-migration.md` §1). A design that has not
+  been applied is not current structure, however finished it reads.
+
+- **`docs/research/` authorizes no feature.** Those documents record what was
+  observed on a date, and the two draft ones say so in their status lines
+  outright: "Not a specification, and it authorizes no feature." Evidence that a
+  thing is possible is not a decision to build it.
+
+- **ADRs supersede and amend one another.** Check the Status column in
+  `docs/adr/README.md` before citing one — supersession chains more than one
+  step deep exist. Citing a superseded ADR is worse than citing none.
+
+- **ESPN's league-applied pregame projection is the sole numerical forecast**
+  (ADR 0011). Do not invent, substitute, blend, or import a replacement, and do
+  not add a fallback projection when it is unavailable — missing stays missing
+  and unknown stays unknown.
+
+- **The deployed agent's capability surface is deliberately minimal.** No
+  generic web search or browser (ADR 0015), and absence from the model-visible
+  catalog is the primary control for anything unsupported (ADR 0020). Adding a
+  tool, plugin, or skill to that surface is an ADR-level decision, not an
+  implementation convenience.
+
+## Working here
+
+- **Requirement ids have one owning file.** `FR-`/`NFR-` in
+  `docs/product-spec.md`, `STR-` in `docs/strategy-spec.md`, `OQ-` in
+  `docs/open-questions.md`, `RM-` in `docs/repository-maintenance.md`. Cite the
+  id rather than copying the text — a copied requirement is a future wrong one.
+
+- **Unresolved choices are not ADRs.** They stay in `docs/open-questions.md`
+  until decided, classified by blocking scope: blocks implementation, blocks
+  later feature, or nonblocking.
+
+- **Adding an ADR means adding its row** to the table in `docs/adr/README.md`,
+  including any supersession it causes.
+
+- **ADRs record decisions and rationale, not implementation detail** — no
+  filenames, table names, helper libraries, or formatting tools
+  (`docs/adr/README.md`).
