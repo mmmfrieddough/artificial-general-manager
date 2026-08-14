@@ -1,0 +1,46 @@
+name: Bug report
+description: Report reproducible behavior that does not work as intended.
+title: ""
+labels: []
+assignees: []
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What happened, and what were you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction
+      description: Provide the shortest steps, command, or example that reproduces the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Observed against
+      description: Live ESPN behavior can differ from committed fixtures, and which one you saw changes where the problem is.
+      options:
+        - Live ESPN
+        - Committed fixtures or the draft simulator
+        - Not applicable
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: League and season context
+      description: >-
+        Scoring format, league size, season, and season phase where they are
+        relevant. Do not include league ids, account identifiers, cookies, or
+        any credential.
