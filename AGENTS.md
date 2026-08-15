@@ -122,12 +122,6 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   ends in a dated evidence record, not in a capability. Turning that evidence
   into behaviour is a separate `type: task` or `type: decision` issue.
 
-- **A statement this change made false is a defect this change introduced.**
-  Correct it in the same commit, in whatever document carries it — not only in
-  the ones the change was already touching. Nothing here checks documentation
-  against behaviour, so a false sentence reports green until somebody reads it
-  and believes it.
-
 - **Requirement ids have one owning file.** `FR-`/`NFR-` in
   `docs/product-spec.md`, `STR-` in `docs/strategy-spec.md`, `OQ-` in
   `docs/open-questions.md`, `RM-` in `docs/repository-maintenance.md`. Cite the
