@@ -44,7 +44,7 @@ exist. This one reproduces the behaviour that has actually cost us drafts:
 | `ASSIGN` / `UNDO` refused unless paused | Commissioner verbs need a pause round trip |
 | Illegal writes return `ERROR 1 <url-encoded>` | Rejections are explicit, so don't treat silence as rejection |
 | `mDraftDetail` reports nothing mid-draft | REST cannot drive live decisions; the socket is the only live source |
-| The completed record omits D/ST | Post-draft reconciliation under-reports every roster |
+| D/ST player ids are negative | A `playerId > 0` filter silently drops every defence; the filled-pick test is `playerId !== -1` |
 | `draftStrategy` lives on the league `mTeam` view | It is absent from the team endpoint |
 
 `PROVEN` in `src/mockserver.js` is observed ESPN behaviour — changing an entry

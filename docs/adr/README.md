@@ -8,6 +8,8 @@ Statuses:
 - **Accepted:** authoritative unless superseded.
 - **Superseded:** replaced by a later ADR.
 
+Cross-references are two-way, and the backward edge is the load-bearing one. A record that supersedes, amends, or narrows an earlier one names it in its own status line, and the record it names gains the matching line. Superseding a decision therefore means editing the decision that was superseded: a reader who arrives at the older record has no other way to learn that a later one changed it, and would otherwise apply a stale rule confidently. Add the row to the table below at the same time.
+
 | ADR | Decision | Status |
 |---|---|---|
 | [0001](0001-openclaw-agent-host.md) | OpenClaw as the agent host and one-assistant runtime | Accepted |
