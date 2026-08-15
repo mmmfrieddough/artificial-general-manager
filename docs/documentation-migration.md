@@ -15,6 +15,7 @@ The durable source-of-truth documents are now:
 
 - `docs/product-spec.md` for product intent, requirements, non-goals, and acceptance;
 - `docs/architecture.md` for current system structure and constraints;
+- `docs/conduct-policy.md` for the authoritative conduct classification;
 - `docs/testing-strategy.md` for verification and release gates;
 - `docs/adr/` for accepted significant decisions and rationale;
 - `docs/open-questions.md` for unresolved questions and assumptions only.

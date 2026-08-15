@@ -39,7 +39,14 @@ Each subproject must remain independently testable and packageable. Cross-cuttin
 
 - One change can update ESPN parsing, event behavior, tool schemas, and skills coherently.
 - CI and dependency tooling can be shared.
-- Package dependency rules are still required to prevent wire details and credentials from leaking across boundaries.
+- Package dependency rules are still required to prevent wire details and
+  credentials from leaking across boundaries. A workspace makes every member
+  importable from every other, so the rules do not enforce themselves. The two
+  whose violation would move credentials or provider wire details across a
+  boundary the security model depends on are enforced automatically; the rest
+  of the dependency direction is written guidance in `docs/architecture.md`
+  §4.1. Full layered enforcement was judged disproportionate for nine packages
+  with one maintainer.
 - Publication/extraction of ESPN packages is deferred until an actual external consumer exists.
 
 ## Alternatives rejected

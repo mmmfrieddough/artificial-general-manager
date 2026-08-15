@@ -1,6 +1,6 @@
 # ADR 0029: One declared reconciliation tick owns schedule correctness
 
-**Status:** Accepted  
+**Status:** Accepted; cadence default amended by ADR 0039  
 **Date:** July 31, 2026  
 **Amends:** ADR 0016
 
@@ -22,8 +22,9 @@ job, a lost decision-timed one-shot could go unnoticed for up to a week.
 ## Decision
 
 Declare exactly one scheduling entry in configuration: a recurring
-**reconciliation tick**, defaulting to daily. It is the only job that exists by
-configuration rather than derivation, and it owns schedule correctness.
+**reconciliation tick**, originally defaulting to daily and moved to every six
+hours by ADR 0039. It is the only job that exists by configuration rather than
+derivation, and it owns schedule correctness.
 
 The tick:
 
@@ -54,7 +55,9 @@ Its scheduled time is deliberately arbitrary. Because the tick performs no
 time-sensitive work, its hour does not need to be correct — a default of early
 morning in the host's configured timezone is sufficient, and the host timezone
 is existing declared configuration rather than owner input. Cadence is a
-configuration value with a daily default, tunable without redesign.
+configuration value, tunable without redesign. ADR 0039 exercises that knob and
+moves the default from daily to every six hours, because the tick is also the
+deepest available proof that the agent path executes at all.
 
 Consequently:
 
@@ -83,11 +86,12 @@ idle gap.
   a never-created job is indistinguishable from a lost one.
 - A lost one-shot is detected within one tick instead of up to a week.
 - The weekly plan is simpler, holding only planning responsibilities.
-- One cheap job runs daily even when nothing is due; the existing phase guard
-  keeps out-of-season ticks inexpensive.
+- One cheap job runs on each tick even when nothing is due; the existing phase
+  guard keeps out-of-season ticks inexpensive.
 - A one-shot lost between ticks may still miss its specific deadline. ADR 0016
   already accepts that class of miss given independent reconciliation, and
-  raising the cadence is a configuration change.
+  raising the cadence is a configuration change — which ADR 0039 makes for a
+  monitoring reason, shortening this gap as a side effect.
 
 ## Reconsideration triggers
 

@@ -52,7 +52,7 @@ marked measured.
 | ID | Component and contents | Status/release | Source and mutation | Inclusion and position | Lifecycle/trust | Estimated tokens | Why present / degradation |
 |---|---|---|---|---|---|---:|---|
 | CTX-PLATFORM | Model/OpenClaw system material, positive-allowlisted tool definitions, session envelope | Required · Initial | OpenClaw/model; system-generated; repository-selected effective profile/policy; not agent-editable | System-owned prefix | Per runtime/version · highest instruction layer | 5k–20k | Required by host. Measure pinned output and inspect the effective provider/agent/channel/sandbox catalog. Prohibited tools must be absent before invocation, not described or merely denied. |
-| CTX-POLICY | Portable identity, role, tool-use, state-refresh, approval/autonomy, conduct, and communication defaults | Required · Initial | Git/Nix; human-reviewed; runtime read-only | Stable instruction prefix | Per deployment/repository version · policy | 3k–8k | Defines safe portable behavior. Keep concise and authoritative; never degrade safety or autonomy rules. |
+| CTX-POLICY | Portable identity, role, tool-use, state-refresh, approval/autonomy, conduct, and communication defaults. Conduct is §§4–5 of `docs/conduct-policy.md` only — the gated and prohibited lists plus the governing rule and its worked exceptions. Tier 1 and per-tactic rationale are deliberately excluded under `FR-AUTO-028`, and entries whose league-setting precondition fails are excluded under `FR-AUTO-029` | Required · Initial | Git/Nix; human-reviewed; runtime read-only | Stable instruction prefix | Per deployment/repository version · policy | 3k–8k | Defines safe portable behavior. Keep concise and authoritative; never degrade safety or autonomy rules. |
 | CTX-STRATEGY | `STR-EDGE-*`, `STR-PRIN-*`, and `STR-POL-*` from the canonical strategy specification, each including its subsections under the §9 subtree rule, and carrying rationale wherever a rule is misapplied without it — why ESPN projections are not adjusted, why recent-result surprise is a market signal rather than a forecast signal, why the post-clear advantage is presence rather than speed, and why plan guidance does not constitute authority | Required · Initial/progressive | Git/Nix; human-reviewed; runtime read-only | Persistent stable strategy context | Seasonal or repository version · guidance below policy | 5k–15k placeholder | Supplies portable defaults without a retrieval step. Workflow procedures remain in skills; personal overrides belong in directive memory. |
 | CTX-STRATEGY-EXAMPLES | Narrow do/don't examples and unusual exceptions | Optional · Progressive | Git/Nix; human-reviewed; runtime read-only | Read only through an explicit owning-skill trigger | Repository version · same strategy authority | Per read bounded; minimal corpus | Handles rare recurring reasoning traps without carrying a general strategy library. No generic “load if unsure” behavior. |
 | CTX-MECH-FULL | Complete generic fantasy/ESPN mechanics handbook | Preferred required mode · Initial | Deterministically generated from reviewed Git modules; runtime read-only | Stable reference before history; exact hook `OQ-CONTEXT-03` | Seasonal/focused updates · curated descriptive knowledge below policy | 25k–50k | Simplest and most reliable access. Use if complete-context evaluations pass. |
@@ -120,7 +120,11 @@ Before selecting a runtime mode:
 
 1. replace estimates with tokenizer measurements from the pinned model;
 2. inspect the actual OpenClaw-assembled context and effective direct tool,
-   plugin, and skill catalogs, proving prohibited capabilities are absent;
+   plugin, and skill catalogs, proving prohibited capabilities are absent.
+   `NFR-OBS-013` requires the artifact that makes this possible and
+   `OQ-CONTEXT-07` tracks which mechanism produces it — that question is open,
+   and a build-side reconstruction does not answer it, since the failures
+   worth catching here are ones only the sent request reveals;
 3. record the native model window separately from the live route's effective
    active budget and measure the post-compaction fixed baseline;
 4. test realistic long-history, large-league, and representative
@@ -146,7 +150,7 @@ A proposed context component or material expansion must state:
 - automatic delivery path for ordinary strategy, or an explicit owning-skill
   trigger for optional example/exception material;
 - privacy and prompt-injection exposure;
-- behavioral and integration tests; and
+- tests for whatever deterministic logic it introduces; and
 - what existing context can be removed or narrowed.
 
 Review this inventory whenever a component materially changes and during the
@@ -154,3 +158,12 @@ preseason mechanics/context audit. Do not treat nominal model context-window
 size as proof that additional permanent context is harmless. Reject a general
 strategy-library or “load if unsure” category unless a demonstrated failure
 cannot be solved through persistent context, skills, or bounded tools.
+
+This table states intent; nothing in it has been compared against reality, and
+the token figures above say so. The comparison is what the `NFR-OBS-013`
+artifact exists for: a deploy that changes context composition emits the
+assembled context, `docs/testing-strategy.md` §2.5 asserts the mechanical
+invariants against it, and reading it for coherence is the review this section
+calls for. The trigger is that deploy rather than an interval — a recurring
+audit nothing schedules is one nobody performs, and the deploy is already the
+moment composition changed.

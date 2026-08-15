@@ -25,10 +25,10 @@ entry point.
 
 | Open when | File |
 | --- | --- |
-| the change touches a product requirement — anything with an `FR-` or `NFR-` id | `docs/product-spec.md` (1920 lines; find by id, don't read whole) |
-| the change touches system structure, components, or constraints | `docs/architecture.md` (1961 lines; find by section) |
-| the change touches verification, release gates, or live-write rollout | `docs/testing-strategy.md` — §6 maps change type to required checks, §5 is the write-enablement order (1212 lines) |
-| the change touches fantasy strategy or procedure — anything with a `STR-` id | `docs/strategy-spec.md` (1882 lines; find by id) |
+| the change touches a product requirement — anything with an `FR-` or `NFR-` id | `docs/product-spec.md` (find by id; don't read whole) |
+| the change touches system structure, components, or constraints | `docs/architecture.md` (find by section; don't read whole) |
+| the change touches verification, release gates, or live-write rollout | `docs/testing-strategy.md` — §1 is the rule that decides whether a test is worth writing, §4 is the write-enablement order |
+| the change touches fantasy strategy or procedure — anything with a `STR-` id | `docs/strategy-spec.md` (find by id; don't read whole) |
 | you hit something undecided, or need the current assumption for an `OQ-` id | `docs/open-questions.md` |
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
 | you need delivery order or what is in the first vertical slice | `docs/roadmap.md`, and `docs/documentation-migration.md` §5 for the slice boundary |
@@ -113,10 +113,17 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   finished without that access. A `verification:` label means it can be built
   and reviewed without it, leaving the live check to be routed separately.
 
-- **Evidence comes before the pull request is ready.** A change carries the
-  checks `docs/testing-strategy.md` §6 lists for its change type, and enabling a
-  write follows the §5 rollout order — a later step does not become available
-  merely because an earlier one succeeded.
+- **Evidence comes before the pull request is ready.** A change carries tests
+  for the behavior it adds, the three standing checks, and a dated
+  `docs/research/` note where it touched an external surface
+  (`docs/testing-strategy.md` §5). Enabling a write follows the §4 rollout — a
+  later stage does not become available merely because an earlier one
+  succeeded.
+
+- **Do not add a test because a behavior looks important.** ADR 0040 scopes
+  verification to failures that are silent and expensive; a check whose failure
+  would announce itself was deliberately removed and re-adding one needs the
+  argument, not the intuition.
 
 - **Research is not authority until it is reviewed.** A `type: research` issue
   ends in a dated evidence record, not in a capability. Turning that evidence

@@ -72,7 +72,12 @@ not presented as a generally secure hosted-service design.
   than purely declarative infrastructure secret material.
 - OpenClaw transcripts, provider requests, Telegram history, or encrypted
   backups may retain submitted values. Message deletion is hygiene, not
-  revocation.
+  revocation. `NFR-OBS-014` later extended transcript retention to a full
+  season for owner review, so a submitted value now persists on the host well
+  past its own rotation rather than incidentally. The owner accepted this
+  knowingly for a single-owner, single-machine deployment; redaction stays best
+  effort at capture and no retroactive scrubbing is planned. The reconsideration
+  trigger below is unchanged and still governs.
 - A fresh rebuild can omit ESPN credentials and accept them again through the
   setup conversation.
 - Multiple owners, a hosted/multi-tenant deployment, materially broader

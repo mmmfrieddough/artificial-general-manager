@@ -46,11 +46,13 @@ procedure rather than being duplicated here.
   seasons, and the conversion is wrong rather than merely stale if they do.
 - **Owned artifacts:** Dated capability/evidence records, sanitized fixtures,
   parsers/models, schemas, contracts, and affected tests/documentation.
-- **Completion evidence:** Current-season sanitized captures, passing contract
-  tests, explicit unsupported/unknown cases, and a review of any mechanics
-  handbook implications.
+- **Completion evidence:** Current-season sanitized captures, a live re-check
+  of the fields released capabilities depend on, explicit unsupported/unknown
+  cases, and a review of any mechanics handbook implications. ADR 0040 removed
+  the contract-test suite that previously carried this, which makes the
+  seasonal re-check the primary drift detection rather than a backstop.
 - **Approval:** Live probes are read-only by default. Writes follow the
-  controlled-live gates in `docs/testing-strategy.md`.
+  rollout stages in `docs/testing-strategy.md` §4.
 
 ## Adding an entry
 

@@ -11,7 +11,7 @@ ADR 0001 makes OpenClaw the Telegram adapter and ADR 0006 delivers events into
 the one main session. Neither settles what reaches the owner's chat.
 
 Once scheduled work and events exist, most turns are not conversation. The
-daily reconciliation tick performs no fantasy strategy, event triage frequently
+recurring reconciliation tick performs no fantasy strategy, event triage frequently
 concludes that nothing is actionable, and scheduled rechecks often find
 nothing. If every such turn speaks, the assistant becomes noise and
 `FR-EVENT-014`'s notify-only-when-actionable policy is unimplementable. The

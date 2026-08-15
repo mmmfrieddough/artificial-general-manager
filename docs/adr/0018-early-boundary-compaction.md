@@ -1,6 +1,6 @@
 # ADR 0018: Compact at completed-turn boundaries with generous task headroom
 
-**Status:** Accepted  
+**Status:** Accepted; verification obligations narrowed by ADR 0040  
 **Date:** July 26, 2026
 
 ## Context

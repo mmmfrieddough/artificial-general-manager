@@ -1,7 +1,7 @@
 # Product Roadmap
 
 **Status:** Durable delivery plan  
-**Last updated:** August 2, 2026
+**Last updated:** August 15, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/testing-strategy.md`, `docs/context-plan.md`,
 `docs/strategy-spec.md`, and
@@ -41,6 +41,14 @@ authorized Telegram message
   `docs/reference/espn-mechanics-authoring-brief.md`; review the canonical
   modules, evidence, contradictions, unknowns, generated full/core artifacts,
   maintainer skill, and validation report.
+- Establish how the assembled context is captured (`OQ-CONTEXT-07`) and emit it
+  from the deploy as the `NFR-OBS-013` artifact. Everything below that measures
+  or inspects context depends on it existing, and a build-side reconstruction
+  does not substitute.
+- Assert the §2.5 invariants against that artifact: injected size equals raw
+  size for every bootstrap file, every `docs/context-plan.md` §3 component is
+  present, the current reference sits after completed history, the total is
+  within the route budget, and no credential appears in it.
 - Measure the complete assembled context and select full-handbook inclusion or
   core-plus-bounded-file access through attention, latency, cost, caching, and
   manual behavior review. Do not use an arbitrary handbook token threshold.
@@ -52,6 +60,20 @@ authorized Telegram message
   credential input before a privileged connection tool runs.
 - Pin an OpenClaw release of 2026.2.23 or later and confirm long polling with
   no webhook configuration.
+- Land the instrumentation for every **passive** open question before kickoff.
+  Recorded projection values, waiver state transitions with timestamps, and
+  top-ten headline composition are the current set; each is cheap while the
+  code is being written and unrecoverable afterward, since a week that went
+  unrecorded cannot be re-observed. The analysis they feed has no deadline —
+  see `docs/open-questions.md` §6.
+- Ship the ADR 0039 health collector with the host: a systemd timer composing a
+  status body from systemd, disk, SQLite, and journald facts, pushing to one
+  external check with Telegram and email alerts. Prove the ping resumes after a
+  reboot inside the grace window, that a simulated degraded condition sends a
+  failure ping naming the reason, that the body carries no secret, and that no
+  health capability appears in the agent's catalog. The collector reads only what
+  exists at first-slice time — unit state, disk, credential health, and canonical
+  cache freshness — and gains the rest as later slices create it.
 - Present the Telegram surface deliberately: bot name, avatar, and
   pre-conversation descriptions; underscore skill commands registered with
   non-user-invocable skills excluded; tool-call narration and status drafts
@@ -126,12 +148,14 @@ authorized Telegram message
 - Put complete common strategy in persistent context and make the complete
   `STR-SKILL-LINEUP` procedure automatically available through
   `audit_lineup`, using `docs/strategy-spec.md` as the authoring source.
-- Manually exercise hard infeasibility, soft availability with a
-  latest-useful fallback, missing projection, FLEX placement, locks, stale
-  approval, and no-action.
-- Review current-ESPN/deterministic-legality precedence, safe
-  minor-discrepancy adaptation, material-discrepancy escalation, pure-sabotage
-  refusal, and confirmation for conduct-questionable tactics.
+- Run the assistant against the owner's real league read-only for a period
+  before enabling writes, and watch what it does. Behavior worth attention:
+  hard infeasibility, soft availability with a latest-useful fallback, missing
+  projections, FLEX placement, locks, stale approval, no-action, and the
+  conduct boundary in both directions — an unenumerated tactic the agent finds
+  questionable must proceed without asking, since over-refusal is the failure
+  mode that leaves no trace. A gap found here is fixed where behavior is
+  determined, not recorded as a test case (ADR 0040).
 
 ### Required before the write
 
@@ -172,9 +196,16 @@ authorized Telegram message
   only when a pinned OpenClaw release exposes a supported modifying
   per-model-call context hook or the owner explicitly accepts patch
   maintenance; tool-result snapshot appends are not the fallback.
-- Detailed tactic-by-tactic conduct policy.
+- Trade-review voting (`FR-WRITE-015`, `WF-11`). The conduct classification is
+  settled by ADR 0038; the capability waits on `OQ-ESPN-06` and on the trade
+  workflows it evaluates against.
 - A network ESPN request broker or distributed coalescer unless the selected
   SQLite-backed shared cache and refresh lease prove insufficient.
+- The agent-path half of ADR 0039 liveness, which has nothing to prove until the
+  reconciliation tick exists. Whether it needs a second external check or folds
+  into the collector as an overdue-tick failure reason waits on `OQ-OPS-05`.
+- Operational alarms beyond the initial `NFR-OBS-011` set. Each addition must
+  name the owner action it implies before it is added.
 
 ## 2. Delivery sequence
 
@@ -183,11 +214,38 @@ authorized Telegram message
      skill.
    - Resolve `OQ-CONTEXT-01`, the mechanics-context question,
      `OQ-ESPN-01`, `OQ-ESPN-03`, and relevant OpenClaw assumptions.
-   - Establish sanitized fixtures and capability matrices.
+   - Establish sanitized fixtures and capability matrices. Committing the first
+     capture of the owner's real league waits on the step 2 preconditions —
+     secret scanning, the sanitizer, and publication — because publishing after
+     a capture has landed means auditing history rather than authoring under
+     public discipline.
 2. **Repository and runtime foundation**
+   - Lay out the repository before implementation starts: the `uv` workspace
+     with its virtual root, `just` as the task entry point, one flake carrying
+     the whole toolchain and the development shell, the two enforced import
+     contracts, secret scanning, relative-link checking, a `README.md` that
+     maps which documents are authoritative and which are history, and
+     `SECURITY.md`. Dependency and toolchain updates arrive as unmerged pull
+     requests from Renovate, which covers flake inputs, the workspace lockfile,
+     and workflow references in one configuration; Dependabot handles no Nix,
+     which would mean either two update mechanisms or updating flake inputs by
+     hand. A minimum release age keeps a freshly published malicious version
+     from being adopted within hours. Neither dependency nor toolchain currency
+     becomes a recurring human obligation under
+     `docs/repository-maintenance.md`.
+   - **Publish the repository here** — once the scaffolding is in place and
+     before the first sanitized fixture from the owner's real league is
+     committed (`OQ-PUBLISH-01`). Secret scanning, the fixture sanitizer, and
+     the `NFR-SEC-020` workflow controls are preconditions rather than
+     follow-ups. `CONTRIBUTING.md` and the issue templates already exist; a
+     code of conduct, a pull-request template, and any published documentation
+     site belong to this point or shortly before it. Per ADR 0002 they are
+     publication artifacts, not development ones.
    - Monorepo/package skeleton, CI, stateless Ansible provisioning of the
      Hetzner host, manually triggered deploy and teardown workflows,
-     NixOS/OpenClaw/Telegram host, native
+     NixOS/OpenClaw/Telegram host, the deployed Python environment built into
+     the Nix closure from the workspace lockfile with nothing installed at
+     activation time (ADR 0041, `AS-NIX-01`), native
      first-owner pairing, three independently packageable stdio MCP adapters
      with only ESPN Fantasy MCP and Fantasy Tools MCP enabled initially,
      single-league mutable installation profile, protected atomic ESPN
@@ -196,8 +254,9 @@ authorized Telegram message
      bootstrap character caps with a no-truncation assertion, absent
      dated/session/dreaming memory and web tools, externally held secrets
      written to the host at deploy time,
-     write disable, and OpenAI flagship GPT through embedded OpenClaw with
-     subscription-auth/runtime smoke tests.
+     write disable, the ADR 0039 health collector timer and its external check
+     registered from the deploy secret set, and OpenAI flagship GPT through
+     embedded OpenClaw with subscription-auth/runtime smoke tests.
    - Add the single shared ESPN HTTP policy adapter with the versioned request
      profile, timeouts, conservative per-process budget, shared persistent
      cache/freshness state, cache/ETag handling, expiring per-key refresh
@@ -222,8 +281,11 @@ authorized Telegram message
      write, and verification.
 7. **Phase-aware scheduled reconciliation**
    - Runtime-derived installation-owned jobs, weekly planning, phase guards,
-     scheduler inventory/diff, the single declared reconciliation tick, and an
-     independent full-state backstop.
+     scheduler inventory/diff, the single declared six-hourly reconciliation
+     tick, and an independent full-state backstop.
+   - Resolve `OQ-OPS-05` and complete the agent-path liveness signal, either as
+     an overdue-tick failure reason the collector derives or as a second
+     external check the tick pings.
    - Inspect the pinned native agent-facing scheduler first. Use it directly
      when its effective schema is narrow enough; add a thin adapter only if
      unacceptable control-plane fields cannot be removed.
@@ -268,6 +330,18 @@ authorized Telegram message
      trade-leverage acquisition purpose, and its displacement test and
      retirement trigger. Anything reasoning past the current scoring period is
      gated on ADR 0033 and `OQ-ESPN-03`.
+   - Establish the configured trade-review mode, and with it whether the
+     `docs/conduct-policy.md` veto entries and `FR-WRITE-015` exist at all.
+     Under commissioner review or no review the whole subtree is absent rather
+     than idle. Where a league vote is configured, resolve `OQ-ESPN-06` and add
+     the third-party pending-trade read, the vote write, the review-window
+     one-shot, and the `WF-11` procedure. This is the first write aimed at
+     another manager's transaction and the only one publicly attributed to the
+     owner, so it is gated separately from the trade writes.
+   - Add the outbound-proposal count and the declined-package rule from
+     `STR-WF-TRADE`. Both depend on `OQ-ESPN-06`'s retention half; if ESPN does
+     not retain declined offers, decide the installation-state counter
+     deliberately rather than defaulting into it.
 11. **League-relative calculations**
     - Weekly fantasy-team score sequence, mean/median/last-three, all-play
       record, past/remaining fantasy-league strength of schedule, playoff
@@ -405,11 +479,7 @@ The mechanics context is released only when:
 
 - canonical modules cover the required domains and every claim has an explicit
   evidence state;
-- source, contradiction, observation, unknown, and last-verified records pass
-  validation;
 - full and core artifacts build deterministically from the same modules;
-- the selected full/core mode passes complete-context attention and behavior
-  evaluations;
 - core mode, if selected, uses only bounded read-only workspace file access;
 - no mechanics MCP/search/vector feature or generic web capability is present;
 - handbook discrepancies preserve uncertainty and the approved
@@ -422,11 +492,8 @@ Strategy delivery is released only when:
   without a retrieval step;
 - the invoked skill supplies its complete workflow procedure;
 - acquisition modes remain cleanly separated and current configuration selects
-  the applicable branch;
-- any optional example/exception entry has an explicit owning-skill trigger;
-  and
-- a small manual exercise demonstrates the applicable hard behavioral
-  invariants without automated LLM testing.
+  the applicable branch; and
+- any optional example/exception entry has an explicit owning-skill trigger.
 
 A new reference field or calculation is released only when:
 
@@ -437,10 +504,8 @@ A new reference field or calculation is released only when:
 - deterministic relevance and retention rules prevent silent unbounded growth;
 - duplicate raw facts are not emitted;
 - source text is delimited as untrusted data;
-- fixtures and renderer tests pass, and a small representative manual agent
-  exercise is reviewed where useful; and
-- token/byte cost, omission counts, cache behavior, and attention effects are
-  measured.
+- renderer tests pass for the deterministic output; and
+- token/byte cost and omission counts are measured.
 
 The current-reference runtime path is released only when:
 

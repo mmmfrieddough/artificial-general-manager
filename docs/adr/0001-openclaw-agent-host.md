@@ -1,6 +1,6 @@
 # ADR 0001: Use OpenClaw as the agent host and one-assistant runtime
 
-**Status:** Accepted  
+**Status:** Accepted; verification obligations narrowed by ADR 0040  
 **Date:** July 21, 2026
 
 ## Context

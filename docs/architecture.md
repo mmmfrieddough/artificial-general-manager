@@ -1,7 +1,7 @@
 # System Architecture
 
 **Status:** Durable architecture source of truth  
-**Last updated:** August 2, 2026
+**Last updated:** August 15, 2026
 **Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, `docs/open-questions.md`, and
 `docs/adr/`; supporting research is in
@@ -361,6 +361,15 @@ openclaw/workspace/
     └── owner_setup/SKILL.md
 ```
 
+This `AGENTS.md` is not the repository's own agent guidance file, which sits at
+the repository root and addresses maintainers and coding agents. The two share
+a name, have different audiences, and carry different trust levels: this one is
+repository-controlled content the deployed agent must never modify
+(`FR-SKILL-013`, `NFR-SEC-011`), while the root file is ordinary developer
+documentation that no deployed component reads. An edit landing on the wrong
+path is security-relevant rather than cosmetic, and neither file may absorb the
+mechanics handbook.
+
 The workspace is a purpose-built agent package, not OpenClaw's mutable
 personal-assistant home. Pre-seed it and disable the starter bootstrap ritual.
 Replace the stock `AGENTS.md` rather than extending it. `AGENTS.md` contains
@@ -689,6 +698,22 @@ Shared semantic operations and canonical records are the reuse boundary. Raw
 provider details must not leak into `fantasy-engine`, skills, reference output,
 or events.
 
+A workspace makes every member importable from every other, so this direction
+does not enforce itself. Two constraints are checked mechanically rather than
+by review, because violating either would move credentials or provider wire
+details across a boundary the security model depends on:
+
+- `fantasy-events` and `fantasy-reference` must not import any MCP package
+  (`NFR-MNT-013`, `FR-CONTEXT-019`);
+- `fantasy-engine` and `fantasy-tools-mcp` must not import `espn-fantasy` or
+  `fantasy-data`, since Fantasy Tools performs no source reads and holds no
+  credentials (§3.5, `NFR-SEC-004`).
+
+The rest of the direction above is written guidance. Full layered enforcement
+was rejected as disproportionate; the general principle is to automate a
+structural rule only where breaking it would move credentials or wire details
+across a security boundary.
+
 ### 4.2 Target process set
 
 ```text
@@ -738,19 +763,40 @@ infra/
 ├── ansible/              # provisioning; portable role, no installation values
 └── nixos/                # portable modules plus one host definition
 .github/
-└── workflows/            # deploy and teardown, both workflow_dispatch
+├── workflows/            # checks, plus deploy and teardown on workflow_dispatch
+└── ISSUE_TEMPLATE/
 fixtures/
 docs/
-pyproject.toml
+flake.nix                 # development shell, formatting, host configuration
+flake.lock
+pyproject.toml            # workspace root only; no [project] table
 uv.lock
-justfile or Makefile       # unresolved choice
-README.md
+justfile
+.envrc                    # `use flake`; .direnv/ is ignored
+AGENTS.md                 # maintainer and coding-agent guidance; see §3.7
+CLAUDE.md                 # pointer to AGENTS.md
+README.md                 # document map: what is authoritative, what is history
+SECURITY.md
+CONTRIBUTING.md
+LICENSE
 ```
 
 Each package must be independently testable and packageable. `espn-fantasy`
 accepts the shared cache/repository through an optional interface rather than
 depending irreversibly on AGM state. Extraction or publication of ESPN
 packages is deferred until an external consumer exists.
+
+The workspace root is virtual: it carries workspace configuration and the
+single lockfile, is never imported or run, and each member keeps its own
+project file. The flake carries the whole toolchain, so entering the
+development shell yields the same environment the checks run in and no
+separate installation ritual exists. Root task automation is `just`, chosen
+over `make` because the repository has no compile dependency graph and every
+root task is a named command; a single aggregate target is the canonical entry
+point for the check suite that `docs/testing-strategy.md` §6 tells agents to
+run narrowly. Ordinary hygiene files — editor and attribute configuration, and
+a blame-ignore list created before the first mass-format commit — sit at the
+root alongside these.
 
 ## 5. Data flows
 
@@ -864,14 +910,25 @@ acting. A material change to player, drop, cost, transaction, purpose, risk,
 irreversibility, conduct classification, or authorization requires renewed
 approval.
 
-The portable conduct policy permits competitively beneficial aggressive
-tactics but prohibits pure sabotage without plausible owner benefit. Denying a
-rival a player the owner can also use is competitively beneficial and permitted;
-the prohibition binds where the owner gains nothing, most clearly after
-elimination. Any tactic reasonably identified as dirty, collusive, abusive, or
-contrary to ESPN/league conduct expectations requires user confirmation even
-when the ordinary transaction category is allowlisted. The agent presents the
-competitive theory and enforcement risk rather than concealing them.
+The portable conduct policy lives in `docs/conduct-policy.md` under ADR 0038.
+Its permission test is any plausible competitive benefit to the owner, however
+slight: improving relative standing in a zero-sum league qualifies on its own,
+so denying a rival a player is permitted whether or not the owner can use that
+player. What is prohibited is action carrying no upside at all, which binds most
+clearly after elimination.
+
+Classification is a closed three-tier list. Enumerated tier-2 tactics require
+confirmation even when the ordinary transaction category is allowlisted;
+enumerated tier-3 tactics are prohibited; **everything unenumerated is
+permitted**, and the agent may not promote a tactic to questionable on its own
+judgment. Tier 1 is deliberately not written down — it is the complement,
+delivered as the rule plus a few worked exceptions — because over-refusal is the
+expected failure and is invisible, while a wrongly permitted move at least
+appears in the transaction log. Each enumerated entry carries the league setting
+that makes it reachable, and prohibitions the agent has no tool to violate are
+enforced by capability absence rather than prompt text. Directive memory may
+narrow the policy and never widen it. The agent presents the competitive theory
+and enforcement risk rather than concealing them.
 
 ### 5.4 Event observation and delivery
 
@@ -1466,7 +1523,7 @@ trigger.
 ```text
 Untrusted/external:
   Telegram input, ESPN payloads/text, news/projection data, model output,
-  third-party package/provider responses
+  third-party package/provider responses, third-party workflow actions
 
 Privileged local:
   OpenClaw Gateway, released ESPN Fantasy/Fantasy Data/Fantasy Tools stdio
@@ -1579,6 +1636,34 @@ they add egress and untrusted-input boundaries but no deployment secret.
 
 The architecture intentionally accepts reliance on agent judgment rather than mandating a deterministic approval subsystem.
 
+### 8.5 Deployment pipeline
+
+The workflows that hold deployment secrets are themselves a trust boundary.
+ADR 0031 places the provider API token, the deploy SSH private key, the
+Telegram bot token, and the model-provider credential in the deployment
+system's secret store, and gives the deploy workflow the ability to reach the
+host. A workflow-injection or compromised-action path therefore reaches the
+whole deployment rather than one component, which is a wider blast radius than
+anything else in §8.3.
+
+- Third-party actions are pinned to full commit SHAs with a version comment,
+  so tag mutation cannot alter a running workflow.
+- Job permissions are declared per job and least-privilege.
+- Workflow definitions are linted for correctness and for the security classes
+  that matter here: template injection, dangerous triggers, and unpinned
+  references.
+- No workflow holding deploy secrets may become reachable from an untrusted
+  pull request. There are none today, and publication under `OQ-PUBLISH-01` is
+  what creates the exposure, so the control must be in place before
+  publication rather than added after it.
+- Secret scanning runs on every change and as a local hook
+  (`docs/testing-strategy.md` §2.2), because a leaked credential in published
+  history is not repairable by a later commit.
+
+Score-driven hardening checklists are read once rather than tracked. On a
+one-maintainer repository a published score optimizes a metric rather than a
+risk.
+
 ## 9. Deployment model
 
 ### 9.1 Infrastructure
@@ -1610,6 +1695,11 @@ growth beyond a handful of resources reopens that trade.
 DNS, static IP reservation, object storage, and provider IAM are not used. A
 rebuild yields a new IPv4, which must never be hardcoded.
 
+The ADR 0039 external check is deliberately not a provider resource and not
+per-server console configuration. It is identified by its ping URL, which lives
+in the deploy secret set under `NFR-SEC-005`, so a rebuild inherits the existing
+check without reconfiguration and the disposable-host model is preserved.
+
 ### 9.3 NixOS ownership
 
 NixOS and the selected pinned OpenClaw integration manage:
@@ -1617,7 +1707,9 @@ NixOS and the selected pinned OpenClaw integration manage:
 - OS and runtime/package versions;
 - OpenClaw release/configuration;
 - Python/`uv` and Node requirements;
-- packaged or checked-out monorepo release;
+- the monorepo release as a Nix closure built from the workspace lockfile
+  (ADR 0041), with no package installation at activation time and no package
+  index on the critical path of a rebuild;
 - service users/groups, installation-state paths, and secret paths;
 - the OpenClaw and Fantasy Events systemd services and their
   dependency/restart behavior;
@@ -1625,6 +1717,8 @@ NixOS and the selected pinned OpenClaw integration manage:
   tool filters, capability enablement, and child-process lifecycle
   expectations;
 - log retention;
+- the ADR 0039 health-collector timer, its cadence, and its ping URL from the
+  deploy secret set;
 - health/readiness behavior appropriate to the first release.
 
 Backups are provider-native and need no NixOS timer.
@@ -1661,6 +1755,17 @@ deliberately not integrated into any workflow and needs no tooling. Losing
 them costs a short `owner_setup` conversation, which also refreshes league
 knowledge against current reality.
 
+The `NFR-OBS-014` activity record is copied off the same way and needs no
+tooling either, but it is not cheap to lose in the way the rest of this list
+is. A short setup conversation reproduces the memory files and an unattended
+turn recomposes a plan; a season of transcripts has no second source and gains
+value every week it accumulates. Copying before a planned teardown is
+sufficient and is the owner's step, not a workflow's. The uncovered case is an
+*unplanned* host loss, since provider-native backups below are optional and
+carry no retention policy — a deliberate acceptance rather than an oversight,
+but a reason not to treat teardown as casually as the rest of this section
+invites.
+
 Provider-native backups may be enabled while the deployment runs, justified by
 protecting operator time rather than the value of the data. The repository
 carries no retention policy, snapshot lifecycle, archival step, or scheduled
@@ -1668,7 +1773,9 @@ extraction.
 
 Teardown is available on demand and destroys rather than archives. No season
 concept, calendar assumption, or offseason mode exists in the product; an
-owner's teardown cadence is installation behavior.
+owner's teardown cadence is installation behavior. Teardown must also retire the
+ADR 0039 external check: a dead man's switch that outlives its subject alerts
+forever, and an owner trained to dismiss it will dismiss the real one.
 
 Canonical repository files are deployed read-only. Owner- or league-specific
 installation changes are re-entered through the agent or restored from a copy
@@ -1740,7 +1847,35 @@ health/reason classification, expected league/team verification outcome, and
 replacement time. They never log the submitted message, tool arguments,
 cookie values, fragments, or password-like input.
 
-### 10.2 Health and operator visibility
+### 10.2 Assembled-context inspection
+
+The assembled model context is the project's largest artifact and the one with
+no other means of verification. It is composed at runtime from roughly a dozen
+sources under different ownership — host system material and tool schemas,
+repository policy and strategy, generated mechanics, activated skill bodies,
+two installation memory files, conversation history, and the rendered current
+reference. Nothing else in the system observes them together.
+
+`NFR-OBS-013` requires the deployment to produce that assembly as an
+inspectable artifact carrying component boundaries and measured token counts,
+and the manually triggered deploy to emit one.
+
+The artifact must reflect the request the runtime actually sent. Reconstructing
+it from the same inputs on the build side is a weaker substitute that cannot
+observe the two failures worth catching: bootstrap truncation, which leaves the
+on-disk file intact while shortening the injected copy, and a current reference
+that failed to insert. Capturing the provider request satisfies this without
+depending on a runtime feature; `OQ-CONTEXT-07` tracks the mechanism choice.
+
+Production is host-side and involves no model turn, and the artifact does not
+enter the deployed agent's context or capability surface — the same boundary
+`NFR-OBS-009` draws for health. It carries assembled prompt material and is
+therefore governed by `NFR-SEC-006` wherever it is stored or transferred.
+
+`docs/testing-strategy.md` §2.5 states the invariants asserted against it;
+`docs/context-plan.md` §3 is the inventory it is compared to.
+
+### 10.3 Health and operator visibility
 
 Distinguish:
 
@@ -1766,7 +1901,7 @@ systemctl status fantasy-events
 journalctl -u <service>
 ```
 
-Basic useful metrics include poll success/latency, last successful fetch, upstream failures, cursor lag, Gateway acknowledgement latency, event attempts, write outcomes, SQLite size, CPU, memory, and disk. Elaborate SLOs are not required initially.
+Basic useful metrics include poll success/latency, last successful fetch, upstream failures, cursor lag, Gateway acknowledgement latency, event attempts, write outcomes, SQLite size, CPU, memory, and disk. Elaborate SLOs are not required initially. These are also the §10.4 collector's inputs, so each must be readable from persisted state rather than reconstructable only by reading logs.
 
 Scheduler visibility additionally includes the current phase, next weekly
 planner run, owned job inventory, reconciliation diff, preserved unowned jobs,
@@ -1788,6 +1923,89 @@ Session/context telemetry additionally includes the effective runtime context
 budget, fixed post-compaction baseline, configured and observed compaction
 threshold, retained-tail size, compaction count/duration/outcome, pre/post
 tokens, memory-flush outcome, and queued-message delay.
+
+### 10.4 External liveness and alerting
+
+Everything in §§10.1–10.3 requires someone to look. Because `FR-CONV-010`
+makes silence the normal output of a healthy system, a dead deployment and a
+quiet week produce identical evidence to the owner. ADR 0039 closes that gap
+from outside.
+
+```text
+systemd timer (~5 min)
+  -> health collector reads systemd, disk, SQLite, journald
+  -> compose compact status body
+  -> outbound HTTPS ping: success, or failure with reason
+       -> external check (Healthchecks.io)
+            -> dashboard: last ping time and stored bodies
+            -> alert on absence past grace, or on failure ping
+                 -> Telegram (monitor's own bot) + email
+```
+
+The collector reads only facts the system already produces by operating: unit
+state and restart counts, disk usage, SQLite size, per-dataset last successful
+fetch and freshness, source health, event cursor positions, typed ESPN
+credential health, and journald error and Telegram polling-watchdog restart
+patterns. It performs no synthetic probing, so it consumes no ESPN request
+budget; the `NFR-REL-007` credential probe stays suspicion-triggered.
+
+Three boundaries hold. The collector is invisible to the model — no health
+capability enters the agent's catalog, and a failing agent is never asked to
+report on itself. Health is derived rather than probed. And the ping follows the
+work rather than preceding it, since a signal emitted independently of the work
+proves only that the emitter ran.
+
+Detection depth is layered and bounded. The collector covers host, network,
+units, disk, freshness, and credentials every five minutes. That OpenClaw can
+complete a turn end to end is proven only as often as the reconciliation tick
+runs, which is why ADR 0039 moves the tick default to six-hourly. Between ticks,
+a process that is up but unable to complete a turn is visible only through unit
+state and watchdog restarts; this is accepted rather than solved.
+
+Whether the tick needs a check of its own depends on whether the pinned release
+exposes readable last-run state. If it does, one check carries everything and
+`tick overdue` is a failure reason like any other; if it does not, the tick pings
+a second check with its own period and grace. `OQ-OPS-05` holds the contingency.
+
+Checks are configured by period and grace, never by expected clock time. The
+tick's hour is arbitrary under ADR 0029 and its cadence is configuration, so an
+expected-time check would duplicate a setting nothing keeps in sync. Period and
+grace fail safe: a more frequent tick merely pings early.
+
+### 10.5 Activity record and retention
+
+`NFR-OBS-014` requires a durable record of what the assistant did, for owner
+review and end-of-season reconstruction. It is assembled from two existing
+sources rather than a new one:
+
+- **OpenClaw session transcripts**, already owned as mutable installation state
+  under §6.2, carrying the conversation, the agent's reasoning as expressed in
+  its replies, and its tool calls;
+- **the structured service logs** of §10.1 in journald, carrying what the
+  system actually did — ESPN request outcomes, write actions, and result
+  classifications.
+
+The `correlation_id` in §10.1 is what joins them. The transcript says what the
+agent decided; the service log says what happened at the boundary. Neither is
+sufficient alone for a post-mortem and the pair needs no further correlation
+mechanism.
+
+Nothing here involves the model. There is no logging tool, no catalog entry,
+and no workflow that depends on the agent recording its own behavior — the same
+boundary `NFR-OBS-009` draws for health, for the same reason.
+
+Retention is a NixOS-owned setting under §9.3 and must be chosen against
+available disk rather than defaulted. Full transcripts include tool results and
+ESPN payloads are not small; `AS-INFRA-01` identifies disk as the binding
+constraint on the selected host size.
+
+Redaction is best effort at capture, under the §10.1 never-log discipline. The
+transcript necessarily retains the `NFR-SEC-006` credential exception — the
+owner's own ESPN setup and rotation messages — and no retroactive scrubbing is
+planned. This is an accepted single-owner, single-machine risk recorded in
+ADR 0022 rather than a control gap; what changes under `NFR-OBS-014` is
+duration, since a submitted value now persists on the host across the season
+rather than incidentally.
 
 ## 11. Failure handling
 
@@ -1824,13 +2042,20 @@ tokens, memory-flush outcome, and queued-message delay.
 | Handbook contradicts current ESPN behavior | Treat current ESPN state and deterministic legality as operationally controlling; allow only minor authorized adaptation, log the discrepancy, and require approval for material change. |
 | Runtime attempts repository mutation | Deny through filesystem/tool capability and log the attempt without changing the portable baseline. |
 | SQLite locked/corrupt/full | Fail visibly without advancing checkpoints; recovery/retention details must be defined with implementation. |
-| Host reboot/process crash | systemd restarts services; persisted state remains on disk. |
-| Host or deployment lost | Re-run the deploy workflow for a fresh functional assistant from Git and externally held secrets; `USER.md`, `MEMORY.md`, and prior conversations are lost unless the owner kept a copy. |
+| Host reboot/process crash | systemd restarts services; persisted state remains on disk. The liveness ping stops for the duration, so the grace window must exceed a normal reboot and deploy. |
+| Host or deployment lost | Re-run the deploy workflow for a fresh functional assistant from Git and externally held secrets; `USER.md`, `MEMORY.md`, and prior conversations are lost unless the owner kept a copy. The external check alerts on the missing ping rather than waiting for the owner to notice. |
+| Health collector fails or the host loses egress | Pings stop and the external check alerts past its grace window. The collector is deliberately not supervised into a retry loop; absence is the signal. |
+| External monitoring service is unavailable or wrong | Degrades to the pre-ADR-0039 situation — no monitoring — rather than to a broken assistant. A false alarm costs attention; a missed alarm costs what it would have cost anyway. Nothing in the product consumes the check's state. |
+| Reconciliation tick stops firing | Detected as an overdue-tick alarm within roughly one cadence plus grace, from outside the deployment. Nothing inside can detect this, since any checker shares the failure. |
+| Alarm thresholds produce repeated false alerts | Treat as a threshold and grace problem and retune, or delete the alarm. An alarm the owner learns to dismiss is worse than none. |
 
 ## 12. Important technical constraints
 
 1. One Git monorepo initially.
-2. Python packages/executables with a root `uv` workspace and lockfile are the intended application layout.
+2. Python packages/executables with a root `uv` workspace and lockfile are the
+   intended application layout. The root is virtual — workspace configuration
+   and one lockfile, never imported or run — and each member carries its own
+   project file.
 3. Three distinct agent-facing MCP domains use local stdio under OpenClaw
    ownership and expose no listening ports: ESPN Fantasy data/actions,
    non-ESPN-Fantasy current data, and pure Fantasy Tools calculations. Only
@@ -1893,6 +2118,15 @@ tokens, memory-flush outcome, and queued-message delay.
 27. Cron is absent from the first slice. The later scheduling slice uses the
     native agent-facing surface only if pinned-version tests prove it
     acceptably narrow, otherwise adding a thin adapter at that time.
+28. Liveness is proved by an outbound push to an external check, never by an
+    inbound probe, a provider console, or an on-host monitoring stack. The
+    health collector is invisible to the model, derives health from real work
+    rather than synthetic probes, and its absence — not its content — is what
+    alerts the owner.
+29. Deployed Python dependencies are built into the Nix closure from the
+    workspace lockfile (ADR 0041). Nothing is installed at activation time, so
+    a rebuild depends on Git, externally held secrets, and Nix rather than on a
+    reachable package index.
 
 ## 13. Planned delivery order
 
@@ -1947,6 +2181,9 @@ The following are not silently resolved here:
   is portable between machines, cost fallback, exact runtime schedule times,
   source polling cadence, identity fallback, and Fantasy Data MCP schemas;
 - runtime scheduler mutation/ownership support and phase-field capability;
+- whether the pinned release exposes readable last-run and last-turn state to a
+  host-side collector, which decides whether ADR 0039 needs one external check
+  or two, plus the collector cadence, grace windows, and alarm thresholds;
 - degraded-projection behavior at a final consequential deadline;
 - executable trade-counter support;
 - exact autonomous-write allowlist entries;
@@ -1955,6 +2192,9 @@ The following are not silently resolved here:
   format, and the exact pinned per-path enforcement and bootstrap-cap values;
 - persistent OpenClaw/Fantasy Events identity split and shared credential-file
   permissions;
-- database table/migration details and package tool choice (`just` versus `make`).
+- whether the lockfile-derived Nix closure handles this workspace shape —
+  nine members with console-script entry points the MCP command definitions
+  reference — and how it coexists with the pinned OpenClaw integration;
+- database table/migration details.
 
 `docs/open-questions.md` is authoritative for status and blocking scope.

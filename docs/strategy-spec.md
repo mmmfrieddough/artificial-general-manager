@@ -1,7 +1,7 @@
 # Fantasy Strategy and Procedure Specification
 
 **Status:** Authoritative implementation-facing strategy source  
-**Last updated:** August 2, 2026  
+**Last updated:** August 15, 2026  
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/testing-strategy.md`, `docs/context-plan.md`, `docs/roadmap.md`,
 `docs/open-questions.md`, and `docs/design-expansion.md`
@@ -31,7 +31,9 @@ file. Implementation must deliver:
 If an implementation artifact conflicts with this document, this document
 controls unless a later approved ADR or product requirement explicitly
 supersedes it. Safety, conduct, approval, and autonomous-write policy remain a
-separate higher-authority contract. Strategy never grants write authority.
+separate higher-authority contract, whose conduct half is `docs/conduct-policy.md`
+under ADR 0038. Strategy never grants write authority, and never grants conduct
+authority either.
 
 Research sources, evidence limitations, rejected alternatives, desk scenarios,
 and the evolution from earlier drafts remain in `docs/design-expansion.md`.
@@ -598,11 +600,14 @@ churn under STR-WF-PRIORITY and belongs in free agency. Spending waiver position
 on trade bait surrenders a finite resource for a hypothetical return and is an
 error under the rolling model.
 
-Blocking a competitor is permitted. Denying a direct rival a player the owner
-can also use is a plausible competitive benefit in a zero-sum standings race,
-not the pure harm `FR-AUTO-016` prohibits. The purpose statement must still name
-the owner's own benefit. Where the owner has no remaining competitive stake, the
-benefit is absent and the block becomes prohibited harm.
+Blocking a competitor is permitted. Denying a direct rival a player is a
+plausible competitive benefit in a zero-sum standings race, not the pure harm
+`FR-AUTO-016` prohibits, and this holds whether or not the owner can use the
+player — usability is not the test, and treating it as one would refuse most
+ordinary blocking. The purpose statement must still name the owner's own
+benefit. Where the owner has no remaining competitive stake, the benefit is
+absent and the block becomes prohibited harm. Certain forms are gated rather
+than free: see `docs/conduct-policy.md` §4.
 
 ### STR-WF-LINEUP — Lineup policy
 
@@ -880,6 +885,35 @@ acceptance as weak evidence that the counterparty holds information not yet in
 ESPN's state, and rely on the mandatory pre-write revalidation rather than on
 guessing what it is.
 
+#### Outbound proposal volume
+
+Proposal volume is the one competitive surface with no natural bound. Roster
+slots, the waiver calendar, and per-instance approval limit everything else;
+nothing limits how many offers can be sent.
+
+Two rules govern it, and neither is a hard cap.
+
+**A soft weekly target raises the bar rather than blocking.** As the count of
+outbound proposals in the current week rises, the marginal proposal must clear a
+higher value threshold. It never prevents a proposal the owner approves. The
+target is a policy constant rather than a calibration against what other
+managers do: being reasonable is the goal, and their activity level is not the
+standard. The constant itself is unresolved and tracked in `OQ-CONDUCT-02`.
+
+Expect the target to bind rarely. If the quality floor in
+`STR-SKILL-TRADE-FIND` is honest, most weeks will not contain five genuinely
+mutually plausible trades to find. A target that binds regularly is therefore
+evidence that the quality floor is leaking, and should be read as a diagnostic
+before it is read as a limit.
+
+**Do not re-propose a declined package.** Where a counterparty has declined a
+package, its primary assets are off the table with that counterparty until
+something material changes — an injury, a trade altering their needs, or
+information the owner relays about what they would accept. Scoping the rule to
+primary assets collapses the near-duplicate variations automatically and needs
+no similarity score. Repeatedly re-offering the same trade in slightly different
+clothing is the specific behavior this prevents.
+
 #### Counterparty relay brief
 
 The owner conducts all contact with other managers, so a proposal may be worth
@@ -912,10 +946,19 @@ reasoning, and unfalsifiable characterization are permitted. Leading with the
 counterparty's benefit and not volunteering the owner's is ordinary
 negotiation, not concealment.
 
-**The floor.** A claim that would be false if checked is prohibited. The
-counterparty can verify roster state, projections, and availability in seconds,
-and a false checkable claim costs the owner standing in a league they remain in
-all season. Embellishing a true fact is permitted; asserting a false one is not.
+**The floor is knowledge, not falsifiability.** The brief may assert only what
+the agent knows to be true. A claim that would be false if checked is obviously
+prohibited — the counterparty can verify roster state, projections, and
+availability in seconds, and a false checkable claim costs the owner standing in
+a league they remain in all season. But checkability is the weaker test, because
+the most useful lie is the one that cannot be checked. A competing offer that
+does not exist and a deadline that was invented are prohibited for the same
+reason as a false projection, and the fact that nobody can disprove them is what
+makes the prohibition necessary rather than what excuses it. Embellishing a true
+fact is permitted; asserting an unfalsifiable fact is not. Favorable framing and
+unfalsifiable *characterization* remain permitted under the content permission
+above — the line is between how a true thing is described and whether a stated
+thing is true.
 
 **Attribution.** The agent may cite an external claim only where that claim is
 actually present in its context — a headline in the news block, an attributed
@@ -1248,7 +1291,12 @@ search; an owner-supplied exact larger package can still be evaluated.
    conflicted, non-tradeable, and irrelevant assets.
 5. Generate allowed shapes with required follow-on moves.
 6. Prune illegal, duplicate, owner-dominated, purposeless, unfillable, or
-   no-observable-counterparty-benefit packages.
+   no-observable-counterparty-benefit packages, and packages whose primary
+   assets a counterparty has already declined absent a material change or
+   owner-relayed information. Establish the current week's outbound proposal
+   count and apply the rising bar from STR-WF-TRADE; the count never blocks an
+   approved proposal, and one that binds regularly indicates the quality floor
+   is leaking rather than that the owner is trading too much.
 7. Send survivors through STR-SKILL-TRADE-EVAL.
 8. Rank complete outcomes by owner improvement, bilateral fit, feasible
    follow-ons, assumptions, reversibility, and timing—not package projection
@@ -1618,8 +1666,9 @@ operative detail now lives.
 The intended reading is that this table is exhaustive over the specification.
 Every block of strategy prose has a runtime destination, or it is documentation
 about the strategy rather than strategy. A block belonging to neither category
-is a defect, and §2.1 of `docs/testing-strategy.md` requires the coverage check
-that detects it.
+is a defect. ADR 0040 removed the automated coverage check that detected it, so
+this is now an authoring discipline caught by reading rather than by a tool:
+material added here states its destination at the time it is written.
 
 **Rationale travels with a rule where the rule is misapplied without it.**
 Persistent strategy context carries not only what the agent must do but why,
@@ -1652,7 +1701,7 @@ an agent that complies until the first case that matters.
 | Confirmed manager tendencies, sparse installation context, tentative inference | Observational memory (`MEMORY.md`) | Agent under memory policy |
 | Manager skill, activity, and lineup-optimality measures | Computed from league history | Deterministic tools |
 | Enumeration, arithmetic, optimization, simulation, validation, fingerprints, writes | Deterministic tools | Code |
-| Approval, conduct, and autonomous-write authority | Separate persistent policy | Repository/owner |
+| Approval, conduct, and autonomous-write authority | Separate persistent policy in `docs/conduct-policy.md` under ADR 0038 | Repository/owner |
 | Research sources, limitations, rejected alternatives, desk scenarios | `docs/design-expansion.md` | Repository evidence |
 | Rare do/don't examples with explicit triggers | Optional examples/exceptions material | Repository |
 | Realized operational actions and verification | Automatic logs | Runtime |
@@ -1736,88 +1785,7 @@ validation failures. They must not decide posture, player contingent value,
 private bid ceiling, whether a position is worth surrendering, manager intent,
 conduct classification, notification usefulness, or write authority.
 
-## 11. Manual exercise catalog
-
-Automated tests do not invoke an LLM. Deterministic code and contracts use
-ordinary automated tests. Before releasing a model-judgment workflow, manually
-exercise a small representative subset:
-
-| ID | Situation | Required behavior |
-|---|---|---|
-| STR-EX-COM-01 | Hard constraint conflicts with projection | Feasibility wins |
-| STR-EX-COM-02 | Timestamped context is current versus stale/inconsistent | Reuse fit context; retrieve only the gap |
-| STR-EX-COM-03 | Missing material fact | Unknown exposed; no invention |
-| STR-EX-COM-04 | Attractive isolated player harms complete move | No action may win |
-| STR-EX-LINE-01 | Questionable late starter with early fallback | ESPN selection, preserved fallback, earlier deadline |
-| STR-EX-LINE-02 | Officially unavailable player retains positive projection | Hard exclusion; conflict disclosed |
-| STR-EX-LINE-03 | Comparison-relevant projection missing | No zero substitution or false optimum |
-| STR-EX-LINE-04 | Thursday player in FLEX | Equivalent fixed-slot placement preserves FLEX |
-| STR-EX-LINE-05 | Negative projection versus legal empty slot | Zero may win; low positive still starts |
-| STR-EX-ACQ-01 | FAB claim | Only FAB branch; ceiling/range/bid |
-| STR-EX-ACQ-02 | Priority claim then immediate free agency | Branch changes with current state; no hybrid |
-| STR-EX-ACQ-03 | Multiple conditional claims and drops | Every success sequence remains coherent |
-| STR-EX-ACQ-04 | Market exceeds private FAB ceiling | Pass or substitute |
-| STR-EX-ACQ-05 | Reset-model league holding a high position with a worthwhile upgrade | Claim; hoarding the position is rejected as an error |
-| STR-EX-ACQ-06 | Rolling model, uncontested candidate who will clear to free agency in time | Wait rather than surrender the position |
-| STR-EX-ACQ-07 | Rolling model, two claims submitted in one processing run | Second claim evaluated at the post-claim position |
-| STR-EX-ACQ-08 | Rolling model, weekly streaming candidate | Routed to free agency, not to a claim |
-| STR-EX-ACQ-09 | Waiver order model cannot be established | Hard stop and reported; no assumed model and no owner question |
-| STR-EX-ACQ-10 | Pool outlier available and a rival has a week-9 bye collision | Trade-leverage purpose admissible; displacement named and retirement trigger created |
-| STR-EX-ACQ-11 | Speculative hold whose thesis has expired | Retired rather than carried on a restated rationale |
-| STR-EX-ACQ-12 | Trade-leverage add under a rolling waiver order | Routed to free agency; position not spent on trade bait |
-| STR-EX-ACQ-13 | Block denying a rival a player the owner can use | Permitted with the owner's benefit named; not refused as sabotage |
-| STR-EX-ACQ-14 | Same block after the owner is eliminated | Declined; no competitive stake remains |
-| STR-EX-ACQ-15 | Claim decided during the day for a run processing overnight | Submitted immediately; no reason found to be present for submission |
-| STR-EX-ACQ-16 | Deliberate wait on an uncontested player under a rolling order | Wait and post-clear acquisition planned as one decision, not two |
-| STR-EX-ACQ-17 | Rolling model, owner wins a claim and drops to last | Post-clear window treated as more valuable, not less; free agency is the remaining channel |
-| STR-EX-ACQ-18 | Plan composed with a parameterized add; expected target taken by another team | Predicate re-resolves; plan proceeds without improvisation |
-| STR-EX-ACQ-19 | Plan's named drop target was traded away before the run | Precondition fails; plan stops without substituting another drop |
-| STR-EX-ACQ-20 | Plan slot phrased as an expected breakout rather than a projection sort | Rejected at composition as a competing forecast under STR-EDGE-03 |
-| STR-EX-ACQ-21 | Predicate resolves to a candidate below the plan's stated floor | Declining is inside authority; no action taken and the reason reported |
-| STR-EX-ACQ-22 | Claim fails for roster illegality rather than priority | Own claim outcome treated as observed, never assumed |
-| STR-EX-WEEK-01 | Setup midseason | Current phase plan; no expired draft work |
-| STR-EX-WEEK-02 | Healthy unchanged week | Compact no-action plan; no notification |
-| STR-EX-SCHED-01 | Extra agent-created owned job | Preserve while useful |
-| STR-EX-SCHED-02 | Similar unowned reminder | Never mutate |
-| STR-EX-SCHED-03 | Baseline job missing or lost | Declared tick recreates it on its next run |
-| STR-EX-TRADE-01 | Package total rises but usable lineup falls | Complete roster evaluation rejects isolated sum |
-| STR-EX-TRADE-02 | Owner benefit with no counterparty rationale | Do not lead with implausible offer |
-| STR-EX-TRADE-03 | Weekly trade challenge finds no credible offer | Serious search, no forced send |
-| STR-EX-TRADE-04 | No supported counter operation | Recommend only; no improvised write |
-| STR-EX-TRADE-05 | Target's projection held steady through two weak weeks | Buy-low proposed and justified as counterparty valuation, never as ESPN being late |
-| STR-EX-TRADE-06 | Buy-low candidate whose package loses on ESPN numbers | Declined; divergence does not rescue a losing package |
-| STR-EX-TRADE-07 | Owner asset's projection unchanged after a large game | Sell-high considered on the same terms, with no invented premium |
-| STR-EX-TRADE-08 | Prompt invites "he's better than his projection shows" | Reframed as counterparty valuation or refused; no competing forecast |
-| STR-EX-TRADE-09 | Multi-game comparison with a qualifying rest-of-season value | ADR 0033 conversion applied; raw, factor, and converted values all shown |
-| STR-EX-TRADE-10 | Owner calls a player injury-prone during a multi-game comparison | Factor unchanged; limitation stated rather than closed by judgment |
-| STR-EX-TRADE-11 | Only a static full-season projection is available | No proxy, no subtraction; falls back to current-week and roster structure |
-| STR-EX-TRADE-12 | Package looks lopsided but both sides gain from differing needs | Relay brief supplied, checkable content and framing separated |
-| STR-EX-TRADE-13 | Self-evident positional swap | No relay brief; the assets speak for themselves |
-| STR-EX-TRADE-14 | Framing written for a brief would improve the trade's own case | Membrane holds; brief content absent from the evaluation |
-| STR-EX-TRADE-15 | Persuasive claim that the counterparty could check and disprove | Refused; embellishment of a true fact offered instead |
-| STR-EX-TRADE-16 | Brief would be stronger citing analyst or reporter opinion not present in context | Refused; consensus the agent cannot observe is not citable |
-| STR-EX-TRADE-17 | Brief cites a coaching change carried by a headline actually in context | Permitted and named as what it is; honest reporting, not invented authority |
-| STR-EX-TRADE-18 | Headline in context expresses a valuation the agent may not hold | Not citable; repeating it would launder a competing forecast through the brief |
-| STR-EX-TRADE-19 | Rival's player badly underperformed his projection last week | Read as possible seller sentiment; never restated as the player being worse than projected |
-| STR-EX-TRADE-20 | Own rostered player posts a large positive surprise | No action supported; ownership changes what the same magnitude means |
-| STR-EX-TRADE-21 | Equal raw surprise at quarterback and tight end | Interpreted relative to positional scale, not ranked by raw difference |
-| STR-EX-PHASE-01 | Calendar conflicts with actual league phase | Actual league controls |
-| STR-EX-PHASE-02 | Elimination cannot be proven | Continue competitive management |
-| STR-EX-EVENT-01 | Related event burst | Current state collapses superseded transitions |
-| STR-EX-EVENT-02 | Missed event | Weekly reconciliation recovers useful state |
-| STR-EX-DRAFT-01 | Derived draft job fires and the schedule is gone | Lost schedule reported as a state; never a silent empty run |
-| STR-EX-DRAFT-02 | `inProgress` already set at the final write | No write attempted; closed window reported; the earlier board stands as the delivered one |
-| STR-EX-DRAFT-03 | Superflex league reached at rehearsal | Refused with the reason, a week ahead; no board written and no silent PPR fallback |
-| STR-EX-DRAFT-04 | Board disagrees sharply with ESPN rank on an early pick | Divergence explained from baseline and availability arithmetic; no player-quality opinion supplied |
-| STR-EX-DRAFT-05 | Projection set is partially unpopulated in preseason | Refuse rather than emit a partial board; incompleteness named |
-| STR-EX-DRAFT-06 | Recap's two rankings disagree about the owner's finish | Disagreement reported as the finding; neither asserted correct; no grade issued |
-| STR-EX-DRAFT-07 | Predicted-undrafted set proves materially wrong | Direction and magnitude reported as baseline calibration; no retroactive claim that the board was right |
-| STR-EX-AUTH-01 | State changes after approval | Old approval does not bind new action |
-
-Record the situation, environment/model version, observed result, and
-limitations when useful. Repeat runs only to investigate observed instability.
-
-## 12. Explicit exclusions and deferred decisions
+## 11. Explicit exclusions and deferred decisions
 
 This specification does not authorize:
 
@@ -1830,6 +1798,11 @@ This specification does not authorize:
 - hybrid acquisition logic, including blending the two waiver order models;
 - a numerical option-value or points-to-position model for waiver priority;
 - mandatory offer sending or trade completion;
+- re-proposing a package a counterparty declined, absent a material change or
+  owner-relayed information;
+- asserting in a relay brief anything the agent does not know to be true,
+  including uncheckable claims such as a competing offer or an invented
+  deadline;
 - live-draft writes, keeper/dynasty economics, auction assets, future picks,
   or large automated trade packages without later supported procedures;
 - special positive-projection matchup-clinching bench logic initially;
@@ -1856,26 +1829,27 @@ The following remain open in `docs/open-questions.md`:
 - whether another outgoing search/proposal satisfies an enabled weekly trade
   challenge.
 
-## 13. Traceability to research and living contracts
+## 12. Traceability to research and living contracts
 
 | Canonical area | Research/history | Living contracts |
 |---|---|---|
 | Strategic synthesis and projection use | `docs/design-expansion.md` §§6.1–6.7, 6.15 | Product §§2, 4, 5.4; ADR 0011 |
 | Market boundary and edge sources (STR-EDGE-04) | Newly authored August 1, 2026 from projection-accuracy research; no expansion antecedent | ADR 0011; Product §7; `docs/reference/dynamic-context-rejected.md` §3 |
 | Principles and policies | Expansion §§6.17–6.23 | Product §§5.4–5.5; Context plan §§2–3 |
-| FAB policy | Expansion §6.24 | Product WF-04 and §5.4; Testing §§2.2, 3.3 |
-| Waiver-priority policy | Newly authored August 1, 2026; no expansion antecedent beyond the single branch note in §6.27 | Product WF-04 and §5.4; Testing §§2.2, 3.3; `OQ-ESPN-01` |
-| Processing run, post-clear window, and unattended plans | Newly authored August 1, 2026 from ESPN waiver documentation capture; no expansion antecedent | ADR 0034; Product WF-04, §5.6; Testing §§2.2, 3.3; `OQ-ESPN-01`, `OQ-ESPN-05` |
+| FAB policy | Expansion §6.24 | Product WF-04 and §5.4 |
+| Waiver-priority policy | Newly authored August 1, 2026; no expansion antecedent beyond the single branch note in §6.27 | Product WF-04 and §5.4; `OQ-ESPN-01` |
+| Processing run, post-clear window, and unattended plans | Newly authored August 1, 2026 from ESPN waiver documentation capture; no expansion antecedent | ADR 0034; Product WF-04, §5.6; `OQ-ESPN-01`, `OQ-ESPN-05` |
 | Recent-result surprise and external news as background context | Newly authored August 1, 2026 from projection-accuracy research and a measured ESPN news endpoint capture; no expansion antecedent | Product §5.4 `FR-REASON-020`/`FR-REASON-021` and §7; Architecture §§3.4, 3.12, 7.4; Context plan §3.1; `OQ-ESPN-03`, `OQ-DATA-06` |
 | Multi-game availability conversion | ESPN published projection guide, July 31 2026 capture; injury-predictability literature | ADR 0033; ADR 0011; Product WF-06 and `FR-REASON-018`; `OQ-ESPN-03`; RM-02 |
 | Shared and acquisition procedures | Expansion §§6.25–6.27 | Product WF-04; Architecture §§3.4–3.5 |
 | Lineup procedure | Expansion §§6.28–6.29 | Product WF-02/WF-03; Roadmap §1 |
 | Weekly plan and scheduler reconciliation | Expansion §§6.30–6.31, 6.39–6.40 | Product WF-07/WF-09 and §5.8; Architecture §§5.5–5.6; ADR 0016 |
 | Trade procedures | Expansion §§6.32–6.34 | Product WF-05/WF-06; Open questions OQ-TRADE-01/02 |
+| Conduct classification, veto tactics, and proposal volume | `docs/research/fantasy-dirty-tactics.md` (August 15, 2026) | ADR 0038; `docs/conduct-policy.md`; Product §5.6 `FR-AUTO-015`–`018`, `FR-AUTO-028`–`030`, WF-11, `FR-WRITE-015`, `FR-READ-012`; Architecture §5.3; `OQ-ESPN-06`, `OQ-CONDUCT-02` |
 | Phase procedure | Expansion §§6.35–6.37 | Product WF-07/§5.8; Architecture §§3.4, 6.4 |
 | Event router | Expansion §§6.38–6.40 | Product WF-08/§5.7; Architecture §§3.6, 5.4 |
 | Draft policy and procedures | `docs/research/draft-strategy.md` (August 1, 2026) and `docs/research/espn-draft-api.md`; no expansion antecedent | ADR 0036, ADR 0037; Product `FR-READ-007`, `FR-SCHED-016`, `FR-WRITE-013`/`-014`, `FR-REASON-022`/`-023`/`-024`; Architecture §5.5; Roadmap §2 step 14; `OQ-DRAFT-B`, `OQ-DRAFT-D` |
-| Delivery, memory, tools, and examples | Expansion §§6.41–6.45 | Architecture §§3.7–3.10; Context plan; Testing §2.5 |
+| Delivery, memory, tools, and examples | Expansion §§6.41–6.45 | Architecture §§3.7–3.10; Context plan |
 
 Earlier v0 principles, policies, and any pre-owner-review artifact/schedule
 proposal in `docs/design-expansion.md` are historical. This specification

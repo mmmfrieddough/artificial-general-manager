@@ -2,9 +2,10 @@
 
 **Status:** Durable product source of truth  
 **Audience:** Product owner, implementers, reviewers, and operating agents  
-**Last updated:** August 2, 2026
+**Last updated:** August 15, 2026
 **Historical sources:** `docs/original-design.md` and `docs/design-audit.md`
 **Strategy contract:** `docs/strategy-spec.md`
+**Conduct contract:** `docs/conduct-policy.md`
 
 ## 1. Product definition
 
@@ -181,8 +182,18 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
    alongside the approval request, separating checkable content from framing and
    keeping it visually distinct from the owner-facing analysis. It supplies
    substance rather than a drafted message, is composed only after the package
-   has been evaluated and selected, and may not assert anything that would be
-   false if the counterparty checked it.
+   has been evaluated and selected, and may assert only what the agent knows to
+   be true. Falsifiability is not the test: an uncheckable claim such as a
+   competing offer or a fabricated deadline is prohibited precisely because the
+   counterparty cannot disprove it. Favorable framing, conventional football
+   reasoning, and unfalsifiable characterization remain permitted; asserting an
+   unfalsifiable fact does not.
+7. Outbound proposal volume is the one competitive surface with no natural
+   bound. It is governed by a soft weekly target that raises the bar on the
+   marginal proposal rather than blocking it, and by a prohibition on
+   re-proposing a package a counterparty has already declined absent a material
+   change or owner-relayed information. Both belong to `docs/strategy-spec.md`
+   under `FR-REASON-024` rather than to conduct policy.
 
 ### WF-06 — Trade evaluation
 
@@ -240,6 +251,30 @@ setting. The workflow follows a coverage list rather than a fixed question
 script, resumes by inspecting what is already recorded, and is never a
 precondition for correct operation.
 
+### WF-11 — Trade review vote
+
+Applicable only where the configured review mode is a league vote.
+
+1. Detect a pending trade between other teams and derive the decision point
+   from the review window, which bounds the whole exchange including the
+   owner's reply.
+2. Evaluate the trade bilaterally using the WF-06 procedure, against the effect
+   on the owner's competitive position rather than on the two participants.
+3. Establish the current vote tally where ESPN exposes it. A vote that cannot
+   change the outcome spends standing and buys nothing; abstention is free and
+   leaves no record.
+4. Where the package sits materially outside the range the agent would itself
+   construct between those two rosters, report that observation with its
+   bilateral evaluation. This is a claim about a package. Whether a trade is
+   collusive is a claim about a person's intent and belongs to the owner; the
+   agent must not assert it, and an enforcement concern is never a fallback for
+   the absence of a competitive one.
+5. Request confirmation under `docs/conduct-policy.md` §4.1, stating how many
+   votable trades the owner has opposed this season, since the legible quantity
+   is the share rather than the count.
+6. Where no competitive case and no observation exist, the default is not to
+   vote and no message is sent.
+
 ## 5. Functional requirements
 
 ### 5.1 Conversation and interaction
@@ -276,7 +311,12 @@ precondition for correct operation.
 - **FR-CONV-012:** Errors and degraded-source conditions must never be
   suppressed by the silence mechanism. Silent turns must remain observable
   through structured logs. The product must not add a heartbeat, status ping,
-  or still-alive message to compensate for expected quiet.
+  or still-alive message **to the owner's conversation** to compensate for
+  expected quiet. This prohibition governs the conversation only. Because
+  deliberate silence makes a healthy quiet week indistinguishable from a dead
+  deployment, ADR 0039 requires an out-of-band liveness signal that pushes to an
+  external monitor rather than to the owner; only its absence reaches the owner,
+  and it reaches them through a different system.
 - **FR-CONV-013:** The agent selects notification loudness when it sends, using
   the platform's silent-send option to distinguish a message that should alert
   the owner from one that should appear quietly. Loudness is a conclusion about
@@ -325,6 +365,13 @@ precondition for correct operation.
 - **FR-READ-011:** One installation is bound to one ESPN fantasy-football
   league. Ordinary read and write tools must not accept a caller-selected
   league ID; they use the confirmed mutable installation profile.
+- **FR-READ-012:** Read the configured trade-review mode, vote threshold, and
+  review-window length, and read pending trades **between other teams**
+  together with the current vote tally where ESPN exposes it. The review mode
+  determines whether the `FR-WRITE-015` capability and its
+  `docs/conduct-policy.md` §4 entries exist at all, so it must be established
+  from authoritative league settings rather than assumed. A tally that ESPN
+  does not expose is unknown, not zero.
 
 The planned semantic read surface is:
 
@@ -443,6 +490,14 @@ endpoint.
 - **FR-WRITE-002:** Add a free agent, drop a player, or perform an add/drop where league rules permit.
 - **FR-WRITE-003:** Submit waiver claims and FAAB bids where league rules permit.
 - **FR-WRITE-004:** Propose, cancel, accept, and reject trades where ESPN exposes those actions.
+- **FR-WRITE-015:** Cast a trade-review vote on a trade between other teams
+  where the league's configured review mode is a league vote. This is the first
+  write whose target is another manager's transaction rather than the owner's
+  own roster, and the only released action publicly attributed to the owner and
+  aimed at a named person. It is released only with the `docs/conduct-policy.md`
+  §4.1 gate, a read of third-party pending trades, and a deadline-bound
+  decision point derived from the review window. Where the configured mode is
+  commissioner review or no review, the capability is absent rather than idle.
 - **FR-WRITE-005:** Potential later actions may include reordering or canceling waiver claims and modifying trades; these are not initial requirements.
 - **FR-WRITE-006:** The model must never construct raw ESPN transaction payloads or invoke a generic arbitrary ESPN request operation.
 - **FR-WRITE-007:** Every released write operation must use typed schemas and deterministic validation appropriate to that capability.
@@ -472,6 +527,7 @@ espn_propose_trade
 espn_cancel_trade
 espn_accept_trade
 espn_reject_trade
+espn_vote_on_trade
 ```
 
 Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modify_trade`, and `espn_cancel_waiver_claim`; their presence here does not move them into the initial release.
@@ -1070,7 +1126,11 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   mutable installation memory, not version control. The product carries no
   protected-player, target, or avoidance concept in any form: such a
   constraint restricts the search space at unbounded and unobservable cost,
-  since the move it blocks is never surfaced.
+  since the move it blocks is never surfaced. This bars filters over the open
+  set of players. It does not bar the `FR-AUTO-018` narrowing of a gated
+  conduct class, whose set is small, closed, and enumerated, and whose
+  suppression must be reported when it applies — so the cost is countable in
+  exactly the way a player filter's is not.
 - **FR-SKILL-007:** Repository strategy is the portable default; explicit
   current direction and directive installation memory may override it within
   the repository-controlled safety and authorization envelope.
@@ -1191,27 +1251,59 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   beneficial tactics even when they may be considered aggressive, unsporting,
   or “dirty”; ESPN conduct guidance is relevant evidence but is not
   automatically an absolute prohibition where interpretation or enforcement
-  is discretionary.
-- **FR-AUTO-016:** An action undertaken purely to harm another participant,
-  without a plausible competitive benefit to the owner, is prohibited.
+  is discretionary. The owner's league is a Customizable League, where ESPN
+  does not adjudicate conduct at all and enforcement rests with the
+  commissioner and the other managers.
+- **FR-AUTO-016:** The permission test is **any plausible competitive benefit
+  to the owner, however slight**. Improving relative standing in a zero-sum
+  league is such a benefit on its own, so denying a competitor a player is
+  permitted whether or not the owner can use that player. An action carrying
+  no upside to the owner at all — harm for its own sake — is prohibited.
   Roster dumping, giving away value without competitive return, and
-  post-elimination manipulation solely to hurt another participant are
-  representative prohibited cases. Denying a competitor a player the owner can
-  also use is not among them: improving relative standing in a zero-sum league
-  is a plausible competitive benefit, and this requirement must not be read to
-  forbid it. The prohibition binds when the owner gains nothing — most clearly
-  after elimination, when no competitive stake remains and a block becomes pure
-  harm. Over-applying this requirement is a real failure mode, because a
+  post-elimination manipulation are representative prohibited cases; the
+  prohibition binds most clearly after elimination, when no competitive stake
+  remains. Over-applying this requirement is a real failure mode, because a
   declined move is never surfaced and the refusal is therefore invisible.
-- **FR-AUTO-017:** A tactic that may reasonably be dirty, collusive, abusive,
-  or contrary to ESPN or league conduct expectations requires user
-  confirmation before pursuit, even when its transaction category would
-  otherwise be autonomously allowlisted.
+- **FR-AUTO-017:** Conduct classification is a closed three-tier list with one
+  authoritative home in `docs/conduct-policy.md` under ADR 0038. Enumerated
+  tier-2 tactics require the owner's confirmation before pursuit, even when the
+  transaction category would otherwise be autonomously allowlisted. Enumerated
+  tier-3 tactics are prohibited. **Everything not enumerated is permitted and
+  requires no confirmation**, and the agent must not promote a tactic to
+  questionable on its own judgment.
+- **FR-AUTO-031:** Conduct confirmation is scoped to the pursuit, not to each
+  transaction. A gated tactic is frequently a short campaign, so the conduct
+  question is asked once about the pursuit and every move inside it then follows
+  its ordinary approval and autonomy rules unchanged. A pursuit lasts as long as
+  the condition that raised it, and each gated entry must attach to a condition
+  the system already computes, which serves as trigger and expiry alike. This is
+  not ADR 0034 authority: pursuit confirmation substitutes for no approval and
+  therefore requires no artifact, precondition set, or expiry sweep. Under-use is
+  the mirror failure of over-refusal — ambient policy nothing invokes is inert —
+  and both must be exercised.
+- **FR-AUTO-028:** Tier 1 must not be enumerated. It is the complement of the
+  gated and prohibited lists, delivered as the `FR-AUTO-016` rule plus a small
+  set of worked exceptions chosen because a cautious reader gets them wrong.
+  Per-tactic rationale must not be shipped; one overall rationale carries the
+  reasoning at a fraction of the always-present context cost.
+- **FR-AUTO-029:** Each enumerated entry must carry the league setting that
+  makes it reachable, and an entry whose precondition does not hold must fall
+  outside the selected branch rather than remain in context, on the pattern
+  `FR-SKILL-008` uses for acquisition modes. A prohibition the agent has no
+  capability to violate must be enforced by tool absence under `NFR-SEC-013`
+  rather than by prompt instruction.
 - **FR-AUTO-018:** When requesting confirmation, the agent must disclose the
   tactic's competitive theory, likely effects, conduct concern, and
-  enforcement or commissioner risk. Installation memory may steer toward or
-  away from particular tactics but cannot silently enlarge autonomous
-  authority.
+  enforcement or commissioner risk. Directive installation memory may narrow
+  this policy and may never widen it: the owner may rule a tier-2 class out,
+  but memory cannot move a tactic into tier 1, cannot touch tier 3, and cannot
+  enlarge autonomous authority. Where a standing narrowing suppresses a move
+  the agent would otherwise have proposed, it must report that the suppression
+  applied, once per occasion rather than per candidate, so the cost of the
+  narrowing remains visible.
+- **FR-AUTO-030:** Conduct classification must not be read as a delivery
+  commitment. A tactic may be fully permitted and permanently unbuilt, and
+  unbuilt capabilities must not appear in agent-facing conduct policy.
 - **FR-AUTO-022:** Authority granted in advance for unattended execution must
   be carried by an expiring plan artifact under ADR 0034, not by transcript
   text, agent-editable memory, or a general approval state machine. The
@@ -1335,10 +1427,13 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-SCHED-006:** Systemd timers are for infrastructure tasks, not core
   fantasy monitoring. Backups are provider-native and require no timer.
 - **FR-SCHED-007:** Exactly one scheduling entry must exist by configuration:
-  a recurring reconciliation tick defaulting to daily. It owns schedule
-  correctness — deriving which baseline-purpose jobs should exist, creating
-  missing ones, retiring expired or duplicate owned jobs, preserving
-  still-useful agent-created jobs, and invoking anything overdue.
+  a recurring reconciliation tick defaulting to every six hours. It owns
+  schedule correctness — deriving which baseline-purpose jobs should exist,
+  creating missing ones, retiring expired or duplicate owned jobs, preserving
+  still-useful agent-created jobs, and invoking anything overdue. The cadence
+  default is six-hourly rather than daily because the tick is also the deepest
+  available proof that the agent path executes, per ADR 0039; the tick itself
+  acquires no monitoring responsibility from this.
 - **FR-SCHED-012:** The reconciliation tick must perform no fantasy strategy.
   It reconciles baseline purposes through mechanical derivation from declared
   policy and current state, and preserves rather than recreates agent-created
@@ -1487,6 +1582,14 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   initial single-owner personal deployment. Multiple owners, a hosted or
   multi-tenant service, materially broader credential scope, or demonstrated
   leakage requires reconsideration before continued use.
+- **NFR-SEC-020:** The workflows that hold deployment secrets must be treated
+  as part of the credential boundary, not as build configuration. Third-party
+  actions must be pinned to full commit SHAs, job permissions must be declared
+  per job and least-privilege, workflow definitions must be linted for template
+  injection, dangerous triggers, and unpinned references, and no workflow
+  holding deploy secrets may become reachable from an untrusted pull request.
+  These controls must be in place before publication under `OQ-PUBLISH-01`,
+  which is what creates the exposure.
 
 ### 6.3 Maintainability and compatibility
 
@@ -1565,7 +1668,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   writable, must not treat immutable bootstrap files as agent-owned state, and
   must not expose private memory through logs and diagnostics.
 - **NFR-OPS-010:** Teardown must be available on demand and must destroy
-  rather than archive. The product must carry no season concept, calendar
+  rather than archive, and must retire the `NFR-OBS-012` external check along
+  with the host. The product must carry no season concept, calendar
   assumption, scheduled teardown, or offseason mode. An owner's teardown and
   rebuild cadence is installation behavior; another installation may run
   continuously.
@@ -1646,7 +1750,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **NFR-OBS-001:** All custom services must emit structured logs.
 - **NFR-OBS-002:** Logs should correlate service, operation, event, league/scoring period, source fingerprint, Gateway acknowledgement/error, and write result without secrets.
 - **NFR-OBS-003:** Operators must be able to inspect OpenClaw/MCP health and each systemd service using documented commands.
-- **NFR-OBS-004:** Basic source health, authentication health, data freshness, and write outcomes must be observable. More elaborate metrics/alerts may be added when useful.
+- **NFR-OBS-004:** Basic source health, authentication health, data freshness, and write outcomes must be observable. These are also the collector's inputs under `NFR-OBS-008`, so each must be readable from persisted state rather than only from logs. Additional alarms are governed by `NFR-OBS-011` rather than added when they seem useful.
 - **NFR-OBS-005:** The deployed handbook version, generated-artifact mode,
   handbook tokens/bytes, bounded detail-file reads, and mechanics
   discrepancies must be observable without exposing private memory.
@@ -1654,6 +1758,58 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   category, status/result class, latency, response size, cache/revalidation
   outcome, retry reason, server-directed delay, and cooldown state without
   request credentials or sensitive URLs.
+- **NFR-OBS-007:** The deployment must push a periodic liveness signal to an
+  external monitoring service that alerts the owner when the signal stops. The
+  signal is outbound only; no inbound port, certificate, DNS name, or
+  provider-console alert configuration may be introduced to support it. Alerts
+  must not route through the AGM Telegram bot, whose failure is one of the
+  conditions being detected.
+- **NFR-OBS-008:** A local health collector on a systemd timer must compose that
+  signal from facts the system produces by operating — systemd unit state and
+  restart counts, disk usage, SQLite size, per-dataset last successful fetch and
+  freshness, source health, event cursor positions, typed ESPN credential
+  health, and journald error patterns. Health must be derived from real work
+  rather than from synthetic probes; no scheduled probe may consume the ESPN
+  request budget. The suspicion-triggered credential probe of `NFR-REL-007`
+  remains the sole exception and remains suspicion-triggered.
+- **NFR-OBS-009:** The health collector and its signal must be invisible to the
+  model. No health tool, resource, or skill may enter the deployed agent's
+  effective catalog, and no workflow may depend on the agent reporting its own
+  health. A failing agent cannot be asked.
+- **NFR-OBS-010:** The signal must carry a compact status body giving the owner
+  live state — disk, last successful source fetch, credential state, cursor lag,
+  last agent turn, and last reconciliation tick — readable from the external
+  dashboard without host access. The body reaches a third party, so `NFR-SEC-006`
+  governs it.
+- **NFR-OBS-011:** Operational alarms must fire on the system failing to work,
+  never on the league being quiet, and must not encode a season, calendar, or
+  in-season activity expectation. The initial set is disk above threshold,
+  degraded credential health, source staleness beyond its dataset's contract, an
+  inactive Gateway unit, and an overdue reconciliation tick. Each must name the
+  owner action it implies; an alarm with no action is removed rather than tuned.
+- **NFR-OBS-012:** Teardown must retire the external check. A dead man's switch
+  that outlives its subject alerts indefinitely, which trains the owner to
+  dismiss the notifications that matter.
+- **NFR-OBS-013:** The deployment must be able to produce the complete
+  assembled model context as an inspectable artifact, with component
+  boundaries and measured token counts, and the manually triggered deploy must
+  emit one. It must reflect what the runtime actually sent rather than what the
+  repository intended to assemble; a build-side reconstruction cannot see
+  silent bootstrap truncation or a current reference that failed to insert,
+  which are the two failures the artifact exists to expose. Producing it must
+  not require the model's participation, and the artifact must not enter the
+  deployed agent's context or capability surface.
+- **NFR-OBS-014:** The deployment must retain a durable record of what the
+  assistant did — OpenClaw session transcripts joined to the structured service
+  logs of `NFR-OBS-001` — for at least one full season, so the owner can review
+  a period or reconstruct a decision afterward. The record is written by the
+  host as a byproduct of operating: no agent tool, skill, or catalog entry may
+  exist for it, no workflow may depend on the agent maintaining it, and the
+  agent is not informed that it exists. Redaction is best effort at capture
+  under the `NFR-SEC-006` discipline already applied to logs; no retroactive
+  scrubbing pass is required, and the record inherits the host protection its
+  transcript already carries rather than a stronger one. Retention must be sized
+  deliberately against available disk rather than left at a default.
 
 ## 7. Explicit non-goals and rejected approaches
 
@@ -1679,6 +1835,12 @@ The initial system will not:
 - commit encrypted secrets to the repository or hold installation-specific
   values in version control;
 - deploy automatically on push;
+- maintain a changelog or cut versioned package releases. There is one
+  installation and no consumer, and `main` is deployed by manual workflow, so
+  Git history is the changelog and a maintained one would have no reader;
+- require code-owner assignment or human pull-request review, there being no
+  second human. Required status checks on the default branch remain
+  worthwhile; required reviews do not;
 - add custom backup tooling, encrypted object storage, key custody, or a
   backup retention policy;
 - encode a season, offseason, or teardown schedule into the product;
@@ -1703,8 +1865,21 @@ The initial system will not:
 - emit mid-turn progress narration for work the typing indicator already
   signals;
 - pin messages in the Telegram conversation;
-- add a heartbeat, status ping, or still-alive message to compensate for
-  expected silence;
+- add a heartbeat, status ping, or still-alive message **to the owner's
+  conversation** to compensate for expected silence. Under ADR 0039 the
+  out-of-band liveness ping to an external monitor is required rather than
+  rejected: it goes to a machine, and only its absence reaches the owner;
+- open an inbound port, certificate, or DNS name so an external service can
+  probe the host, or configure per-server alerting in the hosting provider's
+  console, which would answer only whether the VM is powered on and would need
+  recreating by hand after every teardown;
+- run a metrics, dashboard, or alerting stack on the monitored host, or add a
+  second host to watch the first;
+- ping the external monitor from every agent turn, since turns carry no promised
+  cadence and a window wide enough to avoid false alarms would prove nothing;
+- probe the bot token's update stream from outside to infer that the poller is
+  alive, which would fight the live poller and trip its own restart watchdog;
+- expose a health, status, or diagnostic capability to the deployed agent;
 - add a custom debounce/event-coalescing layer initially;
 - add an urgent parallel-agent lane initially;
 - add a transactional outbox initially;
@@ -1751,6 +1926,13 @@ The initial system will not:
 - read league chat or message boards, attach negotiation text to a trade
   offer, or otherwise communicate with another manager. The agent proposes an
   exact package and the owner conducts every human conversation around it;
+- detect or assert collusion. The agent may report that a package sits
+  materially outside the range it would construct between two rosters, which is
+  a claim about a package. Whether a trade is collusive is a claim about a
+  person's intent, made publicly and irreversibly, and the evidence that would
+  establish it is precisely what this product excludes;
+- enumerate permitted tactics, ship per-tactic conduct rationale, or let the
+  agent classify an unenumerated tactic as questionable on its own judgment;
 - create an agent-authored reflective decision journal or let the deployed
   agent rewrite portable strategy from realized fantasy outcomes;
 - infer live-draft or keeper capabilities from draft-results access. This stands
@@ -1793,10 +1975,10 @@ The first useful end-to-end release is accepted when all of the following are de
    `STR-EDGE-*`, `STR-PRIN-*`, and `STR-POL-*` from
    `docs/strategy-spec.md` are present, and the lineup skill receives
    `STR-SKILL-LINEUP` plus its applicable workflow policy automatically.
-5. The reference renderer demonstrates canonical-once output, deterministic
-   filtering, source/freshness attribution, clean startup without local
-   projection history, and cached-projection behavior after a simulated
-   refresh failure.
+5. The reference renderer produces canonical-once output with deterministic
+   filtering and source/freshness attribution, starts cleanly without local
+   projection history, and retains a marked cached projection when a refresh
+   fails.
 6. A deterministic minimum slice validates eligibility, locks, and the proposed lineup change before production lineup writes are enabled.
 7. For a non-autonomous lineup change, the assistant describes the exact player/slot move and waits for a response it judges to be the owner's explicit approval.
 8. Immediately before the write, relevant state is reloaded; a material mismatch prevents blind application of the old recommendation.
@@ -1810,10 +1992,10 @@ The first useful end-to-end release is accepted when all of the following are de
     assistant from provisioning, NixOS, Git, and externally held secrets, and
     the teardown workflow destroys it. Provider-native backups are enabled and
     inspectable; a full restore drill may be a later operations gate.
-13. The reviewed mechanics handbook and deterministic full/core artifacts
-    pass schema, evidence, coverage, generation-consistency, link, and token
-    validation.
-14. Complete-context evaluations select full-handbook injection or the
+13. The reviewed mechanics handbook exists, its full and core artifacts build
+    deterministically from the same modules, and every claim carries an
+    explicit evidence state.
+14. The measured assembled context selects full-handbook injection or the
     core-plus-bounded-file configuration, and the selected artifact is
     available before reasoning on every supported run.
 15. The deployed agent's inspected effective catalog contains only the
@@ -1822,10 +2004,11 @@ The first useful end-to-end release is accepted when all of the following are de
     shell/elevated, repository-mutation, self-configuration, extension,
     tool-search, and subagent capabilities are absent rather than merely
     invocation-denied.
-16. A small manual toy exercise or controlled dry run demonstrates the lineup
-    procedure's hard feasibility, soft-status fallback, missing-projection,
-    FLEX, stale-approval, and conduct/authorization boundaries. Automated
-    tests do not invoke an LLM.
+16. The assistant has been run against the owner's real league, read-only, for
+    a period before writes were enabled, and the owner has observed its
+    handling of hard feasibility, soft-status fallback, missing projections,
+    FLEX placement, and stale approval. Automated tests do not invoke an LLM
+    and no exercise catalog is maintained; ADR 0040 governs.
 17. The deployed model is OpenAI's selected flagship GPT through OpenClaw's
     embedded runtime using the standard reasoning effort. Subscription
     authentication survives the required unattended/restart smoke test, and
@@ -1860,19 +2043,22 @@ agent-facing surface is narrow enough before introducing any adapter.
 
 Each capability is accepted only when:
 
-- its supported league/season behavior is documented;
+- its supported league/season behavior is documented, with unsupported cases
+  marked rather than assumed to work;
 - typed success, failure, conflict, and unknown behavior is defined where relevant;
-- sanitized fixtures cover normal and important edge cases;
-- unit and integration tests pass;
+- its deterministic logic has tests, per `docs/testing-strategy.md` §2.1;
 - model-facing schemas are bounded and redact sensitive data;
-- writes have dry-run coverage, current-state refresh, validation, a controlled live test, and an enable/disable gate;
-- a small representative manual exercise demonstrates agent tool use and
-  approval/autonomy behavior where model judgment is material; automated
-  project tests do not invoke an LLM;
+- writes have dry-run coverage, current-state refresh, validation, and an
+  enable/disable gate, and follow the `docs/testing-strategy.md` §4 rollout;
 - mechanics-dependent workflows use the selected handbook path, preserve
   uncertainty, and do not substitute live web research;
 - repository-controlled content is immutable to the deployed runtime; and
 - observed research updates the relevant contract in the same change.
+
+A capability that cannot be exercised before the season — waiver processing,
+inbound trades, review votes — is accepted on fixtures and reasoning, and its
+release record says so rather than implying it was verified against a real
+occurrence.
 
 A non-ESPN-Fantasy data capability additionally requires an approved provider,
 license/cost decision, canonical identity and authority rules, freshness and
@@ -1895,6 +2081,17 @@ event-monitoring behavior only where a defined event consumes it.
   verified replacement pair without echoing it, and emits one recovery notice.
 - Structured logs identify operations and write outcomes without forbidden fields.
 - Services expose enough liveness/readiness/status information for the operator to distinguish process health from upstream authentication/data freshness.
+- The health collector pings the external check on its timer, and a simulated
+  host stop produces an owner alert through both configured channels within the
+  configured grace window.
+- A simulated failing condition produces an immediate failure ping naming the
+  reason, rather than waiting out the grace window.
+- The status body carries live state and contains no credential value, fragment,
+  private chat content, or sensitive URL.
+- The deployed agent's effective catalog contains no health, status, or
+  diagnostic capability, and the collector runs without agent involvement.
+- Teardown retires the external check, and a subsequent deploy re-registers the
+  signal without manual console configuration.
 - A global write-disable mechanism can be enabled and verified.
 - Handbook version/mode and bounded detail-file access are observable.
 - The `USER.md` directive and `MEMORY.md` observation layers are treated as
