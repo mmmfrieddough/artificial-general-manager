@@ -67,7 +67,8 @@ commissioner and is the first point of contact [LMGR-C05].
 **LM Tools** is the commissioner console. The **league creator** is the person
 who made the league; LM powers can be reassigned to another manager, but the
 creator cannot be removed from the league and always keeps a place in it
-[LMGR-C06].
+[LMGR-C06]. A manager who receives LM powers does not receive all of them —
+deleting the league stays with the creator [LMGR-C25].
 
 ## Controlling settings
 
@@ -84,7 +85,8 @@ Documented LM capabilities, beyond the settings catalog in `MECH-LSET`:
 | Schedule administration | Edit matchups, assign byes, set home-field advantage [LMGR-C13] |
 | Membership | Add, remove, and invite managers; reassign LM powers [LMGR-C14] |
 | Auto Control (AI) | Hand a team to automated management [LMGR-C15] |
-| League lifecycle | Make a league's pages viewable to non-members — which does **not** make it joinable; delete the league [LMGR-C16] |
+| League lifecycle | Make a league's pages viewable to non-members — which does **not** make it joinable [LMGR-C16] |
+| League deletion | **Creator only**, and irreversible by anyone including ESPN [LMGR-C25] |
 
 Many of these are **web-only**; the app exposes a reduced set [LMGR-C17].
 
@@ -126,6 +128,9 @@ free-agent pickups, and waiver claims, but never trades [LMGR-C15].
 - Team-manager inactivity: in both league types, the commissioner (ESPN or the
   LM) may contact an inactive manager at the email on record and, if inactivity
   continues, reassign the team [LMGR-C21].
+- Public visibility is partial: it exposes the League Office, Standings, Box
+  Scores, and Team pages to anyone holding a direct link, while the team-manager
+  list and message boards stay private regardless [LMGR-C26].
 - Auto Control only becomes available once the league is full and has drafted
   [LMGR-C15].
 - The LM can activate a locked player out of an IR slot only through a
@@ -171,3 +176,5 @@ or what happens to LM powers if the League Manager's account is closed
 | LMGR-C22 | documented | SRC-HC-4409019593108 | Locked-IR activation workaround. |
 | LMGR-C23 | observed | SRC-HC-360012530592 | Prize and leaderboard language appears to be cross-game boilerplate. |
 | LMGR-C24 | unresolved | — | Post-season LM reach and orphaned-LM handling are unpublished. |
+| LMGR-C25 | documented | SRC-HC-47147268858900 | Only the league creator may delete a league; deletion is irreversible by anyone including ESPN. |
+| LMGR-C26 | documented | SRC-HC-47160849553940 | Public visibility exposes League Office, Standings, Box Scores, and Team pages; the manager list and message boards stay private. |

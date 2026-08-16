@@ -15,12 +15,15 @@ evidence:
   - SRC-HC-115003927611
   - SRC-HC-18378552635156
   - SRC-HC-360000038231
+  - SRC-HC-360000038411
   - SRC-HC-360000065991
   - SRC-HC-360000071172
   - SRC-HC-360000072252
   - SRC-HC-360003780852
+  - SRC-HC-360003914032
   - SRC-HC-360004507992
   - SRC-HC-360012530592
+  - SRC-HC-360029212752
   - SRC-HC-46844252151572
 ---
 
@@ -45,7 +48,7 @@ resolves to which one is in play [FOUND-C02]:
 | --- | --- | --- |
 | Who controls the rules | ESPN | The League Manager |
 | Customization | None | Nearly everything |
-| Membership | Open to join | Private, invite only |
+| Membership | Open to join | Invitation or shared link |
 | Final authority in disputes | ESPN | The League Manager |
 
 The practical consequence: in a Standard league a rule is a fact about the
@@ -53,6 +56,14 @@ platform, and in an LM league nearly the same rule is a *setting* that a person
 may have changed, possibly mid-season. **This handbook states what a setting
 means; current ESPN state supplies what a league has set** (`FR-REASON-014`).
 That division holds for every module that follows.
+
+An LM league is private in the sense that it is not listed and cannot be
+found, but it is not necessarily closed: besides per-person email invitations,
+the LM can post a league invite link that anyone may use to join, first come
+first served, until the league is full [FOUND-C12].
+
+Standard leagues are built at 8, 10, or 12 teams [FOUND-C13 · contradictory];
+an older article calls them 10-team. LM leagues run 4 to 20 [FOUND-C14].
 
 An ESPN account may join up to 25 leagues per sport [FOUND-C03].
 
@@ -123,7 +134,9 @@ leagues that do not fill; see `MECH-DRFT` [FOUND-C10].
   at the end, the one with the most points in the final week is champion
   [FOUND-C11].
 - Settings submitted at Standard-league creation can afterwards only be changed
-  by a league vote through League Referenda [FOUND-C04].
+  by a league vote through League Referenda [FOUND-C04]. Rescheduling an
+  unfilled Standard draft is one such vote and needs at least six league
+  members [FOUND-C15].
 
 ## Evidence and unknowns
 
@@ -144,3 +157,7 @@ league-type articles instead.
 | FOUND-C09 | documented | SRC-HC-115003902851 | Division count, balance, pre-draft-only editing, playoff impact. |
 | FOUND-C10 | documented | SRC-HC-360003780852, SRC-HC-360000038231 | Unfilled Standard drafts are delayed or merged. |
 | FOUND-C11 | documented | SRC-HC-18378552635156 | Knockout league format and final-week tiebreak. |
+| FOUND-C12 | documented | SRC-HC-360029212752 | A shared league invite link admits anyone, first come first served, until full. |
+| FOUND-C13 | contradictory | SRC-HC-360000038411, SRC-HC-115003927611 | Standard leagues stated as 8, 10, or 12 teams, and elsewhere as 10-team. See C-11. |
+| FOUND-C14 | documented | SRC-HC-360003914032 | LM leagues carry 4 to 20 teams. |
+| FOUND-C15 | documented | SRC-HC-360000038411 | Rescheduling an unfilled Standard draft needs at least six member votes. |

@@ -105,6 +105,11 @@ sources:
     url: https://support.espn.com/hc/en-us/articles/47147268858900-Delete-Your-League-LM-Only
     publisher_edited: 2026-08-11
 
+  - id: SRC-HC-360000038411
+    title: "Draft Schedule Issues"
+    url: https://support.espn.com/hc/en-us/articles/360000038411-Draft-Schedule-Issues
+    publisher_edited: 2026-04-02
+
   - id: SRC-HC-360000038231
     title: "Draft Dates"
     url: https://support.espn.com/hc/en-us/articles/360000038231-Draft-Dates
@@ -412,6 +417,11 @@ sources:
     title: "Playoff Seeding: How Regular Season Standings Tiebreakers Work"
     url: https://support.espn.com/hc/en-us/articles/360036952471-Playoff-Seeding-How-Regular-Season-Standings-Tiebreakers-Work
     publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360029212752
+    title: "Inviting People to Join Your League Manager League"
+    url: https://support.espn.com/hc/en-us/articles/360029212752-Inviting-People-to-Join-Your-League-Manager-League
+    publisher_edited: 2026-03-11
 
   - id: SRC-HC-115003849751
     title: "Position Eligibility"

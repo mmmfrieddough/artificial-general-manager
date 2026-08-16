@@ -111,20 +111,35 @@ configured value and must be read from the league.
 **Claim:** `SCHD-C04` · **Sources:** SRC-HC-360036952471,
 SRC-HC-360004507992, SRC-HC-115003870271
 
-- Playoff Seeding: "Seeding Tiebreaker Sequence — H2H Record, Points For,
-  IntraDivisional Record, Points Against, Coin Flip", with a note that "In all
-  public leagues, Points For is the first seeding tiebreaker."
+A default exists and the League Manager may change it — every source agrees on
+that much. They disagree about what the default *is*.
+
+Points For first, stated three ways:
+
+- Regular Season Matchup Tiebreakers: the LM picks one primary criterion, "and
+  if they choose to do nothing, then they're stuck with the default order shown
+  below" — listing "Overall points scored (**default setting for all leagues**
+  unless changed by League Manager)" first.
 - Public-league schedule article: "Overall Points-For, Head-to-Head Record,
   Division Record, Overall Points-Against, Coin Flip."
-- Regular Season Matchup Tiebreakers: "Overall points scored (**default setting
-  for all leagues** unless changed by League Manager)."
+- Playoff Seeding, in its own opening note: "In **all public leagues**, Points
+  For is the first seeding tiebreaker."
 
-The third asserts Points For is the default everywhere; the first presents H2H
-first as the standard sequence and Points For as a public-league exception.
+H2H first, stated once:
 
-**Consequence:** the most consequential unresolved item in `MECH-SCHD`.
-Seeding cannot be predicted from documentation; read the league's configured
-tiebreaker order.
+- H2H Points League: "Standard Tiebreaker Sequence — Step 1 H2H Record",
+  with no scoping note, in the article that also states it governs every ESPN
+  Fantasy Football league.
+
+The Playoff Seeding article is **not** a fourth voice for H2H: it opens "This
+FAQ mainly applies to leagues that use H2H record as the first seeding
+tiebreaker", so its H2H-first walkthrough describes a configuration rather than
+the default.
+
+**Consequence:** three older sources say Points For, one newer and
+football-scoped source says H2H. Reading an existing league cannot settle it,
+because a configured value does not reveal whether it was ever changed. A
+league created and left untouched would show the default directly.
 
 ---
 
@@ -207,3 +222,20 @@ documented answers. A third statement — that eliminating waivers leaves
 already-waived players on waivers until the following day (`WAIV-C27`) —
 implies the change *is* possible mid-season, but it describes the transition
 rather than granting the permission.
+
+---
+
+## C-11 — How many teams a Standard league holds
+
+**Claim:** `FOUND-C13` · **Sources:** SRC-HC-360000038411,
+SRC-HC-115003927611
+
+- Draft Schedule Issues, edited April 2026: "In Standard (Public) leagues, the
+  draft will only start once all **8-, 10-, or 12-team** managers have joined."
+- League Types, last edited August 2021: "Public (Standard) **10-team**
+  standard scoring leagues that use fixed rule settings."
+
+**Consequence:** whether a Standard league is always ten teams changes the
+denominator of every league-relative calculation, including the veto threshold
+worked examples in O-04. The 2021 article is the older of the two by five
+years, which is the likeliest explanation, but neither is marked superseded.

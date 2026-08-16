@@ -34,14 +34,18 @@ The endpoint, the 403-versus-200 result for the rendered pages, and why
 copy. This file is a dated snapshot and will not be updated when ESPN changes
 that surface, so O-03 is the one to read.
 
-**Corpus disposition.** All 144 bodies were retrieved. 101 were read in full;
-the remaining 43 were triaged by title, section, length, and keyword search
-and became no source — account recovery, app connectivity, league chat, team
-logos, and the migration FAQ. O-06 lists what that triage turned up, including
-two substantial articles that are not about football at all.
+**Corpus disposition.** All 144 bodies were retrieved and all 144 were read in
+full. An earlier draft of this document claimed the same while 43 had in fact
+only been triaged by title, section, and keyword search; reading those 43
+produced four mechanics, one contradiction (C-11), and a materially sharper
+account of C-06, so the shortcut had cost real coverage. The correction is
+recorded here rather than quietly fixed.
 
-104 source records exist: 94 support articles back at least one claim, 9 more
-are cited only by an evidence record, and one is the projection guide.
+106 source records exist: 96 support articles back at least one claim, 9 more
+are cited only by an evidence record, and one is the projection guide. The
+43 that became no source are account recovery, app connectivity, league chat,
+team logos, and the migration FAQ — plus two that are not about football at
+all (O-06).
 
 **The one non-support source** is ESPN's published 2026 projection guide,
 retrieved from ESPN's CDN and dated August 13, 2026. It carries the projection
@@ -49,13 +53,13 @@ methodology statement ADR 0033 depends on.
 
 ## 3. What was established
 
-269 claims across fifteen modules:
+275 claims across fifteen modules:
 
 | Evidence state | Claims |
 | --- | ---: |
-| documented | 238 |
+| documented | 243 |
 | unresolved | 15 |
-| contradictory | 10 |
+| contradictory | 11 |
 | observed | 4 |
 | inferred | 2 |
 
@@ -89,12 +93,15 @@ same series. Whether it is remains unestablished and is recorded as
 
 ## 5. Contradictions found
 
-Ten, recorded in `knowledge/espn-mechanics/evidence/contradictions.md`. None
-was resolved by choosing a reading. Five are worth naming here:
+Eleven, recorded in `knowledge/espn-mechanics/evidence/contradictions.md`.
+None was resolved by choosing a reading. Five are worth naming here:
 
-- **C-06, playoff seeding tiebreaker order.** ESPN publishes two different
-  orderings and two different accounts of which is the default. Seeding cannot
-  be predicted from documentation.
+- **C-06, playoff seeding tiebreaker order.** A default exists and the LM may
+  change it; sources disagree about what the default is. Three older articles
+  say Points For leads, one newer and football-scoped article says head-to-head
+  does. Reading an existing league cannot settle it, since a configured value
+  does not reveal whether it was ever changed — only a league created and left
+  untouched shows the default.
 - **C-05, trade review length.** One article states both a configurable 1–3 day
   period and a fixed 48 hours.
 - **C-01/C-02, waiver run timing and the re-drop rule.** Three statements of
@@ -139,9 +146,8 @@ requires measurements rather than estimates before a mode is selected.
 
 | | Characters | Estimated tokens | Planning range |
 | --- | ---: | ---: | --- |
-| All 15 module files | 118,762 | ~32,100 | 25,000–50,000 (`CTX-MECH-FULL`) |
-| …excluding YAML frontmatter | 110,780 | ~29,900 | — |
-| `Core mechanics` sections | 22,993 | ~6,200 | 8,000–15,000 (`CTX-MECH-CORE`) |
+| All 15 module files | 120,624 | ~32,600 | 25,000–50,000 (`CTX-MECH-FULL`) |
+| `Core mechanics` sections | 23,432 | ~6,300 | 8,000–15,000 (`CTX-MECH-CORE`) |
 
 Whether the build strips frontmatter is #80's to decide; the two module rows
 bracket the answer.
@@ -169,7 +175,7 @@ both memory layers.
   written for ESPN Fantasy Baseball, six of them backing claims this handbook
   states. Recorded as O-01. The surrounding rule is usually still right, but
   these are the weakest citations in the set.
-- **Thirteen of the ninety-five claim-backing sources were last edited before
+- **Thirteen of the ninety-seven claim-backing sources were last edited before
   2026**, eight of them in 2020. Lineup lock times, the stat-correction
   deadline, and the D/ST fumble rule all rest on old text. O-02 lists all
   thirteen, and says why nothing keeps that list true.
