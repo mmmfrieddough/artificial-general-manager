@@ -117,12 +117,11 @@ blocked.
 
 ## Evidence and unknowns
 
-ESPN's Fair Play and Conduct article is a football article whose final section
-refers to "ESPN Fantasy Baseball League Manager leagues". The rule it states is
-about LM leagues generally and is corroborated by the football-specific
-articles, but the wording is cross-sport boilerplate [COND-C14 · observed].
-Several other conduct articles carry the same signature; see
-`evidence/observations.md` O-01.
+The section of ESPN's Fair Play and Conduct article covering LM leagues names a
+different ESPN fantasy sport in its own text [COND-C14 · observed]. The rule it
+states is about LM leagues generally and is corroborated by football-specific
+articles, so it is recorded here in its sport-neutral form only. Provenance is
+in `evidence/observations.md` O-01.
 
 ESPN publishes no threshold, procedure, or appeal path for any sanction: no
 definition of how unbalanced a trade must be to count as collusive, no
@@ -145,5 +144,5 @@ in installation memory rather than here.
 | COND-C11 | documented | SRC-HC-115003939052, SRC-HC-115003845711 | Guidance to keep fielding a competitive lineup. |
 | COND-C12 | documented | SRC-HC-115003903131, SRC-HC-115003845711 | Shared-account exception. |
 | COND-C13 | documented | SRC-HC-115003850351 | One vote per team regardless of co-managers. |
-| COND-C14 | observed | SRC-HC-115003845711 | Cross-sport boilerplate in the football conduct article. |
+| COND-C14 | observed | SRC-HC-115003845711 | The LM-league section carries cross-sport boilerplate; recorded sport-neutrally. |
 | COND-C15 | unresolved | — | No published thresholds, durations, or appeal procedure. |

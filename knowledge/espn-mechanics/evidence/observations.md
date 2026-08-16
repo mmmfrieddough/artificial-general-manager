@@ -130,13 +130,25 @@ their titles are not mistaken for coverage.
 
 ---
 
-## O-06 — The Fantasy Football category is broader than mechanics
+## O-06 — The Fantasy Football category is broader than football
 
-Of the 144 articles, a large share concern account recovery, app connectivity,
-league chat, and the 2026 NFL Fantasy migration rather than the rules of play.
-Those were read and deliberately not sourced: they describe the product's
-support surface, not what the platform enforces.
+Of the 144 articles, 43 became no source. Most concern account recovery, app
+connectivity, league chat, team logos, and the 2026 NFL Fantasy migration —
+the product's support surface rather than what the platform enforces. The
+migration articles are the borderline group: current and football-specific,
+but describing a one-time data import rather than a season mechanic.
 
-The migration articles are the one borderline group. They are current and
-football-specific, but they describe a one-time data import rather than a
-season mechanic, so nothing from them entered the modules.
+**Two are not about football at all.** `SRC-HC-47193513759636` and
+`SRC-HC-47191913665940` document playoff seeding for H2H Each Category and H2H
+Most Categories leagues. They sit in the Fantasy Football category, and both
+are substantial and current, so a keyword search for "playoff seeding
+tiebreakers" reaches them before it reaches the football article.
+
+The football article states the boundary explicitly: it "applies to H2H Points
+leagues with playoff settings, and all ESPN Fantasy Football leagues (which use
+the H2H Points format)". That single sentence is the strongest available guard
+against importing another sport's rules, and it is why `SCHD-C26` exists as a
+positive claim rather than as an absence.
+
+The category is not a reliable filter for sport. Neither is the section. Only
+an article's own applicability line is.

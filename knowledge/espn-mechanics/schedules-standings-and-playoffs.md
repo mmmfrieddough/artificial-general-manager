@@ -13,7 +13,6 @@ evidence:
   - SRC-HC-115003883552
   - SRC-HC-115003883612
   - SRC-HC-115003914792
-  - SRC-HC-18378552635156
   - SRC-HC-360000065991
   - SRC-HC-360000095931
   - SRC-HC-360003914032
@@ -21,8 +20,6 @@ evidence:
   - SRC-HC-360012409752
   - SRC-HC-360031085331
   - SRC-HC-360036952471
-  - SRC-HC-47160137571988
-  - SRC-HC-47186990340372
   - SRC-HC-47190901074708
 ---
 
@@ -30,11 +27,13 @@ evidence:
 
 ## Core mechanics
 
-ESPN Fantasy Football is normally a head-to-head points game: each scoring
-period a team faces one opponent, and the higher total wins [SCHD-C01]. This
-module describes that format. Knockout leagues score by total points with no
-opponent (`MECH-FOUND`), and ESPN's own settings refer to points and roto
-leagues [SCHD-C26], so it is not the only one. Results accumulate
+**Every ESPN Fantasy Football league uses the head-to-head points format**;
+ESPN states this explicitly [SCHD-C26]. Each scoring period a team faces one
+opponent, and the higher total wins [SCHD-C01]. Category-based formats exist on
+ESPN's platform but not in football.
+
+The one football exception is a knockout league, which drops the opponent and
+cuts the lowest total-points team each week (`MECH-FOUND`). Results accumulate
 into a record, and standings order teams by **winning percentage**, so 9-5-0
 and 8-4-2 are tied [SCHD-C02].
 
@@ -180,4 +179,4 @@ non-result, a win, or otherwise — for LM leagues that assign byes
 | SCHD-C23 | documented | SRC-HC-360036952471, SRC-HC-115003870091 | Bench-points tiebreaker limited to grandfathered leagues. |
 | SCHD-C24 | documented | SRC-HC-115003870271 | Automatic home and away balancing. |
 | SCHD-C25 | unresolved | — | Standings treatment of an assigned bye week is unpublished. |
-| SCHD-C26 | documented | SRC-HC-18378552635156, SRC-HC-47186990340372, SRC-HC-47160137571988 | Non-head-to-head formats exist: knockout leagues, and settings scoped to points and roto leagues. |
+| SCHD-C26 | documented | SRC-HC-47190901074708 | ESPN states that all ESPN Fantasy Football leagues use the H2H Points format. |

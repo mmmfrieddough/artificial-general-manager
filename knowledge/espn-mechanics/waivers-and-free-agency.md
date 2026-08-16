@@ -148,8 +148,7 @@ violation, not a mechanical one; see `MECH-COND`.
   player permanently on waivers, no manager can add a player during games; only
   the LM can move a player onto a roster through LM Tools [WAIV-C08].
 - **Transaction counter.** In-season acquisitions, drops, and IR moves are
-  counted per team; in H2H leagues the LM can adjust the weekly acquisition
-  value, and in points and roto leagues the system value cannot be adjusted
+  counted per team, and the LM can adjust the weekly acquisition value
   [WAIV-C24].
 
 ## Failure behavior
@@ -232,7 +231,7 @@ instant, which is consistent with variation but does not establish it.
 | WAIV-C21 | documented | SRC-HC-360000036711, SRC-HC-360029528351 | Yellow claim versus green add. |
 | WAIV-C22 | documented | SRC-HC-4407164936980, SRC-HC-360000041152 | "Salary Cap" and "Free Agent Budget" name the same mechanism. |
 | WAIV-C23 | documented | SRC-HC-4407164936980, SRC-HC-360000036711 | Position limits key on the primary position. |
-| WAIV-C24 | documented | SRC-HC-47186990340372 | Transaction counter categories and which are LM-adjustable. |
+| WAIV-C24 | documented | SRC-HC-47186990340372 | Transaction counter categories; the LM-adjustable rule stated for head-to-head, which is every football league (`SCHD-C26`). |
 | WAIV-C25 | documented | SRC-HC-360029528571 | Waiver/Offers Report carries detail; Recent Activity timeline unreliable. |
 | WAIV-C26 | documented | SRC-HC-360012531592 | Drop log wording is uniform and can misdescribe the destination. |
 | WAIV-C27 | documented | SRC-HC-360012409752 | Eliminating waivers leaves already-waived players until the following day. |

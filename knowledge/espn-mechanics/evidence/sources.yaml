@@ -202,6 +202,22 @@ sources:
     limitations: >-
       Body defers to an off-site glossary URL.
 
+  - id: SRC-HC-47193513759636
+    title: "H2H Each Category League: Playoff Seeding Tiebreakers"
+    url: https://support.espn.com/hc/en-us/articles/47193513759636-H2H-Each-Category-League-Playoff-Seeding-Tiebreakers
+    publisher_edited: 2026-08-11
+    limitations: >-
+      Covers a format ESPN says football does not use. Filed in the Fantasy
+      Football category; cited only as evidence of that misfiling.
+
+  - id: SRC-HC-47191913665940
+    title: "H2H Most Categories League: Playoff Seeding Tiebreakers"
+    url: https://support.espn.com/hc/en-us/articles/47191913665940-H2H-Most-Categories-League-Playoff-Seeding-Tiebreakers
+    publisher_edited: 2026-03-13
+    limitations: >-
+      Covers a format ESPN says football does not use. Filed in the Fantasy
+      Football category; cited only as evidence of that misfiling.
+
   - id: SRC-HC-47190901074708
     title: "H2H Points League: Playoff Seeding Tiebreakers"
     url: https://support.espn.com/hc/en-us/articles/47190901074708-H2H-Points-League-Playoff-Seeding-Tiebreakers

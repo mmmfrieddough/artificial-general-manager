@@ -34,12 +34,14 @@ The endpoint, the 403-versus-200 result for the rendered pages, and why
 copy. This file is a dated snapshot and will not be updated when ESPN changes
 that surface, so O-03 is the one to read.
 
-**Corpus disposition.** All 144 articles were read. 102 source records exist:
-94 support articles back at least one claim, 7 more are cited only by an
-evidence record — the empty and redirect-only articles of O-05, and one
-cross-sport case in O-01 — and one is the projection guide. The rest of the
-corpus is account recovery, app connectivity, league chat, and the 2026 NFL
-Fantasy migration: support surface rather than rules of play.
+**Corpus disposition.** All 144 bodies were retrieved. 101 were read in full;
+the remaining 43 were triaged by title, section, length, and keyword search
+and became no source — account recovery, app connectivity, league chat, team
+logos, and the migration FAQ. O-06 lists what that triage turned up, including
+two substantial articles that are not about football at all.
+
+104 source records exist: 94 support articles back at least one claim, 9 more
+are cited only by an evidence record, and one is the projection guide.
 
 **The one non-support source** is ESPN's published 2026 projection guide,
 retrieved from ESPN's CDN and dated August 13, 2026. It carries the projection
