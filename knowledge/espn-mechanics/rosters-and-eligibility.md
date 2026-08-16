@@ -1,0 +1,160 @@
+---
+id: MECH-ROST
+title: Rosters, slots, position eligibility, and limits
+topics: [rosters, slots, eligibility, position-limits, flex, idp]
+applicability: ESPN Fantasy Football; custom slots apply to LM leagues
+season: 2026
+last_verified: 2026-08-15
+evidence:
+  - SRC-HC-115003847311
+  - SRC-HC-115003849751
+  - SRC-HC-115003850391
+  - SRC-HC-115003862972
+  - SRC-HC-115003902651
+  - SRC-HC-115003927611
+  - SRC-HC-115003939192
+  - SRC-HC-115003939432
+  - SRC-HC-360000036711
+  - SRC-HC-360012409752
+  - SRC-HC-4407164936980
+---
+
+# Rosters, slots, position eligibility, and limits
+
+## Core mechanics
+
+A roster is a set of **slots**, not a list of players. Each slot admits a
+defined set of positions, and a player may occupy a slot only if eligible for
+it [ROST-C01].
+
+Two distinct constraints are easy to conflate:
+
+- **Slot eligibility** decides whether a player may be placed in a given slot.
+  It follows the player's positions.
+- **Position limits** cap how many players of a position a roster may hold at
+  all, and they count only the player's **primary** position — the first one
+  listed — whatever slot the manager has in mind [ROST-C02].
+
+Offensive slots and their maximum starter counts [ROST-C03]:
+
+| Slot | Admits | Max starters |
+| --- | --- | --- |
+| QB | Quarterbacks | 6 |
+| TQB | All quarterbacks of one NFL team, scored together | 4 |
+| RB | Running backs, fullbacks included | 8 |
+| WR | Wide receivers | 10 |
+| TE | Tight ends | 5 |
+| RB/WR | RB or WR | 5 |
+| WR/TE | WR or TE | 5 |
+| FLEX | RB, WR, or TE | no maximum |
+| OP | Any offensive slot | 15 |
+
+Defensive and team slots [ROST-C04]: `DT`, `DE`, `LB`, `CB`, `S` at 5 starters
+each; `DB` (CB or S) at 6; `DP` (any defensive slot) at 15; `D/ST` at 4.
+
+**The kicker slot is missing from ESPN's catalog.** `K` appears in ESPN's
+abbreviation list and carries a full scoring group, and a kicker is among the
+nine Standard starting slots, but neither slot article states its admissibility
+rule or its maximum [ROST-C18 · unresolved]. Nothing above describes it.
+
+A league using individual quarterbacks cannot also use TQB. A Team QB may only
+occupy the TQB slot and never the OP utility slot, while individual
+quarterbacks may fill both QB and OP [ROST-C05].
+
+Position eligibility comes from the NFL, ESPN may override it, and the
+**League Manager cannot change it** [ROST-C06]. Once the season begins a
+player's primary position is fixed, but ESPN may grant additional eligibility
+during the season [ROST-C07].
+
+## Concepts and terminology
+
+A **starter** occupies an active slot and scores for the team; a player on the
+**bench** does not. **Max on roster** caps how many players a slot may hold in
+total, distinct from how many start.
+
+## Controlling settings
+
+The LM chooses the slots in use, the number of starters at each, and the
+maximum roster count for each [ROST-C08]. Roster slot composition locks at the
+draft; positional limits and game-start limits never lock, and changing a limit
+affects previous scoring accordingly [ROST-C09]. Bench and IR slot counts may
+be increased in season but never decreased [ROST-C10].
+
+The default Standard-league roster is sixteen players: nine starting slots and
+seven bench slots [ROST-C11].
+
+## Lifecycle and timing
+
+Slot composition is set before the draft and is fixed for the season. ESPN
+documents adding eligibility during a season and never removing it, but does
+not say removal cannot happen [ROST-C19 · unresolved]. The LM cannot change
+eligibility either way [ROST-C06].
+
+## Legality and enforcement
+
+The platform rejects a lineup or transaction that violates slot eligibility or
+a position limit; it does not accept and flag it. A move into an ineligible
+slot returns an error [ROST-C12], and an acquisition that would exceed a
+position limit requires dropping a player of that primary position first
+[ROST-C02].
+
+## Interactions
+
+- Acquisitions blocked by position limits are in `MECH-WAIV`; the same primary
+  position rule governs trades, and a trade that would breach a limit requires
+  a drop first [ROST-C13].
+- IR and IL slots are roster slots with their own eligibility rule; see
+  `MECH-IRIL`.
+- Lineup movement between slots is `MECH-LINE`.
+
+## Failure behavior
+
+An oversized league can exhaust a position: ESPN's own warning is that an
+18-team league starting two quarterbacks needs 36 starting NFL quarterbacks and
+only 32 NFL teams exist. High per-slot maximums in a large league likewise let
+teams hoard a position out of free agency [ROST-C14]. These are configuration
+consequences the platform permits rather than prevents.
+
+## Edge cases
+
+- A player with two positions is always placed in his primary slot first and
+  only elsewhere once those slots are full [ROST-C15].
+- A two-way player accrues statistics on both sides of the ball. Where a league
+  has no IDP scoring, defensive statistics still contribute to the total in an
+  offensive slot but do not appear in the box score's itemized breakdown
+  [ROST-C16].
+- Fullbacks are running backs for slot purposes [ROST-C03].
+
+## Evidence and unknowns
+
+ESPN's position-eligibility article illustrates multi-position handling with one
+named current player. That example is a current-season roster fact rather than a
+mechanic, so the rule is recorded here and the player is not: naming him would
+put a datum with a one-season shelf life into a document whose refresh cycle is
+annual.
+
+The rule for gaining eligibility during a season is stated only as ESPN acting
+"if circumstances warrant it". No threshold — games at a position, snaps, or
+otherwise — is published [ROST-C17 · unresolved].
+
+| Claim | State | Sources | Note |
+| --- | --- | --- | --- |
+| ROST-C01 | documented | SRC-HC-115003939432, SRC-HC-115003902651 | Rosters are slots with defined admissible positions. |
+| ROST-C02 | documented | SRC-HC-4407164936980, SRC-HC-360000036711 | Position limits count the primary position only. |
+| ROST-C03 | documented | SRC-HC-115003939432 | Offensive slots and maximum starters. |
+| ROST-C04 | documented | SRC-HC-115003939192 | Defensive and team slots and maximum starters. |
+| ROST-C05 | documented | SRC-HC-115003939432 | TQB excludes individual QB; TQB barred from OP. |
+| ROST-C06 | documented | SRC-HC-115003849751 | Eligibility comes from the NFL; ESPN may override; the LM cannot. |
+| ROST-C07 | documented | SRC-HC-115003849751 | Primary position fixed in season; additional eligibility may be granted. |
+| ROST-C08 | documented | SRC-HC-115003902651 | LM sets slots, starters, and roster maximums. |
+| ROST-C09 | documented | SRC-HC-360012409752 | Slot composition locks at draft; limits never lock and act retroactively. |
+| ROST-C10 | documented | SRC-HC-360012409752 | Bench and IR counts may increase, never decrease. |
+| ROST-C11 | documented | SRC-HC-115003927611 | Standard-league default of 9 starters and 7 bench. |
+| ROST-C12 | documented | SRC-HC-115003847311 | Ineligible slot moves return an error. |
+| ROST-C13 | documented | SRC-HC-115003850391 | Position limits apply to trades. |
+| ROST-C14 | documented | SRC-HC-115003902651 | Player-supply and hoarding consequences of roster settings. |
+| ROST-C15 | documented | SRC-HC-115003849751 | Multi-position players fill the primary slot first. |
+| ROST-C16 | documented | SRC-HC-115003849751 | Two-way scoring without IDP: counted in total, absent from breakdown. |
+| ROST-C17 | unresolved | SRC-HC-115003849751 | No published threshold for gaining in-season eligibility. |
+| ROST-C19 | unresolved | SRC-HC-115003849751 | Whether ESPN can narrow a player's eligibility mid-season is unaddressed; only widening is documented. |
+| ROST-C18 | unresolved | SRC-HC-115003939432, SRC-HC-115003939192, SRC-HC-115003862972 | The kicker slot is absent from both roster-slot articles despite existing in the product. |

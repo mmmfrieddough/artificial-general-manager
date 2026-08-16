@@ -1,0 +1,92 @@
+# ESPN mechanics handbook manifest.
+#
+# Machine-readable inventory and build contract. README.md carries the
+# handbook's authority, scope, and claim conventions.
+
+schema: espn-mechanics/manifest@1
+season: 2026
+surfaces: [espn-fantasy-web, espn-fantasy-app]
+last_verified: 2026-08-15
+reviewed: false
+
+evidence:
+  sources: evidence/sources.yaml
+  contradictions: evidence/contradictions.md
+  observations: evidence/observations.md
+  corpus: evidence/corpus.yaml
+
+# Concatenation order for the generated full handbook. The always-present core
+# is each module's `## Core mechanics` section in this same order.
+modules:
+  - id: MECH-FOUND
+    file: foundations.md
+  - id: MECH-GLOS
+    file: glossary.md
+  - id: MECH-LSET
+    file: league-settings.md
+  - id: MECH-SCOR
+    file: scoring.md
+  - id: MECH-ROST
+    file: rosters-and-eligibility.md
+  - id: MECH-LINE
+    file: lineups-and-locks.md
+  - id: MECH-IRIL
+    file: injured-reserve.md
+  - id: MECH-WAIV
+    file: waivers-and-free-agency.md
+  - id: MECH-TRAD
+    file: trades.md
+  - id: MECH-SCHD
+    file: schedules-standings-and-playoffs.md
+  - id: MECH-DRFT
+    file: draft-and-keepers.md
+  - id: MECH-CORR
+    file: corrections-and-unusual-games.md
+  - id: MECH-LMGR
+    file: commissioner-and-platform-controls.md
+  - id: MECH-COND
+    file: conduct-and-enforcement.md
+  - id: MECH-PROJ
+    file: projections.md
+
+evidence_states: [documented, observed, inferred, contradictory, unresolved]
+
+# Required of every module, checked by issue #81.
+module_schema:
+  frontmatter: [id, title, topics, applicability, season, last_verified, evidence]
+  # Frontmatter `evidence` must equal the sorted set of source ids appearing in
+  # the module's claim table — derived, so drift is a validation failure rather
+  # than a judgement call.
+  evidence_is_derived: true
+  # Headings must come from this set and appear in this order. Requiring all
+  # nine of every module produced sections whose body was "Not applicable."
+  headings:
+    - Core mechanics
+    - Concepts and terminology
+    - Controlling settings
+    - Lifecycle and timing
+    - Legality and enforcement
+    - Interactions
+    - Failure behavior
+    - Edge cases
+    - Evidence and unknowns
+  required_headings: [Core mechanics, Evidence and unknowns]
+
+# The coverage domains enumerated in `docs/espn-mechanics-authoring-brief.md`
+# §3, which implement `FR-REASON-013`, mapped to the module that owns each.
+coverage:
+  foundations-and-glossary: [MECH-FOUND, MECH-GLOS]
+  league-creation-and-settings: [MECH-LSET]
+  drafts-keepers-and-formats: [MECH-DRFT]
+  scoring-and-stat-categories: [MECH-SCOR]
+  rosters-positions-and-eligibility: [MECH-ROST]
+  lineups-locks-and-unusual-timing: [MECH-LINE, MECH-CORR]
+  availability-and-injured-reserve: [MECH-IRIL]
+  free-agency-and-waivers: [MECH-WAIV]
+  trades-and-review: [MECH-TRAD]
+  schedules-standings-and-playoffs: [MECH-SCHD]
+  manager-powers-and-platform-controls: [MECH-LMGR]
+  conduct-and-enforcement: [MECH-COND]
+  corrections-and-unusual-games: [MECH-CORR]
+  configurable-value-semantics: [MECH-LSET, MECH-SCOR, MECH-ROST]
+  projection-surface-semantics: [MECH-PROJ]

@@ -38,6 +38,7 @@ entry point.
 | you need delivery order, a phase deadline, or what is in the first vertical slice | `docs/roadmap.md` — §1 carries the two fixed dates and the ordering rules |
 | you are working in `tools/` | that tool's own README, and the research document it cites |
 | you are touching ESPN wire behaviour — endpoints, fields, ids, draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts |
+| the change touches the mechanics handbook, its modules, or its evidence | `knowledge/espn-mechanics/README.md` — canonical source; generated artifacts belong in `openclaw/workspace/mechanics/` |
 | a seasonal audit may be due | `docs/repository-maintenance.md` |
 | an outside issue or pull request needs placing, or setup instructions change | `CONTRIBUTING.md` |
 
