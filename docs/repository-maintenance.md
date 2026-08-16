@@ -35,8 +35,9 @@ procedure rather than being duplicated here.
 ### RM-02 — ESPN API contract audit
 
 - **Trigger:** Once per fantasy season before relying on the new season in
-  production, and whenever ESPN behavior, fields, views, writes, or response
-  shapes materially diverge from committed contracts.
+  production, and whenever ESPN behavior, fields, views, writes, response
+  shapes, or the first-party client's request profile materially diverge from
+  committed contracts.
 - **Procedure:** Revalidate only the ESPN fields, views, mappings, projection
   surfaces, legality/lock behavior, and write outcomes upon which released
   capabilities depend. Include ESPN's published projection methodology: whether
@@ -45,7 +46,9 @@ procedure rather than being duplicated here.
   changed. These are dated external claims that can change silently between
   seasons, and the conversion is wrong rather than merely stale if they do.
 - **Owned artifacts:** Dated capability/evidence records, sanitized fixtures,
-  parsers/models, schemas, contracts, and affected tests/documentation.
+  parsers/models, schemas, contracts, the versioned browser-compatible request
+  profile the shared ESPN HTTP adapter sends, and affected
+  tests/documentation.
 - **Completion evidence:** Current-season sanitized captures, a live re-check
   of the fields released capabilities depend on, explicit unsupported/unknown
   cases, and a review of any mechanics handbook implications. ADR 0040 removed
