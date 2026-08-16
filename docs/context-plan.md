@@ -1,8 +1,8 @@
 # Context Plan
 
 **Status:** Living cross-cutting context inventory
-**Last updated:** July 29, 2026
-**Related:** `docs/product-spec.md` §§5.4–5.5, `docs/strategy-spec.md`,
+**Last updated:** August 15, 2026
+**Related:** `docs/product-spec.md` §§5.4–5.5 and §7, `docs/strategy-spec.md`,
 `docs/architecture.md` §§3.7–3.11, ADR 0012, ADR 0013, ADR 0014, ADR 0015,
 ADR 0016, ADR 0017, ADR 0018, ADR 0019, ADR 0020, and ADR 0024
 
@@ -137,13 +137,160 @@ Before selecting a runtime mode:
    accuracy, distant-rule attention, and workflow behavior; and
 8. record the selected mode, evidence, and review date here.
 
-## 5. Addition and review rule
+## 5. Rejected candidates
 
-A proposed context component or material expansion must state:
+The retained field contract is `docs/product-spec.md` §5.4.1, and the rule form
+of each rejection below is a bullet in `docs/product-spec.md` §7. This section
+records the enumeration and the reasoning, so that a future discussion does not
+restart from the original wishlist. Nothing here is content for the agent's
+runtime reference.
 
-- its concrete workflow or continuous-orientation need;
+### 5.1 Projection-building football data
+
+Rejected:
+
+- team records, momentum, scoring/defensive efficiency, offensive identity,
+  tendencies, pressure/coverage rates, fantasy points allowed, and power
+  rankings;
+- player snaps, routes, carries, targets, shares, air yards, red-zone work,
+  alignment, rotations, game-script usage, and with/without splits;
+- player box-score game logs beyond recent league-scored fantasy points,
+  efficiency, expected touchdowns, regression measures, splits, and
+  opponent-adjusted production;
+- NFL past, remaining, playoff, and position-specific strength of schedule;
+- routine weather, venue/roof/surface effects, travel, rest, betting lines,
+  totals, movement, and referee tendencies; and
+- kicker and D/ST construction inputs.
+
+Reason: these fields primarily exist to construct or adjust a numerical player
+forecast. ADR 0011 makes ESPN's current league-applied pregame projection the
+sole forecast, so retaining them would consume attention and encourage
+double-counting.
+
+This does not reject fantasy-league strength of schedule, which is a
+league-relative calculation based on opponents' actual fantasy-team scoring.
+
+### 5.2 Competing forecasts and public market signals
+
+Rejected:
+
+- external projection ensembles under the currently investigated source set;
+- weekly, rest-of-season, dynasty, or keeper rankings from outside sources;
+- ownership/start percentages, public add/drop trends, ADP, trade-value charts,
+  public waiver/FAAB recommendations, and market movement;
+- sportsbook player props; and
+- algebraic conversion of rankings or incomplete standard/PPR totals.
+
+Reason: no source met the complete free, authorized, stable, timely,
+exact-scoring, adequately covered, and demonstrably additive bar. Popularity
+signals also introduce scoring mismatch and crowd bias without enabling a
+league action that cannot be derived from actual availability and ESPN values.
+
+ESPN's own usable league-applied rest-of-season projection remains conditional
+planned workflow data; it is not an external competing source.
+
+### 5.3 Historical projection analysis
+
+Rejected:
+
+- historical weekly player projections;
+- historical projected fantasy-team totals;
+- projection-versus-actual histories;
+- overperformer and underperformer lists; and
+- locally retained projection revision logs.
+
+Reason: they invite the inference that past projection error should alter the
+current ESPN forecast. The only local projection persistence is the latest
+full-precision value and nullable time when a different value was first
+observed.
+
+Scope clarified August 1, 2026: this rejection is about adjusting the forecast.
+It does not reach the counterparty-valuation use added in `STR-EDGE-04`, which
+compares the current projection against the three or four recent actual results
+already retained in the reference to locate where another manager's valuation
+may have drifted. That use makes a claim about a manager rather than a player,
+introduces no historical projection, and requires no new retention. Anything
+needing a stored history of what ESPN projected in a past week remains
+rejected.
+
+### 5.4 Injury and availability overreach
+
+Rejected:
+
+- numerical injury probability from age, position, archetype, workload, or
+  medical history;
+- generalized recurrence labels and injury-risk scoring;
+- post-return usage/performance models;
+- usage with and without an absent teammate;
+- detailed rehabilitation histories; and
+- a dedicated lower-authority beat-reporter practice-observation feed.
+
+Reason: ESPN operational status, the latest published official weekly practice
+and game designation, current game-scoped official inactive rows when
+available, optional source-reported roster/list state, and bounded attributed
+availability events are sufficient for the retained behavior. Exact
+reserve-return eligibility and guaranteed return timelines are not promised by
+the selected sources. The rejected fields would require a medical-risk or
+opportunity model the product has not approved.
+
+Age, career year, and draft year may still appear only in an applicable
+keeper/dynasty workflow as roster-horizon facts, not injury or weekly-point
+inputs.
+
+### 5.5 Unstructured prose and speculative knowledge
+
+Rejected:
+
+- LLM-generated ambient player/team summaries;
+- player scouting narratives and open-ended agent hypotheses;
+- full articles, long excerpts, long-form commentary, rumor aggregation, and
+  trade rumors;
+- revenge-game narratives, generic awards, and tiny-sample stories; and
+- generalized “decisions and lessons learned” memory.
+
+Reason: these add prompt-injection, provenance, licensing, contradiction,
+expiry, hindsight, and self-reinforcement problems without an approved
+consumer. The retained event tape contains only bounded attributed facts or
+exact concise headlines with a current roster, availability, depth, or
+game-status use.
+
+### 5.6 Duplicate or obvious derived views
+
+Rejected as separate fields or blocks:
+
+- repeated ownership/starting status outside the canonical roster-slot record;
+- repeated opponent, kickoff, bye, venue, or game state outside the canonical
+  game record;
+- separate team schedules and player schedule copies;
+- separate transaction categories for trades/releases/signings;
+- separate backup chains in injury, team, and roster sections;
+- same-offense exposure and quarterback-receiver stacks; and
+- repeated injury/bye alerts that are outputs of one exposure calculation.
+
+Reason: raw facts appear once. A derived value is duplicated only when it is an
+approved concrete calculation that is important and not reliably obvious to
+the model, with its formula and sample size visible.
+
+### 5.7 No miscellaneous on-demand bucket
+
+Data is not retained as a planned integration merely because the agent could
+conceivably investigate it. The deployed agent has no generic browsing
+capability. A separate human-directed maintainer session may research whether
+an exceptional need justifies a durable source and bounded integration, but
+that possibility does not create a runtime schema, refresh process, test
+obligation, or context field.
+
+## 6. Addition, reopening, and review rule
+
+This is the single gate. It governs adding a context component, materially
+expanding one, and reopening anything rejected in §5.
+
+Every proposal must state:
+
+- its concrete consuming behavior or continuous-orientation need;
 - why current components and bounded tools/files are insufficient;
 - source, trust, lifecycle, mutation authority, and conflict precedence;
+- authority, freshness, missing, cached, and conflict semantics;
 - estimated and then measured tokens;
 - prompt position and cache behavior;
 - deterministic selection/degradation rules;
@@ -153,14 +300,23 @@ A proposed context component or material expansion must state:
 - tests for whatever deterministic logic it introduces; and
 - what existing context can be removed or narrowed.
 
+A proposal that introduces an external data source, or reopens a §5 rejection,
+must additionally state:
+
+- a feasible, authorized, and reliable source;
+- evidence the behavior adds value under ADR 0011;
+- bounded canonical schema and retention;
+- security and licensing review; and
+- product approval plus the corresponding architecture and test changes.
+
 Review this inventory whenever a component materially changes and during the
 preseason mechanics/context audit. Do not treat nominal model context-window
 size as proof that additional permanent context is harmless. Reject a general
 strategy-library or “load if unsure” category unless a demonstrated failure
 cannot be solved through persistent context, skills, or bounded tools.
 
-This table states intent; nothing in it has been compared against reality, and
-the token figures above say so. The comparison is what the `NFR-OBS-013`
+The §3 inventory states intent; nothing in it has been compared against
+reality, and its token figures say so. The comparison is what the `NFR-OBS-013`
 artifact exists for: a deploy that changes context composition emits the
 assembled context, `docs/testing-strategy.md` §2.5 asserts the mechanical
 invariants against it, and reading it for coherence is the review this section

@@ -1,6 +1,7 @@
 # ADR 0033: Convert ESPN multi-game projections to expected points with a published flat availability factor
 
-**Status:** Accepted; capability gated on `OQ-ESPN-03`
+**Status:** Accepted; capability gated on `OQ-ESPN-03`; factor source and values
+amended by ADR 0035
 **Date:** August 1, 2026
 **Amends:** ADR 0011
 
@@ -45,7 +46,8 @@ football context about any individual player.
 
 Per-game availability is `p = 1 − c/17`, where `c` is the source-published
 games-missed baseline for the position — currently 2 for QB, WR, and TE, and 3
-for RB. Applied to a rest-of-season value:
+for RB. ADR 0035 replaced these values with measured ones and added a QB tier;
+use its table, not this one. Applied to a rest-of-season value:
 
 ```text
 expected_ros = ros_raw × p
@@ -64,7 +66,8 @@ remaining horizon.
 
 1. The factor is **published by the source**, quoted verbatim, dated, and
    carries an evidence state. A factor the project derives itself is not
-   permitted.
+   permitted. **Replaced by ADR 0035**, which permits a derived factor when it
+   is measurement over public historical fact. Conditions 2–4 stand.
 2. The factor is **flat within a position**. It may never vary by player, age,
    workload, injury history, archetype, or any other individual attribute.
 3. It applies **only to the multi-game surface**. A weekly pregame projection is
@@ -78,7 +81,7 @@ The model does not perform this arithmetic and cannot vary the factor.
 ### Rejected: player-specific injury modeling
 
 Varying the discount by player is prohibited, reaffirming
-`docs/reference/dynamic-context-rejected.md` §4.
+`docs/context-plan.md` §5.4.
 
 Published work finds injury history carries some signal, and prior-season
 injuries combined with age and body metrics do outperform nothing. Two findings
@@ -130,6 +133,8 @@ reverifies projection methodology each season.
 - Declining the multi-game surface entirely, which was the prior position; it
   discards a usable input over a correction the source itself supplies.
 - Deriving project-specific positional factors from observed data, which is the
-  competing-forecast activity ADR 0011 exists to prevent.
+  competing-forecast activity ADR 0011 exists to prevent. **Reversed by ADR
+  0035**: counting games played is arithmetic over recorded fact rather than a
+  forecast, and no usable published figure exists.
 - Player-specific injury risk ratings, fragility scores, or games-missed models.
 - Treating already-missed games as reducing remaining risk.

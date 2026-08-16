@@ -50,12 +50,11 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   this one. Neither may absorb the mechanics handbook (`OQ-CONTEXT-03`).
 
 - **A document's authority is declared in its own status line.** Read it before
-  trusting the contents. Several non-authoritative documents read as normative —
-  `docs/original-design.md` is 1794 lines titled "Agreed design and
-  implementation handoff" and is superseded history. Where any non-durable
-  document conflicts with a durable source of truth or a later ADR, the durable
-  document wins (`docs/documentation-migration.md` §1). A design that has not
-  been applied is not current structure, however finished it reads.
+  trusting the contents; several documents here disclaim authority they would
+  otherwise appear to have. Where a non-durable document conflicts with a
+  durable source of truth or a later ADR, the durable document wins. A design
+  that has not been applied is not current structure, however finished it
+  reads.
 
 - **`docs/research/` authorizes no feature.** Those documents record what was
   observed on a date, and the two draft ones say so in their status lines
@@ -74,9 +73,9 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
 
 - **Controls are sized for a personal project.** Enterprise-grade suggestions
   were deliberately reduced to controls proportionate to a personal game
-  project, and the stronger mechanisms remain reconsideration options rather
-  than hidden requirements (`docs/documentation-migration.md` §4.2). Do not
-  reintroduce them as though they were expected.
+  project (`docs/product-spec.md` §1), and the stronger mechanisms remain
+  reconsideration options rather than hidden requirements. Do not reintroduce
+  them as though they were expected.
 
 - **ESPN's league-applied pregame projection is the sole numerical forecast**
   (ADR 0011). Do not invent, substitute, blend, or import a replacement, and do

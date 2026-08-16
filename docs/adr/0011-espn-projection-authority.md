@@ -1,6 +1,7 @@
 # ADR 0011: Treat ESPN's league-applied pregame projection as authoritative
 
-**Status:** Accepted  
+**Status:** Accepted; multi-game conversion carved out by ADR 0033, whose factor
+source was then widened by ADR 0035  
 **Date:** July 25, 2026  
 **Amended:** August 1, 2026 — recorded the counter-evidence on ensembling, the
 affirmative rationale for adherence, and the market boundary that separates a

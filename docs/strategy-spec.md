@@ -3,15 +3,14 @@
 **Status:** Authoritative implementation-facing strategy source  
 **Last updated:** August 15, 2026  
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
-`docs/testing-strategy.md`, `docs/context-plan.md`, `docs/roadmap.md`,
-`docs/open-questions.md`, and `docs/design-expansion.md`
+`docs/testing-strategy.md`, `docs/context-plan.md`, `docs/roadmap.md`, and
+`docs/open-questions.md`
 
 ## 1. Purpose and authority
 
 This document is the canonical source for the fantasy-management strategy and
 workflow procedures that the repository must transfer to the deployed agent.
-It consolidates the approved result of the research and discussion preserved
-in `docs/design-expansion.md`.
+It consolidates the approved result of the July 2026 strategy design sessions.
 
 This is an authoring and implementation specification, not a runtime library.
 The deployed agent should not need to recognize uncertainty and search this
@@ -34,10 +33,6 @@ supersedes it. Safety, conduct, approval, and autonomous-write policy remain a
 separate higher-authority contract, whose conduct half is `docs/conduct-policy.md`
 under ADR 0038. Strategy never grants write authority, and never grants conduct
 authority either.
-
-Research sources, evidence limitations, rejected alternatives, desk scenarios,
-and the evolution from earlier drafts remain in `docs/design-expansion.md`.
-They are evidence and history, not competing runtime instructions.
 
 ## 2. Strategic synthesis
 
@@ -1702,7 +1697,6 @@ an agent that complies until the first case that matters.
 | Manager skill, activity, and lineup-optimality measures | Computed from league history | Deterministic tools |
 | Enumeration, arithmetic, optimization, simulation, validation, fingerprints, writes | Deterministic tools | Code |
 | Approval, conduct, and autonomous-write authority | Separate persistent policy in `docs/conduct-policy.md` under ADR 0038 | Repository/owner |
-| Research sources, limitations, rejected alternatives, desk scenarios | `docs/design-expansion.md` | Repository evidence |
 | Rare do/don't examples with explicit triggers | Optional examples/exceptions material | Repository |
 | Realized operational actions and verification | Automatic logs | Runtime |
 
@@ -1833,24 +1827,24 @@ The following remain open in `docs/open-questions.md`:
 
 | Canonical area | Research/history | Living contracts |
 |---|---|---|
-| Strategic synthesis and projection use | `docs/design-expansion.md` §§6.1–6.7, 6.15 | Product §§2, 4, 5.4; ADR 0011 |
-| Market boundary and edge sources (STR-EDGE-04) | Newly authored August 1, 2026 from projection-accuracy research; no expansion antecedent | ADR 0011; Product §7; `docs/reference/dynamic-context-rejected.md` §3 |
-| Principles and policies | Expansion §§6.17–6.23 | Product §§5.4–5.5; Context plan §§2–3 |
-| FAB policy | Expansion §6.24 | Product WF-04 and §5.4 |
-| Waiver-priority policy | Newly authored August 1, 2026; no expansion antecedent beyond the single branch note in §6.27 | Product WF-04 and §5.4; `OQ-ESPN-01` |
-| Processing run, post-clear window, and unattended plans | Newly authored August 1, 2026 from ESPN waiver documentation capture; no expansion antecedent | ADR 0034; Product WF-04, §5.6; `OQ-ESPN-01`, `OQ-ESPN-05` |
-| Recent-result surprise and external news as background context | Newly authored August 1, 2026 from projection-accuracy research and a measured ESPN news endpoint capture; no expansion antecedent | Product §5.4 `FR-REASON-020`/`FR-REASON-021` and §7; Architecture §§3.4, 3.12, 7.4; Context plan §3.1; `OQ-ESPN-03`, `OQ-DATA-06` |
+| Strategic synthesis and projection use | July 2026 design sessions | Product §§2, 4, 5.4; ADR 0011 |
+| Market boundary and edge sources (STR-EDGE-04) | Newly authored August 1, 2026 from projection-accuracy research; no design-session antecedent | ADR 0011; Product §7; `docs/context-plan.md` §5.3 |
+| Principles and policies | July 2026 design sessions | Product §§5.4–5.5; Context plan §§2–3 |
+| FAB policy | July 2026 design sessions | Product WF-04 and §5.4 |
+| Waiver-priority policy | Newly authored August 1, 2026; no design-session antecedent beyond a single branch note | Product WF-04 and §5.4; `OQ-ESPN-01` |
+| Processing run, post-clear window, and unattended plans | Newly authored August 1, 2026 from ESPN waiver documentation capture; no design-session antecedent | ADR 0034; Product WF-04, §5.6; `OQ-ESPN-01`, `OQ-ESPN-05` |
+| Recent-result surprise and external news as background context | Newly authored August 1, 2026 from projection-accuracy research and a measured ESPN news endpoint capture; no design-session antecedent | Product §5.4 `FR-REASON-020`/`FR-REASON-021` and §7; Architecture §§3.4, 3.12, 7.4; Context plan §3.1; `OQ-ESPN-03`, `OQ-DATA-06` |
 | Multi-game availability conversion | ESPN published projection guide, July 31 2026 capture; injury-predictability literature | ADR 0033; ADR 0011; Product WF-06 and `FR-REASON-018`; `OQ-ESPN-03`; RM-02 |
-| Shared and acquisition procedures | Expansion §§6.25–6.27 | Product WF-04; Architecture §§3.4–3.5 |
-| Lineup procedure | Expansion §§6.28–6.29 | Product WF-02/WF-03; Roadmap §1 |
-| Weekly plan and scheduler reconciliation | Expansion §§6.30–6.31, 6.39–6.40 | Product WF-07/WF-09 and §5.8; Architecture §§5.5–5.6; ADR 0016 |
-| Trade procedures | Expansion §§6.32–6.34 | Product WF-05/WF-06; Open questions OQ-TRADE-01/02 |
+| Shared and acquisition procedures | July 2026 design sessions | Product WF-04; Architecture §§3.4–3.5 |
+| Lineup procedure | July 2026 design sessions | Product WF-02/WF-03; Roadmap §1 |
+| Weekly plan and scheduler reconciliation | July 2026 design sessions | Product WF-07/WF-09 and §5.8; Architecture §§5.5–5.6; ADR 0016 |
+| Trade procedures | July 2026 design sessions | Product WF-05/WF-06; Open questions OQ-TRADE-01/02 |
 | Conduct classification, veto tactics, and proposal volume | `docs/research/fantasy-dirty-tactics.md` (August 15, 2026) | ADR 0038; `docs/conduct-policy.md`; Product §5.6 `FR-AUTO-015`–`018`, `FR-AUTO-028`–`030`, WF-11, `FR-WRITE-015`, `FR-READ-012`; Architecture §5.3; `OQ-ESPN-06`, `OQ-CONDUCT-02` |
-| Phase procedure | Expansion §§6.35–6.37 | Product WF-07/§5.8; Architecture §§3.4, 6.4 |
-| Event router | Expansion §§6.38–6.40 | Product WF-08/§5.7; Architecture §§3.6, 5.4 |
-| Draft policy and procedures | `docs/research/draft-strategy.md` (August 1, 2026) and `docs/research/espn-draft-api.md`; no expansion antecedent | ADR 0036, ADR 0037; Product `FR-READ-007`, `FR-SCHED-016`, `FR-WRITE-013`/`-014`, `FR-REASON-022`/`-023`/`-024`; Architecture §5.5; Roadmap §2 step 14; `OQ-DRAFT-B`, `OQ-DRAFT-D` |
-| Delivery, memory, tools, and examples | Expansion §§6.41–6.45 | Architecture §§3.7–3.10; Context plan |
+| Phase procedure | July 2026 design sessions | Product WF-07/§5.8; Architecture §§3.4, 6.4 |
+| Event router | July 2026 design sessions | Product WF-08/§5.7; Architecture §§3.6, 5.4 |
+| Draft policy and procedures | `docs/research/draft-strategy.md` (August 1, 2026) and `docs/research/espn-draft-api.md`; no design-session antecedent | ADR 0036, ADR 0037; Product `FR-READ-007`, `FR-SCHED-016`, `FR-WRITE-013`/`-014`, `FR-REASON-022`/`-023`/`-024`; Architecture §5.5; Roadmap §2 step 14; `OQ-DRAFT-B`, `OQ-DRAFT-D` |
+| Delivery, memory, tools, and examples | July 2026 design sessions | Architecture §§3.7–3.10; Context plan |
 
-Earlier v0 principles, policies, and any pre-owner-review artifact/schedule
-proposal in `docs/design-expansion.md` are historical. This specification
-contains the approved canonical formulation.
+Earlier draft principles, policies, and pre-owner-review artifact and schedule
+proposals from those sessions are historical. This specification contains the
+approved canonical formulation.

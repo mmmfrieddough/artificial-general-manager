@@ -325,7 +325,7 @@ being asked first.
 
 1. **Mechanics, strategy, and context foundation**
    - Run the dedicated first-generation research session from
-     `docs/reference/espn-mechanics-authoring-brief.md`; review the canonical
+     `docs/espn-mechanics-authoring-brief.md`; review the canonical
      modules, evidence, contradictions, unknowns, generated full/core artifacts,
      maintainer skill, and validation report.
    - Deterministic full/core build, context-plan measurement, stable inclusion,
@@ -625,6 +625,6 @@ The session-context path is released only when:
   without planned mid-task compaction; and
 - compaction frequency is low enough not to interrupt ordinary conversation.
 
-Rejected context candidates are recorded in
-`docs/reference/dynamic-context-rejected.md`. Reopening one requires a new
-approved use case, not merely possible usefulness.
+Rejected context candidates are recorded in `docs/context-plan.md` §5.
+Reopening one requires a new approved use case, not merely possible
+usefulness, under the gate in §6 of that document.

@@ -5,7 +5,7 @@
 evaluation is explicitly out of scope.
 **Status:** Research input. Not a specification, and it authorizes no feature.
 **Related:** `docs/strategy-spec.md` §2 (`STR-EDGE-*`) and `STR-WF-DRAFT`,
-ADR 0011, ADR 0033, ADR 0036, ADR 0037, `docs/design-expansion.md` §6.4
+ADR 0011, ADR 0033, ADR 0036, ADR 0037
 **Promoted to specification:** August 2, 2026, as `STR-WF-DRAFT`. This document
 remains evidence and history, not a competing instruction.
 
@@ -52,6 +52,13 @@ ceiling, variance, bust rate — are additionally tagged
 `FR-REASON-011`, which declines to assume the statistical meaning of ESPN's
 point estimate, and by the roadmap's distribution-dependent-strategy entry
 pending `OQ-ESPN-03`. They are recorded so they are not silently imported.
+
+One further admissibility rule, carried over from the July 2026 strategy
+research: **evidence from another fantasy format transfers only when the
+underlying decision principle transfers.** Much of the available draft analysis
+is drawn from best ball, where there are no waivers and the draft is the entire
+game. A claim that depends on that absence does not survive the move to managed
+redraft.
 
 ## 2. Executive conclusion
 
@@ -269,11 +276,10 @@ of ranking by raw projected points rather than by value over replacement.
 **[Asserted]** in the located sources, with claimed win rates that are not
 traceable to a stated method, and with much of the supporting analysis drawn
 from **best ball**, where there are no waivers and the draft is the entire game.
-`docs/design-expansion.md` §6.1 already set the rule for this: evidence from
-another format transfers only when the underlying decision principle does. It
-does not obviously transfer here, because the central claim of Zero-RB — that RB
-attrition can be repaired later — depends on a waiver wire that best ball lacks
-and that this product is specifically built to exploit.
+The cross-format rule in §1.1 applies. It does not obviously transfer here,
+because the central claim of Zero-RB — that RB attrition can be repaired
+later — depends on a waiver wire that best ball lacks and that this product is
+specifically built to exploit.
 
 **Assessment:** these labels should be treated as *outputs* of a value curve plus
 replacement level, not as inputs. If the value signal in a given season implies
@@ -438,11 +444,11 @@ scarce piece later. No evidence of efficacy was located.
 
 Two frictions worth recording:
 
-1. It interacts with the existing prohibition on draft-cost-based holds
-   (`docs/design-expansion.md` §6 — "holding a player solely because of prior
-   draft or FAAB cost"). If a surplus pick's trade never materializes, the sunk
-   cost must not justify holding. The two rules coexist but the tension should be
-   explicit in any eventual strategy text.
+1. It interacts with the existing prohibition on sunk-cost holds
+   (`docs/strategy-spec.md` §6, which bars holding on prior draft or FAAB cost).
+   If a surplus pick's trade never materializes, the sunk cost must not justify
+   holding. The two rules coexist, and `docs/strategy-spec.md` §6 now makes the
+   tension explicit under deliberate surplus for trade.
 2. It presumes an active trade market. The existing strategy already rates trade
    value as "highly dependent on league activity," so drafting surplus
    *deliberately* for trade inherits that dependency and should not be assumed to
