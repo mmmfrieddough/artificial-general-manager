@@ -42,9 +42,21 @@ than current.
 
 ## Working locally
 
+Nix with flakes enabled is the only prerequisite — the Determinate installer
+enables them, and the upstream installer needs `experimental-features =
+nix-command flakes` in `nix.conf`. The flake's development shell carries the
+whole toolchain, so every command below runs inside it:
+
+```console
+nix develop
+```
+
+With `direnv` installed, `direnv allow` enters that shell on arrival in the
+repository instead, and `nix develop --command <command>` runs a single command
+in it without the interactive shell.
+
 The application packages form one `uv` workspace, so this installs every member
-into a single environment from the repository root. `uv` is the only
-prerequisite; it fetches the interpreter the members declare.
+into a single environment from the repository root:
 
 ```console
 uv sync
@@ -63,6 +75,8 @@ still matches the behaviour recorded in `docs/research/espn-draft-api.md`.
 The remaining tools under `tools/` use the Python standard library only and need
 nothing beyond `python3`. They resolve their own paths, so they run from any
 directory, and each carries a README with a worked invocation.
+
+`nix fmt` formats the repository's Nix files.
 
 **Never commit credentials or league data.** ESPN captures, browser profiles,
 and downloaded datasets are gitignored because they contain account and league
