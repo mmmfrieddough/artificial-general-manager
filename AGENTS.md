@@ -4,6 +4,7 @@
 
 ```console agent-commands
 nix develop --command uv sync
+nix develop --command python3 tools/check-doc-references/check.py
 nix develop --command npm --prefix tools/espn-draft-harness install
 nix develop --command npm --prefix tools/espn-draft-harness run verify
 ```
@@ -93,6 +94,15 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   tool, plugin, or skill to that surface is an ADR-level decision, not an
   implementation convenience.
 
+- **Code and agent-facing prose cite nothing.** No requirement id, `ADR NNNN`,
+  `docs/` path, or handbook claim id under `packages/`, `services/`,
+  `openclaw/`, or in a mechanics module that ships. State the reason instead:
+  it stays true when an id is renumbered or its record superseded, and the
+  deployed agent has no path to this repository's documents to resolve one
+  anyway. Traceability goes in the commit message and the pull request.
+  `tools/` is outside this — a tool is neither imported nor shipped, and names
+  the record it supplies evidence for. `check-doc-references` enforces it.
+
 ## Working here
 
 - **GitHub issues are the implementation task tracker.** Milestone work uses
@@ -135,8 +145,10 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
 
 - **Requirement ids have one owning file.** `FR-`/`NFR-` in
   `docs/product-spec.md`, `STR-` in `docs/strategy-spec.md`, `OQ-` in
-  `docs/open-questions.md`, `RM-` in `docs/repository-maintenance.md`. Cite the
-  id rather than copying the text — a copied requirement is a future wrong one.
+  `docs/open-questions.md`, `RM-` in `docs/repository-maintenance.md`. **In a
+  document**, cite the id rather than copying the text — a copied requirement
+  is a future wrong one. Code and agent-facing prose do neither; see the trap
+  above.
 
 - **Unresolved choices are not ADRs.** They stay in `docs/open-questions.md`
   until decided, classified by blocking scope: blocks implementation, blocks
