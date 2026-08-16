@@ -1,21 +1,7 @@
 """The versioned ESPN request profile and the transport's numeric policy.
 
-This is the single place ESPN wire policy is written down. The MCP child, the
-event watcher, and reference preparation all call the adapter rather than
-assembling headers, cookies, or retry rules of their own, so ESPN sees one
-client rather than three that drift apart.
-
-The profile is versioned because it is a dated claim about somebody else's
-software. Its header set is the first-party Fantasy client behaviour observed
-on July 29, 2026; its `User-Agent` was pinned to the then-current Chrome stable
-release on the profile date. What the profile deliberately omits matters as
-much as what it sends: fabricated navigation, client-hint, fetch-metadata,
-priority, and transport headers would assemble an internally inconsistent
-fingerprint without buying any known compatibility.
-
-The numbers below are conservative starting points, not discovered limits.
-ESPN publishes no quota, so they stay open for calibration against the real
-workload — and searching for a blocking threshold is prohibited.
+ESPN publishes no quota, so the numbers here are conservative guesses rather
+than measured limits.
 """
 
 from dataclasses import dataclass
@@ -23,7 +9,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True, slots=True)
 class RequestProfile:
-    """One stable browser-compatible identity, refreshed as maintenance."""
+    """One stable browser-compatible identity."""
 
     version: str
     user_agent: str
@@ -47,6 +33,7 @@ class RequestProfile:
 
 
 CURRENT_PROFILE = RequestProfile(
+    # Bump when any value below changes.
     version="2026-08-16",
     user_agent=(
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -59,8 +46,6 @@ CURRENT_PROFILE = RequestProfile(
 
 @dataclass(frozen=True, slots=True)
 class TransportPolicy:
-    """Timeouts, budget, retry, and cooldown figures for one process."""
-
     connect_timeout: float = 5.0
     read_timeout: float = 20.0
     write_timeout: float = 10.0
@@ -75,13 +60,10 @@ class TransportPolicy:
     backoff_cap: float = 8.0
 
     # How long the adapter will block a caller on a server-directed delay. A
-    # longer instruction is still honoured in full — the operation stays paced
-    # and the caller is refused immediately, rather than either stalling for
-    # minutes or, worse, returning to ESPN sooner than it asked.
+    # longer delay is still honoured; the caller is refused instead of waiting.
     max_server_directed_delay: float = 60.0
 
-    # Counted per failed operation rather than per attempt, so that exhausting
-    # one read's retries on a single blip does not black the process out.
+    # Counted per failed operation, not per attempt.
     cooldown_after_failures: int = 3
     cooldown_duration: float = 300.0
 

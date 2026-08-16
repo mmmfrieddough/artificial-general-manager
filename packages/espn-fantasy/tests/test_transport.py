@@ -1,11 +1,4 @@
-"""Transport behaviour whose failure ESPN would report and the project would not.
-
-A fabricated header, a duplicated write, a credential in a log line, and an
-adapter that keeps knocking after being refused all look like working code from
-here; the evidence arrives weeks later as a block, a wrong roster, or a leak.
-A test earns its place when the failure it catches is silent and expensive,
-which is why these assertions exist while much of the adapter has none.
-"""
+"""Transport behaviour whose failure ESPN would report and the project would not."""
 
 import dataclasses
 from collections.abc import Callable, Coroutine
@@ -34,10 +27,8 @@ LEAGUE_URL = (
 SWID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}"
 ESPN_S2 = "SECRETESPNS2VALUE"
 
-# Everything httpx itself puts on the wire. Naming them is what lets the
-# profile assertion be an allowlist: any other header, whether a future edit
-# adds it or a dependency bump starts defaulting it, fails the test rather
-# than shipping as part of an inconsistent fingerprint.
+# Everything httpx itself puts on the wire, so the assertion below can be an
+# allowlist: any other header fails the test.
 TRANSPORT_OWNED_HEADERS = frozenset({"host", "accept-encoding", "connection"})
 
 
@@ -300,9 +291,7 @@ async def test_a_retry_after_beyond_the_cap_ends_the_call_rather_than_probing() 
     assert attempts == 1
     assert clock.slept == []
 
-    # The directive outlives the call that received it: waiting ten minutes is
-    # more than this call will block for, but returning early is not the
-    # alternative.
+    # The directive outlives the call that received it.
     with pytest.raises(EspnCooldownError) as caught:
         await client.get_json(operation="league_settings", url=LEAGUE_URL)
     await client.aclose()
@@ -437,8 +426,6 @@ async def test_a_maintenance_page_served_as_success_still_counts_as_resistance()
             await client.get_json(operation="league_settings", url=LEAGUE_URL)
         assert str(caught.value) == "league_settings: ESPN returned a non-JSON body"
 
-    # Counting an interstitial as success would clear the streak and leave the
-    # client knocking forever.
     with pytest.raises(EspnCooldownError):
         await client.get_json(operation="league_settings", url=LEAGUE_URL)
     await client.aclose()

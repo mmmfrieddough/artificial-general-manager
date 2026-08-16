@@ -1,17 +1,4 @@
-"""The shared ESPN HTTP adapter.
-
-Every ESPN Fantasy call the project makes goes through this client. Callers
-name a semantic operation and get decoded JSON back; they never see a header, a
-cookie, a status code they must interpret, or a retry decision.
-
-Three behaviours here exist because getting them wrong is quiet rather than
-loud. A write retried after an unknown outcome duplicates an ESPN transaction,
-so only `GET` is ever retried automatically. A `403` is ambiguous — a broad one
-in April 2024 turned out to be an endpoint migration — so it never travels as
-evidence of a bad credential. And telemetry crosses into logs the owner reads,
-so it carries an operation name rather than a URL and never touches the
-cookies.
-"""
+"""The shared ESPN HTTP adapter."""
 
 import asyncio
 import logging
@@ -69,11 +56,10 @@ class EspnUnavailableError(EspnTransportError):
 
 
 class EspnCooldownError(EspnTransportError):
-    """Refused locally rather than sent: the adapter is holding back, not asking.
+    """Refused locally rather than sent: the adapter is holding back.
 
     Raised both when repeated resistance has cooled the whole client down and
-    when one operation is still inside a delay ESPN directed. `retry_after`
-    says when asking again is allowed.
+    when one operation is still inside a delay ESPN directed.
     """
 
     def __init__(self, operation: str, retry_after: float) -> None:
@@ -103,8 +89,7 @@ type TelemetrySink = Callable[[RequestTelemetry], None]
 
 def _log_telemetry(record: RequestTelemetry) -> None:
     fields = asdict(record)
-    # Also rendered into the message: the deployed handler is the service's to
-    # configure, and under an unconfigured one `extra` alone prints nothing.
+    # Also in the message: a handler not configured for `extra` prints none of it.
     _logger.info(
         "espn transport %s",
         " ".join(f"{name}={value}" for name, value in fields.items()),
@@ -183,8 +168,6 @@ def _is_resistance(status_code: int) -> bool:
 
 
 class EspnHttpClient:
-    """The one owner of ESPN Fantasy transport policy."""
-
     def __init__(
         self,
         *,
@@ -337,6 +320,8 @@ class EspnHttpClient:
         fantasy_filter: str | None = None,
         json_body: Any = None,
     ) -> Any:
+        # A write retried after an unknown outcome can duplicate an ESPN
+        # transaction, so only reads are retried.
         retry_safe = method == "GET"
         attempt = 0
         while True:
@@ -423,9 +408,8 @@ class EspnHttpClient:
 
             server_delay = _parse_retry_after(response.headers.get("Retry-After"))
             if server_delay is not None:
-                # `Retry-After` addresses the client rather than the endpoint,
-                # so it holds every operation back — and it outlives this call,
-                # which may be unwilling to wait that long.
+                # `Retry-After` addresses the client rather than one endpoint,
+                # so it holds every operation back, and it outlives this call.
                 self._earliest_any = max(
                     self._earliest_any, self._monotonic() + server_delay
                 )
@@ -452,8 +436,7 @@ class EspnHttpClient:
             )
             if retryable:
                 # Backoff only fills a gap ESPN did not specify: a server delay
-                # is already on `_earliest_any`, and the next pass through the
-                # loop waits it out.
+                # is already on `_earliest_any` and the next pass waits it out.
                 if server_delay is None:
                     await self._sleep(self._backoff_delay(attempt))
                 continue
