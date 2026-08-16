@@ -189,7 +189,10 @@ mistaken for platform behavior.
 
 Against the pinned release:
 
-1. Confirm long polling is active and no webhook configuration is present.
+1. Confirm long polling is active and no webhook configuration is present. Done
+   as far as a bot-less check reaches, in
+   `docs/research/openclaw-release-pin.md` §2; what remains is observing a
+   `getUpdates` cycle against a live bot token.
 2. Confirm `chat.send` without `deliver` runs a turn without delivering to
    Telegram, and that the `message` tool delivers from within such a turn.
 3. Confirm cron `delivery.mode: "none"` suppresses fallback delivery while the
