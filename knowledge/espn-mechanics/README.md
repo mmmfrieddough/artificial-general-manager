@@ -56,12 +56,18 @@ contradictions, and the observations.
 Every material claim carries a stable id in prose:
 
 - `[WAIV-C03]` — the claim is **documented**: ESPN states it in a cited source.
-- `[WAIV-C03 · observed]`, `· inferred`, `· contradictory`, `· unknown` — any
-  other evidence state, named in the text where a reader meets the claim.
+- `[WAIV-C03 · observed]`, `· inferred`, `· contradictory`, `· unresolved` —
+  any other evidence state, named in the text where a reader meets the claim.
 
-The five states are `FR-REASON-015`'s. `documented` is the unmarked default
-because it is the common case; every departure from it is visible at the point
-of use, which is the property that requirement exists to protect.
+The five state names are `FR-REASON-015`'s own, spelled as that requirement
+spells them. `documented` is the unmarked default because it is the common
+case; every departure from it is visible at the point of use, which is the
+property that requirement exists to protect.
+
+A claim whose state is not `documented` must carry its marker in **every**
+section that asserts it, `## Core mechanics` included. The core is extracted
+into the always-present artifact on its own, so a qualification left further
+down the module does not reach a reader in core mode.
 
 Claim ids are `<MODULE-CODE>-C<nn>`, numbered within a module and never reused
 after retirement. Each module's `Evidence and unknowns` section carries the
@@ -70,7 +76,7 @@ resolve in `evidence/sources.yaml`.
 
 An `inferred` claim is one this session concluded from documented text without
 ESPN saying it. It is not a licence to fill a gap: where ESPN is silent and
-nothing supports an inference, the claim is `unknown` and says so.
+nothing supports an inference, the claim is `unresolved` and says so.
 
 ## Build contract
 
@@ -78,6 +84,9 @@ Consumed by the deterministic build (issue #80) and its validation (issue #81):
 
 - Each module is Markdown with a YAML frontmatter block carrying `id`, `title`,
   `topics`, `applicability`, `season`, `last_verified`, and `evidence`.
+- `evidence` is **derived, not curated**: the sorted set of every source id
+  cited by that module's claim table. It is regenerated rather than edited, so
+  a source-change sweep driven by it cannot miss a dependency.
 - The always-present core is the content of each module's `## Core mechanics`
   section, extracted verbatim from that heading to the next `##`. It is an
   authored extraction, not a generated summary (`FR-MECH-002`).

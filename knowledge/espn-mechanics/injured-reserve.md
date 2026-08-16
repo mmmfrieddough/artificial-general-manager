@@ -8,10 +8,11 @@ last_verified: 2026-08-15
 evidence:
   - SRC-HC-115003849911
   - SRC-HC-115003860512
-  - SRC-HC-360035123032
   - SRC-HC-115003862972
-  - SRC-HC-4409019593108
+  - SRC-HC-115003902651
   - SRC-HC-360012409752
+  - SRC-HC-360035123032
+  - SRC-HC-4409019593108
 ---
 
 # Player availability states and injured-reserve mechanics
@@ -37,13 +38,17 @@ elapsed [IRIL-C05]:
 | Designation | May occupy an IR/IL slot? |
 | --- | --- |
 | `IR` | Yes |
-| `O` | Yes |
+| `O` | **Disputed** — two articles admit it, one does not [IRIL-C15 · contradictory] |
 | `Q` or `D` **after entering the slot** | Yes — the roster stays valid [IRIL-C06] |
 | No designation at all | No — the roster becomes invalid [IRIL-C07] |
 | `SSPD` | No — suspension is not an IR-eligible state [IRIL-C08] |
 
 The distinction that matters: a player upgraded from `O` to `Q` or `D` may stay
 in the slot, but a player whose designation disappears entirely may not.
+
+Treat the `O` row as unsettled rather than as permission. If an `O`-tagged
+player is the only occupant and acquisitions start failing, that is the
+documented symptom of the stricter reading being the true one.
 
 ## Concepts and terminology
 
@@ -104,17 +109,17 @@ attempted, and a claim already pending fails at processing.
 - A locked player cannot be activated by the manager. The LM has a documented
   drop-and-re-add path in private leagues on the web, which exposes the player
   to acquisition in between [IRIL-C14].
-- ESPN's rule that only `IR`, `IL`, or `O` players may hold the slot is stated
-  in two articles with different lists; one omits `O` and says only tagged
-  `IR`/`IL` players qualify [IRIL-C15 · contradictory]. See
-  `evidence/contradictions.md` C-03.
+- The `O`-eligibility dispute above is C-03 in `evidence/contradictions.md`.
+  The stricter reading is the safe one to plan against, because being wrong in
+  that direction costs a roster slot and being wrong in the other blocks every
+  acquisition.
 
 ## Evidence and unknowns
 
 ESPN does not publish how quickly a designation change propagates beyond
 "shortly" after it receives the report, so the interval between a real
 transaction and its appearance in league state is unestablished
-[IRIL-C16 · unknown]. This matters for any decision timed against a
+[IRIL-C16 · unresolved]. This matters for any decision timed against a
 designation change rather than against observed state.
 
 Reserve-return eligibility windows and guaranteed return timelines are not
@@ -137,4 +142,4 @@ described by any ESPN Fantasy source found, and are not reconstructed here.
 | IRIL-C13 | documented | SRC-HC-360035123032 | The three documented claim-plus-IR scenarios. |
 | IRIL-C14 | documented | SRC-HC-4409019593108 | LM path for a locked IR player. |
 | IRIL-C15 | contradictory | SRC-HC-115003849911, SRC-HC-115003860512, SRC-HC-360035123032 | Two different eligible-designation lists. |
-| IRIL-C16 | unknown | SRC-HC-115003849911 | Propagation delay for a designation change is unpublished. |
+| IRIL-C16 | unresolved | SRC-HC-115003849911 | Propagation delay for a designation change is unpublished. |

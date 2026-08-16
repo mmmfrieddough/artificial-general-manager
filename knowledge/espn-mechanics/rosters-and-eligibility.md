@@ -6,13 +6,16 @@ applicability: ESPN Fantasy Football; custom slots apply to LM leagues
 season: 2026
 last_verified: 2026-08-15
 evidence:
-  - SRC-HC-115003939432
-  - SRC-HC-115003939192
-  - SRC-HC-115003902651
+  - SRC-HC-115003847311
   - SRC-HC-115003849751
-  - SRC-HC-4407164936980
+  - SRC-HC-115003850391
+  - SRC-HC-115003862972
+  - SRC-HC-115003902651
   - SRC-HC-115003927611
+  - SRC-HC-115003939192
+  - SRC-HC-115003939432
   - SRC-HC-360012409752
+  - SRC-HC-4407164936980
 ---
 
 # Rosters, slots, position eligibility, and limits
@@ -47,6 +50,12 @@ Offensive slots and their maximum starter counts [ROST-C03]:
 
 Defensive and team slots [ROST-C04]: `DT`, `DE`, `LB`, `CB`, `S` at 5 starters
 each; `DB` (CB or S) at 6; `DP` (any defensive slot) at 15; `D/ST` at 4.
+
+**The kicker slot is missing from ESPN's catalog.** `K` appears in ESPN's
+abbreviation list and carries a full scoring group, and a kicker is among the
+nine Standard starting slots, but neither slot article states its admissibility
+rule or its maximum [ROST-C18 · unresolved]. Read the league's roster settings;
+do not infer the `K` slot's behavior from the slots above.
 
 A league using individual quarterbacks cannot also use TQB. A Team QB may only
 occupy the TQB slot and never the OP utility slot, while individual
@@ -125,7 +134,7 @@ annual.
 
 The rule for gaining eligibility during a season is stated only as ESPN acting
 "if circumstances warrant it". No threshold — games at a position, snaps, or
-otherwise — is published [ROST-C17 · unknown].
+otherwise — is published [ROST-C17 · unresolved].
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
@@ -145,4 +154,5 @@ otherwise — is published [ROST-C17 · unknown].
 | ROST-C14 | documented | SRC-HC-115003902651 | Player-supply and hoarding consequences of roster settings. |
 | ROST-C15 | documented | SRC-HC-115003849751 | Multi-position players fill the primary slot first. |
 | ROST-C16 | documented | SRC-HC-115003849751 | Two-way scoring without IDP: counted in total, absent from breakdown. |
-| ROST-C17 | unknown | SRC-HC-115003849751 | No published threshold for gaining in-season eligibility. |
+| ROST-C17 | unresolved | SRC-HC-115003849751 | No published threshold for gaining in-season eligibility. |
+| ROST-C18 | unresolved | SRC-HC-115003939432, SRC-HC-115003939192, SRC-HC-115003862972 | The kicker slot is absent from both roster-slot articles despite existing in the product. |

@@ -6,15 +6,32 @@ applicability: ESPN Fantasy Football; most powers exist only in LM leagues
 season: 2026
 last_verified: 2026-08-15
 evidence:
-  - SRC-HC-360012530592
-  - SRC-HC-360012409752
-  - SRC-HC-8181547483924
+  - SRC-HC-115003845711
+  - SRC-HC-115003849751
+  - SRC-HC-115003850331
+  - SRC-HC-115003850351
+  - SRC-HC-115003850751
+  - SRC-HC-115003873831
   - SRC-HC-115003886632
+  - SRC-HC-115003914792
+  - SRC-HC-115003927711
+  - SRC-HC-115003927771
+  - SRC-HC-15713607159060
+  - SRC-HC-360000036731
+  - SRC-HC-360000042692
+  - SRC-HC-360000070552
   - SRC-HC-360000071172
-  - SRC-HC-47147268858900
-  - SRC-HC-47160849553940
+  - SRC-HC-360000140711
+  - SRC-HC-360000140991
+  - SRC-HC-360012409752
+  - SRC-HC-360012530592
+  - SRC-HC-4407164936980
   - SRC-HC-4409019593108
+  - SRC-HC-46844252151572
+  - SRC-HC-47147268858900
   - SRC-HC-47160137571988
+  - SRC-HC-47160849553940
+  - SRC-HC-8181547483924
 ---
 
 # League-manager powers and the ESPN boundary
@@ -67,7 +84,7 @@ Documented LM capabilities, beyond the settings catalog in `MECH-LSET`:
 | Schedule administration | Edit matchups, assign byes, set home-field advantage [LMGR-C13] |
 | Membership | Add, remove, and invite managers; reassign LM powers [LMGR-C14] |
 | Auto Control (AI) | Hand a team to automated management [LMGR-C15] |
-| League lifecycle | Make a private league public; delete the league [LMGR-C16] |
+| League lifecycle | Make a league's pages viewable to non-members — which does **not** make it joinable; delete the league [LMGR-C16] |
 
 Many of these are **web-only**; the app exposes a reduced set [LMGR-C17].
 
@@ -126,7 +143,7 @@ prize mechanism was found in the Fantasy Football material
 
 No source found states whether an LM can act on a team after the season ends,
 or what happens to LM powers if the League Manager's account is closed
-[LMGR-C24 · unknown].
+[LMGR-C24 · unresolved].
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
@@ -145,7 +162,7 @@ or what happens to LM powers if the League Manager's account is closed
 | LMGR-C13 | documented | SRC-HC-115003914792, SRC-HC-115003850751 | Schedule administration. |
 | LMGR-C14 | documented | SRC-HC-115003886632, SRC-HC-360000071172 | Membership management and LM reassignment. |
 | LMGR-C15 | documented | SRC-HC-8181547483924 | Auto Control scope, preconditions, and self-disabling. |
-| LMGR-C16 | documented | SRC-HC-47160849553940, SRC-HC-47147268858900 | Visibility change and league deletion. |
+| LMGR-C16 | documented | SRC-HC-47160849553940, SRC-HC-47147268858900 | Public visibility controls viewing only; LM leagues stay invite-only. League deletion is terminal. |
 | LMGR-C17 | documented | SRC-HC-115003873831, SRC-HC-115003914792 | Web-only LM controls. |
 | LMGR-C18 | documented | SRC-HC-115003845711 | LM leagues self-police with ESPN as backstop. |
 | LMGR-C19 | documented | SRC-HC-115003845711, SRC-HC-115003927711 | ESPN retains platform-level sanctions. |
@@ -153,4 +170,4 @@ or what happens to LM powers if the League Manager's account is closed
 | LMGR-C21 | documented | SRC-HC-115003927771, SRC-HC-115003845711 | Inactivity contact and team reassignment. |
 | LMGR-C22 | documented | SRC-HC-4409019593108 | Locked-IR activation workaround. |
 | LMGR-C23 | observed | SRC-HC-360012530592 | Prize and leaderboard language appears to be cross-game boilerplate. |
-| LMGR-C24 | unknown | — | Post-season LM reach and orphaned-LM handling are unpublished. |
+| LMGR-C24 | unresolved | — | Post-season LM reach and orphaned-LM handling are unpublished. |

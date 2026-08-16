@@ -6,15 +6,19 @@ applicability: ESPN Fantasy Football; review and veto settings are LM-configurab
 season: 2026
 last_verified: 2026-08-15
 evidence:
-  - SRC-HC-115003850391
-  - SRC-HC-360000036731
-  - SRC-HC-115003850351
   - SRC-HC-115003850331
-  - SRC-HC-47090276933908
-  - SRC-HC-360000036751
-  - SRC-HC-47191636761492
-  - SRC-HC-360000141091
+  - SRC-HC-115003850351
+  - SRC-HC-115003850391
   - SRC-HC-115003903111
+  - SRC-HC-360000036731
+  - SRC-HC-360000036751
+  - SRC-HC-360000041232
+  - SRC-HC-360012409752
+  - SRC-HC-360012530592
+  - SRC-HC-360029528571
+  - SRC-HC-47090276933908
+  - SRC-HC-47186990340372
+  - SRC-HC-47191636761492
 ---
 
 # Trades, review, veto, and deadlines
@@ -140,7 +144,7 @@ A second gap follows from the deadline rules. Where a trade is accepted shortly
 before the deadline under a review period longer than the time remaining, ESPN
 requires voting to finish before the deadline while its own worked examples
 show processing occurring after it. What happens to the votes that cannot be
-cast in time is not stated [TRAD-C27 · unknown].
+cast in time is not stated [TRAD-C27 · unresolved].
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
@@ -170,4 +174,4 @@ cast in time is not stated [TRAD-C27 · unknown].
 | TRAD-C24 | documented | SRC-HC-115003850331 | Extending the deadline is irreversible. |
 | TRAD-C25 | documented | SRC-HC-115003850351, SRC-HC-360012530592 | LM final authority and visibility of the tally. |
 | TRAD-C26 | contradictory | SRC-HC-360000036731 | Configurable 1–3 day review versus a stated fixed 48 hours. |
-| TRAD-C27 | unknown | SRC-HC-115003850331 | Outcome when the review window outruns the deadline. |
+| TRAD-C27 | unresolved | SRC-HC-115003850331 | Outcome when the review window outruns the deadline. |

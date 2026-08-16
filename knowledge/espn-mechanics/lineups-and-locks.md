@@ -9,7 +9,6 @@ evidence:
   - SRC-HC-115003847311
   - SRC-HC-115003938712
   - SRC-HC-360012409752
-  - SRC-HC-115003860512
   - SRC-HC-4409019593108
 ---
 
@@ -116,7 +115,7 @@ the one to re-verify first under RM-01.
 Two questions are not addressed by any source found: whether a game whose
 scheduled kickoff passes while the game itself is delayed locks its players at
 the scheduled time or the actual one, and how the lock behaves for a game moved
-to a different day after lineups were set [LINE-C10 · unknown]. `MECH-CORR`
+to a different day after lineups were set [LINE-C10 · unresolved]. `MECH-CORR`
 records what ESPN does say about suspended and resumed games, which is about
 scoring rather than about locking.
 
@@ -131,4 +130,4 @@ scoring rather than about locking.
 | LINE-C07 | documented | SRC-HC-4409019593108 | LM drop-and-re-add path for a locked IR player; private leagues, web only. |
 | LINE-C08 | documented | SRC-HC-115003847311 | Quick Lineup is app-only and ranking-driven. |
 | LINE-C09 | documented | SRC-HC-115003847311 | Empty-slot moves vacate rather than swap; changes save automatically. |
-| LINE-C10 | unknown | — | Lock behavior for delayed or rescheduled kickoffs is not published. |
+| LINE-C10 | unresolved | — | Lock behavior for delayed or rescheduled kickoffs is not published. |

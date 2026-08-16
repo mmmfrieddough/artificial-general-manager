@@ -6,17 +6,17 @@ applicability: ESPN Fantasy Football, all league types
 season: 2026
 last_verified: 2026-08-15
 evidence:
-  - SRC-HC-360000041152
-  - SRC-HC-360012531592
-  - SRC-HC-4407164936980
-  - SRC-HC-360000036711
-  - SRC-HC-360029528571
-  - SRC-HC-360029528351
-  - SRC-HC-360000041232
-  - SRC-HC-115003848251
   - SRC-HC-115003862932
-  - SRC-HC-360012409752
   - SRC-HC-115003863672
+  - SRC-HC-360000036711
+  - SRC-HC-360000041152
+  - SRC-HC-360000041232
+  - SRC-HC-360012409752
+  - SRC-HC-360012531592
+  - SRC-HC-360029528351
+  - SRC-HC-360029528571
+  - SRC-HC-360035123032
+  - SRC-HC-4407164936980
   - SRC-HC-47186990340372
 ---
 
@@ -29,8 +29,9 @@ once the draft starts [WAIV-C01]:
 
 - **Standard Waivers** — unrostered players spend a waiver period on waivers,
   claims resolve by waiver order, and whoever is left becomes a free agent.
-- **Free Agent Budget (FAB)** — the same shape, but claims are sealed dollar
-  offers against a season budget instead of a priority list.
+- **Free Agent Budget (FAB)** — the same shape, but claims are dollar offers
+  against a season budget instead of a priority list. Whether competing offers
+  are visible before processing is not documented [WAIV-C31 · unresolved].
 - **FAB (Continuous)** — FAB, except that every unrostered player is *always*
   on waivers. Nothing is ever immediately addable [WAIV-C08].
 - **No Waivers** — every unrostered player is a free agent, always [WAIV-C09].
@@ -54,9 +55,10 @@ completion is observed, never as a scheduled timestamp to act against.
 A successful claim sends the claiming team to the bottom of the order. This
 holds under every waiver-order setting [WAIV-C12].
 
-Once a run completes, everyone unclaimed is a free agent on a first-come,
-first-served basis [WAIV-C07] — which is why the minutes after a run complete
-are the only moment the pool is both fresh and uncontested.
+Once a run completes, everyone unclaimed becomes a free agent on a
+first-come, first-served basis **under Standard Waivers and FAB**
+[WAIV-C07]. Under FAB (Continuous) that step does not exist: unclaimed players
+stay on waivers and must be bid for again [WAIV-C08].
 
 A claim can fail for reasons that have nothing to do with priority: a roster
 gap that closed, a position limit, an ineligible player parked in an IR slot,
@@ -79,7 +81,7 @@ different articles; both name the same acquisition mechanism [WAIV-C22].
 | Setting | What it decides | Who may change it, and when |
 | --- | --- | --- |
 | Player Acquisition System | Which of the four systems above | LM, until the draft starts [WAIV-C01] |
-| Waiver Period | Days a player stays on waivers. LM options are No Waivers, 1 Day (default), and 2 Days | LM, any time in season [WAIV-C05] |
+| Waiver Period | Days a player stays on waivers. LM options are No Waivers, 1 Day (default), and 2 Days | LM, any time in season [WAIV-C05]. But see [WAIV-C32 · contradictory] |
 | Waiver Order | Whether the order resets weekly on inverse standings or only moves a successful claimant to last | LM, any time in season [WAIV-C12] |
 | Season Signing Limit | Cap on acquisitions across the season | LM, any time in season [WAIV-C19] |
 | Matchup Signing Limit | Cap on acquisitions within one matchup period | LM, any time in season [WAIV-C19] |
@@ -99,7 +101,8 @@ Players acquired by trade do not count against signing limits [WAIV-C20].
    player went to waivers, claims resolve [WAIV-C06].
 5. Winners receive players; each winning team drops to the bottom of the order
    [WAIV-C12].
-6. Everyone unclaimed becomes a free agent [WAIV-C07].
+6. Everyone unclaimed becomes a free agent — except under FAB (Continuous),
+   where they return to waivers [WAIV-C07].
 
 **Waiver order at its start.** After a snake draft the order is the inverse of
 the draft order — last drafting team holds first priority. After a salary-cap
@@ -184,18 +187,24 @@ Recent Activity is explicitly described as an unreliable timeline [WAIV-C25].
 
 ## Evidence and unknowns
 
+ESPN offers "No Waivers" twice: as one of the four acquisition systems, locked
+at the start of the draft, and as a value of the Waiver Period setting the LM
+may change at any time [WAIV-C32 · contradictory]. Whether waivers can be
+switched off mid-season therefore has two documented answers; see
+`evidence/contradictions.md` C-10.
+
 **Unresolved — load-bearing for `STR-WF-PRIORITY` and tracked as `OQ-ESPN-05`.**
 Where one team has several claims in a single processing run, ESPN does not say
 whether claims are evaluated round-robin across teams or consecutively within a
 team, and therefore does not say whether that team's demotion to last applies
-before its own later claims in the same run [WAIV-C29 · unknown]. Nothing in
+before its own later claims in the same run [WAIV-C29 · unresolved]. Nothing in
 ESPN's published material addresses it. Secondary sources assert an answer; none
 cites a primary statement, so none was adopted. Resolve from observed processing
 behavior, not from reasoning.
 
-Also unknown: whether a processing run exposes an externally detectable start,
+Also unresolved: whether a processing run exposes an externally detectable start,
 how long a league's run takes, and whether the run time varies between leagues
-or between runs [WAIV-C30 · unknown]. ESPN publishes a window rather than an
+or between runs [WAIV-C30 · unresolved]. ESPN publishes a window rather than an
 instant, which is consistent with variation but does not establish it.
 
 | Claim | State | Sources | Note |
@@ -206,7 +215,7 @@ instant, which is consistent with variation but does not establish it.
 | WAIV-C04 | documented | SRC-HC-360012531592 | Waiver period is time on waivers before claims process. |
 | WAIV-C05 | documented | SRC-HC-360012531592, SRC-HC-360012409752 | Options and mid-season change; pending claims grandfathered. |
 | WAIV-C06 | documented | SRC-HC-360012531592 | Claim runs at the next run at least a full period after the drop. |
-| WAIV-C07 | documented | SRC-HC-360000041152, SRC-HC-360000036711 | Unclaimed players clear to first-come-first-served free agency. |
+| WAIV-C07 | documented | SRC-HC-360000041152, SRC-HC-360000036711 | Unclaimed players clear to first-come-first-served free agency under Standard Waivers and FAB, but not under FAB (Continuous). |
 | WAIV-C08 | documented | SRC-HC-360000041152 | FAB Continuous keeps every unrostered player on waivers; LM-only additions. |
 | WAIV-C09 | documented | SRC-HC-360000041152 | No Waivers makes every unrostered player a free agent immediately. |
 | WAIV-C10 | contradictory | SRC-HC-360012531592, SRC-HC-360000041152, SRC-HC-360000036711 | Three different statements of the run window. See C-01. |
@@ -228,5 +237,7 @@ instant, which is consistent with variation but does not establish it.
 | WAIV-C26 | documented | SRC-HC-360012531592 | Drop log wording is uniform and can misdescribe the destination. |
 | WAIV-C27 | documented | SRC-HC-360012409752 | Eliminating waivers leaves already-waived players until the following day. |
 | WAIV-C28 | documented | SRC-HC-115003863672 | Watch list is a private marker only. |
-| WAIV-C29 | unknown | — | Same-run claim sequencing and demotion ordering. `OQ-ESPN-05`. |
-| WAIV-C30 | unknown | — | Run detectability, duration, and per-league variation. `OQ-ESPN-05`. |
+| WAIV-C29 | unresolved | — | Same-run claim sequencing and demotion ordering. `OQ-ESPN-05`. |
+| WAIV-C30 | unresolved | — | Run detectability, duration, and per-league variation. `OQ-ESPN-05`. |
+| WAIV-C31 | unresolved | — | Bid visibility before FAB processing is unaddressed by any source. |
+| WAIV-C32 | contradictory | SRC-HC-360000041152, SRC-HC-360012531592 | "No Waivers" as a draft-locked acquisition system versus an always-editable waiver period. See C-10. |

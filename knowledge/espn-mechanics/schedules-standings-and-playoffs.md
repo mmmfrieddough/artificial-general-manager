@@ -6,25 +6,34 @@ applicability: ESPN Fantasy Football; schedule shape is LM-configurable
 season: 2026
 last_verified: 2026-08-15
 evidence:
-  - SRC-HC-360036952471
-  - SRC-HC-47190901074708
-  - SRC-HC-115003870271
-  - SRC-HC-115003870091
-  - SRC-HC-115003883612
-  - SRC-HC-115003883552
-  - SRC-HC-360004507992
-  - SRC-HC-360000065991
   - SRC-HC-115003850751
-  - SRC-HC-360000095931
+  - SRC-HC-115003870091
+  - SRC-HC-115003870271
+  - SRC-HC-115003883552
+  - SRC-HC-115003883612
   - SRC-HC-115003914792
+  - SRC-HC-18378552635156
+  - SRC-HC-360000065991
+  - SRC-HC-360000095931
+  - SRC-HC-360003914032
+  - SRC-HC-360004507992
+  - SRC-HC-360012409752
+  - SRC-HC-360031085331
+  - SRC-HC-360036952471
+  - SRC-HC-47160137571988
+  - SRC-HC-47186990340372
+  - SRC-HC-47190901074708
 ---
 
 # Schedules, standings, tiebreakers, and playoffs
 
 ## Core mechanics
 
-ESPN Fantasy Football is a head-to-head points game: each scoring period a team
-faces one opponent, and the higher total wins [SCHD-C01]. Results accumulate
+ESPN Fantasy Football is normally a head-to-head points game: each scoring
+period a team faces one opponent, and the higher total wins [SCHD-C01]. This
+module describes that format. Knockout leagues score by total points with no
+opponent (`MECH-FOUND`), and ESPN's own settings refer to points and roto
+leagues, so confirm the format before applying anything here [SCHD-C26]. Results accumulate
 into a record, and standings order teams by **winning percentage**, so 9-5-0
 and 8-4-2 are tied [SCHD-C02].
 
@@ -142,11 +151,11 @@ public leagues.
 
 Beyond that, ESPN does not publish how a bye week is scored in standings — as a
 non-result, a win, or otherwise — for LM leagues that assign byes
-[SCHD-C25 · unknown].
+[SCHD-C25 · unresolved].
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
-| SCHD-C01 | documented | SRC-HC-360003914032, SRC-HC-360031085331 | Head-to-head points format. |
+| SCHD-C01 | documented | SRC-HC-360003914032, SRC-HC-360031085331 | Head-to-head points format; the sources scope this to customizable leagues. |
 | SCHD-C02 | documented | SRC-HC-360004507992 | Standings order on winning percentage. |
 | SCHD-C03 | documented | SRC-HC-360036952471, SRC-HC-47190901074708 | Division winners then winning percentage. |
 | SCHD-C04 | contradictory | SRC-HC-360036952471, SRC-HC-360004507992, SRC-HC-115003870271 | Two published tiebreaker orders. See C-06. |
@@ -170,4 +179,5 @@ non-result, a win, or otherwise — for LM leagues that assign byes
 | SCHD-C22 | documented | SRC-HC-115003883552 | Byes assigned from the highest seed number downward. |
 | SCHD-C23 | documented | SRC-HC-360036952471, SRC-HC-115003870091 | Bench-points tiebreaker limited to grandfathered leagues. |
 | SCHD-C24 | documented | SRC-HC-115003870271 | Automatic home and away balancing. |
-| SCHD-C25 | unknown | — | Standings treatment of an assigned bye week is unpublished. |
+| SCHD-C25 | unresolved | — | Standings treatment of an assigned bye week is unpublished. |
+| SCHD-C26 | documented | SRC-HC-18378552635156, SRC-HC-47186990340372, SRC-HC-47160137571988 | Non-head-to-head formats exist: knockout leagues, and settings scoped to points and roto leagues. |

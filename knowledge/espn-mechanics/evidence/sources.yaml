@@ -1,7 +1,8 @@
 # ESPN mechanics handbook: claim-linked source records.
 #
 # Identity, authority, and conventions: see ../README.md.
-# One record per source. Claims cite these ids; nothing here states a mechanic.
+# One record per source, cited by a claim or by an evidence record.
+# Nothing here states a mechanic.
 
 schema: espn-mechanics/sources@1
 
@@ -452,6 +453,7 @@ sources:
     retrieval: >-
       Direct PDF fetch from ESPN's CDN; the "Understanding the graphics"
       note block on page 1 carries the methodology statements.
+    revalidate: RM-02
     limitations: >-
       The guide is the draft-kit publication. It points readers at "the
       projections tab inside the ESPN Fantasy game" for sortable numbers but

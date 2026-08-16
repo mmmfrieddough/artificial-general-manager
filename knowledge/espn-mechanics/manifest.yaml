@@ -63,11 +63,15 @@ modules:
     code: PROJ
     file: projections.md
 
-evidence_states: [documented, observed, inferred, contradictory, unknown]
+evidence_states: [documented, observed, inferred, contradictory, unresolved]
 
 # Required of every module, checked by issue #81.
 module_schema:
   frontmatter: [id, title, topics, applicability, season, last_verified, evidence]
+  # Frontmatter `evidence` must equal the sorted set of source ids appearing in
+  # the module's claim table — derived, so drift is a validation failure rather
+  # than a judgement call.
+  evidence_is_derived: true
   required_headings:
     - Core mechanics
     - Concepts and terminology

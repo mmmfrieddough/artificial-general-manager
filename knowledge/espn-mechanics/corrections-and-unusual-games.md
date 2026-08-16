@@ -6,11 +6,11 @@ applicability: ESPN Fantasy Football, all league types
 season: 2026
 last_verified: 2026-08-15
 evidence:
-  - SRC-HC-360000099732
-  - SRC-HC-360047750711
-  - SRC-HC-360012762891
-  - SRC-HC-47160137571988
   - SRC-HC-360000095931
+  - SRC-HC-360000099732
+  - SRC-HC-360012762891
+  - SRC-HC-360047750711
+  - SRC-HC-47160137571988
 ---
 
 # Stat corrections, unusual games, and platform availability
@@ -123,7 +123,7 @@ among the older sources in this handbook, which makes it a priority for the
 RM-01 revalidation.
 
 No ESPN Fantasy source found addresses cancelled or relocated games, or a game
-never resumed at all — only suspension with resumption [CORR-C14 · unknown].
+never resumed at all — only suspension with resumption [CORR-C14 · unresolved].
 Nothing here should be extended to those cases by analogy.
 
 | Claim | State | Sources | Note |
@@ -141,4 +141,4 @@ Nothing here should be extended to those cases by analogy.
 | CORR-C11 | documented | SRC-HC-360000099732 | Double-credit hazard and its remedy. |
 | CORR-C12 | documented | SRC-HC-360012762891 | Daily and Wednesday maintenance windows. |
 | CORR-C13 | contradictory | SRC-HC-360000099732 | Seven-day window versus the Saturday deadline. |
-| CORR-C14 | unknown | — | Cancelled, relocated, and never-resumed games are unaddressed. |
+| CORR-C14 | unresolved | — | Cancelled, relocated, and never-resumed games are unaddressed. |

@@ -41,9 +41,12 @@ The API also exposes `edited_at`, which the rendered page does not. That field
 is the only way to tell that a source has changed under a claim, and it is
 recorded per source.
 
-**Corpus disposition.** All 144 articles were read. 102 became cited sources.
-The remainder are account recovery, app connectivity, league chat, and the 2026
-NFL Fantasy migration — support surface rather than rules of play.
+**Corpus disposition.** All 144 articles were read. 103 source records exist:
+94 support articles back at least one claim, 8 more are cited only by an
+evidence record — the empty and redirect-only articles of O-05, and one
+cross-sport case in O-01 — and one is the projection guide. The rest of the
+corpus is account recovery, app connectivity, league chat, and the 2026 NFL
+Fantasy migration: support surface rather than rules of play.
 
 **The one non-support source** is ESPN's published 2026 projection guide,
 retrieved from ESPN's CDN and dated August 13, 2026. It carries the projection
@@ -51,19 +54,19 @@ methodology statement ADR 0033 depends on.
 
 ## 3. What was established
 
-265 claims across fifteen modules:
+269 claims across fifteen modules:
 
 | Evidence state | Claims |
 | --- | ---: |
-| documented | 237 |
-| unknown | 13 |
-| contradictory | 9 |
+| documented | 238 |
+| unresolved | 15 |
+| contradictory | 10 |
 | observed | 4 |
 | inferred | 2 |
 
 Only two claims are `inferred`, which is the number to look at: the brief
 forbids promoting an inference to documented fact, and the alternative to
-inferring is recording `unknown`. That is what happened thirteen times.
+inferring is recording `unresolved`. That is what happened fifteen times.
 
 Every one of the brief's §3 coverage domains is addressed; `manifest.yaml`
 carries the domain-to-module map.
@@ -91,8 +94,8 @@ same series. Whether it is remains unestablished and is recorded as
 
 ## 5. Contradictions found
 
-Nine, recorded in `knowledge/espn-mechanics/evidence/contradictions.md`. None
-was resolved by choosing a reading. Four are worth naming here:
+Ten, recorded in `knowledge/espn-mechanics/evidence/contradictions.md`. None
+was resolved by choosing a reading. Five are worth naming here:
 
 - **C-06, playoff seeding tiebreaker order.** ESPN publishes two different
   orderings and two different accounts of which is the default. Seeding cannot
@@ -105,8 +108,11 @@ was resolved by choosing a reading. Four are worth naming here:
 - **C-03, IR/IL eligibility.** Two articles admit an `O`-tagged player to the
   slot; a third says only `IR`/`IL` qualify. Getting this wrong blocks every
   acquisition a team attempts.
+- **C-10, whether waivers can be switched off mid-season.** "No Waivers" is
+  both an acquisition system locked at the draft and a waiver-period value the
+  LM may change at any time.
 
-Two of the nine are single articles contradicting themselves.
+Two of the ten are single articles contradicting themselves.
 
 ## 6. `OQ-ESPN-05` is unchanged, and now has a negative result
 
@@ -138,8 +144,8 @@ requires measurements rather than estimates before a mode is selected.
 
 | | Characters | Estimated tokens | Planning range |
 | --- | ---: | ---: | --- |
-| All modules | 108,075 | ~29,200 | 25,000–50,000 (`CTX-MECH-FULL`) |
-| `Core mechanics` sections | 21,144 | ~5,700 | 8,000–15,000 (`CTX-MECH-CORE`) |
+| All modules | 110,776 | ~29,900 | 25,000–50,000 (`CTX-MECH-FULL`) |
+| `Core mechanics` sections | 22,453 | ~6,100 | 8,000–15,000 (`CTX-MECH-CORE`) |
 
 The full handbook lands inside its planning range. **The core lands below its
 range**, which is a finding for issues #66 and #80 rather than a defect here:
@@ -153,13 +159,14 @@ decision, not after.
   ESPN's published text. The brief's source priority puts empirical settings and
   state observations third, and this session made none — it had no live-league
   access, and issue #79 carries no `execution:` label.
-- **Cross-sport boilerplate.** Seven cited articles contain text written for
-  ESPN Fantasy Baseball, including worked examples for rules this handbook
+- **Cross-sport boilerplate.** Seven articles in the corpus contain text
+  written for ESPN Fantasy Baseball, six of them backing claims this handbook
   states. Recorded as O-01. The surrounding rule is usually still right, but
   these are the weakest citations in the set.
-- **Seventeen cited sources were last edited before 2026**, eight of them in
-  2020. Lineup lock times and the stat-correction deadline both rest partly on
-  old text. Recorded as O-02.
+- **Thirteen of the ninety-five claim-backing sources were last edited before
+  2026**, eight of them in 2020. Lineup lock times, the stat-correction
+  deadline, and the D/ST fumble rule all rest on old text. O-02 lists all
+  thirteen.
 - **One league's values are absent by design**, per the brief §4. So are
   typical or representative values from other leagues. Where this handbook
   describes a setting, it never says what the setting usually is.

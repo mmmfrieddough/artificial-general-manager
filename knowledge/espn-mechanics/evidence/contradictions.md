@@ -183,3 +183,27 @@ cannot both bind.
 **Consequence:** the outer bound on a settled score is uncertain by several
 days for late-week games. The article is also among the oldest cited here
 (edited February 2025), which raises the chance one statement is simply stale.
+
+---
+
+## C-10 — Whether waivers can be switched off mid-season
+
+**Claim:** `WAIV-C32` · **Sources:** SRC-HC-360000041152,
+SRC-HC-360012531592, SRC-HC-360012409752
+
+- Waivers Overview lists "No Waivers" as one of the four player acquisition
+  systems, under the heading "(This setting is locked at the start of the
+  draft)".
+- Waiver Period lists "No Waivers" among the LM's waiver-period options, in an
+  article stating that "In LM leagues, the Waiver Period setting can be changed
+  by the League Manager **at any time during the season**".
+- The settings-lock table agrees with both at once: "Player Acquisition
+  System: Your Draft" and "Waiver Period: Never Locks".
+
+The same words name a draft-locked system and an always-editable setting.
+
+**Consequence:** whether an LM can turn waivers off after the draft has two
+documented answers. A third statement — that eliminating waivers leaves
+already-waived players on waivers until the following day (`WAIV-C27`) —
+implies the change *is* possible mid-season, but it describes the transition
+rather than granting the permission.

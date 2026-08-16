@@ -6,14 +6,15 @@ applicability: ESPN Fantasy Football; custom categories apply to LM leagues
 season: 2026
 last_verified: 2026-08-15
 evidence:
-  - SRC-HC-360003914032
-  - SRC-HC-360031085331
-  - SRC-HC-115003873831
   - SRC-HC-115003847231
-  - SRC-HC-360035254612
+  - SRC-HC-115003873831
+  - SRC-HC-360000099732
+  - SRC-HC-360003914032
   - SRC-HC-360020013252
-  - SRC-HC-7669711607828
+  - SRC-HC-360031085331
+  - SRC-HC-360035254612
   - SRC-HC-47160137571988
+  - SRC-HC-7669711607828
 ---
 
 # Scoring formats and stat categories
@@ -40,6 +41,11 @@ The default point values in ESPN's Standard game [SCOR-C04]:
 | Kicking | FG 60+ 6 · 50–59 5 · 40–49 4 · 0–39 3 · PAT 1 · FG missed −1 |
 | D/ST scoring plays | Any defensive or return TD 6 · interception 2 · fumble recovered 2 · block 2 · safety 2 · sack 1 |
 | D/ST points allowed | 0 → 5 · 1–6 → 4 · 7–13 → 3 · 14–17 → 1 · 18–27 → 0 · 28–34 → −1 · 35–45 → −3 · 46+ → −5 |
+
+ESPN elsewhere describes a standard D/ST as starting each game at 10 points,
+which implies a yards-allowed category this table does not contain
+[SCOR-C17 · contradictory]. The standard D/ST baseline is therefore either 5 or
+10; read the league's enabled categories.
 
 Punters, individual defensive players, and head coaches score nothing in the
 Standard game and exist only as custom categories [SCOR-C05].

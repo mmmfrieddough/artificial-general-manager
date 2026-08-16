@@ -7,14 +7,15 @@ season: 2026
 last_verified: 2026-08-15
 evidence:
   - SRC-HC-115003845711
-  - SRC-HC-47159628847508
-  - SRC-HC-115003915372
-  - SRC-HC-115003903131
-  - SRC-HC-115003903111
-  - SRC-HC-115003927711
-  - SRC-HC-115003939052
-  - SRC-HC-115003927771
+  - SRC-HC-115003850351
   - SRC-HC-115003862932
+  - SRC-HC-115003903111
+  - SRC-HC-115003903131
+  - SRC-HC-115003915372
+  - SRC-HC-115003927711
+  - SRC-HC-115003927771
+  - SRC-HC-115003939052
+  - SRC-HC-47159628847508
 ---
 
 # Conduct guidance and enforcement boundaries
@@ -124,7 +125,7 @@ Several other conduct articles carry the same signature; see
 
 ESPN publishes no threshold, procedure, or appeal path for any sanction: no
 definition of how unbalanced a trade must be to count as collusive, no
-inactivity duration, and no stated review process [COND-C15 · unknown]. Any
+inactivity duration, and no stated review process [COND-C15 · unresolved]. Any
 specific line is a league convention rather than a platform rule, and belongs
 in installation memory rather than here.
 
@@ -144,4 +145,4 @@ in installation memory rather than here.
 | COND-C12 | documented | SRC-HC-115003903131, SRC-HC-115003845711 | Shared-account exception. |
 | COND-C13 | documented | SRC-HC-115003850351 | One vote per team regardless of co-managers. |
 | COND-C14 | observed | SRC-HC-115003845711 | Cross-sport boilerplate in the football conduct article. |
-| COND-C15 | unknown | — | No published thresholds, durations, or appeal procedure. |
+| COND-C15 | unresolved | — | No published thresholds, durations, or appeal procedure. |

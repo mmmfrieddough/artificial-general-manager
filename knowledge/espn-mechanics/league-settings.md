@@ -6,13 +6,13 @@ applicability: ESPN Fantasy Football; the lock schedule applies to LM leagues
 season: 2026
 last_verified: 2026-08-15
 evidence:
-  - SRC-HC-360012409752
+  - SRC-HC-115003862932
   - SRC-HC-115003873831
-  - SRC-HC-360000041232
-  - SRC-HC-115003902651
   - SRC-HC-115003914792
+  - SRC-HC-360000041232
   - SRC-HC-360000072252
-  - SRC-HC-46844252151572
+  - SRC-HC-360000140951
+  - SRC-HC-360012409752
 ---
 
 # League settings and their lock schedule

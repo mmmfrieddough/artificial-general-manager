@@ -38,26 +38,33 @@ are cited normally but should be first in line for empirical confirmation.
 ## O-02 — A substantial part of the corpus is years old
 
 Articles are presented uniformly as current; only the API exposes an edit date.
-Among the sources cited by this handbook, the oldest include:
+**Every** source that backs a claim and was last edited before 2026 — thirteen
+of the ninety-five:
 
 | Last edited | Source | Subject |
 | --- | --- | --- |
 | 2020-08-18 | SRC-HC-115003938712 | Lineup Lock Times |
 | 2020-08-18 | SRC-HC-115003939052 | Roster Dumping |
-| 2020-08-20 | SRC-HC-115003915372 | Impeding Other Team Managers |
+| 2020-08-18 | SRC-HC-360035254612 | D/ST scoring: fumble recovered versus fumble lost |
 | 2020-08-20 | SRC-HC-115003903131 | Fair Play/Conduct (Multiple Teams) |
-| 2020-08-20 | SRC-HC-360000140911 | Online Draft Player Queue |
+| 2020-08-20 | SRC-HC-115003915372 | Impeding Other Team Managers |
 | 2020-08-20 | SRC-HC-360000139352 | Salary Cap Draft Auto-Offers |
+| 2020-08-20 | SRC-HC-360000140911 | Online Draft Player Queue |
 | 2020-10-07 | SRC-HC-115003902651 | Roster Settings |
+| 2021-07-26 | SRC-HC-360012409372 | Fantasy Football Glossary and Terms |
 | 2021-08-05 | SRC-HC-115003927611 | League Types |
-| 2025-02-21 | SRC-HC-360000099732 | Scoring & Stat Corrections |
 | 2025-02-21 | SRC-HC-115003939192 | Roster Slots (Defense) |
+| 2025-02-21 | SRC-HC-360000099732 | Scoring & Stat Corrections |
+| 2025-12-11 | SRC-HC-115003883612 | Playoff Scoring |
 
-**Why it matters.** Lineup lock behavior and the correction deadline are both
-load-bearing and both rest partly on old text. These are the first candidates
-for RM-01 revalidation. The `publisher_edited` field in `sources.yaml` carries
-the date for every source, so this list is a pointer rather than a second copy
-to maintain.
+**Why it matters.** Lineup lock behavior, the correction deadline, and the
+D/ST fumble rule are all load-bearing and all rest on text five or more years
+old. Work this list top-down under RM-01.
+
+It is complete rather than illustrative on purpose: a partial list read as a
+priority order sends a maintainer to a 2025 source while a 2020 one under a
+live scoring claim goes unvisited. Regenerate it from `publisher_edited` in
+`sources.yaml` rather than appending to it by hand.
 
 ---
 

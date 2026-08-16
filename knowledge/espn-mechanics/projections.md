@@ -96,7 +96,7 @@ publication. That guide directs readers to "the projections tab inside the ESPN
 Fantasy game" for sortable numbers, but it does not state that the projection
 ESPN applies inside a league is the same series. Whether the league-applied
 value shares this methodology is therefore **not established**
-[PROJ-C07 · unknown].
+[PROJ-C07 · unresolved].
 
 This distinction is load-bearing: ADR 0033 depends on the 17-game, no-injury-
 discount claim being source-published rather than derived. It is published — for
@@ -110,7 +110,7 @@ positional games-missed factors still hold. Both were current on August 13,
 
 No ESPN source found defines the weekly projection's methodology, states
 whether in-season weekly projections already account for a diminished role, or
-describes any rest-of-season surface [PROJ-C08 · unknown].
+describes any rest-of-season surface [PROJ-C08 · unresolved].
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
@@ -120,5 +120,5 @@ describes any rest-of-season surface [PROJ-C08 · unknown].
 | PROJ-C04 | documented | SRC-DOC-CLAY-PROJGUIDE-2026 | Numbers cover the NFL regular season, weeks 1–18. |
 | PROJ-C05 | documented | SRC-DOC-CLAY-PROJGUIDE-2026 | Guide updated August 13, 2026. |
 | PROJ-C06 | documented | SRC-HC-115003883612 | Two-week playoff projection sums both weeks. |
-| PROJ-C07 | unknown | SRC-DOC-CLAY-PROJGUIDE-2026 | Whether the league-applied projection is the same series as the guide's. |
-| PROJ-C08 | unknown | — | Weekly methodology, in-season role adjustment, and rest-of-season surface unpublished. |
+| PROJ-C07 | unresolved | SRC-DOC-CLAY-PROJGUIDE-2026 | Whether the league-applied projection is the same series as the guide's. |
+| PROJ-C08 | unresolved | — | Weekly methodology, in-season role adjustment, and rest-of-season surface unpublished. |

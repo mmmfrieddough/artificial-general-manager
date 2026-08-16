@@ -6,22 +6,28 @@ applicability: ESPN Fantasy Football; several draft methods are LM-only
 season: 2026
 last_verified: 2026-08-15
 evidence:
-  - SRC-HC-360003780852
-  - SRC-HC-360000042712
-  - SRC-HC-360000139452
+  - SRC-HC-15713607159060
+  - SRC-HC-15715036634004
   - SRC-HC-360000037931
   - SRC-HC-360000038011
+  - SRC-HC-360000038151
+  - SRC-HC-360000038231
   - SRC-HC-360000042692
+  - SRC-HC-360000042712
+  - SRC-HC-360000070552
+  - SRC-HC-360000137892
+  - SRC-HC-360000139352
+  - SRC-HC-360000139452
   - SRC-HC-360000140711
-  - SRC-HC-46879704879892
-  - SRC-HC-360000140951
   - SRC-HC-360000140891
+  - SRC-HC-360000140911
+  - SRC-HC-360000140951
   - SRC-HC-360000140991
   - SRC-HC-360000141091
-  - SRC-HC-360000137892
-  - SRC-HC-360000070552
-  - SRC-HC-15713607159060
+  - SRC-HC-360003780852
+  - SRC-HC-360012409752
   - SRC-HC-4407164936980
+  - SRC-HC-46879704879892
 ---
 
 # Drafts, draft order, and keepers
@@ -155,7 +161,7 @@ recorded as ESPN uses it and no separate dynasty mechanism was found
 
 Two draft-order questions are unaddressed by any source found: how a randomly
 determined order is generated, and whether the LM can change the order after
-it is randomized but before the draft [DRFT-C36 · unknown].
+it is randomized but before the draft [DRFT-C36 · unresolved].
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
@@ -194,4 +200,4 @@ it is randomized but before the draft [DRFT-C36 · unknown].
 | DRFT-C33 | documented | SRC-HC-15713607159060 | Custom keeper rounds require snake/autopick and a manual order. |
 | DRFT-C34 | documented | SRC-HC-360000070552 | LM may select keepers for a team; post-lock changes are LM-only. |
 | DRFT-C35 | observed | SRC-HC-360000070552 | ESPN equates keeper and dynasty leagues. |
-| DRFT-C36 | unknown | — | Randomization method and post-randomization editing are unpublished. |
+| DRFT-C36 | unresolved | — | Randomization method and post-randomization editing are unpublished. |
