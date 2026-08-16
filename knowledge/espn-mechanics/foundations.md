@@ -55,7 +55,7 @@ resolves to which one is in play [FOUND-C02]:
 The practical consequence: in a Standard league a rule is a fact about the
 platform, and in an LM league nearly the same rule is a *setting* that a person
 may have changed, possibly mid-season. **This handbook states what a setting
-means; current ESPN state supplies what a league has set** (`FR-REASON-014`).
+means; current ESPN state supplies what a league has set.**
 That division holds for every module that follows.
 
 An LM league is private in the sense that it is not listed and cannot be
