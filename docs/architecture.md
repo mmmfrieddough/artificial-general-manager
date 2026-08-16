@@ -1718,8 +1718,8 @@ observable only after a deploy.
 NixOS and the selected pinned OpenClaw integration manage what is host-level:
 
 - OS and runtime/package versions;
-- the pinned OpenClaw release, and installing the portable configuration and
-  pointing OpenClaw at it rather than generating it;
+- the flake-pinned OpenClaw release, and installing the portable configuration
+  and pointing OpenClaw at it rather than generating it;
 - Python/`uv` and Node requirements;
 - the monorepo release as a Nix closure built from the workspace lockfile
   (ADR 0041), with no package installation at activation time, no package
@@ -1737,12 +1737,10 @@ NixOS and the selected pinned OpenClaw integration manage what is host-level:
 Backups are provider-native and need no NixOS timer.
 
 Home Manager is not used. Every target NixOS owns here is system-level and
-NixOS modules express all of them. The one conditional exception is a pinned
-`nix-openclaw` integration that ships only a Home Manager module; confirm when
-pinning the version. Whether that integration can consume the repository's
-configuration directly or insists on generating configuration from its own
-options is unresolved under `OQ-OPENCLAW-01`. If it insists, the repository
-file remains authoritative and is rendered through that option surface.
+NixOS modules express all of them, including the pinned `nix-openclaw`
+integration, which ships one and accepts an existing configuration file rather
+than insisting on generating an equivalent
+(`docs/research/openclaw-release-pin.md`).
 
 ### 9.4 Recovery
 

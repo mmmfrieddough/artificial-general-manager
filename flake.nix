@@ -1,16 +1,28 @@
 {
   description = "Artificial General Manager development toolchain";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+
+    # This release clears the `NFR-SEC-019` floor. It comes from nix-openclaw
+    # rather than from nixpkgs so that the package here and the NixOS module
+    # the host will use are one pin rather than two that have to agree
+    # (`docs/research/openclaw-release-pin.md`).
+    #
+    # No `inputs.nixpkgs.follows`: nix-openclaw's package set is the one its
+    # release tag was built and tested against, and pointing it at ours would
+    # move the build off that pin.
+    nix-openclaw.url = "github:openclaw/nix-openclaw/v2026.7.1";
+  };
 
   outputs =
-    { nixpkgs, ... }:
+    { nixpkgs, nix-openclaw, ... }:
     let
       forEachSystem =
         f:
+        # The systems nix-openclaw builds for.
         nixpkgs.lib.genAttrs [
           "aarch64-darwin"
-          "aarch64-linux"
           "x86_64-linux"
         ] (system: f nixpkgs.legacyPackages.${system});
     in
@@ -33,6 +45,16 @@
             UV_PYTHON = pkgs.python314.interpreter;
             UV_PYTHON_DOWNLOADS = "never";
           };
+        };
+
+        # OpenClaw work gets its own shell: the gateway is a 700 MiB source
+        # build no cache here can substitute, and nothing else needs it. The
+        # gateway alone, not the `openclaw` bundle, whose extra tool set is
+        # what the deployment keeps off the service.
+        openclaw = pkgs.mkShell {
+          packages = [
+            nix-openclaw.packages.${pkgs.stdenv.hostPlatform.system}.openclaw-gateway
+          ];
         };
       });
 

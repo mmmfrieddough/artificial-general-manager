@@ -13,9 +13,10 @@ recipes; `just --list` shows the rest.
 `just install` syncs every workspace member editable into one `.venv` — there is
 no per-member install step — and installs the draft harness's Node dependencies.
 
-`just check` runs the format check and the draft harness's fidelity suite:
-assertions that the simulator still matches observed ESPN behaviour, each citing
-a section of `docs/research/espn-draft-api.md`.
+`just check` runs the format check, the planning-reference check, the Python
+test suite, and the draft harness's fidelity suite: assertions that the
+simulator still matches observed ESPN behaviour, each citing a section of
+`docs/research/espn-draft-api.md`.
 
 Everything under `tools/` is standalone and self-contained — Python tools are
 standard-library only and anchor their paths to the script, so they run from any
@@ -95,6 +96,15 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   tool, plugin, or skill to that surface is an ADR-level decision, not an
   implementation convenience.
 
+- **Code and agent-facing prose cite nothing.** No requirement id, `ADR NNNN`,
+  `docs/` path, or handbook claim id under `packages/`, `services/`,
+  `openclaw/`, or in a mechanics module that ships. State the reason instead:
+  it stays true when an id is renumbered or its record superseded, and the
+  deployed agent has no path to this repository's documents to resolve one
+  anyway. Traceability goes in the commit message and the pull request.
+  `tools/` is outside this — a tool is neither imported nor shipped, and names
+  the record it supplies evidence for. `check-doc-references` enforces it.
+
 ## Working here
 
 - **GitHub issues are the implementation task tracker.** Milestone work uses
@@ -137,8 +147,10 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
 
 - **Requirement ids have one owning file.** `FR-`/`NFR-` in
   `docs/product-spec.md`, `STR-` in `docs/strategy-spec.md`, `OQ-` in
-  `docs/open-questions.md`, `RM-` in `docs/repository-maintenance.md`. Cite the
-  id rather than copying the text — a copied requirement is a future wrong one.
+  `docs/open-questions.md`, `RM-` in `docs/repository-maintenance.md`. **In a
+  document**, cite the id rather than copying the text — a copied requirement
+  is a future wrong one. Code and agent-facing prose do neither; see the trap
+  above.
 
 - **Unresolved choices are not ADRs.** They stay in `docs/open-questions.md`
   until decided, classified by blocking scope: blocks implementation, blocks

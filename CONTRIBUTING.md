@@ -55,6 +55,13 @@ With `direnv` installed, `direnv allow` enters that shell on arrival in the
 repository instead, and `nix develop --command <command>` runs a single command
 in it without the interactive shell.
 
+The pinned OpenClaw release has a shell of its own, because entering it builds
+the gateway from source and takes minutes:
+
+```console
+nix develop .#openclaw
+```
+
 `just` is the task entry point, and CI runs the same recipes, so a green local
 run and a green CI run mean the same thing. `just --list` shows all of them.
 
@@ -65,9 +72,10 @@ its own Node dependencies; this installs both:
 just install
 ```
 
-This runs what CI checks a change against — the Nix formatting, and `verify`, a
-fidelity suite asserting that the bundled ESPN draft simulator still matches the
-behaviour recorded in `docs/research/espn-draft-api.md`:
+This runs what CI checks a change against: the Nix formatting, the
+planning-reference check, the Python test suite, and `verify`, a fidelity suite
+asserting that the bundled ESPN draft simulator still matches the behaviour
+recorded in `docs/research/espn-draft-api.md`:
 
 ```console
 just check

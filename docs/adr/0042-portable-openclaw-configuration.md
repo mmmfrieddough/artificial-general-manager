@@ -99,6 +99,9 @@ revisiting rather than extending.
   decision. It is recorded against `OQ-OPENCLAW-01` and `AS-NIX-01`. If the
   module insists, the fallback is rendering the portable file through its option
   surface: the file stays authoritative and a translation step is added.
+  **Answered at the first pin:** the module's `configFile` option installs an
+  existing file, so the fallback is not needed
+  (`docs/research/openclaw-release-pin.md`).
 - Path independence constrains ADR 0041's closure. Entry points must be
   reachable on `PATH` rather than referenced at absolute store paths, which is a
   requirement on the packaging rather than a new risk.
