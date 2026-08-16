@@ -152,3 +152,6 @@ positive claim rather than as an absence.
 
 The category is not a reliable filter for sport. Neither is the section. Only
 an article's own applicability line is.
+
+`corpus.yaml` records the disposition of all 144 articles — cited, or excluded
+with a reason — so that this triage is auditable rather than asserted.

@@ -9,6 +9,7 @@ evidence:
   - SRC-HC-115003845711
   - SRC-HC-115003857552
   - SRC-HC-115003883312
+  - SRC-HC-115003886632
   - SRC-HC-115003902851
   - SRC-HC-115003903131
   - SRC-HC-115003914992
@@ -157,7 +158,7 @@ league-type articles instead.
 | FOUND-C09 | documented | SRC-HC-115003902851 | Division count, balance, pre-draft-only editing, playoff impact. |
 | FOUND-C10 | documented | SRC-HC-360003780852, SRC-HC-360000038231 | Unfilled Standard drafts are delayed or merged. |
 | FOUND-C11 | documented | SRC-HC-18378552635156 | Knockout league format and final-week tiebreak. |
-| FOUND-C12 | documented | SRC-HC-360029212752 | A shared league invite link admits anyone, first come first served, until full. |
+| FOUND-C12 | documented | SRC-HC-360029212752, SRC-HC-115003886632 | A shared league invite link admits anyone, first come first served, until full. Stated independently in two articles. |
 | FOUND-C13 | contradictory | SRC-HC-360000038411, SRC-HC-115003927611 | Standard leagues stated as 8, 10, or 12 teams, and elsewhere as 10-team. See C-11. |
 | FOUND-C14 | documented | SRC-HC-360003914032 | LM leagues carry 4 to 20 teams. |
 | FOUND-C15 | documented | SRC-HC-360000038411 | Rescheduling an unfilled Standard draft needs at least six member votes. |

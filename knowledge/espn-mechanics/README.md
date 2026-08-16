@@ -30,8 +30,12 @@ league has *set* (`FR-REASON-014`).
 ## Layout
 
 `manifest.yaml` is the module inventory and the build contract: it lists every
-module, its id, its file, and the order they concatenate in. `evidence/` holds
-the source records, the recorded contradictions, and the observations.
+module, its id, its file, and the order they concatenate in.
+
+`evidence/` holds the source records, the recorded contradictions, the
+observations, and `corpus.yaml` — the disposition of every article in ESPN's
+Fantasy Football category, so that coverage of the corpus is a check rather
+than a claim.
 
 ## Claim and evidence conventions
 

@@ -1,0 +1,92 @@
+# Disposition of every article in ESPN's Fantasy Football help-center
+# category, so coverage can be checked rather than trusted.
+#
+# An earlier pass of this session read part of the corpus and reported
+# having read all of it. This file exists so that the same mistake
+# fails a check instead of surviving as a sentence: issue #81 should
+# assert that every article id here is either cited in sources.yaml or
+# carries an exclusion reason, and that the two sets do not overlap.
+
+schema: espn-mechanics/corpus@1
+category: 360000094171   # ESPN Fantasy Football
+retrieved: 2026-08-15
+verified: 2026-08-16      # re-fetched; 144 live ids matched 144 held
+article_count: 144
+cited: 105
+excluded: 39
+
+# Cited articles are the SRC-HC-* records in sources.yaml.
+exclusions:
+  account:
+    reason: >-
+      Account recovery or sign-in troubleshooting.
+    articles:
+      - 360048728832   # Recovering Login Info and Password on the Web and the ESPN Fantasy App
+      - 360049208611   # Recovering Login Info and Password on ESPN Fantasy app
+      - 39846208919060   # Change Email Address
+      - 47082319322004   # Login Issues: Clearing Your Cache & Cookies (Chrome, Safari & Firefox)
+      - 47082352676756   # Login Issues: Clearing DNS Cache Windows, Mac, and Firefox
+
+  device:
+    reason: >-
+      App, device, or network troubleshooting.
+    articles:
+      - 115003846311   # Network Connection Issues: ESPN Fantasy App
+      - 115003858572   # ESPN Fantasy App and Alerts
+      - 47078338812564   # Android Users on 5.0 or 6.0 need to update the software on your device to use the ESPN Fantasy App
+
+  chat:
+    reason: >-
+      League chat and message boards: a communication surface, not a rule of play.
+    articles:
+      - 9628529093908   # ESPN Fantasy Chat  Basics (LM Leagues Only)
+      - 9628533223060   # How does Fantasy League Chat work?
+      - 9628570595092   # How will I know when I get a Fantasy League Chat message?
+      - 9628574475284   # How do I create a League Message?
+      - 9628686150548   # How do I turn Fantasy League Chat alerts On/Off? Can I mute a specific chat conversation?
+      - 9628842848404   # How do I use a GIF or Sticker in a Fantasy League chat conversation?
+      - 9628860426644   # Can I delete/edit my messages or conversations?
+      - 9628898428052   # Who can see my messages in Fantasy League Chat?
+
+  invite-flow:
+    reason: >-
+      Joining and invitation mechanics; the one rule that matters is FOUND-C12, sourced from the LM invite article.
+    articles:
+      - 115003850011   # Join a Public (Standard) League
+      - 115003862952   # Join a League Manager (LM) League
+      - 115003903171   # Inviting Team Manager(s) Issues - LM Leagues
+      - 115003903271   # Join a Private League
+      - 115003915472   # Issues Joining a League
+      - 47155901684116   # Team Manager Invitation Issues (LM Leagues)
+
+  ui-walkthrough:
+    reason: >-
+      Interface walkthrough for a mechanic another source states.
+    articles:
+      - 115003848251   # Drop a Player
+      - 115003860312   # Selecting Keepers (ESPN Fantasy App & on the Web)
+      - 115003860672   # Changing Your Team Logo
+      - 115003861832   # Naming Your Team
+      - 115003902511   # Change League Name
+      - 28953716779540   # NEW Draft Board and Train for ESPN Fantasy Football
+      - 360000138432   # Find a Team You Drafted
+      - 360000141131   # Waiting for Your Draft to Start (Live Draft Lobby)
+      - 360029212852   # Scheduling Your Draft
+      - 360045861791   # League ID
+      - 360048731092   # Draft Settings in the ESPN Fantasy App
+      - 360049210771   # Draft Settings on the Web
+      - 360052267652   # ESPN Fantasy Sports - Web Draft Settings
+
+  separate-product:
+    reason: >-
+      A separate ESPN contest or a one-time migration, not league mechanics.
+    articles:
+      - 360000139532   # Mock Draft
+      - 38507824929300   # ESPN Gridiron Gauntlet
+      - 51039536539924   # FAQs for the NFL Fantasy Football League Migration to ESPN Fantasy Football
+
+  privacy:
+    reason: >-
+      Data-sharing and privacy choices, not league mechanics.
+    articles:
+      - 48774940196884   # Data Sharing within the ESPN Fantasy and NFL Partnership

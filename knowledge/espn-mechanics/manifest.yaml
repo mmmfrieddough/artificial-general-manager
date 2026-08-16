@@ -13,6 +13,7 @@ evidence:
   sources: evidence/sources.yaml
   contradictions: evidence/contradictions.md
   observations: evidence/observations.md
+  corpus: evidence/corpus.yaml
 
 # Concatenation order for the generated full handbook. The always-present core
 # is each module's `## Core mechanics` section in this same order.
