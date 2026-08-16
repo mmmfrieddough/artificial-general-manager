@@ -19,6 +19,7 @@ evidence:
   - SRC-HC-360000071172
   - SRC-HC-360000072252
   - SRC-HC-360003780852
+  - SRC-HC-360004507992
   - SRC-HC-360012530592
   - SRC-HC-46844252151572
 ---
@@ -49,8 +50,9 @@ resolves to which one is in play [FOUND-C02]:
 
 The practical consequence: in a Standard league a rule is a fact about the
 platform, and in an LM league nearly the same rule is a *setting* that a person
-may have changed, possibly mid-season. Never assume a value — read it from
-current league state.
+may have changed, possibly mid-season. **This handbook states what a setting
+means; current ESPN state supplies what a league has set** (`FR-REASON-014`).
+That division holds for every module that follows.
 
 An ESPN account may join up to 25 leagues per sport [FOUND-C03].
 
@@ -135,7 +137,7 @@ league-type articles instead.
 | FOUND-C02 | documented | SRC-HC-46844252151572, SRC-HC-115003927611, SRC-HC-360012530592 | Two league types; control and authority split. |
 | FOUND-C03 | documented | SRC-HC-46844252151572 | 25 leagues per sport per account. |
 | FOUND-C04 | documented | SRC-HC-115003914992 | Creation inputs; later changes need a league referendum. |
-| FOUND-C05 | documented | SRC-HC-360000065991, SRC-HC-115003883312 | Fourteen fixed regular-season weeks in Standard leagues. |
+| FOUND-C05 | documented | SRC-HC-360000065991, SRC-HC-115003883312, SRC-HC-360004507992 | Fourteen fixed regular-season weeks in Standard leagues. |
 | FOUND-C06 | documented | SRC-HC-115003903131, SRC-HC-115003845711 | One team per person per league. |
 | FOUND-C07 | documented | SRC-HC-360000071172 | Leaving is pre-draft only; LM removal afterwards. |
 | FOUND-C08 | documented | SRC-HC-360000072252 | Player universe editable pre-draft; 53-man roster admits new players. |

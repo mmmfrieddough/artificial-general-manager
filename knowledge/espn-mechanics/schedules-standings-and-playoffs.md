@@ -9,6 +9,7 @@ evidence:
   - SRC-HC-115003850751
   - SRC-HC-115003870091
   - SRC-HC-115003870271
+  - SRC-HC-115003883312
   - SRC-HC-115003883552
   - SRC-HC-115003883612
   - SRC-HC-115003914792
@@ -33,7 +34,7 @@ ESPN Fantasy Football is normally a head-to-head points game: each scoring
 period a team faces one opponent, and the higher total wins [SCHD-C01]. This
 module describes that format. Knockout leagues score by total points with no
 opponent (`MECH-FOUND`), and ESPN's own settings refer to points and roto
-leagues, so confirm the format before applying anything here [SCHD-C26]. Results accumulate
+leagues [SCHD-C26], so it is not the only one. Results accumulate
 into a record, and standings order teams by **winning percentage**, so 9-5-0
 and 8-4-2 are tied [SCHD-C02].
 
@@ -49,8 +50,7 @@ genuinely unclear [SCHD-C04 · contradictory]:
 | Public/Standard leagues | Points For → H2H → division record → Points Against → coin flip |
 | The "standard sequence" articles | H2H → Points For → intradivisional → Points Against → coin flip |
 
-Read the league's configured tiebreaker order rather than assuming either. The
-components themselves are not in dispute; only their order is.
+The components themselves are not in dispute; only their order is.
 
 Two rules govern how the sequence is applied [SCHD-C05]:
 
@@ -167,7 +167,7 @@ non-result, a win, or otherwise — for LM leagues that assign byes
 | SCHD-C10 | documented | SRC-HC-115003850751, SRC-HC-115003914792 | Home-field advantage is an LM setting. |
 | SCHD-C11 | documented | SRC-HC-115003914792 | LM may edit matchups and assign byes at any time. |
 | SCHD-C12 | documented | SRC-HC-115003870271 | Regular-season tie options; no retroactive application. |
-| SCHD-C13 | documented | SRC-HC-360000065991, SRC-HC-360004507992 | Fourteen fixed Standard regular-season weeks. |
+| SCHD-C13 | documented | SRC-HC-360000065991, SRC-HC-115003883312, SRC-HC-360004507992 | Fourteen fixed Standard regular-season weeks. |
 | SCHD-C14 | documented | SRC-HC-115003883612, SRC-HC-115003870091 | Two-week playoff rounds with cumulative scoring. |
 | SCHD-C15 | documented | SRC-HC-115003870091 | LM-configurable playoff round length. |
 | SCHD-C16 | contradictory | SRC-HC-360000065991, SRC-HC-115003883552 | Weeks 15–18 versus rounds starting in week 14. See C-07. |

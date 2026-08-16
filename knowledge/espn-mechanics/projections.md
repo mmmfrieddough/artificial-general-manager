@@ -64,10 +64,6 @@ The projection guide is republished through the preseason and carries its own
 [PROJ-C05]. In-game projections update on ESPN's own cadence, which no source
 found describes.
 
-## Legality and enforcement
-
-Not applicable. Projections are data, not rules.
-
 ## Interactions
 
 - A two-week playoff matchup's projected total is the sum of the two weeks'
@@ -104,9 +100,8 @@ the projection guide. Confirming that the in-game league-applied projection is
 the same series requires an observation, not another document, and that
 observation has not been made.
 
-RM-02 requires re-checking each season whether the 17-game framing and the flat
-positional games-missed factors still hold. Both were current on August 13,
-2026.
+Both the 17-game framing and the flat positional games-missed factors were
+current on August 13, 2026.
 
 No ESPN source found defines the weekly projection's methodology, states
 whether in-season weekly projections already account for a diminished role, or

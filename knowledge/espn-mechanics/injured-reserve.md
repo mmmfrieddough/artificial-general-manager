@@ -46,10 +46,6 @@ elapsed [IRIL-C05]:
 The distinction that matters: a player upgraded from `O` to `Q` or `D` may stay
 in the slot, but a player whose designation disappears entirely may not.
 
-Treat the `O` row as unsettled rather than as permission. If an `O`-tagged
-player is the only occupant and acquisitions start failing, that is the
-documented symptom of the stricter reading being the true one.
-
 ## Concepts and terminology
 
 **IR** and **IL** name the same slot type in ESPN's articles and are used
@@ -95,8 +91,8 @@ processes consumes the roster space the claim needed, and the claim is lost.
   produce a blank recent-activity entry rather than an explanation.
 - An invalid roster interacts with `MECH-LINE`: repair is the manager's
   obligation, and the platform does not resolve it.
-- ESPN's operational designation is the availability fact this system uses; it
-  is not a forecast and does not modify a projection (`MECH-PROJ`).
+- A designation is an operational status, not a forecast, and ESPN does not
+  describe it as modifying a projection (`MECH-PROJ`).
 
 ## Failure behavior
 
@@ -110,9 +106,8 @@ attempted, and a claim already pending fails at processing.
   drop-and-re-add path in private leagues on the web, which exposes the player
   to acquisition in between [IRIL-C14].
 - The `O`-eligibility dispute above is C-03 in `evidence/contradictions.md`.
-  The stricter reading is the safe one to plan against, because being wrong in
-  that direction costs a roster slot and being wrong in the other blocks every
-  acquisition.
+  Under the stricter reading an `O`-tagged occupant is ineligible, and an
+  ineligible occupant blocks every acquisition [IRIL-C04].
 
 ## Evidence and unknowns
 

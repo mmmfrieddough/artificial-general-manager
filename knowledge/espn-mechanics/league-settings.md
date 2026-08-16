@@ -50,9 +50,8 @@ positional or game-start limits affects previous scoring accordingly
 [LSET-C04]. A league's history is therefore not immutable, and a standings
 change with no new games played is a legitimate outcome rather than a fault.
 
-Because of all this: read current settings from live league state before
-reasoning about legality or scoring. A cached value can be stale by design, not
-merely by lag.
+A cached settings value can therefore be stale by design rather than merely by
+lag.
 
 ## Concepts and terminology
 

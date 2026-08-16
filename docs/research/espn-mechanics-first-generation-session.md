@@ -23,26 +23,19 @@ and #82, and the brief's §9 list is split across the four of them.
 
 ## 2. Sources
 
-**Retrieval.** ESPN's support site runs on Zendesk. Its public Help Center API
-returns article bodies and metadata as JSON, and the Fantasy Football category
-(`360000094171`) paginates in two requests:
+**Retrieval.** ESPN's support site runs on Zendesk, whose public Help Center
+API returns article bodies and metadata as JSON. Two paginated requests
+returned **144 articles across 8 sections** on August 15, 2026, bodies
+included — no page was scraped and no article was fetched individually.
 
-```console
-curl -H 'Accept: application/json' \
-  'https://support.espn.com/api/v2/help_center/en-us/categories/360000094171/articles.json?per_page=100&page=1'
-```
+The endpoint, the 403-versus-200 result for the rendered pages, and why
+`edited_at` matters are recorded in
+`knowledge/espn-mechanics/evidence/observations.md` O-03, which is the live
+copy. This file is a dated snapshot and will not be updated when ESPN changes
+that surface, so O-03 is the one to read.
 
-That returned **144 articles across 8 sections** on August 15, 2026, bodies
-included. No page was scraped and no article was fetched individually. Direct
-fetches of the rendered `support.espn.com/hc/...` pages returned HTTP 403 in
-this session; the API returned 200 for the same articles.
-
-The API also exposes `edited_at`, which the rendered page does not. That field
-is the only way to tell that a source has changed under a claim, and it is
-recorded per source.
-
-**Corpus disposition.** All 144 articles were read. 103 source records exist:
-94 support articles back at least one claim, 8 more are cited only by an
+**Corpus disposition.** All 144 articles were read. 102 source records exist:
+94 support articles back at least one claim, 7 more are cited only by an
 evidence record — the empty and redirect-only articles of O-05, and one
 cross-sport case in O-01 — and one is the projection guide. The rest of the
 corpus is account recovery, app connectivity, league chat, and the 2026 NFL
@@ -90,7 +83,7 @@ games for QB, WR, and TE, ~3 for RB.
 projection guide. That guide points readers at "the projections tab inside the
 ESPN Fantasy game" but does not say the league-applied in-game projection is the
 same series. Whether it is remains unestablished and is recorded as
-`PROJ-C07 · unknown`. Closing it needs an observation, not another document.
+`PROJ-C07 · unresolved`. Closing it needs an observation, not another document.
 
 ## 5. Contradictions found
 
@@ -128,7 +121,7 @@ assert an answer without citing a primary statement, and none was adopted.
 That is a useful negative result rather than a gap: it establishes that no
 amount of further document research will close `OQ-ESPN-05`, and that the
 passive observation the question already plans for is the only route. Recorded
-as `WAIV-C29 · unknown`.
+as `WAIV-C29 · unresolved`.
 
 The related sub-question — whether a run exposes a detectable start, how long
 it takes, and whether it varies between leagues — is likewise undocumented
@@ -144,8 +137,12 @@ requires measurements rather than estimates before a mode is selected.
 
 | | Characters | Estimated tokens | Planning range |
 | --- | ---: | ---: | --- |
-| All modules | 110,776 | ~29,900 | 25,000–50,000 (`CTX-MECH-FULL`) |
-| `Core mechanics` sections | 22,453 | ~6,100 | 8,000–15,000 (`CTX-MECH-CORE`) |
+| All 15 module files | 118,887 | ~32,100 | 25,000–50,000 (`CTX-MECH-FULL`) |
+| …excluding YAML frontmatter | 110,827 | ~30,000 | — |
+| `Core mechanics` sections | 22,934 | ~6,200 | 8,000–15,000 (`CTX-MECH-CORE`) |
+
+Whether the build strips frontmatter is #80's to decide; the two module rows
+bracket the answer.
 
 The full handbook lands inside its planning range. **The core lands below its
 range**, which is a finding for issues #66 and #80 rather than a defect here:
@@ -166,7 +163,7 @@ decision, not after.
 - **Thirteen of the ninety-five claim-backing sources were last edited before
   2026**, eight of them in 2020. Lineup lock times, the stat-correction
   deadline, and the D/ST fumble rule all rest on old text. O-02 lists all
-  thirteen.
+  thirteen, and says why nothing keeps that list true.
 - **One league's values are absent by design**, per the brief §4. So are
   typical or representative values from other leagues. Where this handbook
   describes a setting, it never says what the setting usually is.
@@ -176,22 +173,24 @@ decision, not after.
 
 ## 9. Recommended follow-up
 
-For the review session (brief §10), in priority order:
+The review session's agenda is `docs/espn-mechanics-authoring-brief.md` §10,
+which lists seven checks. This session is not entitled to narrow them, so this
+is only what §10 could not have known:
 
-1. Sample `documented` claims against their sources — the seven O-01 articles
-   first.
-2. Challenge the four named contradictions; confirm none was quietly resolved
-   in prose.
-3. Judge whether the core extraction is sufficient on its own.
-4. Confirm no deployed-agent web or repository-write capability is implied
-   anywhere in the modules.
+- The seven O-01 articles carry cross-sport text and are the weakest citations
+  in the set; sample those first.
+- Ten contradictions are recorded, two of them articles disagreeing with
+  themselves. C-06 (playoff seeding order) and C-03 (IR/IL eligibility) have
+  the largest consequences.
+- The core extraction measures below its planning floor (§7), which bears on
+  §10's "verifies full/core generation and token measurements".
 
 For other issues:
 
 - **#81** — replace the estimates in §7 with tokenizer measurements.
 - **#66** — the core-size finding in §7 is an input to the mode decision.
-- **#82** — the maintainer skill should use the API path in §2; article ids are
-  already this handbook's source ids, so a revalidation can re-fetch exactly
+- **#82** — the maintainer skill should use the API path in O-03; article ids
+  are already this handbook's source ids, so a revalidation can re-fetch exactly
   what a claim cites and compare `edited_at` against `publisher_edited`.
 - **RM-02** — re-check the §4 projection statement each season. It was current
   on August 13, 2026.

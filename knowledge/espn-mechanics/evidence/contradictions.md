@@ -29,9 +29,8 @@ Three current articles state the processing time three ways:
 - "Waivers are typically processed daily **around 3:00 AM ET**."
 
 The first two disagree about whether the window bounds the start or the
-expiry; the third narrows it to a point. **Consequence:** no scheduled instant
-can be relied on. Treat the run as an overnight window and detect completion
-from observed state.
+expiry; the third narrows it to a point. **Consequence:** no published instant
+is consistent with all three statements.
 
 ---
 
@@ -162,7 +161,8 @@ SRC-HC-360000038151, SRC-HC-360000139452, SRC-HC-360000038231
 Some of the divergence is plausibly per-method, but Draft Dates contradicts
 both without qualification.
 
-**Consequence:** treat one hour before the draft as the safe deadline.
+**Consequence:** the deadline is unpredictable from documentation across a
+window running from midnight the previous day to the draft itself.
 
 ---
 

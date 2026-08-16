@@ -1,7 +1,7 @@
 # ESPN mechanics handbook manifest.
 #
-# Machine-readable inventory and build contract. Authority, scope, and the
-# claim conventions are stated once in README.md and not repeated here.
+# Machine-readable inventory and build contract. README.md carries the
+# handbook's authority, scope, and claim conventions.
 
 schema: espn-mechanics/manifest@1
 season: 2026
@@ -18,49 +18,34 @@ evidence:
 # is each module's `## Core mechanics` section in this same order.
 modules:
   - id: MECH-FOUND
-    code: FOUND
     file: foundations.md
   - id: MECH-GLOS
-    code: GLOS
     file: glossary.md
   - id: MECH-LSET
-    code: LSET
     file: league-settings.md
   - id: MECH-SCOR
-    code: SCOR
     file: scoring.md
   - id: MECH-ROST
-    code: ROST
     file: rosters-and-eligibility.md
   - id: MECH-LINE
-    code: LINE
     file: lineups-and-locks.md
   - id: MECH-IRIL
-    code: IRIL
     file: injured-reserve.md
   - id: MECH-WAIV
-    code: WAIV
     file: waivers-and-free-agency.md
   - id: MECH-TRAD
-    code: TRAD
     file: trades.md
   - id: MECH-SCHD
-    code: SCHD
     file: schedules-standings-and-playoffs.md
   - id: MECH-DRFT
-    code: DRFT
     file: draft-and-keepers.md
   - id: MECH-CORR
-    code: CORR
     file: corrections-and-unusual-games.md
   - id: MECH-LMGR
-    code: LMGR
     file: commissioner-and-platform-controls.md
   - id: MECH-COND
-    code: COND
     file: conduct-and-enforcement.md
   - id: MECH-PROJ
-    code: PROJ
     file: projections.md
 
 evidence_states: [documented, observed, inferred, contradictory, unresolved]
@@ -72,7 +57,9 @@ module_schema:
   # the module's claim table — derived, so drift is a validation failure rather
   # than a judgement call.
   evidence_is_derived: true
-  required_headings:
+  # Headings must come from this set and appear in this order. Requiring all
+  # nine of every module produced sections whose body was "Not applicable."
+  headings:
     - Core mechanics
     - Concepts and terminology
     - Controlling settings
@@ -82,8 +69,10 @@ module_schema:
     - Failure behavior
     - Edge cases
     - Evidence and unknowns
+  required_headings: [Core mechanics, Evidence and unknowns]
 
-# The brief's §3 coverage domains, mapped to the module that owns each.
+# The coverage domains enumerated in `docs/espn-mechanics-authoring-brief.md`
+# §3, which implement `FR-REASON-013`, mapped to the module that owns each.
 coverage:
   foundations-and-glossary: [MECH-FOUND, MECH-GLOS]
   league-creation-and-settings: [MECH-LSET]

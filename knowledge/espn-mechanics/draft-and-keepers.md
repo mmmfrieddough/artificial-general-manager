@@ -48,13 +48,26 @@ Four draft methods exist; Standard leagues offer the first two [DRFT-C02]:
 | Offline | Managers draft elsewhere; the LM types in the results [DRFT-C06] |
 
 The draft outcome sets the initial waiver order: inverse of the snake draft
-order, or most unspent budget first after a salary-cap draft (`MECH-WAIV`)
-[DRFT-C07].
+order, or most unspent budget first after a salary-cap draft, where a tie goes
+to the team that completed its roster first (`MECH-WAIV`) [DRFT-C07].
 
 A **draft list** (pre-ranking) is the ordered player list the system uses when
 autopicking for a manager, whether by design or because the manager is absent
 or disconnected [DRFT-C08]. With no list saved, ESPN's default rankings are
-used [DRFT-C09].
+used [DRFT-C09]. ESPN publishes three different deadlines for editing it —
+midnight the day before, one hour before, and until the draft is held
+[DRFT-C20 · contradictory].
+
+**Keepers** are players retained from the previous season rather than
+redrafted, and they exist only in LM leagues [DRFT-C24]. Keeper rounds are
+non-snake even inside a snake draft, so with two keepers rounds 1 and 2 both
+run in draft order before snaking resumes [DRFT-C24]. Selections lock at a date
+the LM sets, defaulting to one hour before the draft, and only the LM can
+change a selection afterwards [DRFT-C19], [DRFT-C34].
+
+**Resetting a draft is irreversible, and it restarts the season at the week of
+the reset rather than at week 1** — a reset after week 3 makes the season begin
+at week 4 with weeks 1 to 3 erased [DRFT-C27].
 
 ## Concepts and terminology
 
@@ -97,8 +110,8 @@ Deadlines cluster around the hour before the draft [DRFT-C18]:
 
 Draft-list edit deadlines are stated three different ways across ESPN's
 articles — midnight the day before, one hour before, and "until the team's
-draft is held" [DRFT-C20 · contradictory]. Treat one hour before as the safe
-assumption and verify against the league.
+draft is held" [DRFT-C20 · contradictory]. One hour before the draft is the
+earliest of the three.
 
 ## Legality and enforcement
 
@@ -171,7 +184,7 @@ it is randomized but before the draft [DRFT-C36 · unresolved].
 | DRFT-C04 | documented | SRC-HC-360000037931 | Salary-cap nomination and offer format. |
 | DRFT-C05 | documented | SRC-HC-360000042712 | Autopick selection rule and legality constraints. |
 | DRFT-C06 | documented | SRC-HC-360000140891 | Offline draft is LM-only and manually entered. |
-| DRFT-C07 | documented | SRC-HC-4407164936980 | Draft outcome sets the initial waiver order. |
+| DRFT-C07 | documented | SRC-HC-4407164936980 | Draft outcome sets the initial waiver order, including the salary-cap tiebreak. |
 | DRFT-C08 | documented | SRC-HC-360000139452 | Draft lists are the disconnection fallback. |
 | DRFT-C09 | documented | SRC-HC-360000042712 | Default ESPN rankings used when no list is saved. |
 | DRFT-C10 | documented | SRC-HC-360000139352 | Auto-offer bids a random share of the preset salary limit. |

@@ -45,7 +45,7 @@ The default point values in ESPN's Standard game [SCOR-C04]:
 ESPN elsewhere describes a standard D/ST as starting each game at 10 points,
 which implies a yards-allowed category this table does not contain
 [SCOR-C17 · contradictory]. The standard D/ST baseline is therefore either 5 or
-10; read the league's enabled categories.
+10.
 
 Punters, individual defensive players, and head coaches score nothing in the
 Standard game and exist only as custom categories [SCOR-C05].

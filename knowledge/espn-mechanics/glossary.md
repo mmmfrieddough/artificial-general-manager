@@ -7,6 +7,7 @@ season: 2026
 last_verified: 2026-08-15
 evidence:
   - SRC-HC-115003862972
+  - SRC-HC-360000036711
   - SRC-HC-360012409372
   - SRC-HC-4407164936980
 ---
@@ -31,8 +32,7 @@ defensive and utility slots, is in `MECH-ROST`.
 projected points for that week · `OPRK` opponent rank · `%ST` percent started ·
 `%ROST` percent rostered · `+/-` change in percent rostered.
 
-`PROJ` is ESPN's forecast and is the only projection this system uses; what it
-represents is `MECH-PROJ`.
+What `PROJ` represents is `MECH-PROJ`.
 
 ## Concepts and terminology
 
@@ -54,28 +54,11 @@ Terms used throughout this handbook, defined where ESPN's own usage is settled:
 - **Player universe** — the set of real players a league may roster.
 - **Undroppable Players List** — ESPN's list of players who may not be dropped.
 
-## Controlling settings
-
-None. This module describes vocabulary; every setting it names is owned by
-another module.
-
-## Lifecycle and timing
-
-Not applicable.
-
-## Legality and enforcement
-
-Not applicable.
-
 ## Interactions
 
 Every other module assumes these labels. Where a term carries mechanical weight
 — IR eligibility, primary position, matchup period — the owning module states
 the rule and this one only names it.
-
-## Failure behavior
-
-Not applicable.
 
 ## Edge cases
 
@@ -95,5 +78,5 @@ dressed as vocabulary.
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | GLOS-C01 | documented | SRC-HC-115003862972 | Status, position, and column abbreviations. |
-| GLOS-C02 | documented | SRC-HC-4407164936980 | First listed position is the primary position for limits. |
+| GLOS-C02 | documented | SRC-HC-4407164936980, SRC-HC-360000036711 | First listed position is the primary position for limits. |
 | GLOS-C03 | observed | SRC-HC-360012409372 | Glossary article body is an off-site link, last edited 2021. |

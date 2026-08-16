@@ -49,8 +49,8 @@ decision in this domain:
 Processing is nightly and is published as a **window, not an instant**: ESPN's
 own articles variously say waivers begin daily between 3:00 and 5:00 a.m. ET,
 expire between 3:00 and 5:00 a.m. ET, and process "typically around 3:00 a.m.
-ET" [WAIV-C10 · contradictory]. Treat the run as an overnight window whose
-completion is observed, never as a scheduled timestamp to act against.
+ET" [WAIV-C10 · contradictory]. No single published instant is consistent with
+all three.
 
 A successful claim sends the claiming team to the bottom of the order. This
 holds under every waiver-order setting [WAIV-C12].
@@ -199,8 +199,8 @@ whether claims are evaluated round-robin across teams or consecutively within a
 team, and therefore does not say whether that team's demotion to last applies
 before its own later claims in the same run [WAIV-C29 · unresolved]. Nothing in
 ESPN's published material addresses it. Secondary sources assert an answer; none
-cites a primary statement, so none was adopted. Resolve from observed processing
-behavior, not from reasoning.
+cites a primary statement, so none was adopted. No amount of reasoning from the
+published material settles it.
 
 Also unresolved: whether a processing run exposes an externally detectable start,
 how long a league's run takes, and whether the run time varies between leagues

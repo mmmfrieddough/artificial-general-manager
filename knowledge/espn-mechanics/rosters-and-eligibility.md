@@ -14,6 +14,7 @@ evidence:
   - SRC-HC-115003927611
   - SRC-HC-115003939192
   - SRC-HC-115003939432
+  - SRC-HC-360000036711
   - SRC-HC-360012409752
   - SRC-HC-4407164936980
 ---
@@ -54,8 +55,7 @@ each; `DB` (CB or S) at 6; `DP` (any defensive slot) at 15; `D/ST` at 4.
 **The kicker slot is missing from ESPN's catalog.** `K` appears in ESPN's
 abbreviation list and carries a full scoring group, and a kicker is among the
 nine Standard starting slots, but neither slot article states its admissibility
-rule or its maximum [ROST-C18 · unresolved]. Read the league's roster settings;
-do not infer the `K` slot's behavior from the slots above.
+rule or its maximum [ROST-C18 · unresolved]. Nothing above describes it.
 
 A league using individual quarterbacks cannot also use TQB. A Team QB may only
 occupy the TQB slot and never the OP utility slot, while individual
@@ -139,7 +139,7 @@ otherwise — is published [ROST-C17 · unresolved].
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | ROST-C01 | documented | SRC-HC-115003939432, SRC-HC-115003902651 | Rosters are slots with defined admissible positions. |
-| ROST-C02 | documented | SRC-HC-4407164936980 | Position limits count the primary position only. |
+| ROST-C02 | documented | SRC-HC-4407164936980, SRC-HC-360000036711 | Position limits count the primary position only. |
 | ROST-C03 | documented | SRC-HC-115003939432 | Offensive slots and maximum starters. |
 | ROST-C04 | documented | SRC-HC-115003939192 | Defensive and team slots and maximum starters. |
 | ROST-C05 | documented | SRC-HC-115003939432 | TQB excludes individual QB; TQB barred from OP. |

@@ -8,6 +8,7 @@ last_verified: 2026-08-15
 evidence:
   - SRC-HC-115003845711
   - SRC-HC-115003850351
+  - SRC-HC-115003850391
   - SRC-HC-115003862932
   - SRC-HC-115003903111
   - SRC-HC-115003903131
@@ -137,7 +138,7 @@ in installation memory rather than here.
 | COND-C04 | documented | SRC-HC-115003915372, SRC-HC-47159628847508 | Impeding: tanking and free-agency cycling. |
 | COND-C05 | documented | SRC-HC-115003939052 | Roster dumping. |
 | COND-C06 | documented | SRC-HC-115003862932 | Undroppable list exists to block drop-for-a-friend. |
-| COND-C07 | documented | SRC-HC-115003850351, SRC-HC-115003903111 | Veto exists to prevent collusion; Standard members expected to use it. |
+| COND-C07 | documented | SRC-HC-115003850351, SRC-HC-115003903111, SRC-HC-115003850391 | Veto exists to prevent collusion; Standard members expected to use it. |
 | COND-C08 | documented | SRC-HC-115003845711 | Reporting path differs by league type. |
 | COND-C09 | documented | SRC-HC-115003927771, SRC-HC-115003845711 | Inactivity escalation. |
 | COND-C10 | documented | SRC-HC-115003845711, SRC-HC-115003927711 | Documented sanctions and referral. |

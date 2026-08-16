@@ -119,8 +119,7 @@ one of the two must yield; ESPN does not say which [CORR-C13 · contradictory].
 See `evidence/contradictions.md` C-09.
 
 The article carrying both statements was last edited in February 2025 and is
-among the older sources in this handbook, which makes it a priority for the
-RM-01 revalidation.
+among the older sources in this handbook.
 
 No ESPN Fantasy source found addresses cancelled or relocated games, or a game
 never resumed at all — only suspension with resumption [CORR-C14 · unresolved].

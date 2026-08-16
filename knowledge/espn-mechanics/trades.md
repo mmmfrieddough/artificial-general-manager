@@ -37,7 +37,9 @@ after a configured number of days [TRAD-C03].
 
 Acceptance does not complete a trade. Once accepted, the whole league is
 notified and a **review period** begins during which uninvolved managers may
-vote against it [TRAD-C04]. If the veto threshold is not reached — including
+vote against it [TRAD-C04]. Its length is a configured value of 1, 2, or 3 days
+or none, and ESPN separately states it as a fixed 48 hours
+[TRAD-C26 · contradictory]. If the veto threshold is not reached — including
 when nobody votes at all — the trade proceeds [TRAD-C05].
 
 The default veto threshold is **50% of the teams not involved in the trade**;
@@ -137,8 +139,7 @@ members are expected to veto them (`MECH-COND`) [TRAD-C19].
 ESPN's trade-review article states both that the review period is an LM setting
 of 1, 2, or 3 days and, three paragraphs later, that "there is a 48-hour trade
 review period after a trade is accepted" [TRAD-C26 · contradictory]. The two
-cannot both hold. See `evidence/contradictions.md` C-05; read the league's
-configured value rather than either statement.
+cannot both hold. See `evidence/contradictions.md` C-05.
 
 A second gap follows from the deadline rules. Where a trade is accepted shortly
 before the deadline under a review period longer than the time remaining, ESPN
@@ -166,7 +167,7 @@ cast in time is not stated [TRAD-C27 · unresolved].
 | TRAD-C16 | documented | SRC-HC-115003850331, SRC-HC-47090276933908 | Deadline applies to acceptance, voting, and LM action; processing may follow. |
 | TRAD-C17 | documented | SRC-HC-115003850391 | Position limits apply to trades. |
 | TRAD-C18 | documented | SRC-HC-360029528571 | Pending imbalanced trades can block a waiver claim. |
-| TRAD-C19 | documented | SRC-HC-115003850391, SRC-HC-115003903111 | Severely unbalanced trades treated as collusion. |
+| TRAD-C19 | documented | SRC-HC-115003850391, SRC-HC-115003903111, SRC-HC-115003850351 | Severely unbalanced trades treated as collusion; Standard members expected to veto. |
 | TRAD-C20 | documented | SRC-HC-360000041232 | Trade-acquired players do not count against signing limits. |
 | TRAD-C21 | documented | SRC-HC-47186990340372 | Trade counter increments for both teams; LM-adjustable. |
 | TRAD-C22 | documented | SRC-HC-115003850351 | Reaching the threshold cancels immediately. |

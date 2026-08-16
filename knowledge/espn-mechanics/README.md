@@ -19,37 +19,19 @@ Generic ESPN Fantasy Football mechanics: what a setting means, what the
 platform enforces, what a commissioner controls, and where ESPN's own
 documentation is silent or inconsistent.
 
-What never belongs here, per the brief §4: any league's selected values,
-typical or representative values from other leagues, house rules, strategy,
-current player or news data, independent projections, or an inferred claim
-written as though ESPN documented it.
+What never belongs here is enumerated in `docs/espn-mechanics-authoring-brief.md`
+§4 — read it there rather than from a summary. Its two most easily forgotten
+entries: a league's *typical* values are excluded along with its actual ones,
+and an inference may never be written as though ESPN documented it.
 
 A module says what a setting *means*. Current ESPN state supplies what a
 league has *set* (`FR-REASON-014`).
 
-## Modules
+## Layout
 
-| Module id | File | Domain |
-| --- | --- | --- |
-| `MECH-FOUND` | `foundations.md` | Fantasy-football foundations, league types, season shape |
-| `MECH-GLOS` | `glossary.md` | Terms and on-screen abbreviations |
-| `MECH-LSET` | `league-settings.md` | Setting categories, who may change them, when they lock |
-| `MECH-SCOR` | `scoring.md` | Scoring formats, categories, and stat semantics |
-| `MECH-ROST` | `rosters-and-eligibility.md` | Roster slots, position eligibility, limits |
-| `MECH-LINE` | `lineups-and-locks.md` | Lineup changes, lock times, unusual timing |
-| `MECH-IRIL` | `injured-reserve.md` | Availability designations and IR/IL slot mechanics |
-| `MECH-WAIV` | `waivers-and-free-agency.md` | Acquisition systems, waiver processing, claims, drops |
-| `MECH-TRAD` | `trades.md` | Trade lifecycle, review, veto, deadline, limits |
-| `MECH-SCHD` | `schedules-standings-and-playoffs.md` | Matchups, standings, tiebreakers, playoffs, byes |
-| `MECH-DRFT` | `draft-and-keepers.md` | Draft methods, order, keepers, pick trading |
-| `MECH-CORR` | `corrections-and-unusual-games.md` | Stat corrections, suspended games, maintenance windows |
-| `MECH-LMGR` | `commissioner-and-platform-controls.md` | League-manager powers and the ESPN/LM boundary |
-| `MECH-COND` | `conduct-and-enforcement.md` | ESPN conduct guidance and enforcement boundaries |
-| `MECH-PROJ` | `projections.md` | What each ESPN projection surface represents |
-
-`manifest.yaml` is the machine-readable form of this inventory and carries the
-build contract. `evidence/` holds the source records, the recorded
-contradictions, and the observations.
+`manifest.yaml` is the module inventory and the build contract: it lists every
+module, its id, its file, and the order they concatenate in. `evidence/` holds
+the source records, the recorded contradictions, and the observations.
 
 ## Claim and evidence conventions
 
@@ -69,10 +51,16 @@ section that asserts it, `## Core mechanics` included. The core is extracted
 into the always-present artifact on its own, so a qualification left further
 down the module does not reach a reader in core mode.
 
-Claim ids are `<MODULE-CODE>-C<nn>`, numbered within a module and never reused
-after retirement. Each module's `Evidence and unknowns` section carries the
-authoritative table: claim id, evidence state, source ids, and note. Source ids
-resolve in `evidence/sources.yaml`.
+Claim ids are `<MODULE-ID minus `MECH-`>-C<nn>`, numbered within a module and
+never reused after retirement. Each module's `Evidence and unknowns` section
+carries the authoritative table: claim id, evidence state, source ids, and note.
+Source ids resolve in `evidence/sources.yaml`.
+
+**A fact needed by two modules is stated in both**, each under its own claim id.
+That is deliberate: ADR 0013 plans for detail modules to be read one file at a
+time, so a module that defers its rule to another is unusable alone. The cost is
+that a correction must touch every copy — so when one module's statement is
+narrower than another's, the narrower one is a defect rather than a summary.
 
 An `inferred` claim is one this session concluded from documented text without
 ESPN saying it. It is not a licence to fill a gap: where ESPN is silent and

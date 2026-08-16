@@ -63,8 +63,13 @@ old. Work this list top-down under RM-01.
 
 It is complete rather than illustrative on purpose: a partial list read as a
 priority order sends a maintainer to a 2025 source while a 2020 one under a
-live scoring claim goes unvisited. Regenerate it from `publisher_edited` in
-`sources.yaml` rather than appending to it by hand.
+live scoring claim goes unvisited.
+
+It is also a query over `publisher_edited` in `sources.yaml` frozen into prose,
+so it is only true until a source is added or re-verified. Nothing here can
+keep it true — issue #81 should assert it against `sources.yaml` and fail when
+they disagree, which is the only version of this that survives being
+forgotten.
 
 ---
 

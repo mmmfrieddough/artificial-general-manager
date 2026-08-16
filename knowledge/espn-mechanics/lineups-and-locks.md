@@ -109,8 +109,7 @@ in the interval between the two steps.
 
 ESPN's lineup-lock article has not been edited since 2020, while the settings
 article carrying the same lock rows was updated in 2026. Nothing in the two
-conflicts, but the lock-time article is the older statement of the pair and is
-the one to re-verify first under RM-01.
+conflicts; the lock-time article is the older statement of the pair.
 
 Two questions are not addressed by any source found: whether a game whose
 scheduled kickoff passes while the game itself is delayed locks its players at
