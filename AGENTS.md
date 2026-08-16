@@ -3,9 +3,9 @@
 ## Commands
 
 ```console agent-commands
-uv sync
-npm --prefix tools/espn-draft-harness install
-npm --prefix tools/espn-draft-harness run verify
+nix develop --command uv sync
+nix develop --command npm --prefix tools/espn-draft-harness install
+nix develop --command npm --prefix tools/espn-draft-harness run verify
 ```
 
 `uv sync` at the root installs every workspace member editable into one `.venv`,
