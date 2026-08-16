@@ -1,16 +1,16 @@
 """The shared ESPN HTTP adapter.
 
-Every ESPN Fantasy call the project makes goes through this client (ADR 0023).
-Callers name a semantic operation and get decoded JSON back; they never see a
-header, a cookie, a status code they must interpret, or a retry decision.
+Every ESPN Fantasy call the project makes goes through this client. Callers
+name a semantic operation and get decoded JSON back; they never see a header, a
+cookie, a status code they must interpret, or a retry decision.
 
 Three behaviours here exist because getting them wrong is quiet rather than
-loud. A write retried after an unknown outcome duplicates an ESPN transaction
-(`NFR-REL-010`), so only `GET` is ever retried automatically. A `403` is
-ambiguous — a broad one in April 2024 turned out to be an endpoint migration —
-so it never travels as evidence of a bad credential (`NFR-REL-007`, ADR 0022).
-And telemetry crosses into logs the owner reads, so it carries an operation
-name rather than a URL and never touches the cookies (`NFR-OBS-006`).
+loud. A write retried after an unknown outcome duplicates an ESPN transaction,
+so only `GET` is ever retried automatically. A `403` is ambiguous — a broad one
+in April 2024 turned out to be an endpoint migration — so it never travels as
+evidence of a bad credential. And telemetry crosses into logs the owner reads,
+so it carries an operation name rather than a URL and never touches the
+cookies.
 """
 
 import asyncio
@@ -47,7 +47,8 @@ class EspnStatusError(EspnTransportError):
     """ESPN answered with a status the adapter will not retry or interpret.
 
     A `403` arrives here. Classifying it as expiry, a bot control, or an
-    endpoint migration needs the credential-health evidence in ADR 0022.
+    endpoint migration needs separate credential-health evidence, which the
+    status code on its own does not supply.
     """
 
     def __init__(self, operation: str, status_code: int) -> None:

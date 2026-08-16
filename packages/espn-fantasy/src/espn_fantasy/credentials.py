@@ -1,8 +1,8 @@
 """ESPN credential material and the seam that supplies it.
 
-Credentials rotate through the owner's private chat while a client is alive
-(ADR 0022), so the transport asks for them per request rather than capturing a
-pair at construction.
+Credentials rotate through the owner's private chat while a client is alive, so
+the transport asks for them per request rather than capturing a pair at
+construction.
 """
 
 from collections.abc import Callable

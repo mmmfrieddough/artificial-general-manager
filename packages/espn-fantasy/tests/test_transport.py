@@ -3,8 +3,8 @@
 A fabricated header, a duplicated write, a credential in a log line, and an
 adapter that keeps knocking after being refused all look like working code from
 here; the evidence arrives weeks later as a block, a wrong roster, or a leak.
-That is the bar `docs/testing-strategy.md` §1 sets, and it is why these
-assertions exist while much of the adapter has none.
+A test earns its place when the failure it catches is silent and expensive,
+which is why these assertions exist while much of the adapter has none.
 """
 
 import dataclasses

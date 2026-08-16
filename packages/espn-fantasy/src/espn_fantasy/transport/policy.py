@@ -1,22 +1,21 @@
 """The versioned ESPN request profile and the transport's numeric policy.
 
-ADR 0023 makes this the single place ESPN wire policy is written down. ESPN
-Fantasy MCP, Fantasy Events, and current-reference preparation call the adapter
-rather than assembling headers, cookies, or retry rules of their own
-(`NFR-MNT-011`).
+This is the single place ESPN wire policy is written down. The MCP child, the
+event watcher, and reference preparation all call the adapter rather than
+assembling headers, cookies, or retry rules of their own, so ESPN sees one
+client rather than three that drift apart.
 
 The profile is versioned because it is a dated claim about somebody else's
-software (`NFR-MNT-004`). Its header set is the first-party Fantasy client
-behaviour observed on July 29, 2026 and recorded in
-`docs/research/espn-api-traffic-policy.md`; its `User-Agent` was pinned to the
-then-current Chrome stable release on the profile date. What the profile
-deliberately omits matters as much as what it sends: fabricated navigation,
-client-hint, fetch-metadata, priority, and transport headers would assemble an
-internally inconsistent fingerprint without buying any known compatibility.
+software. Its header set is the first-party Fantasy client behaviour observed
+on July 29, 2026; its `User-Agent` was pinned to the then-current Chrome stable
+release on the profile date. What the profile deliberately omits matters as
+much as what it sends: fabricated navigation, client-hint, fetch-metadata,
+priority, and transport headers would assemble an internally inconsistent
+fingerprint without buying any known compatibility.
 
 The numbers below are conservative starting points, not discovered limits.
-ESPN publishes no quota and `OQ-ESPN-04` keeps the figures open for calibration
-against the real workload; searching for a blocking threshold is prohibited.
+ESPN publishes no quota, so they stay open for calibration against the real
+workload — and searching for a blocking threshold is prohibited.
 """
 
 from dataclasses import dataclass
