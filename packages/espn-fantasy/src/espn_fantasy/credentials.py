@@ -2,8 +2,7 @@
 
 Credentials rotate through the owner's private chat while a client is alive
 (ADR 0022), so the transport asks for them per request rather than capturing a
-pair at construction. Staging, validation, and atomic replacement of the
-protected bundle are separate responsibilities and are not implemented here.
+pair at construction.
 """
 
 from collections.abc import Callable

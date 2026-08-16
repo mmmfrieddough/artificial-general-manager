@@ -437,8 +437,8 @@ async def test_a_maintenance_page_served_as_success_still_counts_as_resistance()
             await client.get_json(operation="league_settings", url=LEAGUE_URL)
         assert str(caught.value) == "league_settings: ESPN returned a non-JSON body"
 
-    # A 200 carrying an interstitial is ESPN pushing back. Counting it as a
-    # success would clear the streak and leave the client knocking forever.
+    # Counting an interstitial as success would clear the streak and leave the
+    # client knocking forever.
     with pytest.raises(EspnCooldownError):
         await client.get_json(operation="league_settings", url=LEAGUE_URL)
     await client.aclose()

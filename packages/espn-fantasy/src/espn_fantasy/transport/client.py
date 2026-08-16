@@ -56,7 +56,9 @@ class EspnStatusError(EspnTransportError):
 
 
 class EspnUnavailableError(EspnTransportError):
-    """A retry-safe failure that outlived its attempts, or a write that had none."""
+    """ESPN gave no usable answer: retries exhausted, a write that had none, or
+    a body that would not decode.
+    """
 
     def __init__(
         self, operation: str, message: str, status_code: int | None = None
@@ -66,7 +68,7 @@ class EspnUnavailableError(EspnTransportError):
 
 
 class EspnCooldownError(EspnTransportError):
-    """Refused locally rather than sent: ESPN asked for a wait and got one.
+    """Refused locally rather than sent: the adapter is holding back, not asking.
 
     Raised both when repeated resistance has cooled the whole client down and
     when one operation is still inside a delay ESPN directed. `retry_after`
@@ -146,6 +148,8 @@ def _parse_retry_after(value: str | None) -> float | None:
         return None
     value = value.strip()
     try:
+        # Integer delta-seconds only: a bare `float` would also accept `inf`,
+        # parking every operation forever.
         return max(0.0, float(int(value)))
     except ValueError:
         pass
@@ -162,10 +166,10 @@ def _parse_polling_interval(value: str | None) -> float | None:
     if value is None:
         return None
     try:
-        seconds = float(value.strip())
+        seconds = int(value.strip())
     except ValueError:
         return None
-    return seconds if seconds > 0 else None
+    return float(seconds) if seconds > 0 else None
 
 
 def _is_retryable(status_code: int) -> bool:
@@ -336,9 +340,8 @@ class EspnHttpClient:
         attempt = 0
         while True:
             attempt += 1
-            # Re-checked per attempt: a concurrent operation can cool the
-            # client down mid-retry, and continuing would keep knocking after
-            # the decision to stop.
+            # A concurrent operation can cool the client down mid-retry, and
+            # continuing would keep knocking after the decision to stop.
             self._raise_if_cooling_down(operation)
             await self._honour_server_pacing(operation)
             await self._budget.acquire()
@@ -447,6 +450,9 @@ class EspnHttpClient:
                 server_directed_delay=server_delay,
             )
             if retryable:
+                # Backoff only fills a gap ESPN did not specify: a server delay
+                # is already on `_earliest_any`, and the next pass through the
+                # loop waits it out.
                 if server_delay is None:
                     await self._sleep(self._backoff_delay(attempt))
                 continue
