@@ -31,7 +31,7 @@ entry point.
 | the change touches fantasy strategy or procedure — anything with a `STR-` id | `docs/strategy-spec.md` (find by id; don't read whole) |
 | you hit something undecided, or need the current assumption for an `OQ-` id | `docs/open-questions.md` |
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
-| you need delivery order or what is in the first vertical slice | `docs/roadmap.md`, and `docs/documentation-migration.md` §5 for the slice boundary |
+| you need delivery order, a phase deadline, or what is in the first vertical slice | `docs/roadmap.md` — §1 carries the two fixed dates and the ordering rules |
 | you are working in `tools/` | that tool's own README, and the research document it cites |
 | you are touching ESPN wire behaviour — endpoints, fields, ids, draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts |
 | a seasonal audit may be due | `docs/repository-maintenance.md` |

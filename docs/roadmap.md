@@ -7,97 +7,148 @@
 `docs/strategy-spec.md`, and
 `docs/open-questions.md`
 
-This roadmap orders capabilities by dependency. It does not imply that every
-later capability will be implemented; each release gate still requires
+This roadmap orders capabilities against two fixed external dates, and within
+each phase by dependency and then by expected edge. It does not imply that
+every later capability will be implemented; each release gate still requires
 evidence, tests, and current owner priority.
 
-## 1. First vertical slice
+## 1. Fixed dates and ordering rules
 
-The first useful slice is one deployed, projection-backed lineup audit and one
-controlled reversible lineup write:
+| Date | What it gates |
+| --- | --- |
+| August 31, 2026 | §3 draft capability complete, polish included. |
+| September 9, 2026 | NFL season opener. Every §4 capability working. |
+
+The league's draft is not yet scheduled. September 1 is the working assumption
+and August 31 follows from it; a later published draft date extends that
+deadline and nothing else does. Both dates are external. **Scope is the
+adjustable quantity** — a phase behind schedule sheds capabilities rather than
+its date.
+
+Draft is the only phase with no partial credit. Everything intended for it,
+including polish, has to be finished before it happens, because a draft
+improvement delivered afterwards has no use for twelve months. Every other
+phase degrades gracefully: a capability that lands in week 3 still serves the
+rest of the season.
+
+Within §4 and §5, order by expected edge among the capabilities that are
+**unblocked**. Several are gated on evidence rather than on preference, and
+their position is decided by when that evidence arrives:
+
+- multi-game trade reasoning, on ADR 0033 and `OQ-ESPN-03`;
+- recent-result surprise, on `OQ-ESPN-03` — if ESPN overwrites a past period's
+  stored projection retrospectively, the block does not ship at all;
+- trade-review voting, on the league's configured review mode and then
+  `OQ-ESPN-06`;
+- the tight post-clear acquisition path, on `OQ-ESPN-05`;
+- distribution-dependent strategy, closed until `OQ-ESPN-03` shows ESPN exposes
+  a usable range.
+
+Where regular-season and playoff-specific capability compete for the same
+position, the regular-season one goes first.
+
+## 2. MVP — a deployed assistant that reads
+
+An assistant the owner can hold a conversation with, that reads the real league
+and answers from it. No projection-backed recommendation, no optimizer, no
+write. This phase exists to put the whole host stack under load early: most of
+the project's unresolved implementation questions are questions about the
+pinned OpenClaw release rather than about fantasy football, and none of them
+can be answered from the repository.
+
+This is the first vertical slice. Where another document defers a capability
+"from the first slice," this phase is the one it means.
 
 ```text
 authorized Telegram message
   -> pinned OpenClaw main session
   -> OpenAI flagship GPT through embedded OpenClaw and subscription auth
-  -> two first-slice OpenClaw-owned stdio MCP adapters
+  -> two MVP OpenClaw-owned stdio MCP adapters
   -> if unconfigured, private-chat league ID + ESPN credential initialization
   -> verified one-league installation profile and atomic credential bundle
-  -> reviewed full/core mechanics artifact
-  -> persistent common strategy and complete lineup skill
-  -> applicable installation memory when present
-  -> replaceable current fantasy reference
-  -> ESPN Fantasy MCP reads
-  -> minimum Fantasy Tools legality/lock/fingerprint/optimizer
-  -> recommendation scored only by ESPN's league-applied projections
-  -> conversational approval
-  -> current-state reload and validated semantic lineup write
-  -> verification read and Telegram result
+  -> ESPN Fantasy MCP reads over canonical records
+  -> answer in the owner's Telegram conversation
 ```
 
-### Required before the recommendation
+### Repository and host foundation
 
-- Run the dedicated first-generation research session from
-  `docs/reference/espn-mechanics-authoring-brief.md`; review the canonical
-  modules, evidence, contradictions, unknowns, generated full/core artifacts,
-  maintainer skill, and validation report.
-- Establish how the assembled context is captured (`OQ-CONTEXT-07`) and emit it
-  from the deploy as the `NFR-OBS-013` artifact. Everything below that measures
-  or inspects context depends on it existing, and a build-side reconstruction
-  does not substitute.
-- Assert the §2.5 invariants against that artifact: injected size equals raw
-  size for every bootstrap file, every `docs/context-plan.md` §3 component is
-  present, the current reference sits after completed history, the total is
-  within the route budget, and no credential appears in it.
-- Measure the complete assembled context and select full-handbook inclusion or
-  core-plus-bounded-file access through attention, latency, cost, caching, and
-  manual behavior review. Do not use an arbitrary handbook token threshold.
-- Verify the pinned OpenClaw mechanism for stable mechanics inclusion and, if
-  core mode is selected, bounded read-only access to installed detailed
-  modules.
-- Verify native Telegram DM pairing/first-owner bootstrap and the private-chat
-  metadata needed to reject group, channel, forwarded, and unauthorized
-  credential input before a privileged connection tool runs.
+- Lay out the repository before implementation starts: the `uv` workspace with
+  its virtual root, `just` as the task entry point, one flake carrying the whole
+  toolchain and the development shell, the two enforced import contracts, secret
+  scanning, relative-link checking, and a `README.md` that maps which documents
+  are authoritative and which are history. Dependency and
+  toolchain updates arrive as unmerged pull requests from Renovate, which covers
+  flake inputs, the workspace lockfile, and workflow references in one
+  configuration; Dependabot handles no Nix, which would mean either two update
+  mechanisms or updating flake inputs by hand. A minimum release age keeps a
+  freshly published malicious version from being adopted within hours. Neither
+  dependency nor toolchain currency becomes a recurring human obligation under
+  `docs/repository-maintenance.md`.
+- Secret scanning, the fixture sanitizer, and the `NFR-SEC-020` workflow
+  controls belong here regardless of publication, because they protect the
+  owner's league data in a private repository too. **Publication itself is
+  owner-timed and unscheduled** (`OQ-PUBLISH-01`); no capability waits on it.
+  What moves with it is one ordering advantage: publishing before the first
+  real-league capture means fixtures are authored under public discipline,
+  while publishing afterwards means reviewing committed history for residual
+  identifying content first. `SECURITY.md`, a code of conduct, a pull-request
+  template, and any published documentation site travel with publication rather
+  than with this phase — per ADR 0002 they are publication artifacts, not
+  development ones.
+- Monorepo/package skeleton, CI, stateless Ansible provisioning of the Hetzner
+  host, manually triggered deploy and teardown workflows, NixOS/OpenClaw/Telegram
+  host, the deployed Python environment built into the Nix closure from the
+  workspace lockfile with nothing installed at activation time (ADR 0041,
+  `AS-NIX-01`), native first-owner pairing, three independently packageable stdio
+  MCP adapters with only ESPN Fantasy MCP and Fantasy Tools MCP enabled
+  initially, single-league mutable installation profile, protected atomic ESPN
+  credential bundle, purpose-built mixed-permission workspace, custom immutable
+  bootstrap files, writable `USER.md` and `MEMORY.md`, pinned bootstrap character
+  caps with a no-truncation assertion, absent dated/session/dreaming memory and
+  web tools, externally held secrets written to the host at deploy time, write
+  disable, the ADR 0039 health collector timer and its external check registered
+  from the deploy secret set, and OpenAI flagship GPT through embedded OpenClaw
+  with subscription-auth/runtime smoke tests.
+- Add the single shared ESPN HTTP policy adapter with the versioned request
+  profile, timeouts, conservative per-process budget, shared persistent
+  cache/freshness state, cache/ETag handling, expiring per-key refresh
+  coordination, server-directed pacing, bounded retry/backoff, cooldown, and
+  secret-safe telemetry.
+
+### Host, model, and session
+
 - Pin an OpenClaw release of 2026.2.23 or later and confirm long polling with
   no webhook configuration.
-- Land the instrumentation for every **passive** open question before kickoff.
-  Recorded projection values, waiver state transitions with timestamps, and
-  top-ten headline composition are the current set; each is cheap while the
-  code is being written and unrecoverable afterward, since a week that went
-  unrecorded cannot be re-observed. The analysis they feed has no deadline —
-  see `docs/open-questions.md` §6.
-- Ship the ADR 0039 health collector with the host: a systemd timer composing a
-  status body from systemd, disk, SQLite, and journald facts, pushing to one
-  external check with Telegram and email alerts. Prove the ping resumes after a
-  reboot inside the grace window, that a simulated degraded condition sends a
-  failure ping naming the reason, that the body carries no secret, and that no
-  health capability appears in the agent's catalog. The collector reads only what
-  exists at first-slice time — unit state, disk, credential health, and canonical
-  cache freshness — and gains the rest as later slices create it.
-- Present the Telegram surface deliberately: bot name, avatar, and
-  pre-conversation descriptions; underscore skill commands registered with
-  non-user-invocable skills excluded; tool-call narration and status drafts
-  suppressed; no acknowledgement reactions; link previews off; the football
-  response prefix; channel error delivery limited to once per cooldown; and a
-  provisional typing indicator with its disable setting as the fallback.
-- Establish output formatting conventions: brief posture in `SOUL.md` covering
-  the supported markup subset, absence of tables, and phone-width monospace
-  blocks, with workflow-specific output shape carried by each owning skill.
-- Configure and probe both first-slice local stdio MCP adapters, including
-  child cleanup, tool filters, stdout/stderr discipline, and an initially
-  unconfigured ESPN connection. Validate the reusable third-adapter packaging
-  pattern without enabling Fantasy Data tools before an approved source
-  exists.
-- Exercise private-chat `espn_initialize_connection`: supply league ID plus a
-  synthetic credential pair, verify the recognized league/team, atomically
-  activate mutable installation state, and prove that normal reads become
-  healthy without a restart.
+- Verify that the OpenAI model uses embedded OpenClaw with standard reasoning
+  effort and subscription-backed auth, and that native Codex is not selected.
+- Record the live route's effective context budget separately from the
+  model-native window; assume approximately 272k for planning until verified.
+- Measure the post-compaction fixed baseline and prove that safeguard
+  compaction triggers near the provisional 50k reserve while retaining the
+  default recent tail and three recent turns.
+- Run a representative conversational read task from that baseline without
+  planned compaction and with comfortable remaining headroom.
+- Establish how the assembled context is captured (`OQ-CONTEXT-07`) and emit it
+  from the deploy as the `NFR-OBS-013` artifact. Everything later that measures
+  or inspects context depends on it existing, and a build-side reconstruction
+  does not substitute.
+- Assert the `docs/testing-strategy.md` §2.5 invariants that apply without a
+  current reference: injected size equals raw size for every bootstrap file,
+  the total is within the route budget, and no credential appears in it. The
+  placement invariants attach in §4 alongside the reference itself.
+- Resolve `OQ-ESPN-01`, `OQ-ESPN-03`, and the relevant OpenClaw assumptions.
+  Establish sanitized fixtures and capability matrices. The sanitizer and
+  secret scanning gate the first capture of the owner's real league;
+  publication does not.
+
+### Workspace, catalog, and identity
+
 - Inspect the effective provider/agent/channel/sandbox catalog and prove that
-  only positive-allowlisted semantic tools, bounded mechanics/memory access,
-  minimal runtime necessities, and reviewed project skills are visible.
-  Generic web/browser, shell/elevated, repository mutation,
-  self-configuration/extension, tool search, subagent, and cron capabilities
-  must be absent rather than merely invocation-denied.
+  only positive-allowlisted semantic tools, bounded memory access, minimal
+  runtime necessities, and reviewed project skills are visible. Generic
+  web/browser, shell/elevated, repository mutation, self-configuration/extension,
+  tool search, subagent, and cron capabilities must be absent rather than merely
+  invocation-denied.
 - Pre-seed the purpose-built workspace with the project `AGENTS.md` and
   `SOUL.md`; disable the starter bootstrap, generic heartbeat, dated memory,
   session-memory hook, and dreaming, preferring a supported setting over
@@ -107,24 +158,33 @@ authorized Telegram message
 - Pin the bootstrap character caps and assert that injected size equals raw
   size for every bootstrap file, since exceeding a cap truncates the injected
   copy silently while leaving the on-disk file intact.
-- Verify the pinned OpenClaw mechanism that inserts the reference after
-  completed history and before the latest trigger while excluding it from
-  transcript, memory, and compaction.
-- Verify that the OpenAI model uses embedded OpenClaw with standard reasoning
-  effort and subscription-backed auth, and that native Codex is not selected.
-- Record the live route's effective context budget separately from the
-  model-native window; assume approximately 272k for planning until verified.
-- Measure the post-compaction fixed baseline and prove that safeguard
-  compaction triggers near the provisional 50k reserve while retaining the
-  default recent tail and three recent turns.
-- Run the complete first-slice task from that baseline without planned
-  compaction and with comfortable remaining headroom.
-- Prove one immutable ambient reference across internal tool/model
-  continuations. If decision-relevant source state changes mid-turn, use a
-  semantic read; do not append another ambient snapshot.
-- Capture sanitized current-season ESPN evidence for league settings, roster,
-  matchup, eligibility, game/lock state, current league-applied pregame
-  projections, and recent actual league-scored results.
+- Verify native Telegram DM pairing/first-owner bootstrap and the private-chat
+  metadata needed to reject group, channel, forwarded, and unauthorized
+  credential input before a privileged connection tool runs.
+- Present the Telegram surface deliberately: bot name, avatar, and
+  pre-conversation descriptions; underscore skill commands registered with
+  non-user-invocable skills excluded; tool-call narration and status drafts
+  suppressed; no acknowledgement reactions; link previews off; the football
+  response prefix; channel error delivery limited to once per cooldown; and a
+  provisional typing indicator with its disable setting as the fallback.
+- Establish output formatting conventions: brief posture in `SOUL.md` covering
+  the supported markup subset, absence of tables, and phone-width monospace
+  blocks, with workflow-specific output shape carried by each owning skill.
+- MVP may exercise both curated memory layers, but its reads and answers must
+  remain correct with those files empty or absent. ADR 0027 adds no
+  implementation cost of its own: the directive layer is the built-in `USER.md`
+  rather than a schema engine.
+
+### ESPN connection and reads
+
+- Configure and probe both MVP local stdio MCP adapters, including child
+  cleanup, tool filters, stdout/stderr discipline, and an initially unconfigured
+  ESPN connection. Validate the reusable third-adapter packaging pattern without
+  enabling Fantasy Data tools before an approved source exists.
+- Exercise private-chat `espn_initialize_connection`: supply league ID plus a
+  synthetic credential pair, verify the recognized league/team, atomically
+  activate mutable installation state, and prove that normal reads become
+  healthy without a restart.
 - Verify the shared browser-compatible ESPN request profile against the
   current first-party application, including the stable `User-Agent`,
   meaningful ESPN application headers, required-cookie-only behavior, and
@@ -133,72 +193,56 @@ authorized Telegram message
   concurrency/retry/cooldown behavior, shared persistent cache/freshness state,
   expiring per-key refresh coordination, and a low-volume read smoke test from
   the actual deployed VPS egress IP. Do not probe for a blocking threshold.
-- Build canonical league, roster-slot, player, game, availability, and
-  projection records needed by the slice.
-- Render one compact-English reference with stable-to-volatile blocks, source
-  health, deterministic filtering, canonical-once output, and untrusted-data
-  delimiters.
-- Implement typed availability semantics, explicit source authority, and the
-  narrow deterministic hard-conflict rules.
-- Demonstrate clean startup without local projection history and a simulated
-  refresh failure that retains and marks the cached ESPN projection.
-- Enforce the projection-authority policy in optimizer behavior. Include the
-  rationale that ESPN already synthesizes many relevant factors and ad hoc
-  adjustment risks double-counting.
-- Put complete common strategy in persistent context and make the complete
-  `STR-SKILL-LINEUP` procedure automatically available through
-  `audit_lineup`, using `docs/strategy-spec.md` as the authoring source.
-- Run the assistant against the owner's real league read-only for a period
-  before enabling writes, and watch what it does. Behavior worth attention:
-  hard infeasibility, soft availability with a latest-useful fallback, missing
-  projections, FLEX placement, locks, stale approval, no-action, and the
-  conduct boundary in both directions — an unenumerated tactic the agent finds
-  questionable must proceed without asking, since over-refusal is the failure
-  mode that leaves no trace. A gap found here is fixed where behavior is
-  determined, not recorded as a test case (ADR 0040).
+- Capture sanitized current-season ESPN evidence for league settings, roster,
+  matchup, eligibility, game/lock state, current league-applied pregame
+  projections, and recent actual league-scored results.
+- Build the canonical league, roster-slot, player, game, availability, and
+  projection records those reads produce.
 
-### Required before the write
+### Recording obligations
 
-- Minimum deterministic eligibility, lock, legal-lineup, and state-fingerprint
-  support.
-- Global write disable and dry-run.
-- Exact proposed move and conversational approval.
-- Immediate state reload, stale/conflict handling, classified write result,
-  and verification read.
-- One controlled reversible live action after fixture-backed tests.
-- A simulated invalid-credential condition that stops writes, preserves event
-  progress where applicable, sends deduplicated browser/iPhone recovery
-  instructions, accepts a verified pair atomically, and reports recovery
-  without echoing credentials or restarting services.
+- Land the instrumentation for the passive open questions whose observation
+  window opens with the season, ahead of it. Recorded projection values
+  (`OQ-ESPN-03`) and timestamped waiver-related state transitions
+  (`OQ-ESPN-05`) each need only the read layer plus a persistence hook, and each
+  is unrecoverable afterwards, since a week that went unrecorded cannot be
+  re-observed. They belong here rather than with the capabilities that
+  eventually consume them, because those capabilities land later than the first
+  week does. Top-ten headline composition (`OQ-DATA-06`) cannot record before
+  its block exists in §4 and its window is the whole season.
 
-### Deferred from the first slice
+### Health and operations
 
-- Fantasy Events and Gateway delivery.
-- Recurring schedules and full-state reconciliation.
-- Waiver/FAAB and trade writes.
-- Fantasy Data MCP, NFL.com latest weekly injury reports/current game-day
-  inactives, and optional consumer-backed ESPN general NFL enrichments.
-- The `owner_setup` knowledge phase. ESPN connection is in the first slice;
-  the manager and league-convention pass is not, since every workflow must
-  remain correct with both memory files empty.
-- Advanced league-relative calculations, including computed manager-behavior
-  measures — optimal-lineup shortfall, transaction frequency, claim timing,
-  and injured-player resolution speed — which require historical rosters and
-  projections and are intended to supersede subjective manager assessment
-  rather than supplement it.
-  The first slice may exercise both curated memory layers, but its
-  recommendation and write must remain correct with those files empty or
-  absent. ADR 0027 removes structured memory from this list: it is the
-  built-in `USER.md` directive layer rather than a schema engine, so it carries
-  no implementation cost of its own.
-- Autonomous writes, publication, API fallback, and full recovery drill.
+- Ship the ADR 0039 health collector with the host: a systemd timer composing a
+  status body from systemd, disk, SQLite, and journald facts, pushing to one
+  external check with Telegram and email alerts. Prove the ping resumes after a
+  reboot inside the grace window, that a simulated degraded condition sends a
+  failure ping naming the reason, that the body carries no secret, and that no
+  health capability appears in the agent's catalog. The collector reads only what
+  exists at MVP time — unit state, disk, credential health, and canonical cache
+  freshness — and gains the rest as later phases create it.
+
+### Exit condition
+
+- Run the assistant against the owner's real league read-only and watch what it
+  does before any write capability is enabled. Behavior worth attention: missing
+  projections, degraded sources, and the conduct boundary in both directions —
+  an unenumerated tactic the agent finds questionable must proceed without
+  asking, since over-refusal is the failure mode that leaves no trace. A gap
+  found here is fixed where behavior is determined, not recorded as a test case
+  (ADR 0040). The lineup-specific behaviors are watched for in §4, where the
+  lineup path exists.
+
+### Deferred from MVP
+
+- Everything in §3, §4, and §5.
+- The `owner_setup` knowledge phase. ESPN connection is in MVP; the manager and
+  league-convention pass is not, since every workflow must remain correct with
+  both memory files empty.
 - Exact intra-turn replacement of the ambient current-reference block. Revisit
   only when a pinned OpenClaw release exposes a supported modifying
   per-model-call context hook or the owner explicitly accepts patch
   maintenance; tool-result snapshot appends are not the fallback.
-- Trade-review voting (`FR-WRITE-015`, `WF-11`). The conduct classification is
-  settled by ADR 0038; the capability waits on `OQ-ESPN-06` and on the trade
-  workflows it evaluates against.
 - A network ESPN request broker or distributed coalescer unless the selected
   SQLite-backed shared cache and refresh lease prove insufficient.
 - The agent-path half of ADR 0039 liveness, which has nothing to prove until the
@@ -207,89 +251,139 @@ authorized Telegram message
 - Operational alarms beyond the initial `NFR-OBS-011` set. Each addition must
   name the owner action it implies before it is added.
 
-## 2. Delivery sequence
+## 3. Draft — complete by August 31
 
-1. **Evidence and contracts**
-   - Generate and independently review the mechanics handbook and maintainer
-     skill.
-   - Resolve `OQ-CONTEXT-01`, the mechanics-context question,
-     `OQ-ESPN-01`, `OQ-ESPN-03`, and relevant OpenClaw assumptions.
-   - Establish sanitized fixtures and capability matrices. Committing the first
-     capture of the owner's real league waits on the step 2 preconditions —
-     secret scanning, the sanitizer, and publication — because publishing after
-     a capture has landed means auditing history rather than authoring under
-     public discipline.
-2. **Repository and runtime foundation**
-   - Lay out the repository before implementation starts: the `uv` workspace
-     with its virtual root, `just` as the task entry point, one flake carrying
-     the whole toolchain and the development shell, the two enforced import
-     contracts, secret scanning, relative-link checking, a `README.md` that
-     maps which documents are authoritative and which are history, and
-     `SECURITY.md`. Dependency and toolchain updates arrive as unmerged pull
-     requests from Renovate, which covers flake inputs, the workspace lockfile,
-     and workflow references in one configuration; Dependabot handles no Nix,
-     which would mean either two update mechanisms or updating flake inputs by
-     hand. A minimum release age keeps a freshly published malicious version
-     from being adopted within hours. Neither dependency nor toolchain currency
-     becomes a recurring human obligation under
-     `docs/repository-maintenance.md`.
-   - **Publish the repository here** — once the scaffolding is in place and
-     before the first sanitized fixture from the owner's real league is
-     committed (`OQ-PUBLISH-01`). Secret scanning, the fixture sanitizer, and
-     the `NFR-SEC-020` workflow controls are preconditions rather than
-     follow-ups. `CONTRIBUTING.md` and the issue templates already exist; a
-     code of conduct, a pull-request template, and any published documentation
-     site belong to this point or shortly before it. Per ADR 0002 they are
-     publication artifacts, not development ones.
-   - Monorepo/package skeleton, CI, stateless Ansible provisioning of the
-     Hetzner host, manually triggered deploy and teardown workflows,
-     NixOS/OpenClaw/Telegram host, the deployed Python environment built into
-     the Nix closure from the workspace lockfile with nothing installed at
-     activation time (ADR 0041, `AS-NIX-01`), native
-     first-owner pairing, three independently packageable stdio MCP adapters
-     with only ESPN Fantasy MCP and Fantasy Tools MCP enabled initially,
-     single-league mutable installation profile, protected atomic ESPN
-     credential bundle, purpose-built mixed-permission workspace, custom
-     immutable bootstrap files, writable `USER.md` and `MEMORY.md`, pinned
-     bootstrap character caps with a no-truncation assertion, absent
-     dated/session/dreaming memory and web tools, externally held secrets
-     written to the host at deploy time,
-     write disable, the ADR 0039 health collector timer and its external check
-     registered from the deploy secret set, and OpenAI flagship GPT through
-     embedded OpenClaw with subscription-auth/runtime smoke tests.
-   - Add the single shared ESPN HTTP policy adapter with the versioned request
-     profile, timeouts, conservative per-process budget, shared persistent
-     cache/freshness state, cache/ETag handling, expiring per-key refresh
-     coordination, server-directed pacing, bounded retry/backoff, cooldown,
-     and secret-safe telemetry.
-3. **Mechanics, strategy, and context foundation**
+Draft depends on exactly two things MVP does not deliver: an ESPN write path
+and derived scheduling. It needs no mechanics handbook, no current fantasy
+reference, no optimizer, and no event subsystem, which is what makes it
+inexpensive to bring forward. The value board and the availability factors
+already exist as standalone tools under `tools/`; this phase ports them into
+the product rather than deriving them again.
+
+`draftStrategy.draftList` is the first controlled live write, and a better one
+to start with than a lineup change: it is a stored preference list rather than
+a roster mutation, it is overwritable, it creates no transaction, and under
+`AS-ESPN-04` a role-gated failure surfaces at setup rather than at the draft.
+The §4 lineup write then inherits a proven path.
+
+### Write path
+
+- Global write disable and dry-run.
+- Exact proposed action and conversational approval.
+- Immediate state reload, stale/conflict handling, classified write result,
+  and verification read.
+- One controlled reversible live action after fixture-backed tests.
+- A simulated invalid-credential condition that stops writes, preserves event
+  progress where applicable, sends deduplicated browser/iPhone recovery
+  instructions, accepts a verified pair atomically, and reports recovery
+  without echoing credentials or restarting services.
+- Confirm `AS-ESPN-04` from a second non-commissioner ESPN account in a test
+  league, ahead of setup rather than at it.
+
+### Board and tier sheet
+
+- Build the league-aware value board from ESPN's league-applied projections
+  on the ADR 0036 VORP baseline, with the ADR 0035 availability factors, and
+  write it as `draftStrategy.draftList`. Refuse superflex and 2QB rather than
+  mis-rank them.
+- Deliver the tier sheet: tier boundaries, the owner's own pick numbers, which
+  tiers cannot survive to the next pick, and the largest board-versus-ESPN-rank
+  disagreements.
+
+### Draft day
+
+- Derive the ADR 0037 draft-day one-shots from live draft settings on every
+  run, guard each write with a fresh `inProgress` read, and report a schedule
+  that ESPN has deleted.
+- Resolve `OQ-SCHED-02` far enough to create and own one-shot jobs, and settle
+  the direct-native-or-adapter decision. The declared reconciliation tick,
+  scheduler inventory/diff, and the full phase-aware subtree stay in §4; what
+  draft requires is one-shot derivation and the ownership contract.
+
+### After the draft
+
+- Read the completed draft record and produce roster reconciliation, VORP
+  baseline calibration against the actual undrafted set, the deviation log, and
+  the dual-currency roster ranking. No grade. `FR-READ-007` already
+  characterizes the record as a post-completion snapshot: `mDraftDetail` reports
+  no picks while a draft is in progress, unfilled slots carry `playerId: -1`,
+  and D/ST use negative ids, so a `playerId > 0` filter silently drops every
+  defence.
+- This is the one part of the phase that executes after the deadline, and it
+  must be built before it. The completed record is available exactly once, and
+  the baseline calibration it produces informs next preseason.
+
+## 4. Weekly management — working by September 9
+
+Items 1 and 2 are enablers and are ordered by dependency. Everything after
+them is ordered by expected edge among the unblocked.
+
+Items 5 through 7 are grouped deliberately: each is worth much less without
+the others. An inactive published ninety minutes before kickoff has no value
+unless something is scheduled to look for it and something can speak without
+being asked first.
+
+1. **Mechanics, strategy, and context foundation**
+   - Run the dedicated first-generation research session from
+     `docs/reference/espn-mechanics-authoring-brief.md`; review the canonical
+     modules, evidence, contradictions, unknowns, generated full/core artifacts,
+     maintainer skill, and validation report.
    - Deterministic full/core build, context-plan measurement, stable inclusion,
      bounded detailed-file access if needed, persistent common strategy,
      canonical `STR-*` contract validation, complete lineup-skill delivery,
      safeguard compaction/retained-tail verification, representative
      post-compaction task measurement, and a small manual behavior exercise.
-4. **Canonical read and reference slice**
-   - ESPN reads, canonical models and shared state, on-demand reference
-     preparation, source health, retained core fields, prompt-placement
-     contract, and projection-authority deterministic tests plus manual
-     exercise.
-5. **Read-only lineup audit**
+   - Measure the complete assembled context and select full-handbook inclusion
+     or core-plus-bounded-file access through attention, latency, cost, caching,
+     and manual behavior review. Do not use an arbitrary handbook token
+     threshold.
+   - Verify the pinned OpenClaw mechanism for stable mechanics inclusion
+     (`OQ-CONTEXT-03`) and, if core mode is selected, bounded read-only access
+     to installed detailed modules.
+   - Put complete common strategy in persistent context and make the complete
+     `STR-SKILL-LINEUP` procedure automatically available through
+     `audit_lineup`, using `docs/strategy-spec.md` as the authoring source.
+2. **Canonical reference slice**
+   - Verify the pinned OpenClaw mechanism that inserts the reference after
+     completed history and before the latest trigger while excluding it from
+     transcript, memory, and compaction (`OQ-CONTEXT-01`).
+   - Prove one immutable ambient reference across internal tool/model
+     continuations. If decision-relevant source state changes mid-turn, use a
+     semantic read; do not append another ambient snapshot.
+   - Assert the remaining `docs/testing-strategy.md` §2.5 invariants against
+     the `NFR-OBS-013` artifact: every `docs/context-plan.md` §3 component
+     present, and the current reference sitting after completed history.
+   - On-demand reference preparation, source health, retained core fields, and
+     the prompt-placement contract.
+   - Render one compact-English reference with stable-to-volatile blocks, source
+     health, deterministic filtering, canonical-once output, and untrusted-data
+     delimiters.
+   - Implement typed availability semantics, explicit source authority, and the
+     narrow deterministic hard-conflict rules.
+   - Demonstrate clean startup without local projection history and a simulated
+     refresh failure that retains and marks the cached ESPN projection.
+3. **Read-only lineup audit**
    - Minimum engine legality/locks/fingerprint/optimizer using only ESPN
      projections.
-6. **Controlled lineup write**
+   - Enforce the projection-authority policy in optimizer behavior. Include the
+     rationale that ESPN already synthesizes many relevant factors and ad hoc
+     adjustment risks double-counting.
+   - Watch against the real league before the write is enabled: hard
+     infeasibility, soft availability with a latest-useful fallback, missing
+     projections, FLEX placement, locks, stale approval, and no-action.
+4. **Controlled lineup write**
+   - Minimum deterministic eligibility, lock, legal-lineup, and
+     state-fingerprint support.
    - Conversational approval, stale-state reload, dry-run, one reversible live
-     write, and verification.
-7. **Phase-aware scheduled reconciliation**
+     write, and verification, over the §3 write path.
+5. **Phase-aware scheduled reconciliation**
    - Runtime-derived installation-owned jobs, weekly planning, phase guards,
      scheduler inventory/diff, the single declared six-hourly reconciliation
      tick, and an independent full-state backstop.
    - Resolve `OQ-OPS-05` and complete the agent-path liveness signal, either as
      an overdue-tick failure reason the collector derives or as a second
      external check the tick pings.
-   - Inspect the pinned native agent-facing scheduler first. Use it directly
-     when its effective schema is narrow enough; add a thin adapter only if
-     unacceptable control-plane fields cannot be removed.
-8. **Events**
+6. **Events**
    - SQLite checkpoints, thin Gateway events, best-effort retry, bounded
      material event tape, and smallest-workflow routing.
    - Prove the suppressed-delivery model before enabling monitoring: an
@@ -299,7 +393,36 @@ authorized Telegram message
    - Select queue mode from event priority. Test `interrupt` for
      partial-output leakage and next-turn state stability, and confirm the
      main session was established from an inbound Telegram message first.
-9. **Waiver and roster workflows**
+7. **External football-status data**
+   - Enable Fantasy Data MCP first with NFL.com's latest published weekly
+     injury report: practice participation, injury reason, and game
+     designation.
+   - Add NFL.com's current game-day inactive publication with complete
+     provider-native offensive/defensive/special-teams rows, game-scoped hard
+     availability for confident identity joins, a compact current-reference
+     block, and exact changed-player events backed by one last-good snapshot.
+     Begin with bounded afternoon weekly-report checks and approximately
+     95/85/75-minute pre-kickoff inactive checks rather than player-aware
+     polling, a manual watchlist, or a hard-coded reporting calendar.
+   - Add normalized team/name/position identity matching with explicit
+     ambiguity, source authority/freshness, public-access/terms and
+     fixture-retention review, HTML parser drift, partial/rollover/outage,
+     cross-week isolation, reference-parity, and bounded on-demand-refresh
+     contracts.
+   - Add ESPN general NFL listed-depth, roster/list, transaction, game-status,
+     or attributed-note enrichment only for a defined consumer. Do not promise
+     daily practice history, complete transactions/roster lists, exact return
+     eligibility, historical official inactives, or guaranteed return
+     timelines.
+   - Add the ESPN general NFL headline block: one call per reference build,
+     no retained news state, drop video and premium items, take the top ten
+     in returned order without imposing a sort or a relevance filter. Record
+     top-ten composition weekly against `OQ-DATA-06`; the offseason sample
+     was dominated by evergreen trackers and the in-season yield is the
+     thing that decides whether this block survives. Add the player-scoped
+     fantasy news endpoint as an on-demand Fantasy Data read rather than
+     ambient context.
+8. **Waiver and roster workflows**
    - Available-player pool, FAAB/priority state, scarcity, replacement value,
      roster surplus, legal alternatives, and gated add/drop/claim writes.
    - Resolve the waiver order model from league settings and implement both
@@ -314,15 +437,14 @@ authorized Telegram message
      structural facts, so it does not wait on `OQ-ESPN-03`.
    - Raise the Events cadence across the whole nightly waiver processing
      window and activate dependent work on observed completion rather than a
-     clock. Record timestamps for waiver-related state transitions from the
-     first run so that `OQ-ESPN-05` becomes answerable from real data; the
-     season begins before any observation is possible, so the initial design
-     must not depend on the answer.
+     clock. The timestamp instrumentation `OQ-ESPN-05` needs already shipped in
+     §2; the season begins before any observation is possible, so the initial
+     design must not depend on the answer.
    - Build the ADR 0034 plan artifact store, its Fantasy Tools write path, the
      predicate and precondition evaluation, and the reconciliation-tick expiry
      sweep. This is what makes `STR-WF-PRIORITY`'s deliberate wait realizable;
      without it the strategy assumes a capability that does not exist.
-10. **Initial trade workflows**
+9. **Initial trade workflows**
    - Trade history, bounded redraft packages, bilateral complete-roster
      evaluation, optional weekly trade challenge, and separately gated trade
      actions.
@@ -333,75 +455,44 @@ authorized Telegram message
    - Establish the configured trade-review mode, and with it whether the
      `docs/conduct-policy.md` veto entries and `FR-WRITE-015` exist at all.
      Under commissioner review or no review the whole subtree is absent rather
-     than idle. Where a league vote is configured, resolve `OQ-ESPN-06` and add
-     the third-party pending-trade read, the vote write, the review-window
-     one-shot, and the `WF-11` procedure. This is the first write aimed at
-     another manager's transaction and the only one publicly attributed to the
-     owner, so it is gated separately from the trade writes.
+     than idle. The vote capability itself is §5 work.
    - Add the outbound-proposal count and the declined-package rule from
      `STR-WF-TRADE`. Both depend on `OQ-ESPN-06`'s retention half; if ESPN does
      not retain declined offers, decide the installation-state counter
      deliberately rather than defaulting into it.
-11. **League-relative calculations**
-    - Weekly fantasy-team score sequence, mean/median/last-three, all-play
-      record, past/remaining fantasy-league strength of schedule, playoff
-      state, and visible formulas/sample sizes.
-    - Recent-result surprise: per-period actual against the in-force
-      projection, two-tailed, ownership-tagged, components not composites.
-      Gated on `OQ-ESPN-03` establishing that a past period's stored projected
-      value preserves the pregame figure; if it is overwritten retrospectively
-      the comparison is meaningless and the block does not ship.
-12. **External football-status data**
-    - Enable Fantasy Data MCP first with NFL.com's latest published weekly
-      injury report: practice participation, injury reason, and game
-      designation.
-    - Add NFL.com's current game-day inactive publication with complete
-      provider-native offensive/defensive/special-teams rows, game-scoped hard
-      availability for confident identity joins, a compact current-reference
-      block, and exact changed-player events backed by one last-good snapshot.
-      Begin with bounded afternoon weekly-report checks and approximately
-      95/85/75-minute pre-kickoff inactive checks rather than player-aware
-      polling, a manual watchlist, or a hard-coded reporting calendar.
-    - Add normalized team/name/position identity matching with explicit
-      ambiguity, source authority/freshness, public-access/terms and
-      fixture-retention review, HTML parser drift, partial/rollover/outage,
-      cross-week isolation, reference-parity, and bounded on-demand-refresh
-      contracts.
-    - Add ESPN general NFL listed-depth, roster/list, transaction, game-status,
-      or attributed-note enrichment only for a defined consumer. Do not promise
-      daily practice history, complete transactions/roster lists, exact return
-      eligibility, historical official inactives, or guaranteed return
-      timelines.
-    - Add the ESPN general NFL headline block: one call per reference build,
-      no retained news state, drop video and premium items, take the top ten
-      in returned order without imposing a sort or a relevance filter. Record
-      top-ten composition weekly against `OQ-DATA-06`; the offseason sample
-      was dominated by evergreen trackers and the in-season yield is the
-      thing that decides whether this block survives. Add the player-scoped
-      fantasy news endpoint as an on-demand Fantasy Data read rather than
-      ambient context.
-13. **Operational autonomy and recovery**
-    - Non-empty tested autonomous-write allowlist, a restore drill, and
-      measured runtime/cost tuning. No rebuild cadence is guaranteed, so the
-      drill remains a deliberate exercise rather than something normal
-      operation satisfies.
-14. **Draft preparation**
-    - Build the league-aware value board from ESPN's league-applied projections
-      on the ADR 0036 VORP baseline, with the ADR 0035 availability factors, and
-      write it as `draftStrategy.draftList`. Refuse superflex and 2QB rather
-      than mis-rank them.
-    - Derive the ADR 0037 draft-day one-shots from live draft settings on every
-      run, guard each write with a fresh `inProgress` read, and report a
-      schedule that ESPN has deleted.
-    - Deliver the tier sheet: tier boundaries, the owner's own pick numbers,
-      which tiers cannot survive to the next pick, and the largest
-      board-versus-ESPN-rank disagreements.
-    - Read the completed draft record and produce roster reconciliation,
-      VORP baseline calibration against the actual undrafted set, the deviation
-      log, and the dual-currency roster ranking. No grade.
-    - Ordered last because it needs the write layer and derived scheduling, but
-      it is preseason work: it must land before the draft it serves, not before
-      the season it precedes.
+
+## 5. After the opener
+
+These are ordered by edge among the unblocked like §4, but none of them has to
+be working on September 9, and several cannot be until in-season evidence
+arrives.
+
+- **League-relative calculations.** Weekly fantasy-team score sequence,
+  mean/median/last-three, all-play record, past/remaining fantasy-league
+  strength of schedule, playoff state, and visible formulas/sample sizes.
+  Recent-result surprise — per-period actual against the in-force projection,
+  two-tailed, ownership-tagged, components not composites — is gated on
+  `OQ-ESPN-03` establishing that a past period's stored projected value
+  preserves the pregame figure; if it is overwritten retrospectively the
+  comparison is meaningless and the block does not ship.
+- **Trade-review voting** (`FR-WRITE-015`, `WF-11`). The conduct classification
+  is settled by ADR 0038. Where a league vote is the configured review mode,
+  resolve `OQ-ESPN-06` and add the third-party pending-trade read, the vote
+  write, the review-window one-shot, and the `WF-11` procedure. This is the
+  first write aimed at another manager's transaction and the only one publicly
+  attributed to the owner, so it is gated separately from the §4 trade writes.
+- **Operational autonomy and recovery.** Non-empty tested autonomous-write
+  allowlist, a restore drill, and measured runtime/cost tuning including the
+  `OQ-MODEL-01` fallback decision. No rebuild cadence is guaranteed, so the
+  drill remains a deliberate exercise rather than something normal operation
+  satisfies.
+- **Advanced league-relative calculations**, including computed manager-behavior
+  measures — optimal-lineup shortfall, transaction frequency, claim timing, and
+  injured-player resolution speed. These require historical rosters and
+  projections that accumulate as the season runs, and are intended to supersede
+  subjective manager assessment rather than supplement it.
+
+## 6. Beyond this season
 
 Later roadmap-only features include:
 
@@ -473,7 +564,7 @@ challenge bypass are rejected. A private home egress tunnel is only a
 break-glass contingency after a demonstrated cloud-IP false positive, not a
 planned feature.
 
-## 3. Context-specific release gates
+## 7. Context-specific release gates
 
 The mechanics context is released only when:
 
