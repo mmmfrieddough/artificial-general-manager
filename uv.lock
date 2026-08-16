@@ -1,0 +1,111 @@
+version = 1
+revision = 3
+requires-python = ">=3.14"
+
+[manifest]
+members = [
+    "espn-fantasy",
+    "espn-fantasy-mcp",
+    "fantasy-data",
+    "fantasy-data-mcp",
+    "fantasy-engine",
+    "fantasy-events",
+    "fantasy-reference",
+    "fantasy-state",
+    "fantasy-tools-mcp",
+]
+
+[[package]]
+name = "espn-fantasy"
+version = "0.1.0"
+source = { editable = "packages/espn-fantasy" }
+
+[[package]]
+name = "espn-fantasy-mcp"
+version = "0.1.0"
+source = { editable = "packages/espn-fantasy-mcp" }
+dependencies = [
+    { name = "espn-fantasy" },
+    { name = "fantasy-state" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "espn-fantasy", editable = "packages/espn-fantasy" },
+    { name = "fantasy-state", editable = "packages/fantasy-state" },
+]
+
+[[package]]
+name = "fantasy-data"
+version = "0.1.0"
+source = { editable = "packages/fantasy-data" }
+
+[[package]]
+name = "fantasy-data-mcp"
+version = "0.1.0"
+source = { editable = "packages/fantasy-data-mcp" }
+dependencies = [
+    { name = "fantasy-data" },
+    { name = "fantasy-state" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fantasy-data", editable = "packages/fantasy-data" },
+    { name = "fantasy-state", editable = "packages/fantasy-state" },
+]
+
+[[package]]
+name = "fantasy-engine"
+version = "0.1.0"
+source = { editable = "packages/fantasy-engine" }
+
+[[package]]
+name = "fantasy-events"
+version = "0.1.0"
+source = { editable = "services/fantasy-events" }
+dependencies = [
+    { name = "espn-fantasy" },
+    { name = "fantasy-data" },
+    { name = "fantasy-state" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "espn-fantasy", editable = "packages/espn-fantasy" },
+    { name = "fantasy-data", editable = "packages/fantasy-data" },
+    { name = "fantasy-state", editable = "packages/fantasy-state" },
+]
+
+[[package]]
+name = "fantasy-reference"
+version = "0.1.0"
+source = { editable = "packages/fantasy-reference" }
+dependencies = [
+    { name = "espn-fantasy" },
+    { name = "fantasy-data" },
+    { name = "fantasy-state" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "espn-fantasy", editable = "packages/espn-fantasy" },
+    { name = "fantasy-data", editable = "packages/fantasy-data" },
+    { name = "fantasy-state", editable = "packages/fantasy-state" },
+]
+
+[[package]]
+name = "fantasy-state"
+version = "0.1.0"
+source = { editable = "packages/fantasy-state" }
+
+[[package]]
+name = "fantasy-tools-mcp"
+version = "0.1.0"
+source = { editable = "packages/fantasy-tools-mcp" }
+dependencies = [
+    { name = "fantasy-engine" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "fantasy-engine", editable = "packages/fantasy-engine" }]

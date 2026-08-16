@@ -42,7 +42,15 @@ than current.
 
 ## Working locally
 
-The draft harness is the only component with dependencies:
+The application packages form one `uv` workspace, so this installs every member
+into a single environment from the repository root. `uv` is the only
+prerequisite; it fetches the interpreter the members declare.
+
+```console
+uv sync
+```
+
+The draft harness carries its own Node dependencies:
 
 ```console
 npm --prefix tools/espn-draft-harness install

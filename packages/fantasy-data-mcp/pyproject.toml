@@ -1,0 +1,17 @@
+[project]
+name = "fantasy-data-mcp"
+version = "0.1.0"
+description = "Agent-facing stdio MCP adapter for current football data."
+requires-python = ">=3.14"
+license = "MIT"
+dependencies = [
+    "fantasy-data",
+    "fantasy-state",
+]
+
+[project.scripts]
+fantasy-data-mcp = "fantasy_data_mcp:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
