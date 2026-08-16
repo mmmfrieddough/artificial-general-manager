@@ -4,6 +4,7 @@
 
 ```console agent-commands
 nix develop --command uv sync
+nix develop --command uv run pytest
 nix develop --command npm --prefix tools/espn-draft-harness install
 nix develop --command npm --prefix tools/espn-draft-harness run verify
 ```
