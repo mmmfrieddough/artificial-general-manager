@@ -1,7 +1,7 @@
 # System Architecture
 
 **Status:** Durable architecture source of truth  
-**Last updated:** August 15, 2026
+**Last updated:** August 16, 2026
 **Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, `docs/open-questions.md`, and
 `docs/adr/`; supporting research is in
@@ -753,7 +753,7 @@ packages/
 services/
 └── fantasy-events/
 openclaw/
-├── config/
+├── config/               # portable agent configuration; see §9.3
 └── workspace/
 knowledge/
 └── espn-mechanics/
@@ -1700,22 +1700,35 @@ per-server console configuration. It is identified by its ping URL, which lives
 in the deploy secret set under `NFR-SEC-005`, so a rebuild inherits the existing
 check without reconfiguration and the disposable-host model is preserved.
 
-### 9.3 NixOS ownership
+### 9.3 Configuration and host ownership
 
-NixOS and the selected pinned OpenClaw integration manage:
+The agent's own configuration is portable and lives in the repository under
+`openclaw/config/`, carrying the contents `NFR-OPS-011` enumerates (ADR 0042).
+Installation-specific values are supplied to it rather than written into it,
+which keeps §6.1's Git authority over OpenClaw declarative configuration and
+§8.3's externally held values consistent with one another.
+
+Path independence is what makes it portable: MCP commands resolve console-script
+entry points through `PATH` rather than naming absolute store paths, and
+installation-state and secret locations are environment values with defaults.
+The deployed host and a local checkout consume the same file, so the capability
+surface ADR 0020 depends on is reviewable in a pull request rather than
+observable only after a deploy.
+
+NixOS and the selected pinned OpenClaw integration manage what is host-level:
 
 - OS and runtime/package versions;
-- OpenClaw release/configuration;
+- the pinned OpenClaw release, and installing the portable configuration and
+  pointing OpenClaw at it rather than generating it;
 - Python/`uv` and Node requirements;
 - the monorepo release as a Nix closure built from the workspace lockfile
-  (ADR 0041), with no package installation at activation time and no package
-  index on the critical path of a rebuild;
+  (ADR 0041), with no package installation at activation time, no package
+  index on the critical path of a rebuild, and the workspace's console-script
+  entry points reachable on `PATH`;
 - service users/groups, installation-state paths, and secret paths;
 - the OpenClaw and Fantasy Events systemd services and their
   dependency/restart behavior;
-- all three stdio MCP command definitions, arguments, working directories,
-  tool filters, capability enablement, and child-process lifecycle
-  expectations;
+- child-process lifecycle expectations for the stdio MCP adapters;
 - log retention;
 - the ADR 0039 health-collector timer, its cadence, and its ping URL from the
   deploy secret set;
@@ -1723,10 +1736,13 @@ NixOS and the selected pinned OpenClaw integration manage:
 
 Backups are provider-native and need no NixOS timer.
 
-Home Manager is not used. Every configuration target here is system-level and
+Home Manager is not used. Every target NixOS owns here is system-level and
 NixOS modules express all of them. The one conditional exception is a pinned
 `nix-openclaw` integration that ships only a Home Manager module; confirm when
-pinning the version.
+pinning the version. Whether that integration can consume the repository's
+configuration directly or insists on generating configuration from its own
+options is unresolved under `OQ-OPENCLAW-01`. If it insists, the repository
+file remains authoritative and is rendered through that option surface.
 
 ### 9.4 Recovery
 
@@ -1803,6 +1819,46 @@ precondition for correct operation.
 Direct protected-file replacement over SSH and a personal Apple Shortcut that
 submits to such a command are documented break-glass possibilities only. They
 are not planned product features and no phone SSH identity is required.
+
+### 9.5 Local execution
+
+Running the agent from a local checkout is a real path and is deliberately
+unsupported (ADR 0042). It follows from §9.3's portable configuration rather
+than from any accommodation made for it: the same configuration, packages, and
+code run, with environment values supplying the paths and secrets the host
+would otherwise supply.
+
+Nothing in the runtime requires the host. Telegram transport is outbound long
+polling, so no inbound port, certificate, or public name is involved (§7.2);
+the released MCP adapters are stdio children with no listening sockets and the
+Gateway binds loopback (§8.2); state is SQLite; and no GPU or local inference
+is required (§9.1). ESPN credentials are entered through Telegram after the
+agent is running rather than provisioned, and any installation supplies its own
+Telegram bot token and model credentials.
+
+What the host provides and a local run does not is continuous operation.
+Scheduled work and event polling stop with the machine, and no accommodation is
+made for that.
+
+Two constraints are not preferences. A local run concurrent with a deployed one
+uses a **distinct Telegram bot**: two long pollers on one token contend for the
+same update stream, and the losing transport enters the restart loop ADR 0039
+declined an external probe in order to avoid. And its secrets reach it as
+environment values that must not land in the working tree — `.envrc` is
+committed, so a token written there is a token committed, which `NFR-SEC-005`
+forbids in a repository intended for publication.
+
+Concurrency against ESPN is the owner's to avoid rather than the design's to
+solve. Two installations sharing one ESPN account coordinate nothing: the
+`fantasy-state` cache and refresh coordination of ADR 0024 are host-local, so
+each enforces its own budget and the account sees the sum from two egress
+addresses. Nothing prevents this and nothing detects it.
+
+The project owes this path no compatibility, support, testing, packaging, or
+secret-storage accommodation. It carries one standing constraint instead: local
+and deployed share one configuration and one code path, differing only in
+environment values. A second configuration, or a local-only branch in
+application code, is out of scope.
 
 ## 10. Observability
 
@@ -2127,6 +2183,11 @@ rather than incidentally.
     workspace lockfile (ADR 0041). Nothing is installed at activation time, so
     a rebuild depends on Git, externally held secrets, and Nix rather than on a
     reachable package index.
+30. The agent's configuration is one repository file consumed by both the
+    deployed host and a local checkout (ADR 0042, `NFR-OPS-011`), which is
+    where item 26's positive allowlist lives. Running locally is possible and
+    unsupported; it never acquires a second configuration or a local-only
+    application code path.
 
 ## 13. Planned delivery order
 

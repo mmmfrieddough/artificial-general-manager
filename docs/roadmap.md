@@ -1,7 +1,7 @@
 # Product Roadmap
 
 **Status:** Durable delivery plan  
-**Last updated:** August 15, 2026
+**Last updated:** August 16, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/testing-strategy.md`, `docs/context-plan.md`,
 `docs/strategy-spec.md`, and
@@ -109,6 +109,17 @@ authorized Telegram message
   disable, the ADR 0039 health collector timer and its external check registered
   from the deploy secret set, and OpenAI flagship GPT through embedded OpenClaw
   with subscription-auth/runtime smoke tests.
+- **Within that bullet, the portable agent configuration comes before the
+  host** (ADR 0042, `NFR-OPS-011`). Once the packages and adapters above exist,
+  `openclaw/config/` is path-independent and runs the same from a local
+  checkout as from the deployed host. Most of what this phase asks is discovery
+  against the pinned OpenClaw release rather than fantasy football, and every
+  answer that would otherwise cost a deploy — the effective catalog, bootstrap
+  caps, MCP child behavior, context assembly — becomes answerable in the
+  development shell. Sequence accordingly: configuration, then local run, then
+  the host. The local path is deliberately unsupported and acquires no
+  obligation; a run concurrent with a deployed one needs its own Telegram bot,
+  and sharing one ESPN account between two installations coordinates nothing.
 - Add the single shared ESPN HTTP policy adapter with the versioned request
   profile, timeouts, conservative per-process budget, shared persistent
   cache/freshness state, cache/ETag handling, expiring per-key refresh
