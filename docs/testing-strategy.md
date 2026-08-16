@@ -1,7 +1,7 @@
 # Testing Strategy
 
 **Status:** Durable verification source of truth  
-**Last updated:** August 15, 2026
+**Last updated:** August 16, 2026
 **Related:** ADR 0040, `docs/product-spec.md`, `docs/architecture.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, and
 `docs/open-questions.md`
@@ -18,8 +18,8 @@ lineup recommendation is visible in the message the owner is reading. A
 mis-shaped MCP response fails at the call site. Catching a loud failure with a
 test buys minutes of debugging and costs permanent maintenance.
 
-This project is one installation with one user, on a deadline set by the
-season it manages. Assurance beyond what ordinary use reveals buys nothing
+This project is one supported installation with one user, on a deadline set by
+the season it manages. Assurance beyond what ordinary use reveals buys nothing
 here, and a verification plan that cannot be satisfied inside a task does not
 slow work down — it gets skipped, which leaves review-by-reading as the only
 real gate.

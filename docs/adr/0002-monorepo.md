@@ -1,6 +1,6 @@
 # ADR 0002: Use one monorepo with independently packageable components
 
-**Status:** Accepted  
+**Status:** Accepted; portable seam extended to an unsupported local run by ADR 0042  
 **Date:** July 21, 2026
 
 ## Context

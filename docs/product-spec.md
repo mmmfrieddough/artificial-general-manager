@@ -2,7 +2,7 @@
 
 **Status:** Durable product source of truth  
 **Audience:** Product owner, implementers, reviewers, and operating agents  
-**Last updated:** August 15, 2026
+**Last updated:** August 16, 2026
 **Strategy contract:** `docs/strategy-spec.md`
 **Conduct contract:** `docs/conduct-policy.md`
 
@@ -1642,9 +1642,12 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   by name so that provisioning is idempotent from an ephemeral runner. This is
   viable only because the infrastructure surface is small; growth beyond a
   handful of resources reopens the choice.
-- **NFR-OPS-002:** NixOS with pinned inputs must declaratively configure
-  OpenClaw, runtimes, packages, service identities, systemd services, secret
-  paths, ports, restart behavior, and log retention.
+- **NFR-OPS-002:** NixOS with pinned inputs must declaratively configure the
+  pinned OpenClaw release, runtimes, packages, service identities,
+  installation-state paths, systemd services, secret paths, ports, restart
+  behavior, and log retention. It must install the `NFR-OPS-011` portable agent
+  configuration and point OpenClaw at it rather than generating an equivalent
+  from its own options.
 - **NFR-OPS-003:** A rebuild from infrastructure, Nix, Git, and externally held
   secrets must yield a functioning fresh assistant even without restored
   conversation memory. This guarantee is load-bearing rather than theoretical,
@@ -1674,16 +1677,37 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   continuously.
 - **NFR-OPS-008:** The persistent application process set initially comprises
   OpenClaw Gateway and, when released, Fantasy Events. OpenClaw launches and
-  retires each released MCP adapter as a stdio child; NixOS packages and
-  configures their commands, arguments, working directories, and
-  installation-state paths rather than separate MCP systemd units or ports.
-  The first slice enables ESPN Fantasy MCP and Fantasy Tools MCP; Fantasy Data
-  MCP is enabled when the NFL.com weekly-report capability is released.
+  retires each released MCP adapter as a stdio child; their commands,
+  arguments, and working directories are declared in the `NFR-OPS-011` portable
+  configuration and NixOS packages the entry points those commands resolve,
+  rather than separate MCP systemd units or ports. The first slice enables ESPN
+  Fantasy MCP and Fantasy Tools MCP; Fantasy Data MCP is enabled when the
+  NFL.com weekly-report capability is released.
 - **NFR-OPS-009:** A fresh deployment must be usable before ESPN
   configuration, exposing connection status and initialization while normal
   ESPN operations return `not_configured` and Fantasy Events remains idle.
   League ID, league/team confirmation, and ESPN cookies are then supplied
   through Telegram.
+- **NFR-OPS-011:** The agent's own configuration — the stdio MCP command
+  definitions with their arguments and working directories, tool filters and
+  the positive allowlist, per-capability enablement, the pinned bootstrap
+  character caps, portable Telegram interaction behavior, and model and runtime
+  selection — must live in the repository and must be path-independent.
+  Commands resolve entry points through `PATH` rather than absolute store
+  paths, and installation-state and secret locations are environment values
+  with defaults. Installation-specific values stay external under
+  `NFR-SEC-005` and are supplied to this configuration rather than written into
+  it: the owner's Telegram identity and command-owner allowlist, the bot token,
+  model credentials, and the league binding are none of them repository
+  content. The deployed host and a local checkout must consume one
+  configuration and one application code path, differing only in environment
+  values. Running from a local checkout is therefore possible and is
+  deliberately unsupported: it must acquire no second configuration, no
+  local-only application code path, and no compatibility, testing, packaging,
+  or secret-storage obligation. A local run concurrent with a deployed one must
+  use a distinct Telegram bot, because two long pollers on one token contend
+  for the same update stream and produce the transport restart loop ADR 0039
+  rejected an external probe to avoid.
 
 ### 6.5 Performance and cost
 
@@ -1835,8 +1859,14 @@ The initial system will not:
   values in version control;
 - deploy automatically on push;
 - maintain a changelog or cut versioned package releases. There is one
-  installation and no consumer, and `main` is deployed by manual workflow, so
-  Git history is the changelog and a maintained one would have no reader;
+  supported installation and no consumer owed compatibility, and `main` is
+  deployed by manual workflow, so Git history is the changelog and a maintained
+  one would have no reader;
+- support other installations. `NFR-OPS-011` makes running from a local
+  checkout possible and leaves it unsupported: no setup tooling, environment
+  compatibility, migration path, or answered question is owed to anyone but the
+  owner. The possibility is what was granted; the obligation is what was
+  declined;
 - require code-owner assignment or human pull-request review, there being no
   second human. Required status checks on the default branch remain
   worthwhile; required reviews do not;
@@ -2106,7 +2136,10 @@ The product is initially optimized for the owner's actual private league and cur
 The following remain assumptions until versioned evidence or tests are attached:
 
 - the pinned OpenClaw release supports the expected main-session, Telegram, skill, cron, MCP, queue-mode, delivery-suppression, acknowledgement, idempotency, auth, and backup behaviors;
-- the selected Nix integration supports the required immutable configuration;
+- the selected Nix integration supports the required immutable configuration,
+  and can point OpenClaw at the `NFR-OPS-011` repository-carried configuration
+  rather than insisting on generating an equivalent from its own options
+  (`OQ-OPENCLAW-01`);
 - ESPN exposes the required data and writes for the owner's current league/season;
 - ESPN credentials and transaction endpoints behave as observed during prior
   design research, with no assumed fixed cookie lifetime;
