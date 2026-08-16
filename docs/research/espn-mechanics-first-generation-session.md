@@ -139,18 +139,25 @@ requires measurements rather than estimates before a mode is selected.
 
 | | Characters | Estimated tokens | Planning range |
 | --- | ---: | ---: | --- |
-| All 15 module files | 118,887 | ~32,100 | 25,000–50,000 (`CTX-MECH-FULL`) |
-| …excluding YAML frontmatter | 110,827 | ~30,000 | — |
-| `Core mechanics` sections | 22,934 | ~6,200 | 8,000–15,000 (`CTX-MECH-CORE`) |
+| All 15 module files | 118,762 | ~32,100 | 25,000–50,000 (`CTX-MECH-FULL`) |
+| …excluding YAML frontmatter | 110,780 | ~29,900 | — |
+| `Core mechanics` sections | 22,993 | ~6,200 | 8,000–15,000 (`CTX-MECH-CORE`) |
 
 Whether the build strips frontmatter is #80's to decide; the two module rows
 bracket the answer.
 
-The full handbook lands inside its planning range. **The core lands below its
-range**, which is a finding for issues #66 and #80 rather than a defect here:
-either the core is thinner than the plan assumed, or the plan's floor was set
-against a differently scoped extraction. It should be read before the mode
-decision, not after.
+The full handbook lands **inside** its planning range, in the lower half.
+Nothing here argues against the full inclusion `FR-MECH-004` and ADR 0013
+already prefer.
+
+**The core lands below its floor**, which is the finding worth carrying to #66
+and #80: either the core is thinner than the plan assumed, or the plan's floor
+was set against a differently scoped extraction. The second reading matters
+more than it sounds, because a fallback that is too thin to answer a question
+alone is not a fallback. Neither figure decides anything on its own — #66
+weighs the whole assembled context, which `docs/context-plan.md` §4 puts at
+56k–153k in full mode, against a bootstrap injection cap shared with policy and
+both memory layers.
 
 ## 8. Limitations a reviewer should weigh
 
