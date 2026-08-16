@@ -3,17 +3,19 @@
 ## Commands
 
 ```console agent-commands
-nix develop --command uv sync
-nix develop --command python3 tools/check-doc-references/check.py
-nix develop --command npm --prefix tools/espn-draft-harness install
-nix develop --command npm --prefix tools/espn-draft-harness run verify
+nix develop --command just install
+nix develop --command just check
 ```
 
-`uv sync` at the root installs every workspace member editable into one `.venv`,
-so there is no per-member install step.
+`just` is the entry point for repository-level tasks and CI runs these same
+recipes; `just --list` shows the rest.
 
-`verify` is the draft harness's fidelity suite: assertions that the simulator
-still matches observed ESPN behaviour, each citing a section of
+`just install` syncs every workspace member editable into one `.venv` — there is
+no per-member install step — and installs the draft harness's Node dependencies.
+
+`just check` runs the format check, the planning-reference check, the Python
+test suite, and the draft harness's fidelity suite: assertions that the
+simulator still matches observed ESPN behaviour, each citing a section of
 `docs/research/espn-draft-api.md`.
 
 Everything under `tools/` is standalone and self-contained — Python tools are

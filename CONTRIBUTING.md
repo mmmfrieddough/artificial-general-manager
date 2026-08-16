@@ -62,28 +62,30 @@ the gateway from source and takes minutes:
 nix develop .#openclaw
 ```
 
-The application packages form one `uv` workspace, so this installs every member
-into a single environment from the repository root:
+`just` is the task entry point, and CI runs the same recipes, so a green local
+run and a green CI run mean the same thing. `just --list` shows all of them.
+
+The application packages form one `uv` workspace and the draft harness carries
+its own Node dependencies; this installs both:
 
 ```console
-uv sync
+just install
 ```
 
-The draft harness carries its own Node dependencies:
+This runs what CI checks a change against: the Nix formatting, the
+planning-reference check, the Python test suite, and `verify`, a fidelity suite
+asserting that the bundled ESPN draft simulator still matches the behaviour
+recorded in `docs/research/espn-draft-api.md`:
 
 ```console
-npm --prefix tools/espn-draft-harness install
-npm --prefix tools/espn-draft-harness run verify
+just check
 ```
-
-`verify` is a fidelity suite asserting that the bundled ESPN draft simulator
-still matches the behaviour recorded in `docs/research/espn-draft-api.md`.
 
 The remaining tools under `tools/` use the Python standard library only and need
 nothing beyond `python3`. They resolve their own paths, so they run from any
 directory, and each carries a README with a worked invocation.
 
-`nix fmt` formats the repository's Nix files.
+`just fmt` formats the repository's Nix files.
 
 **Never commit credentials or league data.** ESPN captures, browser profiles,
 and downloaded datasets are gitignored because they contain account and league
