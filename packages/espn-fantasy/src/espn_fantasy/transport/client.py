@@ -32,7 +32,7 @@ _logger = logging.getLogger(__name__)
 
 
 class EspnTransportError(Exception):
-    """Base for every failure the adapter surfaces.
+    """Base for every failure the adapter itself raises.
 
     Its message names the operation and nothing else: no URL, no query, and no
     credential material.
@@ -66,10 +66,15 @@ class EspnUnavailableError(EspnTransportError):
 
 
 class EspnCooldownError(EspnTransportError):
-    """Refused locally: ESPN has been resisting and the adapter stopped asking."""
+    """Refused locally rather than sent: ESPN asked for a wait and got one.
+
+    Raised both when repeated resistance has cooled the whole client down and
+    when one operation is still inside a delay ESPN directed. `retry_after`
+    says when asking again is allowed.
+    """
 
     def __init__(self, operation: str, retry_after: float) -> None:
-        super().__init__(operation, f"in cooldown for another {retry_after:.0f}s")
+        super().__init__(operation, f"waiting another {retry_after:.0f}s before asking")
         self.retry_after = retry_after
 
 
@@ -87,17 +92,25 @@ class RequestTelemetry:
     retry_reason: str | None
     server_directed_delay: float | None
     cooldown_active: bool
+    profile_version: str
 
 
 type TelemetrySink = Callable[[RequestTelemetry], None]
 
 
 def _log_telemetry(record: RequestTelemetry) -> None:
-    _logger.info("espn transport attempt", extra={"espn_transport": asdict(record)})
+    fields = asdict(record)
+    # Also rendered into the message: the deployed handler is the service's to
+    # configure, and under an unconfigured one `extra` alone prints nothing.
+    _logger.info(
+        "espn transport %s",
+        " ".join(f"{name}={value}" for name, value in fields.items()),
+        extra={"espn_transport": fields},
+    )
 
 
 class _RequestBudget:
-    """A token bucket holding the process to a sustained request rate."""
+    """A token bucket holding one client to a sustained request rate."""
 
     def __init__(
         self,
@@ -266,18 +279,14 @@ class EspnHttpClient:
         if earliest is None:
             return
         wait = earliest - self._monotonic()
-        if wait > 0:
-            await self._sleep(wait)
+        if wait <= 0:
+            return
+        if wait > self._policy.max_server_directed_delay:
+            raise EspnCooldownError(operation, wait)
+        await self._sleep(wait)
 
-    def _record_polling_interval(
-        self, operation: str, response: httpx.Response
-    ) -> float | None:
-        interval = _parse_polling_interval(response.headers.get("Polling-Interval"))
-        if interval is None:
-            return None
-        interval = min(interval, self._policy.max_server_directed_delay)
-        self._earliest_next[operation] = self._monotonic() + interval
-        return interval
+    def _pace_operation(self, operation: str, seconds: float) -> None:
+        self._earliest_next[operation] = self._monotonic() + seconds
 
     def _backoff_delay(self, attempt: int) -> float:
         ceiling = min(
@@ -312,6 +321,7 @@ class EspnHttpClient:
                 retry_reason=retry_reason,
                 server_directed_delay=server_directed_delay,
                 cooldown_active=self._cooldown_until is not None,
+                profile_version=self._profile.version,
             )
         )
 
@@ -327,15 +337,18 @@ class EspnHttpClient:
     ) -> Any:
         retry_safe = method == "GET"
         attempt = 0
-        self._raise_if_cooling_down(operation)
         while True:
             attempt += 1
+            # Re-checked per attempt: a concurrent operation can cool the
+            # client down mid-retry, and continuing would keep knocking after
+            # the decision to stop.
+            self._raise_if_cooling_down(operation)
             await self._honour_operation_pacing(operation)
             await self._budget.acquire()
 
-            started = self._monotonic()
             try:
                 async with self._concurrency:
+                    started = self._monotonic()
                     response = await self._client.request(
                         method,
                         url,
@@ -346,6 +359,7 @@ class EspnHttpClient:
                             has_json_body=json_body is not None,
                         ),
                     )
+                    latency = self._monotonic() - started
             except httpx.HTTPError as exc:
                 latency = self._monotonic() - started
                 reason = type(exc).__name__
@@ -373,14 +387,19 @@ class EspnHttpClient:
                     operation, f"transport failure ({reason})"
                 ) from exc
 
-            latency = self._monotonic() - started
             status = response.status_code
 
             if response.is_success:
                 self._consecutive_resistance = 0
-                interval = self._record_polling_interval(operation, response)
+                interval = _parse_polling_interval(
+                    response.headers.get("Polling-Interval")
+                )
+                if interval is not None:
+                    self._pace_operation(operation, interval)
                 try:
-                    payload = response.json()
+                    # A write that carries nothing back is still a write that
+                    # happened; decoding an empty body would report it failed.
+                    payload = response.json() if response.content else None
                 except ValueError as exc:
                     self._emit(
                         operation=operation,
@@ -409,6 +428,10 @@ class EspnHttpClient:
                 return payload
 
             server_delay = _parse_retry_after(response.headers.get("Retry-After"))
+            if server_delay is not None:
+                # Recorded as well as slept on, so a directive longer than this
+                # call is willing to wait still binds the next one.
+                self._pace_operation(operation, server_delay)
 
             retryable = (
                 retry_safe

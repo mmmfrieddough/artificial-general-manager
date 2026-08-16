@@ -75,9 +75,10 @@ class TransportPolicy:
     backoff_initial: float = 0.5
     backoff_cap: float = 8.0
 
-    # The first-party client clamps its own polling loop to at most sixty
-    # seconds, so a server-directed delay beyond that is treated as pacing for
-    # a caller this project does not have rather than an instruction to stall.
+    # How long the adapter will block a caller on a server-directed delay. A
+    # longer instruction is still honoured in full — the operation stays paced
+    # and the caller is refused immediately, rather than either stalling for
+    # minutes or, worse, returning to ESPN sooner than it asked.
     max_server_directed_delay: float = 60.0
 
     # Counted per failed operation rather than per attempt, so that exhausting

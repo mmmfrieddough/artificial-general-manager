@@ -15,6 +15,7 @@ import anyio.lowlevel
 import httpx
 import pytest
 from espn_fantasy import (
+    CURRENT_PROFILE,
     EspnCooldownError,
     EspnCredentials,
     EspnHttpClient,
@@ -34,17 +35,11 @@ LEAGUE_URL = (
 SWID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}"
 ESPN_S2 = "SECRETESPNS2VALUE"
 
-FABRICATED_HEADERS = (
-    "origin",
-    "referer",
-    "sec-fetch-site",
-    "sec-fetch-mode",
-    "sec-fetch-dest",
-    "sec-ch-ua",
-    "sec-ch-ua-mobile",
-    "sec-ch-ua-platform",
-    "priority",
-)
+# Everything httpx itself puts on the wire. Naming them is what lets the
+# profile assertion be an allowlist: any other header, whether a future edit
+# adds it or a dependency bump starts defaulting it, fails the test rather
+# than shipping as part of an inconsistent fingerprint.
+TRANSPORT_OWNED_HEADERS = frozenset({"host", "accept-encoding", "connection"})
 
 
 class FakeClock:
@@ -112,8 +107,13 @@ async def test_sends_the_profile_and_nothing_a_browser_would_have_added() -> Non
     assert "Chrome/" in headers["user-agent"]
     assert headers["cookie"] == f"SWID={SWID}; espn_s2={ESPN_S2}"
 
-    for name in (*FABRICATED_HEADERS, "x-fantasy-filter", "content-type"):
-        assert name not in headers
+    assert set(headers.keys()) - TRANSPORT_OWNED_HEADERS == {
+        "accept",
+        "user-agent",
+        "x-fantasy-source",
+        "x-fantasy-platform",
+        "cookie",
+    }
 
 
 async def test_sends_the_filter_and_content_type_only_when_the_operation_needs_them() -> (
@@ -297,10 +297,19 @@ async def test_a_retry_after_beyond_the_cap_ends_the_call_rather_than_probing() 
     client = build_client(handler, clock=clock)
     with pytest.raises(EspnUnavailableError):
         await client.get_json(operation="league_settings", url=LEAGUE_URL)
-    await client.aclose()
 
     assert attempts == 1
     assert clock.slept == []
+
+    # The directive outlives the call that received it: waiting ten minutes is
+    # more than this call will block for, but returning early is not the
+    # alternative.
+    with pytest.raises(EspnCooldownError) as caught:
+        await client.get_json(operation="league_settings", url=LEAGUE_URL)
+    await client.aclose()
+
+    assert attempts == 1
+    assert caught.value.retry_after == pytest.approx(600.0)
 
 
 async def test_a_polling_interval_paces_that_operation_and_is_never_invented() -> None:
@@ -320,6 +329,41 @@ async def test_a_polling_interval_paces_that_operation_and_is_never_invented() -
     await silent.get_json(operation="recent_activity", url=LEAGUE_URL)
     await silent.aclose()
     assert silent_clock.slept == []
+
+
+async def test_a_polling_interval_past_the_cap_is_honoured_not_shortened() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return json_ok(headers={"Polling-Interval": "300"})
+
+    clock = FakeClock()
+    client = build_client(handler, clock=clock)
+    await client.get_json(operation="recent_activity", url=LEAGUE_URL)
+
+    with pytest.raises(EspnCooldownError) as caught:
+        await client.get_json(operation="recent_activity", url=LEAGUE_URL)
+    await client.aclose()
+
+    assert calls == 1
+    assert clock.slept == []
+    assert caught.value.retry_after == pytest.approx(300.0)
+
+
+async def test_a_write_answered_with_no_content_is_a_success() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(204)
+
+    client = build_client(handler, clock=FakeClock())
+    assert (
+        await client.post_json(
+            operation="set_lineup", url=LEAGUE_URL, json_body={"items": []}
+        )
+        is None
+    )
+    await client.aclose()
 
 
 async def test_telemetry_carries_no_credential_and_no_url() -> None:
@@ -343,6 +387,14 @@ async def test_telemetry_carries_no_credential_and_no_url() -> None:
         assert secret not in emitted
     assert records[0].operation == "league_players"
     assert records[0].status_code == 200
+    assert records[0].profile_version == CURRENT_PROFILE.version
+
+
+async def test_credentials_do_not_print_themselves() -> None:
+    credentials = EspnCredentials(swid=SWID, espn_s2=ESPN_S2)
+    for rendered in (repr(credentials), repr([credentials]), f"{credentials!r}"):
+        assert ESPN_S2 not in rendered
+        assert SWID not in rendered
 
 
 async def test_concurrency_stays_within_the_policy() -> None:

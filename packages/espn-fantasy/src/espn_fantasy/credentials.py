@@ -10,12 +10,20 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, repr=False)
 class EspnCredentials:
-    """The only two cookies ESPN Fantasy requires, and the only two ever sent."""
+    """The only two cookies ESPN Fantasy requires, and the only two ever sent.
+
+    The generated `__repr__` is suppressed rather than merely avoided: an
+    `espn_s2` reaching a log line, a traceback, or an assertion diff is the one
+    failure here that a later commit cannot repair.
+    """
 
     swid: str
     espn_s2: str
+
+    def __repr__(self) -> str:
+        return "EspnCredentials(<redacted>)"
 
 
 type CredentialProvider = Callable[[], EspnCredentials]
