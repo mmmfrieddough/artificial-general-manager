@@ -202,8 +202,10 @@ class EspnHttpClient:
         self._consecutive_resistance = 0
         self._cooldown_until: float | None = None
         self._earliest_next: dict[str, float] = {}
+        self._earliest_any = 0.0
         self._client = httpx.AsyncClient(
             transport=transport,
+            limits=httpx.Limits(max_connections=policy.max_concurrency),
             timeout=httpx.Timeout(
                 connect=policy.connect_timeout,
                 read=policy.read_timeout,
@@ -274,19 +276,14 @@ class EspnHttpClient:
         if self._consecutive_resistance >= self._policy.cooldown_after_failures:
             self._cooldown_until = self._monotonic() + self._policy.cooldown_duration
 
-    async def _honour_operation_pacing(self, operation: str) -> None:
-        earliest = self._earliest_next.get(operation)
-        if earliest is None:
-            return
+    async def _honour_server_pacing(self, operation: str) -> None:
+        earliest = max(self._earliest_next.get(operation, 0.0), self._earliest_any)
         wait = earliest - self._monotonic()
         if wait <= 0:
             return
         if wait > self._policy.max_server_directed_delay:
             raise EspnCooldownError(operation, wait)
         await self._sleep(wait)
-
-    def _pace_operation(self, operation: str, seconds: float) -> None:
-        self._earliest_next[operation] = self._monotonic() + seconds
 
     def _backoff_delay(self, attempt: int) -> float:
         ceiling = min(
@@ -343,64 +340,55 @@ class EspnHttpClient:
             # client down mid-retry, and continuing would keep knocking after
             # the decision to stop.
             self._raise_if_cooling_down(operation)
-            await self._honour_operation_pacing(operation)
+            await self._honour_server_pacing(operation)
             await self._budget.acquire()
 
+            headers = self._headers(
+                fantasy_filter=fantasy_filter, has_json_body=json_body is not None
+            )
             try:
                 async with self._concurrency:
                     started = self._monotonic()
                     response = await self._client.request(
-                        method,
-                        url,
-                        params=params,
-                        json=json_body,
-                        headers=self._headers(
-                            fantasy_filter=fantasy_filter,
-                            has_json_body=json_body is not None,
-                        ),
+                        method, url, params=params, json=json_body, headers=headers
                     )
                     latency = self._monotonic() - started
             except httpx.HTTPError as exc:
                 latency = self._monotonic() - started
                 reason = type(exc).__name__
-                if retry_safe and attempt < self._policy.max_attempts:
-                    self._emit(
-                        operation=operation,
-                        method=method,
-                        attempt=attempt,
-                        outcome="transient",
-                        latency=latency,
-                        retry_reason=reason,
-                    )
-                    await self._sleep(self._backoff_delay(attempt))
-                    continue
+                retrying = retry_safe and attempt < self._policy.max_attempts
                 self._emit(
                     operation=operation,
                     method=method,
                     attempt=attempt,
-                    outcome="failed",
+                    outcome="transient" if retrying else "failed",
                     latency=latency,
                     retry_reason=reason,
                 )
+                if retrying:
+                    await self._sleep(self._backoff_delay(attempt))
+                    continue
                 self._record_resistance()
                 raise EspnUnavailableError(
                     operation, f"transport failure ({reason})"
                 ) from exc
 
             status = response.status_code
+            size = len(response.content)
 
             if response.is_success:
-                self._consecutive_resistance = 0
                 interval = _parse_polling_interval(
                     response.headers.get("Polling-Interval")
                 )
                 if interval is not None:
-                    self._pace_operation(operation, interval)
+                    self._earliest_next[operation] = self._monotonic() + interval
                 try:
                     # A write that carries nothing back is still a write that
                     # happened; decoding an empty body would report it failed.
-                    payload = response.json() if response.content else None
+                    payload = response.json() if size else None
                 except ValueError as exc:
+                    # A maintenance page served as 200 is ESPN pushing back, so
+                    # it counts toward the cooldown instead of clearing it.
                     self._emit(
                         operation=operation,
                         method=method,
@@ -408,13 +396,15 @@ class EspnHttpClient:
                         outcome="failed",
                         latency=latency,
                         status_code=status,
-                        response_bytes=len(response.content),
+                        response_bytes=size,
                         retry_reason="non-JSON body",
                         server_directed_delay=interval,
                     )
-                    raise EspnTransportError(
-                        operation, "ESPN returned a non-JSON body"
+                    self._record_resistance()
+                    raise EspnUnavailableError(
+                        operation, "ESPN returned a non-JSON body", status_code=status
                     ) from exc
+                self._consecutive_resistance = 0
                 self._emit(
                     operation=operation,
                     method=method,
@@ -422,16 +412,19 @@ class EspnHttpClient:
                     outcome="ok",
                     latency=latency,
                     status_code=status,
-                    response_bytes=len(response.content),
+                    response_bytes=size,
                     server_directed_delay=interval,
                 )
                 return payload
 
             server_delay = _parse_retry_after(response.headers.get("Retry-After"))
             if server_delay is not None:
-                # Recorded as well as slept on, so a directive longer than this
-                # call is willing to wait still binds the next one.
-                self._pace_operation(operation, server_delay)
+                # `Retry-After` addresses the client rather than the endpoint,
+                # so it holds every operation back — and it outlives this call,
+                # which may be unwilling to wait that long.
+                self._earliest_any = max(
+                    self._earliest_any, self._monotonic() + server_delay
+                )
 
             retryable = (
                 retry_safe
@@ -442,36 +435,22 @@ class EspnHttpClient:
                     or server_delay <= self._policy.max_server_directed_delay
                 )
             )
-            if retryable:
-                self._emit(
-                    operation=operation,
-                    method=method,
-                    attempt=attempt,
-                    outcome="transient",
-                    latency=latency,
-                    status_code=status,
-                    response_bytes=len(response.content),
-                    retry_reason=f"status {status}",
-                    server_directed_delay=server_delay,
-                )
-                await self._sleep(
-                    server_delay
-                    if server_delay is not None
-                    else self._backoff_delay(attempt)
-                )
-                continue
-
             self._emit(
                 operation=operation,
                 method=method,
                 attempt=attempt,
-                outcome="failed",
+                outcome="transient" if retryable else "failed",
                 latency=latency,
                 status_code=status,
-                response_bytes=len(response.content),
+                response_bytes=size,
                 retry_reason=f"status {status}",
                 server_directed_delay=server_delay,
             )
+            if retryable:
+                if server_delay is None:
+                    await self._sleep(self._backoff_delay(attempt))
+                continue
+
             if _is_resistance(status):
                 self._record_resistance()
             if _is_retryable(status):

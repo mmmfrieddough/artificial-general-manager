@@ -14,13 +14,12 @@ import anyio
 import anyio.lowlevel
 import httpx
 import pytest
-from espn_fantasy import (
+from espn_fantasy import EspnCredentials
+from espn_fantasy.transport import (
     CURRENT_PROFILE,
     EspnCooldownError,
-    EspnCredentials,
     EspnHttpClient,
     EspnStatusError,
-    EspnTransportError,
     EspnUnavailableError,
     RequestTelemetry,
     TransportPolicy,
@@ -421,15 +420,27 @@ async def test_concurrency_stays_within_the_policy() -> None:
     assert peak <= 2
 
 
-async def test_a_non_json_body_is_normalized_rather_than_leaking_a_decode_error() -> (
+async def test_a_maintenance_page_served_as_success_still_counts_as_resistance() -> (
     None
 ):
+    calls = 0
+
     def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
         return httpx.Response(200, text="<html>maintenance</html>")
 
-    client = build_client(handler, clock=FakeClock())
-    with pytest.raises(EspnTransportError) as caught:
+    policy = TransportPolicy(cooldown_after_failures=2)
+    client = build_client(handler, clock=FakeClock(), policy=policy)
+    for _ in range(2):
+        with pytest.raises(EspnUnavailableError) as caught:
+            await client.get_json(operation="league_settings", url=LEAGUE_URL)
+        assert str(caught.value) == "league_settings: ESPN returned a non-JSON body"
+
+    # A 200 carrying an interstitial is ESPN pushing back. Counting it as a
+    # success would clear the streak and leave the client knocking forever.
+    with pytest.raises(EspnCooldownError):
         await client.get_json(operation="league_settings", url=LEAGUE_URL)
     await client.aclose()
 
-    assert str(caught.value) == "league_settings: ESPN returned a non-JSON body"
+    assert calls == 2
