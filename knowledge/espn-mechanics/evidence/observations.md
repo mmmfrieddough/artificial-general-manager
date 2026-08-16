@@ -39,7 +39,7 @@ are cited normally but should be first in line for empirical confirmation.
 
 Articles are presented uniformly as current; only the API exposes an edit date.
 **Every** source that backs a claim and was last edited before 2026 — thirteen
-of the ninety-five:
+of the ninety-seven:
 
 | Last edited | Source | Subject |
 | --- | --- | --- |
@@ -132,13 +132,16 @@ their titles are not mistaken for coverage.
 
 ## O-06 — The Fantasy Football category is broader than football
 
-Of the 144 articles, 43 became no source. Most concern account recovery, app
-connectivity, league chat, team logos, and the 2026 NFL Fantasy migration —
-the product's support surface rather than what the platform enforces. The
-migration articles are the borderline group: current and football-specific,
-but describing a one-time data import rather than a season mechanic.
+Of the 144 articles, 39 became no source; `corpus.yaml` lists every one of
+them under a stated reason. Most concern account recovery, app connectivity,
+league chat, team logos, and the 2026 NFL Fantasy migration — the product's
+support surface rather than what the platform enforces. The migration articles
+are the borderline group: current and football-specific, but describing a
+one-time data import rather than a season mechanic.
 
-**Two are not about football at all.** `SRC-HC-47193513759636` and
+**Two articles in the category are not about football at all**, and both are
+cited as sources precisely so the exclusion of their content is on the record.
+`SRC-HC-47193513759636` and
 `SRC-HC-47191913665940` document playoff seeding for H2H Each Category and H2H
 Most Categories leagues. They sit in the Fantasy Football category, and both
 are substantial and current, so a keyword search for "playoff seeding

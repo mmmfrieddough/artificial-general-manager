@@ -8,6 +8,7 @@ last_verified: 2026-08-15
 evidence:
   - SRC-HC-360000095931
   - SRC-HC-360000099732
+  - SRC-HC-360012531592
   - SRC-HC-360012762891
   - SRC-HC-360047750711
   - SRC-HC-47160137571988
@@ -96,8 +97,9 @@ documented remedy is for the LM to reverse the manual adjustment [CORR-C11].
 
 **Platform unavailability is scheduled, not exceptional.** Fantasy Football may
 be inaccessible daily from 4 a.m. to 7 a.m. ET, and on Wednesdays from 4 a.m.
-to 10 a.m. ET [CORR-C12]. The Wednesday window is the long one and it sits
-immediately after the overnight waiver run.
+to 10 a.m. ET [CORR-C12]. Both windows open at 4 a.m. ET, inside the 3-to-5
+a.m. band ESPN gives for waiver processing (`WAIV-C10`), so a run and an outage
+can overlap [CORR-C15 · inferred].
 
 ## Edge cases
 
@@ -141,3 +143,4 @@ Nothing here should be extended to those cases by analogy.
 | CORR-C12 | documented | SRC-HC-360012762891 | Daily and Wednesday maintenance windows. |
 | CORR-C13 | contradictory | SRC-HC-360000099732 | Seven-day window versus the Saturday deadline. |
 | CORR-C14 | unresolved | — | Cancelled, relocated, and never-resumed games are unaddressed. |
+| CORR-C15 | inferred | SRC-HC-360012762891, SRC-HC-360012531592 | The maintenance windows and the published waiver band both cover 4 a.m. ET, so they can overlap. ESPN states neither the relationship nor an ordering. |

@@ -49,8 +49,9 @@ decision in this domain:
 Processing is nightly and is published as a **window, not an instant**: ESPN's
 own articles variously say waivers begin daily between 3:00 and 5:00 a.m. ET,
 expire between 3:00 and 5:00 a.m. ET, and process "typically around 3:00 a.m.
-ET" [WAIV-C10 · contradictory]. No single published instant is consistent with
-all three.
+ET" [WAIV-C10 · contradictory]. The three describe different events — a start,
+an expiry, and an unqualified "around" — so the processing instant is
+underdetermined rather than contradicted.
 
 A successful claim sends the claiming team to the bottom of the order. This
 holds under every waiver-order setting [WAIV-C12].
@@ -239,4 +240,4 @@ instant, which is consistent with variation but does not establish it.
 | WAIV-C29 | unresolved | — | Same-run claim sequencing and demotion ordering. `OQ-ESPN-05`. |
 | WAIV-C30 | unresolved | — | Run detectability, duration, and per-league variation. `OQ-ESPN-05`. |
 | WAIV-C31 | unresolved | — | Bid visibility before FAB processing is unaddressed by any source. |
-| WAIV-C32 | contradictory | SRC-HC-360000041152, SRC-HC-360012531592 | "No Waivers" as a draft-locked acquisition system versus an always-editable waiver period. See C-10. |
+| WAIV-C32 | contradictory | SRC-HC-360000041152, SRC-HC-360012531592, SRC-HC-360012409752 | "No Waivers" as a draft-locked acquisition system versus an always-editable waiver period, with the settings-lock table agreeing with both at once. See C-10. |

@@ -59,7 +59,7 @@ midnight the day before, one hour before, and until the draft is held
 [DRFT-C20 · contradictory].
 
 **Keepers** are players retained from the previous season rather than
-redrafted, and they exist only in LM leagues [DRFT-C24]. Keeper rounds are
+redrafted, and they exist only in LM leagues [DRFT-C37]. Keeper rounds are
 non-snake even inside a snake draft, so with two keepers rounds 1 and 2 both
 run in draft order before snaking resumes [DRFT-C24]. Selections lock at a date
 the LM sets, defaulting to one hour before the draft, and only the LM can
@@ -110,8 +110,8 @@ Deadlines cluster around the hour before the draft [DRFT-C18]:
 
 Draft-list edit deadlines are stated three different ways across ESPN's
 articles — midnight the day before, one hour before, and "until the team's
-draft is held" [DRFT-C20 · contradictory]. One hour before the draft is the
-earliest of the three.
+draft is held" [DRFT-C20 · contradictory]. The earliest of the three is
+midnight the day before; the latest is the draft itself.
 
 ## Legality and enforcement
 
@@ -213,4 +213,5 @@ it is randomized but before the draft [DRFT-C36 · unresolved].
 | DRFT-C33 | documented | SRC-HC-15713607159060 | Custom keeper rounds require snake/autopick and a manual order. |
 | DRFT-C34 | documented | SRC-HC-360000070552 | LM may select keepers for a team; post-lock changes are LM-only. |
 | DRFT-C35 | observed | SRC-HC-360000070552 | ESPN equates keeper and dynasty leagues. |
+| DRFT-C37 | documented | SRC-HC-360000070552 | Keepers are available only in League Manager leagues. |
 | DRFT-C36 | unresolved | — | Randomization method and post-randomization editing are unpublished. |

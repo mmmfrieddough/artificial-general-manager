@@ -130,9 +130,10 @@ or produce all-bye weeks, and repairing the resulting matchups is the LM's job
 
 ## Edge cases
 
-- Byes in a bracket are assigned from the highest seed number downward, so an
-  eight-team bracket holding six teams gives first-round byes to the top two
-  seeds [SCHD-C22].
+- A bracket larger than the field leaves its highest-numbered *slots* unfilled,
+  and the teams drawn against those empty slots receive the byes. An eight-team
+  bracket holding six teams leaves slots 7 and 8 empty, so the 1 and 2 seeds
+  play nobody in the first round [SCHD-C22].
 - Consolation-bracket teams keep playing and keep needing lineups; final
   placings 5th through 10th come from that bracket [SCHD-C08].
 - "Most Points from Bench" survives as a tiebreaker only in grandfathered

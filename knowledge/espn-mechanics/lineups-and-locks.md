@@ -57,8 +57,10 @@ already begun; the setting exists and never locks [LINE-C04].
 | Lineup Changes | Governs when lineup changes are permitted | Locks at the draft [LINE-C05] |
 | Game Start Limits | Cap on started players whose games have begun | Never locks [LINE-C04] |
 
-In an LM league the lock time may be changed up to one hour before the draft
-[LINE-C06]; after the draft it is fixed for the season.
+When the lock time stops being editable is documented two ways: the
+settings-lock table puts Roster Locktime at the draft, and the lock-times
+article says the LM may change it "up until one hour prior to the draft"
+[LINE-C06 · contradictory]. Either way it is fixed once the draft begins.
 
 ## Lifecycle and timing
 
@@ -108,8 +110,9 @@ in the interval between the two steps.
 ## Evidence and unknowns
 
 ESPN's lineup-lock article has not been edited since 2020, while the settings
-article carrying the same lock rows was updated in 2026. Nothing in the two
-conflicts; the lock-time article is the older statement of the pair.
+article carrying the same lock rows was updated in 2026. They disagree about
+the editing deadline for the lock time itself — see `evidence/contradictions.md`
+C-12 — and the lock-time article is the older statement of the pair.
 
 Two questions are not addressed by any source found: whether a game whose
 scheduled kickoff passes while the game itself is delayed locks its players at
@@ -125,7 +128,7 @@ scoring rather than about locking.
 | LINE-C03 | documented | SRC-HC-115003847311 | Swap requirement and slot-eligibility error. |
 | LINE-C04 | documented | SRC-HC-360012409752 | Game start limits exist and never lock. |
 | LINE-C05 | documented | SRC-HC-360012409752 | Roster locktime and lineup changes lock at the draft. |
-| LINE-C06 | documented | SRC-HC-115003938712 | LM may change lock time until one hour before the draft. |
+| LINE-C06 | contradictory | SRC-HC-115003938712, SRC-HC-360012409752 | One hour before the draft, versus a settings-lock table row placing Roster Locktime at the draft. See C-12. |
 | LINE-C07 | documented | SRC-HC-4409019593108 | LM drop-and-re-add path for a locked IR player; private leagues, web only. |
 | LINE-C08 | documented | SRC-HC-115003847311 | Quick Lineup is app-only and ranking-driven. |
 | LINE-C09 | documented | SRC-HC-115003847311 | Empty-slot moves vacate rather than swap; changes save automatically. |

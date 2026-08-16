@@ -85,9 +85,10 @@ seven bench slots [ROST-C11].
 
 ## Lifecycle and timing
 
-Slot composition is set before the draft and is fixed for the season. Player
-eligibility can only widen during a season, never narrow, and never by LM
-action.
+Slot composition is set before the draft and is fixed for the season. ESPN
+documents adding eligibility during a season and never removing it, but does
+not say removal cannot happen [ROST-C19 · unresolved]. The LM cannot change
+eligibility either way [ROST-C06].
 
 ## Legality and enforcement
 
@@ -155,4 +156,5 @@ otherwise — is published [ROST-C17 · unresolved].
 | ROST-C15 | documented | SRC-HC-115003849751 | Multi-position players fill the primary slot first. |
 | ROST-C16 | documented | SRC-HC-115003849751 | Two-way scoring without IDP: counted in total, absent from breakdown. |
 | ROST-C17 | unresolved | SRC-HC-115003849751 | No published threshold for gaining in-season eligibility. |
+| ROST-C19 | unresolved | SRC-HC-115003849751 | Whether ESPN can narrow a player's eligibility mid-season is unaddressed; only widening is documented. |
 | ROST-C18 | unresolved | SRC-HC-115003939432, SRC-HC-115003939192, SRC-HC-115003862972 | The kicker slot is absent from both roster-slot articles despite existing in the product. |

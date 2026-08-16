@@ -29,8 +29,12 @@ Three current articles state the processing time three ways:
 - "Waivers are typically processed daily **around 3:00 AM ET**."
 
 The first two disagree about whether the window bounds the start or the
-expiry; the third narrows it to a point. **Consequence:** no published instant
-is consistent with all three statements.
+expiry; the third narrows it to a point without saying which event it times.
+
+**Consequence:** the processing instant is underdetermined, not impossible — a
+run at 3:05 a.m. ET satisfies all three readings at once. What no source gives
+is a bound tight enough to schedule against, or a statement of which event the
+published window measures.
 
 ---
 
@@ -239,3 +243,22 @@ SRC-HC-115003927611
 denominator of every league-relative calculation, including the veto threshold
 worked examples in O-04. The 2021 article is the older of the two by five
 years, which is the likeliest explanation, but neither is marked superseded.
+
+---
+
+## C-12 — When the roster lock time stops being editable
+
+**Claim:** `LINE-C06` · **Sources:** SRC-HC-115003938712,
+SRC-HC-360012409752
+
+- Lineup Lock Times: "In League Manager leagues, the League Manager (LM) may
+  change the Lineup Lock Time settings **up until one hour prior to the
+  draft**."
+- League Settings & Roster Lock Times, in the settings-lock table:
+  "Roster Locktime: **Your Draft**" — the lock point meaning editable only
+  until the draft begins.
+
+**Consequence:** the last hour before a draft is either the final chance to
+change the setting or already too late. The lock-times article was last edited
+in 2020 and the settings table in 2026, which is a reason to prefer the table
+but not evidence for it. Both agree the setting is fixed once the draft starts.

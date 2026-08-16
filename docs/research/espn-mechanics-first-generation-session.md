@@ -43,9 +43,10 @@ recorded here rather than quietly fixed.
 
 106 source records exist: 96 support articles back at least one claim, 9 more
 are cited only by an evidence record, and one is the projection guide. The
-43 that became no source are account recovery, app connectivity, league chat,
-team logos, and the migration FAQ — plus two that are not about football at
-all (O-06).
+39 that became no source are account recovery, app connectivity, league chat,
+team logos, and the migration FAQ. `evidence/corpus.yaml` records the
+disposition of all 144 so coverage is checkable rather than asserted, and O-06
+covers the two articles in the category that are not about football at all.
 
 **The one non-support source** is ESPN's published 2026 projection guide,
 retrieved from ESPN's CDN and dated August 13, 2026. It carries the projection
@@ -53,19 +54,19 @@ methodology statement ADR 0033 depends on.
 
 ## 3. What was established
 
-275 claims across fifteen modules:
+278 claims across fifteen modules:
 
 | Evidence state | Claims |
 | --- | ---: |
 | documented | 243 |
-| unresolved | 15 |
-| contradictory | 11 |
+| unresolved | 16 |
+| contradictory | 12 |
 | observed | 4 |
-| inferred | 2 |
+| inferred | 3 |
 
-Only two claims are `inferred`, which is the number to look at: the brief
+Only three claims are `inferred`, which is the number to look at: the brief
 forbids promoting an inference to documented fact, and the alternative to
-inferring is recording `unresolved`. That is what happened fifteen times.
+inferring is recording `unresolved`. That is what happened sixteen times.
 
 Every one of the brief's §3 coverage domains is addressed; `manifest.yaml`
 carries the domain-to-module map.
@@ -93,7 +94,7 @@ same series. Whether it is remains unestablished and is recorded as
 
 ## 5. Contradictions found
 
-Eleven, recorded in `knowledge/espn-mechanics/evidence/contradictions.md`.
+Twelve, recorded in `knowledge/espn-mechanics/evidence/contradictions.md`.
 None was resolved by choosing a reading. Five are worth naming here:
 
 - **C-06, playoff seeding tiebreaker order.** A default exists and the LM may
@@ -114,7 +115,7 @@ None was resolved by choosing a reading. Five are worth naming here:
   both an acquisition system locked at the draft and a waiver-period value the
   LM may change at any time.
 
-Two of the ten are single articles contradicting themselves.
+Two of the twelve are single articles contradicting themselves.
 
 ## 6. `OQ-ESPN-05` is unchanged, and now has a negative result
 
@@ -146,8 +147,8 @@ requires measurements rather than estimates before a mode is selected.
 
 | | Characters | Estimated tokens | Planning range |
 | --- | ---: | ---: | --- |
-| All 15 module files | 120,624 | ~32,600 | 25,000–50,000 (`CTX-MECH-FULL`) |
-| `Core mechanics` sections | 23,432 | ~6,300 | 8,000–15,000 (`CTX-MECH-CORE`) |
+| All 15 module files | 121,982 | ~33,000 | 25,000–50,000 (`CTX-MECH-FULL`) |
+| `Core mechanics` sections | 23,533 | ~6,400 | 8,000–15,000 (`CTX-MECH-CORE`) |
 
 Whether the build strips frontmatter is #80's to decide; the two module rows
 bracket the answer.
@@ -194,7 +195,7 @@ is only what §10 could not have known:
 
 - The seven O-01 articles carry cross-sport text and are the weakest citations
   in the set; sample those first.
-- Ten contradictions are recorded, two of them articles disagreeing with
+- Twelve contradictions are recorded, two of them articles disagreeing with
   themselves. C-06 (playoff seeding order) and C-03 (IR/IL eligibility) have
   the largest consequences.
 - The core extraction measures below its planning floor (§7), which bears on

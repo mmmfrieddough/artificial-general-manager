@@ -117,7 +117,7 @@ cancellation, and expulsion from ESPN Fantasy games (`MECH-COND`) [LMGR-C19].
 
 Several LM actions are irreversible and are documented as such: resetting the
 draft, resetting the schedule, and extending the trade deadline
-[LMGR-C20]. Deleting a league is likewise terminal [LMGR-C16].
+[LMGR-C20]. Deleting a league is likewise terminal [LMGR-C25].
 
 **Auto Control turns itself off** the moment the team's own manager makes any
 change — a roster move, even a name change. It manages roster moves,
@@ -167,7 +167,7 @@ or what happens to LM powers if the League Manager's account is closed
 | LMGR-C13 | documented | SRC-HC-115003914792, SRC-HC-115003850751 | Schedule administration. |
 | LMGR-C14 | documented | SRC-HC-115003886632, SRC-HC-360000071172 | Membership management and LM reassignment. |
 | LMGR-C15 | documented | SRC-HC-8181547483924 | Auto Control scope, preconditions, and self-disabling. |
-| LMGR-C16 | documented | SRC-HC-47160849553940, SRC-HC-47147268858900 | Public visibility controls viewing only; LM leagues stay invite-only. League deletion is terminal. |
+| LMGR-C16 | documented | SRC-HC-47160849553940 | Public visibility controls viewing only; an LM league does not become joinable. |
 | LMGR-C17 | documented | SRC-HC-115003873831, SRC-HC-115003914792 | Web-only LM controls. |
 | LMGR-C18 | documented | SRC-HC-115003845711 | LM leagues self-police with ESPN as backstop. |
 | LMGR-C19 | documented | SRC-HC-115003845711, SRC-HC-115003927711 | ESPN retains platform-level sanctions. |

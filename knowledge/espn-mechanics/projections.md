@@ -55,7 +55,7 @@ from the projection guide.
 
 None. Projections are supplied by ESPN and are not configurable. League scoring
 settings determine the units the projection is expressed in but not the
-underlying forecast [PROJ-C02].
+underlying forecast [PROJ-C02 · inferred].
 
 ## Lifecycle and timing
 
