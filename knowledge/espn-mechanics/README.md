@@ -78,5 +78,20 @@ Consumed by the deterministic build (issue #80) and its validation (issue #81):
 - The always-present core is the content of each module's `## Core mechanics`
   section, extracted verbatim from that heading to the next `##`. It is an
   authored extraction, not a generated summary (`FR-MECH-002`).
+
+  What goes in it: the rules an agent would be **wrong** without, not the rules
+  it would merely be **slower** without. A fact belongs in the core when acting
+  without it produces a bad decision rather than a lookup — the four
+  acquisition systems, what locks a lineup, which designations block a
+  transaction, that a draft reset erases the season to date. A fact belongs
+  below the core when it is a value to read, an enumeration to consult, or a
+  detail that only matters once a specific case arises: per-slot starter
+  maxima, the salary-cap nomination clock, the consolation bracket's placings.
+
+  Two rules follow from the core shipping alone. Anything not `documented` must
+  carry its marker here as well as below, or a core-mode reader meets a
+  disputed rule as a settled one. And a core section that never names its
+  module's subject is a defect — an earlier draft's draft-and-keepers core did
+  not mention keepers.
 - Module order for concatenation is `manifest.yaml`'s `modules` sequence.
 - Generated artifacts belong in `openclaw/workspace/mechanics/`, never here.
