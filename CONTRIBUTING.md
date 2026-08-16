@@ -55,6 +55,13 @@ With `direnv` installed, `direnv allow` enters that shell on arrival in the
 repository instead, and `nix develop --command <command>` runs a single command
 in it without the interactive shell.
 
+The pinned OpenClaw release has a shell of its own, because entering it builds
+the gateway from source and takes minutes:
+
+```console
+nix develop .#openclaw
+```
+
 The application packages form one `uv` workspace, so this installs every member
 into a single environment from the repository root:
 

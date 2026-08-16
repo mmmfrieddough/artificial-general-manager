@@ -193,7 +193,7 @@ may change at any time [WAIV-C32 · contradictory]. Whether waivers can be
 switched off mid-season therefore has two documented answers; see
 `evidence/contradictions.md` C-10.
 
-**Unresolved — load-bearing for `STR-WF-PRIORITY` and tracked as `OQ-ESPN-05`.**
+**Unresolved, and load-bearing for waiver-priority strategy.**
 Where one team has several claims in a single processing run, ESPN does not say
 whether claims are evaluated round-robin across teams or consecutively within a
 team, and therefore does not say whether that team's demotion to last applies
@@ -237,7 +237,7 @@ instant, which is consistent with variation but does not establish it.
 | WAIV-C26 | documented | SRC-HC-360012531592 | Drop log wording is uniform and can misdescribe the destination. |
 | WAIV-C27 | documented | SRC-HC-360012409752 | Eliminating waivers leaves already-waived players until the following day. |
 | WAIV-C28 | documented | SRC-HC-115003863672 | Watch list is a private marker only. |
-| WAIV-C29 | unresolved | — | Same-run claim sequencing and demotion ordering. `OQ-ESPN-05`. |
-| WAIV-C30 | unresolved | — | Run detectability, duration, and per-league variation. `OQ-ESPN-05`. |
+| WAIV-C29 | unresolved | — | Same-run claim sequencing and demotion ordering. |
+| WAIV-C30 | unresolved | — | Run detectability, duration, and per-league variation. |
 | WAIV-C31 | unresolved | — | Bid visibility before FAB processing is unaddressed by any source. |
 | WAIV-C32 | contradictory | SRC-HC-360000041152, SRC-HC-360012531592, SRC-HC-360012409752 | "No Waivers" as a draft-locked acquisition system versus an always-editable waiver period, with the settings-lock table agreeing with both at once. See C-10. |

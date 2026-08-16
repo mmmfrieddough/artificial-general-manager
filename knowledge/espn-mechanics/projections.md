@@ -94,8 +94,9 @@ ESPN applies inside a league is the same series. Whether the league-applied
 value shares this methodology is therefore **not established**
 [PROJ-C07 · unresolved].
 
-This distinction is load-bearing: ADR 0033 depends on the 17-game, no-injury-
-discount claim being source-published rather than derived. It is published — for
+This distinction is load-bearing: converting the 17-game number into expected
+points is permissible only because the no-injury-discount claim is
+source-published rather than derived here. It is published — for
 the projection guide. Confirming that the in-game league-applied projection is
 the same series requires an observation, not another document, and that
 observation has not been made.
