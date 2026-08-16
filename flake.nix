@@ -22,6 +22,9 @@
             pkgs.uv
             pkgs.just
             pkgs.nodejs
+            # `nix fmt` finds the repository root by running `git`, and the
+            # macOS system stub is not usable from inside this shell.
+            pkgs.git
           ];
 
           # The shell owns the interpreter: uv resolves the workspace against
