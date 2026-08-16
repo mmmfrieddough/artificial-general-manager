@@ -32,9 +32,8 @@ Read before research:
 - `docs/testing-strategy.md`;
 - `docs/context-plan.md`;
 - `docs/repository-maintenance.md`;
-- ADR 0013, ADR 0014, and ADR 0015;
-- `docs/design-expansion.md` §5 for rationale and preliminary source leads,
-  not factual authority.
+- ADR 0013, ADR 0014, and ADR 0015, which carry the rationale for the handbook
+  design this brief implements.
 
 The session must receive or establish:
 
@@ -162,9 +161,26 @@ conflicts through prose synthesis. Preserve uncertainty and distinguish
 platform enforcement, configured behavior, commissioner discretion, and
 conduct guidance.
 
-The preliminary ESPN links in `docs/design-expansion.md` §5.16 are leads.
-Verify them and find additional necessary sources. Do not treat the prior
-session's conclusions as an answer key.
+### 5.1 Preliminary source leads
+
+The July 2026 design session collected the ESPN support articles below. They
+are **leads, not an answer key** — each was located, not verified, and ESPN
+reorganizes and retires these articles between seasons. Verify every one
+against the target season, expect some to have moved, and find the additional
+sources the coverage in §3 requires.
+
+- [League Manager powers](https://support.espn.com/hc/en-us/articles/360012530592-League-Manager-Powers)
+- [League settings and roster lock times](https://support.espn.com/hc/en-us/articles/360012409752-League-Settings-Roster-Lock-Times)
+- [Scoring formats](https://support.espn.com/hc/en-us/articles/360003914032-Scoring-Formats)
+- [Waivers overview](https://support.espn.com/hc/en-us/articles/360000041152-Waivers-Overview)
+- [Waiver order and free-agent budget tiebreaker](https://support.espn.com/hc/en-us/articles/4407164936980-Waiver-Order-Overview-and-Free-Agent-Budget-Tiebreaker)
+- [Setting lineups](https://support.espn.com/hc/en-us/articles/115003847311-Setting-Your-Lineup)
+- [Position eligibility](https://support.espn.com/hc/en-us/articles/115003849751-Position-Eligibility)
+- [Injured reserve](https://support.espn.com/hc/en-us/articles/115003849911-Players-on-Injured-Reserve-IR)
+- [Injured reserve and waivers](https://support.espn.com/hc/en-us/articles/360035123032-How-does-the-Injured-Reserve-Injury-List-impact-Waivers)
+- [Trade deadline](https://support.espn.com/hc/en-us/articles/115003850331-How-does-the-Trade-Deadline-work)
+- [Scoring and stat corrections](https://support.espn.com/hc/en-us/articles/360000099732-Scoring-Stat-Corrections)
+- [Fair play and conduct](https://support.espn.com/hc/en-us/articles/115003845711-Fair-Play-and-Conduct)
 
 ## 6. Canonical information architecture
 

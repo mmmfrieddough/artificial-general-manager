@@ -447,8 +447,8 @@ renders remains independently retrievable through ESPN Fantasy MCP or Fantasy
 Data MCP.
 
 The retained field contract is defined in `docs/product-spec.md` §5.4.1.
-Rejected-candidate history remains in `docs/design-context-candidates.md` and
-`docs/design-expansion.md`, not in the default prompt.
+Rejected-candidate rationale remains in `docs/context-plan.md` §5, not in the
+default prompt.
 
 ### 3.9 Mechanics handbook build and runtime boundary
 
