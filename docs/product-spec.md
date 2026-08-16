@@ -2136,9 +2136,7 @@ The product is initially optimized for the owner's actual private league and cur
 The following remain assumptions until versioned evidence or tests are attached:
 
 - the pinned OpenClaw release supports the expected main-session, Telegram, skill, cron, MCP, queue-mode, delivery-suppression, acknowledgement, idempotency, auth, and backup behaviors;
-- the selected Nix integration supports the required immutable configuration,
-  and can point OpenClaw at the `NFR-OPS-011` repository-carried configuration
-  rather than insisting on generating an equivalent from its own options
+- the selected Nix integration supports the required immutable configuration
   (`OQ-OPENCLAW-01`);
 - ESPN exposes the required data and writes for the owner's current league/season;
 - ESPN credentials and transaction endpoints behave as observed during prior
