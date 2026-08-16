@@ -1,0 +1,774 @@
+# ESPN mechanics handbook: claim-linked source records.
+#
+# Identity, authority, and conventions: see ../README.md.
+# One record per source. Claims cite these ids; nothing here states a mechanic.
+
+schema: espn-mechanics/sources@1
+
+# Applied to every record that does not override the field.
+defaults:
+  accessed: 2026-08-15
+  applicability: ESPN Fantasy Football, 2026 NFL season, web and ESPN Fantasy app.
+  revalidate: RM-01
+  retrieval: >-
+    Zendesk Help Center public API,
+    https://support.espn.com/api/v2/help_center/en-us/articles/<id>.json
+
+sources:
+  - id: SRC-HC-115003886632
+    title: "Add or Delete Team Managers (LM Only)"
+    url: https://support.espn.com/hc/en-us/articles/115003886632-Add-or-Delete-Team-Managers-LM-Only
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-15
+
+  - id: SRC-HC-360029528351
+    title: "Adding Free Agents"
+    url: https://support.espn.com/hc/en-us/articles/360029528351-Adding-Free-Agents
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-115003863672
+    title: "Adding/Removing a Player From the Watch List"
+    url: https://support.espn.com/hc/en-us/articles/115003863672-Adding-Removing-a-Player-From-the-Watch-List
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-47160137571988
+    title: "Adjust Scoring (LM Only)"
+    url: https://support.espn.com/hc/en-us/articles/47160137571988-Adjust-Scoring-LM-Only
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-12
+
+  - id: SRC-HC-360000042712
+    title: "Autopick Draft"
+    url: https://support.espn.com/hc/en-us/articles/360000042712-Autopick-Draft
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-21
+
+  - id: SRC-HC-360000038151
+    title: "Autopick Draft: Post Draft"
+    url: https://support.espn.com/hc/en-us/articles/360000038151-Autopick-Draft-Post-Draft
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-04
+
+  - id: SRC-HC-7669711607828
+    title: "Bonus Wins and Losses (LM Leagues Only)"
+    url: https://support.espn.com/hc/en-us/articles/7669711607828-Bonus-Wins-and-Losses-LM-Leagues-Only
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-12
+
+  - id: SRC-HC-360000041232
+    title: "Change Acquisition and Waiver Settings (LM Only)"
+    url: https://support.espn.com/hc/en-us/articles/360000041232-Change-Acquisition-and-Waiver-Settings-LM-Only
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-21
+
+  - id: SRC-HC-115003914792
+    title: "Change League Schedule and/or Head-to-Head Matchups (LM Leagues)"
+    url: https://support.espn.com/hc/en-us/articles/115003914792-Change-League-Schedule-and-or-Head-to-Head-Matchups-LM-Leagues
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-15
+
+  - id: SRC-HC-115003902851
+    title: "Changing Your League's Divisions (Web Only)"
+    url: https://support.espn.com/hc/en-us/articles/115003902851-Changing-Your-League-s-Divisions-Web-Only
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-15
+
+  - id: SRC-HC-360000036711
+    title: "Claim a Player Off Waivers"
+    url: https://support.espn.com/hc/en-us/articles/360000036711-Claim-a-Player-Off-Waivers
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+    limitations: >-
+      Worked example is ESPN Fantasy Baseball (1B/3B).
+
+  - id: SRC-HC-115003914992
+    title: "Create a League"
+    url: https://support.espn.com/hc/en-us/articles/115003914992-Create-a-League
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-12
+
+  - id: SRC-HC-15713607159060
+    title: "Custom Keeper Draft Rounds (LM Leagues)"
+    url: https://support.espn.com/hc/en-us/articles/15713607159060-Custom-Keeper-Draft-Rounds-LM-Leagues
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-14
+
+  - id: SRC-HC-360035254612
+    title: "Defense and Special Team (D/ST) SCORING: The Difference between Fumble Recovered and Fumble Lost."
+    url: https://support.espn.com/hc/en-us/articles/360035254612-Defense-and-Special-Team-D-ST-SCORING-The-Difference-between-Fumble-Recovered-and-Fumble-Lost
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2020-08-18
+
+  - id: SRC-HC-115003847231
+    title: "Defense and Special Teams (D/ST) Scoring"
+    url: https://support.espn.com/hc/en-us/articles/115003847231-Defense-and-Special-Teams-D-ST-Scoring
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-16
+
+  - id: SRC-HC-47147268858900
+    title: "Delete Your League (LM Only)"
+    url: https://support.espn.com/hc/en-us/articles/47147268858900-Delete-Your-League-LM-Only
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360000038231
+    title: "Draft Dates"
+    url: https://support.espn.com/hc/en-us/articles/360000038231-Draft-Dates
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-04
+
+  - id: SRC-HC-360003780852
+    title: "Draft Methods"
+    url: https://support.espn.com/hc/en-us/articles/360003780852-Draft-Methods
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-06-05
+
+  - id: SRC-HC-360000141091
+    title: "Draft Pick Trades"
+    url: https://support.espn.com/hc/en-us/articles/360000141091-Draft-Pick-Trades
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-10
+
+  - id: SRC-HC-115003848251
+    title: "Drop a Player"
+    url: https://support.espn.com/hc/en-us/articles/115003848251-Drop-a-Player
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-15
+
+  - id: SRC-HC-15715036634004
+    title: "Edit Keeper Salaries"
+    url: https://support.espn.com/hc/en-us/articles/15715036634004-Edit-Keeper-Salaries
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360000137872
+    title: "Editing Autopick Draft Strategy"
+    url: https://support.espn.com/hc/en-us/articles/360000137872-Editing-Autopick-Draft-Strategy
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-06-05
+    limitations: >-
+      Worked examples are ESPN Fantasy Baseball (1B, RBIs); the article states they apply to all fantasy sports.
+
+  - id: SRC-HC-115003850751
+    title: "Editing Your League's Playoff Schedule"
+    url: https://support.espn.com/hc/en-us/articles/115003850751-Editing-Your-League-s-Playoff-Schedule
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-15
+
+  - id: SRC-HC-360000137892
+    title: "Enable/Disable Draft Pick Trading: LM Leagues"
+    url: https://support.espn.com/hc/en-us/articles/360000137892-Enable-Disable-Draft-Pick-Trading-LM-Leagues
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-04
+
+  - id: SRC-HC-115003857552
+    title: "ESPN Fantasy Football"
+    url: https://support.espn.com/hc/en-us/articles/115003857552-ESPN-Fantasy-Football
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-10
+
+  - id: SRC-HC-360052266492
+    title: "ESPN Fantasy Sports - How to be a Great League Manager - Part 1"
+    url: https://support.espn.com/hc/en-us/articles/360052266492-ESPN-Fantasy-Sports-How-to-be-a-Great-League-Manager-Part-1
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-02-13
+    limitations: >-
+      Video description only.
+
+  - id: SRC-HC-360052715971
+    title: "ESPN Fantasy Sports - How to be a Great League Manager - Part 2"
+    url: https://support.espn.com/hc/en-us/articles/360052715971-ESPN-Fantasy-Sports-How-to-be-a-Great-League-Manager-Part-2
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-02-13
+    limitations: >-
+      Video description only.
+
+  - id: SRC-HC-47159628847508
+    title: "Fair Play / Conduct: Impeding Other Team Managers"
+    url: https://support.espn.com/hc/en-us/articles/47159628847508-Fair-Play-Conduct-Impeding-Other-Team-Managers
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-12
+
+  - id: SRC-HC-115003845711
+    title: "Fair Play and Conduct"
+    url: https://support.espn.com/hc/en-us/articles/115003845711-Fair-Play-and-Conduct
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-04
+    limitations: >-
+      Section H names 'ESPN Fantasy Baseball League Manager leagues' inside a football article.
+
+  - id: SRC-HC-115003903111
+    title: "Fair Play/Conduct (Collusive Transaction)"
+    url: https://support.espn.com/hc/en-us/articles/115003903111-Fair-Play-Conduct-Collusive-Transaction
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-15
+
+  - id: SRC-HC-115003903131
+    title: "Fair Play/Conduct (Multiple Teams)"
+    url: https://support.espn.com/hc/en-us/articles/115003903131-Fair-Play-Conduct-Multiple-Teams
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2020-08-20
+
+  - id: SRC-HC-115003845751
+    title: "Fantasy Football 101"
+    url: https://support.espn.com/hc/en-us/articles/115003845751-Fantasy-Football-101
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2021-07-26
+    limitations: >-
+      Body is a welcome paragraph with no mechanics.
+
+  - id: SRC-HC-115003862972
+    title: "Fantasy Football Acronyms"
+    url: https://support.espn.com/hc/en-us/articles/115003862972-Fantasy-Football-Acronyms
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360012409372
+    title: "Fantasy Football Glossary and Terms"
+    url: https://support.espn.com/hc/en-us/articles/360012409372-Fantasy-Football-Glossary-and-Terms
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2021-07-26
+    limitations: >-
+      Body defers to an off-site glossary URL.
+
+  - id: SRC-HC-47190901074708
+    title: "H2H Points League: Playoff Seeding Tiebreakers"
+    url: https://support.espn.com/hc/en-us/articles/47190901074708-H2H-Points-League-Playoff-Seeding-Tiebreakers
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360035123032
+    title: "How does the Injured Reserve / Injury List impact Waivers?"
+    url: https://support.espn.com/hc/en-us/articles/360035123032-How-does-the-Injured-Reserve-Injury-List-impact-Waivers
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-10
+
+  - id: SRC-HC-115003850331
+    title: "How does the Trade Deadline work?"
+    url: https://support.espn.com/hc/en-us/articles/115003850331-How-does-the-Trade-Deadline-work
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-8181547483924
+    title: "How to activate Auto Control (AI) Team Management (LM Leagues only)"
+    url: https://support.espn.com/hc/en-us/articles/8181547483924-How-to-activate-Auto-Control-AI-Team-Management-LM-Leagues-only
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360048828552
+    title: "How To Set up Your League:  Trade Review"
+    url: https://support.espn.com/hc/en-us/articles/360048828552-How-To-Set-up-Your-League-Trade-Review
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2025-06-18
+    limitations: >-
+      Body is empty.
+
+  - id: SRC-HC-360049308631
+    title: "How To Set Up Your League: Acquisition and Waiver Settings"
+    url: https://support.espn.com/hc/en-us/articles/360049308631-How-To-Set-Up-Your-League-Acquisition-and-Waiver-Settings
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2025-06-18
+    limitations: >-
+      Body is a single 'click here' link; carries no mechanics text.
+
+  - id: SRC-HC-360048828792
+    title: "How To Set Up Your League: Injured Reserve (IR) Settings"
+    url: https://support.espn.com/hc/en-us/articles/360048828792-How-To-Set-Up-Your-League-Injured-Reserve-IR-Settings
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2023-10-09
+    limitations: >-
+      Body is a one-line note that LMs may add IR slots.
+
+  - id: SRC-HC-47191636761492
+    title: "How to Vote on a Trade"
+    url: https://support.espn.com/hc/en-us/articles/47191636761492-How-to-Vote-on-a-Trade
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+    limitations: >-
+      Quotes a notification subject line naming Fantasy Baseball.
+
+  - id: SRC-HC-115003915372
+    title: "Impeding Other Team Managers"
+    url: https://support.espn.com/hc/en-us/articles/115003915372-Impeding-Other-Team-Managers
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2020-08-20
+
+  - id: SRC-HC-360000070552
+    title: "Keeper Leagues"
+    url: https://support.espn.com/hc/en-us/articles/360000070552-Keeper-Leagues
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360000140711
+    title: "League Manager In-Draft Abilities - Website"
+    url: https://support.espn.com/hc/en-us/articles/360000140711-League-Manager-In-Draft-Abilities-Website
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-04-15
+
+  - id: SRC-HC-360012530592
+    title: "League Manager Powers"
+    url: https://support.espn.com/hc/en-us/articles/360012530592-League-Manager-Powers
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-06-05
+
+  - id: SRC-HC-360031085331
+    title: "League Scoring Types: Standard and Non-PPR"
+    url: https://support.espn.com/hc/en-us/articles/360031085331-League-Scoring-Types-Standard-and-Non-PPR
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360012409752
+    title: "League Settings & Roster Lock Times"
+    url: https://support.espn.com/hc/en-us/articles/360012409752-League-Settings-Roster-Lock-Times
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-07
+
+  - id: SRC-HC-115003927611
+    title: "League Types"
+    url: https://support.espn.com/hc/en-us/articles/115003927611-League-Types
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2021-08-05
+
+  - id: SRC-HC-46844252151572
+    title: "League Types in ESPN Fantasy"
+    url: https://support.espn.com/hc/en-us/articles/46844252151572-League-Types-in-ESPN-Fantasy
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360000071172
+    title: "Leave a League or Remove a Team Manager"
+    url: https://support.espn.com/hc/en-us/articles/360000071172-Leave-a-League-or-Remove-a-Team-Manager
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-115003883312
+    title: "Length of Fantasy Football Season"
+    url: https://support.espn.com/hc/en-us/articles/115003883312-Length-of-Fantasy-Football-Season
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360000065991
+    title: "Length of Fantasy Football Season"
+    url: https://support.espn.com/hc/en-us/articles/360000065991-Length-of-Fantasy-Football-Season
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-115003938712
+    title: "Lineup Lock Times"
+    url: https://support.espn.com/hc/en-us/articles/115003938712-Lineup-Lock-Times
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2020-08-18
+
+  - id: SRC-HC-360000139452
+    title: "Live Online Snake Drafts"
+    url: https://support.espn.com/hc/en-us/articles/360000139452-Live-Online-Snake-Drafts
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-21
+
+  - id: SRC-HC-4409019593108
+    title: "LM Tools - \"Activate\" a player from IR when the player is locked"
+    url: https://support.espn.com/hc/en-us/articles/4409019593108-LM-Tools-Activate-a-player-from-IR-when-the-player-is-locked
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-04-02
+
+  - id: SRC-HC-360012762891
+    title: "Maintenance Periods"
+    url: https://support.espn.com/hc/en-us/articles/360012762891-Maintenance-Periods
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-10
+
+  - id: SRC-HC-47160849553940
+    title: "Making a Private League Public (LM Only)"
+    url: https://support.espn.com/hc/en-us/articles/47160849553940-Making-a-Private-League-Public-LM-Only
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-12
+
+  - id: SRC-DOC-CLAY-PROJGUIDE-2026
+    title: "Mike Clay's 2026 NFL Projection Guide"
+    url: https://g.espncdn.com/s/ffldraftkit/26/NFLDK2026_CS_ClayProjections2026.pdf
+    type: espn-published-projection-guide
+    authority: tier-2-espn-product-author
+    publisher_edited: 2026-08-13
+    retrieval: >-
+      Direct PDF fetch from ESPN's CDN; the "Understanding the graphics"
+      note block on page 1 carries the methodology statements.
+    limitations: >-
+      The guide is the draft-kit publication. It points readers at "the
+      projections tab inside the ESPN Fantasy game" for sortable numbers but
+      does not state that the league-applied in-game projection is the same
+      series, so the methodology statement is attributed to the guide rather
+      than to the value ESPN applies inside a league.
+
+  - id: SRC-HC-115003860512
+    title: "Moving Players on and off of the Injured Reserve (IR) and Injury List (IL)"
+    url: https://support.espn.com/hc/en-us/articles/115003860512-Moving-Players-on-and-off-of-the-Injured-Reserve-IR-and-Injury-List-IL
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-115003927711
+    title: "Offensive Content and Team Managers"
+    url: https://support.espn.com/hc/en-us/articles/115003927711-Offensive-Content-and-Team-Managers
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-15
+
+  - id: SRC-HC-360000140891
+    title: "Offline Draft"
+    url: https://support.espn.com/hc/en-us/articles/360000140891-Offline-Draft
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360000140911
+    title: "Online Draft Player Queue"
+    url: https://support.espn.com/hc/en-us/articles/360000140911-Online-Draft-Player-Queue
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2020-08-20
+
+  - id: SRC-HC-360000072252
+    title: "Player Universe"
+    url: https://support.espn.com/hc/en-us/articles/360000072252-Player-Universe
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-115003849911
+    title: "Players on Injured Reserve (IR)"
+    url: https://support.espn.com/hc/en-us/articles/115003849911-Players-on-Injured-Reserve-IR
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-115003883552
+    title: "Playoff Schedule"
+    url: https://support.espn.com/hc/en-us/articles/115003883552-Playoff-Schedule
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-15
+
+  - id: SRC-HC-115003883612
+    title: "Playoff Scoring"
+    url: https://support.espn.com/hc/en-us/articles/115003883612-Playoff-Scoring
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2025-12-11
+
+  - id: SRC-HC-115003870091
+    title: "Playoff Scoring & Tiebreakers"
+    url: https://support.espn.com/hc/en-us/articles/115003870091-Playoff-Scoring-Tiebreakers
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-04-15
+
+  - id: SRC-HC-360036952471
+    title: "Playoff Seeding: How Regular Season Standings Tiebreakers Work"
+    url: https://support.espn.com/hc/en-us/articles/360036952471-Playoff-Seeding-How-Regular-Season-Standings-Tiebreakers-Work
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-115003849751
+    title: "Position Eligibility"
+    url: https://support.espn.com/hc/en-us/articles/115003849751-Position-Eligibility
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-15
+
+  - id: SRC-HC-360000140951
+    title: "Pre-Draft - League Manager Abilities"
+    url: https://support.espn.com/hc/en-us/articles/360000140951-Pre-Draft-League-Manager-Abilities
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-04
+
+  - id: SRC-HC-115003850391
+    title: "Proposing and Accepting Trade Offers"
+    url: https://support.espn.com/hc/en-us/articles/115003850391-Proposing-and-Accepting-Trade-Offers
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-15
+    limitations: >-
+      Worked example is ESPN Fantasy Baseball (1B/3B).
+
+  - id: SRC-HC-360029528571
+    title: "Reasons Why a Waiver Pickup May Not Process"
+    url: https://support.espn.com/hc/en-us/articles/360029528571-Reasons-Why-a-Waiver-Pickup-May-Not-Process
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360004507992
+    title: "Regular Season and Playoffs Schedule in Public Leagues"
+    url: https://support.espn.com/hc/en-us/articles/360004507992-Regular-Season-and-Playoffs-Schedule-in-Public-Leagues
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-115003870271
+    title: "Regular Season Matchup Tiebreakers (LM Leagues)"
+    url: https://support.espn.com/hc/en-us/articles/115003870271-Regular-Season-Matchup-Tiebreakers-LM-Leagues
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360000140991
+    title: "Reset Draft"
+    url: https://support.espn.com/hc/en-us/articles/360000140991-Reset-Draft
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-115003939052
+    title: "Roster Dumping"
+    url: https://support.espn.com/hc/en-us/articles/115003939052-Roster-Dumping
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2020-08-18
+
+  - id: SRC-HC-115003902651
+    title: "Roster Settings"
+    url: https://support.espn.com/hc/en-us/articles/115003902651-Roster-Settings
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2020-10-07
+
+  - id: SRC-HC-115003939192
+    title: "Roster Slots (Defense)"
+    url: https://support.espn.com/hc/en-us/articles/115003939192-Roster-Slots-Defense
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2025-02-21
+
+  - id: SRC-HC-115003939432
+    title: "Roster Slots (Offense)"
+    url: https://support.espn.com/hc/en-us/articles/115003939432-Roster-Slots-Offense
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-04-02
+
+  - id: SRC-HC-360000037931
+    title: "Salary Cap Draft"
+    url: https://support.espn.com/hc/en-us/articles/360000037931-Salary-Cap-Draft
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-21
+    limitations: >-
+      Worked example names ESPN Fantasy Baseball players.
+
+  - id: SRC-HC-360000038011
+    title: "Salary Cap Draft - In Draft Process"
+    url: https://support.espn.com/hc/en-us/articles/360000038011-Salary-Cap-Draft-In-Draft-Process
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360000139352
+    title: "Salary Cap Draft Auto-Offers (Absentee Team Managers)"
+    url: https://support.espn.com/hc/en-us/articles/360000139352-Salary-Cap-Draft-Auto-Offers-Absentee-Team-Managers
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2020-08-20
+
+  - id: SRC-HC-360000042692
+    title: "Salary Cap Draft: League Manager Tools"
+    url: https://support.espn.com/hc/en-us/articles/360000042692-Salary-Cap-Draft-League-Manager-Tools
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-21
+
+  - id: SRC-HC-360000099732
+    title: "Scoring & Stat Corrections"
+    url: https://support.espn.com/hc/en-us/articles/360000099732-Scoring-Stat-Corrections
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2025-02-21
+
+  - id: SRC-HC-360020013252
+    title: "Scoring - Faked Field Goals"
+    url: https://support.espn.com/hc/en-us/articles/360020013252-Scoring-Faked-Field-Goals
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360003914032
+    title: "Scoring Formats"
+    url: https://support.espn.com/hc/en-us/articles/360003914032-Scoring-Formats
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-115003873831
+    title: "Scoring Settings"
+    url: https://support.espn.com/hc/en-us/articles/115003873831-Scoring-Settings
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-15
+
+  - id: SRC-HC-115003847311
+    title: "Setting Your Lineup"
+    url: https://support.espn.com/hc/en-us/articles/115003847311-Setting-Your-Lineup
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-46879704879892
+    title: "Snake Draft Settings for LM leagues"
+    url: https://support.espn.com/hc/en-us/articles/46879704879892-Snake-Draft-Settings-for-LM-leagues
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-04
+
+  - id: SRC-HC-115003927771
+    title: "Team Manager Inactivity (LM Leagues)"
+    url: https://support.espn.com/hc/en-us/articles/115003927771-Team-Manager-Inactivity-LM-Leagues
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-15
+
+  - id: SRC-HC-47090276933908
+    title: "Trade Deadline"
+    url: https://support.espn.com/hc/en-us/articles/47090276933908-Trade-Deadline
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-03-13
+
+  - id: SRC-HC-360000036751
+    title: "Trade Limit (LM Only)"
+    url: https://support.espn.com/hc/en-us/articles/360000036751-Trade-Limit-LM-Only
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-15
+
+  - id: SRC-HC-360000036731
+    title: "Trade Review"
+    url: https://support.espn.com/hc/en-us/articles/360000036731-Trade-Review
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-47186990340372
+    title: "Transaction Counter"
+    url: https://support.espn.com/hc/en-us/articles/47186990340372-Transaction-Counter
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-04-15
+
+  - id: SRC-HC-115003862932
+    title: "Undroppable Players List"
+    url: https://support.espn.com/hc/en-us/articles/115003862932-Undroppable-Players-List
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-07-21
+
+  - id: SRC-HC-360000095931
+    title: "Updated Standings"
+    url: https://support.espn.com/hc/en-us/articles/360000095931-Updated-Standings
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-04-15
+
+  - id: SRC-HC-115003850351
+    title: "Veto or Protest a Trade"
+    url: https://support.espn.com/hc/en-us/articles/115003850351-Veto-or-Protest-a-Trade
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-4407164936980
+    title: "Waiver Order Overview and  Free Agent Budget Tiebreaker"
+    url: https://support.espn.com/hc/en-us/articles/4407164936980-Waiver-Order-Overview-and-Free-Agent-Budget-Tiebreaker
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+    limitations: >-
+      Worked example is ESPN Fantasy Baseball (1B/3B); the football-relevant rule is the primary-position sentence.
+
+  - id: SRC-HC-360012531592
+    title: "Waiver Period"
+    url: https://support.espn.com/hc/en-us/articles/360012531592-Waiver-Period
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360000041152
+    title: "Waivers Overview"
+    url: https://support.espn.com/hc/en-us/articles/360000041152-Waivers-Overview
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-360047750711
+    title: "What happens if a professional game is suspended then resumed at a later date?"
+    url: https://support.espn.com/hc/en-us/articles/360047750711-What-happens-if-a-professional-game-is-suspended-then-resumed-at-a-later-date
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-11
+
+  - id: SRC-HC-18378552635156
+    title: "What is a Knockout League?"
+    url: https://support.espn.com/hc/en-us/articles/18378552635156-What-is-a-Knockout-League
+    type: espn-fan-support-article
+    authority: tier-1-official-product-support
+    publisher_edited: 2026-08-13

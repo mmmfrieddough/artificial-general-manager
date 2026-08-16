@@ -1,0 +1,185 @@
+# Recorded contradictions
+
+**Recorded:** August 15, 2026 · **Applicability:** 2026 NFL season
+
+Places where ESPN's own current documentation disagrees with itself. Each is
+preserved rather than resolved by synthesis: choosing one reading and writing
+it as settled fact would erase evidence a later observation needs.
+
+Every entry names the claim it belongs to, so the handbook and this file cannot
+drift apart — the module states the mechanic, this file states why it is
+uncertain.
+
+A contradiction is resolved only by an observation of actual platform behavior
+or by ESPN republishing consistently. Neither has happened for any entry below.
+
+---
+
+## C-01 — When a waiver run happens
+
+**Claim:** `WAIV-C10` · **Sources:** SRC-HC-360012531592,
+SRC-HC-360000041152, SRC-HC-360000036711
+
+Three current articles state the processing time three ways:
+
+- "The Standard league waiver process **begins** daily between 3 a.m. and
+  5 a.m. ET."
+- "The waiver period usually **expires** between 3 a.m. and 5 a.m. ET, all the
+  claims from that period will be processed based on the waiver order."
+- "Waivers are typically processed daily **around 3:00 AM ET**."
+
+The first two disagree about whether the window bounds the start or the
+expiry; the third narrows it to a point. **Consequence:** no scheduled instant
+can be relied on. Treat the run as an overnight window and detect completion
+from observed state.
+
+---
+
+## C-02 — Whether a re-dropped player returns to waivers
+
+**Claim:** `WAIV-C03` · **Sources:** SRC-HC-360012531592,
+SRC-HC-360000036711
+
+- Waiver Period: "a player who is added and released **on the same day** will
+  remain a free agent."
+- Claim a Player Off Waivers: "If a player is on a team for **less than 24
+  hours** and is dropped, they usually become a Free Agent immediately. If a
+  player is on a team for **more than 24 hours** and is dropped, they are placed
+  on Waivers."
+
+Same-calendar-day and 24-hours-rostered are different tests and disagree for a
+player added late one day and dropped early the next. **Consequence:** whether
+such a player is immediately addable is unpredictable from documentation. The
+Players page is the fact; the transaction log is not (`WAIV-C26`).
+
+---
+
+## C-03 — Which designations may occupy an IR/IL slot
+
+**Claim:** `IRIL-C15` · **Sources:** SRC-HC-115003849911,
+SRC-HC-115003860512, SRC-HC-360035123032
+
+- Players on Injured Reserve: "players with either the Out (O) or
+  Injured/Reserve (IR) status may be placed into the IR slot."
+- Moving Players on and off IR/IL: "Only players with the (IR), (IL), or (O)
+  tag can be placed on the IR/Injury List slot."
+- How does IR/IL impact Waivers: "**Only players with the IR (Injured Reserve)
+  or IL (Injury List) tag are eligible**; the day limit does not matter."
+
+The third omits `O`, which the other two admit. **Consequence:** whether an
+`O`-tagged player may be parked in the slot is documented both ways, and
+getting it wrong blocks every acquisition the team attempts. The two-of-three
+majority favors `O` being eligible, but that is a vote rather than evidence.
+
+---
+
+## C-04 — Whether standard D/ST scoring includes yards allowed
+
+**Claim:** `SCOR-C17` · **Sources:** SRC-HC-115003847231,
+SRC-HC-360003914032
+
+The D/ST explainer: "Your D/ST begins each game with 10 points (in standard
+scoring). At the time, they've given up 0 points. (worth 5 points), and they've
+allowed 0 offensive yards to their opponent (worth 5 points)."
+
+The Scoring Formats table's standard D/ST list contains points-allowed bands
+and no yards-allowed category; yards-allowed bands appear only under custom
+options, and the standard "0 points allowed" value is 5.
+
+**Consequence:** the standard D/ST baseline is either 5 or 10 points depending
+on which article is right. Read the league's enabled categories rather than
+either statement.
+
+---
+
+## C-05 — How long trade review lasts
+
+**Claim:** `TRAD-C26` · **Source:** SRC-HC-360000036731 (a single article,
+contradicting itself)
+
+- "League Managers can determine the duration of this review period: 1 day is
+  the default, 2 days, 3 days, No Trade Review."
+- Three paragraphs later: "There is a **48-hour** trade review period after a
+  trade is accepted, during which team managers can review it."
+
+**Consequence:** the review length cannot be inferred at all. It is a
+configured value and must be read from the league.
+
+---
+
+## C-06 — The playoff seeding tiebreaker order
+
+**Claim:** `SCHD-C04` · **Sources:** SRC-HC-360036952471,
+SRC-HC-360004507992, SRC-HC-115003870271
+
+- Playoff Seeding: "Seeding Tiebreaker Sequence — H2H Record, Points For,
+  IntraDivisional Record, Points Against, Coin Flip", with a note that "In all
+  public leagues, Points For is the first seeding tiebreaker."
+- Public-league schedule article: "Overall Points-For, Head-to-Head Record,
+  Division Record, Overall Points-Against, Coin Flip."
+- Regular Season Matchup Tiebreakers: "Overall points scored (**default setting
+  for all leagues** unless changed by League Manager)."
+
+The third asserts Points For is the default everywhere; the first presents H2H
+first as the standard sequence and Points For as a public-league exception.
+
+**Consequence:** the most consequential unresolved item in `MECH-SCHD`.
+Seeding cannot be predicted from documentation; read the league's configured
+tiebreaker order.
+
+---
+
+## C-07 — When the playoffs start
+
+**Claim:** `SCHD-C16` · **Sources:** SRC-HC-360000065991,
+SRC-HC-115003883552
+
+- Length of Fantasy Football Season: fourteen regular-season weeks, "Playoffs
+  will begin in **Week 15** and finish in Week 18."
+- Playoff Schedule: "Each round of the playoffs spans a two-week period
+  starting in **week 14** of the NFL regular season, unless adjusted by the
+  League Manager."
+
+Fourteen regular-season weeks and a week-14 playoff start cannot both hold.
+
+**Consequence:** week 14 is either the last regular-season week or the first
+playoff week. Read the league's schedule.
+
+---
+
+## C-08 — When a draft list can last be edited
+
+**Claim:** `DRFT-C20` · **Sources:** SRC-HC-360000042712,
+SRC-HC-360000038151, SRC-HC-360000139452, SRC-HC-360000038231
+
+- Autopick Draft, and the post-draft autopick article repeating it: "Draft
+  lists can be edited until **midnight the day before** the scheduled draft."
+- Live Online Snake Drafts: "You may edit your draft list as often as you like,
+  up until **one hour before** your scheduled draft time."
+- Draft Dates: "Draft lists can be modified **until the team's draft is held**",
+  with a recommendation to save an hour ahead.
+
+Some of the divergence is plausibly per-method, but Draft Dates contradicts
+both without qualification.
+
+**Consequence:** treat one hour before the draft as the safe deadline.
+
+---
+
+## C-09 — How long stat corrections can arrive
+
+**Claim:** `CORR-C13` · **Source:** SRC-HC-360000099732 (a single article,
+contradicting itself)
+
+- "This type of stat correction can appear up to **seven (7) days** after the
+  game was played" — stated for both post-game adjustments and corrections.
+- "The deadline for all weekly scoring or stat corrections made by the system
+  during the season is the **Saturday following the week of the game** in
+  question."
+
+For a Monday-night game the seventh day falls after that Saturday, so the two
+cannot both bind.
+
+**Consequence:** the outer bound on a settled score is uncertain by several
+days for late-week games. The article is also among the oldest cited here
+(edited February 2025), which raises the chance one statement is simply stale.

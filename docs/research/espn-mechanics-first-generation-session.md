@@ -1,0 +1,190 @@
+# ESPN Mechanics Handbook: First-Generation Session Record
+
+**Research date:** August 15, 2026
+**Method:** Complete harvest of ESPN's Fantasy Football support corpus through
+the Zendesk Help Center public API, plus ESPN's published 2026 projection guide.
+**Status:** Observed evidence and a session record. **The handbook it produced
+is authored but unreviewed, and it authorizes nothing.** Promotion into the
+runtime context path requires the separate review in
+`docs/espn-mechanics-authoring-brief.md` §10.
+**Related:** `knowledge/espn-mechanics/`, ADR 0013, ADR 0033,
+`docs/espn-mechanics-authoring-brief.md`, RM-01, RM-02
+
+## 1. What this session did
+
+It ran the first-generation authoring pass from
+`docs/espn-mechanics-authoring-brief.md` and produced the canonical modular
+source in `knowledge/espn-mechanics/`: fifteen modules, a manifest, and the
+evidence records.
+
+It did **not** build the generated full and core artifacts, write the
+validation tooling, or deliver the maintainer skill. Those are issues #80, #81,
+and #82, and the brief's §9 list is split across the four of them.
+
+## 2. Sources
+
+**Retrieval.** ESPN's support site runs on Zendesk. Its public Help Center API
+returns article bodies and metadata as JSON, and the Fantasy Football category
+(`360000094171`) paginates in two requests:
+
+```console
+curl -H 'Accept: application/json' \
+  'https://support.espn.com/api/v2/help_center/en-us/categories/360000094171/articles.json?per_page=100&page=1'
+```
+
+That returned **144 articles across 8 sections** on August 15, 2026, bodies
+included. No page was scraped and no article was fetched individually. Direct
+fetches of the rendered `support.espn.com/hc/...` pages returned HTTP 403 in
+this session; the API returned 200 for the same articles.
+
+The API also exposes `edited_at`, which the rendered page does not. That field
+is the only way to tell that a source has changed under a claim, and it is
+recorded per source.
+
+**Corpus disposition.** All 144 articles were read. 102 became cited sources.
+The remainder are account recovery, app connectivity, league chat, and the 2026
+NFL Fantasy migration — support surface rather than rules of play.
+
+**The one non-support source** is ESPN's published 2026 projection guide,
+retrieved from ESPN's CDN and dated August 13, 2026. It carries the projection
+methodology statement ADR 0033 depends on.
+
+## 3. What was established
+
+265 claims across fifteen modules:
+
+| Evidence state | Claims |
+| --- | ---: |
+| documented | 237 |
+| unknown | 13 |
+| contradictory | 9 |
+| observed | 4 |
+| inferred | 2 |
+
+Only two claims are `inferred`, which is the number to look at: the brief
+forbids promoting an inference to documented fact, and the alternative to
+inferring is recording `unknown`. That is what happened thirteen times.
+
+Every one of the brief's §3 coverage domains is addressed; `manifest.yaml`
+carries the domain-to-module map.
+
+## 4. The projection claim ADR 0033 depends on
+
+The brief singles this out, so it gets its own section.
+
+ESPN's 2026 projection guide states, verbatim:
+
+> These are 17-game projections, which is why fringe players have little to no
+> projection. Injuries will surely have an impact, so if you're comparing these
+> to player props, be sure to factor in that risk. As a baseline, consider
+> removing ~2 games worth of stats for QBs, WRs and TE, and ~3 games for RBs.
+
+The claim is therefore **source-published, not derived**, which is what ADR 0033
+requires. The positional baseline matches the figures the brief expected: ~2
+games for QB, WR, and TE, ~3 for RB.
+
+**One boundary was not crossed.** The statement is published in the draft-kit
+projection guide. That guide points readers at "the projections tab inside the
+ESPN Fantasy game" but does not say the league-applied in-game projection is the
+same series. Whether it is remains unestablished and is recorded as
+`PROJ-C07 · unknown`. Closing it needs an observation, not another document.
+
+## 5. Contradictions found
+
+Nine, recorded in `knowledge/espn-mechanics/evidence/contradictions.md`. None
+was resolved by choosing a reading. Four are worth naming here:
+
+- **C-06, playoff seeding tiebreaker order.** ESPN publishes two different
+  orderings and two different accounts of which is the default. Seeding cannot
+  be predicted from documentation.
+- **C-05, trade review length.** One article states both a configurable 1–3 day
+  period and a fixed 48 hours.
+- **C-01/C-02, waiver run timing and the re-drop rule.** Three statements of
+  the processing window, and two incompatible tests for whether a dropped
+  player returns to waivers.
+- **C-03, IR/IL eligibility.** Two articles admit an `O`-tagged player to the
+  slot; a third says only `IR`/`IL` qualify. Getting this wrong blocks every
+  acquisition a team attempts.
+
+Two of the nine are single articles contradicting themselves.
+
+## 6. `OQ-ESPN-05` is unchanged, and now has a negative result
+
+The open question asks whether one team's several claims in a single processing
+run are evaluated round-robin or consecutively, and whether that team's
+demotion applies before its own later claims in the same run.
+
+**Nothing in ESPN's published material addresses it.** The complete Fantasy
+Football corpus was searched; the documentation states that a resolved claim
+moves the receiving team to lowest priority and stops there. Secondary sources
+assert an answer without citing a primary statement, and none was adopted.
+
+That is a useful negative result rather than a gap: it establishes that no
+amount of further document research will close `OQ-ESPN-05`, and that the
+passive observation the question already plans for is the only route. Recorded
+as `WAIV-C29 · unknown`.
+
+The related sub-question — whether a run exposes a detectable start, how long
+it takes, and whether it varies between leagues — is likewise undocumented
+(`WAIV-C30`). ESPN publishes a window rather than an instant, which is
+consistent with variation but does not establish it.
+
+## 7. Size
+
+Character counts of the authored source, with tokens estimated at 3.7
+characters per token. **These are estimates, not measurements**; issue #81 owns
+tokenizer measurement against the pinned model, and `docs/context-plan.md` §4
+requires measurements rather than estimates before a mode is selected.
+
+| | Characters | Estimated tokens | Planning range |
+| --- | ---: | ---: | --- |
+| All modules | 108,075 | ~29,200 | 25,000–50,000 (`CTX-MECH-FULL`) |
+| `Core mechanics` sections | 21,144 | ~5,700 | 8,000–15,000 (`CTX-MECH-CORE`) |
+
+The full handbook lands inside its planning range. **The core lands below its
+range**, which is a finding for issues #66 and #80 rather than a defect here:
+either the core is thinner than the plan assumed, or the plan's floor was set
+against a differently scoped extraction. It should be read before the mode
+decision, not after.
+
+## 8. Limitations a reviewer should weigh
+
+- **Nothing here was verified against a live league.** Every claim rests on
+  ESPN's published text. The brief's source priority puts empirical settings and
+  state observations third, and this session made none — it had no live-league
+  access, and issue #79 carries no `execution:` label.
+- **Cross-sport boilerplate.** Seven cited articles contain text written for
+  ESPN Fantasy Baseball, including worked examples for rules this handbook
+  states. Recorded as O-01. The surrounding rule is usually still right, but
+  these are the weakest citations in the set.
+- **Seventeen cited sources were last edited before 2026**, eight of them in
+  2020. Lineup lock times and the stat-correction deadline both rest partly on
+  old text. Recorded as O-02.
+- **One league's values are absent by design**, per the brief §4. So are
+  typical or representative values from other leagues. Where this handbook
+  describes a setting, it never says what the setting usually is.
+- **The `Core mechanics` sections are an authored extraction and have not been
+  evaluated for sufficiency.** Whether they answer real questions without the
+  detail modules is a reviewer judgement and a `#66` input.
+
+## 9. Recommended follow-up
+
+For the review session (brief §10), in priority order:
+
+1. Sample `documented` claims against their sources — the seven O-01 articles
+   first.
+2. Challenge the four named contradictions; confirm none was quietly resolved
+   in prose.
+3. Judge whether the core extraction is sufficient on its own.
+4. Confirm no deployed-agent web or repository-write capability is implied
+   anywhere in the modules.
+
+For other issues:
+
+- **#81** — replace the estimates in §7 with tokenizer measurements.
+- **#66** — the core-size finding in §7 is an input to the mode decision.
+- **#82** — the maintainer skill should use the API path in §2; article ids are
+  already this handbook's source ids, so a revalidation can re-fetch exactly
+  what a claim cites and compare `edited_at` against `publisher_edited`.
+- **RM-02** — re-check the §4 projection statement each season. It was current
+  on August 13, 2026.
