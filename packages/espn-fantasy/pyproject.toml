@@ -1,0 +1,11 @@
+[project]
+name = "espn-fantasy"
+version = "0.1.0"
+description = "ESPN Fantasy league-API integration and its normalized models."
+requires-python = ">=3.14"
+license = "MIT"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

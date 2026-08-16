@@ -1,0 +1,16 @@
+[project]
+name = "fantasy-tools-mcp"
+version = "0.1.0"
+description = "Agent-facing stdio MCP adapter for fantasy calculations."
+requires-python = ">=3.14"
+license = "MIT"
+dependencies = [
+    "fantasy-engine",
+]
+
+[project.scripts]
+fantasy-tools-mcp = "fantasy_tools_mcp:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

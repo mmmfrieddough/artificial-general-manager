@@ -3,9 +3,13 @@
 ## Commands
 
 ```console agent-commands
+uv sync
 npm --prefix tools/espn-draft-harness install
 npm --prefix tools/espn-draft-harness run verify
 ```
+
+`uv sync` at the root installs every workspace member editable into one `.venv`,
+so there is no per-member install step.
 
 `verify` is the draft harness's fidelity suite: assertions that the simulator
 still matches observed ESPN behaviour, each citing a section of

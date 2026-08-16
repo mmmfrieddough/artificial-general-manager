@@ -1,0 +1,8 @@
+[tool.uv.workspace]
+members = ["packages/*", "services/*"]
+
+[tool.uv.sources]
+espn-fantasy = { workspace = true }
+fantasy-data = { workspace = true }
+fantasy-engine = { workspace = true }
+fantasy-state = { workspace = true }

@@ -1,0 +1,15 @@
+[project]
+name = "fantasy-reference"
+version = "0.1.0"
+description = "Renderer for the on-demand current fantasy reference."
+requires-python = ">=3.14"
+license = "MIT"
+dependencies = [
+    "espn-fantasy",
+    "fantasy-data",
+    "fantasy-state",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

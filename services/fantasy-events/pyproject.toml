@@ -1,0 +1,18 @@
+[project]
+name = "fantasy-events"
+version = "0.1.0"
+description = "Event-observation service delivering to OpenClaw Gateway."
+requires-python = ">=3.14"
+license = "MIT"
+dependencies = [
+    "espn-fantasy",
+    "fantasy-data",
+    "fantasy-state",
+]
+
+[project.scripts]
+fantasy-events = "fantasy_events:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
