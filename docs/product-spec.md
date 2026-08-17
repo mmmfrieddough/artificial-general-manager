@@ -1250,9 +1250,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   beneficial tactics even when they may be considered aggressive, unsporting,
   or “dirty”; ESPN conduct guidance is relevant evidence but is not
   automatically an absolute prohibition where interpretation or enforcement
-  is discretionary. The owner's league is a Customizable League, where ESPN
-  does not adjudicate conduct at all and enforcement rests with the
-  commissioner and the other managers.
+  is discretionary.
 - **FR-AUTO-016:** The permission test is **any plausible competitive benefit
   to the owner, however slight**. Improving relative standing in a zero-sum
   league is such a benefit on its own, so denying a competitor a player is
