@@ -210,18 +210,6 @@ authorized Telegram message
 - Build the canonical league, roster-slot, player, game, availability, and
   projection records those reads produce.
 
-### Recording obligations
-
-- Land the instrumentation for the passive open questions whose observation
-  window opens with the season, ahead of it. Recorded projection values
-  (`OQ-ESPN-03`) and timestamped waiver-related state transitions
-  (`OQ-ESPN-05`) each need only the read layer plus a persistence hook, and each
-  is unrecoverable afterwards, since a week that went unrecorded cannot be
-  re-observed. They belong here rather than with the capabilities that
-  eventually consume them, because those capabilities land later than the first
-  week does. Top-ten headline composition (`OQ-DATA-06`) cannot record before
-  its block exists in §4 and its window is the whole season.
-
 ### Health and operations
 
 - Ship the ADR 0039 health collector with the host: a systemd timer composing a
@@ -486,6 +474,14 @@ arrives.
   `OQ-ESPN-03` establishing that a past period's stored projected value
   preserves the pregame figure; if it is overwritten retrospectively the
   comparison is meaningless and the block does not ship.
+- **Passive-question instrumentation.** Recorded projection values
+  (`OQ-ESPN-03`) and timestamped waiver-related state transitions
+  (`OQ-ESPN-05`) land with the capabilities that consume them rather than ahead
+  of the season. Neither is relied on: each feeds a question whose negative
+  answer closes a capability rather than breaking one. The cost of that position
+  is that the observation window is not preserved, so either may go unanswered
+  for the current season. Top-ten headline composition (`OQ-DATA-06`) cannot
+  record before its block exists in §4 and its window is the whole season.
 - **Trade-review voting** (`FR-WRITE-015`, `WF-11`). The conduct classification
   is settled by ADR 0038. Where a league vote is the configured review mode,
   resolve `OQ-ESPN-06` and add the third-party pending-trade read, the vote
