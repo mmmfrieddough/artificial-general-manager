@@ -1,6 +1,6 @@
 # ADR 0002: Use one monorepo with independently packageable components
 
-**Status:** Accepted; portable seam extended to an unsupported local run by ADR 0042  
+**Status:** Accepted; portable seam extended to an unsupported local run by ADR 0042; automatic enforcement of the two dependency contracts removed by ADR 0043  
 **Date:** July 21, 2026
 
 ## Context
@@ -41,12 +41,11 @@ Each subproject must remain independently testable and packageable. Cross-cuttin
 - CI and dependency tooling can be shared.
 - Package dependency rules are still required to prevent wire details and
   credentials from leaking across boundaries. A workspace makes every member
-  importable from every other, so the rules do not enforce themselves. The two
-  whose violation would move credentials or provider wire details across a
-  boundary the security model depends on are enforced automatically; the rest
-  of the dependency direction is written guidance in `docs/architecture.md`
-  §4.1. Full layered enforcement was judged disproportionate for nine packages
-  with one maintainer.
+  importable from every other, so the rules do not enforce themselves. The
+  dependency direction is written guidance in `docs/architecture.md` §4.1,
+  reviewed rather than machine-checked under ADR 0043. Full layered
+  enforcement was judged disproportionate for nine packages with one
+  maintainer.
 - Publication/extraction of ESPN packages is deferred until an actual external consumer exists.
 
 ## Alternatives rejected

@@ -699,9 +699,9 @@ provider details must not leak into `fantasy-engine`, skills, reference output,
 or events.
 
 A workspace makes every member importable from every other, so this direction
-does not enforce itself. Two constraints are checked mechanically rather than
-by review, because violating either would move credentials or provider wire
-details across a boundary the security model depends on:
+does not enforce itself. Two constraints matter most, because violating either
+would move credentials or provider wire details across a boundary the security
+model depends on:
 
 - `fantasy-events` and `fantasy-reference` must not import any MCP package
   (`NFR-MNT-013`, `FR-CONTEXT-019`);
@@ -709,10 +709,8 @@ details across a boundary the security model depends on:
   `fantasy-data`, since Fantasy Tools performs no source reads and holds no
   credentials (§3.5, `NFR-SEC-004`).
 
-The rest of the direction above is written guidance. Full layered enforcement
-was rejected as disproportionate; the general principle is to automate a
-structural rule only where breaking it would move credentials or wire details
-across a security boundary.
+All of the direction above, including those two, is reviewed rather than
+enforced (ADR 0043).
 
 ### 4.2 Target process set
 
