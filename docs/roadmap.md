@@ -430,8 +430,9 @@ being asked first.
      roster surplus, legal alternatives, and gated add/drop/claim writes.
    - Resolve the waiver order model from league settings and implement both
      `STR-WF-PRIORITY` sub-policies plus the waiver-priority context tool. Both
-     branches receive controlled live verification, each in a league configured
-     for it, so neither depends on how any one league happens to be set up.
+     branches are fixture-tested. Controlled live verification covers whichever
+     branch the configured league exercises, and no second league is set up to
+     verify the other.
    - Define positional scarcity and build the positional market survey. This is
      repair rather than expansion: `STR-SKILL-ACQUISITION`, WF-04, and the
      reference alert set already depend on a "scarcity" concept that has no
