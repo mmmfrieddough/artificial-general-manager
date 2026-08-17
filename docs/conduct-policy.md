@@ -29,10 +29,7 @@ its own sake. The clearest case is after the owner's own elimination, when no
 competitive stake remains and any block becomes pure harm.
 
 ESPN's published conduct guidance is relevant evidence, not an automatic
-prohibition. The owner's league is a Customizable League, where ESPN's League
-Office does not adjudicate conduct at all; enforcement is the commissioner and
-the other managers, and the guidance is a statement of norms rather than a rule
-that will be applied.
+prohibition, because its interpretation and enforcement are discretionary.
 
 ## 2. Default permit
 

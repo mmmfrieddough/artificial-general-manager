@@ -1250,9 +1250,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   beneficial tactics even when they may be considered aggressive, unsporting,
   or “dirty”; ESPN conduct guidance is relevant evidence but is not
   automatically an absolute prohibition where interpretation or enforcement
-  is discretionary. The owner's league is a Customizable League, where ESPN
-  does not adjudicate conduct at all and enforcement rests with the
-  commissioner and the other managers.
+  is discretionary.
 - **FR-AUTO-016:** The permission test is **any plausible competitive benefit
   to the owner, however slight**. Improving relative standing in a zero-sum
   league is such a benefit on its own, so denying a competitor a player is
@@ -2138,7 +2136,7 @@ The following remain assumptions until versioned evidence or tests are attached:
 - the pinned OpenClaw release supports the expected main-session, Telegram, skill, cron, MCP, queue-mode, delivery-suppression, acknowledgement, idempotency, auth, and backup behaviors;
 - the selected Nix integration supports the required immutable configuration
   (`OQ-OPENCLAW-01`);
-- ESPN exposes the required data and writes for the owner's current league/season;
+- ESPN exposes the required data and writes for the configured league and current season;
 - ESPN credentials and transaction endpoints behave as observed during prior
   design research, with no assumed fixed cookie lifetime;
 - the selected VPS size is sufficient;

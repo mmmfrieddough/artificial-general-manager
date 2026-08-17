@@ -207,20 +207,11 @@ authorized Telegram message
 - Capture sanitized current-season ESPN evidence for league settings, roster,
   matchup, eligibility, game/lock state, current league-applied pregame
   projections, and recent actual league-scored results.
-- Build the canonical league, roster-slot, player, game, availability, and
-  projection records those reads produce.
-
-### Recording obligations
-
-- Land the instrumentation for the passive open questions whose observation
-  window opens with the season, ahead of it. Recorded projection values
-  (`OQ-ESPN-03`) and timestamped waiver-related state transitions
-  (`OQ-ESPN-05`) each need only the read layer plus a persistence hook, and each
-  is unrecoverable afterwards, since a week that went unrecorded cannot be
-  re-observed. They belong here rather than with the capabilities that
-  eventually consume them, because those capabilities land later than the first
-  week does. Top-ten headline composition (`OQ-DATA-06`) cannot record before
-  its block exists in §4 and its window is the whole season.
+- Build the canonical league, roster-slot, player, game, and projection records
+  those reads produce, including the game and lock state the schedule read
+  returns. The typed availability records travel with the semantics that give
+  them meaning, in §4, because their other sources arrive with Fantasy Data MCP
+  and their identity joins are open under `OQ-DATA-02`.
 
 ### Health and operations
 
@@ -369,8 +360,9 @@ being asked first.
    - Render one compact-English reference with stable-to-volatile blocks, source
      health, deterministic filtering, canonical-once output, and untrusted-data
      delimiters.
-   - Implement typed availability semantics, explicit source authority, and the
-     narrow deterministic hard-conflict rules.
+   - Add the typed availability records, then implement their semantics,
+     explicit source authority, and the narrow deterministic hard-conflict
+     rules.
    - Demonstrate clean startup without local projection history and a simulated
      refresh failure that retains and marks the cached ESPN projection.
 3. **Read-only lineup audit**
@@ -437,10 +429,10 @@ being asked first.
    - Available-player pool, FAAB/priority state, scarcity, replacement value,
      roster surplus, legal alternatives, and gated add/drop/claim writes.
    - Resolve the waiver order model from league settings and implement both
-     `STR-WF-PRIORITY` sub-policies plus the waiver-priority context tool. The
-     owner's league is priority-governed, so this branch is the one exercised
-     live; the FAB branch and its context tool are built and fixture-tested but
-     will not receive controlled live verification.
+     `STR-WF-PRIORITY` sub-policies plus the waiver-priority context tool. Both
+     branches are fixture-tested. Controlled live verification covers whichever
+     branch the configured league exercises, and no second league is set up to
+     verify the other.
    - Define positional scarcity and build the positional market survey. This is
      repair rather than expansion: `STR-SKILL-ACQUISITION`, WF-04, and the
      reference alert set already depend on a "scarcity" concept that has no
@@ -486,6 +478,14 @@ arrives.
   `OQ-ESPN-03` establishing that a past period's stored projected value
   preserves the pregame figure; if it is overwritten retrospectively the
   comparison is meaningless and the block does not ship.
+- **Passive-question instrumentation.** Recorded projection values
+  (`OQ-ESPN-03`) and timestamped waiver-related state transitions
+  (`OQ-ESPN-05`) land with the capabilities that consume them rather than ahead
+  of the season. Neither is relied on: each feeds a question whose negative
+  answer closes a capability rather than breaking one. The cost of that position
+  is that the observation window is not preserved, so either may go unanswered
+  for the current season. Top-ten headline composition (`OQ-DATA-06`) cannot
+  record before its block exists in §4 and its window is the whole season.
 - **Trade-review voting** (`FR-WRITE-015`, `WF-11`). The conduct classification
   is settled by ADR 0038. Where a league vote is the configured review mode,
   resolve `OQ-ESPN-06` and add the third-party pending-trade read, the vote
