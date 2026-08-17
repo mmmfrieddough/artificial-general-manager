@@ -80,7 +80,7 @@ of them gates a change on its own.
 ### 2.3 Discovery
 
 Most of what this project needs to learn is discovery rather than testing:
-how ESPN behaves for the owner's league, what the pinned OpenClaw release
+how ESPN behaves in a live league, what the pinned OpenClaw release
 actually does with sessions, delivery modes, MCP children, context assembly,
 and the capability catalog.
 

@@ -429,10 +429,9 @@ being asked first.
    - Available-player pool, FAAB/priority state, scarcity, replacement value,
      roster surplus, legal alternatives, and gated add/drop/claim writes.
    - Resolve the waiver order model from league settings and implement both
-     `STR-WF-PRIORITY` sub-policies plus the waiver-priority context tool. The
-     owner's league is priority-governed, so this branch is the one exercised
-     live; the FAB branch and its context tool are built and fixture-tested but
-     will not receive controlled live verification.
+     `STR-WF-PRIORITY` sub-policies plus the waiver-priority context tool. Both
+     branches receive controlled live verification, each in a league configured
+     for it, so neither depends on how any one league happens to be set up.
    - Define positional scarcity and build the positional market survey. This is
      repair rather than expansion: `STR-SKILL-ACQUISITION`, WF-04, and the
      reference alert set already depend on a "scarcity" concept that has no

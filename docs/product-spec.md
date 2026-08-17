@@ -2138,7 +2138,7 @@ The following remain assumptions until versioned evidence or tests are attached:
 - the pinned OpenClaw release supports the expected main-session, Telegram, skill, cron, MCP, queue-mode, delivery-suppression, acknowledgement, idempotency, auth, and backup behaviors;
 - the selected Nix integration supports the required immutable configuration
   (`OQ-OPENCLAW-01`);
-- ESPN exposes the required data and writes for the owner's current league/season;
+- ESPN exposes the required data and writes for the configured league and current season;
 - ESPN credentials and transaction endpoints behave as observed during prior
   design research, with no assumed fixed cookie lifetime;
 - the selected VPS size is sufficient;

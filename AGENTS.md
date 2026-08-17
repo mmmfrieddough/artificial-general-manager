@@ -119,7 +119,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   | --- | --- | --- |
   | `area:` | `espn`, `engine`, `data`, `state`, `reference`, `agent`, `events`, `infra`, `tools`, `docs` | which area of `docs/architecture.md` §4.3 the work lands in |
   | `type:` | `task`, `decision`, `research` | `decision` resolves into an ADR; `research` produces dated evidence under `docs/research/` or answers an `OQ-` |
-  | `execution:` | `live-espn`, `in-season` | needs the owner's real league, or a particular season phase. Absent means fixtures suffice |
+  | `execution:` | `live-espn`, `in-season` | needs a live ESPN league, or a particular season phase. Absent means fixtures suffice |
   | `verification:` | `live-espn` | buildable and testable against fixtures, but needs a controlled live check before the capability is enabled |
 
 - **When choosing the next issue**, take a `type: task`, `type: decision`, or
