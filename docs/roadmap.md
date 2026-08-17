@@ -207,8 +207,11 @@ authorized Telegram message
 - Capture sanitized current-season ESPN evidence for league settings, roster,
   matchup, eligibility, game/lock state, current league-applied pregame
   projections, and recent actual league-scored results.
-- Build the canonical league, roster-slot, player, game, availability, and
-  projection records those reads produce.
+- Build the canonical league, roster-slot, player, game, and projection records
+  those reads produce, including the game and lock state the schedule read
+  returns. The typed availability records travel with the semantics that give
+  them meaning, in §4, because their other sources arrive with Fantasy Data MCP
+  and their identity joins are open under `OQ-DATA-02`.
 
 ### Health and operations
 
@@ -357,8 +360,9 @@ being asked first.
    - Render one compact-English reference with stable-to-volatile blocks, source
      health, deterministic filtering, canonical-once output, and untrusted-data
      delimiters.
-   - Implement typed availability semantics, explicit source authority, and the
-     narrow deterministic hard-conflict rules.
+   - Add the typed availability records, then implement their semantics,
+     explicit source authority, and the narrow deterministic hard-conflict
+     rules.
    - Demonstrate clean startup without local projection history and a simulated
      refresh failure that retains and marks the cached ESPN projection.
 3. **Read-only lineup audit**
