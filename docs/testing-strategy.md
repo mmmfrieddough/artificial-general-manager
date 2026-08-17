@@ -60,28 +60,17 @@ tests — the optimizer is the plausible case — but neither is required.
 
 ### 2.2 Standing checks
 
-Four checks run on every change:
+Three checks run on every change:
 
 - **secret and credential scanning** of the repository and any committed
   fixture;
 - **`ruff`** for lint and format;
-- **`mypy`** on public and cross-package interfaces;
-- **two import contracts** — `fantasy-events` and `fantasy-reference` import no
-  MCP package, and `fantasy-engine` and `fantasy-tools-mcp` import neither
-  `espn-fantasy` nor `fantasy-data`.
+- **`mypy`** on public and cross-package interfaces.
 
 Secret scanning is the one genuinely silent and permanent failure in the
 project. `OQ-PUBLISH-01` intends publication, and a leaked `espn_s2` in git
 history is not repairable by a later commit. `ruff` and `mypy` are seconds of
 runtime and stop agent-written code from rotting quietly between reviews.
-
-The import contracts are the only structural rule worth automating, and they
-qualify on the governing rule rather than on tidiness. A workspace makes every
-member importable from every other, so either violation is one line that
-reviews cleanly, runs correctly, and moves credentials or provider wire details
-across a boundary the security model depends on — `NFR-SEC-004` and
-`NFR-MNT-013` stated as code. The rest of the dependency direction in
-`docs/architecture.md` §4.1 stays written guidance.
 
 Other static checks — Nix evaluation, Ansible lint, schema validation,
 dependency consistency, relative-link checking, whitespace — are adopted when

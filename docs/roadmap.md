@@ -74,9 +74,9 @@ authorized Telegram message
 
 - Lay out the repository before implementation starts: the `uv` workspace with
   its virtual root, `just` as the task entry point, one flake carrying the whole
-  toolchain and the development shell, the two enforced import contracts, secret
-  scanning, relative-link checking, and a `README.md` that maps which documents
-  are authoritative and which are history. Dependency and
+  toolchain and the development shell, secret scanning, relative-link checking,
+  and a `README.md` that maps which documents are authoritative and which are
+  history. Dependency and
   toolchain updates arrive as unmerged pull requests from Renovate, which covers
   flake inputs, the workspace lockfile, and workflow references in one
   configuration; Dependabot handles no Nix, which would mean either two update
