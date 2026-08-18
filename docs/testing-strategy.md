@@ -1,7 +1,7 @@
 # Testing Strategy
 
 **Status:** Durable verification source of truth  
-**Last updated:** August 17, 2026
+**Last updated:** August 18, 2026
 **Related:** ADR 0040, ADR 0044, `docs/product-spec.md`, `docs/architecture.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, and
 `docs/open-questions.md`
@@ -99,12 +99,19 @@ built. Do not convert it into a standing harness.
 
 ### 2.4 Verification by use
 
-Model behavior is verified by running the assistant against the owner's real
-league, read-only, and watching what it does before writes are enabled.
+Model behavior is verified by running the assistant against the test league,
+read-only, and watching what it does before writes are enabled.
 
 This is a weaker guarantee than an exercise catalog claims to offer and a
 stronger one than a catalog delivers, because it exercises the real prompt,
-the real context assembly, and the real league rather than a toy situation.
+the real context assembly, and a real league rather than a toy situation. A
+league with a completed draft and populated rosters is not a toy: what makes
+an exercise catalog weak is the situation it invents, not the league it runs
+in.
+
+Nothing in development or research connects to the owner's own league. Only
+the deployed installation reads it, and what the owner judges from watching it
+there is listed with the other manual checks in §7.
 
 An observation that reveals a genuine behavioral gap is fixed where behavior
 is determined — `docs/strategy-spec.md`, the skill's procedure text,
@@ -193,27 +200,42 @@ control. ADR 0044 records why this replaced sanitizing a capture in place.
 
 ### 3.2 Live data and the test league
 
-A self-created test league on a second account is the environment for ESPN
-mechanics: wire shapes, transaction behavior, draft protocol, and settings
-variations. It costs nothing and involves no real league.
+A self-created test league is the environment for every ESPN question the
+project has: wire shapes, transaction behavior, draft protocol, and settings
+variations. It costs nothing, and nothing in development or research connects
+to the owner's own league at any point. No capability may depend on a
+particular league's configured values.
 
-Two limits are structural rather than incidental:
+Two test accounts hold teams in it, one league commissioner and one ordinary
+manager. That pair is what makes the ordinary-manager surface checkable, which
+is the question `AS-ESPN-04` records about the `draftStrategy` board write, and
+it makes the whole trade proposal path stageable rather than waited for: one
+team proposes, the other declines or lets the offer expire.
 
-- A league the owner creates makes that account **commissioner**. Holding a
-  second, non-commissioner account in the same league is what makes the
-  ordinary-manager surface checkable, which is the question `AS-ESPN-04`
-  records about the `draftStrategy` board write.
-- A test league has no other real managers. Waiver processing runs, inbound
-  trade offers, and review votes cannot be exercised in it.
+One limit is structural. A trade between the only two managed teams leaves
+nobody eligible to vote on it, so the third-party review vote cannot be
+exercised. A capability depending on it ships verified by fixture and
+reasoning, and is confirmed the first time it occurs for real. Say so in the
+release record rather than implying parity with what was actually tested.
 
-Capabilities depending on those ship verified by fixture and reasoning, and
-are confirmed the first time they occur for real. Say so in the release record
-rather than implying parity with what was actually tested.
+The commissioner account configures a league to suit an experiment, so a
+setting a question depends on is arranged rather than waited for. Two kinds of
+league are not experiments: one carrying a completed draft, and any league held
+as a record of ESPN's defaults.
 
-Where the owner's actual league is the only realistic environment:
+**A default is only readable while the league showing it has never been
+modified.** The interface does not distinguish a default from a value somebody
+set, so the evidence is the reading together with the fact that nothing ever
+wrote to that league. The first write spends it permanently, which is why
+defaults are captured whole, and captured before any write access exists,
+rather than field by field as questions arise.
+
+`CONTRIBUTING.md` carries the credentials and how to use them.
+
+The first exercise of any new write:
 
 - use reads first;
-- use dry-run for every new write;
+- use dry-run;
 - select a reversible, low-risk action;
 - capture explicit approval;
 - verify the final ESPN state;
@@ -236,7 +258,12 @@ Write access is enabled in four stages:
 
 A later stage does not become available merely because an earlier one
 succeeded. This is the one piece of gate discipline worth keeping, because an
-ESPN write is the project's only irreversible action.
+ESPN write against the owner's league is the project's only irreversible
+action.
+
+Every stage runs in the test league, where a lineup change is reversible and
+costs nothing. The owner's installation inherits a write only once it has been
+through them.
 
 Autonomous writes remain disabled until the committed allowlist is non-empty
 and each entry has been exercised.

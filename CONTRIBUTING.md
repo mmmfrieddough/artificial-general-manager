@@ -88,6 +88,45 @@ directory, and each carries a README with a worked invocation.
 
 `just fmt` formats the repository's Nix files.
 
+### ESPN test league access
+
+Live ESPN work runs against a test league. Nothing in development or research
+connects to a real one, and no capability may depend on a particular league's
+configured values. Two test accounts hold teams in the league, one league
+commissioner and one ordinary manager.
+
+Credentials come from the environment. Set them in `.envrc.local`, which
+`direnv` sources and `.gitignore` excludes:
+
+```console
+export AGM_TEST_LEAGUE_ID=...
+export AGM_TEST_MANAGER_SWID=...
+export AGM_TEST_MANAGER_ESPN_S2=...
+export AGM_TEST_COMMISSIONER_SWID=...
+export AGM_TEST_COMMISSIONER_ESPN_S2=...
+```
+
+`SWID` and `espn_s2` are browser cookies. Sign in as the account, open a fantasy
+page for the league, and copy both from that session. No published lifetime
+exists for them, so work that suddenly fails to authenticate usually needs them
+refreshed rather than debugged. The league ID is here so that nothing has to go
+looking for it.
+
+**Use the manager credentials unless the work genuinely needs commissioner
+rights.** An ordinary manager account cannot rewrite league settings, which is
+what keeps a settings-dependent observation from being invalidated by the
+session making it. Reads, roster and lineup work, and trade proposals need only
+the manager account.
+
+**Leave the commissioner variables unset until the league defaults have been
+recorded.** `docs/testing-strategy.md` §3.2 explains why: a league's defaults
+are readable only while nothing has ever written to it, and the first settings
+write spends that permanently.
+
+Absent variables mean the access is unavailable, not that it failed. Work
+needing live ESPN access stops and says so rather than substituting a real
+league.
+
 **Never commit credentials or league data.** Raw ESPN captures and browser
 profiles carry account and league identifiers. Keep them in `captures/`, which
 is gitignored along with browser profile directories, and write a committed
