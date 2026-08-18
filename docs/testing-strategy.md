@@ -223,12 +223,16 @@ setting a question depends on is arranged rather than waited for. Two kinds of
 league are not experiments: one carrying a completed draft, and any league held
 as a record of ESPN's defaults.
 
-**A default is only readable while the league showing it has never been
-modified.** The interface does not distinguish a default from a value somebody
-set, so the evidence is the reading together with the fact that nothing ever
-wrote to that league. The first write spends it permanently, so defaults
-are captured whole rather than field by field as questions arise, and a league
-that has been configured can no longer answer the question at all.
+**A default matters only for a setting ESPN does not expose.** Where the value
+is readable, the league's own state answers the question and what ESPN defaults
+to changes nothing: `FR-REASON-014` already makes current state the source for
+what a league has set. Check exposure before treating a default as worth
+establishing, because most are not.
+
+Where one does matter, it is perishable. The interface does not distinguish a
+default from a value somebody set, so the evidence is the reading together with
+the fact that nothing ever wrote to that league, and the first write to it
+spends that permanently.
 
 `CONTRIBUTING.md` carries the credentials and how to use them.
 
