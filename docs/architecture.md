@@ -346,7 +346,6 @@ openclaw/workspace/
 ├── AGENTS.md
 ├── SOUL.md
 ├── IDENTITY.md                 # optional if a product identity is selected
-├── fantasy-policy.md
 ├── fantasy-strategy.md
 ├── mechanics/
 │   ├── full-handbook.md
@@ -379,10 +378,14 @@ The workspace is a purpose-built agent package, not OpenClaw's mutable
 personal-assistant home. Pre-seed it and disable the starter bootstrap ritual.
 Replace the stock `AGENTS.md` rather than extending it. `AGENTS.md` contains
 the concise operating contract and standing authority; `SOUL.md` contains only
-the short conversational posture. `USER.md` is the writable directive memory
-layer described in §3.11. `TOOLS.md` and `HEARTBEAT.md` are unused initially,
-and `BOOTSTRAP.md` is absent. Blank read-only placeholders may be packaged only
-if the pinned release otherwise emits missing-file markers.
+the short conversational posture. Policy has no file of its own. Only the
+recognized bootstrap set composes into every run, so a separate policy file
+would depend on the unresolved stable-context mechanism that carries strategy
+and mechanics, and safety and authorization rules that might not be present are
+worse than none. `USER.md` is the writable directive memory layer described in
+§3.11. `TOOLS.md` and `HEARTBEAT.md` are unused initially, and `BOOTSTRAP.md`
+is absent. Blank read-only placeholders may be packaged only if the pinned
+release otherwise emits missing-file markers.
 
 Total bootstrap injection is capped, and files exceeding budget are truncated
 silently in the injected copy. `agents.defaults.bootstrapMaxChars` and
@@ -395,7 +398,7 @@ Ownership rules:
 
 - global invariant behavior and tool-use rules belong in the global policy layer;
 - the autonomous-write allowlist and portable conduct constraints have one
-  authoritative version-controlled policy home;
+  authoritative version-controlled policy home, which is `AGENTS.md`;
 - personal preferences, house rules, league conventions, and other
   owner/league-specific knowledge belong in mutable installation memory;
 - persistent strategy context contains complete common researched principles,
@@ -408,7 +411,7 @@ Ownership rules:
   explicit triggers in an owning skill.
 
 The installed OpenClaw workspace is a mixed-permission namespace. Git/Nix
-bootstrap files, policy, mechanics, strategy, and skills are read-only to the
+bootstrap files, mechanics, strategy, and skills are read-only to the
 deployed agent. Root `USER.md` and `MEMORY.md` are individually writable
 installation files; no dated `memory/` journal, `DREAMS.md`, or other writable
 workspace knowledge path exists. OpenClaw runtime/index state is a separate
