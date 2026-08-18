@@ -96,7 +96,7 @@ configured values. Two test accounts hold teams in the league, one league
 commissioner and one ordinary manager.
 
 Credentials come from the environment. Set them in `.envrc.local`, which
-`direnv` sources and `.gitignore` excludes:
+`.gitignore` excludes and `.envrc` sources for anyone using `direnv`:
 
 ```console
 export AGM_TEST_LEAGUE_ID=...
@@ -105,6 +105,8 @@ export AGM_TEST_MANAGER_ESPN_S2=...
 export AGM_TEST_COMMISSIONER_SWID=...
 export AGM_TEST_COMMISSIONER_ESPN_S2=...
 ```
+
+Without `direnv`, source that file in the shell that runs the work.
 
 `SWID` and `espn_s2` are browser cookies. Sign in as the account, open a fantasy
 page for the league, and copy both from that session. No published lifetime
