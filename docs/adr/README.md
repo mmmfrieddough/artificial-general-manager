@@ -15,7 +15,7 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0001](0001-openclaw-agent-host.md) | OpenClaw as the agent host and one-assistant runtime | Accepted; verification obligations narrowed by ADR 0040 |
 | [0002](0002-monorepo.md) | One monorepo with independently packageable components | Accepted; portable seam extended to an unsupported local run by ADR 0042 |
 | [0003](0003-native-nixos-vps.md) | Native NixOS VPS provisioned with OpenTofu | Superseded by ADR 0030 |
-| [0004](0004-custom-semantic-espn-integration.md) | Custom semantic ESPN integration hiding undocumented wire details | Accepted |
+| [0004](0004-custom-semantic-espn-integration.md) | Custom semantic ESPN integration hiding undocumented wire details | Accepted; fixture form amended by ADR 0044 |
 | [0005](0005-agent-facing-mcp-boundaries.md) | Separate agent-facing MCP services; shared libraries internally | Superseded by ADR 0021 |
 | [0006](0006-gateway-event-delivery.md) | Direct best-effort Gateway event delivery with simple checkpoints | Accepted; queue mode and delivery semantics amended by ADR 0032 |
 | [0007](0007-storage-model.md) | Git/OpenClaw/SQLite storage split; no Postgres | Superseded by ADR 0014 |
@@ -51,9 +51,10 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0037](0037-draft-day-schedule-and-post-draft-record.md) | Draft jobs derived live from a mutable schedule; tier sheet accepted; post-draft record with lineup-scored roster ranking and no grade | Accepted; extends ADR 0036 |
 | [0038](0038-tiered-conduct-classification.md) | Tiered conduct classification with default permit and an unenumerated tier 1 | Accepted; amends ADR 0008, corrects `FR-AUTO-016` |
 | [0039](0039-external-liveness-monitoring.md) | External dead-man's-switch liveness monitoring with an agent-unaware host collector | Accepted; narrows `FR-CONV-012`, amends ADR 0029's cadence default |
-| [0040](0040-verification-scoped-to-silent-failures.md) | Verification scoped to failures that are silent and expensive | Accepted; rewrites `docs/testing-strategy.md`, retires the `STR-EX-*` namespace |
+| [0040](0040-verification-scoped-to-silent-failures.md) | Verification scoped to failures that are silent and expensive | Accepted; rewrites `docs/testing-strategy.md`, retires the `STR-EX-*` namespace; fixture form amended by ADR 0044 |
 | [0041](0041-python-dependencies-in-the-nix-closure.md) | Python dependencies enter the Nix closure from the lockfile rather than being installed at deploy | Accepted; entry-point resolution constrained by ADR 0042 |
 | [0042](0042-portable-openclaw-configuration.md) | One portable OpenClaw configuration consumed by NixOS and by an unsupported local run | Accepted; extends ADR 0002, constrains ADR 0041, rewrites `NFR-OPS-002` and `NFR-OPS-008`, adds `NFR-OPS-011` |
 | [0043](0043-dependency-direction-reviewed-not-enforced.md) | Dependency direction is reviewed rather than enforced | Accepted; amends ADR 0002, removes a standing check from `docs/testing-strategy.md` §2.2 |
+| [0044](0044-hand-written-fixtures.md) | Fixtures are written by hand from a capture that stays local | Accepted; amends ADR 0004 and ADR 0040, rewrites `docs/testing-strategy.md` §3.1 |
 
 Unresolved choices are not ADRs until decided; they remain in `docs/open-questions.md`.
