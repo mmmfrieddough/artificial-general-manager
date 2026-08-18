@@ -65,14 +65,17 @@ def availability(player, factors, qb_rank):
 
 
 def build(players, cfg, factors):
-    pool = [dict(x) for x in players if x.get("j") is not None and x.get("p") in POSITIONS]
+    pool = [
+        dict(x) for x in players if x.get("j") is not None and x.get("p") in POSITIONS
+    ]
 
     # QB tier is keyed to projection rank, not to ESPN's rank or last year's
     # finish -- it is a statement about expected role this season.
     qb_rank = {
         p["i"]: i + 1
-        for i, p in enumerate(sorted((x for x in pool if x["p"] == "QB"),
-                                     key=lambda x: -x["j"]))
+        for i, p in enumerate(
+            sorted((x for x in pool if x["p"] == "QB"), key=lambda x: -x["j"])
+        )
     }
     for p in pool:
         p["exp"] = p["j"] * availability(p, factors, qb_rank)
@@ -112,7 +115,7 @@ def tier_breaks(board, k, window):
         if len(gaps) < window:
             continue
         for i, gap in enumerate(gaps):
-            near = gaps[max(0, i - window):i + window + 1]
+            near = gaps[max(0, i - window) : i + window + 1]
             median = statistics.median(near)
             if median > 0 and gap > k * median:
                 breaks[ranked[i + 1]["rank"]] = (pos, gap, gap / median)
@@ -121,28 +124,50 @@ def tier_breaks(board, k, window):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--projections", required=True,
-                    help="JSON list of {i,n,p,r,j} -- ESPN ids, names, positions, "
-                         "PPR draft rank, appliedTotal")
+    ap.add_argument(
+        "--projections",
+        required=True,
+        help="JSON list of {i,n,p,r,j} -- ESPN ids, names, positions, "
+        "PPR draft rank, appliedTotal",
+    )
     ap.add_argument("--factors", default=FACTORS)
     ap.add_argument("--teams", type=int, required=True)
     for slot in ("qb", "rb", "wr", "te", "k", "dst", "flex", "superflex", "bench"):
         ap.add_argument(f"--{slot}", type=int, default=0)
     ap.add_argument("--top", type=int, default=32)
-    ap.add_argument("--compare", action="store_true",
-                    help="show ESPN's own ranking beside ours")
-    ap.add_argument("--tiers", action="store_true",
-                    help="mark cliffs in the value curve")
-    ap.add_argument("--tier-k", type=float, default=4.0,
-                    help="a gap is a cliff at k x the local median gap")
-    ap.add_argument("--tier-window", type=int, default=10,
-                    help="half-width of the neighbourhood the median is taken over")
-    ap.add_argument("--emit", metavar="PATH",
-                    help="write the ordered playerId list for draftStrategy")
+    ap.add_argument(
+        "--compare", action="store_true", help="show ESPN's own ranking beside ours"
+    )
+    ap.add_argument(
+        "--tiers", action="store_true", help="mark cliffs in the value curve"
+    )
+    ap.add_argument(
+        "--tier-k",
+        type=float,
+        default=4.0,
+        help="a gap is a cliff at k x the local median gap",
+    )
+    ap.add_argument(
+        "--tier-window",
+        type=int,
+        default=10,
+        help="half-width of the neighbourhood the median is taken over",
+    )
+    ap.add_argument(
+        "--emit",
+        metavar="PATH",
+        help="write the ordered playerId list for draftStrategy",
+    )
     args = ap.parse_args()
 
-    slots = {"QB": args.qb, "RB": args.rb, "WR": args.wr,
-             "TE": args.te, "K": args.k, "DST": args.dst}
+    slots = {
+        "QB": args.qb,
+        "RB": args.rb,
+        "WR": args.wr,
+        "TE": args.te,
+        "K": args.k,
+        "DST": args.dst,
+    }
     cfg = {
         "teams": args.teams,
         "slots": slots,
@@ -154,45 +179,70 @@ def main():
 
     board, baseline = build(players, cfg, factors)
 
-    print(f"{args.teams} teams | starters {slots} flex {args.flex} bench {args.bench}"
-          f" | {cfg['rounds']} rounds")
-    print("VORP baselines (expected points): "
-          + "  ".join(f"{k} {v:.0f}" for k, v in baseline.items()))
+    print(
+        f"{args.teams} teams | starters {slots} flex {args.flex} bench {args.bench}"
+        f" | {cfg['rounds']} rounds"
+    )
+    print(
+        "VORP baselines (expected points): "
+        + "  ".join(f"{k} {v:.0f}" for k, v in baseline.items())
+    )
     print()
 
     if args.compare:
         by_espn = sorted((x for x in board if x.get("r")), key=lambda x: x["r"])
-        print(f"{'':>4}  {'OUR BOARD (VORP, measured availability)':<44}"
-              f"{'ESPN DRAFT RANK':<32}")
-        print(f"{'#':>4}  {'pos':<5}{'player':<24}{'value':>6}   "
-              f"{'pos':<5}{'player':<22}{'proj':>6}")
+        print(
+            f"{'':>4}  {'OUR BOARD (VORP, measured availability)':<44}"
+            f"{'ESPN DRAFT RANK':<32}"
+        )
+        print(
+            f"{'#':>4}  {'pos':<5}{'player':<24}{'value':>6}   "
+            f"{'pos':<5}{'player':<22}{'proj':>6}"
+        )
         for i in range(args.top):
             a, b = board[i], by_espn[i]
             mark = " " if a["i"] == b["i"] else "*"
-            print(f"{i+1:>4}{mark} {a['p']:<5}{a['n'][:23]:<24}{a['v']:>6.0f}   "
-                  f"{b['p']:<5}{b['n'][:21]:<22}{b['j']:>6.0f}")
-        agree = len({x["i"] for x in board[:args.top]}
-                    & {x["i"] for x in by_espn[:args.top]})
-        print(f"\nsame players in both top {args.top}: {agree}/{args.top}"
-              f"   (* marks a row where the two disagree)")
+            print(
+                f"{i + 1:>4}{mark} {a['p']:<5}{a['n'][:23]:<24}{a['v']:>6.0f}   "
+                f"{b['p']:<5}{b['n'][:21]:<22}{b['j']:>6.0f}"
+            )
+        agree = len(
+            {x["i"] for x in board[: args.top]} & {x["i"] for x in by_espn[: args.top]}
+        )
+        print(
+            f"\nsame players in both top {args.top}: {agree}/{args.top}"
+            f"   (* marks a row where the two disagree)"
+        )
     else:
         breaks = tier_breaks(board, args.tier_k, args.tier_window) if args.tiers else {}
-        for p in board[:args.top]:
+        for p in board[: args.top]:
             if p["rank"] in breaks:
                 pos, gap, ratio = breaks[p["rank"]]
-                print(f"{'':>6}===== {pos} cliff: {gap:.1f} pts ({ratio:.0f}x local) =====")
-            print(f"{p['rank']:>4}. {p['p']:<5}{p['n']:<26}"
-                  f"proj {p['j']:>6.1f}  exp {p['exp']:>6.1f}  value {p['v']:>6.1f}")
+                print(
+                    f"{'':>6}===== {pos} cliff: {gap:.1f} pts ({ratio:.0f}x local) ====="
+                )
+            print(
+                f"{p['rank']:>4}. {p['p']:<5}{p['n']:<26}"
+                f"proj {p['j']:>6.1f}  exp {p['exp']:>6.1f}  value {p['v']:>6.1f}"
+            )
         if args.tiers:
             # The cut is only worth trusting if it survives the threshold moving,
             # so the run that produces it also reports whether it does.
             counts = [
-                (k, sum(1 for r in tier_breaks(board, k, args.tier_window)
-                        if r <= args.top))
+                (
+                    k,
+                    sum(
+                        1
+                        for r in tier_breaks(board, k, args.tier_window)
+                        if r <= args.top
+                    ),
+                )
                 for k in (args.tier_k * 0.75, args.tier_k, args.tier_k * 1.5)
             ]
-            print("\nbreaks in top %d by k: " % args.top
-                  + "  ".join(f"k={k:.1f} -> {n}" for k, n in counts))
+            print(
+                "\nbreaks in top %d by k: " % args.top
+                + "  ".join(f"k={k:.1f} -> {n}" for k, n in counts)
+            )
 
     if args.emit:
         with open(args.emit, "w") as handle:

@@ -51,8 +51,10 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, "data")
-URL = ("https://github.com/nflverse/nflverse-data/releases/download/"
-       "stats_player/stats_player_reg_{year}.csv")
+URL = (
+    "https://github.com/nflverse/nflverse-data/releases/download/"
+    "stats_player/stats_player_reg_{year}.csv"
+)
 
 # The 17-game era began in 2021; earlier seasons are rescaled by 17/16 so every
 # figure is expressed on a common 17-game basis.
@@ -68,13 +70,19 @@ BANDS = {
     "RB": [(1, 12), (13, 24), (25, 36)],
     "WR": [(1, 12), (13, 24), (25, 36)],
     "TE": [(1, 12), (13, 24)],
-    "K":  [(1, 12)],
+    "K": [(1, 12)],
 }
 
 # The band each position's headline factor is drawn from. QB pools 1-16 rather
 # than taking the top 8, because QB1-8 and QB9-16 are indistinguishable
 # (see the tier test below) and everything from 17 down is handled separately.
-HEADLINE_BAND = {"QB": (1, 16), "RB": (1, 12), "WR": (1, 12), "TE": (1, 12), "K": (1, 12)}
+HEADLINE_BAND = {
+    "QB": (1, 16),
+    "RB": (1, 12),
+    "WR": (1, 12),
+    "TE": (1, 12),
+    "K": (1, 12),
+}
 
 BOOTSTRAP_REPS = 4000
 
@@ -96,7 +104,8 @@ def fetch(year, refresh=False):
 def load(year, refresh=False):
     with open(fetch(year, refresh)) as handle:
         return [
-            row for row in csv.DictReader(handle)
+            row
+            for row in csv.DictReader(handle)
             # One malformed team-aggregate row per season carries a blank
             # position and a career games total; the position filter drops it.
             if row["position"] in POSITIONS and row["player_id"] and row["games"]
@@ -116,7 +125,7 @@ def observations(seasons, position, lo, hi):
         prior = sorted(
             (p for p in seasons[year - 1] if p["position"] == position),
             key=lambda p: -float(p["fantasy_points_ppr"] or 0),
-        )[lo - 1:hi]
+        )[lo - 1 : hi]
         played = {p["player_id"]: int(p["games"]) for p in seasons[year]}
         length = schedule_length(year)
         for player in prior:
@@ -150,11 +159,13 @@ def cluster_bootstrap(rows, reps=BOOTSTRAP_REPS, seed=7):
 
 def bootstrap_difference(a, b, reps=BOOTSTRAP_REPS, seed=11):
     rng = random.Random(seed)
+
     def group(rows):
         d = collections.defaultdict(list)
         for pid, v in rows:
             d[pid].append(v)
         return d, list(d)
+
     ga, ka = group(a)
     gb, kb = group(b)
     diffs = []
@@ -187,10 +198,13 @@ def main():
     for position in POSITIONS:
         for lo, hi in BANDS[position]:
             stats = cluster_bootstrap(observations(seasons, position, lo, hi))
-            print(f"{position:4} {lo:2}-{hi:<4} {stats['rows']:8} {stats['players']:8}"
-                  f"   {stats['mean']:5.2f}   {stats['lo']:5.2f} - {stats['hi']:5.2f}")
+            print(
+                f"{position:4} {lo:2}-{hi:<4} {stats['rows']:8} {stats['players']:8}"
+                f"   {stats['mean']:5.2f}   {stats['lo']:5.2f} - {stats['hi']:5.2f}"
+            )
         headline[position] = cluster_bootstrap(
-            observations(seasons, position, *HEADLINE_BAND[position]))
+            observations(seasons, position, *HEADLINE_BAND[position])
+        )
         print()
 
     print("pairwise positional differences (headline band), clustered")
@@ -201,18 +215,22 @@ def main():
     cells = {p: observations(seasons, p, *HEADLINE_BAND[p]) for p in POSITIONS}
     skill = ("QB", "RB", "WR", "TE")
     for i, a in enumerate(skill):
-        for b in skill[i + 1:]:
+        for b in skill[i + 1 :]:
             d = bootstrap_difference(cells[a], cells[b])
             flag = "YES" if d["lo"] > 0 or d["hi"] < 0 else "no"
-            print(f"{a} vs {b}   {d['diff']:6.2f}   {d['lo']:6.2f} - {d['hi']:6.2f}      {flag}")
+            print(
+                f"{a} vs {b}   {d['diff']:6.2f}   {d['lo']:6.2f} - {d['hi']:6.2f}      {flag}"
+            )
 
     print("\nQB tier effect -- the one pre-specified hypothesis, so no correction owed")
     top = observations(seasons, "QB", 1, 8)
     deep = observations(seasons, "QB", 17, 24)
     d = bootstrap_difference(top, deep)
     flag = "YES" if d["lo"] > 0 else "no"
-    print(f"  QB1-8 vs QB17-24:  diff {d['diff']:.2f}   95% CI [{d['lo']:.2f}, {d['hi']:.2f}]"
-          f"   excludes 0: {flag}")
+    print(
+        f"  QB1-8 vs QB17-24:  diff {d['diff']:.2f}   95% CI [{d['lo']:.2f}, {d['hi']:.2f}]"
+        f"   excludes 0: {flag}"
+    )
 
     factors = {
         "basis_games": 17,
@@ -221,7 +239,8 @@ def main():
         "method": "games played, prior-season ranking, cluster bootstrap by player",
         "games_missed": {p: round(headline[p]["mean"], 2) for p in POSITIONS},
         "games_missed_ci": {
-            p: [round(headline[p]["lo"], 2), round(headline[p]["hi"], 2)] for p in POSITIONS
+            p: [round(headline[p]["lo"], 2), round(headline[p]["hi"], 2)]
+            for p in POSITIONS
         },
         # D/ST is structurally zero: a team defence does not miss games.
         "dst_games_missed": 0.0,
@@ -230,7 +249,8 @@ def main():
         "qb_tier": {
             "threshold_rank": 17,
             "deep_games_missed": round(
-                cluster_bootstrap(observations(seasons, "QB", 17, 24))["mean"], 2),
+                cluster_bootstrap(observations(seasons, "QB", 17, 24))["mean"], 2
+            ),
         },
     }
     factors["p"] = {p: round(1 - v / 17, 4) for p, v in factors["games_missed"].items()}
@@ -238,10 +258,14 @@ def main():
 
     print("\nfactors  p = 1 - games_missed/17")
     for p in POSITIONS:
-        print(f"  {p:4} missed {factors['games_missed'][p]:5.2f}   p {factors['p'][p]:.4f}")
-    print(f"  DST  missed  0.00   p 1.0000")
-    print(f"  QB rank {factors['qb_tier']['threshold_rank']}+ : "
-          f"missed {factors['qb_tier']['deep_games_missed']:.2f}")
+        print(
+            f"  {p:4} missed {factors['games_missed'][p]:5.2f}   p {factors['p'][p]:.4f}"
+        )
+    print("  DST  missed  0.00   p 1.0000")
+    print(
+        f"  QB rank {factors['qb_tier']['threshold_rank']}+ : "
+        f"missed {factors['qb_tier']['deep_games_missed']:.2f}"
+    )
 
     if args.json:
         with open(args.json, "w") as handle:

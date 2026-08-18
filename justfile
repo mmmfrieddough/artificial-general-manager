@@ -12,15 +12,23 @@ install:
     npm --prefix tools/espn-draft-harness install
 
 # What CI runs on every change.
-check: fmt-check doc-references secrets test verify-harness
+check: fmt-check lint types doc-references secrets test verify-harness
 
-# Format the repository's Nix files.
+# Format the repository's Nix and Python files.
 fmt:
     nix fmt
 
-# Format the Nix files, then fail if that changed one.
+# Format the Nix and Python files, then fail if that changed one.
 fmt-check:
     nix fmt -- --ci
+
+# Lint the Python code.
+lint:
+    ruff check
+
+# Type-check the Python code.
+types:
+    mypy
 
 # Fail when code or shipped prose cites a planning document.
 doc-references:

@@ -72,11 +72,11 @@ its own Node dependencies; this installs both:
 just install
 ```
 
-This runs what CI checks a change against: the Nix formatting, the
-planning-reference check, a credential scan of the whole history, the Python
-test suite, and `verify`, a fidelity suite asserting that the bundled ESPN draft
-simulator still matches the behaviour recorded in
-`docs/research/espn-draft-api.md`:
+This runs what CI checks a change against: the Nix and Python formatting, the
+`ruff` lint, the `mypy` type check, the planning-reference check, a credential
+scan of the whole history, the Python test suite, and `verify`, a fidelity suite
+asserting that the bundled ESPN draft simulator still matches the behaviour
+recorded in `docs/research/espn-draft-api.md`:
 
 ```console
 just check
@@ -86,7 +86,7 @@ The remaining tools under `tools/` use the Python standard library only and need
 nothing beyond `python3`. They resolve their own paths, so they run from any
 directory, and each carries a README with a worked invocation.
 
-`just fmt` formats the repository's Nix files.
+`just fmt` formats the repository's Nix and Python files.
 
 ### ESPN test league access
 
