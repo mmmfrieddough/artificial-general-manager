@@ -1,6 +1,6 @@
 # Planning-document reference check
 
-Fails when application code or agent-facing prose cites a planning document.
+Fails when code or agent-facing prose cites a planning document.
 
 ```bash
 python3 check.py
@@ -13,7 +13,7 @@ directory. Exit status 1 lists every reference with its file and line.
 
 | Area | Rejected |
 | --- | --- |
-| `packages/`, `services/`, `openclaw/` | requirement ids, `ADR NNNN`, `docs/` paths, handbook claim ids |
+| `packages/`, `services/`, `openclaw/`, `tests/` | requirement ids, `ADR NNNN`, `docs/` paths, handbook claim ids |
 | `knowledge/` | requirement ids, `ADR NNNN`, `docs/` paths |
 
 Handbook claim ids like `LINE-C01` anchor the mechanics handbook's own evidence

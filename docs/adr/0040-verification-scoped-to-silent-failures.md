@@ -3,7 +3,9 @@
 **Status:** Accepted
 **Date:** August 15, 2026
 **Supersedes the verification program in:** `docs/testing-strategy.md` as it
-stood before this record; retires the `STR-EX-*` identifier namespace
+stood before this record; retires the `STR-EX-*` identifier namespace  
+**Amended:** August 17, 2026 by ADR 0044: captures are not committed, so the
+retained sanitization rules govern hand-written fixtures
 
 ## Context
 
@@ -139,7 +141,8 @@ the highest-friction, lowest-yield category.
 - The sanitization rules governing what may be committed are retained in full.
   They are what the secret scanning enforces, and they are the one control
   standing between a capture and a permanent leak in a repository intended for
-  publication.
+  publication. ADR 0044 later removed the committed capture itself, and those
+  rules now govern the hand-written fixture that replaced it.
 - Re-expanding verification later is permitted, but an addition is argued
   against the governing rule rather than against taste. A proposal that cannot
   name a failure which is both silent and expensive does not qualify.

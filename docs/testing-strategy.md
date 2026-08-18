@@ -1,8 +1,8 @@
 # Testing Strategy
 
 **Status:** Durable verification source of truth  
-**Last updated:** August 16, 2026
-**Related:** ADR 0040, `docs/product-spec.md`, `docs/architecture.md`,
+**Last updated:** August 18, 2026
+**Related:** ADR 0040, ADR 0044, `docs/product-spec.md`, `docs/architecture.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, and
 `docs/open-questions.md`
 
@@ -62,15 +62,20 @@ tests — the optimizer is the plausible case — but neither is required.
 
 Three checks run on every change:
 
-- **secret and credential scanning** of the repository and any committed
-  fixture;
+- **secret and credential scanning** of the whole history, not only of the
+  change in front of it;
 - **`ruff`** for lint and format;
 - **`mypy`** on public and cross-package interfaces.
 
 Secret scanning is the one genuinely silent and permanent failure in the
 project. `OQ-PUBLISH-01` intends publication, and a leaked `espn_s2` in git
-history is not repairable by a later commit. `ruff` and `mypy` are seconds of
-runtime and stop agent-written code from rotting quietly between reviews.
+history is not repairable by a later commit. It runs as a pre-commit hook as
+well, because the cheapest place to stop a credential is before the commit
+exists, and its patterns are asserted against the values this project holds:
+neither ESPN session value looks like a credential to a generic rule, and a
+rule that stopped matching would leave every scan reporting a clean
+repository. `ruff` and `mypy` are seconds of runtime and stop agent-written
+code from rotting quietly between reviews.
 
 Other static checks — Nix evaluation, Ansible lint, schema validation,
 dependency consistency, relative-link checking, whitespace — are adopted when
@@ -94,12 +99,19 @@ built. Do not convert it into a standing harness.
 
 ### 2.4 Verification by use
 
-Model behavior is verified by running the assistant against the owner's real
-league, read-only, and watching what it does before writes are enabled.
+Model behavior is verified by running the assistant against the test league,
+read-only, and watching what it does before writes are enabled.
 
 This is a weaker guarantee than an exercise catalog claims to offer and a
 stronger one than a catalog delivers, because it exercises the real prompt,
-the real context assembly, and the real league rather than a toy situation.
+the real context assembly, and a real league rather than a toy situation. A
+league with a completed draft and populated rosters is not a toy: what makes
+an exercise catalog weak is the situation it invents, not the league it runs
+in.
+
+Nothing in development or research connects to the owner's own league. Only
+the deployed installation reads it, and what the owner judges from watching it
+there is listed with the other manual checks in §7.
 
 An observation that reveals a genuine behavioral gap is fixed where behavior
 is determined — `docs/strategy-spec.md`, the skill's procedure text,
@@ -145,15 +157,29 @@ ADR 0040 removed.
 
 ## 3. Fixtures and test data
 
-Fixtures are captured when a test being written needs one. There is no
+Fixtures are written when a test being written needs one. There is no
 standing fixture program and no labeled corpus to maintain.
 
-### 3.1 Sanitization requirements
+### 3.1 Fixtures are written, not captured
 
-These are not negotiable and apply to every committed capture. They are what
-§2.2's secret scanning enforces.
+A live capture is how a wire shape is learned, and it stays on the machine that
+made it. What gets committed is a fixture written by hand from that capture,
+carrying only the fields the parser reads.
 
-Committed fixtures must not contain:
+What a capture holds that a written fixture does not is the field nobody knew
+existed. That is a development-time need, met by keeping the capture locally,
+rather than a reason to commit it.
+
+A research document is not a fixture. A capture is transcribed into
+`docs/research/` verbatim, because a payload nobody can re-read is a finding
+nobody can revise, and that transcription is what a hand-written fixture is
+built from. Credential material is the exception: it is replaced by a named
+placeholder that preserves the shape, as `{SWID}` does, since the shape is
+itself part of what the wire expects. Test-league, team, and player identifiers
+are recorded as observed, because a claim verified across separate leagues
+stops being checkable once they collapse into one placeholder.
+
+A committed fixture must not contain:
 
 - `espn_s2`;
 - full `SWID`;
@@ -164,33 +190,52 @@ Committed fixtures must not contain:
 - private league chat;
 - unnecessary real names, league names, or other identifying text.
 
-Use synthetic stable replacements for league, team, owner, and player
-identifiers when that does not invalidate the behavior under test. Run
-automated secret/PII scanning and review before commit.
+Writing the fixture rather than reducing a capture to one is what makes that
+list hold by construction instead of by a step somebody has to remember.
+League, team, owner, and player identifiers are synthetic and stable, and are
+written as repeated groups rather than as plausible-looking values: an
+identifier a reader cannot tell from a real one is one the scanner cannot tell
+either. §2.2's secret scanning is the backstop under all of this, not the
+control. ADR 0044 records why this replaced sanitizing a capture in place.
 
 ### 3.2 Live data and the test league
 
-A self-created test league on a second account is the environment for ESPN
-mechanics: wire shapes, transaction behavior, draft protocol, and settings
-variations. It costs nothing and involves no real league.
+A self-created test league is the environment for every ESPN question the
+project has: wire shapes, transaction behavior, draft protocol, and settings
+variations. It costs nothing, and nothing in development or research connects
+to the owner's own league at any point. No capability may depend on a
+particular league's configured values.
 
-Two limits are structural rather than incidental:
+Two test accounts hold teams in it, one league commissioner and one ordinary
+manager. That pair is what makes the ordinary-manager surface checkable, which
+is the question `AS-ESPN-04` records about the `draftStrategy` board write, and
+it makes the whole trade proposal path stageable rather than waited for: one
+team proposes, the other declines or lets the offer expire.
 
-- A league the owner creates makes that account **commissioner**. Holding a
-  second, non-commissioner account in the same league is what makes the
-  ordinary-manager surface checkable, which is the question `AS-ESPN-04`
-  records about the `draftStrategy` board write.
-- A test league has no other real managers. Waiver processing runs, inbound
-  trade offers, and review votes cannot be exercised in it.
+One limit is structural. A trade between the only two managed teams leaves
+nobody eligible to vote on it, so the third-party review vote cannot be
+exercised. A capability depending on it ships verified by fixture and
+reasoning, and is confirmed the first time it occurs for real. Say so in the
+release record rather than implying parity with what was actually tested.
 
-Capabilities depending on those ship verified by fixture and reasoning, and
-are confirmed the first time they occur for real. Say so in the release record
-rather than implying parity with what was actually tested.
+The commissioner account configures a league to suit an experiment, so a
+setting a question depends on is arranged rather than waited for. Two kinds of
+league are not experiments: one carrying a completed draft, and any league held
+as a record of ESPN's defaults.
 
-Where the owner's actual league is the only realistic environment:
+**A default is only readable while the league showing it has never been
+modified.** The interface does not distinguish a default from a value somebody
+set, so the evidence is the reading together with the fact that nothing ever
+wrote to that league. The first write spends it permanently, so defaults
+are captured whole rather than field by field as questions arise, and a league
+that has been configured can no longer answer the question at all.
+
+`CONTRIBUTING.md` carries the credentials and how to use them.
+
+The first exercise of any new write:
 
 - use reads first;
-- use dry-run for every new write;
+- use dry-run;
 - select a reversible, low-risk action;
 - capture explicit approval;
 - verify the final ESPN state;
@@ -213,7 +258,12 @@ Write access is enabled in four stages:
 
 A later stage does not become available merely because an earlier one
 succeeded. This is the one piece of gate discipline worth keeping, because an
-ESPN write is the project's only irreversible action.
+ESPN write against the owner's league is the project's only irreversible
+action.
+
+Every stage runs in the test league, where a lineup change is reversible and
+costs nothing. The owner's installation inherits a write only once it has been
+through them.
 
 Autonomous writes remain disabled until the committed allowlist is non-empty
 and each entry has been exercised.
@@ -246,7 +296,7 @@ because it grows without bound and nothing detects when it stops being true.
 2. State any assumption needed to proceed; do not convert an open question
    into an answer silently.
 3. Keep the change within one capability where practical.
-4. Add tests for behavior worth being wrong about, and capture a fixture only
+4. Add tests for behavior worth being wrong about, and write a fixture only
    when a test needs one.
 5. Run the narrowest relevant checks first, then whatever suite the touched
    package has.
@@ -272,7 +322,7 @@ them:
 - whether a lineup or trade recommendation is genuinely useful;
 - whether Telegram presentation and conversational continuity work on a phone;
 - selecting and approving low-risk live ESPN actions;
-- reviewing sanitized fixtures for residual private context;
+- reviewing committed fixtures for identifying content no pattern catches;
 - whether notification volume is useful rather than noisy;
 - whether the current reference is comprehensible and attention-efficient on a
   representative large league state;

@@ -73,9 +73,10 @@ just install
 ```
 
 This runs what CI checks a change against: the Nix formatting, the
-planning-reference check, the Python test suite, and `verify`, a fidelity suite
-asserting that the bundled ESPN draft simulator still matches the behaviour
-recorded in `docs/research/espn-draft-api.md`:
+planning-reference check, a credential scan of the whole history, the Python
+test suite, and `verify`, a fidelity suite asserting that the bundled ESPN draft
+simulator still matches the behaviour recorded in
+`docs/research/espn-draft-api.md`:
 
 ```console
 just check
@@ -87,10 +88,53 @@ directory, and each carries a README with a worked invocation.
 
 `just fmt` formats the repository's Nix files.
 
-**Never commit credentials or league data.** ESPN captures, browser profiles,
-and downloaded datasets are gitignored because they contain account and league
-identifiers. Issue and pull request text is not covered by any gitignore, so the
-same care applies when quoting output.
+### ESPN test league access
+
+Live ESPN work runs against a test league. Nothing in development or research
+connects to a real one, and no capability may depend on a particular league's
+configured values. Two test accounts hold teams in the league, one league
+commissioner and one ordinary manager.
+
+Credentials come from the environment. Set them in `.envrc.local`, which
+`.gitignore` excludes and `.envrc` sources for anyone using `direnv`:
+
+```console
+export AGM_TEST_LEAGUE_ID=...
+export AGM_TEST_MANAGER_SWID=...
+export AGM_TEST_MANAGER_ESPN_S2=...
+export AGM_TEST_COMMISSIONER_SWID=...
+export AGM_TEST_COMMISSIONER_ESPN_S2=...
+```
+
+Without `direnv`, source that file in the shell that runs the work.
+
+`SWID` and `espn_s2` are browser cookies. Sign in as the account, open a fantasy
+page for the league, and copy both from that session. No published lifetime
+exists for them, so work that suddenly fails to authenticate usually needs them
+refreshed rather than debugged. The league ID is here so that nothing has to go
+looking for it.
+
+**Use the manager credentials unless the work genuinely needs commissioner
+rights.** An ordinary manager account cannot rewrite league settings, which is
+what keeps a settings-dependent observation from being invalidated by the
+session making it. Reads, roster and lineup work, and trade proposals need only
+the manager account.
+
+Absent variables mean the access is unavailable, not that it failed. Work
+needing live ESPN access stops and says so rather than substituting a real
+league.
+
+**Never commit credentials or league data.** Raw ESPN captures and browser
+profiles carry account and league identifiers. Keep them in `captures/`, which
+is gitignored along with browser profile directories, and write a committed
+fixture by hand from what is there rather than committing the capture itself.
+
+A capture saved under some other name is what the credential scanning is for:
+`just secrets` reads the whole history, and the pre-commit hook `just install`
+enables reads what is staged. The hook needs `gitleaks` on `PATH` and fails
+rather than passing without it, so commit from the development shell. Issue and
+pull request text is covered by no gitignore, so the same care applies when
+quoting output.
 
 ## Where things live
 

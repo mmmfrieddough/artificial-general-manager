@@ -219,3 +219,11 @@ __marimo__/
 # direnv
 .direnv/
 .envrc.local
+
+# ESPN captures and browser profiles
+#   They carry account and league identifiers, so they stay on the machine
+#   that made them.
+captures/
+*.har
+profile*/
+*-profile/

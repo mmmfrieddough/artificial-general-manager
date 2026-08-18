@@ -1143,7 +1143,7 @@ Version control is authoritative for:
 - skills;
 - schedule policy, non-exhaustive baseline purpose catalog, ownership schema,
   and portable defaults;
-- sanitized fixtures and documentation.
+- written fixtures and documentation.
 
 Repository content is the portable baseline and is immutable to the deployed
 agent. A maintenance agent may propose reviewed repository changes under human
