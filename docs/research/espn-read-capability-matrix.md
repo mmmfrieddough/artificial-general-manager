@@ -1,0 +1,515 @@
+# ESPN Read Capability Matrix
+
+**Research date:** August 18, 2026
+**Method:** Direct authenticated API calls against the private test league
+`AGM Draft Test 02` (league `2078126874`, season 2026) using the project's own
+transport adapter and a raw prober sharing its request profile. The league is
+four teams, drafted (64 picks), and preseason: `scoringPeriodId` 1,
+`latestScoringPeriod` 1, no 2026 NFL game played. Two accounts hold teams: the
+league creator on team 1 and an ordinary manager on team 4. A small write
+battery ran against the same league for the sole purpose of creating read-side
+state that did not otherwise exist (an executed free-agent add, a pending waiver
+claim, a pending trade, and both waiver-order configurations).
+
+**This league is no longer a record of ESPN's defaults.** `waiverOrderReset`,
+`revisionHours` and `vetoVotesRequired` were written and then restored to the
+values §4.1 reports, and the completed draft record is untouched, but
+`acquisitionSettings` and `tradeSettings` here have now been written to. The
+executed add and drop stand, and the pending waiver claim and pending trade were
+left in place because the cancel path was not established (§9).
+
+**Status:** Observed evidence. Not a specification, and it authorizes no feature.
+**Related:** `docs/research/README.md`, `docs/research/espn-draft-api.md`,
+`docs/research/espn-api-traffic-policy.md`, `docs/research/espn-credential-lifecycle.md`,
+`OQ-ESPN-01`, `OQ-ESPN-03`, `AS-ESPN-01`, `AS-ESPN-03`, `AS-ESPN-04`
+
+## 1. How to read this
+
+Evidence states are the ones in `docs/research/README.md`. Sizes are rounded and
+indicative rather than exact wire bytes, recorded because `FR-READ-004` bounds
+result size and several of these are large. §9 is the register of what the
+instrument could not exhibit, and the rows below point at it rather than
+repeating it.
+
+## 2. Addresses
+
+`READS` and `WRITES` below are the two hosts `espn-draft-api.md` §2 records.
+
+| Address | Returns | Notes |
+|---|---|---|
+| `GET {READS}/seasons/{season}/segments/0/leagues/{id}?view=…` | One league document per view | The whole surface below except the two rows after it |
+| `GET {READS}/seasons/{season}/segments/0/leagues/{id}/teams/{teamId}?view=mRoster` | `{id, roster}` only | 110 KB against 486 KB for the whole-league `mRoster`. The only way to read one roster without the other three, since the filter grammar has no `teams` key: see §5 |
+| `GET {READS}/seasons/{season}/segments/0/leagues/{id}/transactions/?view=mTransactions2` | A **bare JSON array**, not `{"transactions": […]}` | Same records as the league-level view |
+| `GET {READS}/seasons/{season}/segments/0/leagues/{id}/transactions/?view=mPendingTransactions` | `200` with a **zero-byte body** | Pending items are not served here even when they exist; use the league-level view |
+| `GET {READS}/seasons/{season}/segments/0/leagues/{id}/communication/?view=kona_league_communication` | `{topics}` | Accepts a `topics` filter; see §8 |
+| `GET {READS}/seasons/{season}?view=proTeamSchedules_wl` | NFL teams, bye weeks, games | `Cache-Control: max-age=300`, unlike every league read |
+| `POST {WRITES}/seasons/{season}/segments/0/leagues/{id}/settings?scoringPeriodId=0` | A settings object that is **neither a subset nor a superset** of the read | See §4.1 |
+| `POST {WRITES}/seasons/{season}/segments/0/leagues/{id}/transactions/` | The created transaction | Used only as an instrument here |
+
+## 3. View inventory
+
+**Observed, and this is the trap in the whole surface: an unrecognized view is
+not an error.** A control view named `notThere_control` returned `200` with a
+response body byte-identical to the request carrying no `view` at all, and so
+did `mSquads` and `mGameState` when checked the same way. Every name in the
+lower table did the same. A probe that reads only the status code cannot tell a
+working view from a name ESPN has never heard of, and the recognizable signal is
+that a honoured view changes the response.
+
+| View | Adds | Size | Authoritative for |
+|---|---|---|---|
+| *(no view)* | `gameId`, `id`, `members`, `scoringPeriodId`, `seasonId`, `segmentId`, `settings.name`, `status`, `teams` | 1 KB | The baseline every unrecognized name also returns |
+| `mSettings` | `settings.*` | 9 KB | League configuration, but **not completely**: see §4.1 |
+| `mTeam` | `teams[].*`, `members[].notificationSettings`, expanded `status` | 16 KB | Teams, owners, records, `waiverRank`, `transactionCounter` |
+| `mRoster` | `teams[].roster` | 486 KB | Every roster with full player records |
+| `mMatchup` | `schedule[]` with `rosterForMatchupPeriod` | 237 KB | Matchup rosters |
+| `mMatchupScore` | `schedule[]` with `totalProjectedPoints`, `pointsByScoringPeriod`, `winProbability` | 103 KB | Matchup scoring and projected totals |
+| `mBoxscore` | `schedule[]` with `rosterForCurrentScoringPeriod`, `cumulativeScore.scoreByStat` | 113 KB | Per-slot scoring detail |
+| `mScoreboard` | `schedule[]` with `totalPointsLive`, `winner` | 146 KB | Live matchup state |
+| `mStandings` | `teams[].currentSimulationResults`, reduced `schedule[]` | 6 KB | Standings and playoff simulation |
+| `mDraftDetail` | `draftDetail.picks[]`, `settings.draftSettings` | 17 KB | Completed draft record (`docs/research/espn-draft-api.md` §4) |
+| `mTransactions2` | `transactions[]` | 30 KB | Transaction history and pending items, **session-scoped**: §7 |
+| `mPendingTransactions` | `pendingTransactions[]` | 1 KB with items, 0.7 KB without | Pending items only, **session-scoped**: §7 |
+| `mStatus` | `status.creationInfo`, `status.lastUpdateInfo` | 0.9 KB | League lifecycle and waiver processing state |
+| `mNav` | `members[].isLeagueCreator`, `teams[].name`, partial settings | 3 KB | Which member is the league creator |
+| `mLiveScoring` | `schedule[].matchupPeriodId`, expanded `status` | 1 KB | Nothing further in preseason |
+| `mPositionalRatings` | `positionAgainstOpponent.positionalRatings` | 1 KB | Positional strength of schedule |
+| `mSchedule` | Expanded `status` only, and **no `schedule` key** | 0.7 KB | Nothing. `mMatchup` carries the schedule |
+| `modular` | Expanded `status` only | 0.7 KB | Nothing observed |
+| `kona_player_info` | `players[]`, `positionAgainstOpponent`; replaces the league body | 190 KB to 3.7 MB | The player pool. Size depends entirely on the filter: §5 |
+| `players_wl` | `players[]` with names and `ownership` only | 15 KB | Player identity |
+| `kona_league_communication` | `communication.topics[]` | 44 KB | Activity and chat: §8 |
+| `kona_game_state`, `proTeamSchedules_wl` | `teams[].name` only | 1.1 KB | Nothing at league level. `proTeamSchedules_wl` is a **season-level** view: §5 |
+| `allon` | Everything above plus `draftRecap`, `invited`, `processorTasks`, `scheduleSimulations`, `lastAccessInfo` | 4.2 MB | The widest single read, and the only one returning complete settings |
+
+Read the Adds column as what the view is for, not as baseline plus this: some
+honoured views measure *smaller* than the baseline because they drop `teams`,
+`members` and `settings`, and the player and communication views replace the
+league body outright.
+
+**Returned the no-view baseline byte for byte (unrecognized):** `mRosterSettings`,
+`mTeamsForWeek`, `mSquads`, `player_wl`, `mProTeamSchedules_wl`, `mGameState`,
+`mSettingsHistory`, `mSpecialEvents`, `mTradeRegime`, `mCommunication`,
+`mAggregateScore`, `mDraftBoard`, and the control. Others unprobed.
+
+## 4. Field matrix
+
+### 4.1 League settings and status
+
+**Derived**, by diffing the three payloads. `mSettings` is the natural read for
+`FR-READ-001` and it is **not the complete settings object**: `allon` is a
+strict superset, and the `POST …/settings` echo is neither. Nothing observed
+indicates which is canonical, so a field absent from `mSettings` is not absent
+from the league.
+
+| Field | View | Present | Populated when | Authoritative for |
+|---|---|---|---|---|
+| `settings.acquisitionSettings.acquisitionType` | `mSettings` | yes | always | Waiver model family. `WAIVERS_TRADITIONAL` observed; others unobserved |
+| `…waiverOrderReset` | `mSettings` | yes | always | **The waiver order model.** `true` = order regenerated each period; `false` = mover goes to last. Both observed: §7.1 |
+| `…waiverHours` | `mSettings` | yes | always | Waiver period length, `24` observed |
+| `…waiverProcessDays`, `…waiverProcessHour` | `mSettings` | yes | always | When claims process. Day names and an integer hour |
+| `…isUsingAcquisitionBudget`, `…acquisitionBudget`, `…minimumBid` | `mSettings` | yes | always | FAAB. `false`/`100`/`1` observed; a budget league was not exercised |
+| `…acquisitionLimit`, `…matchupAcquisitionLimit` | `mSettings` | yes | always | Transaction limits. `-1` observed for no limit |
+| `…transactionLockingEnabled`, `…finalPlaceTransactionEligible` | `mSettings` | yes | always | Absent from the write echo |
+| `…isUsingVickreyRules` | `allon`, write echo only | **absent from `mSettings`** | always | Bid rules |
+| `settings.tradeSettings.revisionHours` | `mSettings` | yes | always | Trade review window, `24` observed |
+| `settings.tradeSettings.vetoVotesRequired` | `mSettings` | yes | always | Veto threshold, `1` observed |
+| `settings.tradeSettings.deadlineDate`, `…max` | `mSettings` | yes | always | Trade deadline (epoch ms) and trade cap |
+| `settings.tradeSettings.acquisitionBudgetTradingDisabled` | `allon` only | **absent from `mSettings`** | always | FAAB trading |
+| `settings.rosterSettings.lineupSlotCounts` | `mSettings` | yes | always | Slot structure, keyed by slot id |
+| `…lineupLocktimeType`, `…rosterLocktimeType` | `mSettings` | yes | always | Lock granularity. `INDIVIDUAL_GAME` observed |
+| `…isUsingUndroppableList` | `mSettings` | yes | always | Whether `player.droppable` can be false |
+| `…allowHealthyIRPlayer`, `…autoPilotEnabledForInactivity` | `allon` only | **absent from `mSettings`** | always | IR legality, auto-pilot |
+| `settings.scoringSettings.scoringItems` | `mSettings` | yes | always | League-applied scoring (`docs/research/espn-draft-api.md` §8.1) |
+| `settings.scoringSettings.usingFractionalScoring`, `…maxDecimalsUsed` | `allon` only | **absent from `mSettings`** | always | How a point value should be read |
+| `settings.scheduleSettings.matchupPeriodCount`, `…playoffTeamCount`, `…divisions` | `mSettings` | yes | always | Schedule and playoff structure |
+| `status.firstScoringPeriod`, `…finalScoringPeriod` | any expanded view | yes | always | Season bounds, `1` and `17` observed |
+| `status.currentMatchupPeriod`, `…latestScoringPeriod` | *(no view)* | yes | always | Current period |
+| `status.waiverLastExecutionDate` | expanded `status` | yes | always | Last waiver run (epoch ms) |
+| `status.waiverProcessStatus` | expanded `status` | yes | **empty `{}` here** | Waiver run history. Never populated in preseason |
+| `status.isWaiverOrderEdited` | expanded `status` | yes | always | Whether a commissioner has hand-edited the order. Stayed `false` across a model flip |
+| `status.transactionScoringPeriod` | expanded `status` | yes | always | Which period a transaction is filed under |
+| `status.isActive`, `…isFull`, `…isExpired`, `…isViewable`, `…teamsJoined` | expanded `status` | yes | always | League lifecycle |
+| `settings.isPublic`, `settings.size`, `settings.restrictionType` | `mSettings` | yes | always | Visibility and size |
+
+There is **no trade-review-mode field.** `FR-READ-012` requires the review mode
+to come from authoritative settings, and the authoritative settings do not name
+it. `revisionHours` and `vetoVotesRequired` are two independent integers, and
+each was written separately and read back unchanged, including the combination
+`revisionHours: 0` with `vetoVotesRequired: 2` that the web form does not offer:
+
+```
+POST {WRITES}/…/leagues/2078126874/settings?scoringPeriodId=0
+{"tradeSettings":{"revisionHours":0}}
+→ 200, echo: {"allowOutOfUniverse":false,"deadlineDate":1796230800000,"max":-1,
+              "revisionHours":0,"vetoVotesRequired":1}
+
+{"tradeSettings":{"vetoVotesRequired":2}}
+→ 200, echo: {…,"revisionHours":0,"vetoVotesRequired":2}
+```
+
+**Derived.** The pair admits states no mode enumerates, and `allon` and the
+write echo carry no mode field either, so this is not an artifact of picking the
+wrong view. What should establish the mode instead is `OQ-ESPN-07`; this record
+does not answer it.
+
+### 4.2 Teams and the waiver order
+
+| Field | View | Present | Populated when | Authoritative for |
+|---|---|---|---|---|
+| `teams[].id`, `…abbrev`, `…name`, `…logo` | `mTeam` | yes | always | Team identity |
+| `teams[].primaryOwner`, `…owners[]` | `mTeam` | yes | always | Owner SWIDs. Match against `members[].id` |
+| `teams[].waiverRank` | `mTeam` | yes | always | **The league-wide waiver order.** One integer per team, `1` through `4` observed across four teams. This is the whole exposure; there is no separate order document. That `1` is the best priority is **inferred** from the value range, not observed through a processing run |
+| `teams[].isTransactionLocked` | `mTeam` | yes | always | Team-level transaction lock, `false` throughout |
+| `teams[].transactionCounter.{acquisitions,drops,trades,moveToIR,acquisitionBudgetSpent}` | `mTeam` | yes | always | Counts against the limits in §4.1. See the caveat below |
+| `teams[].record.{overall,home,away,division}` | `mTeam` | yes | zeroed in preseason | Standings inputs |
+| `teams[].playoffSeed`, `…currentProjectedRank`, `…draftDayProjectedRank` | `mTeam` | yes | always | Seeding and ESPN's own projection of finish |
+| `teams[].tradeBlock` | `mTeam` | yes | `{}` here | Players offered for trade. Never populated |
+| `teams[].currentSimulationResults` | `mStandings` | yes | always | Playoff odds |
+| `members[].id`, `…displayName` | *(no view)* | yes | always | Member identity. `displayName` is an `ESPNFAN…` handle |
+| `members[].isLeagueCreator` | `mNav` | **absent from `mTeam`** | always | Which member is the commissioner |
+
+**Observed, and not understood.** After one executed free-agent add-and-drop,
+team 4 read `drops: 1` and `acquisitions: 0`. The add is present in
+`mTransactions2` as `FREEAGENT`/`EXECUTED` and the player is on the roster, so
+the counter is not simply lagging the transaction. Whether `acquisitions`
+counts only some acquisition types, or advances at a period boundary, is
+**untested**. A limit check built on this counter should not be trusted before
+that is resolved.
+
+### 4.3 Roster entries and players
+
+| Field | View | Present | Populated when | Authoritative for |
+|---|---|---|---|---|
+| `roster.entries[].playerId`, `…lineupSlotId` | `mRoster` | yes | always | Slot assignment |
+| `roster.entries[].acquisitionType`, `…acquisitionDate` | `mRoster` | yes | always | How the player arrived. `DRAFT` and `ADD` observed; the added player read `ADD` |
+| `roster.entries[].status` | `mRoster` | yes | always | Roster status. `NORMAL` observed; IR unobserved |
+| `roster.entries[].injuryStatus` | `mRoster` | yes | always | `NORMAL` observed. **A different enum from `player.injuryStatus`** |
+| `roster.entries[].pendingTransactionIds` | `mRoster` | yes | `null` unless the player is in a pending item | Links a roster entry to a pending claim or trade |
+| `roster.tradeReservedEntries` | `mRoster` | yes | `0` throughout, including with a trade pending | Unknown; a pending proposal did not move it |
+| `playerPoolEntry.status` | `mRoster`, `kona_player_info` | yes | always | Pool status: `ONTEAM`, `FREEAGENT`, `WAIVERS` observed |
+| `playerPoolEntry.onTeamId` | both | yes | always | Owning team, `0` when unowned |
+| `playerPoolEntry.lineupLocked`, `…rosterLocked`, `…tradeLocked` | both | yes | **all `false` throughout** | Per-player locks. No true value was observable in preseason |
+| `playerPoolEntry.waiverProcessDate` | `kona_player_info` | **only on `WAIVERS` rows** | when status is `WAIVERS` | When an unclaimed player clears to free agency |
+| `playerPoolEntry.droppedByEliminatedTeam` | `kona_player_info` | only on `WAIVERS` rows | when status is `WAIVERS` | Waiver provenance |
+| `playerPoolEntry.ratings` | both | yes | keyed `"0"` | `totalRating` equalled the prior-season applied total, not a projection |
+| `player.fullName`, `…firstName`, `…lastName`, `…jersey` | `kona_player_info` | yes | `jersey` absent from `mRoster` | Player identity |
+| `player.proTeamId` | both | yes | always | NFL team. Join key to §5 |
+| `player.defaultPositionId`, `…eligibleSlots[]` | both | yes | always | **Eligibility.** `eligibleSlots` is the authoritative list |
+| `player.injuryStatus` | both | yes | always | `ACTIVE` observed. Distinct from the entry-level field |
+| `player.injured`, `…active`, `…droppable` | both | yes | always | `droppable: false` observed on three players, which is the undroppable list |
+| `player.ownership.percentOwned`, `…percentStarted`, `…averageDraftPosition`, `…auctionValueAverage` | both | yes | always | Market signal, league-independent |
+| `player.seasonOutlook` | both | yes | always | ESPN prose |
+| `player.lastNewsDate`, `…lastVideoDate` | both | yes | always | Freshness of ESPN's own coverage |
+| `player.draftRanksByRankType` | `kona_player_info` | yes | always | Format-keyed ranks, not league-computed (`espn-draft-api.md` §9) |
+| `player.stats[]` | both | yes | see §4.4 | Projections and actuals |
+
+### 4.4 Projections and actual results
+
+**Observed.** A stat record's `id` is the concatenation
+`f"{statSourceId}{statSplitTypeId}{externalId}"`, and the two identifier
+schemes differ by source, which is the part that will trip a parser:
+
+| Record | `statSourceId` | `statSplitTypeId` | `externalId` | Example `id` |
+|---|---|---|---|---|
+| Season projection | 1 | 0 | season | `102026` |
+| Season actual | 0 | 0 | season | `002026` |
+| Weekly projection | 1 | 1 | `f"{season}{period}"` | `1120261`, `11202617` |
+| Weekly actual | 0 | 1 | **the NFL game id** | `01401772825` |
+
+The 2026 season actual, verbatim, because it is what the zero question below
+turns on. Its `stats` map is empty, against 44 entries on the same player's 2025
+record:
+
+```json
+{"appliedAverage": 0.0, "appliedTotal": 0.0, "externalId": "2026",
+ "id": "002026", "proTeamId": 0, "scoringPeriodId": 0, "seasonId": 2026,
+ "stats": {}, "statSourceId": 0, "statSplitTypeId": 0}
+```
+
+| Question | Answer | Evidence |
+|---|---|---|
+| Is the pregame weekly projection exposed? | Yes, `statSourceId 1` / `statSplitTypeId 1` / `appliedTotal` | Observed |
+| Which periods carry one? | The requested period and the one before it, clipped at 1. `scoringPeriodId=8` returned weeks 7 and 8; `=1` returned week 1 alone; `=22` returned no weekly row | Observed |
+| Are future weeks populated? | Yes. Weeks 2, 3, 8, 16, 17 and 18 all carried a projection before week 1 was played. Week 18 is **past this league's `finalScoringPeriod` of 17**, so the window is ESPN's rather than the league's. Where it stops between 18 and 22 was not probed | Observed |
+| Are recent actuals reachable? | Yes, through `filterStatsForTopScoringPeriodIds: {"value": N}`, which returned the last N **games** and crossed the season boundary into 2025 | Observed |
+| Can a real zero be told from no data? | **Inferred, not observed.** `002026` carried `appliedTotal: 0.0` with **zero raw components** while the 2025 actual carried 44, so the component count separates the two cases in this data. No player had played and scored zero, because no 2026 game had been played, so the case the discriminator has to survive never arose. Had a real zero been present with an empty component map, this observation would have looked identical | Inferred |
+| Is the projection league-applied? | Yes, established by direct experiment in `espn-draft-api.md` §8.1 and consistent here | Observed elsewhere |
+| Are raw components present? | Yes, where `espn-draft-api.md` §8.1 records them, keyed by stat id: 44 to 45 on season records, 18 to 28 on weekly actuals, 0 on a season nothing has been played in | Observed |
+| Is `appliedStats` present? | **No.** Absent from every record in both views. Only `appliedTotal` and `appliedAverage` are returned | Observed |
+| Does a past period preserve the in-force projection? | **Not addressed here.** That is the other half of `OQ-ESPN-03` and needs two reads of the same week separated by that week | Untested |
+
+### 4.5 NFL games, byes and locks
+
+**Observed.** This is a season-level read, not a league one, and it is where
+kickoff, bye and the lock signal live.
+
+```
+GET {READS}/seasons/2026?view=proTeamSchedules_wl
+→ 200, Cache-Control: max-age=300, 33 proTeams
+```
+
+```json
+{"abbrev": "IND", "byeWeek": 13, "id": 11, "location": "Indianapolis",
+ "name": "Colts", "universeId": 1,
+ "teamPlayersByPosition": {"14": -14011, "15": -15011, "16": -16011},
+ "proGamesByScoringPeriod": {"1": [{"awayProTeamId": 33, "date": 1789318800000,
+   "homeProTeamId": 11, "id": 401872659, "scoringPeriodId": 1,
+   "startTimeTBD": false, "statsOfficial": false, "validForLocking": true}]}}
+```
+
+Four of those fields carry more than their names say. `byeWeek` is
+corroborated by `proGamesByScoringPeriod` omitting that period outright.
+`validForLocking` is the lock signal and read `true` on every game.
+`statsOfficial` read `false` on every game, as preseason requires. `id` is the
+NFL game id, which is also the weekly-actual `externalId` in §4.4, and
+`teamPlayersByPosition` gives the negative team-level player ids matching the
+D/ST ids in `espn-draft-api.md` §4.3.
+
+## 5. Pagination and result size
+
+**Observed.** `X-Fantasy-Filter` accepts exactly four collections, and ESPN
+names them itself when handed a fifth:
+
+```
+GET …?view=mRoster   X-Fantasy-Filter: {"teams":{"filterIds":{"value":[4]}}}
+→ 400 {"messages":["Invalid parameter for 'LeagueFilterParams'."],
+       "cause":"Unrecognized field \"teams\" … (4 known properties:
+                \"players\", \"transactions\", \"communication\", \"schedule\")"}
+```
+
+So `teams` cannot be filtered or paged at all, and a single roster is reachable
+only through the `/teams/{teamId}` sub-resource in §2. Filtering of
+`transactions` and `schedule` exists but was not exercised.
+
+The rules below are from `kona_player_info`, the only view returning a
+collection large enough to page, measured against this header:
+
+```
+X-Fantasy-Filter: {"players":{"filterStatus":{"value":["FREEAGENT","WAIVERS"]},
+                              "limit":5,"offset":0,
+                              "sortPercOwned":{"sortPriority":1,"sortAsc":false}}}
+```
+
+| Rule | Behaviour |
+|---|---|
+| `limit` without a sort | `400`, `FILTER_LIMIT_MISSING_SORT`, "Filter: Limit request must be accompanied by a sort" |
+| `limit` with a sort | Honoured exactly, from 1 to 963. That set is `FREEAGENT` **and** `WAIVERS`, 962 plus 1, which is what the filter asked for rather than free agents alone |
+| `limit` above the result size | Clamped to the result size. `5000` returned the same 963. No ceiling below the full pool was found |
+| `offset` | Pages disjointly. Pages `0..4` and `5..9` shared no id, and their concatenation equalled a single ten-row page |
+| `offset` past the end | `200` with an empty `players` array |
+| Total count | **Not exposed anywhere.** The response carries only `players` and `positionAgainstOpponent`, so a short page is the only completeness signal |
+| No filter header at all | A default page of **50 rows**, 190 KB. Not the whole pool |
+| A filter with no `limit` | **The whole matching set, unbounded.** `FREEAGENT` plus `WAIVERS` was 963 rows and 3.2 MB; every status was 1027 rows and 3.7 MB. Sending a filter is what removes the default page |
+
+Status distribution over the full pool: `FREEAGENT` 962, `ONTEAM` 64,
+`WAIVERS` 1, summing to the 1027 an all-status read returns.
+
+## 6. Authentication, and what a failure means
+
+**Observed, and it corrects a standing assumption.** `espn_s2` alone
+authorizes these reads. `SWID` is not validated.
+
+| Cookies sent | Result |
+|---|---|
+| Both, valid | `200` |
+| `espn_s2` only | `200` |
+| Valid `espn_s2`, **wrong** `SWID` | `200`, body identical to the valid pair |
+| `SWID` only | `401` |
+| No `Cookie` header | `401` |
+| Valid `SWID`, corrupted `espn_s2` | `401` |
+| Valid `espn_s2` truncated by one character | `401` |
+
+**Observed.** No read is scoped to the `SWID` value. `mNav` was identical
+under a real and a non-member `SWID`, and `allon` differed only in a
+`creationInfo.date` that also differs between two consecutive calls made with
+identical cookies. Identity therefore comes from the `espn_s2` session, which
+is what makes the session-scoping in §7 consistent with this.
+
+**Observed.** Both cookies together authorized every write in the battery and no
+other cookie was sent, which answers `OQ-DRAFT-06` for settings and transaction
+writes; that question's own record carries the answer. None of this makes `SWID`
+disposable: it is mandatory in the draft-transport token
+(`espn-draft-api.md` §2.2).
+
+### 6.1 Error taxonomy
+
+| Condition | Status | `type` | Distinguishes |
+|---|---|---|---|
+| No or invalid credentials | 401 | `AUTH_LEAGUE_NOT_VISIBLE` | Nothing on its own: see below |
+| Valid credentials, a league the account is not in | 401 | `AUTH_LEAGUE_NOT_VISIBLE` | Identical to the row above |
+| Valid credentials, an ordinary manager attempting a commissioner action | 401 | `AUTH_NOT_LEAGUE_MANAGER` | **A healthy credential.** Role, not authentication |
+| Existing league, wrong season | 404 | `GENERAL_NOT_FOUND` | Addressing |
+| A league that was deleted | 404 | `LEAGUE_NOT_FOUND_DELETED` | A league that is gone, not one that is hidden |
+| Unparseable league id | 400 | *(none)* | Client error |
+| Malformed filter | 400 | `FILTER_LIMIT_MISSING_SORT` | Client error |
+| Roster full | 409 | `TRAN_ROSTER_LIMIT_EXCEEDED_ONE` | Business rule, with a `resolution` string and `metaData` |
+
+**Consequence for `AS-ESPN-01`.** Under `FR-READ-011` the only case narrowing
+to credential invalidation is `AUTH_LEAGUE_NOT_VISIBLE` on the configured league
+after that same read has previously succeeded. Every other type in the table is
+consistent with a healthy credential. What a classifier does with that is
+`espn-credential-lifecycle.md`'s to say, not this record's.
+
+**Observed.** Three distinct error envelopes are in use, and a parser has to
+tolerate all three:
+
+```json
+{"messages":["…"],"details":[{"message":"…","shortMessage":"…","resolution":null,"type":"…","metaData":null}]}
+{"messages":["Invalid parameter for 'leagueId'."],"cause":"For input string: \"999999999999\""}
+{"messages":["Invalid Input."]}
+```
+
+### 6.2 Caching
+
+**Observed.** The conditional-request contract in
+`docs/research/espn-api-traffic-policy.md` holds on authenticated private-league
+reads, which that record established only against a public league. Two things it
+does not carry: the entity tag is per normalized request, since the same `ETag`
+sent on a **different** view returned `200` rather than `304`, and the
+season-level `proTeamSchedules_wl` read returns `Cache-Control: max-age=300`
+where every league read returns `must-revalidate`.
+
+## 7. Transactions, pending items and trades
+
+**Observed.** Before the battery the league held only `DRAFT` transactions, so
+every state below had to be created. `mPendingTransactions` was indistinguishable
+from a broken view until then, which is the point of the next paragraph.
+
+**The `pendingTransactions` key is absent entirely when nothing is pending.**
+The view returns `200` and a body carrying only `status` and `draftDetail`. A
+client that reads the key without checking presence sees a missing view; a
+client that treats absence as an error reports a failure that is not one.
+
+| State observed | `type` | `status` | `isPending` | `executionType` |
+|---|---|---|---|---|
+| Draft pick | `DRAFT` | `EXECUTED` | `false` | `EXECUTE` |
+| Immediate free-agent add with a paired drop | `FREEAGENT` | `EXECUTED` | `false` | `EXECUTE` |
+| Waiver claim awaiting processing | `WAIVER` | `PENDING` | `true` | `EXECUTE` |
+| Trade offered and not yet answered | `TRADE_PROPOSAL` | `PENDING` | `true` | `EXECUTE` |
+
+| Field | Present on | Authoritative for |
+|---|---|---|
+| `id` | all | A UUID, stable across reads |
+| `teamId` | all | The team that filed it |
+| `memberId` | **non-`DRAFT` only** | The filing member's SWID |
+| `items[].{playerId,type,fromTeamId,toTeamId,fromLineupSlotId,toLineupSlotId}` | all | What moved. `ADD`, `DROP`, `TRADE`, `DRAFT` observed |
+| `proposedDate` | all | Epoch ms |
+| `scoringPeriodId` | all | The period it is filed under |
+| `bidAmount` | all | FAAB bid, `0` throughout |
+| `isLeagueManager`, `isActingAsTeamOwner` | all | Whether a commissioner filed it |
+| `expirationDate` | **`TRADE_PROPOSAL` only** | When the offer lapses |
+| `teamActions` | **`TRADE_PROPOSAL` only** | Per-team response, keyed by team id. The only value seen was the proposer's own auto-accept, `{"4": "ACCEPTED"}`. This is **participant accept and reject, not the veto tally** `vetoVotesRequired` counts, and no field carrying such a tally was found: `rating` read `0` throughout. Whether `FR-READ-012`'s tally exists at all belongs to `OQ-ESPN-06` |
+| `rating` | all | `0` throughout, meaning unobserved |
+
+**Observed, and it constrains every transaction read: pending items are scoped
+to the reading session.** With one pending waiver claim filed by team 4 and one
+trade between teams 4 and 1 outstanding:
+
+| Read as | `mPendingTransactions` | `mTransactions2` | `allon.transactions` |
+|---|---|---|---|
+| Team 4, party to both | 2 items | 67 records | 67 records |
+| Team 1, party to the trade only | 1 item, the trade | 66 records | 66 records |
+
+The commissioner account is the league creator and still did not see team 4's
+waiver claim in any of the three views, including the widest one. Executed
+transactions were visible to both.
+
+### 7.1 The waiver order model, in both configurations
+
+**Observed.** `waiverOrderReset` was written in both directions as the
+commissioner and read back each time:
+
+```
+POST {WRITES}/…/leagues/2078126874/settings?scoringPeriodId=0
+{"acquisitionSettings":{"waiverOrderReset":false}}   → 200, read back false
+{"acquisitionSettings":{"waiverOrderReset":true}}    → 200, read back true
+```
+
+The same write from the ordinary manager account returned
+`401 AUTH_NOT_LEAGUE_MANAGER`, which is the role gate `AS-ESPN-04` describes,
+observed here on a settings write rather than on the draft board.
+
+`teams[].waiverRank` was unchanged by the flip, in both directions, and
+`status.isWaiverOrderEdited` stayed `false`. That is consistent with the model
+governing what happens after a claim processes rather than the order itself, but
+the order was not observed **through** a processing run, so the two
+configurations are distinguished here by their configuration field and not yet
+by their effect.
+
+**Observed, and it corrects a possible over-reading of `espn-draft-api.md` §3.5.**
+The post-draft settings freeze recorded there applies to `draftSettings`.
+`acquisitionSettings` and `tradeSettings` were both written successfully in this
+league **after** its draft had completed.
+
+## 8. The activity feed
+
+**Observed.** `GET …/leagues/{id}/communication/?view=kona_league_communication`
+accepts a `topics` filter and returns one topic per event:
+
+```json
+{"topics": {"filterType": {"value": ["ACTIVITY_TRANSACTIONS"]},
+            "limit": 25, "offset": 0,
+            "sortMessageDate": {"sortPriority": 1, "sortAsc": false}}}
+```
+
+Topic types present at league level: `ACTIVITY_STATUS`, `ACTIVITY_SETTINGS`,
+`ACTIVITY_TRANSACTIONS`, `CHAT_ALL_MEMBERS`, `CHAT_DIRECT_MESSAGE`.
+
+| `messageTypeId` | Emitted by | Carries |
+|---|---|---|
+| `178` | The add half of an executed free-agent transaction | `targetId` = added player, `to` = team |
+| `179` | The drop half of the same transaction | `targetId` = dropped player, `to` = team |
+| `230` | A trade proposal, one message per player | `targetId` = player, `to` = team |
+| `119` | League status events present before the battery | Nothing player-scoped |
+
+Both the executed add and the **pending** trade produced topics, so this feed is
+not restricted to completed transactions. The trade proposal additionally
+created a `CHAT_DIRECT_MESSAGE` topic. Message ids and topic ids are UUIDs, and
+each message carries `author`, `date`, and `creationInfo.platform`
+(`espn-fantasy-web` on messages this battery generated, `null` on older ones).
+
+**Observed, and it matters because §7 makes the feed the obvious workaround.**
+The feed is **not** session-scoped: read as team 4 and as team 1 it returned
+byte-identical bodies, including the topic for team 4's own executed add and
+drop. It is not a way around §7 either, because **the pending waiver claim
+produced no topic at all**, for anyone, including the team that filed it. So the
+feed carries executed transactions and trade proposals, and a pending claim is
+visible only through `mPendingTransactions`, only to its owner.
+
+Both accounts were party to the trade, so whether a team outside one sees its
+topic `230` is untested, and the feed needs checking alongside the transaction
+views when `OQ-ESPN-06` is answered.
+
+`AS-ESPN-02` assumes activity ids are stable and ordered enough. Ids were stable
+across repeated reads within this session. Ordering was requested through
+`sortMessageDate` rather than relied on, and long-run id stability is
+**untested**.
+
+## 9. What was not observed
+
+Named so none of it is mistaken for established.
+
+| Not observed | Why | What it blocks |
+|---|---|---|
+| Any `true` value of `lineupLocked`, `rosterLocked`, `tradeLocked`, or `isTransactionLocked` | Preseason: no game had started | Confidence that the lock fields are the ones that move |
+| Live game state and `statsOfficial: true` | Same | The live half of `FR-REASON-011` |
+| Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape |
+| Whether a past period's stored projection is the in-force one | Needs two reads of one week separated by that week | The other half of `OQ-ESPN-03` and `FR-REASON-020` |
+| A waiver claim processing, and its effect on `waiverRank` under each model | The claim was filed and left pending; processing is scheduled after this session | Proof that the two waiver models differ in effect. Processing behaviour is `OQ-ESPN-05` |
+| An accepted, rejected, or vetoed trade, and a vote tally in progress | Only a proposal was created | The `teamActions` value range and `FR-READ-012`'s tally |
+| A pending trade between two teams the reading account is not party to | Teams 2 and 3 belong to accounts this project does not hold | **`FR-READ-012` directly**, and part of `OQ-ESPN-06`. §7 makes it likely a non-participant sees nothing, and likely is not observed |
+| The transaction cancel path | Three bounded attempts returned `TRAN_NOT_FOUND`, `HTTP_METHOD_NOT_SUPPORTED`, and `Invalid Input`. Write semantics belong to `OQ-ESPN-02` | Nothing here; the two pending items were left in the test league |
+| FAAB, auction, keeper, IR and divisional configurations | This league uses none of them | Field behaviour under those settings |
+| Postponement, cancellation, relocation, rescheduling | No such NFL game existed | The disruption cases the canonical game record has to represent |
+| Any upstream failure: a `403`, a `5xx`, a timeout | None occurred under this workload | The `upstream_unavailable` half of the credential-health states. §6.1 is an **authorization** taxonomy only, and `docs/research/espn-api-traffic-policy.md` already records that a `403` is not diagnostic |
+| A `draftStrategy` board write from the ordinary manager account | Out of scope here, and the draft is complete so the board is closed | `AS-ESPN-04`'s actual question. §7.1 shows the role gate exists on a settings write, which is not the same operation |
+| Declared cookie expiration metadata | A browser-side record, not reachable from the API | The remaining clause of `AS-ESPN-01` |
+| Whether `transactionCounter.acquisitions` ever advances | See §4.2 | Any limit check built on it |
+
+## 10. Revalidation triggers
+
+Revisit this record when the season starts and the unobserved rows above become
+reachable, when a view returns something other than what §3 records, when the
+`X-Fantasy-Filter` contract in §5 changes, or when a `401` classification built
+on §6.1 misfires in operation.

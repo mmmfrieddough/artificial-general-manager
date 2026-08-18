@@ -140,7 +140,7 @@ connection receives `INIT`, `TOKEN`, `AUTOSUGGEST`, `JOINED`, and then live
 | 401 | `AUTH_LEAGUE_NOT_VISIBLE` | Reading a private league without access |
 | 403 | *(none — handshake refused)* | Joining the draft socket after the draft has completed |
 | 409 | `SETTINGS_DRAFTSCHEDULE_INVALID_TIME` | Draft time **not on a 15-minute boundary** — `:00`, `:15`, `:30`, `:45` (§OQ-DRAFT-10) |
-| 409 | *(message only)* `Settings change cannot be made after draft.` | Any settings write once a draft has completed; cleared by §3.5 |
+| 409 | *(message only)* `Settings change cannot be made after draft.` | A `draftSettings` write once a draft has completed; cleared by §3.5. Not all settings: `acquisitionSettings` and `tradeSettings` were written to a drafted league on August 18, 2026 (`espn-read-capability-matrix.md` §7.1) |
 | 409 | *(message only)* `Inputted league size is smaller than current league size` | Shrinking an existing league |
 | 409 | `INVALID_TEAM_COUNT` | Creating a league with fewer than 4 teams |
 | 409 | `DRAFT_ALREADY_INPROGRESS` | Writing `draftStrategy` after the draft has **started** (§5.3) |
@@ -279,8 +279,10 @@ technical one.
 
 ### 3.5 Resetting a completed draft
 
-**Observed.** Once a draft has completed, league settings are frozen under a
-third distinct 409:
+**Observed.** Once a draft has completed, the draft settings are frozen under a
+third distinct 409. The freeze is narrower than it first appeared: it covers
+`draftSettings`, and `acquisitionSettings` and `tradeSettings` writes still
+succeed on a drafted league (`espn-read-capability-matrix.md` §7.1).
 
 ```
 POST .../leagues/{id}/settings   {"draftSettings":{"date": <valid boundary>}}
@@ -1605,12 +1607,13 @@ data already captured.
 - **Gates:** whether unattended real-league drafts are testable without
   recruiting three more managers.
 
-### OQ-DRAFT-06 — Do `SWID` + `espn_s2` alone authorize writes?
+### OQ-DRAFT-06 — Do `SWID` + `espn_s2` alone authorize writes? — **PARTLY ANSWERED**
 
-- **Belief:** likely, by analogy with reads.
-- **Evidence:** reads are established by community clients; writes are not, and
-  the session jar carries several other auth cookies.
-- **Falsified by:** a write succeeding from a jar containing only those two.
+- **Answer:** yes for league settings and transaction writes, observed
+  August 18, 2026. See `docs/research/espn-read-capability-matrix.md` §6.
+- **Still open:** the draft-transport writes this question was framed around.
+  Those REST reads ignore `SWID` entirely, so the draft socket, which builds it
+  into the token, is a separate case.
 - **Experiment:** replay a `draftList` write with a minimal cookie set.
 - **Gates:** the credential model in ADR 0022 for every write capability, not
   just draft.
