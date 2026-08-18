@@ -26,9 +26,9 @@ fmt-check:
 doc-references:
     python3 tools/check-doc-references/check.py
 
+# `-m` is load-bearing: git emits no diff for a merge commit without it, so a
+# credential written into a conflict resolution goes unscanned.
 # Scan the whole history for credentials, not only the change in front of it.
-# `-m` is what makes that true: a merge commit emits no diff without it, so a
-# credential written into a conflict resolution is never read.
 secrets:
     gitleaks git --redact --no-banner --log-opts="-m" .
 

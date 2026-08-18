@@ -1,8 +1,7 @@
 #!/bin/sh
-# Staged rather than after the fact, because a credential that reaches history
-# is not repairable by a later commit.
 
 if ! command -v gitleaks >/dev/null 2>&1; then
+    # Failing is the point: a skipped scan and a clean one look alike.
     echo "pre-commit: gitleaks not found. Commit from the development shell:" >&2
     echo "  nix develop --command git commit ..." >&2
     exit 1

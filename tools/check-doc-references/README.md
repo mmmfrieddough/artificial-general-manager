@@ -1,6 +1,6 @@
 # Planning-document reference check
 
-Fails when application code or agent-facing prose cites a planning document.
+Fails when code or agent-facing prose cites a planning document.
 
 ```bash
 python3 check.py

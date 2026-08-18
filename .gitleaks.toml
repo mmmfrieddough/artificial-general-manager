@@ -1,7 +1,5 @@
-# The bundled rules stay in force and are extended rather than replaced: the
-# vendor patterns for provider keys, private keys, and bot tokens are
-# maintained upstream, and only the two ESPN session values are specific to
-# this project. Neither of them looks like a credential to a generic rule.
+# The ESPN rules below are custom because neither session value looks like a
+# credential to a generic pattern.
 
 [extend]
 useDefault = true
@@ -9,9 +7,8 @@ useDefault = true
 [[rules]]
 id = "espn-s2-session-cookie"
 description = "ESPN session cookie (espn_s2)"
-# The value is matched near the name rather than immediately after it: a
-# browser capture serializes the two apart, as `"name": "espn_s2"` followed by
-# a `"value"` field, or as tab-separated columns in a cookie jar.
+# Name and value are matched apart because a serialized cookie separates them:
+# a `"name"`/`"value"` pair in a browser capture, columns in a cookie jar.
 regex = '''(?i)espn[_-]?s2\b[\s\S]{0,48}?([A-Za-z0-9%._+/=-]{100,})'''
 secretGroup = 1
 keywords = ["espn_s2", "espn-s2", "espns2"]
@@ -19,14 +16,8 @@ keywords = ["espn_s2", "espn-s2", "espns2"]
 [[rules]]
 id = "espn-swid-account-identifier"
 description = "ESPN account identifier (SWID)"
+# No keyword to anchor on: a league response carries the SWID under a plain
+# `id` key, and the draft protocol sends it as a bare frame field.
 regex = '''\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}'''
-# Matched by shape alone, because league responses carry a member's SWID under
-# an `id` key and the draft protocol sends it as a bare frame field, so there
-# is no name to anchor on where it matters most.
-#
-# The floor is what a name would otherwise have bought: a real SWID is a random
-# GUID and a written placeholder is not, so placeholders built from repeated
-# groups measure under 2.9 while the lowest of 300,000 random ones measured
-# 3.15. Without it every synthetic identifier in a fixture is a finding, and
-# the rule teaches its reader to override it.
+# Separates a random GUID from a fixture placeholder built of repeated groups.
 entropy = 3.0
