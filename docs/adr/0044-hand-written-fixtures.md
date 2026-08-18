@@ -20,7 +20,8 @@ against, and the first real-league read comes a phase later.
 
 A capture is made live to learn the wire shape and stays on the machine that
 made it, in an ignored path. What gets committed is a fixture written by hand
-from it, carrying only the fields the parser reads. No sanitizer is built.
+from the verbatim transcription that goes into `docs/research/`, carrying only
+the fields the parser reads. No sanitizer is built.
 
 ## Consequences
 
@@ -32,10 +33,10 @@ from it, carrying only the fields the parser reads. No sanitizer is built.
 - The fixture documents what the parser expects. A reduced capture documents
   what ESPN happened to send on one day, which is a weaker thing to assert a
   test against.
-- The field nobody knew existed is still learned, from the local capture, at
-  the moment the parser is written. Nothing in the repository preserves it, so
-  a later question about the wire shape is answered by capturing again rather
-  than by reading a fixture.
+- The field nobody knew existed is still learned from the local capture, and
+  what preserves it is the verbatim transcription under `docs/research/` rather
+  than the fixture. A later question about the wire shape is answered there, or
+  by capturing again.
 - Secret scanning is unchanged and is now the only automated control over what
   a fixture carries. It stays a backstop: nothing about this decision rests on
   it catching a mistake.

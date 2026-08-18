@@ -163,6 +163,15 @@ What a capture holds that a written fixture does not is the field nobody knew
 existed. That is a development-time need, met by keeping the capture locally,
 rather than a reason to commit it.
 
+A research document is not a fixture. A capture is transcribed into
+`docs/research/` verbatim, because a payload nobody can re-read is a finding
+nobody can revise, and that transcription is what a hand-written fixture is
+built from. Credential material is the exception: it is replaced by a named
+placeholder that preserves the shape, as `{SWID}` does, since the shape is
+itself part of what the wire expects. Test-league, team, and player identifiers
+are recorded as observed, because a claim verified across separate leagues
+stops being checkable once they collapse into one placeholder.
+
 A committed fixture must not contain:
 
 - `espn_s2`;
