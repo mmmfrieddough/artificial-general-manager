@@ -340,8 +340,8 @@ blindly fetch every value again.
   degraded, or too coarse.
 - Treat a thin event as a prompt to inspect current state, not as complete
   decision state.
-- Always perform the direct authoritative pre-write reload, conflict check,
-  and post-write verification required by the action contract.
+- Always perform the direct authoritative pre-write reload and post-write
+  verification required by the action contract.
 
 When information is missing, stale, or disputed:
 

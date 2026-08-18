@@ -56,5 +56,6 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0042](0042-portable-openclaw-configuration.md) | One portable OpenClaw configuration consumed by NixOS and by an unsupported local run | Accepted; extends ADR 0002, constrains ADR 0041, rewrites `NFR-OPS-002` and `NFR-OPS-008`, adds `NFR-OPS-011` |
 | [0043](0043-dependency-direction-reviewed-not-enforced.md) | Dependency direction is reviewed rather than enforced | Accepted; amends ADR 0002, removes a standing check from `docs/testing-strategy.md` §2.2 |
 | [0044](0044-hand-written-fixtures.md) | Fixtures are written by hand from a capture that stays local | Accepted; amends ADR 0004 and ADR 0040, rewrites `docs/testing-strategy.md` §3.1 |
+| [0045](0045-write-path-validation-ownership.md) | Write-path validation is input schema and upstream classification, with legality carried by candidate generation | Accepted; resolves `OQ-ARCH-01`, removes `FR-WRITE-009` |
 
 Unresolved choices are not ADRs until decided; they remain in `docs/open-questions.md`.

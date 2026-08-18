@@ -500,8 +500,7 @@ endpoint.
 - **FR-WRITE-005:** Potential later actions may include reordering or canceling waiver claims and modifying trades; these are not initial requirements.
 - **FR-WRITE-006:** The model must never construct raw ESPN transaction payloads or invoke a generic arbitrary ESPN request operation.
 - **FR-WRITE-007:** Every released write operation must use typed schemas and deterministic validation appropriate to that capability.
-- **FR-WRITE-008:** A write must reload relevant ESPN state immediately before submission.
-- **FR-WRITE-009:** Where practical, a write should compare expected scoring period and source-state fingerprints and return a conflict rather than blindly applying a materially stale action.
+- **FR-WRITE-008:** A write must reload relevant ESPN state immediately before submission. ADR 0045 restates the reason as payload correctness on a whole-state surface rather than staleness detection.
 - **FR-WRITE-010:** A write result must not claim success when the upstream result is rejected, invalid, or unknown. A verification read should confirm the intended state where practical.
 - **FR-WRITE-011:** ESPN wire-level endpoint and payload details must remain inside the shared ESPN integration package and out of model-visible tool inputs.
 - **FR-WRITE-012:** Each write capability must pass dry-run/fixture tests and a controlled low-risk live rollout gate before normal use.
@@ -701,7 +700,7 @@ canonical state, or nothing where no live plan exists. Expired artifacts are
 never returned, and expiry removal belongs to the reconciliation tick rather
 than to either tool.
 
-These names are planned contracts. Bounds, exact schemas, and the validation-ownership split must be settled before the corresponding capability is released.
+These names are planned contracts. Bounds and exact schemas must be settled before the corresponding capability is released.
 
 #### 5.4.1 Replaceable current fantasy reference
 
@@ -857,9 +856,9 @@ by its explicit workflow. It is not a miscellaneous on-demand category.
   deadline. The agent must retrieve missing, stale, inconsistent, degraded, or
   overly coarse details on demand.
 - **FR-CONTEXT-016:** Thin events prompt current-state inspection and are not
-  complete decision state. Direct authoritative pre-write revalidation,
-  conflict detection, and post-write verification remain mandatory regardless
-  of prior context freshness.
+  complete decision state. Direct authoritative pre-write revalidation and
+  post-write verification remain mandatory regardless of prior context
+  freshness.
 - **FR-CONTEXT-017:** A workflow that needs facts newer than the ambient
   turn-start snapshot must use a semantic authoritative read tool. The initial
   release must not append replacement snapshots to tool results or repeatedly
@@ -2072,7 +2071,7 @@ Each capability is accepted only when:
 
 - its supported league/season behavior is documented, with unsupported cases
   marked rather than assumed to work;
-- typed success, failure, conflict, and unknown behavior is defined where relevant;
+- typed success, failure, and unknown behavior is defined where relevant;
 - its deterministic logic has tests, per `docs/testing-strategy.md` §2.1;
 - model-facing schemas are bounded and redact sensitive data;
 - writes have dry-run coverage, current-state refresh, validation, and an

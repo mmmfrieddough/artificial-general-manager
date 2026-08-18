@@ -275,8 +275,7 @@ The §4 lineup write then inherits a proven path.
 
 - Global write disable and dry-run.
 - Exact proposed action and conversational approval.
-- Immediate state reload, stale/conflict handling, classified write result,
-  and verification read.
+- Immediate state reload, classified write result, and verification read.
 - One controlled reversible live action after fixture-backed tests.
 - A simulated invalid-credential condition that stops writes, preserves event
   progress where applicable, sends deduplicated browser/iPhone recovery
@@ -378,9 +377,8 @@ being asked first.
      infeasibility, soft availability with a latest-useful fallback, missing
      projections, FLEX placement, locks, stale approval, and no-action.
 4. **Controlled lineup write**
-   - Minimum deterministic eligibility, lock, legal-lineup, and
-     state-fingerprint support.
-   - Conversational approval, stale-state reload, dry-run, one reversible live
+   - Minimum deterministic eligibility, lock, and legal-lineup support.
+   - Conversational approval, state reload, dry-run, one reversible live
      write, and verification, over the §3 write path.
 5. **Phase-aware scheduled reconciliation**
    - Runtime-derived installation-owned jobs, weekly planning, phase guards,
