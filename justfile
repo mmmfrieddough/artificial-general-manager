@@ -27,8 +27,10 @@ doc-references:
     python3 tools/check-doc-references/check.py
 
 # Scan the whole history for credentials, not only the change in front of it.
+# `-m` is what makes that true: a merge commit emits no diff without it, so a
+# credential written into a conflict resolution is never read.
 secrets:
-    gitleaks git --redact --no-banner .
+    gitleaks git --redact --no-banner --log-opts="-m" .
 
 # The Python test suite, across every workspace member.
 test:

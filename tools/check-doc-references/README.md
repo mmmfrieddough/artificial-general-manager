@@ -13,7 +13,7 @@ directory. Exit status 1 lists every reference with its file and line.
 
 | Area | Rejected |
 | --- | --- |
-| `packages/`, `services/`, `openclaw/` | requirement ids, `ADR NNNN`, `docs/` paths, handbook claim ids |
+| `packages/`, `services/`, `openclaw/`, `tests/` | requirement ids, `ADR NNNN`, `docs/` paths, handbook claim ids |
 | `knowledge/` | requirement ids, `ADR NNNN`, `docs/` paths |
 
 Handbook claim ids like `LINE-C01` anchor the mechanics handbook's own evidence

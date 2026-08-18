@@ -98,8 +98,8 @@ authorized Telegram message
   than with this phase — per ADR 0002 they are publication artifacts, not
   development ones.
 - Monorepo/package skeleton, CI, stateless Ansible provisioning of the Hetzner
-  host, manually triggered deploy and teardown workflows with the `NFR-SEC-020`
-  workflow linting those make meaningful, NixOS/OpenClaw/Telegram
+  host, manually triggered deploy and teardown workflows and the `NFR-SEC-020`
+  workflow linting they make meaningful, NixOS/OpenClaw/Telegram
   host, the deployed Python environment built into the Nix closure from the
   workspace lockfile with nothing installed at activation time (ADR 0041,
   `AS-NIX-01`), native first-owner pairing, three independently packageable stdio

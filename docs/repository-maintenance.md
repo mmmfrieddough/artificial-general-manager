@@ -45,12 +45,12 @@ procedure rather than being duplicated here.
   and whether the flat positional games-missed factors ADR 0033 depends on have
   changed. These are dated external claims that can change silently between
   seasons, and the conversion is wrong rather than merely stale if they do.
-- **Owned artifacts:** Dated capability/evidence records, sanitized fixtures,
+- **Owned artifacts:** Dated capability/evidence records, written fixtures,
   parsers/models, schemas, contracts, the versioned browser-compatible request
   profile the shared ESPN HTTP adapter sends, and affected
   tests/documentation.
-- **Completion evidence:** Current-season sanitized captures, a live re-check
-  of the fields released capabilities depend on, explicit unsupported/unknown
+- **Completion evidence:** Current-season captures held locally and recorded as
+  dated evidence, a live re-check of the fields released capabilities depend on, explicit unsupported/unknown
   cases, and a review of any mechanics handbook implications. ADR 0040 removed
   the contract-test suite that previously carried this, which makes the
   seasonal re-check the primary drift detection rather than a backstop.

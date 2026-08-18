@@ -23,9 +23,18 @@ def _samples() -> dict[str, str]:
     session = base64.b64encode(bytes(range(160))).decode()
     return {
         "cookie.txt": "Cookie: " + "espn_s2=" + session,
+        # A browser capture writes the name and the value as separate fields.
+        "storage-state.json": '{"cookies":[{"name":"espn_s2","value":"'
+        + session
+        + '"}]}',
         "account.json": '{"swid": "' + "{" + "1A2B3C4D-5E6F-4A7B-8C9D-0E1F2A3B4C5D" + '}"}',
         "bot.env": "TELEGRAM_BOT_TOKEN=" + "1234567890" + ":A" + "b" * 34,
     }
+
+
+# What a fixture is supposed to carry instead. The entropy floor on the SWID
+# rule is what keeps this quiet, and it is the one tuned number here.
+PLACEHOLDER = "placeholder.json"
 
 
 def test_the_rules_match_the_credentials_this_project_holds(tmp_path):
@@ -35,9 +44,12 @@ def test_the_rules_match_the_credentials_this_project_holds(tmp_path):
     samples.mkdir()
     for name, value in _samples().items():
         (samples / name).write_text(value + "\n")
+    (samples / PLACEHOLDER).write_text(
+        '{"swid": "' + "{" + "AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF" + '}"}\n'
+    )
 
     report = tmp_path / "report.json"
-    subprocess.run(
+    result = subprocess.run(
         [
             "gitleaks",
             "dir",
@@ -56,7 +68,13 @@ def test_the_rules_match_the_credentials_this_project_holds(tmp_path):
         text=True,
     )
 
-    matched = {finding["RuleID"] for finding in json.loads(report.read_text())}
+    assert report.exists(), result.stderr
+
+    findings = json.loads(report.read_text())
+    flagged = {Path(finding["File"]).name for finding in findings}
+    assert PLACEHOLDER not in flagged
+
+    matched = {finding["RuleID"] for finding in findings}
     assert matched >= {
         "espn-s2-session-cookie",
         "espn-swid-account-identifier",

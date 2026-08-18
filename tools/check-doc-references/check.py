@@ -25,7 +25,7 @@ from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parent.parent.parent
 
-CODE_ROOTS = ("packages", "services", "openclaw")
+CODE_ROOTS = ("packages", "services", "openclaw", "tests")
 PROSE_ROOTS = ("knowledge",)
 
 # Maintainer-facing build inputs: they describe how the shipped artifact is

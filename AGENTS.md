@@ -10,8 +10,8 @@ nix develop --command just check
 `just` is the entry point for repository-level tasks and CI runs these same
 recipes; `just --list` shows the rest.
 
-`just install` syncs every workspace member editable into one `.venv` — there is
-no per-member install step — installs the draft harness's Node dependencies, and
+`just install` syncs every workspace member editable into one `.venv`, with no
+per-member install step, installs the draft harness's Node dependencies, and
 points `core.hooksPath` at the tracked hooks, so the pre-commit credential scan
 arrives with the environment rather than with a reminder.
 
@@ -101,7 +101,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
 
 - **Code and agent-facing prose cite nothing.** No requirement id, `ADR NNNN`,
   `docs/` path, or handbook claim id under `packages/`, `services/`,
-  `openclaw/`, or in a mechanics module that ships. State the reason instead:
+  `openclaw/`, `tests/`, or in a mechanics module that ships. State the reason instead:
   it stays true when an id is renumbered or its record superseded, and the
   deployed agent has no path to this repository's documents to resolve one
   anyway. Traceability goes in the commit message and the pull request.

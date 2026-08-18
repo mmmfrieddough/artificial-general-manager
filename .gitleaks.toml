@@ -9,7 +9,10 @@ useDefault = true
 [[rules]]
 id = "espn-s2-session-cookie"
 description = "ESPN session cookie (espn_s2)"
-regex = '''(?i)espn[_-]?s2\b["']?\s*[:=]\s*["']?([A-Za-z0-9%._+/=-]{80,})'''
+# The value is matched near the name rather than immediately after it: a
+# browser capture serializes the two apart, as `"name": "espn_s2"` followed by
+# a `"value"` field, or as tab-separated columns in a cookie jar.
+regex = '''(?i)espn[_-]?s2\b[\s\S]{0,48}?([A-Za-z0-9%._+/=-]{100,})'''
 secretGroup = 1
 keywords = ["espn_s2", "espn-s2", "espns2"]
 
@@ -17,8 +20,8 @@ keywords = ["espn_s2", "espn-s2", "espns2"]
 id = "espn-swid-account-identifier"
 description = "ESPN account identifier (SWID)"
 regex = '''\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}'''
-# A SWID is a random GUID and a written placeholder is not: repeated groups
-# measure well under 3, and random ones sit above 3.4. Without the floor every
-# synthetic identifier in a fixture is a finding, and the rule teaches people
-# to override it.
-entropy = 3.2
+# A SWID is a random GUID and a written placeholder is not: placeholders built
+# from repeated groups measure under 2.9, and the lowest of 300,000 random ones
+# measured 3.15. Without the floor every synthetic identifier in a fixture is a
+# finding, and the rule teaches its reader to override it.
+entropy = 3.0

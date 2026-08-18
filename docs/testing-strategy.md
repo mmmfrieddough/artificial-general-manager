@@ -1,8 +1,8 @@
 # Testing Strategy
 
 **Status:** Durable verification source of truth  
-**Last updated:** August 16, 2026
-**Related:** ADR 0040, `docs/product-spec.md`, `docs/architecture.md`,
+**Last updated:** August 17, 2026
+**Related:** ADR 0040, ADR 0044, `docs/product-spec.md`, `docs/architecture.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, and
 `docs/open-questions.md`
 
