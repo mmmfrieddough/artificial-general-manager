@@ -1,0 +1,388 @@
+# OpenClaw effective capability catalog and MCP behavior
+
+**Status:** Observation against the pinned release  
+**Checked:** August 17, 2026  
+**Related:** `NFR-SEC-013`, `NFR-SEC-014`, `NFR-SEC-015`, `NFR-OPS-008`,
+`NFR-OPS-011`, ADR 0015, ADR 0019, ADR 0020, ADR 0024, ADR 0042,
+`OQ-OPENCLAW-01`, `OQ-OPENCLAW-03`, `OQ-CONTEXT-07`, `AS-OPENCLAW-02`
+
+What the pinned release puts in front of the model, what removes it, and how it
+runs local stdio MCP servers. Everything here was observed on the date above
+against OpenClaw 2026.7.1 (`2d2ddc4`) from the `nix develop .#openclaw` shell.
+The release pin itself and its Telegram transport are recorded separately in
+`docs/research/openclaw-release-pin.md`.
+
+## 1. How this was observed
+
+A throwaway configuration was pointed at through `OPENCLAW_CONFIG_PATH`, with
+state under `OPENCLAW_STATE_DIR` and a loopback Gateway on a non-default port
+under token auth.
+
+The catalog claims rest on **one wire-level source**: a stub OpenAI-compatible
+model endpoint registered through `models.providers`, recording every request
+body it received. The `tools` array of that request is the effective
+model-visible catalog by construction, since it is what the provider would have
+been asked to choose from. Everything else corroborates it.
+
+Two supporting pieces:
+
+- **Three stub stdio MCP servers.** Standard-library Python scripts speaking
+  JSON-RPC over stdin and stdout, standing in for the ESPN Fantasy, Fantasy
+  Tools, and Fantasy Data adapters. Each logs its own process events, and two
+  deliberately write non-protocol noise, one to stdout and one to stderr.
+- **The Gateway's own inspectors**: `tools.catalog`, `tools.effective`, and
+  `tools.invoke` over the WebSocket protocol, plus `openclaw mcp probe`,
+  `openclaw mcp doctor`, `openclaw skills check`, and `openclaw sandbox
+  explain`. These are runtime reports rather than wire evidence, and section 6
+  shows where one of them disagrees with the wire.
+
+Stub servers and a stub provider are the limit of this exercise. Section 9 says
+what that leaves open.
+
+## 2. What the release ships
+
+`tools.catalog` reports 42 tool entries in 13 groups for the default agent:
+
+| Group | Tools |
+| --- | --- |
+| `fs` | `read`, `write`, `edit`, `apply_patch` |
+| `runtime` | `exec`, `process`, `code_execution` |
+| `web` | `web_search`, `web_fetch`, `x_search` |
+| `memory` | `memory_search`, `memory_get` |
+| `sessions` | `sessions_list`, `sessions_history`, `sessions_send`, `sessions_spawn`, `sessions_yield`, `subagents`, `session_status` |
+| `ui` | `browser`, `canvas` |
+| `messaging` | `message` |
+| `automation` | `heartbeat_respond`, `cron`, `gateway` |
+| `nodes` | `nodes` |
+| `agents` | `agents_list`, `get_goal`, `create_goal`, `update_goal`, `update_plan`, `skill_workshop` |
+| `media` | `image`, `image_generate`, `music_generate`, `video_generate`, `tts` |
+| `plugin:file-transfer` | `dir_fetch`, `dir_list`, `file_fetch`, `file_write` |
+| `plugin:ollama` | `node_inference` |
+
+This is an inventory of what the build can register, not of what any run
+registers. Fewer tools exist in a given turn, depending on which plugins loaded
+and what the provider supports.
+
+The inventory's provenance labels are also not a reliable guide to ownership.
+It marks `memory_search` and `memory_get` as core, but both disappear when
+plugin loading is off, so the bundled `memory-core` plugin owns them.
+
+Nine bundled plugins load by default: `bonjour`, `browser`, `canvas`,
+`device-pair`, `file-transfer`, `memory-core`, `ollama`, `phone-control`, and
+`talk-voice`. Two of them matter beyond the catalog. `file-transfer`
+contributes a filesystem write path that is not in `group:fs`, so a denial
+written against the core group does not reach it. And `bonjour` advertises the
+Gateway on the local network at startup, which is service behavior rather than
+a model capability but is on by default.
+
+## 3. The effective catalog under a positive allowlist
+
+The tool policy that produced the catalog below:
+
+```json
+{
+  "tools": {
+    "profile": "minimal",
+    "alsoAllow": ["bundle-mcp", "message", "memory_search", "memory_get"],
+    "deny": [
+      "group:runtime", "group:fs", "group:web", "group:ui", "group:automation",
+      "group:nodes", "group:agents", "group:media", "browser", "canvas",
+      "cron", "gateway", "subagents", "sessions_spawn", "skill_workshop",
+      "tool_search", "dir_fetch", "dir_list", "file_fetch", "file_write",
+      "node_inference"
+    ]
+  },
+  "plugins": { "enabled": true },
+  "agents": { "defaults": { "skills": [], "sandbox": { "mode": "off" } } }
+}
+```
+
+Alongside it, four `mcp.servers` entries: three enabled stdio servers declaring
+four, three, and one tool, the first carrying a `toolFilter.include` of three
+names and the second a `toolFilter.exclude` of one, plus a fourth entry with
+`enabled: false`. The provider stub is a `models.providers` entry with
+`api: "openai-completions"` and a loopback `baseUrl`.
+
+That configuration put exactly ten tools in the provider request:
+
+```text
+espn-fantasy__league_status
+espn-fantasy__matchup_get
+espn-fantasy__roster_get
+fantasy-data__weekly_report_fetch
+fantasy-tools__lineup_optimize
+fantasy-tools__waiver_score
+memory_get
+memory_search
+message
+session_status
+```
+
+`session_status` is there without appearing in the allowlist: the `minimal`
+profile carries it, while removing its six `sessions_*` siblings. The allowlist
+does not account for the whole catalog on its own.
+
+The same capture ran identically through the Gateway and through the CLI's
+embedded runtime.
+
+Absent from that request, which is the observation `NFR-SEC-013` calls for:
+every shell and process tool, every filesystem read and mutation tool, web
+search and fetch, the browser and canvas, `cron` and `gateway`, `nodes`, the
+subagent and session tools other than `session_status`, `skill_workshop` and
+the goal and plan tools, the media tools, and the file-transfer and inference
+tools the bundled plugins contribute. No tool-search tool appeared in any
+capture, and none exists in the section 2 inventory: `tools.toolSearch` is a
+separate feature toggle left at its default rather than a tool the policy
+removed.
+
+**The removal audit is a partial record.** The Gateway logs one line per policy
+step:
+
+```text
+[agents/tool-policy] tool policy removed 23 tool(s) via tools.profile (minimal):
+agents_list, apply_patch, create_goal, cron, edit, exec, gateway, get_goal,
+nodes, process, read, sessions_history, sessions_list, sessions_send,
+sessions_spawn, sessions_yield, skill_workshop, subagents, tts, update_goal,
+web_fetch, web_search, write
+```
+
+That line names the profile step alone, and only for tools registered in that
+run. `browser`, `canvas`, `code_execution`, `x_search`, `heartbeat_respond`,
+`update_plan`, and four of the five media tools were named by no audit line in
+any configuration tried, so their absence from the request is not evidence that
+the tool policy removed them. Only the provider request shows the whole result.
+
+Representative negative operations through `tools.invoke` returned `not_found`
+with the message `Tool not available: <name>` for `exec`, `web_search`, `read`,
+`canvas`, `image_generate`, `sessions_list`, and `file_write`, and for both an
+MCP tool hidden by a per-server filter and one belonging to a disabled server.
+
+## 4. Three near misses, and the configuration that avoids them
+
+Each was measured by changing one thing and recapturing.
+
+**`bundle-mcp` in the allowlist is load-bearing.** Removing that one entry
+dropped the catalog from ten tools to four: every MCP tool disappeared. This is
+worth stating because the Gateway warns that the entry is unrecognized, in a
+message that reads as though it were inert:
+
+```text
+tools.profile (minimal) allowlist contains unknown entries (bundle-mcp,
+file_write). These entries won't match any tool unless the plugin is enabled.
+```
+
+The warning fires at policy-resolution time, before MCP tools are known.
+`file_write` appears in it only because the line was triggered by a
+`tools.invoke` call naming that tool, and that path adds the requested name to
+the allowlist it evaluates. Neither entry is inert.
+
+**`group:plugins` in the deny list takes MCP with it.** Configured MCP servers
+surface as plugin-owned tools under the `bundle-mcp` plugin id, and deny beats
+allow, so denying the group left `message` and `session_status` alone.
+
+**`plugins.enabled: false` removes the memory tools.** With plugin loading off,
+`memory_search` and `memory_get` vanished from the catalog even though both were
+explicitly allowlisted, because `memory-core` is a bundled plugin. That is the
+capability `NFR-SEC-014` retains deliberately, so switching plugin loading off
+as a blanket control costs something the design asks for.
+
+**Naming the plugin-owned tool ids in `tools.deny` avoided all three.** With
+`dir_fetch`, `dir_list`, `file_fetch`, `file_write`, and `node_inference`
+denied and plugin loading left on, the capture kept all six MCP tools and both
+memory tools, and the operator invoke path closed as well.
+
+**The profile alone did not close the operator invoke path.** With plugins
+loaded and no denial naming them, `tools.invoke` calls for `file_write`,
+`dir_list`, and `file_fetch` reached the plugin's own code and failed there with
+`node required`, while every core tool the same profile removed returned
+`not_found`. This is not a model escape: `tools.invoke` requires an
+operator-scoped Gateway connection, which is a different trust boundary. It
+matters because `NFR-SEC-013` treats absence as the control, and absence from
+the model catalog turned out not to imply absence from the runtime.
+
+## 5. Skills
+
+With `agents.defaults.skills: []`, `openclaw skills check` reported:
+
+```text
+Total: 64
+Eligible: 28
+Visible to model: 0
+Excluded by agent allowlist: 28
+```
+
+An empty per-agent allowlist is therefore sufficient to produce a zero-skill
+catalog. The case `NFR-SEC-015` actually needs, a named project skill visible
+while the bundled 64 stay hidden, was not exercised.
+
+## 6. MCP behavior
+
+**Three definitions coexist.** Three `mcp.servers` entries launched three
+distinct child processes and contributed tools under `<server>__<tool>` names.
+A definition with `enabled: false` was reported as disabled by
+`openclaw mcp status` and `openclaw mcp doctor`, and was never launched.
+
+**Per-server filters apply at listing.** `toolFilter.include` on a server
+declaring four tools exposed three; `toolFilter.exclude` on a server declaring
+three exposed two. `openclaw mcp probe --json` reports both the exposed count
+and a `filteredTools` count, so the filter is observable without a model.
+
+**Launch context is honored.** `command` resolved through `PATH` rather than an
+absolute path, `cwd` was the child's working directory, and per-server `env`
+entries reached only their own child. This is the shape `NFR-OPS-011` requires
+of the portable configuration.
+
+**Children are short-lived, and nothing accumulated.** A turn spawned every
+enabled server, initialized, listed tools, and closed stdin at the end of the
+run, roughly 40 to 90 milliseconds per turn in this lab. A turn that actually
+called a tool kept the child through `tools/call` and closed it with the rest.
+Between turns no child survived, and polling for twelve seconds after a turn
+found none. This is the launch-and-retire behavior `NFR-OPS-008` describes.
+`tools.effective` reflects it, and disagrees with the wire because of it:
+between turns it returns the core tools plus an `mcp-not-yet-connected` notice,
+since it projects a warm catalog and never connects one itself. It is not
+usable as a standalone check that MCP tools are present.
+
+**Defaults observed:** connect timeout 30000 ms, request timeout 60000 ms, and
+`mcp.sessionIdleTtlMs` documented as 10 minutes for session-scoped runtimes.
+The idle TTL was never reached, because no child outlived its turn, so nothing
+here bears on session-scoped runtime cleanup.
+
+**Stdout noise did not break the session.** A server that wrote a non-protocol
+line to stdout before its first response still listed and served its tools. The
+MCP specification's protocol-only rule for stdout is still the one to build
+against, but a stray line is not fatal at this pin.
+
+**Stderr went nowhere visible.** A diagnostic line written to a child's stderr
+appeared in no Gateway log at the default level. Higher log levels and the
+`--cli-backend-logs` flag were not tried, so the finding is that the default
+path does not carry it rather than that no path does.
+
+**End to end**, a turn in which the model chose `espn-fantasy__roster_get`
+reported `toolSummary: calls 1, failures 0` and returned the child's result.
+
+## 7. Context size
+
+Measured as the system prompt sent to the provider:
+
+| Configuration | Tools | System prompt |
+| --- | ---: | ---: |
+| Release-seeded workspace, bootstrap enabled | 7 | 23,279 to 24,216 characters |
+| Project-owned `AGENTS.md`, `skipBootstrap: true`, optional files skipped | 7 | 11,175 characters |
+| The same, plus one more MCP server and both memory tools | 10 | 11,604 characters |
+
+The seven-tool rows carry five MCP tools, `message`, and `session_status`; the
+ten-tool row adds a sixth MCP tool and the two memory tools. The first row is a
+range because it was measured across runs that differed only in which stock
+workspace directory was in play.
+
+Tool schemas were 5,651 bytes of the 17,748-byte ten-tool request, and 3,811
+bytes of a 27,979-byte seven-tool request against the seeded workspace. So the
+workspace scaffolding is the largest component while it is present, and once it
+is replaced the tool schemas become roughly a third of the request rather than
+a seventh of it.
+
+The release seeds a stock personal-assistant workspace into whatever directory
+`agents.defaults.workspace` names when that directory is empty: `AGENTS.md`,
+`SOUL.md`, `IDENTITY.md`, `USER.md`, `TOOLS.md`, `BOOTSTRAP.md`, and
+`HEARTBEAT.md`, all of which it then injects, along with a `Bootstrap Pending`
+section. Root `MEMORY.md`, which
+`docs/research/openclaw-purpose-built-workspace-and-memory.md` lists among the
+recognized bootstrap files, was not among the seeded files; whether it is
+injected when present was not tested. Seeding did not overwrite an `AGENTS.md`
+that was already there.
+
+Setting `OPENCLAW_STATE_DIR` does not move the workspace: it defaults to
+`~/.openclaw/workspace` and is selected by `agents.defaults.workspace`, which
+the NixOS module in section 8 does not set and which `NFR-OPS-011` does not
+enumerate. A host configured from the module options alone therefore starts with
+the seeded workspace that ADR 0019 replaces.
+
+Bootstrap caps at this pin, which is the set `NFR-OPS-011` refers to:
+`bootstrapMaxChars` defaults to 20000 per file and `bootstrapTotalMaxChars` to
+60000 across all injected files, which settles the 60000-versus-150000
+discrepancy left open in `docs/research/agent-memory-structures.md` §5 in favor
+of 60000. That record also describes over-budget truncation as silent, while
+this pin's schema defaults `bootstrapPromptTruncationWarning` to `always`.
+Truncation itself was not exercised here, so the two records disagree on the
+schema rather than on observed behavior.
+
+## 8. Configuration mechanism
+
+`OPENCLAW_CONFIG_PATH` pointing at an arbitrary file outside the state
+directory was honored by every command and by the Gateway, which announced
+`running in Nix mode (config managed externally)`. A configuration file with
+mode 444 ran a full turn without complaint, was unmodified afterwards, and
+produced no backup file beside it. An invalid file refused to start the Gateway
+and named the offending key rather than starting degraded.
+
+The NixOS module's `configFile` option installs a repository-carried file rather
+than generating one, which `docs/research/openclaw-release-pin.md` §3 already
+records. Three details it does not carry: the unit also receives
+`OPENCLAW_STATE_DIR`, `configPath` defaults to `/etc/openclaw/openclaw.json` and
+must be under `/etc`, and the installed file is mode 0644. That last one is a
+further reason installation values stay outside the file. The workspace option
+in section 7 is not among what the module sets.
+
+## 9. What this does not establish
+
+- **The channel dimension.** No Telegram bot was involved, so channel-scoped
+  tool policy, the single main-session behavior, and delivery-mode interaction
+  are untouched. `AS-OPENCLAW-01` is unaddressed by this record.
+- **The real provider and runtime.** The catalog was captured through the
+  `openai-completions` adapter against a stub. The selected subscription-backed
+  runtime may assemble requests differently, and `tools.byProvider` can filter
+  per provider, so the catalog is owed one confirmation there.
+- **The real adapters.** Stub servers, not the project's MCP servers, and no
+  ESPN traffic.
+- **Sandboxing.** `sandbox.mode` was `off` throughout, so the separate
+  `tools.sandbox.tools` gate was never exercised. The release's own
+  documentation says MCP tools disappear from sandboxed turns unless
+  `bundle-mcp` is listed again in that gate, which is a claim from the shipped
+  docs rather than an observation here, and every catalog above would have to be
+  recaptured with sandboxing on.
+- **A visible project skill.** Only the zero-skill case was measured.
+- **Session-scoped MCP runtimes, scheduling, memory, and compaction.** No child
+  outlived its turn, so the idle TTL path is untested; absence of the `cron`
+  tool from the catalog says nothing about the scheduler; and the memory tools
+  were observed as catalog entries rather than exercised.
+- **Longevity.** Every observation is single-turn.
+
+For `OQ-CONTEXT-07`, the provider-side capture used here is the floor candidate
+that record names, and it worked without any cooperation from OpenClaw. The
+release also ships an `openclaw proxy` debug proxy, which was not exercised.
+
+## 10. Reproducing this
+
+Inside `nix develop .#openclaw`, with `OPENCLAW_CONFIG_PATH` pointed at a
+scratch configuration carrying the section 3 blocks and `OPENCLAW_STATE_DIR` at
+a scratch directory. Set `gateway.auth.mode` to `token`: under `none` the CLI's
+write-scope upgrade is refused and `openclaw agent` falls back to the embedded
+runtime without saying so, which silently captures a path the deployment does
+not use.
+
+```console
+$ openclaw config validate
+$ openclaw mcp status --verbose
+$ openclaw mcp doctor
+$ openclaw mcp probe --json
+$ openclaw gateway run --port 19171
+$ openclaw gateway call tools.catalog --params '{"agentId":"main"}' --json
+$ openclaw gateway call tools.effective --params '{"sessionKey":"agent:main:x"}' --json
+$ openclaw gateway call tools.invoke --params '{"name":"exec","args":{},"sessionKey":"agent:main:x"}' --json
+$ openclaw skills check
+$ openclaw sandbox explain --json
+```
+
+The effective catalog itself comes from the provider capture rather than from
+any of these: run one turn and read the `tools` array of the recorded request.
+
+## 11. Revalidation triggers
+
+- The pinned OpenClaw or `nix-openclaw` version moves.
+- A plugin, skill, or MCP server is added to the deployed configuration.
+- The model provider or runtime adapter changes.
+- Sandboxing is enabled, or the agent gains a channel.
+- The tool profile, allowlist, or deny list is edited.
+- The workspace contents, `skipBootstrap`, or the bootstrap caps change, since
+  the section 7 figures depend on all three.
