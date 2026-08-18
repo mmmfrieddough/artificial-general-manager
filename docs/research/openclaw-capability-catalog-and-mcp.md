@@ -16,7 +16,7 @@ The release pin itself and its Telegram transport are recorded separately in
 
 A throwaway configuration was pointed at through `OPENCLAW_CONFIG_PATH`, with
 state under `OPENCLAW_STATE_DIR` and a loopback Gateway on a non-default port
-under token auth.
+under token auth. Sandboxed runs used a Docker backend provided by Colima.
 
 The catalog claims rest on **one wire-level source**: a stub OpenAI-compatible
 model endpoint registered through `models.providers`, recording every request
@@ -33,11 +33,11 @@ Two supporting pieces:
 - **The Gateway's own inspectors**: `tools.catalog`, `tools.effective`, and
   `tools.invoke` over the WebSocket protocol, plus `openclaw mcp probe`,
   `openclaw mcp doctor`, `openclaw skills check`, and `openclaw sandbox
-  explain`. These are runtime reports rather than wire evidence, and section 6
+  explain`. These are runtime reports rather than wire evidence, and section 7
   shows where one of them disagrees with the wire.
 
-Stub servers and a stub provider are the limit of this exercise. Section 9 says
-what that leaves open.
+Stub servers and a stub provider are the limit of this exercise. Section 10
+says what that leaves open.
 
 ## 2. What the release ships
 
@@ -200,7 +200,53 @@ operator-scoped Gateway connection, which is a different trust boundary. It
 matters because `NFR-SEC-013` treats absence as the control, and absence from
 the model catalog turned out not to imply absence from the runtime.
 
-## 5. Skills
+## 5. Sandboxing removes almost everything the allowlist grants
+
+Sandboxing is a second gate, applied only to sandboxed sessions, and its default
+allowlist has nothing to do with the tool policy above.
+
+**The image must be built first.** With `sandbox.mode: "all"` and a working
+Docker backend, every turn failed with `Sandbox image not found:
+openclaw-sandbox:bookworm-slim`. The release refuses to substitute plain
+`debian:bookworm-slim`, because its own image carries `python3` for the sandbox
+write and edit helpers, and it names the build recipe in the error. A host that
+enables sandboxing has to build that image as a provisioning step.
+
+**With the image built and the gate at its default, the catalog collapsed from
+ten tools to one.** Only `session_status` survived. Every MCP tool went, and so
+did `message` and both memory tools, because the default
+`tools.sandbox.tools.allow` is a coding-shaped list:
+
+```text
+exec, process, read, write, edit, apply_patch, image, sessions_list,
+sessions_history, sessions_send, sessions_spawn, sessions_yield, subagents,
+session_status
+```
+
+This is worse than the shipped documentation's warning, which mentions MCP
+tools. The messaging tool `NFR-SEC-014` retains so that suppressed-delivery
+turns can speak is also absent, and nothing in the tool policy hints at it: the
+turn succeeds and simply has no tools.
+
+**Naming the same entries in the sandbox gate restored all ten.** With
+`tools.sandbox.tools.alsoAllow` set to `bundle-mcp`, `message`, `memory_search`,
+and `memory_get`, the sandboxed capture matched the unsandboxed one exactly. So
+the deployed configuration needs the retained surface written twice, once in
+`tools` and once in `tools.sandbox.tools`, and the two lists have to stay in
+agreement with nothing enforcing it.
+
+**The stdio MCP children stay on the host.** During sandboxed turns the children
+ran with host process ids, host working directories, and host log writes, while
+a separate `openclaw-sbx-agent-main-*` container ran alongside. Sandboxing
+isolates the agent's own execution surface rather than the adapters, so an
+adapter keeps host network egress even though the sandbox default is
+`network: "none"`. For the ESPN adapter that is the difference between working
+and not.
+
+Sandboxing cost 2,189 characters of system prompt over the same configuration
+unsandboxed.
+
+## 6. Skills
 
 With `agents.defaults.skills: []`, `openclaw skills check` reported:
 
@@ -212,10 +258,21 @@ Excluded by agent allowlist: 28
 ```
 
 An empty per-agent allowlist is therefore sufficient to produce a zero-skill
-catalog. The case `NFR-SEC-015` actually needs, a named project skill visible
-while the bundled 64 stay hidden, was not exercised.
+catalog. Naming one project skill in `agents.defaults.skills` then produced
+`Visible to model: 1` with 30 eligible bundled skills still excluded, so the
+allowlist selects rather than merely suppresses.
 
-## 6. MCP behavior
+What reaches the model is metadata only. The skill appears inside an
+`<available_skills>` block as its name, its description, and the absolute path
+of its `SKILL.md`, and the prompt instructs the model to read that file before
+using the skill. The body never appeared in any capture, and sending the skill's
+slash command through `openclaw agent` passed the text to the model verbatim
+rather than expanding it. A deployed agent whose catalog has no filesystem read
+tool therefore gets the skill's existence and description but no route to its
+content; whether a channel-level command handler expands it was not tested. One
+small skill cost 1,355 characters of system prompt.
+
+## 7. MCP behavior
 
 **Three definitions coexist.** Three `mcp.servers` entries launched three
 distinct child processes and contributed tools under `<server>__<tool>` names.
@@ -253,15 +310,16 @@ line to stdout before its first response still listed and served its tools. The
 MCP specification's protocol-only rule for stdout is still the one to build
 against, but a stray line is not fatal at this pin.
 
-**Stderr went nowhere visible.** A diagnostic line written to a child's stderr
-appeared in no Gateway log at the default level. Higher log levels and the
-`--cli-backend-logs` flag were not tried, so the finding is that the default
-path does not carry it rather than that no path does.
+**Stderr surfaces only at `trace`.** A diagnostic line written to a child's
+stderr appeared in no log at `info`, which is the default, and none at `debug`.
+At `--log-level trace` it appears in both the console and the file log, tagged
+`bundle-mcp:<server>:`. Adapter diagnostics are therefore captured but invisible
+at any level a host would normally run.
 
 **End to end**, a turn in which the model chose `espn-fantasy__roster_get`
 reported `toolSummary: calls 1, failures 0` and returned the child's result.
 
-## 7. Context size
+## 8. Context size
 
 Measured as the system prompt sent to the provider:
 
@@ -270,6 +328,8 @@ Measured as the system prompt sent to the provider:
 | Release-seeded workspace, bootstrap enabled | 7 | 23,279 to 24,216 characters |
 | Project-owned `AGENTS.md`, `skipBootstrap: true`, optional files skipped | 7 | 11,175 characters |
 | The same, plus one more MCP server and both memory tools | 10 | 11,604 characters |
+| The same, plus one allowlisted project skill | 10 | 12,959 characters |
+| The same, sandboxed | 10 | 13,793 characters |
 
 The seven-tool rows carry five MCP tools, `message`, and `session_status`; the
 ten-tool row adds a sixth MCP tool and the two memory tools. The first row is a
@@ -294,7 +354,7 @@ that was already there.
 
 Setting `OPENCLAW_STATE_DIR` does not move the workspace: it defaults to
 `~/.openclaw/workspace` and is selected by `agents.defaults.workspace`, which
-the NixOS module in section 8 does not set and which `NFR-OPS-011` does not
+the NixOS module in section 9 does not set and which `NFR-OPS-011` does not
 enumerate. A host configured from the module options alone therefore starts with
 the seeded workspace that ADR 0019 replaces.
 
@@ -307,7 +367,7 @@ this pin's schema defaults `bootstrapPromptTruncationWarning` to `always`.
 Truncation itself was not exercised here, so the two records disagree on the
 schema rather than on observed behavior.
 
-## 8. Configuration mechanism
+## 9. Configuration mechanism
 
 `OPENCLAW_CONFIG_PATH` pointing at an arbitrary file outside the state
 directory was honored by every command and by the Gateway, which announced
@@ -322,9 +382,9 @@ records. Three details it does not carry: the unit also receives
 `OPENCLAW_STATE_DIR`, `configPath` defaults to `/etc/openclaw/openclaw.json` and
 must be under `/etc`, and the installed file is mode 0644. That last one is a
 further reason installation values stay outside the file. The workspace option
-in section 7 is not among what the module sets.
+in section 8 is not among what the module sets.
 
-## 9. What this does not establish
+## 10. What this does not establish
 
 - **The channel dimension.** No Telegram bot was involved, so channel-scoped
   tool policy, the single main-session behavior, and delivery-mode interaction
@@ -335,13 +395,9 @@ in section 7 is not among what the module sets.
   per provider, so the catalog is owed one confirmation there.
 - **The real adapters.** Stub servers, not the project's MCP servers, and no
   ESPN traffic.
-- **Sandboxing.** `sandbox.mode` was `off` throughout, so the separate
-  `tools.sandbox.tools` gate was never exercised. The release's own
-  documentation says MCP tools disappear from sandboxed turns unless
-  `bundle-mcp` is listed again in that gate, which is a claim from the shipped
-  docs rather than an observation here, and every catalog above would have to be
-  recaptured with sandboxing on.
-- **A visible project skill.** Only the zero-skill case was measured.
+- **Sandbox variants beyond `mode: "all"`.** Section 5 covers one mode with
+  `workspaceAccess: "ro"` and the default image. `non-main` scoping, workspace
+  mounts, and bind configuration were not exercised.
 - **Session-scoped MCP runtimes, scheduling, memory, and compaction.** No child
   outlived its turn, so the idle TTL path is untested; absence of the `cron`
   tool from the catalog says nothing about the scheduler; and the memory tools
@@ -352,7 +408,7 @@ For `OQ-CONTEXT-07`, the provider-side capture used here is the floor candidate
 that record names, and it worked without any cooperation from OpenClaw. The
 release also ships an `openclaw proxy` debug proxy, which was not exercised.
 
-## 10. Reproducing this
+## 11. Reproducing this
 
 Inside `nix develop .#openclaw`, with `OPENCLAW_CONFIG_PATH` pointed at a
 scratch configuration carrying the section 3 blocks and `OPENCLAW_STATE_DIR` at
@@ -377,12 +433,17 @@ $ openclaw sandbox explain --json
 The effective catalog itself comes from the provider capture rather than from
 any of these: run one turn and read the `tools` array of the recorded request.
 
-## 11. Revalidation triggers
+Sandboxed runs need a Docker backend on `PATH` with `DOCKER_HOST` pointing at
+it, and the `openclaw-sandbox:bookworm-slim` image built beforehand from the
+recipe the release prints when it is missing.
+
+## 12. Revalidation triggers
 
 - The pinned OpenClaw or `nix-openclaw` version moves.
 - A plugin, skill, or MCP server is added to the deployed configuration.
 - The model provider or runtime adapter changes.
-- Sandboxing is enabled, or the agent gains a channel.
+- The sandbox mode, its tool gate, or its image changes, or the agent gains a
+  channel.
 - The tool profile, allowlist, or deny list is edited.
 - The workspace contents, `skipBootstrap`, or the bootstrap caps change, since
-  the section 7 figures depend on all three.
+  the section 8 figures depend on all three.
