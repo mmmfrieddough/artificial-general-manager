@@ -226,9 +226,9 @@ as a record of ESPN's defaults.
 **A default is only readable while the league showing it has never been
 modified.** The interface does not distinguish a default from a value somebody
 set, so the evidence is the reading together with the fact that nothing ever
-wrote to that league. The first write spends it permanently, which is why
-defaults are captured whole, and captured before any write access exists,
-rather than field by field as questions arise.
+wrote to that league. The first write spends it permanently, so defaults
+are captured whole rather than field by field as questions arise, and a league
+that has been configured can no longer answer the question at all.
 
 `CONTRIBUTING.md` carries the credentials and how to use them.
 

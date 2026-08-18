@@ -118,11 +118,6 @@ what keeps a settings-dependent observation from being invalidated by the
 session making it. Reads, roster and lineup work, and trade proposals need only
 the manager account.
 
-**Leave the commissioner variables unset until the league defaults have been
-recorded.** `docs/testing-strategy.md` §3.2 explains why: a league's defaults
-are readable only while nothing has ever written to it, and the first settings
-write spends that permanently.
-
 Absent variables mean the access is unavailable, not that it failed. Work
 needing live ESPN access stops and says so rather than substituting a real
 league.
