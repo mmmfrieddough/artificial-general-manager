@@ -107,6 +107,11 @@ re-check a property the candidate already had.
   objections apply to a drop exactly as they apply to a lineup change.
   Irreversibility raises the cost of being wrong without making the check able
   to tell.
-- **Wait for live write evidence before deciding.** The evidence for the surface
-  that matters comes from the lineup write, which sits behind this question in
-  the dependency chain, so the dependency would be circular.
+- **Wait for live write evidence before deciding.** The test league makes the
+  lineup surface observable now, so this is a genuine option rather than the
+  circular one it would have been when the evidence could only come through the
+  write path this question gates. Declined because the load-bearing arguments do
+  not turn on what a probe would return: the routing follows from the dependency
+  direction, and both objections to a conflict check are about that check's own
+  structure. Evidence would sharpen one premise, that an illegal write fails
+  loudly, and `OQ-ESPN-02` is where it lands when someone takes it.
