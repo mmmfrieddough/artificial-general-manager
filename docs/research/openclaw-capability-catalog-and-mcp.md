@@ -18,11 +18,14 @@ A throwaway configuration was pointed at through `OPENCLAW_CONFIG_PATH`, with
 state under `OPENCLAW_STATE_DIR` and a loopback Gateway on a non-default port
 under token auth. Sandboxed runs used a Docker backend provided by Colima.
 
-The catalog claims rest on **one wire-level source**: a stub OpenAI-compatible
-model endpoint registered through `models.providers`, recording every request
-body it received. The `tools` array of that request is the effective
-model-visible catalog by construction, since it is what the provider would have
-been asked to choose from. Everything else corroborates it.
+The catalog claims rest on **two independent records of what the model was
+sent**. The first is a stub OpenAI-compatible endpoint registered through
+`models.providers`, recording every request body it received; the `tools` array
+of that request is the effective model-visible catalog by construction. The
+second is the release's own per-session trajectory, whose `context.compiled`
+record carries the system prompt, the messages, and the full tool schemas, and
+which is written for real providers where a stub cannot stand in. Section 9
+compares the two and they agree.
 
 Two supporting pieces:
 
@@ -36,8 +39,9 @@ Two supporting pieces:
   explain`. These are runtime reports rather than wire evidence, and section 7
   shows where one of them disagrees with the wire.
 
-Stub servers and a stub provider are the limit of this exercise. Section 10
-says what that leaves open.
+Stub MCP servers are the limit of this exercise on the tool side. The provider
+side was exercised against the real ChatGPT/Codex subscription runtime as well,
+which section 9 records. Section 11 says what remains.
 
 ## 2. What the release ships
 
@@ -330,6 +334,7 @@ Measured as the system prompt sent to the provider:
 | The same, plus one more MCP server and both memory tools | 10 | 11,604 characters |
 | The same, plus one allowlisted project skill | 10 | 12,959 characters |
 | The same, sandboxed | 10 | 13,793 characters |
+| The same, through the Codex subscription runtime | 10 | 16,158 characters |
 
 The seven-tool rows carry five MCP tools, `message`, and `session_status`; the
 ten-tool row adds a sixth MCP tool and the two memory tools. The first row is a
@@ -354,7 +359,7 @@ that was already there.
 
 Setting `OPENCLAW_STATE_DIR` does not move the workspace: it defaults to
 `~/.openclaw/workspace` and is selected by `agents.defaults.workspace`, which
-the NixOS module in section 9 does not set and which `NFR-OPS-011` does not
+the NixOS module in section 10 does not set and which `NFR-OPS-011` does not
 enumerate. A host configured from the module options alone therefore starts with
 the seeded workspace that ADR 0019 replaces.
 
@@ -367,7 +372,83 @@ this pin's schema defaults `bootstrapPromptTruncationWarning` to `always`.
 Truncation itself was not exercised here, so the two records disagree on the
 schema rather than on observed behavior.
 
-## 9. Configuration mechanism
+## 9. The real Codex subscription runtime
+
+Everything above was captured through a stub provider. The same configuration
+was then run against the owner's ChatGPT/Codex subscription, and **the catalog
+did not change**: the trajectory's `context.compiled` record for a
+`gpt-5.6-sol` turn through `openai-chatgpt-responses` carried the same ten
+tools, in the same order, that the stub received.
+
+| | Stub `openai-completions` | Codex `openai-chatgpt-responses` |
+| --- | ---: | ---: |
+| Tools | 10 | 10 |
+| Tool schemas | 5,651 bytes | 5,226 bytes |
+| System prompt | 11,604 characters | 16,158 characters |
+
+The runtime adds roughly 4,500 characters of its own preamble, which is the
+only material difference and belongs in any context budget built on the
+section 8 figures.
+
+**Getting there took configuration the provider plugin normally writes, and the
+package cannot write it.** The sequence is worth recording because each step
+failed in a way that named the next one:
+
+1. The `openai` plugin loads (`openclaw plugins list` reports `status: loaded`),
+   but `models.providers["openai"]` stays empty, so a turn fails with an error
+   naming the missing registration.
+2. `openclaw models set` refuses to add it: the package sets
+   `OPENCLAW_NIX_MODE=1` and treats the configuration as immutable, listing
+   setup, onboarding, update, plugin install, and doctor repair as blocked.
+3. Registering it by hand with the default adapter fails auth:
+   `openai-responses` rejects an OAuth profile and asks for an API key.
+   `openai-chatgpt-responses` is the adapter that accepts subscription auth.
+4. With that adapter, `gpt-5.6` and `gpt-5.3-codex` both return a bare `400`
+   with an empty body. The Codex backend accepts only its own models, and the
+   plugin's `OPENAI_CODEX_DEFAULT_MODEL` is `openai/gpt-5.6-sol`.
+
+The registration that works, which the portable configuration has to carry
+because nothing else will write it:
+
+```json
+{
+  "models": {
+    "providers": {
+      "openai": {
+        "baseUrl": "https://chatgpt.com/backend-api/codex",
+        "api": "openai-chatgpt-responses",
+        "models": [{ "id": "gpt-5.6-sol", "name": "gpt-5.6-sol" }]
+      }
+    }
+  }
+}
+```
+
+The stored OAuth profile carries `accountId` and `chatgptPlanType`, which is
+where the workspace chosen at login lands, and an access token that expired ten
+days out. Running `openclaw onboard` with Nix mode disabled is a dead end: it
+downloads an `openclaw-codex` npm plugin into the state directory at runtime,
+then reports that the installed plugin "did not expose auth choice codex".
+Nothing in this path needed it.
+
+### The trajectory is an assembled-context artifact
+
+Every session writes `<session>.trajectory.jsonl` beside the transcript without
+being asked. Its `context.compiled` record carries the compiled system prompt,
+the messages, and the complete tool schemas, tagged with provider, model id,
+model API, and transport; `/export-trajectory` packages a redacted bundle of the
+same material. The shipped documentation describes it as recording "the prompt,
+system prompt, and tools sent to the model".
+
+This bears on `OQ-CONTEXT-07`, which asks what mechanism produces the assembled
+context and whether it shows what was sent rather than what was intended. The
+trajectory is the runtime's own record rather than a build-side reconstruction,
+and it needs no provider cooperation, which is what makes it usable against a
+subscription endpoint. It is still the runtime's view at compile time rather
+than the bytes on the wire, so it is a candidate for that question rather than
+its answer.
+
+## 10. Configuration mechanism
 
 `OPENCLAW_CONFIG_PATH` pointing at an arbitrary file outside the state
 directory was honored by every command and by the Gateway, which announced
@@ -384,15 +465,14 @@ must be under `/etc`, and the installed file is mode 0644. That last one is a
 further reason installation values stay outside the file. The workspace option
 in section 8 is not among what the module sets.
 
-## 10. What this does not establish
+## 11. What this does not establish
 
 - **The channel dimension.** No Telegram bot was involved, so channel-scoped
   tool policy, the single main-session behavior, and delivery-mode interaction
   are untouched. `AS-OPENCLAW-01` is unaddressed by this record.
-- **The real provider and runtime.** The catalog was captured through the
-  `openai-completions` adapter against a stub. The selected subscription-backed
-  runtime may assemble requests differently, and `tools.byProvider` can filter
-  per provider, so the catalog is owed one confirmation there.
+- **Other providers and models.** Section 9 covers one subscription model,
+  `gpt-5.6-sol`. `tools.byProvider` can filter per provider or per model, so a
+  different route is not covered by that capture.
 - **The real adapters.** Stub servers, not the project's MCP servers, and no
   ESPN traffic.
 - **Sandbox variants beyond `mode: "all"`.** Section 5 covers one mode with
@@ -408,7 +488,7 @@ For `OQ-CONTEXT-07`, the provider-side capture used here is the floor candidate
 that record names, and it worked without any cooperation from OpenClaw. The
 release also ships an `openclaw proxy` debug proxy, which was not exercised.
 
-## 11. Reproducing this
+## 12. Reproducing this
 
 Inside `nix develop .#openclaw`, with `OPENCLAW_CONFIG_PATH` pointed at a
 scratch configuration carrying the section 3 blocks and `OPENCLAW_STATE_DIR` at
@@ -430,18 +510,25 @@ $ openclaw skills check
 $ openclaw sandbox explain --json
 ```
 
-The effective catalog itself comes from the provider capture rather than from
-any of these: run one turn and read the `tools` array of the recorded request.
+The effective catalog itself comes from one of the two records in section 1:
+either run a turn against a local OpenAI-compatible stub and read the `tools`
+array of the recorded request, or run it against any provider and read the
+`context.compiled` record of
+`<state>/agents/<agent>/sessions/<session>.trajectory.jsonl`. The trajectory is
+the only one of the two that works against a subscription endpoint.
+
+For the Codex route, the configuration needs the section 9 registration block,
+and the model must be a Codex model or the backend returns a bare 400.
 
 Sandboxed runs need a Docker backend on `PATH` with `DOCKER_HOST` pointing at
 it, and the `openclaw-sandbox:bookworm-slim` image built beforehand from the
 recipe the release prints when it is missing.
 
-## 12. Revalidation triggers
+## 13. Revalidation triggers
 
 - The pinned OpenClaw or `nix-openclaw` version moves.
 - A plugin, skill, or MCP server is added to the deployed configuration.
-- The model provider or runtime adapter changes.
+- The model provider, the runtime adapter, or the Codex model id changes.
 - The sandbox mode, its tool gate, or its image changes, or the agent gains a
   channel.
 - The tool profile, allowlist, or deny list is edited.
