@@ -219,3 +219,12 @@ __marimo__/
 # direnv
 .direnv/
 .envrc.local
+
+# ESPN captures and browser profiles
+#   Raw responses and browser state carry account and league identifiers, so
+#   they stay on the machine that made them. Committed fixtures are written by
+#   hand from a capture held here rather than being the capture itself.
+captures/
+*.har
+profile*/
+*-profile/

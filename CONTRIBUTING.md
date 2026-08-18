@@ -73,9 +73,10 @@ just install
 ```
 
 This runs what CI checks a change against: the Nix formatting, the
-planning-reference check, the Python test suite, and `verify`, a fidelity suite
-asserting that the bundled ESPN draft simulator still matches the behaviour
-recorded in `docs/research/espn-draft-api.md`:
+planning-reference check, a credential scan of the whole history, the Python
+test suite, and `verify`, a fidelity suite asserting that the bundled ESPN draft
+simulator still matches the behaviour recorded in
+`docs/research/espn-draft-api.md`:
 
 ```console
 just check
@@ -87,10 +88,17 @@ directory, and each carries a README with a worked invocation.
 
 `just fmt` formats the repository's Nix files.
 
-**Never commit credentials or league data.** ESPN captures, browser profiles,
-and downloaded datasets are gitignored because they contain account and league
-identifiers. Issue and pull request text is not covered by any gitignore, so the
-same care applies when quoting output.
+**Never commit credentials or league data.** Raw ESPN captures and browser
+profiles carry account and league identifiers, so `captures/`, `*.har`, and
+profile directories are gitignored anywhere in the tree. A committed fixture is
+written by hand from a capture that stays there rather than being the capture
+itself.
+
+Credential scanning backs that up: `just secrets` reads the whole history, and
+the pre-commit hook `just install` enables reads what is staged. The hook needs
+`gitleaks` on `PATH` and fails rather than passing without it, so commit from
+the development shell. Issue and pull request text is covered by no gitignore,
+so the same care applies when quoting output.
 
 ## Where things live
 

@@ -11,10 +11,13 @@ nix develop --command just check
 recipes; `just --list` shows the rest.
 
 `just install` syncs every workspace member editable into one `.venv` — there is
-no per-member install step — and installs the draft harness's Node dependencies.
+no per-member install step — installs the draft harness's Node dependencies, and
+points `core.hooksPath` at the tracked hooks, so the pre-commit credential scan
+arrives with the environment rather than with a reminder.
 
-`just check` runs the format check, the planning-reference check, the Python
-test suite, and the draft harness's fidelity suite: assertions that the
+`just check` runs the format check, the planning-reference check, the credential
+scan over the whole history, the Python test suite, and the draft harness's
+fidelity suite: assertions that the
 simulator still matches observed ESPN behaviour, each citing a section of
 `docs/research/espn-draft-api.md`.
 
