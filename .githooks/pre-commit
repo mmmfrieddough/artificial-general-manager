@@ -1,10 +1,6 @@
 #!/bin/sh
-# Scans the staged content before the commit object exists, because a
-# credential that reaches history is not repairable by a later commit.
-#
-# Missing scanner is a failure rather than a skip: a hook that passes when the
-# tool is absent is indistinguishable from a hook that found nothing.
-set -eu
+# Staged rather than after the fact, because a credential that reaches history
+# is not repairable by a later commit.
 
 if ! command -v gitleaks >/dev/null 2>&1; then
     echo "pre-commit: gitleaks not found. Commit from the development shell:" >&2

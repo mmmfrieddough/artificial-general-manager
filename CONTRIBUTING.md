@@ -89,16 +89,16 @@ directory, and each carries a README with a worked invocation.
 `just fmt` formats the repository's Nix files.
 
 **Never commit credentials or league data.** Raw ESPN captures and browser
-profiles carry account and league identifiers, so `captures/`, `*.har`, and
-profile directories are gitignored anywhere in the tree. A committed fixture is
-written by hand from a capture that stays there rather than being the capture
-itself.
+profiles carry account and league identifiers. Keep them in `captures/`, which
+is gitignored along with browser profile directories, and write a committed
+fixture by hand from what is there rather than committing the capture itself.
 
-Credential scanning backs that up: `just secrets` reads the whole history, and
-the pre-commit hook `just install` enables reads what is staged. The hook needs
-`gitleaks` on `PATH` and fails rather than passing without it, so commit from
-the development shell. Issue and pull request text is covered by no gitignore,
-so the same care applies when quoting output.
+A capture saved under some other name is what the credential scanning is for:
+`just secrets` reads the whole history, and the pre-commit hook `just install`
+enables reads what is staged. The hook needs `gitleaks` on `PATH` and fails
+rather than passing without it, so commit from the development shell. Issue and
+pull request text is covered by no gitignore, so the same care applies when
+quoting output.
 
 ## Where things live
 

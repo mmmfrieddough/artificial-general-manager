@@ -55,8 +55,7 @@
         openclaw = pkgs.mkShell {
           packages = [
             nix-openclaw.packages.${pkgs.stdenv.hostPlatform.system}.openclaw-gateway
-            # The pre-commit hook fails without it, and OpenClaw configuration
-            # is committed from this shell.
+            # The tracked pre-commit hook refuses to run without it.
             pkgs.gitleaks
           ];
         };

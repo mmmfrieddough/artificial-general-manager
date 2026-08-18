@@ -50,8 +50,9 @@ procedure rather than being duplicated here.
   profile the shared ESPN HTTP adapter sends, and affected
   tests/documentation.
 - **Completion evidence:** Current-season captures held locally and recorded as
-  dated evidence, a live re-check of the fields released capabilities depend on, explicit unsupported/unknown
-  cases, and a review of any mechanics handbook implications. ADR 0040 removed
+  dated evidence, a live re-check of the fields released capabilities depend
+  on, explicit unsupported/unknown cases, and a review of any mechanics
+  handbook implications. ADR 0040 removed
   the contract-test suite that previously carried this, which makes the
   seasonal re-check the primary drift detection rather than a backstop.
 - **Approval:** Live probes are read-only by default. Writes follow the

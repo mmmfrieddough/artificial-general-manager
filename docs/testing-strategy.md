@@ -179,9 +179,8 @@ list hold by construction instead of by a step somebody has to remember.
 League, team, owner, and player identifiers are synthetic and stable, and are
 written as repeated groups rather than as plausible-looking values: an
 identifier a reader cannot tell from a real one is one the scanner cannot tell
-either. §2.2's
-secret scanning is the backstop under all of this, not the control. ADR 0044
-records why this replaced sanitizing a capture in place.
+either. §2.2's secret scanning is the backstop under all of this, not the
+control. ADR 0044 records why this replaced sanitizing a capture in place.
 
 ### 3.2 Live data and the test league
 

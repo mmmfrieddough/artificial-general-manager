@@ -20,8 +20,13 @@ keywords = ["espn_s2", "espn-s2", "espns2"]
 id = "espn-swid-account-identifier"
 description = "ESPN account identifier (SWID)"
 regex = '''\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}'''
-# A SWID is a random GUID and a written placeholder is not: placeholders built
-# from repeated groups measure under 2.9, and the lowest of 300,000 random ones
-# measured 3.15. Without the floor every synthetic identifier in a fixture is a
-# finding, and the rule teaches its reader to override it.
+# Matched by shape alone, because league responses carry a member's SWID under
+# an `id` key and the draft protocol sends it as a bare frame field, so there
+# is no name to anchor on where it matters most.
+#
+# The floor is what a name would otherwise have bought: a real SWID is a random
+# GUID and a written placeholder is not, so placeholders built from repeated
+# groups measure under 2.9 while the lowest of 300,000 random ones measured
+# 3.15. Without it every synthetic identifier in a fixture is a finding, and
+# the rule teaches its reader to override it.
 entropy = 3.0
