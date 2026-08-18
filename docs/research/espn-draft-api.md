@@ -263,6 +263,17 @@ POST https://lm-api-writes.fantasy.espn.com/apis/v3/games/ffl/seasons/2026
 
 `size` is a **string** here, and a number on the settings-update endpoint.
 
+**This call no longer succeeds.** Replayed on August 18, 2026 it returned
+`409 INVALID_DEFAULT_LEAGUE`, and so did six variations: `size` as a number,
+an added `gameId`, the `members` array omitted, and the same body against
+season 2025. Season 2027 returned `404 GENERAL_NOT_FOUND` instead, which proves
+the path still routes and evaluates the season rather than rejecting everything.
+Whether a required field was added, the account state matters, or the operation
+moved is **untested**: probing stopped at seven attempts rather than escalating
+against a resisting endpoint. This matters because `docs/testing-strategy.md`
+§3.2 directs experiments to a purpose-created league, and that route is not
+currently available from the API.
+
 Two constraints, both server-enforced:
 
 - **Minimum 4 teams at creation.** `size` of `"3"`, `"2"`, and `"1"` all return
