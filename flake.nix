@@ -35,6 +35,8 @@
             pkgs.just
             pkgs.nodejs
             pkgs.gitleaks
+            pkgs.ruff
+            pkgs.mypy
             # `nix fmt` finds the repository root by running `git`, and the
             # macOS system stub is not usable from inside this shell.
             pkgs.git
@@ -61,6 +63,18 @@
         };
       });
 
-      formatter = forEachSystem (pkgs: pkgs.nixfmt-tree);
+      formatter = forEachSystem (
+        pkgs:
+        pkgs.nixfmt-tree.override {
+          settings.formatter.ruff = {
+            command = "ruff";
+            options = [ "format" ];
+            includes = [ "*.py" ];
+          };
+          # `nix fmt` does not run inside the development shell, so the wrapper
+          # needs its own ruff rather than the one in `packages` above.
+          runtimeInputs = [ pkgs.ruff ];
+        }
+      );
     };
 }

@@ -12,7 +12,7 @@ from pathlib import Path
 CONFIG = Path(__file__).resolve().parent.parent / ".gitleaks.toml"
 
 
-def test_the_rules_match_the_credentials_this_project_holds(tmp_path):
+def test_the_rules_match_the_credentials_this_project_holds(tmp_path: Path) -> None:
     assert shutil.which("gitleaks"), "run the suite inside the development shell"
 
     # The default rules discard values with too few distinct characters, so a
