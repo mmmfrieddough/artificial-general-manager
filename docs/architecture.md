@@ -266,7 +266,7 @@ that submits to ESPN imports it. Domain legality reaches a write through
 candidate generation rather than a pre-submit gate: the engine enumerates the
 legal set and selection happens within it. Input-schema validation and the
 global write disable belong to the MCP adapter, and state reload, payload
-construction, and response classification to `espn-fantasy` (ADR 0044).
+construction, and response classification to `espn-fantasy` (ADR 0045).
 
 ### 3.5 Fantasy Tools MCP service
 

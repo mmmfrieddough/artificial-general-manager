@@ -1,4 +1,4 @@
-# ADR 0044: Write-path validation is input schema and upstream classification
+# ADR 0045: Write-path validation is input schema and upstream classification
 
 **Status:** Accepted; resolves `OQ-ARCH-01`, removes `FR-WRITE-009`  
 **Date:** August 18, 2026  

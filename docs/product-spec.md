@@ -500,7 +500,7 @@ endpoint.
 - **FR-WRITE-005:** Potential later actions may include reordering or canceling waiver claims and modifying trades; these are not initial requirements.
 - **FR-WRITE-006:** The model must never construct raw ESPN transaction payloads or invoke a generic arbitrary ESPN request operation.
 - **FR-WRITE-007:** Every released write operation must use typed schemas and deterministic validation appropriate to that capability.
-- **FR-WRITE-008:** A write must reload relevant ESPN state immediately before submission. ADR 0044 restates the reason as payload correctness on a whole-state surface rather than staleness detection.
+- **FR-WRITE-008:** A write must reload relevant ESPN state immediately before submission. ADR 0045 restates the reason as payload correctness on a whole-state surface rather than staleness detection.
 - **FR-WRITE-010:** A write result must not claim success when the upstream result is rejected, invalid, or unknown. A verification read should confirm the intended state where practical.
 - **FR-WRITE-011:** ESPN wire-level endpoint and payload details must remain inside the shared ESPN integration package and out of model-visible tool inputs.
 - **FR-WRITE-012:** Each write capability must pass dry-run/fixture tests and a controlled low-risk live rollout gate before normal use.
