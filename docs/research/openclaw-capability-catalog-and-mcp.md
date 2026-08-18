@@ -426,7 +426,24 @@ because nothing else will write it:
 
 The stored OAuth profile carries `accountId` and `chatgptPlanType`, which is
 where the workspace chosen at login lands, and an access token that expired ten
-days out. Running `openclaw onboard` with Nix mode disabled is a dead end: it
+days out. `openclaw models status` reports the plan, the remaining quota, and
+the window it resets in.
+
+**The login itself needs a terminal.** `openclaw models auth login` refuses to
+run without an interactive TTY and points at
+`openclaw models auth paste-token` for automation; a `--device-code` flag and an
+`openai-device-code` auth choice exist as the headless alternatives, neither
+exercised here. A provisioning path that never attaches a terminal therefore
+cannot complete this login as run above, which bears on what a rebuild costs
+under `AS-OPENCLAW-04`.
+
+Two smaller observations from the same runs. The `codex-supervisor` plugin ships
+disabled, and enabling it changed nothing on this route: the turn still went
+through the `openai-chatgpt-responses` transport with a
+`boundary-aware:openai-chatgpt-responses` stream strategy, which is the embedded
+runtime rather than a native Codex harness. And the subscription model arrived
+carrying `thinking=medium` where the stub model ran `thinking=off`, so reasoning
+effort is a property of the selected model rather than a global default. Running `openclaw onboard` with Nix mode disabled is a dead end: it
 downloads an `openclaw-codex` npm plugin into the state directory at runtime,
 then reports that the installed plugin "did not expose auth choice codex".
 Nothing in this path needed it.
