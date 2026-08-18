@@ -1,8 +1,8 @@
 # Testing Strategy
 
 **Status:** Durable verification source of truth  
-**Last updated:** August 16, 2026
-**Related:** ADR 0040, `docs/product-spec.md`, `docs/architecture.md`,
+**Last updated:** August 17, 2026
+**Related:** ADR 0040, ADR 0044, `docs/product-spec.md`, `docs/architecture.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, and
 `docs/open-questions.md`
 
@@ -62,15 +62,20 @@ tests — the optimizer is the plausible case — but neither is required.
 
 Three checks run on every change:
 
-- **secret and credential scanning** of the repository and any committed
-  fixture;
+- **secret and credential scanning** of the whole history, not only of the
+  change in front of it;
 - **`ruff`** for lint and format;
 - **`mypy`** on public and cross-package interfaces.
 
 Secret scanning is the one genuinely silent and permanent failure in the
 project. `OQ-PUBLISH-01` intends publication, and a leaked `espn_s2` in git
-history is not repairable by a later commit. `ruff` and `mypy` are seconds of
-runtime and stop agent-written code from rotting quietly between reviews.
+history is not repairable by a later commit. It runs as a pre-commit hook as
+well, because the cheapest place to stop a credential is before the commit
+exists, and its patterns are asserted against the values this project holds:
+neither ESPN session value looks like a credential to a generic rule, and a
+rule that stopped matching would leave every scan reporting a clean
+repository. `ruff` and `mypy` are seconds of runtime and stop agent-written
+code from rotting quietly between reviews.
 
 Other static checks — Nix evaluation, Ansible lint, schema validation,
 dependency consistency, relative-link checking, whitespace — are adopted when
@@ -145,15 +150,29 @@ ADR 0040 removed.
 
 ## 3. Fixtures and test data
 
-Fixtures are captured when a test being written needs one. There is no
+Fixtures are written when a test being written needs one. There is no
 standing fixture program and no labeled corpus to maintain.
 
-### 3.1 Sanitization requirements
+### 3.1 Fixtures are written, not captured
 
-These are not negotiable and apply to every committed capture. They are what
-§2.2's secret scanning enforces.
+A live capture is how a wire shape is learned, and it stays on the machine that
+made it. What gets committed is a fixture written by hand from that capture,
+carrying only the fields the parser reads.
 
-Committed fixtures must not contain:
+What a capture holds that a written fixture does not is the field nobody knew
+existed. That is a development-time need, met by keeping the capture locally,
+rather than a reason to commit it.
+
+A research document is not a fixture. A capture is transcribed into
+`docs/research/` verbatim, because a payload nobody can re-read is a finding
+nobody can revise, and that transcription is what a hand-written fixture is
+built from. Credential material is the exception: it is replaced by a named
+placeholder that preserves the shape, as `{SWID}` does, since the shape is
+itself part of what the wire expects. Test-league, team, and player identifiers
+are recorded as observed, because a claim verified across separate leagues
+stops being checkable once they collapse into one placeholder.
+
+A committed fixture must not contain:
 
 - `espn_s2`;
 - full `SWID`;
@@ -164,9 +183,13 @@ Committed fixtures must not contain:
 - private league chat;
 - unnecessary real names, league names, or other identifying text.
 
-Use synthetic stable replacements for league, team, owner, and player
-identifiers when that does not invalidate the behavior under test. Run
-automated secret/PII scanning and review before commit.
+Writing the fixture rather than reducing a capture to one is what makes that
+list hold by construction instead of by a step somebody has to remember.
+League, team, owner, and player identifiers are synthetic and stable, and are
+written as repeated groups rather than as plausible-looking values: an
+identifier a reader cannot tell from a real one is one the scanner cannot tell
+either. §2.2's secret scanning is the backstop under all of this, not the
+control. ADR 0044 records why this replaced sanitizing a capture in place.
 
 ### 3.2 Live data and the test league
 
@@ -246,7 +269,7 @@ because it grows without bound and nothing detects when it stops being true.
 2. State any assumption needed to proceed; do not convert an open question
    into an answer silently.
 3. Keep the change within one capability where practical.
-4. Add tests for behavior worth being wrong about, and capture a fixture only
+4. Add tests for behavior worth being wrong about, and write a fixture only
    when a test needs one.
 5. Run the narrowest relevant checks first, then whatever suite the touched
    package has.
@@ -272,7 +295,7 @@ them:
 - whether a lineup or trade recommendation is genuinely useful;
 - whether Telegram presentation and conversational continuity work on a phone;
 - selecting and approving low-risk live ESPN actions;
-- reviewing sanitized fixtures for residual private context;
+- reviewing committed fixtures for identifying content no pattern catches;
 - whether notification volume is useful rather than noisy;
 - whether the current reference is comprehensible and attention-efficient on a
   representative large league state;
