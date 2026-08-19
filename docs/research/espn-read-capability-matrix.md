@@ -28,6 +28,11 @@ The matchup and schedule surface, §4.5 and §4.8, was read in a later session
 the same day through the same transport adapter and raw prober. §4.5 carries a
 retraction that read produced.
 
+The projection and actual-result surface, §4.4, was re-read on **August 19,
+2026** against the same league in the same preseason state, over 705 player
+entries and 7,883 stat records. It carries two retractions and upgrades the
+zero discriminator from inferred to observed. §4.3 carries a third.
+
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
 asset. What it yields is what ESPN's own client believes, which is **weaker than
@@ -216,7 +221,7 @@ that is resolved.
 | `player.fullName`, `…firstName`, `…lastName`, `…jersey` | `kona_player_info` | yes | `jersey` absent from `mRoster` | Player identity |
 | `player.proTeamId` | both | yes | always | NFL team. Join key to §5 |
 | `player.defaultPositionId`, `…eligibleSlots[]` | both | yes | always | **Eligibility.** `eligibleSlots` is the authoritative list |
-| `player.injuryStatus` | both | yes | always | `ACTIVE` observed. Distinct from the entry-level field |
+| `player.injuryStatus` | both | **not always** | absent on every D/ST row | `ACTIVE` observed. Distinct from the entry-level field. **Retracted:** the earlier "always" was read off skill players. Over 705 entries it is absent on exactly the 63 position-16 rows and present on every other, so a defence has no injury status while `player.injured` is still sent for one |
 | `player.injured`, `…active`, `…droppable` | both | yes | always | `droppable: false` observed on three players, which is the undroppable list |
 | `player.ownership.percentOwned`, `…percentStarted`, `…averageDraftPosition`, `…auctionValueAverage` | both | yes | always | Market signal, league-independent |
 | `player.seasonOutlook` | both | yes | always | ESPN prose |
@@ -250,13 +255,19 @@ record:
 | Question | Answer | Evidence |
 |---|---|---|
 | Is the pregame weekly projection exposed? | Yes, `statSourceId 1` / `statSplitTypeId 1` / `appliedTotal` | Observed |
-| Which periods carry one? | The requested period and the one before it, clipped at 1. `scoringPeriodId=8` returned weeks 7 and 8; `=1` returned week 1 alone; `=22` returned no weekly row | Observed |
-| Are future weeks populated? | Yes. Weeks 2, 3, 8, 16, 17 and 18 all carried a projection before week 1 was played. Week 18 is **past this league's `finalScoringPeriod` of 17**, so the window is ESPN's rather than the league's. Where it stops between 18 and 22 was not probed | Observed |
+| Which periods carry one? | **The requested period alone.** `scoringPeriodId` 2, 3, 8, 17 and 18 each returned exactly one weekly row, the requested one | Observed, **retracting** the earlier claim that `=8` returned weeks 7 and 8. That reading does not reproduce; a caller relying on the previous week arriving unasked gets nothing |
+| Are future weeks populated? | Yes. Weeks 2, 3, 8, 16, 17 and 18 all carried a projection before week 1 was played. Week 18 is **past this league's `finalScoringPeriod` of 17**, so the window is ESPN's rather than the league's. **It stops at 18:** 19 and 22 each returned the four season rows and no weekly row | Observed |
 | Are recent actuals reachable? | Yes, through `filterStatsForTopScoringPeriodIds: {"value": N}`, which returned the last N **games** and crossed the season boundary into 2025 | Observed |
-| Can a real zero be told from no data? | **Inferred, not observed.** `002026` carried `appliedTotal: 0.0` with **zero raw components** while the 2025 actual carried 44, so the component count separates the two cases in this data. No player had played and scored zero, because no 2026 game had been played, so the case the discriminator has to survive never arose. Had a real zero been present with an empty component map, this observation would have looked identical | Inferred |
+| What does that filter cost? | **It replaces the stat set rather than adding to it.** Sending it returned the N weekly actuals and nothing else: no weekly projection, no season row, despite `scoringPeriodId` naming a week on the query. `additionalValue` is what restores them, and it takes the stat `id` of each surface wanted. `{"value": 2, "additionalValue": ["002026"]}` returned two weekly actuals and the 2026 season actual, and the week-1 projection stayed absent until `1120261` was named too | Observed. **This is the trap in the whole surface for `FR-READ-010`:** one read carries both a projection and recent results only if every surface is named, and an unnamed one is missing from the response with no sign it was dropped |
+| Can a real zero be told from no data? | **Yes, and this is now observed rather than inferred.** Over 5,890 weekly actuals from 400 players, 1,329 read `appliedTotal: 0.0`. 962 carry an empty component map and 367 carry a populated one, so the case the discriminator had to survive, a player who appeared and scored nothing, is present 367 times and is separated correctly. The split is exact: over every weekly actual, a populated component map always contains stat `210` and an empty one never does, with no row in between (4,928 and 962). Across all 7,883 stat records captured, **no record with an empty component map carried a total other than `0.0`**, so emptiness alone is a safe discriminator and needs no help from the total | Observed |
+| Are the high-component zeros a counterexample? | No. Zeros carrying 40 to 47 components are all position-16 D/ST rows, which accrue yards-allowed and points-allowed components whatever they score | Observed |
+| Can a weekly actual be negative? | Yes. 110 of the 5,890 were below zero, so a truthiness check on the total conflates a real negative, a real zero and no data at once | Observed |
+| Is `appliedAverage` populated? | On season records only. Every weekly record, projection and actual alike, carried `null` | Observed |
 | Is the projection league-applied? | Yes, established by direct experiment in `espn-draft-api.md` §8.1 and consistent here | Observed elsewhere |
 | Are raw components present? | Yes, where `espn-draft-api.md` §8.1 records them, keyed by stat id: 44 to 45 on season records, 18 to 28 on weekly actuals, 0 on a season nothing has been played in | Observed |
 | Is `appliedStats` present? | **No.** Absent from every record in both views. Only `appliedTotal` and `appliedAverage` are returned | Observed |
+| Does every player carry a projection? | No. 3 of 300 rows in a percent-owned-sorted page carried neither a weekly nor a season projection, so a missing projection is an ordinary case rather than a malformed response, and `FR-REASON-010` applies to it | Observed |
+| Is `statsOfficial` usable as a game-state signal? | Not yet. It is **absent from every record**, not `false`, so preseason cannot distinguish "ESPN says these are unofficial" from "ESPN has not said". §9 keeps the row | Observed |
 | Does a past period preserve the in-force projection? | **Not addressed here.** That is the other half of `OQ-ESPN-03` and needs two reads of the same week separated by that week | Untested |
 
 ### 4.5 NFL games, byes and locks
@@ -492,6 +503,11 @@ So `teams` cannot be filtered or paged at all, and a single roster is reachable
 only through the `/teams/{teamId}` sub-resource in §2. Filtering of
 `transactions` exists but was not exercised. `schedule` was, and §4.8 records
 its grammar and the trap in it.
+
+**Observed.** `players.filterIds` selects an exact set and is the one player
+filter that needs neither a `limit` nor a sort: `{"filterIds":{"value":
+[4429795,-16033]}}` returned those two rows and no others. Negative ids work,
+which is how a D/ST is addressed.
 
 The rules below are from `kona_player_info`, the only view returning a
 collection large enough to page, measured against this header:
@@ -861,7 +877,7 @@ Named so none of it is mistaken for established.
 | Not observed | Why | What it blocks |
 |---|---|---|
 | Any `true` value of `lineupLocked`, `rosterLocked`, `tradeLocked`, or `isTransactionLocked` | Preseason: no game had started | Confidence that the lock fields are the ones that move |
-| Live game state and `statsOfficial: true` | Same | The live half of `FR-REASON-011` |
+| Live game state, and any value of `statsOfficial` at all | Same. The field is absent from every record rather than `false` | The live half of `FR-REASON-011`. Game state is currently carried by the three lock flags alone, and none of those has been seen `true` either |
 | Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape |
 | Whether a past period's stored projection is the in-force one | Needs two reads of one week separated by that week | The other half of `OQ-ESPN-03` and `FR-REASON-020` |
 | A waiver claim processing, and its effect on `waiverRank` under each model | The claim was filed and left pending; processing is scheduled after this session | Proof that the two waiver models differ in effect. Processing behaviour is `OQ-ESPN-05` |
