@@ -263,16 +263,24 @@ POST https://lm-api-writes.fantasy.espn.com/apis/v3/games/ffl/seasons/2026
 
 `size` is a **string** here, and a number on the settings-update endpoint.
 
-**This call no longer succeeds.** Replayed on August 18, 2026 it returned
-`409 INVALID_DEFAULT_LEAGUE`, and so did six variations: `size` as a number,
-an added `gameId`, the `members` array omitted, and the same body against
-season 2025. Season 2027 returned `404 GENERAL_NOT_FOUND` instead, which proves
-the path still routes and evaluates the season rather than rejecting everything.
-Whether a required field was added, the account state matters, or the operation
-moved is **untested**: probing stopped at seven attempts rather than escalating
-against a resisting endpoint. This matters because `docs/testing-strategy.md`
-§3.2 directs experiments to a purpose-created league, and that route is not
-currently available from the API.
+**The call above is incomplete: it needs a `createAsTypeId` query parameter.**
+Replayed as written on August 18, 2026 it returned `409 INVALID_DEFAULT_LEAGUE`,
+and so did six body variations. The first-party bundle shows why: the client
+validates a `leagueFormatId` before sending and passes it as a query parameter,
+the body being only `{members, settings}`. The "default league" in the error is
+the format template a new league is copied from.
+
+```
+POST https://lm-api-writes.fantasy.espn.com/apis/v3/games/ffl/seasons/2026
+     /segments/0/leagues?createAsTypeId=1
+
+{"members":[{"id":"{SWID}","isLeagueCreator":true}],
+ "settings":{"isCustomizable":true,"name":"AGM Capability Test 03","size":"4"}}
+→ 200, a complete league document
+```
+
+Confirmed by creating league `1612301858` that way. Readable format ids and what
+each one defaults to are in `espn-read-capability-matrix.md` §4.6.
 
 Two constraints, both server-enforced:
 

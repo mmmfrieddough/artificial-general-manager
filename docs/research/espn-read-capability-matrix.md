@@ -18,6 +18,14 @@ values §4.1 reports, and the completed draft record is untouched, but
 executed add and drop stand, and the pending waiver claim and pending trade were
 left in place because the cancel path was not established (§9).
 
+A second instrument was added on August 18: the first-party web bundle at
+`cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
+asset. What it yields is what ESPN's own client believes, which is **weaker than
+a wire observation**: it shows the shapes the client sends and the enums it
+knows, not what the server accepts. Every claim sourced that way is marked
+**Client bundle** below, and the ones that were then exercised against the wire
+say so.
+
 **Status:** Observed evidence. Not a specification, and it authorizes no feature.
 **Related:** `docs/research/README.md`, `docs/research/espn-draft-api.md`,
 `docs/research/espn-api-traffic-policy.md`, `docs/research/espn-credential-lifecycle.md`,
@@ -45,6 +53,8 @@ repeating it.
 | `GET {READS}/seasons/{season}?view=proTeamSchedules_wl` | NFL teams, bye weeks, games | `Cache-Control: max-age=300`, unlike every league read |
 | `POST {WRITES}/seasons/{season}/segments/0/leagues/{id}/settings?scoringPeriodId=0` | A settings object that is **neither a subset nor a superset** of the read | See §4.1 |
 | `POST {WRITES}/seasons/{season}/segments/0/leagues/{id}/transactions/` | The created transaction | Used only as an instrument here |
+| `GET {READS}/seasons/{season}/segments/0/leaguedefaults/{formatId}` | A league format template, with a full settings object | **ESPN's own defaults, readable without creating anything.** See §4.6 |
+| `POST {WRITES}/seasons/{season}/segments/0/leagues?createAsTypeId={formatId}` | A new league | `createAsTypeId` is a **query parameter**; the body is `{members, settings}`. Omitting it returns `409 INVALID_DEFAULT_LEAGUE` |
 
 ## 3. View inventory
 
@@ -266,6 +276,29 @@ NFL game id, which is also the weekly-actual `externalId` in §4.4, and
 `teamPlayersByPosition` gives the negative team-level player ids matching the
 D/ST ids in `espn-draft-api.md` §4.3.
 
+### 4.6 League format defaults
+
+**Observed.** `GET .../segments/0/leaguedefaults/{formatId}` returns a full
+settings object for a named format, under the same views as a league. It needs
+no league and nothing writes to it, so **ESPN's defaults are a canonical read
+rather than a perishable property of an untouched league**.
+
+| `formatId` | `settings.name` | `size` | `scoringType` | `acquisitionType` |
+|---|---|---|---|---|
+| 1 | FFL Standard Scoring | 10 | `H2H_POINTS` | `WAIVERS_TRADITIONAL` |
+| 3 | FFL PPR Scoring | 10 | `H2H_POINTS` | `WAIVERS_TRADITIONAL` |
+| 5 | FFL All Play PPR Scoring | 10 | `WEEKLY_ALL_PLAY_POINTS` | `WAIVERS_TRADITIONAL` |
+| 6 | FFL Knockout | 18 | `WEEKLY_ALL_PLAY_POINTS` | **`WAIVERS_CONTINUOUS`** |
+| 7 | FFL Gridiron Gauntlet PPR Scoring | 10 | `H2H_POINTS` | `WAIVERS_TRADITIONAL` |
+| 8 | FFL Half PPR Scoring | 10 | `H2H_POINTS` | `WAIVERS_TRADITIONAL` |
+
+Ids 2, 4, and 9 through 12 return `404 GENERAL_NOT_FOUND`, so the set is sparse
+rather than a range. `Cache-Control: max-age=5`, unlike league reads.
+
+Format 6 supplies the second `acquisitionType` this record had recorded as
+unobserved. The enum is still not closed: two values are now seen, and the
+"no waivers" configuration named in `OQ-ESPN-01` is not among them.
+
 ## 5. Pagination and result size
 
 **Observed.** `X-Fantasy-Filter` accepts exactly four collections, and ESPN
@@ -370,6 +403,22 @@ sent on a **different** view returned `200` rather than `304`, and the
 season-level `proTeamSchedules_wl` read returns `Cache-Control: max-age=300`
 where every league read returns `must-revalidate`.
 
+### 6.3 Declared cookie lifetime
+
+**Observed**, read from the browser's own cookie record on August 18, 2026,
+which is the only place this is visible:
+
+| Cookie | Declared expiry |
+|---|---|
+| `SWID` | Wed, 18 Aug 2027 06:18:49 GMT |
+| `espn_s2` | Thu, 23 Sep 2027 00:09:59 GMT |
+
+Both carry a real expiry roughly a year out rather than being session cookies,
+so the metadata `AS-ESPN-01` asks about does exist. It is **not a lifetime
+guarantee**: `espn-credential-lifecycle.md` records that a server can invalidate
+a cookie before its stated time, and nothing here tests that. The two dates also
+differ by five weeks, so one expiry cannot be assumed for the pair.
+
 ## 7. Transactions, pending items and trades
 
 **Observed.** Before the battery the league held only `DRAFT` transactions, so
@@ -387,6 +436,19 @@ client that treats absence as an error reports a failure that is not one.
 | Immediate free-agent add with a paired drop | `FREEAGENT` | `EXECUTED` | `false` | `EXECUTE` |
 | Waiver claim awaiting processing | `WAIVER` | `PENDING` | `true` | `EXECUTE` |
 | Trade offered and not yet answered | `TRADE_PROPOSAL` | `PENDING` | `true` | `EXECUTE` |
+| Trade declined, the decline itself | `TRADE_DECLINE` | `EXECUTED` | `false` | `EXECUTE` |
+| Trade declined, the mirror record it creates | `TRADE_PROPOSAL` | `CANCELED` | **`true`** | `CANCEL` |
+| Trade accepted, the acceptance itself | `TRADE_ACCEPT` | **absent** | `false` | `EXECUTE` |
+| Trade accepted, the original offer | `TRADE_PROPOSAL` | `PENDING` | `true` | `EXECUTE` |
+
+**The client knows a wider enum than these.** From the bundle: `ACTIVATE`,
+`ACQUISITION_BUDGET_TRADE`, `ADD`, `CANCEL_TRADE`, `CLAIM`, `DRAFT_PICK_TRADE`,
+`DRAFT_TRADE`, `DROP`, `FREEAGENT`, `FUTURE_ROSTER`, `MANAGEIR`, `MOVE`,
+`ROSTER`, `ROSTER_FIX`, `TOIR`, `TRADE`, `TRADE_ACCEPT`, `TRADE_AND_COUNTER`,
+`TRADE_DECLINE`, `TRADE_PROPOSAL`, `TRADE_REVIEW`, `TRADE_UPHOLD`, `TRADE_VETO`,
+`WAIVER`, `VETO_VOTING`, `LM_REVIEW`, with execution type `CANCEL` alongside
+`EXECUTE`. **Client bundle**, so it is what the client can send rather than what
+the server returns.
 
 | Field | Present on | Authoritative for |
 |---|---|---|
@@ -401,6 +463,55 @@ client that treats absence as an error reports a failure that is not one.
 | `expirationDate` | **`TRADE_PROPOSAL` only** | When the offer lapses |
 | `teamActions` | **`TRADE_PROPOSAL` only** | Per-team response, keyed by team id. The only value seen was the proposer's own auto-accept, `{"4": "ACCEPTED"}`. This is **participant accept and reject, not the veto tally** `vetoVotesRequired` counts, and no field carrying such a tally was found: `rating` read `0` throughout. Whether `FR-READ-012`'s tally exists at all belongs to `OQ-ESPN-06` |
 | `rating` | all | `0` throughout, meaning unobserved |
+
+### 7.2 Three traps in the trade records
+
+**Observed, by driving a decline and an acceptance and reading back.** All three
+would pass a casual parser and produce a wrong answer.
+
+**Declining does not touch the offer it declines.** The original
+`TRADE_PROPOSAL` still reads `status: PENDING`, `isPending: true`, with the same
+id and `proposedDate`, indefinitely. What a decline creates is *two* new records
+pointing at it through `relatedTransactionId`: a `TRADE_DECLINE`, and a second
+`TRADE_PROPOSAL` carrying the same items with `status: CANCELED`. So filtering
+for a live offer by type and `isPending` returns offers that were refused hours
+earlier, and the only way to tell is to correlate every record's
+`relatedTransactionId` back to the proposal.
+
+**`isPending` and `status` disagree.** The `CANCELED` mirror record reads
+`isPending: true`. Whatever `isPending` means, it is not "this is still open",
+and `status` is the field to trust.
+
+**`TRADE_ACCEPT` records carry no `status` key at all.** Every other type has
+one. Reading `record["status"]` raises rather than returning a value, which is
+how this was found.
+
+**Accepting is not executing.** After team 1 accepted, the rosters were
+unchanged and the offer still read `PENDING`. With `revisionHours: 24` the trade
+enters a review period, and `teamActions` continued to show only the proposer's
+own auto-accept rather than recording the acceptance. The executed state was not
+reached inside this session, so what a trade looks like after review is
+**untested**.
+
+### 7.3 The trade and claim action protocol
+
+**Client bundle**, and every row marked below was then exercised against the
+wire. Each action is an ordinary `POST` to the transactions endpoint naming the
+target through **`relatedTransactionId`**, which is the field this record
+previously guessed at as `id`:
+
+| Action | `type` | Other fields | Exercised |
+|---|---|---|---|
+| Accept an offer | `TRADE_ACCEPT` | `relatedTransactionId`, `teamId` = accepting team | yes |
+| Decline an offer | `TRADE_DECLINE` | `relatedTransactionId`, optional `comment` | yes |
+| Withdraw your own offer | `TRADE_PROPOSAL` | `relatedTransactionId`, `executionType: CANCEL` | no |
+| Cancel a waiver claim | `WAIVER` | `relatedTransactionId`, `executionType: CANCEL` | no |
+| League manager approves | `TRADE_UPHOLD` | `relatedTransactionId`, `isLeagueManager: true` | no |
+| Vote to veto | `TRADE_VETO` | `relatedTransactionId`, optional `comment` | no |
+
+`memberId` is the acting account's `SWID`. This is the path the earlier cancel
+attempts failed on: they sent `id`, and the server reported looking for an id it
+found null.
 
 **Observed, and it constrains every transaction read: pending items are scoped
 to the reading session.** With one pending waiver claim filed by team 4 and one
@@ -456,12 +567,32 @@ accepts a `topics` filter and returns one topic per event:
 Topic types present at league level: `ACTIVITY_STATUS`, `ACTIVITY_SETTINGS`,
 `ACTIVITY_TRANSACTIONS`, `CHAT_ALL_MEMBERS`, `CHAT_DIRECT_MESSAGE`.
 
-| `messageTypeId` | Emitted by | Carries |
+**Client bundle.** The bundle carries the whole `messageTypeId` table, 140
+entries spanning 100 to 239, which decodes this feed without guessing. The ids
+this record observed, with their real names, and the neighbours a transaction
+reader needs:
+
+| `messageTypeId` | Name | Observed here |
 |---|---|---|
-| `178` | The add half of an executed free-agent transaction | `targetId` = added player, `to` = team |
-| `179` | The drop half of the same transaction | `targetId` = dropped player, `to` = team |
-| `230` | A trade proposal, one message per player | `targetId` = player, `to` = team |
-| `119` | League status events present before the battery | Nothing player-scoped |
+| `119` | `DRAFT_STATUS_DRAFT_COMPLETE` | yes, on pre-existing topics |
+| `176` | `TRADE_SETTINGS_REVISION_HOURS_CHANGE` | no |
+| `177` | `TRADE_SETTINGS_VOTES_REQ_CHANGE` | no |
+| `178` | `TRANSACTION_FREEAGENT_ADD` | yes, `targetId` = added player, `to` = team |
+| `179` | `TRANSACTION_FREEAGENT_DROP` | yes, `targetId` = dropped player |
+| `180` | `TRANSACTION_WAIVER_ADD` | no |
+| `181` | `TRANSACTION_WAIVER_DROP` | no |
+| `182` | `TRANSACTION_TRADE_ACCEPT` | no |
+| `183` | `TRANSACTION_TRADE_DECLINE` | no |
+| `184` | `TRANSACTION_TRADE_PROPOSAL` | no |
+| `185` | `TRANSACTION_TRADE_UPHOLD` | no |
+| `186` | `TRANSACTION_TRADE_VETO` | no |
+| `187` | `TRANSACTION_TRADE_PROCESSED` | no |
+| `188` | `TRANSACTION_ROSTER` | no |
+| `189` | `TRANSACTION_DRAFT` | no |
+| `230` | `TRANSACTION_TRADE_PROPOSAL_TRADE` | yes, one per traded player |
+
+Note `184` and `230` are different ids for a trade proposal, and the one this
+league emitted was `230`. Reading `184` alone would miss the event.
 
 Both the executed add and the **pending** trade produced topics, so this feed is
 not restricted to completed transactions. The trade proposal additionally
@@ -497,14 +628,14 @@ Named so none of it is mistaken for established.
 | Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape |
 | Whether a past period's stored projection is the in-force one | Needs two reads of one week separated by that week | The other half of `OQ-ESPN-03` and `FR-REASON-020` |
 | A waiver claim processing, and its effect on `waiverRank` under each model | The claim was filed and left pending; processing is scheduled after this session | Proof that the two waiver models differ in effect. Processing behaviour is `OQ-ESPN-05` |
-| An accepted, rejected, or vetoed trade, and a vote tally in progress | Only a proposal was created | The `teamActions` value range and `FR-READ-012`'s tally |
+| A trade that completed review, and a vetoed one | Accept and decline are now observed (§7.2); the accepted trade is inside its 24 hour review window and had not executed | The executed and vetoed states, and whether `teamActions` ever records a counterparty |
 | A pending trade between two teams the reading account is not party to | Teams 2 and 3 belong to accounts this project does not hold | **`FR-READ-012` directly**, and part of `OQ-ESPN-06`. §7 makes it likely a non-participant sees nothing, and likely is not observed |
-| The transaction cancel path | Three bounded attempts returned `TRAN_NOT_FOUND`, `HTTP_METHOD_NOT_SUPPORTED`, and `Invalid Input`. Write semantics belong to `OQ-ESPN-02` | Nothing here; the two pending items were left in the test league |
-| FAAB, auction, keeper, IR and divisional configurations | This league uses none of them | Field behaviour under those settings |
+| The withdraw and veto paths | Their shapes are recovered in §7.3 but were not sent | Nothing here; they belong to `OQ-ESPN-02` |
+| FAAB, auction, keeper, IR and divisional configurations | This league uses none of them. League `1612301858` now exists, undrafted, to vary them | Field behaviour under those settings |
 | Postponement, cancellation, relocation, rescheduling | No such NFL game existed | The disruption cases the canonical game record has to represent |
 | Any upstream failure: a `403`, a `5xx`, a timeout | None occurred under this workload | The `upstream_unavailable` half of the credential-health states. §6.1 is an **authorization** taxonomy only, and `docs/research/espn-api-traffic-policy.md` already records that a `403` is not diagnostic |
 | A `draftStrategy` board write from the ordinary manager account | Out of scope here, and the draft is complete so the board is closed | `AS-ESPN-04`'s actual question. §7.1 shows the role gate exists on a settings write, which is not the same operation |
-| Declared cookie expiration metadata | A browser-side record, not reachable from the API | The remaining clause of `AS-ESPN-01` |
+| Whether a declared cookie expiry is honoured | The dates in §6.3 are a year out; nothing waits that long | Only the metadata clause of `AS-ESPN-01` is closed, not the lifetime |
 | Whether `transactionCounter.acquisitions` ever advances | See §4.2 | Any limit check built on it |
 
 ## 10. Revalidation triggers
