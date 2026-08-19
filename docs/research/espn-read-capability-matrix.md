@@ -696,7 +696,7 @@ Named so none of it is mistaken for established.
 | A trade that completed review and executed | Declined, accepted and vetoed are observed; a second accepted trade is inside its 24 hour window | What an executed trade looks like, and whether the proposal record changes when it does |
 | A trade under review with `vetoVotesRequired` above 1 | This league requires one vote, and one ended it | How a partial tally reads. The single-vote case is answered in §7.4 and §7.5 |
 | The withdraw and veto paths | Their shapes are recovered in §7.3 but were not sent | Nothing here; they belong to `OQ-ESPN-02` |
-| FAAB, auction, keeper, IR and divisional configurations | This league uses none of them. League `1612301858` now exists, undrafted, to vary them | Field behaviour under those settings |
+| FAAB, auction, keeper, IR and divisional configurations | This league uses none of them. League `1612301858` exists, undrafted, to vary them | Field behaviour under those settings. Queued as #183 |
 | Postponement, cancellation, relocation, rescheduling | No such NFL game existed | The disruption cases the canonical game record has to represent |
 | Any upstream failure: a `403`, a `5xx`, a timeout | None occurred under this workload | The `upstream_unavailable` half of the credential-health states. §6.1 is an **authorization** taxonomy only, and `docs/research/espn-api-traffic-policy.md` already records that a `403` is not diagnostic |
 | A `draftStrategy` board write from the ordinary manager account | Out of scope here, and the draft is complete so the board is closed | `AS-ESPN-04`'s actual question. §7.1 shows the role gate exists on a settings write, which is not the same operation |
