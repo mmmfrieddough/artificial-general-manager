@@ -1,0 +1,115 @@
+"""The pre-draft value board: what each pick is worth, ordered to draft from.
+
+The board encodes value only, because roster need comes from the owner looking
+at their own roster and encoding it here would count it twice.
+
+Replacement level is the best player expected to go undrafted, which prices the
+alternative an owner actually has, and it is what keeps kickers and defences
+off the early board.
+"""
+
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum
+
+
+class Position(Enum):
+    """The positions a fantasy roster is built from."""
+
+    QB = "QB"
+    RB = "RB"
+    WR = "WR"
+    TE = "TE"
+    K = "K"
+    DST = "DST"
+
+
+@dataclass(frozen=True, slots=True)
+class BoardCandidate:
+    """One player the board may rank."""
+
+    player_id: int
+    position: Position
+    expected_points: float
+    """A player ESPN publishes no projection for has no expected value and is
+    not a candidate at all."""
+
+    draft_rank: int | None
+    """ESPN's own draft rank, or nothing where it publishes none. It is read as
+    a market ordering of who goes when, never as a forecast, and a player it
+    leaves out is one the draft is expected to leave out."""
+
+
+@dataclass(frozen=True, slots=True)
+class BoardEntry:
+    rank: int
+    """Where the board puts this player, counting from one. Consumers that cut
+    the board by position compare it against ESPN's rank, so it cannot be an
+    index into a slice."""
+
+    candidate: BoardCandidate
+    value: float
+    """Expected points above the position's replacement baseline."""
+
+
+@dataclass(frozen=True, slots=True)
+class ValueBoard:
+    entries: tuple[BoardEntry, ...]
+    baselines: Mapping[Position, float]
+    """Only the positions the pool carries players at."""
+
+
+def _market_key(candidate: BoardCandidate) -> tuple[float, int]:
+    """The market's order, with the unranked behind everyone and the player id
+    settling what a shared rank leaves open."""
+    rank = math.inf if candidate.draft_rank is None else candidate.draft_rank
+    return rank, candidate.player_id
+
+
+def build_value_board(
+    candidates: Sequence[BoardCandidate], *, teams: int, rounds: int
+) -> ValueBoard:
+    """Order players by expected points above their position's replacement.
+
+    The draft is assumed to run `teams * rounds` picks in the market's own
+    order, so replacement at a position is the best player that ordering leaves
+    undrafted.
+
+    Raises `ValueError` where a position has players but the draft is expected
+    to take all of them, which prices the position against nothing and lands it
+    at the top of the board rather than at the bottom. A pool shorter than the
+    draft is the way that happens.
+    """
+    ranked = sorted(
+        (c for c in candidates if c.draft_rank is not None), key=_market_key
+    )
+    drafted = {c.player_id for c in ranked[: teams * rounds]}
+
+    baselines: dict[Position, float] = {}
+    for position in Position:
+        pool = [c for c in candidates if c.position is position]
+        if not pool:
+            continue
+        undrafted = [c.expected_points for c in pool if c.player_id not in drafted]
+        if not undrafted:
+            raise ValueError(
+                f"the draft is expected to take every {position.value} in the "
+                "pool, leaving nothing to price the position against"
+            )
+        baselines[position] = max(undrafted)
+
+    def value(candidate: BoardCandidate) -> float:
+        return candidate.expected_points - baselines[candidate.position]
+
+    # The board is rewritten as a refresh rather than written once, so equal
+    # value has to resolve the same way every run or the owner's ranking churns
+    # under them with nothing behind the change.
+    ordered = sorted(candidates, key=lambda c: (-value(c), *_market_key(c)))
+    return ValueBoard(
+        entries=tuple(
+            BoardEntry(rank=rank, candidate=candidate, value=value(candidate))
+            for rank, candidate in enumerate(ordered, start=1)
+        ),
+        baselines=baselines,
+    )
