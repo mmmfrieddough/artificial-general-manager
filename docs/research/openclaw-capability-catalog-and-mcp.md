@@ -569,7 +569,9 @@ in section 8 is not among what the module sets.
   `gpt-5.6-sol`. `tools.byProvider` can filter per provider or per model, so a
   different route is not covered by that capture.
 - **The real adapters.** Stub servers, not the project's MCP servers, and no
-  ESPN traffic.
+  ESPN traffic. `docs/research/openclaw-mcp-adapter-packaging.md` reruns the
+  parts that depend on the server against the project's own adapters; ESPN
+  traffic is still untouched there.
 - **Sandbox variants beyond `mode: "all"`.** Section 5 covers one mode with
   `workspaceAccess: "ro"` and the default image. `non-main` scoping, workspace
   mounts, and bind configuration were not exercised.

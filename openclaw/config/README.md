@@ -37,6 +37,14 @@ as immutable.
 Two installations must not share a bot token. Two long pollers on one token
 contend for the same update stream.
 
+These reach the Gateway. They do not reach an MCP child, which is launched with
+`HOME`, `LOGNAME`, `PATH`, `SHELL`, and `USER` and nothing else, whatever the
+Gateway's own environment holds. A value an adapter needs has to be declared in
+that server's `env`, and an installation-specific one arrives through
+`installation.json` rather than being written here. The ESPN adapter reads
+`AGM_ESPN_PROFILE` for the installation profile and otherwise looks under
+`~/.local/state/agm`, which works because `HOME` is one of the five.
+
 ## Pinned rather than chosen
 
 `bootstrapMaxChars` and `bootstrapTotalMaxChars` repeat the release's own
@@ -65,6 +73,16 @@ channel is enabled, so neither appears there and neither is optional.
 `tools.deny` matches nothing today, since the `minimal` profile admits far less
 than the denials exclude. It is there for the edit that widens the profile or
 the plugin allowlist without meaning to widen these.
+
+Each MCP server also contributes four tools it never declared. A server that
+advertises the prompts and resources capabilities surfaces as `prompts_get`,
+`prompts_list`, `resources_list`, and `resources_read` beside its own tools, and
+the Python SDK advertises both whether or not the server serves anything through
+them. So every server carries the same `toolFilter.exclude`, the disabled one
+included, and a new adapter needs it from its first commit rather than from the
+one that enables it. A server that also names its own tools in `include` gets
+the positive allowlist on top; the two keys are independent, and the exclusion
+is what stays identical across servers whether or not one has tools yet.
 
 Verify an edit by reading the tools the provider was actually sent, either from
 a run against a local OpenAI-compatible stub or from the `context.compiled`
