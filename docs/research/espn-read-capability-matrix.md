@@ -120,7 +120,7 @@ from the league.
 
 | Field | View | Present | Populated when | Authoritative for |
 |---|---|---|---|---|
-| `settings.acquisitionSettings.acquisitionType` | `mSettings` | yes | always | Waiver model family. `WAIVERS_TRADITIONAL` observed; others unobserved |
+| `settings.acquisitionSettings.acquisitionType` | `mSettings` | yes | always | **The only field that establishes whether the league has waivers at all.** Three writable values, and the waiver fields below stay populated under all of them: §4.7 |
 | `…waiverOrderReset` | `mSettings` | yes | always | **The waiver order model.** `true` = order regenerated each period; `false` = mover goes to last. Both observed: §7.1 |
 | `…waiverHours` | `mSettings` | yes | always | Waiver period length, `24` observed |
 | `…waiverProcessDays`, `…waiverProcessHour` | `mSettings` | yes | always | When claims process. Day names and an integer hour |
@@ -304,6 +304,55 @@ rather than a range. `Cache-Control: max-age=5`, unlike league reads.
 Format 6 supplies the second `acquisitionType` this record had recorded as
 unobserved. The enum is still not closed: two values are now seen, and the
 "no waivers" configuration named in `OQ-ESPN-01` is not among them.
+
+### 4.7 Configuration variation
+
+**Observed**, on league `1612301858`, created for this and varied one setting at
+a time from a known state with a read back after each. This is the half of
+`OQ-ESPN-01` that a single league cannot show, since what is in question is how
+the read surface moves when a league is configured differently.
+
+**`acquisitionType` has three writable values, and one constraint between them.**
+`WAIVERS_TRADITIONAL_FAAB` appears as a string in the client bundle but is
+refused on write with the same bare `400 Invalid Input` as a value invented for
+the purpose, so it is a display key rather than an enum member. The control
+matters: without it the refusal would look like a server rule rather than an
+unknown name.
+
+| Written | Result |
+|---|---|
+| `WAIVERS_TRADITIONAL`, with or without a budget | accepted |
+| `FREEAGENCY` | accepted. This is the "no waivers" setting `OQ-ESPN-01` names |
+| `WAIVERS_CONTINUOUS` alone | `409 SETTINGS_FAAB_NO_ACQUISITION_BUDGET` |
+| `WAIVERS_CONTINUOUS` with `isUsingAcquisitionBudget: true` | accepted |
+| `WAIVERS_TRADITIONAL_FAAB` | `400 Invalid Input` |
+| An invented value | `400 Invalid Input`, indistinguishable from the row above |
+
+So continuous waivers imply a budget, while FAAB is orthogonal to traditional
+waivers and can be turned on under either.
+
+**The waiver fields do not go away when there are no waivers.** Under
+`FREEAGENCY` the league still reports `waiverHours: 24`, six `waiverProcessDays`,
+and `waiverOrderReset: true`, unchanged and meaningless. `teams[].waiverRank`
+persists as well. A consumer therefore **cannot** detect the immediate-add branch
+by the absence of waiver configuration, and must read `acquisitionType`. The
+client agrees: it derives "uses waivers" as `acquisitionType !== "FREEAGENCY"`
+rather than by inspecting any waiver field.
+
+**Other families.**
+
+| Setting | Result |
+|---|---|
+| `draftSettings.keeperCount`, `keeperCountFuture` | accepted, read back as written, alongside `keeperOrderType: TRADITIONAL` |
+| `rosterSettings.lineupSlotCounts` slot `21` | accepted. Slot 21 is IR and takes a count like any other slot |
+| `allowHealthyIRPlayer` | present and `false`, in `allon` only, never in `mSettings` |
+| `scheduleSettings.divisions`, two of them | `409 SETTINGS_SCHEDULE_INVALID_DIVISION_TEAM_IDS` |
+| `tradeSettings.vetoVotesRequired: 3` | `409 SETTINGS_TRADE_VETO_VOTES_REQUIRED_INVALID` |
+
+The last two are the limit of a freshly created league: it holds one member
+against four team slots, and both settings are validated against the teams that
+actually exist. They need a populated league, which makes `2078126874` the
+instrument for them rather than this one.
 
 ## 5. Pagination and result size
 
@@ -696,7 +745,7 @@ Named so none of it is mistaken for established.
 | A trade that completed review and executed | Declined, accepted and vetoed are observed; a second accepted trade is inside its 24 hour window | What an executed trade looks like, and whether the proposal record changes when it does |
 | A trade under review with `vetoVotesRequired` above 1 | This league requires one vote, and one ended it | How a partial tally reads. The single-vote case is answered in §7.4 and §7.5 |
 | The withdraw and veto paths | Their shapes are recovered in §7.3 but were not sent | Nothing here; they belong to `OQ-ESPN-02` |
-| FAAB, auction, keeper, IR and divisional configurations | This league uses none of them. League `1612301858` exists, undrafted, to vary them | Field behaviour under those settings. Queued as #183 |
+| Divisions, a veto threshold above 1, and any transaction-level budget field | Both settings validate against joined teams, which the fresh league lacks, and a FAAB `bidAmount` needs a claim on a drafted roster | A partial trade-review tally, and the budget fields on a transaction. `2078126874` can serve once its trade in review resolves |
 | Postponement, cancellation, relocation, rescheduling | No such NFL game existed | The disruption cases the canonical game record has to represent |
 | Any upstream failure: a `403`, a `5xx`, a timeout | None occurred under this workload | The `upstream_unavailable` half of the credential-health states. §6.1 is an **authorization** taxonomy only, and `docs/research/espn-api-traffic-policy.md` already records that a `403` is not diagnostic |
 | A `draftStrategy` board write from the ordinary manager account | Out of scope here, and the draft is complete so the board is closed | `AS-ESPN-04`'s actual question. §7.1 shows the role gate exists on a settings write, which is not the same operation |
