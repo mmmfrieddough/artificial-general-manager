@@ -3,7 +3,8 @@
 **Status:** Accepted; amends ADR 0030 (location and tier)  
 **Date:** August 19, 2026  
 **Amends:** ADR 0030 (location, tier, and the cost figure in its consequences)  
-**Evidence:** the provider's own catalog, read with an account token on August 19, 2026
+**Evidence:** the provider's own catalog, read with an account token on August 19, 2026;
+`docs/research/espn-from-a-european-egress-ip.md`
 
 ## Context
 
@@ -64,11 +65,14 @@ for $3.50 more if the Nix store and its retained generations outgrow this.
 - Hosting falls to roughly $78 a year, against the $450 the previous location
   would now cost. This is the first cost figure in the project taken from the
   provider rather than estimated.
-- The egress IP is European. Whether ESPN treats it differently from a US
-  address is unverified in both directions, and the smoke test the traffic
-  research already required becomes the gate it was written to be rather than a
-  formality. It does not need the real deployment: an hour of the same tier and
-  the test league's cookies answer it for pennies.
+- The egress IP is European. The smoke test the traffic research required was
+  taken before this record landed: an authenticated test-league read from a
+  Nuremberg host returned the same league state as the same read from a US
+  residential connection, with no refusal on either. What that leaves open is
+  the deployed client's own fingerprint and anything that turns on sustained
+  traffic, which the first deployment settles by running the real path. A false
+  positive later is answered by replacing the region, as the traffic policy
+  already directs, rather than by disguising the client.
 - Included traffic rises from 1 TB to 22 TB. Nothing in this workload notices,
   and it is recorded only so the move is not read as a reduction.
 - Every ESPN, Telegram, and model-provider request gains a transatlantic leg.
