@@ -178,7 +178,13 @@ def _stat_line(payload: Mapping[str, Any]) -> StatLine:
     )
 
 
-def _player(entry: Mapping[str, Any]) -> Player:
+def parse_player(entry: Mapping[str, Any], *, stats: bool = True) -> Player:
+    """Build a player from a pool entry, the shape a roster entry nests too.
+
+    A read that no filter applies to passes `stats=False`: which surfaces
+    arrive is ESPN's choice there, including shapes nobody has observed, so
+    `Player.stats` keeps meaning the set a read asked for.
+    """
     player = entry["player"]
     return Player(
         player_id=player["id"],
@@ -193,7 +199,11 @@ def _player(entry: Mapping[str, Any]) -> Player:
         lineup_locked=entry["lineupLocked"],
         roster_locked=entry["rosterLocked"],
         trade_locked=entry["tradeLocked"],
-        stats=tuple(_stat_line(stat) for stat in player.get("stats") or ()),
+        stats=(
+            tuple(_stat_line(stat) for stat in player.get("stats") or ())
+            if stats
+            else ()
+        ),
     )
 
 
@@ -207,7 +217,7 @@ def parse_players(payload: Any) -> tuple[Player, ...]:
     entries = (payload or {}).get("players")
     if entries is None:
         raise ValueError("no players")
-    return tuple(_player(entry) for entry in entries)
+    return tuple(parse_player(entry) for entry in entries)
 
 
 def player_stat_filter(
