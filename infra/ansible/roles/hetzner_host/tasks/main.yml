@@ -1,0 +1,44 @@
+---
+- name: Require the values that name the resources
+  ansible.builtin.assert:
+    that:
+      - hetzner_host_name is defined
+      - hetzner_host_ssh_keys | default([]) | length > 0
+    fail_msg: >-
+      hetzner_host_name and at least one hetzner_host_ssh_keys entry are
+      required. An empty list creates a server nobody can log into, and the
+      provider bills it all the same.
+
+- name: Register the SSH keys the server is created with
+  hetzner.hcloud.ssh_key:
+    name: "{{ item.name }}"
+    public_key: "{{ item.public_key }}"
+    # Without this a rotated key keeps the public key it was first registered
+    # with, and the next server is created against the old one.
+    force: true
+  loop: "{{ hetzner_host_ssh_keys }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Allow inbound SSH
+  hetzner.hcloud.firewall:
+    name: "{{ hetzner_host_name }}"
+    rules: "{{ hetzner_host_firewall_rules }}"
+
+- name: Create the server
+  hetzner.hcloud.server:
+    name: "{{ hetzner_host_name }}"
+    server_type: "{{ hetzner_host_server_type }}"
+    image: "{{ hetzner_host_image }}"
+    location: "{{ hetzner_host_location }}"
+    backups: "{{ hetzner_host_backups }}"
+    ssh_keys: "{{ hetzner_host_ssh_keys | map(attribute='name') | list }}"
+    firewalls:
+      - "{{ hetzner_host_name }}"
+  register: hetzner_host_server
+
+- name: Report the address the host is reachable at
+  ansible.builtin.debug:
+    msg: >-
+      {{ hetzner_host_name }} is at
+      {{ hetzner_host_server.hcloud_server.ipv4_address }}

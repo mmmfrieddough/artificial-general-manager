@@ -62,6 +62,15 @@ the gateway from source and takes minutes:
 nix develop .#openclaw
 ```
 
+Provisioning has one as well, because Ansible arrives on a second Python
+interpreter and a closure to match:
+
+```console
+nix develop .#infra
+```
+
+`infra/ansible/README.md` carries the worked invocation.
+
 `just` is the task entry point, and CI runs the same recipes, so a green local
 run and a green CI run mean the same thing. `just --list` shows all of them.
 

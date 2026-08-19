@@ -1,0 +1,6 @@
+---
+- name: Provision the Hetzner host
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - hetzner_host
