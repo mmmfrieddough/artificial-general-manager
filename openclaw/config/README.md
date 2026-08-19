@@ -1,0 +1,72 @@
+# Portable agent configuration
+
+`openclaw.json` is the agent's whole configuration. It includes
+`./installation.json`, which is not tracked here and carries the values that
+belong to one installation:
+
+```json
+{
+  "agents": { "defaults": { "workspace": "<absolute path to openclaw/workspace>" } },
+  "channels": { "telegram": { "allowFrom": ["<owner telegram user id>"] } },
+  "commands": { "ownerAllowFrom": ["telegram:<owner telegram user id>"] }
+}
+```
+
+The file must sit beside `openclaw.json`, because include paths are confined to
+the directory holding the configuration. A missing one is a named startup error.
+
+The workspace path is here rather than in `openclaw.json` because getting it
+wrong is otherwise silent: the runtime falls back to a stock personal-assistant
+workspace it seeds itself, and the agent answers normally having never loaded
+its operating contract.
+
+The owner arrives this way rather than through first-DM pairing. Pairing answers
+an unknown sender with a code and an approval command, and the approval then
+fails, because it wants to append the sender to a configuration the host treats
+as immutable.
+
+## Environment
+
+| Variable | Supplies | Without it |
+| --- | --- | --- |
+| `OPENCLAW_CONFIG_PATH` | absolute path to `openclaw.json` | the runtime reads its own default configuration, and none of this applies |
+| `OPENCLAW_STATE_DIR` | writable directory for sessions, transcripts, and auth profiles | state lands under the invoking user's home directory |
+| `OPENCLAW_GATEWAY_TOKEN` | the Gateway auth token | the Gateway has no token to authenticate operator connections with |
+| `TELEGRAM_BOT_TOKEN` | the bot token | the Gateway refuses to start and names the variable |
+
+Two installations must not share a bot token. Two long pollers on one token
+contend for the same update stream.
+
+## Pinned rather than chosen
+
+`bootstrapMaxChars` and `bootstrapTotalMaxChars` repeat the release's own
+defaults on purpose. They are live despite `skipBootstrap: true`, which drops
+the release's starter files rather than injection itself. A workspace file over
+either limit is injected truncated while the file on disk stays whole, so the
+numbers are held still rather than allowed to move under the workspace with a
+release upgrade.
+
+## Changing the capability surface
+
+`tools`, `plugins`, and `mcp.servers` decide what the model can call. Three
+edits to them look harmless and are not:
+
+- removing `bundle-mcp` from `tools.alsoAllow` drops every MCP tool, and the
+  warning printed for it reads as though the entry were inert;
+- denying `group:plugins` takes the MCP tools with it, because configured
+  servers surface as plugin-owned tools;
+- turning plugin loading off wholesale removes both memory tools even though
+  they are allowlisted by name, because a bundled plugin owns them.
+
+`plugins.allow` names only what would not load otherwise. The memory plugin
+loads because it owns the memory slot, and the Telegram plugin because its
+channel is enabled, so neither appears there and neither is optional.
+
+`tools.deny` matches nothing today, since the `minimal` profile admits far less
+than the denials exclude. It is there for the edit that widens the profile or
+the plugin allowlist without meaning to widen these.
+
+Verify an edit by reading the tools the provider was actually sent, either from
+a run against a local OpenAI-compatible stub or from the `context.compiled`
+record of the session trajectory. Runtime reports are not a substitute:
+`tools.effective` projects a warm MCP catalog it never connects.
