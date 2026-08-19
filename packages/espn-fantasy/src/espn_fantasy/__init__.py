@@ -10,7 +10,16 @@ from .players import (
     StatLine,
     StatSurface,
 )
-from .reads import read_league_schedule, read_nfl_season_schedule, read_players
+from .reads import (
+    read_league_schedule,
+    read_nfl_season_schedule,
+    read_players,
+    read_roster,
+    read_rosters,
+    read_teams,
+)
+from .rosters import Roster, RosterEntry
+from .teams import Team, TeamRecord
 
 __all__ = [
     "CredentialProvider",
@@ -22,13 +31,20 @@ __all__ = [
     "NflSeasonSchedule",
     "Player",
     "ProTeam",
+    "Roster",
+    "RosterEntry",
     "StatHorizon",
     "StatKind",
     "StatLine",
     "StatSurface",
+    "Team",
+    "TeamRecord",
     "TeamWeek",
     "TeamWeekKind",
     "read_league_schedule",
     "read_nfl_season_schedule",
     "read_players",
+    "read_roster",
+    "read_rosters",
+    "read_teams",
 ]

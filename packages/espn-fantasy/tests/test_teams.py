@@ -1,0 +1,51 @@
+"""Team-read failures that would pass for a fact about the league."""
+
+import httpx
+import pytest
+from conftest import SWID, FakeClock, build_client
+from espn_fantasy import read_teams
+from espn_fantasy.teams import parse_teams
+from espn_fantasy.transport import EspnUnavailableError
+
+pytestmark = pytest.mark.anyio
+
+
+def team_body(team_id: int, *, seed: int) -> dict[str, object]:
+    return {
+        "id": team_id,
+        "abbrev": "JST",
+        "name": "John's Supreme Team",
+        "owners": [SWID],
+        "playoffSeed": seed,
+        "record": {
+            "overall": {
+                "wins": 3,
+                "losses": 1,
+                "ties": 0,
+                "pointsFor": 418.6,
+                "pointsAgainst": 377.2,
+            }
+        },
+    }
+
+
+def test_a_record_keeps_points_scored_apart_from_points_allowed() -> None:
+    (team,) = parse_teams({"teams": [team_body(4, seed=1)]})
+
+    assert team.record.points_for == 418.6
+    assert team.record.points_against == 377.2
+    assert team.playoff_seed == 1
+    assert team.owner_ids == (SWID,)
+
+
+async def test_an_unhonoured_view_is_not_a_league_without_records() -> None:
+    # A body carrying no view lists the teams without the fields `mTeam` adds.
+    baseline = {"teams": [{"id": 1, "abbrev": "PPT", "name": "Perfect Team"}]}
+    http = build_client(
+        lambda request: httpx.Response(200, json=baseline), clock=FakeClock()
+    )
+    try:
+        with pytest.raises(EspnUnavailableError):
+            await read_teams(http, season=2026, league_id=9998887)
+    finally:
+        await http.aclose()

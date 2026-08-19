@@ -7,12 +7,17 @@ from typing import Any
 from .matchups import LeagueSchedule, parse_league_schedule
 from .nfl_games import NflSeasonSchedule, parse_nfl_season_schedule
 from .players import Player, parse_players, player_stat_filter
+from .rosters import Roster, parse_roster, parse_rosters
+from .teams import Team, parse_teams
 from .transport import EspnHttpClient, EspnUnavailableError
 
 READS_BASE = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl"
 LEAGUE_SCHEDULE = "league_schedule"
 NFL_SCHEDULE = "nfl_schedule"
 PLAYERS = "players"
+ROSTER = "roster"
+ROSTERS = "rosters"
+TEAMS = "teams"
 
 DEFAULT_RECENT_RESULTS = 4
 """Recent enough to show a trend without reaching back past a role change."""
@@ -91,3 +96,43 @@ async def read_players(
         ),
     )
     return _parsed(PLAYERS, payload, parse_players)
+
+
+async def read_teams(
+    http: EspnHttpClient, *, season: int, league_id: int
+) -> tuple[Team, ...]:
+    """Every team, with its owners and its standing."""
+    payload = await http.get_json(
+        operation=TEAMS,
+        url=_league_url(season, league_id),
+        params={"view": "mTeam"},
+    )
+    return _parsed(TEAMS, payload, parse_teams)
+
+
+async def read_roster(
+    http: EspnHttpClient, *, season: int, league_id: int, team_id: int
+) -> Roster:
+    """One team's roster, as it currently stands.
+
+    `X-Fantasy-Filter` has no teams collection, so this sub-resource is the
+    only way to ask for a single roster rather than every roster in the league.
+    """
+    payload = await http.get_json(
+        operation=ROSTER,
+        url=f"{_league_url(season, league_id)}/teams/{team_id}",
+        params={"view": "mRoster"},
+    )
+    return _parsed(ROSTER, payload, parse_roster)
+
+
+async def read_rosters(
+    http: EspnHttpClient, *, season: int, league_id: int
+) -> tuple[Roster, ...]:
+    """Every team's roster, several times the size of a single one."""
+    payload = await http.get_json(
+        operation=ROSTERS,
+        url=_league_url(season, league_id),
+        params={"view": "mRoster"},
+    )
+    return _parsed(ROSTERS, payload, parse_rosters)

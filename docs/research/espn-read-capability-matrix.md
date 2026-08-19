@@ -33,6 +33,11 @@ The projection and actual-result surface, §4.4, was re-read on **August 19,
 entries and 7,883 stat records. It carries two retractions and upgrades the
 zero discriminator from inferred to observed. §4.3 carries a third.
 
+The team and roster surface, §2, §4.2 and §4.3, was read on **August 19,
+2026** against the same league in the same preseason state, through the
+project's own library reads rather than a prober. It adds five observations
+and retracts nothing.
+
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
 asset. What it yields is what ESPN's own client believes, which is **weaker than
@@ -61,7 +66,7 @@ repeating it.
 | Address | Returns | Notes |
 |---|---|---|
 | `GET {READS}/seasons/{season}/segments/0/leagues/{id}?view=…` | One league document per view | The whole surface below except the two rows after it |
-| `GET {READS}/seasons/{season}/segments/0/leagues/{id}/teams/{teamId}?view=mRoster` | `{id, roster}` only | 110 KB against 486 KB for the whole-league `mRoster`. The only way to read one roster without the other three, since the filter grammar has no `teams` key: see §5 |
+| `GET {READS}/seasons/{season}/segments/0/leagues/{id}/teams/{teamId}?view=mRoster` | `{id, roster}` only | 110 KB against 486 KB for the whole-league `mRoster`. The only way to read one roster without the other three, since the filter grammar has no `teams` key: see §5. The roster it returns is identical to that team's entry in the whole-league read |
 | `GET {READS}/seasons/{season}/segments/0/leagues/{id}/transactions/?view=mTransactions2` | A **bare JSON array**, not `{"transactions": […]}` | Same records as the league-level view |
 | `GET {READS}/seasons/{season}/segments/0/leagues/{id}/transactions/?view=mPendingTransactions` | `200` with a **zero-byte body** | Pending items are not served here even when they exist; use the league-level view |
 | `GET {READS}/seasons/{season}/segments/0/leagues/{id}/communication/?view=kona_league_communication` | `{topics}` | Accepts a `topics` filter; see §8 |
@@ -182,13 +187,13 @@ does not answer it.
 
 | Field | View | Present | Populated when | Authoritative for |
 |---|---|---|---|---|
-| `teams[].id`, `…abbrev`, `…name`, `…logo` | `mTeam` | yes | always | Team identity |
-| `teams[].primaryOwner`, `…owners[]` | `mTeam` | yes | always | Owner SWIDs. Match against `members[].id` |
+| `teams[].id`, `…abbrev`, `…name`, `…logo` | `mTeam` | yes | always | Team identity. `name` is one field, with `location` and `nickname` null beside it. **`abbrev` is not unique:** two of the four teams read `JST`, so only `id` identifies a team |
+| `teams[].primaryOwner`, `…owners[]` | `mTeam` | yes | always | Owner SWIDs. Match against `members[].id`. The value is the `SWID` cookie verbatim, braces and case included, so an installation's own credential names the team it owns: the manager account's `SWID` matched exactly one team's `owners` |
 | `teams[].waiverRank` | `mTeam` | yes | always | **The league-wide waiver order.** One integer per team, `1` through `4` observed across four teams. This is the whole exposure; there is no separate order document. That `1` is the best priority is **inferred** from the value range, not observed through a processing run |
 | `teams[].isTransactionLocked` | `mTeam` | yes | always | Team-level transaction lock, `false` throughout |
 | `teams[].transactionCounter.{acquisitions,drops,trades,moveToIR,acquisitionBudgetSpent}` | `mTeam` | yes | always | Counts against the limits in §4.1. See the caveat below |
 | `teams[].record.{overall,home,away,division}` | `mTeam` | yes | zeroed in preseason | Standings inputs |
-| `teams[].playoffSeed`, `…currentProjectedRank`, `…draftDayProjectedRank` | `mTeam` | yes | always | Seeding and ESPN's own projection of finish |
+| `teams[].playoffSeed`, `…currentProjectedRank`, `…draftDayProjectedRank` | `mTeam` | yes | always | Seeding and ESPN's own projection of finish. `playoffSeed` is distinct per team and ran `1` through `4` across four teams in preseason, so it orders the standings before a game has been played |
 | `teams[].tradeBlock` | `mTeam` | yes | `{}` here | Players offered for trade. Never populated |
 | `teams[].currentSimulationResults` | `mStandings` | yes | always | Playoff odds |
 | `members[].id`, `…displayName` | *(no view)* | yes | always | Member identity. `displayName` is an `ESPNFAN…` handle |
@@ -228,6 +233,7 @@ that is resolved.
 | `player.lastNewsDate`, `…lastVideoDate` | both | yes | always | Freshness of ESPN's own coverage |
 | `player.draftRanksByRankType` | `kona_player_info` | yes | always | Format-keyed ranks, not league-computed (`espn-draft-api.md` §9) |
 | `player.stats[]` | both | yes | see §4.4 | Projections and actuals |
+| `player.stats[]` under `mRoster` | `mRoster` | yes | always | **The set is ESPN's choice, not the caller's.** No `X-Fantasy-Filter` applies to this view, and it returned 318 records across four 16-player rosters in preseason: season actual and season projection for 2025 and 2026, and a weekly projection whose `externalId` is the `{season}{period}` form rather than the game id §4.4 records for a weekly actual. Whether an in-season weekly actual arrives here keyed by game id is **unobserved** |
 
 ### 4.4 Projections and actual results
 
