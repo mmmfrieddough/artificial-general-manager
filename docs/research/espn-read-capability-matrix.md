@@ -151,7 +151,7 @@ from the league.
 | `status.firstScoringPeriod`, `…finalScoringPeriod` | any expanded view | yes | always | Season bounds, `1` and `17` observed |
 | `status.currentMatchupPeriod`, `…latestScoringPeriod` | *(no view)* | yes | always | Current period |
 | `status.waiverLastExecutionDate` | expanded `status` | yes | always | Last waiver run (epoch ms) |
-| `status.waiverProcessStatus` | expanded `status` | yes | **empty `{}` here** | Waiver run history. Never populated in preseason |
+| `status.waiverProcessStatus` | expanded `status` | yes | **only once a run processes something** | Waiver run history, as `{ISO-8601 run time: count}`. It stayed `{}` through a run with nothing to do and read `{"2026-08-19T07:00:49.760+00:00": 1}` after one that had a claim |
 | `status.isWaiverOrderEdited` | expanded `status` | yes | always | Whether a commissioner has hand-edited the order. Stayed `false` across a model flip |
 | `status.transactionScoringPeriod` | expanded `status` | yes | always | Which period a transaction is filed under |
 | `status.isActive`, `…isFull`, `…isExpired`, `…isViewable`, `…teamsJoined` | expanded `status` | yes | always | League lifecycle |
@@ -194,13 +194,15 @@ does not answer it.
 | `members[].id`, `…displayName` | *(no view)* | yes | always | Member identity. `displayName` is an `ESPNFAN…` handle |
 | `members[].isLeagueCreator` | `mNav` | **absent from `mTeam`** | always | Which member is the commissioner |
 
-**Observed, and not understood.** After one executed free-agent add-and-drop,
-team 4 read `drops: 1` and `acquisitions: 0`. The add is present in
-`mTransactions2` as `FREEAGENT`/`EXECUTED` and the player is on the roster, so
-the counter is not simply lagging the transaction. Whether `acquisitions`
-counts only some acquisition types, or advances at a period boundary, is
-**untested**. A limit check built on this counter should not be trusted before
-that is resolved.
+**Observed, and not understood.** After one executed free-agent add and drop,
+team 4 read `drops: 1` and `acquisitions: 0`. After a waiver claim also
+processed, giving that team two successful adds and two drops by two different
+routes, it read `drops: 2` and `acquisitions` still `0`. The adds are both in
+`mTransactions2` as `EXECUTED` with the players on the roster, so the counter is
+not lagging, and it is not specific to free agency. Whether `acquisitions`
+advances at a period boundary or means something other than its name is
+**untested**. A limit check built on it should not be trusted before that is
+resolved.
 
 ### 4.3 Roster entries and players
 
@@ -642,19 +644,22 @@ client that treats absence as an error reports a failure that is not one.
 `TRADE_DECLINE`, `TRADE_PROPOSAL`, `TRADE_REVIEW`, `TRADE_UPHOLD`, `TRADE_VETO`,
 `WAIVER`, `VETO_VOTING`, `LM_REVIEW`, with execution type `CANCEL` alongside
 `EXECUTE`. **Client bundle**, so it is what the client can send rather than what
-the server returns.
+the server returns. The server adds one the client has no reason to send:
+`executionType: PROCESS`, on records its own nightly job writes.
 
 | Field | Present on | Authoritative for |
 |---|---|---|
 | `id` | all | A UUID, stable across reads |
 | `teamId` | all | The team that filed it |
-| `memberId` | **non-`DRAFT` only** | The filing member's SWID |
+| `memberId` | **non-`DRAFT` only** | The filing member's SWID, **except when ESPN filed it**: a processed waiver claim carries the literal `NightlyLeagueUpdateTaskProcessor`. Joining this to `members[].id` fails on every server-generated record |
 | `items[].{playerId,type,fromTeamId,toTeamId,fromLineupSlotId,toLineupSlotId}` | all | What moved. `ADD`, `DROP`, `TRADE`, `DRAFT` observed |
 | `proposedDate` | all | Epoch ms |
 | `scoringPeriodId` | all | The period it is filed under |
 | `bidAmount` | all | FAAB bid, `0` throughout |
 | `isLeagueManager`, `isActingAsTeamOwner` | all | Whether a commissioner filed it |
-| `expirationDate` | **`TRADE_PROPOSAL` only** | When the offer lapses |
+| `expirationDate` | `TRADE_PROPOSAL`, and inherited by its mirrors | **The offer's** expiry, observed as `proposedDate` plus exactly 48 hours. Not the review deadline. A mirror record carries the original's rather than deriving one from its own `proposedDate` |
+| `acceptedDate` | trades that reached acceptance | When the counterparty accepted. **The review window is this plus `revisionHours`**, and nothing exposes that sum |
+| `processDate` | records ESPN's own job created | When a claim was processed |
 | `teamActions` | **`TRADE_PROPOSAL` only** | Per-team response, keyed by team id. The only value seen was the proposer's own auto-accept, `{"4": "ACCEPTED"}`. This is **participant accept and reject, not the veto tally** `vetoVotesRequired` counts, and no field carrying such a tally was found: `rating` read `0` throughout. Whether `FR-READ-012`'s tally exists at all belongs to `OQ-ESPN-06` |
 | `rating` | all | `0` throughout, meaning unobserved |
 
@@ -742,16 +747,23 @@ of the three accounts. `type` therefore describes the stage a view is showing
 rather than a property of the transaction, and correlating records across the
 two views on `type` mismatches.
 
-### 7.5 Resolving a trade never touches the proposal
+### 7.5 Resolving a transaction never touches the original
 
-**Observed**, on a decline and on a veto, which is what makes it a rule rather
-than a quirk of one path. An outcome creates records; it does not mutate the
-one it resolves.
+**Observed** on a decline, a veto, and a waiver claim processed by ESPN's own
+nightly job. Three paths, two of them trades and one not, which is what makes
+this a transaction rule rather than a trade one. An outcome creates records; it
+does not mutate the one it resolves.
 
-| Path | Action record | Mirror record | The original proposal |
+| Path | Action record | Mirror record | The original |
 |---|---|---|---|
 | Declined by the counterparty | `TRADE_DECLINE` / `EXECUTED` | `TRADE_PROPOSAL` / `CANCELED` | unchanged, still `PENDING` |
 | Vetoed during review | `TRADE_VETO` / `EXECUTED` | `TRADE_ACCEPT` / `CANCELED` | unchanged, still `PENDING` |
+| Waiver claim processed | none | `WAIVER` / `EXECUTED` | unchanged, still `PENDING` |
+
+The waiver row is the one that catches a reader who took the trade rule
+literally. The claim executed, the player moved, and the claim record still
+reads `PENDING` with `isPending: true`. Anything listing outstanding claims by
+those fields lists claims that were satisfied hours earlier.
 
 Both new records point back through `relatedTransactionId`, and the mirror
 carries the type of the **stage the trade had reached**, not the type of the
@@ -795,11 +807,15 @@ The same write from the ordinary manager account returned
 observed here on a settings write rather than on the draft board.
 
 `teams[].waiverRank` was unchanged by the flip, in both directions, and
-`status.isWaiverOrderEdited` stayed `false`. That is consistent with the model
-governing what happens after a claim processes rather than the order itself, but
-the order was not observed **through** a processing run, so the two
-configurations are distinguished here by their configuration field and not yet
-by their effect.
+`status.isWaiverOrderEdited` stayed `false`.
+
+A claim has since processed under `waiverOrderReset: true`, and the order still
+did not move: the claiming team held rank 4 before and after, and no team's rank
+changed. So the regenerated-each-period model does **not** demote on a
+successful claim, which is the behaviour its name implies but which had not been
+seen. The move-to-last configuration remains unobserved through a run, so the
+two are still distinguished by their configuration field rather than by an
+observed difference in effect.
 
 **Observed, and it corrects a possible over-reading of `espn-draft-api.md` §3.5.**
 The post-draft settings freeze recorded there applies to `draftSettings`.
@@ -880,8 +896,8 @@ Named so none of it is mistaken for established.
 | Live game state, and any value of `statsOfficial` at all | Same. The field is absent from every record rather than `false` | The live half of `FR-REASON-011`. Game state is currently carried by the three lock flags alone, and none of those has been seen `true` either |
 | Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape |
 | Whether a past period's stored projection is the in-force one | Needs two reads of one week separated by that week | The other half of `OQ-ESPN-03` and `FR-REASON-020` |
-| A waiver claim processing, and its effect on `waiverRank` under each model | The claim was filed and left pending; processing is scheduled after this session | Proof that the two waiver models differ in effect. Processing behaviour is `OQ-ESPN-05` |
-| A trade that completed review and executed | Declined, accepted and vetoed are observed; a second accepted trade is inside its 24 hour window | What an executed trade looks like, and whether the proposal record changes when it does |
+| A claim processing under `waiverOrderReset: false` | One has now processed under `true`, and moved no team's rank (§7.1) | Proof that the two waiver models differ in effect at all. Processing behaviour is `OQ-ESPN-05` |
+| A trade that completed review and executed | Declined, accepted and vetoed are observed. One trade is inside its window until `acceptedDate` plus `revisionHours` | What an executed trade looks like, and whether the original record changes when it does. §7.5 predicts it will not |
 | A trade under review with `vetoVotesRequired` above 1 | This league requires one vote, and one ended it | How a partial tally reads. The single-vote case is answered in §7.4 and §7.5 |
 | The withdraw and veto paths | Their shapes are recovered in §7.3 but were not sent | Nothing here; they belong to `OQ-ESPN-02` |
 | Divisions, a veto threshold above 1, and any transaction-level budget field | Both settings validate against joined teams, which the fresh league lacks, and a FAAB `bidAmount` needs a claim on a drafted roster | A partial trade-review tally, and the budget fields on a transaction. `2078126874` can serve once its trade in review resolves |
