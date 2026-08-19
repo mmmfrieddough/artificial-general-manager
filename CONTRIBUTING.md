@@ -73,10 +73,11 @@ just install
 ```
 
 This runs what CI checks a change against: the Nix and Python formatting, the
-`ruff` lint, the `mypy` type check, the planning-reference check, a credential
-scan of the whole history, the Python test suite, and `verify`, a fidelity suite
-asserting that the bundled ESPN draft simulator still matches the behaviour
-recorded in `docs/research/espn-draft-api.md`:
+`ruff` lint, the `mypy` type check, the planning-reference check, the
+documentation cross-reference check, a credential scan of the whole history, the
+Python test suite, and `verify`, a fidelity suite asserting that the bundled
+ESPN draft simulator still matches the behaviour recorded in
+`docs/research/espn-draft-api.md`:
 
 ```console
 just check
