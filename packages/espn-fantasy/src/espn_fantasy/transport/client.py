@@ -44,8 +44,9 @@ class EspnStatusError(EspnTransportError):
 
 
 class EspnUnavailableError(EspnTransportError):
-    """ESPN gave no usable answer: retries exhausted, a write that had none, or
-    a body that would not decode.
+    """ESPN gave no usable answer: retries exhausted, a write that had none, a
+    body that would not decode, or a success whose body omits what was asked
+    for.
     """
 
     def __init__(
