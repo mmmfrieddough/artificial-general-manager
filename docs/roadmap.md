@@ -81,14 +81,17 @@ authorized Telegram message
   flake inputs, the workspace lockfile, and workflow references in one
   configuration; Dependabot handles no Nix, which would mean either two update
   mechanisms or updating flake inputs by hand. A minimum release age keeps a
-  freshly published malicious version from being adopted within hours. Neither
-  dependency nor toolchain currency becomes a recurring human obligation under
-  `docs/repository-maintenance.md`.
+  freshly published malicious version from being adopted within hours. The
+  OpenClaw release is the one flake input Renovate cannot move, so a weekly
+  check opens an issue when the pin is not the latest release; what follows a
+  release there is revalidation of dated observations rather than a merge.
+  Neither dependency nor toolchain currency becomes a recurring human
+  obligation under `docs/repository-maintenance.md`.
 - Secret scanning and the `NFR-SEC-020` workflow controls belong here
   regardless of publication, because they protect the owner's league data in a
-  private repository too. Workflow linting is the exception on timing: the one
-  workflow that exists today holds no secrets, so it waits for the deploy
-  workflow that does, in the phase below. **Publication itself is
+  private repository too. Workflow linting is the exception on timing: no
+  workflow here holds a secret yet, so it waits for the deploy workflow that
+  does, in the phase below. **Publication itself is
   owner-timed and unscheduled** (`OQ-PUBLISH-01`); no capability waits on it.
   What moves with it is one ordering advantage: publishing before the first
   real-league capture means fixtures are authored under public discipline,

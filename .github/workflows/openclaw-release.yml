@@ -1,0 +1,51 @@
+name: openclaw release
+
+on:
+  schedule:
+    - cron: "23 13 * * 1"
+  workflow_dispatch:
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pin
+        # The default shell sets no pipefail, and a report that failed would
+        # otherwise reach `tee` as an empty stream and pass as a match.
+        shell: bash
+        run: python3 tools/openclaw-release-pin/report.py | tee -a "$GITHUB_OUTPUT"
+      - if: steps.pin.outputs.pinned != steps.pin.outputs.latest
+        env:
+          GH_REPO: ${{ github.repository }}
+          # Through the environment rather than expressions in the script: the
+          # tag is written in another repository and would otherwise be
+          # substituted into this shell before it runs.
+          PINNED: ${{ steps.pin.outputs.pinned }}
+          LATEST: ${{ steps.pin.outputs.latest }}
+        run: |
+          # The marker is in the body and every state is searched, so that
+          # renaming, placing, or closing the issue cannot start a weekly
+          # duplicate.
+          filed=$(gh issue list --state all --limit 1 \
+            --search "in:body \"openclaw-release-pin $LATEST\"" \
+            --json number --jq '.[].number')
+          if [ -n "$filed" ]; then
+            echo "Already filed as #$filed."
+            exit 0
+          fi
+
+          body=$(cat tools/openclaw-release-pin/issue-body.md)
+          body=${body//__RELEASE__/$LATEST}
+          body=${body//__PIN__/$PINNED}
+
+          gh issue create --body "$body" \
+            --title "Revalidate the OpenClaw pin against nix-openclaw $LATEST" \
+            --label "area: infra" --label "type: task"
