@@ -4,8 +4,8 @@ The board encodes value only, because roster need comes from the owner looking
 at their own roster and encoding it here would count it twice.
 
 Replacement level is the best player expected to go undrafted, which prices the
-alternative an owner actually has. It is what keeps kickers and defences off
-the early board, and it rises on its own as a league deepens.
+alternative an owner actually has, and it is what keeps kickers and defences
+off the early board.
 """
 
 import math
@@ -84,19 +84,23 @@ def build_value_board(
 
     baselines: dict[Position, float] = {}
     for position in Position:
-        pool = sorted(
-            (c for c in candidates if c.position is position),
-            key=lambda c: -c.expected_points,
+        replacement = max(
+            (
+                c
+                for c in candidates
+                if c.position is position and c.player_id not in drafted
+            ),
+            key=lambda c: c.expected_points,
+            default=None,
         )
-        replacement = next((c for c in pool if c.player_id not in drafted), None)
         baselines[position] = replacement.expected_points if replacement else 0.0
 
     def value(candidate: BoardCandidate) -> float:
         return candidate.expected_points - baselines[candidate.position]
 
-    # The board is rewritten as a refresh rather than once, so equal value has
-    # to resolve the same way every run or the owner's ranking churns under
-    # them. The market breaks the tie and the player id settles what it cannot.
+    # The board is rewritten as a refresh rather than written once, so equal
+    # value has to resolve the same way every run or the owner's ranking churns
+    # under them with nothing behind the change.
     ordered = sorted(
         candidates, key=lambda c: (-value(c), _market_rank(c), c.player_id)
     )
