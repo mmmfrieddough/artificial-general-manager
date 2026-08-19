@@ -23,7 +23,7 @@ SKIPPED_DIRECTORIES = {".direnv", ".pytest_cache", ".venv", "node_modules"}
 # Anchored to the opening backtick: an upstream URL quoted as
 # `lib/openclaw/docs/channels/telegram.md` carries `docs/` mid-string and is not
 # a reference to this repository.
-BACKTICK_PATH = re.compile(r"`((?:docs|tools)/[\w./-]*)")
+BACKTICK_PATH = re.compile(r"`((?:docs|infra|tools)/[\w./-]*)")
 
 # Left unclosed so that a target followed by a title still matches:
 # `[x](a.md "Title")`.

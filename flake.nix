@@ -61,6 +61,20 @@
             pkgs.gitleaks
           ];
         };
+
+        # Provisioning gets its own shell too: `ansible-core` arrives on a
+        # second Python interpreter and adds roughly 700 MB of closure past it,
+        # which every check run would otherwise carry for a deploy-only tool.
+        infra = pkgs.mkShell {
+          packages = [
+            (pkgs.python3.withPackages (ps: [
+              ps.ansible-core
+              # What the pinned Hetzner collection imports.
+              ps.requests
+              ps.python-dateutil
+            ]))
+          ];
+        };
       });
 
       formatter = forEachSystem (

@@ -17,7 +17,7 @@ Every `.md` file in the repository, in two forms:
 | Form | Resolved against |
 | --- | --- |
 | a relative markdown link, `#anchor` stripped | the containing file's directory |
-| a backtick path opening with `docs/` or `tools/` | the repository root |
+| a backtick path opening with `docs/`, `infra/`, or `tools/` | the repository root |
 
 A bare path in running text is not checked. It is indistinguishable from the
 tail of an upstream URL, and the research notes quote plenty of those.

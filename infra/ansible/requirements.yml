@@ -1,0 +1,4 @@
+---
+collections:
+  - name: hetzner.hcloud
+    version: "7.0.0"
