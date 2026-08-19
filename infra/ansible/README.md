@@ -45,8 +45,8 @@ separate step, and a rebuild yields a new address, so nothing may record one.
 | --- | --- | --- |
 | `hetzner_host_name` | required | Names the server and its firewall, and is therefore the key both are matched by |
 | `hetzner_host_ssh_keys` | required | List of `{name, public_key}`. Registered with the provider, and installed on the server at creation. Dropping one does not revoke it; the server keeps the keys it was built with |
-| `hetzner_host_location` | `ash` | Ashburn, Virginia |
-| `hetzner_host_server_type` | `cpx21` | 3 vCPU, 4 GB, 80 GB disk. Disk is the constraint that binds; CPU and RAM are not expected to |
+| `hetzner_host_location` | `nbg1` | Nuremberg, Germany. Falkenstein and Helsinki price the same tier identically |
+| `hetzner_host_server_type` | `cx23` | 2 vCPU, 4 GB, 40 GB disk. Disk is the constraint that binds; CPU and RAM are not expected to |
 | `hetzner_host_image` | `ubuntu-26.04` | Bootstrap image, replaced by the NixOS installation |
 | `hetzner_host_backups` | `true` | Provider-native backups, which protect operator time rather than the data |
 | `hetzner_host_firewall_rules` | inbound SSH | Rules as the collection's `firewall` module takes them. No outbound rule means all egress is allowed |

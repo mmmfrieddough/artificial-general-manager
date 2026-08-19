@@ -1,6 +1,6 @@
 ---
-hetzner_host_location: ash
-hetzner_host_server_type: cpx21
+hetzner_host_location: nbg1
+hetzner_host_server_type: cx23
 
 # Bootstrap only. The NixOS installation replaces whatever is here, so this
 # needs nothing beyond a current x86-64 image the provider still offers.

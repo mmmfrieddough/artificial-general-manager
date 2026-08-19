@@ -41,7 +41,7 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0027](0027-two-layer-agent-editable-memory.md) | Two-layer agent-editable memory split by directive versus observation | Accepted |
 | [0028](0028-owner-setup-skill.md) | One resumable owner-setup skill covering connection and a minimal knowledge pass | Accepted |
 | [0029](0029-declared-reconciliation-tick.md) | One declared reconciliation tick owns schedule correctness | Accepted; cadence default amended by ADR 0039 |
-| [0030](0030-hetzner-vps-stateless-ansible-provisioning.md) | Hetzner NixOS VPS provisioned with stateless Ansible | Accepted |
+| [0030](0030-hetzner-vps-stateless-ansible-provisioning.md) | Hetzner NixOS VPS provisioned with stateless Ansible | Accepted; location and tier amended by ADR 0046 |
 | [0031](0031-manual-github-actions-deployment.md) | Manual GitHub Actions deployment with externally-held secrets | Accepted |
 | [0032](0032-telegram-delivery-and-turn-discipline.md) | Suppressed-by-default delivery, explicit notification, and short turns | Accepted; amends ADR 0006 |
 | [0033](0033-multi-game-availability-conversion.md) | Published flat availability factor converts ESPN multi-game projections to expected points | Accepted, gated on `OQ-ESPN-03`; amends ADR 0011; factor source and values amended by ADR 0035 |
@@ -57,5 +57,6 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0043](0043-dependency-direction-reviewed-not-enforced.md) | Dependency direction is reviewed rather than enforced | Accepted; amends ADR 0002, removes a standing check from `docs/testing-strategy.md` §2.2 |
 | [0044](0044-hand-written-fixtures.md) | Fixtures are written by hand from a capture that stays local | Accepted; amends ADR 0004 and ADR 0040, rewrites `docs/testing-strategy.md` §3.1 |
 | [0045](0045-write-path-validation-ownership.md) | Write-path validation is input schema and upstream classification, with legality carried by candidate generation | Accepted; resolves `OQ-ARCH-01`, removes `FR-WRITE-009` |
+| [0046](0046-eu-location-and-current-generation-tier.md) | Host runs in the EU on a current-generation shared tier | Accepted; amends ADR 0030 |
 
 Unresolved choices are not ADRs until decided; they remain in `docs/open-questions.md`.

@@ -1,6 +1,6 @@
 # ADR 0030: Provision one Hetzner NixOS VPS with stateless Ansible
 
-**Status:** Accepted  
+**Status:** Accepted; location and tier amended by ADR 0046  
 **Date:** July 31, 2026  
 **Supersedes:** ADR 0003
 
