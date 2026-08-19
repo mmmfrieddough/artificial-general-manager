@@ -513,6 +513,65 @@ previously guessed at as `id`:
 attempts failed on: they sent `id`, and the server reported looking for an id it
 found null.
 
+### 7.4 What a team outside the trade sees
+
+**Observed**, with a third account holding team 3, party to neither trade. This
+is `FR-READ-012`'s actual question and the answer is yes, through exactly one
+view.
+
+| Read as | `mPendingTransactions` | `mTransactions2` |
+|---|---|---|
+| Team 4, proposer | 3 items | 8 non-draft records |
+| Team 1, counterparty | 2 items | 7 |
+| **Team 3, not party to either** | **1 item: the trade under review** | **3, and not the trade** |
+
+The single item team 3 sees carries the tally:
+
+```json
+{"type": "TRADE_ACCEPT", "status": "PENDING", "teamId": 4,
+ "teamActions": {"4": "ACCEPTED", "1": "ACCEPTED"},
+ "items": [{"playerId": 4723086, ...}, {"playerId": 4431459, ...}]}
+```
+
+Two consequences, and the second is a trap.
+
+**`mPendingTransactions` is the only view that works for this.** A
+non-participant sees the trade under review there and **not** in
+`mTransactions2`, which hides every `TRADE_PROPOSAL` family record it is not
+party to. A reader built on the transaction history alone concludes no such
+trade exists.
+
+**The same transaction id reports a different `type` in the two views.** Id
+`765c3dea` is `TRADE_ACCEPT` with `status: PENDING` in `mPendingTransactions`
+and `TRADE_PROPOSAL` with `status: PENDING` in `mTransactions2`, for every one
+of the three accounts. `type` therefore describes the stage a view is showing
+rather than a property of the transaction, and correlating records across the
+two views on `type` mismatches.
+
+### 7.5 Resolving a trade never touches the proposal
+
+**Observed**, on a decline and on a veto, which is what makes it a rule rather
+than a quirk of one path. An outcome creates records; it does not mutate the
+one it resolves.
+
+| Path | Action record | Mirror record | The original proposal |
+|---|---|---|---|
+| Declined by the counterparty | `TRADE_DECLINE` / `EXECUTED` | `TRADE_PROPOSAL` / `CANCELED` | unchanged, still `PENDING` |
+| Vetoed during review | `TRADE_VETO` / `EXECUTED` | `TRADE_ACCEPT` / `CANCELED` | unchanged, still `PENDING` |
+
+Both new records point back through `relatedTransactionId`, and the mirror
+carries the type of the **stage the trade had reached**, not the type of the
+original. So a live offer cannot be identified from a record's own fields: it
+takes a scan for any record whose `relatedTransactionId` names it. The resolved
+trade does leave `mPendingTransactions`, which is the one reliable signal.
+
+**A veto vote is writable as an ordinary transaction.** Team 3, a
+non-participant, posted `TRADE_VETO` with `relatedTransactionId` and received
+`200`. With `vetoVotesRequired: 1` that single vote ended the trade, the players
+never moved, and `teamActions` left the pending view with the record. That
+answers the vote-writability half of `OQ-ESPN-06`. How a tally reads at two or
+more required votes is **untested**.
+
 **Observed, and it constrains every transaction read: pending items are scoped
 to the reading session.** With one pending waiver claim filed by team 4 and one
 trade between teams 4 and 1 outstanding:
@@ -628,8 +687,8 @@ Named so none of it is mistaken for established.
 | Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape |
 | Whether a past period's stored projection is the in-force one | Needs two reads of one week separated by that week | The other half of `OQ-ESPN-03` and `FR-REASON-020` |
 | A waiver claim processing, and its effect on `waiverRank` under each model | The claim was filed and left pending; processing is scheduled after this session | Proof that the two waiver models differ in effect. Processing behaviour is `OQ-ESPN-05` |
-| A trade that completed review, and a vetoed one | Accept and decline are now observed (§7.2); the accepted trade is inside its 24 hour review window and had not executed | The executed and vetoed states, and whether `teamActions` ever records a counterparty |
-| A pending trade between two teams the reading account is not party to | Teams 2 and 3 belong to accounts this project does not hold | **`FR-READ-012` directly**, and part of `OQ-ESPN-06`. §7 makes it likely a non-participant sees nothing, and likely is not observed |
+| A trade that completed review and executed | Declined, accepted and vetoed are observed; a second accepted trade is inside its 24 hour window | What an executed trade looks like, and whether the proposal record changes when it does |
+| A trade under review with `vetoVotesRequired` above 1 | This league requires one vote, and one ended it | How a partial tally reads. The single-vote case is answered in §7.4 and §7.5 |
 | The withdraw and veto paths | Their shapes are recovered in §7.3 but were not sent | Nothing here; they belong to `OQ-ESPN-02` |
 | FAAB, auction, keeper, IR and divisional configurations | This league uses none of them. League `1612301858` now exists, undrafted, to vary them | Field behaviour under those settings |
 | Postponement, cancellation, relocation, rescheduling | No such NFL game existed | The disruption cases the canonical game record has to represent |
