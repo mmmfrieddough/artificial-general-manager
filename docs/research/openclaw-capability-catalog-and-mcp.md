@@ -41,7 +41,8 @@ Two supporting pieces:
 
 Stub MCP servers are the limit of this exercise on the tool side. The provider
 side was exercised against the real ChatGPT/Codex subscription runtime as well,
-which section 9 records. Section 11 says what remains.
+which section 9 records, and the Telegram channel in section 10. Section 12
+says what remains.
 
 Every claim below is **Observed** against the pinned release unless it carries
 a different state, in the vocabulary `docs/research/README.md` sets out. Claims
@@ -342,6 +343,7 @@ Measured as the system prompt sent to the provider:
 | The same, plus one allowlisted project skill | 10 | 12,959 characters |
 | The same, sandboxed | 10 | 13,793 characters |
 | The same, through the Codex subscription runtime | 10 | 16,158 characters |
+| The same, delivered from a Telegram direct message | 10 | 16,564 characters |
 
 The seven-tool rows carry five MCP tools, `message`, and `session_status`; the
 ten-tool row adds a sixth MCP tool and the two memory tools. The first row is a
@@ -366,7 +368,7 @@ that was already there.
 
 Setting `OPENCLAW_STATE_DIR` does not move the workspace: it defaults to
 `~/.openclaw/workspace` and is selected by `agents.defaults.workspace`, which
-the NixOS module in section 10 does not set and which `NFR-OPS-011` does not
+the NixOS module in section 11 does not set and which `NFR-OPS-011` does not
 enumerate. A host configured from the module options alone therefore starts with
 the seeded workspace that ADR 0019 replaces.
 
@@ -447,10 +449,13 @@ cannot complete this login as run above, which bears on what a rebuild costs
 under `AS-OPENCLAW-04`.
 
 Two smaller observations from the same runs. The `codex-supervisor` plugin ships
-disabled, and enabling it changed nothing on this route: the turn still went
-through the `openai-chatgpt-responses` transport with a
-`boundary-aware:openai-chatgpt-responses` stream strategy, which is the embedded
-runtime rather than a native Codex harness. And the subscription model arrived
+disabled. Enabling it changed nothing about the route, which still went through
+the `openai-chatgpt-responses` transport with a
+`boundary-aware:openai-chatgpt-responses` stream strategy, meaning the embedded
+runtime rather than a native Codex harness. It does register five tools of its
+own, `codex_endpoint_probe`, `codex_session_interrupt`, `codex_session_read`,
+`codex_session_send`, and `codex_sessions_list`, all of which the `minimal`
+profile then removed. And the subscription model arrived
 carrying `thinking=medium` where the stub model ran `thinking=off`, so reasoning
 effort is a property of the selected model rather than a global default. Running `openclaw onboard` with Nix mode disabled is a dead end: it
 downloads an `openclaw-codex` npm plugin into the state directory at runtime,
@@ -476,7 +481,69 @@ its answer. **Untested:** whether it would reveal a silently truncated
 bootstrap file or a failed reference insertion, which is the specific failure
 that rules out build-side reconstruction.
 
-## 10. Configuration mechanism
+## 10. The Telegram channel
+
+The last dimension `OQ-OPENCLAW-03` names. A throwaway bot, the owner's own
+Telegram account, and the same tool policy as everything above.
+
+**The catalog does not change.** A turn delivered from a Telegram direct
+message compiled the same ten tools as the CLI and Codex captures. The session
+key was `agent:main:main`, so the main session was established from the inbound
+message, which is the ordering `AS-OPENCLAW-07` wants. The system prompt grew by
+about 400 characters of channel context, to 16,564.
+
+**Pairing bootstraps the owner, and then cannot persist him.** With
+`dmPolicy: "pairing"` (the default), an unknown sender's first message is
+answered with a refusal, the sender's own Telegram id, a pairing code, and the
+exact command to approve it, which is the first-contact behavior `NFR-OPS-009`
+asks a fresh deployment for. `openclaw pairing approve` then reports the sender
+approved and immediately fails:
+
+```text
+Approved telegram sender <id>.
+Config is managed by Nix (`OPENCLAW_NIX_MODE=1`), so OpenClaw treats
+openclaw.json as immutable.
+```
+
+The approval wants to append the sender to `channels.telegram.allowFrom`, and
+the immutable-configuration posture forbids it. The configuration was verified
+unchanged afterwards. So the pairing bootstrap `AS-OPENCLAW-06` assumes does not
+complete on a Nix-managed host: the owner's identity has to arrive in the
+configuration by another route, which is what `NFR-OPS-011` already requires by
+keeping the command-owner allowlist among the installation-specific values
+supplied from outside. Setting `dmPolicy: "allowlist"` with `allowFrom`
+populated works and needs no pairing.
+
+**The messaging tool is not confined to the owner's conversation.**
+`NFR-SEC-014` allowlists it so suppressed-delivery turns can speak, and requires
+its targeting scope be confirmed. Confirmed, and it is broad. With a channel
+configured the tool's schema grows from 1,873 bytes to 4,875, and its `target`
+parameter documents itself as accepting a "Telegram chat id/@username" among
+other providers' address forms, alongside `targets`, `channelId`, `chatId`,
+`userId`, and `guildId`, and actions for delete, edit, poll, react, and topic
+management.
+
+Two settings narrow it, and only one of them narrows the catalog:
+
+- `tools.message.actions.allow: ["send"]` is a real schema reduction. The tool
+  drops to 2,517 bytes and 31 parameters, the per-provider id parameters
+  disappear, the description reduces to "Supports actions: send", and a `delete`
+  invocation is refused.
+- `tools.message.crossContext.allowWithinProvider: false` changes nothing the
+  model can see. `target`, `targets`, and `channel` remain, and the parameter
+  description still advertises arbitrary chat ids.
+
+A dry-run send addressed to a chat id other than the owner's was accepted with
+that setting off. **Untested:** whether a real send would be refused, since a
+dry run may not reach the cross-context check, and testing it properly means
+delivering a message to a chat that is not the owner's.
+
+Either way, the addressing surface stays in the model-visible schema, so
+confinement here is invocation-time rather than absence. `NFR-SEC-013` says that
+is not a substitute, which leaves a gap for the deployed configuration to close
+rather than a setting to copy.
+
+## 11. Configuration mechanism
 
 `OPENCLAW_CONFIG_PATH` pointing at an arbitrary file outside the state
 directory was honored by every command and by the Gateway, which announced
@@ -493,11 +560,11 @@ must be under `/etc`, and the installed file is mode 0644. That last one is a
 further reason installation values stay outside the file. The workspace option
 in section 8 is not among what the module sets.
 
-## 11. What this does not establish
+## 12. What this does not establish
 
-- **The channel dimension.** No Telegram bot was involved, so channel-scoped
-  tool policy, the single main-session behavior, and delivery-mode interaction
-  are untouched. `AS-OPENCLAW-01` is unaddressed by this record.
+- **Delivery modes.** Section 10 covers one inbound direct message. Suppressed
+  delivery, cron-driven and event-driven turns, and group rejection are
+  untouched, so `AS-OPENCLAW-01` is only partly addressed.
 - **Other providers and models.** Section 9 covers one subscription model,
   `gpt-5.6-sol`. `tools.byProvider` can filter per provider or per model, so a
   different route is not covered by that capture.
@@ -516,7 +583,7 @@ For `OQ-CONTEXT-07`, the provider-side capture used here is the floor candidate
 that record names, and it worked without any cooperation from OpenClaw. The
 release also ships an `openclaw proxy` debug proxy, which was not exercised.
 
-## 12. Reproducing this
+## 13. Reproducing this
 
 Inside `nix develop .#openclaw`, with `OPENCLAW_CONFIG_PATH` pointed at a
 scratch configuration carrying the section 3 blocks and `OPENCLAW_STATE_DIR` at
@@ -552,13 +619,13 @@ Sandboxed runs need a Docker backend on `PATH` with `DOCKER_HOST` pointing at
 it, and the `openclaw-sandbox:bookworm-slim` image built beforehand from the
 recipe the release prints when it is missing.
 
-## 13. Revalidation triggers
+## 14. Revalidation triggers
 
 - The pinned OpenClaw or `nix-openclaw` version moves.
 - A plugin, skill, or MCP server is added to the deployed configuration.
 - The model provider, the runtime adapter, or the Codex model id changes.
-- The sandbox mode, its tool gate, or its image changes, or the agent gains a
-  channel.
+- The sandbox mode, its tool gate, or its image changes.
+- The channel set, its policies, or `tools.message` confinement changes.
 - The tool profile, allowlist, or deny list is edited.
 - The workspace contents, `skipBootstrap`, or the bootstrap caps change, since
   the section 8 figures depend on all three.
