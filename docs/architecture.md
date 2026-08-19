@@ -228,6 +228,9 @@ Responsibilities:
 - legal scenario comparison using ESPN projection values;
 - ADR 0033 multi-game availability conversion using the published flat
   positional factor, emitting raw value, factor, and converted value together;
+- pre-draft value board: the draft-depth estimate read from ESPN's rank as a
+  market ordering, the positional replacement baselines that depth implies, and
+  player ordering by value over replacement (ADR 0036);
 - roster-state fingerprints;
 - available-player ranking;
 - positional market survey: available-pool distribution, replacement baseline,
