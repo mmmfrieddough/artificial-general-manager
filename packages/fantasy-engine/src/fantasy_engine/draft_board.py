@@ -15,7 +15,7 @@ from enum import Enum
 
 
 class Position(Enum):
-    """The positions a board takes a replacement baseline over."""
+    """The positions a fantasy roster is built from."""
 
     QB = "QB"
     RB = "RB"
@@ -27,13 +27,13 @@ class Position(Enum):
 
 @dataclass(frozen=True, slots=True)
 class BoardCandidate:
-    """One player the board may rank, carrying the figures a valuation needs."""
+    """One player the board may rank."""
 
     player_id: int
     position: Position
     expected_points: float
-    """Season points expected of this player. A player with no projection has
-    no expected value and is not a candidate at all."""
+    """A player ESPN publishes no projection for has no expected value and is
+    not a candidate at all."""
 
     draft_rank: int | None
     """ESPN's own draft rank, or nothing where it publishes none. It is read as
@@ -44,10 +44,11 @@ class BoardCandidate:
 @dataclass(frozen=True, slots=True)
 class BoardEntry:
     rank: int
-    player_id: int
-    position: Position
-    expected_points: float
-    draft_rank: int | None
+    """Where the board puts this player, counting from one. Consumers that cut
+    the board by position compare it against ESPN's rank, so it cannot be an
+    index into a slice."""
+
+    candidate: BoardCandidate
     value: float
     """Expected points above the position's replacement baseline."""
 
@@ -56,14 +57,14 @@ class BoardEntry:
 class ValueBoard:
     entries: tuple[BoardEntry, ...]
     baselines: Mapping[Position, float]
-    draft_depth: int
-    """Picks the draft is expected to run, which is the assumption every
-    baseline rests on."""
+    """Only the positions the pool carries players at."""
 
 
-def _market_rank(candidate: BoardCandidate) -> float:
-    """Where the market takes a player, with the unranked behind everyone."""
-    return math.inf if candidate.draft_rank is None else candidate.draft_rank
+def _market_key(candidate: BoardCandidate) -> tuple[float, int]:
+    """The market's order, with the unranked behind everyone and the player id
+    settling what a shared rank leaves open."""
+    rank = math.inf if candidate.draft_rank is None else candidate.draft_rank
+    return rank, candidate.player_id
 
 
 def build_value_board(
@@ -73,27 +74,30 @@ def build_value_board(
 
     The draft is assumed to run `teams * rounds` picks in the market's own
     order, so replacement at a position is the best player that ordering leaves
-    undrafted. A position whose entire pool is expected to go has nothing to
-    price against and falls back to a zero baseline.
+    undrafted.
+
+    Raises `ValueError` where a position has players but the draft is expected
+    to take all of them, which prices the position against nothing and lands it
+    at the top of the board rather than at the bottom. A pool shorter than the
+    draft is the way that happens.
     """
-    depth = teams * rounds
     ranked = sorted(
-        (c for c in candidates if c.draft_rank is not None), key=_market_rank
+        (c for c in candidates if c.draft_rank is not None), key=_market_key
     )
-    drafted = {c.player_id for c in ranked[:depth]}
+    drafted = {c.player_id for c in ranked[: teams * rounds]}
 
     baselines: dict[Position, float] = {}
     for position in Position:
-        replacement = max(
-            (
-                c
-                for c in candidates
-                if c.position is position and c.player_id not in drafted
-            ),
-            key=lambda c: c.expected_points,
-            default=None,
-        )
-        baselines[position] = replacement.expected_points if replacement else 0.0
+        pool = [c for c in candidates if c.position is position]
+        if not pool:
+            continue
+        undrafted = [c.expected_points for c in pool if c.player_id not in drafted]
+        if not undrafted:
+            raise ValueError(
+                f"the draft is expected to take every {position.value} in the "
+                "pool, leaving nothing to price the position against"
+            )
+        baselines[position] = max(undrafted)
 
     def value(candidate: BoardCandidate) -> float:
         return candidate.expected_points - baselines[candidate.position]
@@ -101,21 +105,11 @@ def build_value_board(
     # The board is rewritten as a refresh rather than written once, so equal
     # value has to resolve the same way every run or the owner's ranking churns
     # under them with nothing behind the change.
-    ordered = sorted(
-        candidates, key=lambda c: (-value(c), _market_rank(c), c.player_id)
-    )
+    ordered = sorted(candidates, key=lambda c: (-value(c), *_market_key(c)))
     return ValueBoard(
         entries=tuple(
-            BoardEntry(
-                rank=rank,
-                player_id=candidate.player_id,
-                position=candidate.position,
-                expected_points=candidate.expected_points,
-                draft_rank=candidate.draft_rank,
-                value=value(candidate),
-            )
+            BoardEntry(rank=rank, candidate=candidate, value=value(candidate))
             for rank, candidate in enumerate(ordered, start=1)
         ),
         baselines=baselines,
-        draft_depth=depth,
     )
