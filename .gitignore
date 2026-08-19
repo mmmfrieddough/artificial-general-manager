@@ -227,3 +227,12 @@ captures/
 *.har
 profile*/
 *-profile/
+
+# Installation values the portable agent configuration includes
+#   The workspace path and the owner's Telegram identity belong to one
+#   installation, so each one supplies its own.
+openclaw/config/installation.json
+
+# The Gateway's own snapshot of the last configuration that validated
+#   A local run writes it beside the configuration it loaded.
+openclaw/config/openclaw.json.last-good
