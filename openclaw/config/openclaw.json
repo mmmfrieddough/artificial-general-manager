@@ -7,15 +7,21 @@
     "servers": {
       "espn-fantasy": {
         "enabled": true,
-        "command": "espn-fantasy-mcp"
+        "command": "espn-fantasy-mcp",
+        "toolFilter": {
+          "include": ["espn_get_auth_status"],
+          "exclude": ["prompts_*", "resources_*"]
+        }
       },
       "fantasy-tools": {
         "enabled": true,
-        "command": "fantasy-tools-mcp"
+        "command": "fantasy-tools-mcp",
+        "toolFilter": { "exclude": ["prompts_*", "resources_*"] }
       },
       "fantasy-data": {
         "enabled": false,
-        "command": "fantasy-data-mcp"
+        "command": "fantasy-data-mcp",
+        "toolFilter": { "exclude": ["prompts_*", "resources_*"] }
       }
     }
   },
