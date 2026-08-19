@@ -24,6 +24,10 @@ shows the defaults are a canonical read from `leaguedefaults` that no write can
 spend. The rule still points at a fresh league for experiments, and league
 `1612301858` now exists for that.
 
+The matchup and schedule surface, §4.5 and §4.8, was read in a later session
+the same day through the same transport adapter and raw prober. §4.5 carries a
+retraction that read produced.
+
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
 asset. What it yields is what ESPN's own client believes, which is **weaker than
@@ -276,11 +280,38 @@ GET {READS}/seasons/2026?view=proTeamSchedules_wl
 
 Four of those fields carry more than their names say. `byeWeek` is
 corroborated by `proGamesByScoringPeriod` omitting that period outright.
-`validForLocking` is the lock signal and read `true` on every game.
-`statsOfficial` read `false` on every game, as preseason requires. `id` is the
-NFL game id, which is also the weekly-actual `externalId` in §4.4, and
-`teamPlayersByPosition` gives the negative team-level player ids matching the
-D/ST ids in `espn-draft-api.md` §4.3.
+`validForLocking` is the lock signal. `statsOfficial` read `false` on every
+game, as preseason requires. `id` is the NFL game id, which is also the
+weekly-actual `externalId` in §4.4, and `teamPlayersByPosition` gives the
+negative team-level player ids matching the D/ST ids in
+`espn-draft-api.md` §4.3.
+
+**Retracted the same day, by reading the whole document instead of one team.**
+This section previously said `validForLocking` read `true` on every game. It
+does not. The document carries 33 `proTeams` rows, 32 real teams and an `FA`
+placeholder at `id: 0`, and 272 distinct games, each appearing once under each
+side. 24 of those games read `validForLocking: false`, and they are exactly the
+24 reading `startTimeTBD: true`. The two sets are identical, and both sit in
+the weeks the NFL schedules late:
+
+| Scoring period | Games | `startTimeTBD` and not lockable |
+|---|---|---|
+| 1 to 15 | 224 | 0 |
+| 16 | 16 | 4 |
+| 17 | 16 | 4 |
+| 18 | 16 | 16 |
+
+**A game with no start time still carries a `date`.** Every undated game in a
+week shares one placeholder timestamp: `2026-12-27T08:01:00Z` for week 16,
+`2027-01-03T08:01:00Z` for week 17, `2027-01-10T08:01:00Z` for week 18. Reading
+`date` without checking `startTimeTBD` yields a kickoff no game has, which is
+what a lock would then be computed against.
+
+**Observed, and the two bye signals never disagreed.** For each of the 32 real
+teams, the set of periods 1 through 18 absent from `proGamesByScoringPeriod`
+was exactly `{byeWeek}`. No team had two games in one period. The `FA` row
+carries `byeWeek: 0` with no games at all, so a reader taking absence alone as
+a bye reports that row as idle for all 18 weeks.
 
 ### 4.6 League format defaults
 
@@ -354,6 +385,97 @@ against four team slots, and both settings are validated against the teams that
 actually exist. They need a populated league, which makes `2078126874` the
 instrument for them rather than this one.
 
+### 4.8 Matchups and the fantasy schedule
+
+**Observed.** The whole season's matchups arrive in one league read, and the
+period in progress is the only one ESPN scores or projects.
+
+```
+GET {READS}/seasons/2026/segments/0/leagues/2078126874?view=mMatchupScore&view=mSettings
+→ 200, must-revalidate, ETag present, 100 KB
+```
+
+Two views compose in one request, which matters because the schedule and the
+map that makes it readable live in different ones.
+
+The matchup in progress, `rosterForCurrentScoringPeriod` and
+`rosterForMatchupPeriodDelayed` elided for length, then a period 14 matchup
+verbatim and entire:
+
+```json
+{"id": 1, "matchupPeriodId": 1, "playoffTierType": "NONE",
+ "winner": "UNDECIDED",
+ "home": {"adjustment": 0.0, "cumulativeScore": {"losses": 0, "statBySlot": null,
+   "ties": 0, "wins": 0}, "cumulativeScoreLive": {"losses": 0, "statBySlot": null,
+   "ties": 0, "wins": 0}, "eliminationMatchupPeriod": 0,
+   "pointsByScoringPeriod": {"1": 0.0}, "teamId": 4, "tiebreak": 0.0,
+   "totalPoints": 0.0, "totalPointsLive": 0.0,
+   "totalProjectedPoints": 124.43397179, "totalProjectedPointsLive": 124.43397179,
+   "winProbability": 0.45}}
+```
+
+```json
+{"id": 27, "matchupPeriodId": 14, "playoffTierType": "NONE",
+ "winner": "UNDECIDED",
+ "home": {"adjustment": 0.0, "cumulativeScore": {"losses": 0, "statBySlot": null,
+   "ties": 0, "wins": 0}, "eliminationMatchupPeriod": 0, "teamId": 2,
+   "tiebreak": 0.0, "totalPoints": 0.0}}
+```
+
+**A matchup period is not a scoring period, and the map is in `mSettings`.**
+`matchupPeriodCount` is 14 while `matchupPeriods` carries 16 entries, and the
+last of them spans two weeks:
+
+```json
+"matchupPeriodCount": 14, "matchupPeriodLength": 1,
+"matchupPeriods": {"1": [1], ..., "15": [15], "16": [16, 17]},
+"playoffMatchupPeriodLengthByRound": {"1": 1, "2": 2},
+"playoffTeamCount": 4, "variablePlayoffMatchupPeriodLength": true
+```
+
+So periods 15 and 16 are the playoffs, period 16 covers scoring periods 16 and
+17, and code keyed on the two ids being interchangeable is wrong from the final
+round onward. The `matchupPeriods` keys are strings and arrive unordered.
+
+**Only the current period is scored, and the schedule stops at the regular
+season.** `schedule[]` held 28 entries, ids 1 through 28, two per period across
+periods 1 to 14, `playoffTierType: "NONE"` and `winner: "UNDECIDED"` on every
+one. The four sides in period 1 carried `totalProjectedPoints`,
+`totalPointsLive`, `pointsByScoringPeriod`, `winProbability` and both roster
+keys; the other 52 sides carried none of them. **No matchup exists for periods
+15 or 16**, so the playoff bracket is absent before it is determined rather
+than present and empty.
+
+**Which fields a view returns, same league, same moment.** The four views
+differ by more than detail: two drop keys the other two need.
+
+| View | Entry keys | Every side | The current period's sides add |
+|---|---|---|---|
+| `mMatchup` | `id`, `matchupPeriodId`, `winner` | `teamId`, `totalPoints`, `cumulativeScore`, `gamesPlayed` | `rosterForMatchupPeriod`, `rosterForCurrentScoringPeriod`, `rosterForMatchupPeriodDelayed` |
+| `mMatchupScore` | those plus **`playoffTierType`** | `teamId`, `totalPoints`, `tiebreak`, `adjustment`, `eliminationMatchupPeriod`, `cumulativeScore` | `totalProjectedPoints`, `totalProjectedPointsLive`, `winProbability`, `pointsByScoringPeriod`, `totalPointsLive`, `cumulativeScoreLive`, `rosterForCurrentScoringPeriod`, `rosterForMatchupPeriodDelayed` |
+| `mScoreboard` | `id`, `winner`, and **no `matchupPeriodId`** | `teamId`, `totalPoints`, `tiebreak`, `cumulativeScore` | `totalPointsLive`, `totalProjectedPointsLive`, `rosterForCurrentScoringPeriod`, `rosterForMatchupPeriod` |
+| `mStandings` | `matchupPeriodId` only, **no `id` and no `winner`** | `teamId`, `totalPoints`, `gamesPlayed` | `totalProjectedPoints`, `totalProjectedPointsLive` |
+
+`mScoreboard` returning no `matchupPeriodId` is the one that bites: its entries
+cannot be grouped into weeks without joining back to another view by `id`.
+
+**The `schedule` filter works, and an unknown key inside it is ignored.**
+Measured against `mMatchupScore` alone, which is 92 KB unfiltered.
+
+| `X-Fantasy-Filter` | Result |
+|---|---|
+| `{"schedule":{"filterMatchupPeriodIds":{"value":[1]}}}` | 2 entries, period 1 only, 82 KB |
+| `{"schedule":{"filterMatchupPeriodIds":{"value":[1,2]}}}` | 4 entries, periods 1 and 2 |
+| `{"schedule":{"filterIds":{"value":[1]}}}` | 1 entry, matchup `id` 1 |
+| `{"schedule":{"notAField":{"value":[1]}}}` | **200, all 28 entries, byte-identical to no filter** |
+
+The last row is §3's trap one level down. A misspelled filter key is not a
+`400` the way a fifth collection name is: it returns the unfiltered document,
+so a read meant to be bounded is silently unbounded. Filtering saves less than
+its arithmetic suggests, 92 KB to 82 KB for 2 entries against 28, because the
+current period's rosters are most of the payload and a period filter keeps
+them.
+
 ## 5. Pagination and result size
 
 **Observed.** `X-Fantasy-Filter` accepts exactly four collections, and ESPN
@@ -368,7 +490,8 @@ GET …?view=mRoster   X-Fantasy-Filter: {"teams":{"filterIds":{"value":[4]}}}
 
 So `teams` cannot be filtered or paged at all, and a single roster is reachable
 only through the `/teams/{teamId}` sub-resource in §2. Filtering of
-`transactions` and `schedule` exists but was not exercised.
+`transactions` exists but was not exercised. `schedule` was, and §4.8 records
+its grammar and the trap in it.
 
 The rules below are from `kona_player_info`, the only view returning a
 collection large enough to page, measured against this header:
@@ -746,7 +869,10 @@ Named so none of it is mistaken for established.
 | A trade under review with `vetoVotesRequired` above 1 | This league requires one vote, and one ended it | How a partial tally reads. The single-vote case is answered in §7.4 and §7.5 |
 | The withdraw and veto paths | Their shapes are recovered in §7.3 but were not sent | Nothing here; they belong to `OQ-ESPN-02` |
 | Divisions, a veto threshold above 1, and any transaction-level budget field | Both settings validate against joined teams, which the fresh league lacks, and a FAAB `bidAmount` needs a claim on a drafted roster | A partial trade-review tally, and the budget fields on a transaction. `2078126874` can serve once its trade in review resolves |
-| Postponement, cancellation, relocation, rescheduling | No such NFL game existed | The disruption cases the canonical game record has to represent |
+| Postponement, cancellation, relocation, rescheduling | No such NFL game existed, and the schedule document carries no status field that would express one | The four disruption cases the canonical game record has to represent. A start time ESPN has not set yet, §4.5, is a game not scheduled rather than one moved, and covers none of them |
+| A decided matchup | Preseason: `winner` read `UNDECIDED` on all 28 | What the won, lost and tied tokens are, and whether a tie is one of them |
+| A playoff matchup | Periods 15 and 16 hold none before the bracket is set | `playoffTierType` beyond `NONE`, and how a two-week round reports its weeks |
+| A league whose team count leaves a team unpaired | This league is four teams | Whether an unpaired matchup omits `away`, carries a null, or is not published |
 | Any upstream failure: a `403`, a `5xx`, a timeout | None occurred under this workload | The `upstream_unavailable` half of the credential-health states. §6.1 is an **authorization** taxonomy only, and `docs/research/espn-api-traffic-policy.md` already records that a `403` is not diagnostic |
 | A `draftStrategy` board write from the ordinary manager account | Out of scope here, and the draft is complete so the board is closed | `AS-ESPN-04`'s actual question. §7.1 shows the role gate exists on a settings write, which is not the same operation |
 | Whether a declared cookie expiry is honoured | The dates in §6.3 are a year out; nothing waits that long | Only the metadata clause of `AS-ESPN-01` is closed, not the lifetime |

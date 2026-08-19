@@ -1,17 +1,16 @@
 """Transport behaviour whose failure ESPN would report and the project would not."""
 
 import dataclasses
-from collections.abc import Callable, Coroutine
 
 import anyio
 import anyio.lowlevel
 import httpx
 import pytest
+from conftest import ESPN_S2, SWID, FakeClock, build_client
 from espn_fantasy import EspnCredentials
 from espn_fantasy.transport import (
     CURRENT_PROFILE,
     EspnCooldownError,
-    EspnHttpClient,
     EspnStatusError,
     EspnUnavailableError,
     RequestTelemetry,
@@ -24,50 +23,9 @@ LEAGUE_URL = (
     "https://lm-api-reads.fantasy.espn.com"
     "/apis/v3/games/ffl/seasons/2026/segments/0/leagues/9998887"
 )
-SWID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}"
-ESPN_S2 = "SECRETESPNS2VALUE"
-
 # Everything httpx itself puts on the wire, so the assertion below can be an
 # allowlist: any other header fails the test.
 TRANSPORT_OWNED_HEADERS = frozenset({"host", "accept-encoding", "connection"})
-
-
-class FakeClock:
-    """A clock the tests move, so backoff and cooldown cost no wall time."""
-
-    def __init__(self) -> None:
-        self.now = 0.0
-        self.slept: list[float] = []
-
-    def monotonic(self) -> float:
-        return self.now
-
-    async def sleep(self, seconds: float) -> None:
-        self.slept.append(seconds)
-        self.now += seconds
-
-
-type MockHandler = (
-    Callable[[httpx.Request], httpx.Response]
-    | Callable[[httpx.Request], Coroutine[None, None, httpx.Response]]
-)
-
-
-def build_client(
-    handler: MockHandler,
-    *,
-    clock: FakeClock,
-    policy: TransportPolicy | None = None,
-    telemetry: Callable[[RequestTelemetry], None] | None = None,
-) -> EspnHttpClient:
-    return EspnHttpClient(
-        credentials=lambda: EspnCredentials(swid=SWID, espn_s2=ESPN_S2),
-        policy=policy if policy is not None else TransportPolicy(),
-        transport=httpx.MockTransport(handler),
-        telemetry=telemetry if telemetry is not None else (lambda record: None),
-        sleep=clock.sleep,
-        monotonic=clock.monotonic,
-    )
 
 
 def json_ok(
