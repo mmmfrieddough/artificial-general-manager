@@ -43,6 +43,11 @@ Stub MCP servers are the limit of this exercise on the tool side. The provider
 side was exercised against the real ChatGPT/Codex subscription runtime as well,
 which section 9 records. Section 11 says what remains.
 
+Every claim below is **Observed** against the pinned release unless it carries
+a different state, in the vocabulary `docs/research/README.md` sets out. Claims
+taken from the release's shipped documentation, or derived rather than seen
+directly, are marked where the reader meets them.
+
 ## 2. What the release ships
 
 `tools.catalog` reports 42 tool entries in 13 groups for the default agent:
@@ -69,7 +74,8 @@ and what the provider supports.
 
 The inventory's provenance labels are also not a reliable guide to ownership.
 It marks `memory_search` and `memory_get` as core, but both disappear when
-plugin loading is off, so the bundled `memory-core` plugin owns them.
+plugin loading is off. **Derived:** the bundled `memory-core` plugin owns them.
+The disappearance is observed; the ownership is the reading of it.
 
 Nine bundled plugins load by default: `bonjour`, `browser`, `canvas`,
 `device-pair`, `file-transfer`, `memory-core`, `ollama`, `phone-control`, and
@@ -305,9 +311,10 @@ since it projects a warm catalog and never connects one itself. It is not
 usable as a standalone check that MCP tools are present.
 
 **Defaults observed:** connect timeout 30000 ms, request timeout 60000 ms, and
-`mcp.sessionIdleTtlMs` documented as 10 minutes for session-scoped runtimes.
-The idle TTL was never reached, because no child outlived its turn, so nothing
-here bears on session-scoped runtime cleanup.
+`mcp.sessionIdleTtlMs`, which the schema documents as 10 minutes for
+session-scoped runtimes. That last figure is **Untested**: the idle TTL was
+never reached, because no child outlived its turn, so nothing here bears on
+session-scoped runtime cleanup.
 
 **Stdout noise did not break the session.** A server that wrote a non-protocol
 line to stdout before its first response still listed and served its tools. The
@@ -404,8 +411,10 @@ failed in a way that named the next one:
    `openai-responses` rejects an OAuth profile and asks for an API key.
    `openai-chatgpt-responses` is the adapter that accepts subscription auth.
 4. With that adapter, `gpt-5.6` and `gpt-5.3-codex` both return a bare `400`
-   with an empty body. The Codex backend accepts only its own models, and the
-   plugin's `OPENAI_CODEX_DEFAULT_MODEL` is `openai/gpt-5.6-sol`.
+   with an empty body. The plugin's `OPENAI_CODEX_DEFAULT_MODEL` is
+   `openai/gpt-5.6-sol`, read from the build and then confirmed by a completed
+   turn. **Inferred:** that the backend accepts only its own models, which
+   reads two rejections and one success rather than enumerating the set.
 
 The registration that works, which the portable configuration has to carry
 because nothing else will write it:
@@ -463,7 +472,9 @@ trajectory is the runtime's own record rather than a build-side reconstruction,
 and it needs no provider cooperation, which is what makes it usable against a
 subscription endpoint. It is still the runtime's view at compile time rather
 than the bytes on the wire, so it is a candidate for that question rather than
-its answer.
+its answer. **Untested:** whether it would reveal a silently truncated
+bootstrap file or a failed reference insertion, which is the specific failure
+that rules out build-side reconstruction.
 
 ## 10. Configuration mechanism
 

@@ -34,6 +34,9 @@
             pkgs.uv
             pkgs.just
             pkgs.nodejs
+            pkgs.gitleaks
+            pkgs.ruff
+            pkgs.mypy
             # `nix fmt` finds the repository root by running `git`, and the
             # macOS system stub is not usable from inside this shell.
             pkgs.git
@@ -54,10 +57,24 @@
         openclaw = pkgs.mkShell {
           packages = [
             nix-openclaw.packages.${pkgs.stdenv.hostPlatform.system}.openclaw-gateway
+            # The tracked pre-commit hook fails without it.
+            pkgs.gitleaks
           ];
         };
       });
 
-      formatter = forEachSystem (pkgs: pkgs.nixfmt-tree);
+      formatter = forEachSystem (
+        pkgs:
+        pkgs.nixfmt-tree.override {
+          settings.formatter.ruff = {
+            command = "ruff";
+            options = [ "format" ];
+            includes = [ "*.py" ];
+          };
+          # `nix fmt` does not run inside the development shell, so the wrapper
+          # needs its own ruff rather than the one in `packages` above.
+          runtimeInputs = [ pkgs.ruff ];
+        }
+      );
     };
 }

@@ -199,7 +199,7 @@ Responsibilities:
 - shape and bound model-visible outputs;
 - exclude secrets and ESPN wire details;
 - enforce tool-schema validation and the global write-disable setting;
-- report typed validation, conflict, upstream, and unknown results.
+- report typed validation, upstream, and unknown results.
 
 It must not expose a generic ESPN request or arbitrary transaction-payload tool.
 Ordinary tools omit league ID and use the confirmed installation profile.
@@ -261,7 +261,12 @@ The engine provides evidence and legal candidates. The agent remains responsible
 The shared state/repository layer stores canonical cross-source identity joins;
 the engine may calculate match evidence but does not fetch or own source state.
 
-**Unresolved boundary:** The exact division among fantasy-domain legality, ESPN state/version validation, and ESPN wire validation must be finalized before production writes. The intended layering is engine/domain, ESPN integration/upstream, and MCP/input respectively, but this is marked as an assumption rather than a settled API design. See `OQ-ARCH-01`.
+**Write-path boundary:** The engine is not on the write path, and no component
+that submits to ESPN imports it. Domain legality reaches a write through
+candidate generation rather than a pre-submit gate: the engine enumerates the
+legal set and selection happens within it. Input-schema validation and the
+global write disable belong to the MCP adapter, and state reload, payload
+construction, and response classification to `espn-fantasy` (ADR 0045).
 
 ### 3.5 Fantasy Tools MCP service
 
@@ -341,7 +346,6 @@ openclaw/workspace/
 ├── AGENTS.md
 ├── SOUL.md
 ├── IDENTITY.md                 # optional if a product identity is selected
-├── fantasy-policy.md
 ├── fantasy-strategy.md
 ├── mechanics/
 │   ├── full-handbook.md
@@ -374,10 +378,14 @@ The workspace is a purpose-built agent package, not OpenClaw's mutable
 personal-assistant home. Pre-seed it and disable the starter bootstrap ritual.
 Replace the stock `AGENTS.md` rather than extending it. `AGENTS.md` contains
 the concise operating contract and standing authority; `SOUL.md` contains only
-the short conversational posture. `USER.md` is the writable directive memory
-layer described in §3.11. `TOOLS.md` and `HEARTBEAT.md` are unused initially,
-and `BOOTSTRAP.md` is absent. Blank read-only placeholders may be packaged only
-if the pinned release otherwise emits missing-file markers.
+the short conversational posture. Policy has no file of its own. Only the
+recognized bootstrap set composes into every run, so a separate policy file
+would depend on the unresolved stable-context mechanism that carries strategy
+and mechanics, and safety and authorization rules that might not be present are
+worse than none. `USER.md` is the writable directive memory layer described in
+§3.11. `TOOLS.md` and `HEARTBEAT.md` are unused initially, and `BOOTSTRAP.md`
+is absent. Blank read-only placeholders may be packaged only if the pinned
+release otherwise emits missing-file markers.
 
 Total bootstrap injection is capped, and files exceeding budget are truncated
 silently in the injected copy. `agents.defaults.bootstrapMaxChars` and
@@ -390,7 +398,7 @@ Ownership rules:
 
 - global invariant behavior and tool-use rules belong in the global policy layer;
 - the autonomous-write allowlist and portable conduct constraints have one
-  authoritative version-controlled policy home;
+  authoritative version-controlled policy home, which is `AGENTS.md`;
 - personal preferences, house rules, league conventions, and other
   owner/league-specific knowledge belong in mutable installation memory;
 - persistent strategy context contains complete common researched principles,
@@ -403,7 +411,7 @@ Ownership rules:
   explicit triggers in an owning skill.
 
 The installed OpenClaw workspace is a mixed-permission namespace. Git/Nix
-bootstrap files, policy, mechanics, strategy, and skills are read-only to the
+bootstrap files, mechanics, strategy, and skills are read-only to the
 deployed agent. Root `USER.md` and `MEMORY.md` are individually writable
 installation files; no dated `memory/` journal, `DREAMS.md`, or other writable
 workspace knowledge path exists. OpenClaw runtime/index state is a separate
@@ -818,8 +826,7 @@ Telegram message
 The ambient reference may itself satisfy a workflow fact when its timestamp,
 source health, and detail are fit for that decision. The workflow retrieves
 only absent, stale, inconsistent, degraded, or overly coarse state. It never
-replaces the direct authoritative reload and conflict check immediately before
-a write.
+replaces the direct authoritative reload immediately before a write.
 The mechanics handbook supplies generic semantics, while live ESPN state and
 deterministic tools control actual values, feasibility, calculation, and
 enumeration.
@@ -890,15 +897,15 @@ recommendation or allowlisted trigger
   -> concrete action stated to the owner when approval is required
   -> owner approval or autonomous-policy judgment
   -> ESPN MCP typed write request
+  -> input-schema validation and write-disable check
   -> relevant ESPN state reload
-  -> input/domain/upstream validation layers
   -> semantic operation converted to ESPN wire payload
   -> ESPN submission
   -> response classification and verification read where practical
   -> result reported and logged
 ```
 
-If relevant state changed materially, the operation returns a conflict and the agent reconsiders. The initial approval model relies on agent judgment; it does not use a proposal database or token. The system accepts that this can occasionally be wrong because the project is a game. A runtime classifier/approval feature may be added as secondary defense.
+A state change between the decision and the submission reaches the agent through ordinary event delivery and a later read rather than as a typed conflict result. The initial approval model relies on agent judgment; it does not use a proposal database or token. The system accepts that this can occasionally be wrong because the project is a game. A runtime classifier/approval feature may be added as secondary defense.
 
 A mechanics discrepancy does not automatically block an allowlisted,
 time-sensitive action. The agent may adapt when the difference is minor, the
@@ -1139,7 +1146,7 @@ Version control is authoritative for:
 - skills;
 - schedule policy, non-exhaustive baseline purpose catalog, ownership schema,
   and portable defaults;
-- sanitized fixtures and documentation.
+- written fixtures and documentation.
 
 Repository content is the portable baseline and is immutable to the deployed
 agent. A maintenance agent may propose reviewed repository changes under human
@@ -2067,7 +2074,8 @@ rather than incidentally.
 | ESPN API shape changed | Fail explicitly, preserve raw sanitized diagnostic evidence where safe, avoid interpreting missing data as a real state deletion, and update fixtures/contracts. |
 | ESPN rate limit/transient error | Honor valid `Retry-After` or endpoint-local pacing, otherwise use bounded capped backoff with jitter. Enter cooldown after repeated failures and do not create request storms. |
 | ESPN `403` | Treat as ambiguous among authentication, endpoint drift, policy/edge rejection, and upstream behavior. Cool down, preserve safe diagnostics, and use the credential-health probe before requesting rotation. |
-| Write validation or stale state | Return a typed validation/conflict result and let the agent reconsider. |
+| Write input fails validation | Return a typed validation result and let the agent reconsider. |
+| ESPN refuses a write | Classify the refusal from the response and report it rather than retrying blindly. This is where an illegal action is caught. |
 | Write response lost/ambiguous | Do not claim success; reconcile through a current-state read before any retry where practical. |
 | Gateway unavailable | Keep the affected checkpoint and retry later. |
 | Gateway accepted but downstream delivery fails | Accepted best-effort gap; no guaranteed Telegram delivery. |
@@ -2222,7 +2230,6 @@ This order may evolve, but a skill must not claim a dependency that does not exi
 
 The following are not silently resolved here:
 
-- exact validation API ownership across the engine, ESPN integration, and MCP adapter;
 - exact shared canonical/cache schema, dataset freshness ages, refresh-lease
   timing/recovery, and source-state permission split;
 - exact OpenClaw version/schema/session/Gateway/idempotency/backup, Telegram

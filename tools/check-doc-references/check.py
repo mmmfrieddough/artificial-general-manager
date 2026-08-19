@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when application code or agent-facing prose cites a planning document.
+"""Fail when code or agent-facing prose cites a planning document.
 
 A requirement id, decision-record number, or document path sitting in code is a
 pointer the reader has to leave to resolve, and one nothing keeps true: records
@@ -25,7 +25,7 @@ from pathlib import Path
 
 REPOSITORY = Path(__file__).resolve().parent.parent.parent
 
-CODE_ROOTS = ("packages", "services", "openclaw")
+CODE_ROOTS = ("packages", "services", "openclaw", "tests")
 PROSE_ROOTS = ("knowledge",)
 
 # Maintainer-facing build inputs: they describe how the shipped artifact is

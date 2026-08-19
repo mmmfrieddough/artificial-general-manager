@@ -84,9 +84,11 @@ authorized Telegram message
   freshly published malicious version from being adopted within hours. Neither
   dependency nor toolchain currency becomes a recurring human obligation under
   `docs/repository-maintenance.md`.
-- Secret scanning, the fixture sanitizer, and the `NFR-SEC-020` workflow
-  controls belong here regardless of publication, because they protect the
-  owner's league data in a private repository too. **Publication itself is
+- Secret scanning and the `NFR-SEC-020` workflow controls belong here
+  regardless of publication, because they protect the owner's league data in a
+  private repository too. Workflow linting is the exception on timing: the one
+  workflow that exists today holds no secrets, so it waits for the deploy
+  workflow that does, in the phase below. **Publication itself is
   owner-timed and unscheduled** (`OQ-PUBLISH-01`); no capability waits on it.
   What moves with it is one ordering advantage: publishing before the first
   real-league capture means fixtures are authored under public discipline,
@@ -96,7 +98,8 @@ authorized Telegram message
   than with this phase — per ADR 0002 they are publication artifacts, not
   development ones.
 - Monorepo/package skeleton, CI, stateless Ansible provisioning of the Hetzner
-  host, manually triggered deploy and teardown workflows, NixOS/OpenClaw/Telegram
+  host, manually triggered deploy and teardown workflows and the `NFR-SEC-020`
+  workflow linting they make meaningful, NixOS/OpenClaw/Telegram
   host, the deployed Python environment built into the Nix closure from the
   workspace lockfile with nothing installed at activation time (ADR 0041,
   `AS-NIX-01`), native first-owner pairing, three independently packageable stdio
@@ -148,9 +151,9 @@ authorized Telegram message
   the total is within the route budget, and no credential appears in it. The
   placement invariants attach in §4 alongside the reference itself.
 - Resolve `OQ-ESPN-01`, `OQ-ESPN-03`, and the relevant OpenClaw assumptions.
-  Establish sanitized fixtures and capability matrices. The sanitizer and
-  secret scanning gate the first capture of the owner's real league;
-  publication does not.
+  Establish written fixtures and capability matrices from those reads. Secret
+  scanning gates the first capture of the owner's real league; publication does
+  not.
 
 ### Workspace, catalog, and identity
 
@@ -272,8 +275,7 @@ The §4 lineup write then inherits a proven path.
 
 - Global write disable and dry-run.
 - Exact proposed action and conversational approval.
-- Immediate state reload, stale/conflict handling, classified write result,
-  and verification read.
+- Immediate state reload, classified write result, and verification read.
 - One controlled reversible live action after fixture-backed tests.
 - A simulated invalid-credential condition that stops writes, preserves event
   progress where applicable, sends deduplicated browser/iPhone recovery
@@ -375,9 +377,8 @@ being asked first.
      infeasibility, soft availability with a latest-useful fallback, missing
      projections, FLEX placement, locks, stale approval, and no-action.
 4. **Controlled lineup write**
-   - Minimum deterministic eligibility, lock, legal-lineup, and
-     state-fingerprint support.
-   - Conversational approval, stale-state reload, dry-run, one reversible live
+   - Minimum deterministic eligibility, lock, and legal-lineup support.
+   - Conversational approval, state reload, dry-run, one reversible live
      write, and verification, over the §3 write path.
 5. **Phase-aware scheduled reconciliation**
    - Runtime-derived installation-owned jobs, weekly planning, phase guards,

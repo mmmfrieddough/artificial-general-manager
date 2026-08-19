@@ -5,25 +5,40 @@
 default:
     @just --list
 
-# Install the workspace and the draft harness's dependencies.
+# Install the workspace, the draft harness's dependencies, and the hooks.
 install:
+    git config core.hooksPath .githooks
     uv sync
     npm --prefix tools/espn-draft-harness install
 
 # What CI runs on every change.
-check: fmt-check doc-references test verify-harness
+check: fmt-check lint types doc-references secrets test verify-harness
 
-# Format the repository's Nix files.
+# Format the repository's Nix and Python files.
 fmt:
     nix fmt
 
-# Format the Nix files, then fail if that changed one.
+# Format the Nix and Python files, then fail if that changed one.
 fmt-check:
     nix fmt -- --ci
+
+# Lint the Python code.
+lint:
+    ruff check
+
+# Type-check the Python code.
+types:
+    mypy
 
 # Fail when code or shipped prose cites a planning document.
 doc-references:
     python3 tools/check-doc-references/check.py
+
+# `-m` is load-bearing: git emits no diff for a merge commit without it, so a
+# credential written into a conflict resolution goes unscanned.
+# Scan the whole history for credentials, not only the change in front of it.
+secrets:
+    gitleaks git --redact --no-banner --log-opts="-m" .
 
 # The Python test suite, across every workspace member.
 test:
