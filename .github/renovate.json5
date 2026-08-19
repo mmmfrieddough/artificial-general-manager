@@ -1,0 +1,24 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: [
+    "config:best-practices",
+    "security:minimumReleaseAgePypi",
+  ],
+
+  // Renovate ships this manager disabled, so without it nothing reads
+  // `flake.nix` and `config:best-practices` never maintains `flake.lock`.
+  nix: {
+    enabled: true,
+  },
+
+  packageRules: [
+    {
+      // Renovate ships `security:minimumReleaseAge*` presets only for crate,
+      // npm and pypi, so this rule sets it directly. Version bumps only: a
+      // digest update ages against the matched version's commit date, not when
+      // the tag moved, so a re-pointed tag can pass immediately.
+      matchDatasources: ["github-tags"],
+      minimumReleaseAge: "3 days",
+    },
+  ],
+}
