@@ -1,0 +1,262 @@
+"""Players, the figures ESPN publishes for them, and which surface each is on.
+
+ESPN separates a projection from a result, and a week from a season, only by
+two numeric fields on each stat record, so the surface is reconstructed here
+and kept beside the value.
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any
+
+
+class StatKind(Enum):
+    """ESPN's `statSourceId`."""
+
+    ACTUAL = 0
+    PROJECTION = 1
+
+
+class StatHorizon(Enum):
+    """ESPN's `statSplitTypeId`."""
+
+    SEASON = 0
+    WEEK = 1
+
+
+@dataclass(frozen=True, slots=True)
+class StatSurface:
+    """Which figure this is: a projection or a result, over a week or a season.
+
+    The season is part of the identity because a request for recent results
+    crosses the season boundary to fill its window, so a week number alone
+    names two different games.
+    """
+
+    kind: StatKind
+    horizon: StatHorizon
+    season: int
+    scoring_period: int | None
+    """The week, and nothing on a season record."""
+
+    @property
+    def is_weekly_result(self) -> bool:
+        return self.kind is StatKind.ACTUAL and self.horizon is StatHorizon.WEEK
+
+    def stat_id(self) -> str:
+        """The id ESPN keys this surface by, which is also how one is requested."""
+        if self.is_weekly_result:
+            raise ValueError("a weekly result is keyed by its NFL game id")
+        external = (
+            str(self.season)
+            if self.horizon is StatHorizon.SEASON
+            else f"{self.season}{self.scoring_period}"
+        )
+        return f"{self.kind.value}{self.horizon.value}{external}"
+
+
+@dataclass(frozen=True, slots=True)
+class StatLine:
+    surface: StatSurface
+    points: float | None
+    """ESPN's applied total, or nothing where ESPN published no figure.
+
+    A record ESPN has no data for still arrives with `appliedTotal: 0.0`, and
+    its emptiness shows only in the component map. Reading the total alone
+    scores an unplayed week as a genuine zero.
+    """
+
+    average: float | None
+    """Per-game, and populated on season records alone. Unknown on the same
+    terms as `points`."""
+
+    component_count: int
+    """How many raw stats back the total. Zero is what makes `points` unknown
+    rather than zero."""
+
+    game_id: int | None
+    """The NFL game a weekly result was scored in. Projections carry none."""
+
+
+@dataclass(frozen=True, slots=True)
+class Player:
+    player_id: int
+    """Negative for a defence, so a positive-id filter drops every one of them."""
+
+    name: str
+    default_position_id: int
+    eligible_slots: tuple[int, ...]
+    pro_team_id: int
+    injury_status: str | None
+    """ESPN sends none for a defence, which is the whole of position 16."""
+
+    injured: bool
+    pool_status: str
+    """ESPN's own token. `ONTEAM`, `FREEAGENT` and `WAIVERS` are observed."""
+
+    on_team_id: int
+    lineup_locked: bool
+    roster_locked: bool
+    trade_locked: bool
+    stats: tuple[StatLine, ...]
+
+    def line(self, surface: StatSurface) -> StatLine | None:
+        for line in self.stats:
+            if line.surface == surface:
+                return line
+        return None
+
+    def pregame_projection(
+        self, *, season: int, scoring_period: int
+    ) -> StatLine | None:
+        """What ESPN projects for one week, under this league's scoring rules."""
+        return self.line(
+            StatSurface(
+                kind=StatKind.PROJECTION,
+                horizon=StatHorizon.WEEK,
+                season=season,
+                scoring_period=scoring_period,
+            )
+        )
+
+    def season_projection(self, *, season: int) -> StatLine | None:
+        """A full-season total, which carries no injury discount."""
+        return self.line(
+            StatSurface(
+                kind=StatKind.PROJECTION,
+                horizon=StatHorizon.SEASON,
+                season=season,
+                scoring_period=None,
+            )
+        )
+
+    def season_result(self, *, season: int) -> StatLine | None:
+        return self.line(
+            StatSurface(
+                kind=StatKind.ACTUAL,
+                horizon=StatHorizon.SEASON,
+                season=season,
+                scoring_period=None,
+            )
+        )
+
+    def recent_results(self) -> tuple[StatLine, ...]:
+        """Weekly results, most recent first, across whatever seasons ESPN
+        reached back into to fill the window."""
+        weekly = [line for line in self.stats if line.surface.is_weekly_result]
+        weekly.sort(
+            key=lambda line: (line.surface.season, line.surface.scoring_period or 0),
+            reverse=True,
+        )
+        return tuple(weekly)
+
+
+def _surface(payload: Mapping[str, Any]) -> StatSurface:
+    horizon = StatHorizon(payload["statSplitTypeId"])
+    return StatSurface(
+        kind=StatKind(payload["statSourceId"]),
+        horizon=horizon,
+        season=payload["seasonId"],
+        scoring_period=(
+            payload["scoringPeriodId"] if horizon is StatHorizon.WEEK else None
+        ),
+    )
+
+
+def _stat_line(payload: Mapping[str, Any]) -> StatLine:
+    surface = _surface(payload)
+    components = payload.get("stats") or {}
+    return StatLine(
+        surface=surface,
+        points=payload.get("appliedTotal") if components else None,
+        average=payload.get("appliedAverage") if components else None,
+        component_count=len(components),
+        # `externalId` carries the game only on a weekly result; every other
+        # surface puts a season or a week in the same field.
+        game_id=int(payload["externalId"]) if surface.is_weekly_result else None,
+    )
+
+
+def _player(entry: Mapping[str, Any]) -> Player:
+    player = entry["player"]
+    return Player(
+        player_id=player["id"],
+        name=player["fullName"],
+        default_position_id=player["defaultPositionId"],
+        eligible_slots=tuple(player["eligibleSlots"]),
+        pro_team_id=player["proTeamId"],
+        injury_status=player.get("injuryStatus"),
+        injured=player["injured"],
+        pool_status=entry["status"],
+        on_team_id=entry["onTeamId"],
+        lineup_locked=entry["lineupLocked"],
+        roster_locked=entry["rosterLocked"],
+        trade_locked=entry["tradeLocked"],
+        stats=tuple(_stat_line(stat) for stat in player.get("stats") or ()),
+    )
+
+
+def parse_players(payload: Any) -> tuple[Player, ...]:
+    """Build player records from `kona_player_info`.
+
+    ESPN answers an unrecognized view with a body that simply omits it, so a
+    missing `players` key is a read that never happened rather than a league
+    with no players.
+    """
+    entries = (payload or {}).get("players")
+    if entries is None:
+        raise ValueError("no players")
+    return tuple(_player(entry) for entry in entries)
+
+
+def player_stat_filter(
+    *,
+    season: int,
+    scoring_period: int,
+    recent_results: int,
+    player_ids: Sequence[int] | None,
+    pool_statuses: Sequence[str] | None,
+    limit: int | None,
+) -> dict[str, Any]:
+    """The `X-Fantasy-Filter` body selecting players and the surfaces wanted.
+
+    Asking for recent results replaces the stat set rather than adding to it,
+    so every other surface has to be named by id alongside or it is dropped
+    from the response without any sign that it was.
+    """
+    surfaces = [
+        StatSurface(
+            kind=StatKind.PROJECTION,
+            horizon=StatHorizon.WEEK,
+            season=season,
+            scoring_period=scoring_period,
+        ),
+        StatSurface(
+            kind=StatKind.PROJECTION,
+            horizon=StatHorizon.SEASON,
+            season=season,
+            scoring_period=None,
+        ),
+        StatSurface(
+            kind=StatKind.ACTUAL,
+            horizon=StatHorizon.SEASON,
+            season=season,
+            scoring_period=None,
+        ),
+    ]
+    players: dict[str, Any] = {
+        "filterStatsForTopScoringPeriodIds": {
+            "value": recent_results,
+            "additionalValue": [surface.stat_id() for surface in surfaces],
+        }
+    }
+    if pool_statuses is not None:
+        players["filterStatus"] = {"value": list(pool_statuses)}
+    if player_ids is not None:
+        players["filterIds"] = {"value": list(player_ids)}
+    elif limit is not None:
+        players["limit"] = limit
+        # ESPN rejects a limit with no sort.
+        players["sortPercOwned"] = {"sortPriority": 1, "sortAsc": False}
+    return {"players": players}
