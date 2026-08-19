@@ -769,7 +769,7 @@ infra/
 ├── ansible/              # provisioning; portable role, no installation values
 └── nixos/                # portable modules plus one host definition
 .github/
-├── workflows/            # checks, plus deploy and teardown on workflow_dispatch
+├── workflows/            # checks and release currency; deploy and teardown are manual
 └── ISSUE_TEMPLATE/
 fixtures/
 docs/
