@@ -11,12 +11,18 @@ battery ran against the same league for the sole purpose of creating read-side
 state that did not otherwise exist (an executed free-agent add, a pending waiver
 claim, a pending trade, and both waiver-order configurations).
 
-**This league is no longer a record of ESPN's defaults.** `waiverOrderReset`,
-`revisionHours` and `vetoVotesRequired` were written and then restored to the
-values §4.1 reports, and the completed draft record is untouched, but
-`acquisitionSettings` and `tradeSettings` here have now been written to. The
-executed add and drop stand, and the pending waiver claim and pending trade were
-left in place because the cancel path was not established (§9).
+**This league has been written to.** `waiverOrderReset`, `revisionHours` and
+`vetoVotesRequired` were each set and then restored to the values §4.1 reports,
+and the completed draft record is untouched. What stands is one executed
+free-agent add and drop, one declined trade, one vetoed trade, a waiver claim
+still pending its next processing run, and a trade accepted and inside its
+review window. §9 says which of those are still being waited on.
+
+That costs less than `docs/testing-strategy.md` §3.2 implies. Its concern is
+that an untouched league is a perishable record of ESPN's defaults, and §4.6
+shows the defaults are a canonical read from `leaguedefaults` that no write can
+spend. The rule still points at a fresh league for experiments, and league
+`1612301858` now exists for that.
 
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
