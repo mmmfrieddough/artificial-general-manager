@@ -302,10 +302,11 @@ The §4 lineup write then inherits a proven path.
 - Derive the ADR 0037 draft-day one-shots from live draft settings on every
   run, guard each write with a fresh `inProgress` read, and report a schedule
   that ESPN has deleted.
-- Resolve `OQ-SCHED-02` far enough to create and own one-shot jobs, and settle
-  the direct-native-or-adapter decision. The declared reconciliation tick,
-  scheduler inventory/diff, and the full phase-aware subtree stay in §4; what
-  draft requires is one-shot derivation and the ownership contract.
+- Build the ADR 0047 scheduler adapter far enough to create and own one-shot
+  jobs. The native scheduler stays absent from the agent, so nothing schedules
+  itself until this exists. The declared reconciliation tick, scheduler
+  inventory/diff, and the full phase-aware subtree stay in §4; what draft
+  requires is one-shot derivation and the ownership contract.
 
 ### After the draft
 

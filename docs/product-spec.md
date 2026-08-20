@@ -2,7 +2,7 @@
 
 **Status:** Durable product source of truth  
 **Audience:** Product owner, implementers, reviewers, and operating agents  
-**Last updated:** August 16, 2026
+**Last updated:** August 19, 2026
 **Strategy contract:** `docs/strategy-spec.md`
 **Conduct contract:** `docs/conduct-policy.md`
 
@@ -1436,9 +1436,12 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   It reconciles baseline purposes through mechanical derivation from declared
   policy and current state, and preserves rather than recreates agent-created
   jobs beyond the catalog.
-- **FR-SCHED-013:** The tick must not be agent-modifiable. Its scheduled time
-  is deliberately arbitrary and defaults to early morning in the host's
-  configured timezone; cadence is a configuration value. Any work with real
+- **FR-SCHED-013:** The tick must not be agent-modifiable, and must sit outside
+  the adapter's owned namespace so that it is neither listed nor retirable. The
+  scheduler's own caller scope is per agent rather than per creator and would
+  not protect it. Its scheduled time is deliberately arbitrary and defaults to
+  early morning in the host's configured timezone; cadence is a configuration
+  value. Any work with real
   timing requirements must become a baseline purpose with derived timing
   rather than tick logic.
 - **FR-SCHED-014:** The primary weekly plan must not reconcile owned jobs or
@@ -1463,16 +1466,21 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   one-shot jobs that are absent from the baseline purpose catalog. It must
   record their purpose and retire them when expired, duplicated, or no longer
   useful.
-- **FR-SCHED-010:** Cron must not be exposed to the deployed agent in the
-  first vertical slice. The later scheduling slice must first verify the
-  exact pinned agent-facing scheduler schema and prefer direct native use when
-  its effective operations and fields are acceptably narrow.
-- **FR-SCHED-011:** Purpose and lifecycle limits may be instruction-enforced
-  for the low-stakes fantasy scheduler. If unacceptable host-command,
-  arbitrary-webhook, model/configuration-override, cross-agent, or equivalent
-  control-plane authority cannot be removed from the model-visible scheduler
-  surface, that surface must remain absent and a thin restricted adapter may
-  be added then.
+- **FR-SCHED-010:** The native scheduler must stay absent from the deployed
+  agent's model-visible surface. The pinned release classes it as a
+  control-plane tool requiring sender owner identity, removes it from every
+  turn that would run derivation, and restricts it to self-cleanup in the one
+  turn that keeps it, so no turn exists in which the agent could use it to
+  create work.
+- **FR-SCHED-011:** Scheduling must reach the agent through a restricted
+  adapter. It offers create-or-converge, list, and retire of owned jobs and
+  nothing else; the agent supplies only purpose, instance, firing instant,
+  the timezone that instant was derived in, and the text the run receives; and
+  the adapter derives each job's declaration identity from its ownership fields
+  rather than accepting one. Arbitrary webhook delivery and per-job model and
+  runtime overrides remain in the native surface, and no configuration key
+  removes either, which is why instruction-enforced limits over that surface
+  are not sufficient.
 
 ## 6. Nonfunctional requirements
 

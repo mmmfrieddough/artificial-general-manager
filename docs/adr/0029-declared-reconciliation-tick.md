@@ -1,6 +1,7 @@
 # ADR 0029: One declared reconciliation tick owns schedule correctness
 
-**Status:** Accepted; cadence default amended by ADR 0039  
+**Status:** Accepted; cadence default amended by ADR 0039; the mechanism that
+keeps the tick non-agent-modifiable is constrained by ADR 0047  
 **Date:** July 31, 2026  
 **Amends:** ADR 0016
 

@@ -1,7 +1,7 @@
 # System Architecture
 
 **Status:** Durable architecture source of truth  
-**Last updated:** August 16, 2026
+**Last updated:** August 19, 2026
 **Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, `docs/open-questions.md`, and
 `docs/adr/`; supporting research is in
@@ -61,7 +61,7 @@ Owner
 OpenClaw Gateway and main agent session
  ├── embedded OpenClaw agent runtime
  │    └── OpenAI flagship GPT through subscription-backed auth
- ├── OpenClaw cron                    # later scheduling slice only
+ ├── OpenClaw cron                    # Gateway-side; agent reaches it through the tools adapter
  ├── read-only workspace policy, strategy, mechanics, and skills
  ├── directive and observational installation memory
  ├── current fantasy reference renderer
@@ -1005,20 +1005,20 @@ backstop.
 
 ### 5.5 Scheduled work
 
-Cron is absent from the first vertical slice. Before this flow is enabled, the
-pinned agent-facing scheduler schema is inspected and tested. Direct native
-use is preferred when policy can remove operator-grade fields and operations;
-instructions then govern the allowed low-stakes fantasy purposes. If the
-native surface cannot exclude host commands, arbitrary webhooks,
-model/configuration overrides, cross-agent targets, or equivalent authority,
-it remains hidden and a thin fixed-shape adapter is introduced at this later
-boundary.
+The native scheduler is never model-visible. ADR 0047 settled this against the
+pinned release: the tool is owner-gated and absent from every turn that would
+run derivation, it permits only self-cleanup in the one turn that keeps it, and
+its webhook delivery and per-job model overrides survive every configuration
+key the release offers. Scheduling reaches the agent as a fixed-shape adapter
+in the tools domain, which creates, lists, and retires owned jobs and fixes
+every other field itself.
 
 ```text
 repository schedule policy and non-exhaustive baseline purpose catalog
   + current date, league rules, season phase, deadlines, preferences, plan
   + installation-owned scheduler inventory
   -> agent derives ownership-aware job diff
+  -> restricted scheduler adapter
   -> OpenClaw cron mutations
   -> main-session system event or intentionally isolated run
   -> named workflow
@@ -1630,8 +1630,8 @@ they add egress and untrusted-input boundaries but no deployment secret.
 - keep generic shell/elevated execution, generic filesystem mutation,
   web/browser, tool search, skill workshop/creation, plugin administration,
   gateway/configuration/self-update, and subagent/swarm facilities absent;
-- keep cron absent until the later scheduling capability passes its native
-  surface gate;
+- keep the native scheduler absent permanently, per ADR 0047, and reach the
+  Gateway scheduler only through the restricted adapter;
 - expose bounded read-only mechanics files when the core-plus-detail mode is
   selected;
 - apply filtering for the effective provider, agent, channel, sandbox, and
@@ -2180,9 +2180,10 @@ rather than incidentally.
 26. The deployed model-visible tool, skill, and plugin surface is a positive
     allowlist. Prohibited capabilities are absent before model invocation;
     sandboxing and permissions independently limit blast radius.
-27. Cron is absent from the first slice. The later scheduling slice uses the
-    native agent-facing surface only if pinned-version tests prove it
-    acceptably narrow, otherwise adding a thin adapter at that time.
+27. Cron is absent from the first slice, and the native agent-facing scheduler
+    stays absent afterwards. Pinned-version tests decided it (ADR 0047): the
+    agent schedules through a restricted adapter that fixes every field it does
+    not need to supply.
 28. Liveness is proved by an outbound push to an external check, never by an
     inbound probe, a provider console, or an on-host monitoring stack. The
     health collector is invisible to the model, derives health from real work
@@ -2249,7 +2250,8 @@ The following are not silently resolved here:
 - exact pinned GPT model/auth validation, whether the subscription credential
   is portable between machines, cost fallback, exact runtime schedule times,
   source polling cadence, identity fallback, and Fantasy Data MCP schemas;
-- runtime scheduler mutation/ownership support and phase-field capability;
+- runtime phase-field capability, and whether the pinned scheduler's firing,
+  stagger, retry, and overdue-at-startup behavior match its documentation;
 - whether the pinned release exposes readable last-run and last-turn state to a
   host-side collector, which decides whether ADR 0039 needs one external check
   or two, plus the collector cadence, grace windows, and alarm thresholds;
