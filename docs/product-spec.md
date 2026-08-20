@@ -1437,11 +1437,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   policy and current state, and preserves rather than recreates agent-created
   jobs beyond the catalog.
 - **FR-SCHED-013:** The tick must not be agent-modifiable, and must sit outside
-  the adapter's owned namespace so that it is neither listed nor retirable. The
-  scheduler's own caller scope is per agent rather than per creator and would
-  not protect it. Its scheduled time is deliberately arbitrary and defaults to
-  early morning in the host's configured timezone; cadence is a configuration
-  value. Any work with real
+  the adapter's owned namespace so that it is neither listed nor retirable. Its
+  scheduled time is deliberately arbitrary and defaults to early morning in the
+  host's configured timezone; cadence is a configuration value. Any work with real
   timing requirements must become a baseline purpose with derived timing
   rather than tick logic.
 - **FR-SCHED-014:** The primary weekly plan must not reconcile owned jobs or
@@ -1467,9 +1465,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   record their purpose and retire them when expired, duplicated, or no longer
   useful.
 - **FR-SCHED-010:** The native scheduler must stay absent from the deployed
-  agent's model-visible surface. ADR 0047 settled this against the pinned
-  release, which admits or denies that tool whole and leaves no turn in which
-  the agent could use it to create work.
+  agent's model-visible surface, per ADR 0047.
 - **FR-SCHED-011:** Scheduling must reach the agent through a restricted
   adapter that offers create-or-converge, list, and retire of owned jobs and
   nothing else. The agent supplies purpose, instance, when the job fires, the

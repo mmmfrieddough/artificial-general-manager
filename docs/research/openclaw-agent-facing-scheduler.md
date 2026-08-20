@@ -63,8 +63,7 @@ other four tools of the configured surface and not `cron`:
 
 The last row is the control: the same configuration puts `cron` in front of the
 model there, so the removals above are the owner gate rather than registration,
-the `minimal` profile, or the project's deny list. Had the gate not been the
-cause, the tool would have been missing from that run too.
+the `minimal` profile, or the project's deny list.
 
 **Derived.** The gate denies on an explicit non-owner sender rather than on an
 unset one, which is why the cron-triggered run keeps the tool: nothing on that
@@ -107,9 +106,9 @@ little to say.
 **Derived.** Sections 2 and 3 together leave no observed turn in which the
 deployed agent can create a scheduled job. The turn kinds that would run
 derivation lose the tool to the owner gate, and the one turn kind that keeps it
-may only remove itself. Granting the untested owner branch of section 2 does not
-change this: it would put creation inside owner-initiated conversation, which is
-not a schedule.
+may only remove itself. Granting the untested owner branch of section 2 would
+leave creation reachable from owner-initiated conversation and from nowhere
+else.
 
 ## 4. The effective schema
 
@@ -169,8 +168,8 @@ explicit true.
 
 ## 6. What remains exposed
 
-**Observed.** Two of the authority classes `FR-SCHED-011` names survive in the
-schema of section 4:
+**Observed.** Two of the authority classes ADR 0016 names survive in the schema
+of section 4:
 
 - **Arbitrary webhook delivery.** `delivery.mode: "webhook"` takes any `http(s)`
   URL in `delivery.to`, and `delivery.failureDestination` carries the same
@@ -221,8 +220,7 @@ scheme. Nothing in the release derives ownership from the key itself.
   the unrestricted tool was never seen.
 - **Whether an owner-created job is reachable from a differently-owned agent
   id.** Making the reconciliation tick immune to a deployed agent that does hold
-  the native tool would rest on that, and it was not tested, because the decision
-  this record supports does not put the tool in front of the agent at all.
+  the native tool would rest on that, and it was not tested.
 - **Firing behavior.** Every job here was forced. Nothing waited for a schedule,
   so stagger, retry, backoff, and overdue-at-startup handling are untouched.
 - **Delivery.** No webhook was ever posted and no channel was connected. The

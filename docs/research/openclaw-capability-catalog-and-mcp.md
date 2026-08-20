@@ -577,8 +577,9 @@ in section 8 is not among what the module sets.
   mounts, and bind configuration were not exercised.
 - **Session-scoped MCP runtimes, scheduling, memory, and compaction.** No child
   outlived its turn, so the idle TTL path is untested; absence of the `cron`
-  tool from the catalog says nothing about the scheduler; and the memory tools
-  were observed as catalog entries rather than exercised.
+  tool from the catalog says nothing about the scheduler, which
+  `docs/research/openclaw-agent-facing-scheduler.md` has since taken up; and the
+  memory tools were observed as catalog entries rather than exercised.
 - **Longevity.** Every observation is single-turn.
 
 For `OQ-CONTEXT-07`, the provider-side capture used here is the floor candidate

@@ -33,9 +33,8 @@ other three.
 **In the one turn that keeps it, creation is refused.** An agent turn started by
 a cron job carries a self-cleanup grant scoped to its own job: it may read
 scheduler status, see a list filtered to itself, read itself, and remove itself.
-`add`, `update`, `run`, and `wake` all fail with "Cron tool is restricted to the
-current cron job", `update` and `run` doing so even when aimed at the run's own
-job.
+`add`, `update`, `run`, and `wake` are all refused, `update` and `run` even when
+aimed at the run's own job.
 
 Those two together leave no observed turn in which the deployed agent can create
 a scheduled job. The one branch not driven here is a direct message from the
@@ -52,11 +51,9 @@ writable. No documented configuration key removes either, and the scheduler
 takes no per-action policy: it is admitted or denied whole. The webhook field is
 the sharper of the two, because it reopens the outbound reach ADR 0015 closed.
 
-What the release does exclude on its own is real and is worth recording: host
-commands and watched-process schedules are refused at the tool boundary,
-cross-agent targeting is held to the calling agent, a job cannot be given a tool
-its creator lacks, and the Gateway target is confined to loopback or an already
-configured remote. None of that reaches the two fields above.
+The release does exclude the other three classes on its own: host commands,
+watched-process schedules, cross-agent targeting, and tool escalation are each
+refused at the tool boundary. None of it reaches the two fields above.
 
 ## Decision
 
@@ -77,7 +74,7 @@ must not acquire: the two data adapters each carry a source credential this must
 not be mixed with, and the calculation domain is defined by carrying none, doing
 no source reads, and having no network access at all. Putting a credentialed
 control-plane surface in the process the security model designates as the
-credential-free one is the worst of the available placements.
+credential-free one is the worst placement available.
 
 ### The fixed shape
 
@@ -100,8 +97,6 @@ delivery, every model and runtime override, trigger scripts, agent and session
 targeting, and the owning identity. Run style is fixed too but not to one value:
 the adapter derives main-session or isolated from the purpose, which is what
 keeps `FR-SCHED-003` available without putting the choice in the model's hands.
-A field the agent cannot name is a field it cannot get wrong and cannot be
-argued into.
 
 **An overdue owned job is converged to fire immediately rather than invoked.**
 That is how `FR-SCHED-007`'s obligation to invoke anything overdue is met, and
@@ -110,7 +105,9 @@ work is the one path that recovers it.
 
 ### The ownership contract
 
-Every owned job carries installation, league, season, purpose, and instance.
+Every owned job carries installation, league, season, purpose, and instance,
+plus the timezone its timing was derived in, which is recorded rather than part
+of the identity.
 **The adapter derives the job's declaration identity from those fields rather
 than accepting one**, so the agent cannot claim an identity that is not its own,
 and cannot collide with a job it was never meant to touch.
@@ -128,7 +125,8 @@ did not create, and mutates nothing else.
 Duplicates are the one case the identity cannot resolve on its own. The
 scheduler raises rather than choosing when a declaration key matches more than
 one job, which can only happen through a job written outside the adapter, so the
-adapter reports that state to the owner rather than guessing which job to keep.
+adapter reports the collision rather than guessing which job to keep, which is
+what the standing rule for an unowned job already requires of reconciliation.
 
 **The reconciliation tick sits outside the owned namespace by construction**, so
 it is neither visible nor retirable through the adapter. This is now the whole
@@ -169,20 +167,15 @@ of the tick from the adapter are the two halves, and neither alone is enough.
 ## Alternatives rejected
 
 - **Direct native use with instruction-enforced semantics**, which ADR 0016
-  preferred. Ruled out by the evidence rather than by taste: the tool is absent
-  from every turn that would schedule, refuses creation in the only turn that
-  keeps it, and carries two authority classes no configuration removes.
-  Instructions do not remove a webhook field from a schema.
-- **Exposing the native tool in owner conversation only.** It is where the
-  release would allow it, and it makes the schedule depend on the owner
-  remembering to say something.
+  preferred and the Context rules out. Instructions do not remove a webhook
+  field from a schema.
+- **Exposing the native tool in owner conversation only**, which is where the
+  release would allow it.
 - **Enabling trigger scripts** so that jobs could evaluate their own conditions.
   That is unattended code execution under the agent's full tool policy, bought
   to avoid writing an adapter.
-- **Putting the adapter in an existing MCP domain.** It is the smaller change and
-  it breaks the property those domains are defined by: two of them would gain
-  control-plane authority beside a source credential, and the third is
-  credential-free, network-free, and purely deterministic by construction.
+- **Putting the adapter in an existing MCP domain.** The smaller change, and it
+  costs the property those three domains are defined by.
 - **Accepting an agent-supplied declaration key.** It is the one field that
   decides which job a call converges on, and taking it from the model would put
   the ownership boundary inside the model's discretion.

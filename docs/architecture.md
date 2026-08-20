@@ -61,7 +61,7 @@ Owner
 OpenClaw Gateway and main agent session
  ├── embedded OpenClaw agent runtime
  │    └── OpenAI flagship GPT through subscription-backed auth
- ├── OpenClaw cron                    # Gateway-side; agent reaches it through the tools adapter
+ ├── OpenClaw cron                    # Gateway-side; agent reaches it through the scheduler adapter
  ├── read-only workspace policy, strategy, mechanics, and skills
  ├── directive and observational installation memory
  ├── current fantasy reference renderer
@@ -697,17 +697,14 @@ ADR 0047 because the native scheduler cannot be exposed to the model.
 
 Responsibilities:
 
-- expose create-or-converge, list, and retire over installation-owned jobs, and
+- expose the `FR-SCHED-011` operations over installation-owned jobs, and
   nothing else;
-- derive each job's declaration identity from installation, league, season,
-  purpose, and instance rather than accepting one from the agent;
-- fix payload kind, delivery, model and runtime overrides, trigger scripts, and
-  agent and session targeting, and derive run style from the purpose;
-- confine list and retire to the owned namespace, leaving unowned jobs
+- confine those operations to the owned namespace, leaving unowned jobs
   invisible and immutable; and
 - hold the Gateway credential and no source credential.
 
-Its egress is the loopback Gateway and nothing else.
+It is a separate process from the three data and calculation MCPs, and unlike
+them it calls back into the Gateway that owns it.
 
 ## 4. Package and process topology
 
@@ -723,6 +720,7 @@ fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
 OpenClaw ──MCP stdio──> espn-fantasy-mcp
 OpenClaw ──MCP stdio──> fantasy-data-mcp       # when a source is released
 OpenClaw ──MCP stdio──> fantasy-tools-mcp
+OpenClaw ──MCP stdio──> scheduler-mcp ──Gateway operator API──> OpenClaw
 fantasy-events ──Gateway protocol──> OpenClaw
 ```
 
@@ -756,6 +754,7 @@ OpenClaw-owned stdio children:
   espn-fantasy-mcp
   fantasy-data-mcp             # enabled with the NFL.com weekly-report capability
   fantasy-tools-mcp
+  scheduler-mcp                # enabled with the scheduling capability
 ```
 
 OpenClaw supervises the lifecycle of each released MCP child within its runtime
@@ -780,7 +779,8 @@ packages/
 ├── fantasy-reference/
 ├── espn-fantasy-mcp/
 ├── fantasy-data-mcp/
-└── fantasy-tools-mcp/
+├── fantasy-tools-mcp/
+└── scheduler-mcp/
 services/
 └── fantasy-events/
 openclaw/
@@ -1025,13 +1025,9 @@ backstop.
 
 ### 5.5 Scheduled work
 
-The native scheduler is never model-visible. ADR 0047 settled this against the
-pinned release: the tool is owner-gated and absent from every turn that would
-run derivation, it permits only self-cleanup in the one turn that keeps it, and
-its webhook delivery and per-job model overrides survive every configuration
-key the release documents. Scheduling reaches the agent as a fixed-shape adapter
-in the tools domain, which creates, lists, and retires owned jobs and fixes
-every other field itself.
+The native scheduler is never model-visible; ADR 0047 settled that against the
+pinned release. Scheduling reaches the agent as the §3.15 adapter, in a fourth
+MCP domain of its own, under the `FR-SCHED-011` contract.
 
 ```text
 repository schedule policy and non-exhaustive baseline purpose catalog
@@ -1556,8 +1552,8 @@ Untrusted/external:
   third-party package/provider responses, third-party workflow actions
 
 Privileged local:
-  OpenClaw Gateway, released ESPN Fantasy/Fantasy Data/Fantasy Tools stdio
-  children, Fantasy Events,
+  OpenClaw Gateway, released ESPN Fantasy/Fantasy Data/Fantasy Tools and
+  scheduler-adapter stdio children, Fantasy Events,
   installation profile, credential bundle, SQLite state,
   read-only Git-managed baseline
 ```
@@ -1990,8 +1986,8 @@ Basic useful metrics include poll success/latency, last successful fetch, upstre
 
 Scheduler visibility additionally includes the current phase, next weekly
 planner run, owned job inventory, reconciliation diff, preserved unowned jobs,
-and recovery actions. The adapter reports these; the agent does not read the
-scheduler directly, and unowned jobs never reach it. Bounded trade/claim generation reports configured caps,
+and recovery actions, all of which the adapter reports rather than the agent
+reading the scheduler. Bounded trade/claim generation reports configured caps,
 pruning, and truncation.
 
 Reference-rendering telemetry additionally includes tokens/bytes by block,
@@ -2111,6 +2107,7 @@ rather than incidentally.
 | Incremental event missed or never delivered | Periodic comprehensive reviews reload full current state and eventually surface actionable current conditions; missed historical transitions may remain unreported. |
 | Any baseline job missing, overdue, or lost | The declared reconciliation tick recreates or invokes it on its next run; a never-created job is indistinguishable from a lost one. |
 | Schedule reconciliation sees an unowned job | Preserve it and report any material collision; never mutate it. |
+| Two owned jobs share one declaration identity | Report the ambiguity; never guess which one to keep. It can only arise from a job written outside the adapter. |
 | Owned job is out of phase or from another season | Exit quietly or retire it through the ownership-aware diff; never perform stale fantasy work. |
 | Comparison-relevant projection unavailable at deadline | Preserve a legal safe state, expose the unknown, and request owner direction unless a separately approved degraded-data policy applies. |
 | Trade counter operation unsupported | Recommend the counter only; do not improvise a write sequence. |
@@ -2143,10 +2140,9 @@ rather than incidentally.
    intended application layout. The root is virtual — workspace configuration
    and one lockfile, never imported or run — and each member carries its own
    project file.
-3. Three distinct agent-facing MCP domains use local stdio under OpenClaw
-   ownership and expose no listening ports: ESPN Fantasy data/actions,
-   non-ESPN-Fantasy current data, and pure Fantasy Tools calculations. Only
-   released capabilities are enabled.
+3. The `NFR-MNT-012` agent-facing MCP domains use local stdio under OpenClaw
+   ownership and expose no listening ports. Only released capabilities are
+   enabled.
 4. MCP is not the internal protocol; Events and reference preparation import
    the same source application libraries used by the data MCP adapters.
 5. Events enter OpenClaw through Gateway `chat.send`, with queue mode selected from event priority, never MCP resources.
