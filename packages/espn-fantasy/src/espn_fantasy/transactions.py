@@ -1,0 +1,243 @@
+"""Transactions: what a team filed, what is outstanding, and what answered it.
+
+Resolving a transaction never rewrites the record it resolves. A declined
+offer, a vetoed one and a claim ESPN's own job processed all keep the status
+they were created with, so a record reading `PENDING` says where it started
+rather than where it stands. What answers a record is a separate record naming
+it, and correlating those is the only way to tell a live offer from one refused
+hours ago.
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+LEAGUE_PROCESSOR_MEMBER = "NightlyLeagueUpdateTaskProcessor"
+"""What ESPN's own nightly job writes where a member's SWID goes. It matches no
+member, so joining it against the league's members silently finds nobody."""
+
+TRADE_OFFER = "TRADE_PROPOSAL"
+"""The stage an offer nobody has answered yet is reported at."""
+
+TRADE_ACCEPTED = "TRADE_ACCEPT"
+"""The stage an accepted trade waiting out its review window is reported at."""
+
+
+@dataclass(frozen=True, slots=True)
+class TransactionItem:
+    player_id: int
+    """Negative for a defence, as everywhere else ESPN names a player."""
+
+    action: str
+    """ESPN's own token for what happened to the player: `ADD`, `DROP`, `TRADE`
+    and `DRAFT` observed."""
+
+    from_team_id: int
+    to_team_id: int
+    from_lineup_slot_id: int
+    to_lineup_slot_id: int
+
+
+@dataclass(frozen=True, slots=True)
+class Transaction:
+    transaction_id: str
+    """A UUID, and the identity every other record points back to."""
+
+    team_id: int
+    """The team that filed it."""
+
+    member_id: str | None
+    """The filing member's SWID. Nothing on a draft pick, which carries no
+    member at all, and nothing where ESPN's own job filed the record."""
+
+    filed_by_league_processor: bool
+    """Whether ESPN's nightly job wrote this rather than a person, which is the
+    other reason `member_id` is empty."""
+
+    stage: str
+    """ESPN's transaction `type` token, which names the stage the view being
+    read is showing rather than a property of the transaction: one id reports
+    a different token in the pending view than in the history. Correlating
+    records across the two on this mismatches."""
+
+    status: str | None
+    """Nothing on an acceptance record, which is the one type carrying no
+    status key at all. Where present it is the stage the record was created at
+    and never advances afterwards."""
+
+    execution_type: str
+    """ESPN's own token: `EXECUTE`, `CANCEL`, or the `PROCESS` its own job
+    writes."""
+
+    scoring_period: int
+    bid_amount: int
+    """The FAAB bid, where the league acquires that way."""
+
+    is_league_manager: bool
+    """Whether a commissioner filed it."""
+
+    proposed_at: datetime
+    expires_at: datetime | None
+    """When the offer lapses, on a trade offer and on the mirror records it
+    spawns, which inherit the original's rather than deriving their own. This
+    is not the review deadline."""
+
+    accepted_at: datetime | None
+    """When the counterparty accepted. The review window runs from here for the
+    league's configured revision hours, and nothing exposes that sum."""
+
+    processed_at: datetime | None
+    """When ESPN's own job acted on it."""
+
+    related_transaction_id: str | None
+    """The record this one answers."""
+
+    team_responses: Mapping[int, str]
+    """Each participant's answer to a trade offer, keyed by team id. This is
+    participant accept and reject, not the veto tally a league vote counts."""
+
+    items: tuple[TransactionItem, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class TradeInbox:
+    """One team's trades, as far as the reading session can see them.
+
+    Pending items are scoped to the session that reads them, so this is the
+    reading account's own view and not the league's. Trades between other teams
+    are not here even where a review makes one visible.
+    """
+
+    incoming: tuple[Transaction, ...]
+    """Offers another team made, awaiting this team's answer."""
+
+    outgoing: tuple[Transaction, ...]
+    """Offers this team made, awaiting an answer."""
+
+    under_review: tuple[Transaction, ...]
+    """Trades this team is party to that were accepted and are waiting out the
+    league's review window."""
+
+
+def _instant(value: Any) -> datetime | None:
+    return None if value is None else datetime.fromtimestamp(value / 1000, UTC)
+
+
+def _item(payload: Mapping[str, Any]) -> TransactionItem:
+    return TransactionItem(
+        player_id=payload["playerId"],
+        action=payload["type"],
+        from_team_id=payload["fromTeamId"],
+        to_team_id=payload["toTeamId"],
+        from_lineup_slot_id=payload["fromLineupSlotId"],
+        to_lineup_slot_id=payload["toLineupSlotId"],
+    )
+
+
+def _transaction(payload: Mapping[str, Any]) -> Transaction:
+    member = payload.get("memberId")
+    filed_by_processor = member == LEAGUE_PROCESSOR_MEMBER
+    proposed_at = _instant(payload["proposedDate"])
+    if proposed_at is None:
+        raise ValueError("transaction without a proposed date")
+    responses = payload.get("teamActions") or {}
+    return Transaction(
+        transaction_id=payload["id"],
+        team_id=payload["teamId"],
+        member_id=None if filed_by_processor else member,
+        filed_by_league_processor=filed_by_processor,
+        stage=payload["type"],
+        # Absent on an acceptance record, where reading it directly raises.
+        status=payload.get("status"),
+        execution_type=payload["executionType"],
+        scoring_period=payload["scoringPeriodId"],
+        bid_amount=payload["bidAmount"],
+        is_league_manager=payload["isLeagueManager"],
+        proposed_at=proposed_at,
+        expires_at=_instant(payload.get("expirationDate")),
+        accepted_at=_instant(payload.get("acceptedDate")),
+        processed_at=_instant(payload.get("processDate")),
+        related_transaction_id=payload.get("relatedTransactionId"),
+        team_responses={int(team): answer for team, answer in responses.items()},
+        items=tuple(_item(item) for item in payload.get("items") or ()),
+    )
+
+
+def _records(payloads: Any) -> tuple[Transaction, ...]:
+    records = [_transaction(payload) for payload in payloads]
+    # Position in the array is not a stated order, and a history read backwards
+    # would put a decline before the offer it answers.
+    records.sort(key=lambda record: record.proposed_at)
+    return tuple(records)
+
+
+def parse_transactions(payload: Any) -> tuple[Transaction, ...]:
+    """Build the transaction history.
+
+    The key is required. A league with nothing in its history has not been
+    observed, so its absence is a view ESPN did not honour rather than a league
+    that has done nothing.
+    """
+    transactions = (payload or {}).get("transactions")
+    if transactions is None:
+        raise ValueError("no transactions")
+    return _records(transactions)
+
+
+def parse_pending_transactions(payload: Any) -> tuple[Transaction, ...]:
+    """Build what is outstanding for the reading session.
+
+    The key is dropped entirely when nothing is pending, which is the ordinary
+    state and not a failure. Nothing else distinguishes that body from a view
+    ESPN stopped honouring, so an empty read is taken at face value.
+    """
+    return _records((payload or {}).get("pendingTransactions") or ())
+
+
+def resolutions(
+    records: Sequence[Transaction],
+) -> Mapping[str, tuple[Transaction, ...]]:
+    """What answered each record, keyed by the record answered.
+
+    A record absent from this mapping is one nothing has answered. That is the
+    only reliable reading: an outcome creates records rather than mutating the
+    one it resolves, so filtering the history on `status` alone returns offers
+    that were declined, vetoed or already executed.
+    """
+    answers: dict[str, list[Transaction]] = {}
+    for record in records:
+        if record.related_transaction_id is not None:
+            answers.setdefault(record.related_transaction_id, []).append(record)
+    return {target: tuple(found) for target, found in answers.items()}
+
+
+def trade_inbox(pending: Sequence[Transaction], *, team_id: int) -> TradeInbox:
+    """Sort one team's outstanding trades out of what the session can see.
+
+    A trade under review is visible to every team in the league, including
+    teams outside it, so participation is settled by what the trade moves
+    rather than by the record being present at all.
+    """
+    incoming: list[Transaction] = []
+    outgoing: list[Transaction] = []
+    under_review: list[Transaction] = []
+    for record in pending:
+        if record.stage == TRADE_OFFER:
+            # Session scoping leaves only offers this team filed or received.
+            party = outgoing if record.team_id == team_id else incoming
+            party.append(record)
+        elif record.stage == TRADE_ACCEPTED and _moves_for(record, team_id):
+            under_review.append(record)
+    return TradeInbox(
+        incoming=tuple(incoming),
+        outgoing=tuple(outgoing),
+        under_review=tuple(under_review),
+    )
+
+
+def _moves_for(record: Transaction, team_id: int) -> bool:
+    return any(
+        item.from_team_id == team_id or item.to_team_id == team_id
+        for item in record.items
+    )

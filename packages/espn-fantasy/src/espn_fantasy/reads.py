@@ -4,6 +4,12 @@ import json
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from .activity import (
+    TRANSACTION_TOPIC,
+    ActivityTopic,
+    activity_filter,
+    parse_activity,
+)
 from .draft import (
     DraftRecord,
     DraftSchedule,
@@ -16,24 +22,38 @@ from .nfl_games import NflSeasonSchedule, parse_nfl_season_schedule
 from .players import Player, parse_players, player_stat_filter
 from .rosters import Roster, parse_roster, parse_rosters
 from .teams import Team, parse_teams
+from .transactions import (
+    TradeInbox,
+    Transaction,
+    parse_pending_transactions,
+    parse_transactions,
+    trade_inbox,
+)
 from .transport import EspnHttpClient, EspnUnavailableError
 
 READS_BASE = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl"
+ACTIVITY = "activity"
 DRAFT_RECORD = "draft_record"
 DRAFT_SCHEDULE = "draft_schedule"
 LEAGUE = "league"
 LEAGUE_SCHEDULE = "league_schedule"
 NFL_SCHEDULE = "nfl_schedule"
+PENDING_TRANSACTIONS = "pending_transactions"
 PLAYERS = "players"
 ROSTER = "roster"
 ROSTERS = "rosters"
 TEAMS = "teams"
+TRANSACTIONS = "transactions"
 
 DEFAULT_RECENT_RESULTS = 4
 """Recent enough to show a trend without reaching back past a role change."""
 
 DEFAULT_POOL_LIMIT = 50
 """A filter carrying no bound returns the entire pool, several megabytes of it."""
+
+DEFAULT_ACTIVITY_LIMIT = 25
+"""The feed writes one topic per event, so this bounds events rather than the
+transactions behind them."""
 
 
 def _league_url(season: int, league_id: int) -> str:
@@ -195,3 +215,78 @@ async def read_rosters(
         params={"view": "mRoster"},
     )
     return _parsed(ROSTERS, payload, parse_rosters)
+
+
+async def read_recent_activity(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    topic_types: Sequence[str] = (TRANSACTION_TOPIC,),
+    limit: int = DEFAULT_ACTIVITY_LIMIT,
+    offset: int = 0,
+) -> tuple[ActivityTopic, ...]:
+    """What the league has done lately, newest first.
+
+    Every member sees the same feed, unlike the transaction views, but it
+    carries executed transactions and trade offers only: a waiver claim waiting
+    to process writes nothing here for anyone, including the team that filed
+    it.
+    """
+    payload = await http.get_json(
+        operation=ACTIVITY,
+        url=f"{_league_url(season, league_id)}/communication/",
+        params={"view": "kona_league_communication"},
+        fantasy_filter=json.dumps(
+            activity_filter(topic_types=topic_types, limit=limit, offset=offset)
+        ),
+    )
+    return _parsed(ACTIVITY, payload, parse_activity)
+
+
+async def read_transactions(
+    http: EspnHttpClient, *, season: int, league_id: int
+) -> tuple[Transaction, ...]:
+    """Every transaction the reading session may see, oldest first.
+
+    This is one account's history rather than the league's: another team's
+    pending claim is absent here even when the reading account created the
+    league.
+    """
+    payload = await http.get_json(
+        operation=TRANSACTIONS,
+        url=_league_url(season, league_id),
+        params={"view": "mTransactions2"},
+    )
+    return _parsed(TRANSACTIONS, payload, parse_transactions)
+
+
+async def read_pending_transactions(
+    http: EspnHttpClient, *, season: int, league_id: int
+) -> tuple[Transaction, ...]:
+    """What is still outstanding for the reading session.
+
+    The league address is the one that answers this view; the transactions
+    sub-resource returns a zero-byte body for it even where items exist. An
+    empty result is the one dependable sign that nothing is outstanding, the
+    history view having left every resolved record reading as pending.
+    """
+    payload = await http.get_json(
+        operation=PENDING_TRANSACTIONS,
+        url=_league_url(season, league_id),
+        params={"view": "mPendingTransactions"},
+    )
+    return _parsed(PENDING_TRANSACTIONS, payload, parse_pending_transactions)
+
+
+async def read_trade_inbox(
+    http: EspnHttpClient, *, season: int, league_id: int, team_id: int
+) -> TradeInbox:
+    """One team's outstanding trades, sorted by who owes the next answer.
+
+    Trades that have already resolved are not here, which is what makes this
+    answerable at all: the history view would still report a declined offer as
+    pending.
+    """
+    pending = await read_pending_transactions(http, season=season, league_id=league_id)
+    return trade_inbox(pending, team_id=team_id)
