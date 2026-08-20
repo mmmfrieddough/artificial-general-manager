@@ -1,7 +1,7 @@
 # System Architecture
 
 **Status:** Durable architecture source of truth  
-**Last updated:** August 16, 2026
+**Last updated:** August 19, 2026
 **Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, `docs/open-questions.md`, and
 `docs/adr/`; supporting research is in
@@ -61,7 +61,7 @@ Owner
 OpenClaw Gateway and main agent session
  ├── embedded OpenClaw agent runtime
  │    └── OpenAI flagship GPT through subscription-backed auth
- ├── OpenClaw cron                    # later scheduling slice only
+ ├── OpenClaw cron                    # agent-facing from the scheduling slice
  ├── read-only workspace policy, strategy, mechanics, and skills
  ├── directive and observational installation memory
  ├── current fantasy reference renderer
@@ -388,7 +388,8 @@ recognized bootstrap set composes into every run, so a separate policy file
 would depend on the unresolved stable-context mechanism that carries strategy
 and mechanics, and safety and authorization rules that might not be present are
 worse than none. `USER.md` is the writable directive memory layer described in
-§3.11. `TOOLS.md` and `HEARTBEAT.md` are unused initially, and `BOOTSTRAP.md`
+§3.11. `HEARTBEAT.md` carries the reconciliation tick from the scheduling
+slice (ADR 0047). `TOOLS.md` is unused initially, and `BOOTSTRAP.md`
 is absent. Blank read-only placeholders may be packaged only if the pinned
 release otherwise emits missing-file markers.
 
@@ -1005,21 +1006,25 @@ backstop.
 
 ### 5.5 Scheduled work
 
-Cron is absent from the first vertical slice. Before this flow is enabled, the
-pinned agent-facing scheduler schema is inspected and tested. Direct native
-use is preferred when policy can remove operator-grade fields and operations;
-instructions then govern the allowed low-stakes fantasy purposes. If the
-native surface cannot exclude host commands, arbitrary webhooks,
-model/configuration overrides, cross-agent targets, or equivalent authority,
-it remains hidden and a thin fixed-shape adapter is introduced at this later
-boundary.
+Cron is absent from the first vertical slice. From the scheduling slice the
+agent uses the native scheduler directly (ADR 0047). The declared tick is the
+heartbeat cadence rather than a scheduled job, so nothing in the scheduler holds
+the entry that owns schedule correctness. The tool is owner-gated, and a
+wildcard `commands.ownerAllowFrom` is what admits it to a scheduled turn; an
+isolated cron run is restricted by the release to reading and removing its own
+job, so anything that maintains the schedule runs as a main-session job, which
+runs on the heartbeat.
+The release refuses host commands, watched-process schedules, cross-agent
+targets, and tool escalation on its own. Arbitrary webhook delivery and per-job
+model overrides remain, are not removable by configuration, and are accepted
+rather than mitigated.
 
 ```text
 repository schedule policy and non-exhaustive baseline purpose catalog
   + current date, league rules, season phase, deadlines, preferences, plan
   + installation-owned scheduler inventory
   -> agent derives ownership-aware job diff
-  -> OpenClaw cron mutations
+  -> OpenClaw cron mutations from a main-session turn
   -> main-session system event or intentionally isolated run
   -> named workflow
   -> main Telegram conversation
@@ -1630,8 +1635,8 @@ they add egress and untrusted-input boundaries but no deployment secret.
 - keep generic shell/elevated execution, generic filesystem mutation,
   web/browser, tool search, skill workshop/creation, plugin administration,
   gateway/configuration/self-update, and subagent/swarm facilities absent;
-- keep cron absent until the later scheduling capability passes its native
-  surface gate;
+- keep cron absent until the scheduling slice, which then admits it whole,
+  since the release offers no smaller unit;
 - expose bounded read-only mechanics files when the core-plus-detail mode is
   selected;
 - apply filtering for the effective provider, agent, channel, sandbox, and
@@ -2088,7 +2093,9 @@ rather than incidentally.
 | Several state changes during outage | Latest snapshot transition may collapse intermediate changes; activity cursors preserve observed chronological entries when available. |
 | Incremental event missed or never delivered | Periodic comprehensive reviews reload full current state and eventually surface actionable current conditions; missed historical transitions may remain unreported. |
 | Any baseline job missing, overdue, or lost | The declared reconciliation tick recreates or invokes it on its next run; a never-created job is indistinguishable from a lost one. |
-| Schedule reconciliation sees an unowned job | Preserve it and report any material collision; never mutate it. |
+| Heartbeat disabled while main-session jobs exist | Those jobs record skipped with a disabled error and never run, and skipped runs do not alert by default. The tick is the heartbeat, so disabling it stops the schedule rather than degrading it. |
+| Schedule reconciliation sees an unowned job | Preserve it and report any material collision; never mutate it. Instruction-enforced only: the scheduler's caller scope does not separate owned from unowned. |
+| Two owned jobs share one declaration identity | Report the ambiguity; never guess which one to keep. |
 | Owned job is out of phase or from another season | Exit quietly or retire it through the ownership-aware diff; never perform stale fantasy work. |
 | Comparison-relevant projection unavailable at deadline | Preserve a legal safe state, expose the unknown, and request owner direction unless a separately approved degraded-data policy applies. |
 | Trade counter operation unsupported | Recommend the counter only; do not improvise a write sequence. |
@@ -2180,9 +2187,9 @@ rather than incidentally.
 26. The deployed model-visible tool, skill, and plugin surface is a positive
     allowlist. Prohibited capabilities are absent before model invocation;
     sandboxing and permissions independently limit blast radius.
-27. Cron is absent from the first slice. The later scheduling slice uses the
-    native agent-facing surface only if pinned-version tests prove it
-    acceptably narrow, otherwise adding a thin adapter at that time.
+27. Cron is absent from the first slice. The scheduling slice uses the native
+    agent-facing surface (ADR 0047), opened by a wildcard owner entry, with
+    scheduling work carried by main-session jobs.
 28. Liveness is proved by an outbound push to an external check, never by an
     inbound probe, a provider console, or an on-host monitoring stack. The
     health collector is invisible to the model, derives health from real work
@@ -2249,7 +2256,8 @@ The following are not silently resolved here:
 - exact pinned GPT model/auth validation, whether the subscription credential
   is portable between machines, cost fallback, exact runtime schedule times,
   source polling cadence, identity fallback, and Fantasy Data MCP schemas;
-- runtime scheduler mutation/ownership support and phase-field capability;
+- runtime phase-field capability, and whether the pinned scheduler's firing,
+  stagger, retry, and overdue-at-startup behavior match its documentation;
 - whether the pinned release exposes readable last-run and last-turn state to a
   host-side collector, which decides whether ADR 0039 needs one external check
   or two, plus the collector cadence, grace windows, and alarm thresholds;

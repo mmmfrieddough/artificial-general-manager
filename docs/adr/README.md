@@ -27,7 +27,7 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0013](0013-curated-mechanics-context.md) | Curated modular mechanics handbook with full-first context inclusion and bounded file fallback | Accepted; verification obligations narrowed by ADR 0040 |
 | [0014](0014-portable-baseline-and-installation-state.md) | Portable repository baseline separated from mutable owner/league installation state | Accepted; memory forms amended by ADR 0027 |
 | [0015](0015-disable-deployed-agent-web-access.md) | No generic web-search or browser capability for the deployed fantasy agent | Accepted |
-| [0016](0016-runtime-derived-phase-aware-scheduling.md) | Runtime-derived phase-aware OpenClaw scheduling with a non-exhaustive purpose catalog | Accepted; onboarding scope clarified by ADR 0028; reconciliation ownership amended by ADR 0029 |
+| [0016](0016-runtime-derived-phase-aware-scheduling.md) | Runtime-derived phase-aware OpenClaw scheduling with a non-exhaustive purpose catalog | Accepted; onboarding scope clarified by ADR 0028; reconciliation ownership amended by ADR 0029; direct-native-or-adapter question settled by ADR 0047 |
 | [0017](0017-openai-gpt-openclaw-embedded-runtime.md) | OpenAI flagship GPT through the embedded OpenClaw runtime | Accepted |
 | [0018](0018-early-boundary-compaction.md) | Completed-turn compaction with generous next-task headroom | Accepted; verification obligations narrowed by ADR 0040 |
 | [0019](0019-purpose-built-openclaw-workspace-and-curated-memory.md) | Purpose-built immutable OpenClaw workspace with one curated open-memory file | Accepted; memory layering amended by ADR 0027 |
@@ -40,7 +40,7 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0026](0026-official-game-day-inactives.md) | Current official game-day inactives; social reporting feeds deferred | Accepted |
 | [0027](0027-two-layer-agent-editable-memory.md) | Two-layer agent-editable memory split by directive versus observation | Accepted |
 | [0028](0028-owner-setup-skill.md) | One resumable owner-setup skill covering connection and a minimal knowledge pass | Accepted |
-| [0029](0029-declared-reconciliation-tick.md) | One declared reconciliation tick owns schedule correctness | Accepted; cadence default amended by ADR 0039 |
+| [0029](0029-declared-reconciliation-tick.md) | One declared reconciliation tick owns schedule correctness | Accepted; cadence default amended by ADR 0039; the declared entry made the heartbeat by ADR 0047 |
 | [0030](0030-hetzner-vps-stateless-ansible-provisioning.md) | Hetzner NixOS VPS provisioned with stateless Ansible | Accepted; location and tier amended by ADR 0046 |
 | [0031](0031-manual-github-actions-deployment.md) | Manual GitHub Actions deployment with externally-held secrets | Accepted |
 | [0032](0032-telegram-delivery-and-turn-discipline.md) | Suppressed-by-default delivery, explicit notification, and short turns | Accepted; amends ADR 0006 |
@@ -58,5 +58,6 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0044](0044-hand-written-fixtures.md) | Fixtures are written by hand from a capture that stays local | Accepted; amends ADR 0004 and ADR 0040, rewrites `docs/testing-strategy.md` §3.1 |
 | [0045](0045-write-path-validation-ownership.md) | Write-path validation is input schema and upstream classification, with legality carried by candidate generation | Accepted; resolves `OQ-ARCH-01`, removes `FR-WRITE-009` |
 | [0046](0046-eu-location-and-current-generation-tier.md) | Host runs in the EU on a current-generation shared tier | Accepted; amends ADR 0030 |
+| [0047](0047-native-scheduler-and-heartbeat-tick.md) | Native scheduler used directly, with the heartbeat as the declared tick | Accepted; amends ADR 0016 and ADR 0029, resolves `OQ-SCHED-02` |
 
 Unresolved choices are not ADRs until decided; they remain in `docs/open-questions.md`.

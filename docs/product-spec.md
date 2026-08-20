@@ -2,7 +2,7 @@
 
 **Status:** Durable product source of truth  
 **Audience:** Product owner, implementers, reviewers, and operating agents  
-**Last updated:** August 16, 2026
+**Last updated:** August 19, 2026
 **Strategy contract:** `docs/strategy-spec.md`
 **Conduct contract:** `docs/conduct-policy.md`
 
@@ -1425,7 +1425,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-SCHED-006:** Systemd timers are for infrastructure tasks, not core
   fantasy monitoring. Backups are provider-native and require no timer.
 - **FR-SCHED-007:** Exactly one scheduling entry must exist by configuration:
-  a recurring reconciliation tick defaulting to every six hours. It owns
+  a recurring reconciliation tick defaulting to every six hours, carried by the
+  heartbeat cadence rather than by a scheduled job (ADR 0047). It owns
   schedule correctness — deriving which baseline-purpose jobs should exist,
   creating missing ones, retiring expired or duplicate owned jobs, preserving
   still-useful agent-created jobs, and invoking anything overdue. The cadence
@@ -1436,9 +1437,12 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   It reconciles baseline purposes through mechanical derivation from declared
   policy and current state, and preserves rather than recreates agent-created
   jobs beyond the catalog.
-- **FR-SCHED-013:** The tick must not be agent-modifiable. Its scheduled time
-  is deliberately arbitrary and defaults to early morning in the host's
-  configured timezone; cadence is a configuration value. Any work with real
+- **FR-SCHED-013:** The tick must not be agent-modifiable, which the heartbeat
+  satisfies by construction: it is a configuration value rather than a job, so
+  the scheduler holds nothing for the agent to remove. This is why the tick is
+  not itself a scheduled job, since the agent can remove any job under its own
+  agent id. Cadence is a configuration value, and the tick performs no
+  time-sensitive work. Any work with real
   timing requirements must become a baseline purpose with derived timing
   rather than tick logic.
 - **FR-SCHED-014:** The primary weekly plan must not reconcile owned jobs or
@@ -1464,15 +1468,21 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   record their purpose and retire them when expired, duplicated, or no longer
   useful.
 - **FR-SCHED-010:** Cron must not be exposed to the deployed agent in the
-  first vertical slice. The later scheduling slice must first verify the
-  exact pinned agent-facing scheduler schema and prefer direct native use when
-  its effective operations and fields are acceptably narrow.
-- **FR-SCHED-011:** Purpose and lifecycle limits may be instruction-enforced
-  for the low-stakes fantasy scheduler. If unacceptable host-command,
-  arbitrary-webhook, model/configuration-override, cross-agent, or equivalent
-  control-plane authority cannot be removed from the model-visible scheduler
-  surface, that surface must remain absent and a thin restricted adapter may
-  be added then.
+  first vertical slice. From the scheduling slice the native scheduler is used
+  directly, per ADR 0047, and `commands.ownerAllowFrom` must carry a wildcard,
+  which is what admits the tool to a scheduled turn. The channel allowlist, not
+  that flag, is what restricts who can reach the agent.
+- **FR-SCHED-011:** Any job that creates, converges, or retires other jobs must
+  run as a main-session job. The release restricts an isolated cron run to
+  reading and removing its own job, and refuses the rest at runtime. A
+  main-session job runs on the heartbeat, so the heartbeat must stay enabled:
+  with it disabled such a job is recorded skipped and no turn happens, and
+  skipped runs raise no alert by default.
+- **FR-SCHED-017:** Purpose and lifecycle limits are instruction-enforced, and
+  so is the rule that reconciliation never mutates a job outside the owned
+  namespace. The scheduler's caller scope is per agent rather than per creator,
+  so every job sharing the agent's identity is reachable and nothing mechanical
+  separates owned from unowned.
 
 ## 6. Nonfunctional requirements
 
