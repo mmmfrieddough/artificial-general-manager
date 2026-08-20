@@ -38,9 +38,12 @@ class EspnStatusError(EspnTransportError):
     status code on its own does not supply.
     """
 
-    def __init__(self, operation: str, status_code: int) -> None:
+    def __init__(self, operation: str, status_code: int, body: Any = None) -> None:
         super().__init__(operation, f"ESPN returned HTTP {status_code}")
         self.status_code = status_code
+        # Off the message deliberately, so logging the error stays as narrow
+        # as the base class promises.
+        self.body = body
 
 
 class EspnUnavailableError(EspnTransportError):
@@ -147,6 +150,14 @@ def _parse_retry_after(value: str | None) -> float | None:
     if when.tzinfo is None:
         when = when.replace(tzinfo=UTC)
     return max(0.0, (when - datetime.now(UTC)).total_seconds())
+
+
+def _error_body(response: httpx.Response) -> Any:
+    """ESPN's typed error envelope, for the callers that classify a refusal."""
+    try:
+        return response.json()
+    except ValueError:
+        return None
 
 
 def _parse_polling_interval(value: str | None) -> float | None:
@@ -448,4 +459,4 @@ class EspnHttpClient:
                 raise EspnUnavailableError(
                     operation, f"ESPN returned HTTP {status}", status_code=status
                 )
-            raise EspnStatusError(operation, status)
+            raise EspnStatusError(operation, status, _error_body(response))
