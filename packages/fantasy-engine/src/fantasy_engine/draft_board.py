@@ -49,6 +49,11 @@ class ValueBoard:
     baselines: Mapping[Position, float]
     """Only the positions the pool carries players at."""
 
+    draft_depth: int
+    """How many picks the draft was assumed to run. Every baseline is priced
+    against it, so a consumer reading the board against a draft of another size
+    is reading it against baselines that were never computed for one."""
+
 
 def refuse_unsupported_board_lineup(
     *, quarterback_slots: int, superflex_slots: int
@@ -89,8 +94,9 @@ def build_value_board(
     at the top of the board rather than at the bottom. A pool shorter than the
     draft is the way that happens.
     """
+    depth = teams * rounds
     ranked = sorted((c for c in candidates if c.draft_rank is not None), key=market_key)
-    drafted = {c.player_id for c in ranked[: teams * rounds]}
+    drafted = {c.player_id for c in ranked[:depth]}
 
     baselines: dict[Position, float] = {}
     for position in Position:
@@ -118,4 +124,5 @@ def build_value_board(
             for rank, candidate in enumerate(ordered, start=1)
         ),
         baselines=baselines,
+        draft_depth=depth,
     )

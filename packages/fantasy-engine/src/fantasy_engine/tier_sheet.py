@@ -63,10 +63,10 @@ class PickOutlook:
 class RankDisagreement:
     entry: BoardEntry
     distance: int
-    """ESPN's rank less the board's, so a positive distance is a player the
-    board is higher on than the room. These are the picks the room will apply
-    pressure at, and the only thing that helps is having the reasoning in
-    hand."""
+    """How many places later the market puts the player than the board does, so
+    a positive distance is a player the board is higher on than the room. These
+    are the picks the room will apply pressure at, and the only thing that helps
+    is having the reasoning already in hand."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +82,16 @@ def owner_pick_numbers(*, draft_slot: int, teams: int, rounds: int) -> tuple[int
     Odd rounds run the order forward and even rounds run it back, so the
     distance to the next pick alternates and the turn is the back-to-back pair
     the reversal creates.
+
+    Raises `ValueError` for a seat the order does not have. The reversal turns
+    one into picks that run backwards, and a sheet built on those reports no
+    tier expiring anywhere, because no tier can be gone by a pick that already
+    happened.
     """
+    if not 1 <= draft_slot <= teams:
+        raise ValueError(
+            f"draft slot {draft_slot} is not a seat in a {teams}-team league"
+        )
     return tuple(
         (round_number - 1) * teams
         + (draft_slot if round_number % 2 else teams - draft_slot + 1)
@@ -169,8 +178,8 @@ def _pick_outlooks(
 ) -> tuple[PickOutlook, ...]:
     outlooks: list[PickOutlook] = []
     for index, pick in enumerate(owner_picks):
-        following = owner_picks[index + 1 :]
-        next_pick = following[0] if following else None
+        after = index + 1
+        next_pick = owner_picks[after] if after < len(owner_picks) else None
         expiring = (
             tuple(
                 tier
@@ -186,17 +195,30 @@ def _pick_outlooks(
 
 
 def _widest_disagreements(
-    board: ValueBoard, count: int
+    board: ValueBoard, expected: Mapping[int, int], count: int
 ) -> tuple[RankDisagreement, ...]:
     """The board's sharpest departures from the market, widest first.
 
-    A player the market leaves unranked is not a disagreement: there is no
-    second opinion to differ from.
+    Both places are counted over the players the market ranks and nobody else.
+    ESPN ranks its whole player universe while the board ranks the pool it was
+    handed, so differencing the two published numbers measures how deep the pool
+    goes and finds its widest disagreements at the bottom of the board every
+    time. A player the market leaves unranked is no disagreement at all: there
+    is no second opinion to differ from.
+
+    A disagreement counts where either ordering puts the player inside the
+    draft, which is the whole of what it is for: the room applies pressure at a
+    pick somebody is making, and nobody argues over a player neither side takes.
     """
     scored = [
-        RankDisagreement(entry=line, distance=line.candidate.draft_rank - line.rank)
-        for line in board.entries
-        if line.candidate.draft_rank is not None
+        RankDisagreement(
+            entry=line, distance=expected[line.candidate.player_id] - place
+        )
+        for place, line in enumerate(
+            (line for line in board.entries if line.candidate.player_id in expected),
+            start=1,
+        )
+        if min(place, expected[line.candidate.player_id]) <= board.draft_depth
     ]
     scored.sort(key=lambda found: (-abs(found.distance), found.entry.rank))
     return tuple(scored[:count])
@@ -211,5 +233,5 @@ def build_tier_sheet(
     return TierSheet(
         tiers=tiers,
         picks=_pick_outlooks(tiers, owner_picks, expected),
-        disagreements=_widest_disagreements(board, disagreements),
+        disagreements=_widest_disagreements(board, expected, disagreements),
     )
