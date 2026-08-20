@@ -3,6 +3,10 @@
 Builds a league-aware value board from ESPN's own projections, ordered for a
 human to draft from.
 
+`fantasy-engine` carries this calculation now. What is here is the prototype it
+was ported from, kept as the evidence ADR 0036 and ADR 0037 cite, and it is
+still the only runnable board until the product writes one.
+
 ```bash
 python3 build.py --projections projections-spaghetti-bowl.json --teams 8 \
     --qb 1 --rb 2 --wr 2 --te 1 --flex 1 --k 1 --dst 1 --bench 7 \
@@ -64,8 +68,9 @@ drives good drafting, and the one a human can act on.
 A companion tier sheet, delivered outside ESPN, is the other half of this. ADR
 0037 accepts it and fixes its contents — tier boundaries, the owner's own pick
 numbers, which tiers cannot survive to the next pick, and the largest
-board-versus-ESPN-rank disagreements. Only the break detection exists here;
-pick-number derivation and the sheet itself do not.
+board-versus-ESPN-rank disagreements. `fantasy-engine` builds the complete
+sheet. Only the break detection exists here, and the rule below is where it was
+measured.
 
 ```bash
 python3 build.py ... --tiers            # k=4.0, window=10
