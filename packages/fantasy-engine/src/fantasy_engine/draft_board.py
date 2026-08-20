@@ -35,8 +35,7 @@ class BoardCandidate:
 class BoardEntry:
     rank: int
     """Where the board puts this player among every candidate, counting from
-    one. A consumer reading one position's slice still needs the board-wide
-    place, so it cannot be an index into that slice."""
+    one, so a position's slice does not renumber."""
 
     candidate: BoardCandidate
     value: float
@@ -51,8 +50,7 @@ class ValueBoard:
 
     draft_depth: int
     """How many picks the draft was assumed to run. Every baseline is priced
-    against it, so a consumer reading the board against a draft of another size
-    is reading it against baselines that were never computed for one."""
+    against it."""
 
 
 def refuse_unsupported_board_lineup(

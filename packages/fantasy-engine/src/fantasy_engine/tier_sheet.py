@@ -2,14 +2,8 @@
 
 A ranking written to ESPN gives order and nothing else, so a sixty-point cliff
 and a half-point gap render identically in the room. The sheet is delivered
-outside ESPN and carries the rest: where the value curve breaks, when the owner
-picks, which tiers will not reach their next pick, and where the board disagrees
-most with the market it is drafting against.
-
-A tier break is the only real source of draft urgency, which is why the sheet is
-worth little without the owner's seat: the last player in a tier costs the whole
-gap to the next one, and whether that cost lands on this pick depends entirely
-on when the owner picks again.
+outside ESPN and carries the rest: the size of the gaps, when the owner picks,
+and where the board most disagrees with the market.
 """
 
 import math
@@ -21,20 +15,12 @@ from .draft_board import BoardEntry, ValueBoard, expected_pick_order
 from .position import Position
 
 TIER_BREAK_MULTIPLE = 4.0
-"""How far a gap must exceed the median gap around it to be a cliff.
-
-Measured insensitive: 3.0, 4.0, and 6.0 give five, five, and four breaks in the
-top sixteen of the fixture, which is what makes a chosen constant defensible
-where a fitted cluster count would not be.
-"""
+"""How far a gap must exceed the median gap around it to be a cliff."""
 
 TIER_BREAK_WINDOW = 10
-"""Half-width of the neighbourhood the median gap is taken over.
-
-Normalizing against the whole position instead was measured wrong: a positional
-tail is nearly flat, which drags the median toward zero until almost any early
-gap clears any plausible multiple.
-"""
+"""Half-width of the neighbourhood the median gap is taken over. A positional
+tail is nearly flat, so a median over the whole position sits near zero and
+almost any early gap clears the multiple."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,8 +31,7 @@ class Tier:
     entries: tuple[BoardEntry, ...]
     gap_below: float | None
     """Points between the last of these players and the next one down, or
-    nothing where the position ends here. It is what missing the tier costs,
-    and printing it leaves a poor cut visible rather than authoritative."""
+    nothing where the position ends here: what missing the tier costs."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,9 +50,7 @@ class RankDisagreement:
     entry: BoardEntry
     distance: int
     """How many places later the market puts the player than the board does, so
-    a positive distance is a player the board is higher on than the room. These
-    are the picks the room will apply pressure at, and the only thing that helps
-    is having the reasoning already in hand."""
+    a positive distance is a player the board is higher on than the room."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,14 +63,8 @@ class TierSheet:
 def owner_pick_numbers(*, draft_slot: int, teams: int, rounds: int) -> tuple[int, ...]:
     """The overall pick numbers a snake draft gives one seat.
 
-    Odd rounds run the order forward and even rounds run it back, so the
-    distance to the next pick alternates and the turn is the back-to-back pair
-    the reversal creates.
-
-    Raises `ValueError` for a seat the order does not have. The reversal turns
-    one into picks that run backwards, and a sheet built on those reports no
-    tier expiring anywhere, because no tier can be gone by a pick that already
-    happened.
+    A seat outside the order is refused rather than returned: the reversal
+    silently turns one into picks that run backwards.
     """
     if not 1 <= draft_slot <= teams:
         raise ValueError(
@@ -145,12 +122,9 @@ def _cut_tiers(board: ValueBoard) -> tuple[Tier, ...]:
 def _survives_until(tier: Tier, expected: Mapping[int, int]) -> float:
     """The last pick the market leaves any of this tier available at.
 
-    Survival is read in the market's order and not the board's. The board
-    already prices replacement on that assumption, and reading it off board
-    order would assume the rest of the room drafts from this board, which is
-    exactly what the disagreements say it will not. A player the market
-    publishes no rank for is one it expects to go undrafted, so a tier holding
-    one never empties.
+    Survival is read in the market's order, not the board's: the rest of the
+    room drafts from its own ranking. A player the market publishes no rank for
+    is one it expects to go undrafted, so a tier holding one never empties.
     """
     return max(
         expected.get(line.candidate.player_id, math.inf) for line in tier.entries
@@ -183,14 +157,11 @@ def _widest_disagreements(
 
     Both places are counted over the players the market ranks and nobody else.
     ESPN ranks its whole player universe while the board ranks the pool it was
-    handed, so differencing the two published numbers measures how deep the pool
-    goes and finds its widest disagreements at the bottom of the board every
-    time. A player the market leaves unranked is no disagreement at all: there
-    is no second opinion to differ from.
+    handed, so differencing the two published numbers measures how deep the
+    pool goes rather than any disagreement.
 
-    A disagreement counts where either ordering puts the player inside the
-    draft, which is the whole of what it is for: the room applies pressure at a
-    pick somebody is making, and nobody argues over a player neither side takes.
+    Only a player one ordering or the other puts inside the draft counts:
+    nobody argues over a player neither side takes.
     """
     against_market = [
         line for line in board.entries if line.candidate.player_id in expected

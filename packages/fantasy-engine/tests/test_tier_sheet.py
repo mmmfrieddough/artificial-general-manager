@@ -19,14 +19,12 @@ OWNER_PICKS = owner_pick_numbers(draft_slot=1, teams=TEAMS, rounds=ROUNDS)
 other people's drafting to survive before it comes round again."""
 
 ELITE_BACKS = (300.0, 297.0, 294.0)
-"""Three backs and then a forty-point cliff, which is the shape the sheet
-exists to show and the ordered board cannot."""
+"""Three backs and then a forty-point cliff into the rest of the position."""
 
 MARKET_STRIDE = 7
 """ESPN ranks its whole player universe, so a pool the size of one draft carries
-ranks scattered far past its own length. The fixture spreads them the same way:
-where the two happen to count the same players, differencing a board rank
-against an ESPN rank looks sensible while measuring nothing."""
+ranks scattered far past its own length, and the fixture spreads them the same
+way."""
 
 
 def _run(
@@ -59,7 +57,6 @@ def _sheet(*, elite_ranks: Sequence[int | None] = (1, 2, 3)) -> TierSheet:
         [280.0 - 2 * step for step in range(24)],
         [4, 5, *range(7, 51, 2)],
     )
-    # The market's own answer to what a kicker is worth, and the board's.
     kickers = _run(Position.K, 400, [210.0, 208.0, 205.0], [9, 30, 40])
     board = build_value_board(
         [*backs, *receivers, *kickers], teams=TEAMS, rounds=ROUNDS
