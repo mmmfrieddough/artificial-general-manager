@@ -35,12 +35,12 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0021](0021-single-league-stdio-mcp.md) | Two single-league stdio MCP adapters over shared semantic libraries | Superseded by ADR 0024 |
 | [0022](0022-telegram-espn-credential-rotation.md) | Owner-only Telegram ESPN setup and credential rotation | Accepted; setup flow extended by ADR 0028 |
 | [0023](0023-conservative-browser-compatible-espn-client.md) | Conservative browser-compatible ESPN HTTP client; cache coordination amended by ADR 0024 | Accepted |
-| [0024](0024-three-mcp-shared-source-state.md) | Three agent-facing stdio MCP domains over shared source state | Accepted; a fourth domain carrying scheduler authority added by ADR 0047 |
+| [0024](0024-three-mcp-shared-source-state.md) | Three agent-facing stdio MCP domains over shared source state | Accepted |
 | [0025](0025-zero-cost-football-status-sources.md) | ESPN Fantasy plus NFL.com weekly reports and optional ESPN NFL enrichment | Accepted; amended by ADR 0026 |
 | [0026](0026-official-game-day-inactives.md) | Current official game-day inactives; social reporting feeds deferred | Accepted |
 | [0027](0027-two-layer-agent-editable-memory.md) | Two-layer agent-editable memory split by directive versus observation | Accepted |
 | [0028](0028-owner-setup-skill.md) | One resumable owner-setup skill covering connection and a minimal knowledge pass | Accepted |
-| [0029](0029-declared-reconciliation-tick.md) | One declared reconciliation tick owns schedule correctness | Accepted; cadence default amended by ADR 0039; tick protection constrained by ADR 0047 |
+| [0029](0029-declared-reconciliation-tick.md) | One declared reconciliation tick owns schedule correctness | Accepted; cadence default amended by ADR 0039; its non-agent-modifiable property left unenforced by ADR 0047 |
 | [0030](0030-hetzner-vps-stateless-ansible-provisioning.md) | Hetzner NixOS VPS provisioned with stateless Ansible | Accepted; location and tier amended by ADR 0046 |
 | [0031](0031-manual-github-actions-deployment.md) | Manual GitHub Actions deployment with externally-held secrets | Accepted |
 | [0032](0032-telegram-delivery-and-turn-discipline.md) | Suppressed-by-default delivery, explicit notification, and short turns | Accepted; amends ADR 0006 |
@@ -48,7 +48,7 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0034](0034-pre-approved-unattended-plans.md) | Expiring purpose-built artifacts carry pre-approved authority for unattended overnight work | Accepted; amends ADR 0019 and ADR 0027, narrows `FR-AUTO-009` |
 | [0035](0035-measured-availability-factors.md) | Availability factor derived by measurement over public game logs rather than inherited from the publisher | Accepted; amends ADR 0033 |
 | [0036](0036-pre-draft-board-drafted-manually.md) | Draft support is a pre-draft board on a VORP baseline; the owner drafts manually; live-draft agency deferred | Accepted; extended by ADR 0037 |
-| [0037](0037-draft-day-schedule-and-post-draft-record.md) | Draft jobs derived live from a mutable schedule; tier sheet accepted; post-draft record with lineup-scored roster ranking and no grade | Accepted; extends ADR 0036; the mechanism its one-shots are created through is settled by ADR 0047 |
+| [0037](0037-draft-day-schedule-and-post-draft-record.md) | Draft jobs derived live from a mutable schedule; tier sheet accepted; post-draft record with lineup-scored roster ranking and no grade | Accepted; extends ADR 0036 |
 | [0038](0038-tiered-conduct-classification.md) | Tiered conduct classification with default permit and an unenumerated tier 1 | Accepted; amends ADR 0008, corrects `FR-AUTO-016` |
 | [0039](0039-external-liveness-monitoring.md) | External dead-man's-switch liveness monitoring with an agent-unaware host collector | Accepted; narrows `FR-CONV-012`, amends ADR 0029's cadence default |
 | [0040](0040-verification-scoped-to-silent-failures.md) | Verification scoped to failures that are silent and expensive | Accepted; rewrites `docs/testing-strategy.md`, retires the `STR-EX-*` namespace; fixture form amended by ADR 0044 |
@@ -58,6 +58,6 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0044](0044-hand-written-fixtures.md) | Fixtures are written by hand from a capture that stays local | Accepted; amends ADR 0004 and ADR 0040, rewrites `docs/testing-strategy.md` §3.1 |
 | [0045](0045-write-path-validation-ownership.md) | Write-path validation is input schema and upstream classification, with legality carried by candidate generation | Accepted; resolves `OQ-ARCH-01`, removes `FR-WRITE-009` |
 | [0046](0046-eu-location-and-current-generation-tier.md) | Host runs in the EU on a current-generation shared tier | Accepted; amends ADR 0030 |
-| [0047](0047-restricted-scheduler-adapter.md) | Scheduling reaches the agent through a restricted adapter | Accepted; amends ADR 0016 and ADR 0024, constrains ADR 0029 and ADR 0037, resolves `OQ-SCHED-02` |
+| [0047](0047-native-scheduler-under-an-owner-wildcard.md) | Native scheduler used directly, opened by an owner wildcard | Accepted; amends ADR 0016, constrains ADR 0029, resolves `OQ-SCHED-02` |
 
 Unresolved choices are not ADRs until decided; they remain in `docs/open-questions.md`.

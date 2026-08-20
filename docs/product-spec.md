@@ -1436,10 +1436,12 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   It reconciles baseline purposes through mechanical derivation from declared
   policy and current state, and preserves rather than recreates agent-created
   jobs beyond the catalog.
-- **FR-SCHED-013:** The tick must not be agent-modifiable, and must sit outside
-  the adapter's owned namespace so that it is neither listed nor retirable. Its
-  scheduled time is deliberately arbitrary and defaults to early morning in the
-  host's configured timezone; cadence is a configuration value. Any work with real
+- **FR-SCHED-013:** The tick must not be agent-modifiable. **Nothing currently
+  enforces this**: under ADR 0047 the agent holds the native scheduler, whose
+  caller scope is per agent, and it was observed removing an operator-created
+  job. Owning the tick under a second agent id is the candidate remedy and is
+  unverified. Its scheduled time is deliberately arbitrary and defaults to early
+  morning in the host's configured timezone; cadence is a configuration value. Any work with real
   timing requirements must become a baseline purpose with derived timing
   rather than tick logic.
 - **FR-SCHED-014:** The primary weekly plan must not reconcile owned jobs or
@@ -1464,16 +1466,19 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   one-shot jobs that are absent from the baseline purpose catalog. It must
   record their purpose and retire them when expired, duplicated, or no longer
   useful.
-- **FR-SCHED-010:** The native scheduler must stay absent from the deployed
-  agent's model-visible surface, per ADR 0047.
-- **FR-SCHED-011:** Scheduling must reach the agent through a restricted
-  adapter that offers create-or-converge, list, and retire of owned jobs and
-  nothing else. The agent supplies purpose, instance, when the job fires, the
-  timezone that timing was derived in, and the text the run receives; the
-  adapter fixes every other field and derives each job's declaration identity
-  from its ownership fields rather than accepting one. An overdue owned job is
-  converged to fire immediately rather than invoked through a separate
-  operation.
+- **FR-SCHED-010:** Cron must not be exposed to the deployed agent in the
+  first vertical slice. From the scheduling slice the native scheduler is used
+  directly, per ADR 0047, and `commands.ownerAllowFrom` must carry a wildcard,
+  which is what admits the tool to a scheduled turn. The channel allowlist, not
+  that flag, is what restricts who can reach the agent.
+- **FR-SCHED-011:** Any job that creates, converges, or retires other jobs must
+  run as a main-session job. The release restricts an isolated cron run to
+  reading and removing its own job, and refuses the rest at runtime.
+- **FR-SCHED-017:** Purpose and lifecycle limits are instruction-enforced, and
+  so is the rule that reconciliation never mutates a job outside the owned
+  namespace. The scheduler's caller scope is per agent rather than per creator,
+  so every job sharing the agent's identity is reachable and nothing mechanical
+  separates owned from unowned.
 
 ## 6. Nonfunctional requirements
 
@@ -1624,12 +1629,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   mainstream browser `User-Agent` and required ESPN application headers, but
   no fabricated full-browser fingerprint or independently constructed caller
   headers.
-- **NFR-MNT-012:** The product must maintain four distinct agent-facing MCP
+- **NFR-MNT-012:** The product must maintain three distinct agent-facing MCP
   domains: ESPN Fantasy league data/actions, non-ESPN-Fantasy current data,
-  pure deterministic Fantasy Tools, and the restricted scheduler adapter, which
-  is the only one holding Gateway control-plane authority and must hold no
-  source credential. Only servers and tools required by a released capability
-  may be enabled.
+  and pure deterministic Fantasy Tools. Only servers and tools required by a
+  released capability may be enabled.
 - **NFR-MNT-013:** MCP must not be used as the internal protocol among Events,
   reference preparation, or application packages. Reuse occurs through typed
   application operations, canonical records, and repository interfaces.
@@ -2067,9 +2070,8 @@ The first useful end-to-end release is accepted when all of the following are de
 Phase-aware scheduled reconciliation is the next vertical slice, followed by
 the event watcher acceleration path. Neither blocks this initial
 conversational read/recommend/write proof. Cron is absent from the first
-slice, and ADR 0047 has already proved the pinned native agent-facing surface
-unusable, so the scheduling slice builds the restricted adapter rather than
-reopening that question.
+slice; the scheduling slice first proves whether the pinned native
+agent-facing surface is narrow enough before introducing any adapter.
 
 ### 8.2 Capability release gates
 

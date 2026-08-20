@@ -7,8 +7,7 @@ belong to one installation:
 ```json
 {
   "agents": { "defaults": { "workspace": "<absolute path to openclaw/workspace>" } },
-  "channels": { "telegram": { "allowFrom": ["<owner telegram user id>"] } },
-  "commands": { "ownerAllowFrom": ["telegram:<owner telegram user id>"] }
+  "channels": { "telegram": { "allowFrom": ["<owner telegram user id>"] } }
 }
 ```
 
@@ -24,6 +23,15 @@ The owner arrives this way rather than through first-DM pairing. Pairing answers
 an unknown sender with a code and an approval command, and the approval then
 fails, because it wants to append the sender to a configuration the host treats
 as immutable.
+
+`commands.ownerAllowFrom` is a wildcard in `openclaw.json` and names no
+installation, so it is portable rather than an installation value. It is not a
+second access control: `channels.telegram.allowFrom` above is what decides who
+can reach the agent, and the wildcard only says that whoever gets through is
+treated as the owner. It is set that way because the scheduler tool is withheld
+from any turn without an owner-flagged sender, which would otherwise include
+every scheduled turn, and no narrower entry was found to satisfy that path.
+Narrowing it silently disables scheduling rather than failing loudly.
 
 ## Environment
 

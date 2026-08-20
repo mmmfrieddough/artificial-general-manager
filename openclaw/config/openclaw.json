@@ -111,6 +111,7 @@
     }
   },
   "commands": {
-    "restart": false
+    "restart": false,
+    "ownerAllowFrom": ["*"]
   }
 }

@@ -1,8 +1,8 @@
 # ADR 0016: Derive phase-aware assistant schedules at runtime
 
 **Status:** Accepted; onboarding scope clarified by ADR 0028; reconciliation
-ownership amended by ADR 0029; direct-native-or-adapter question settled by
-ADR 0047
+ownership amended by ADR 0029; direct-native-or-adapter question settled and two
+of its authority prohibitions relaxed by ADR 0047
 **Date:** July 26, 2026
 **Supersedes:** ADR 0009
 

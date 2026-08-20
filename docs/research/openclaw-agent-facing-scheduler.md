@@ -7,9 +7,9 @@
 ADR 0037, `OQ-SCHED-02`
 
 What the pinned release puts in front of the model when scheduling is enabled,
-which turns receive it, and what it will and will not accept. Everything here
-was observed on the date above against OpenClaw 2026.7.1 (`2d2ddc4`) from the
-`nix develop .#openclaw` shell.
+which turns receive it, what it accepts, and which setting decides it.
+Everything here was observed on the date above against OpenClaw 2026.7.1
+(`2d2ddc4`) from the `nix develop .#openclaw` shell.
 
 `docs/research/openclaw-capability-catalog-and-mcp.md` §12 named this gap
 explicitly: "absence of the `cron` tool from the catalog says nothing about the
@@ -18,69 +18,85 @@ scheduler." This record closes it and is otherwise the same method.
 ## 1. How this was observed
 
 A throwaway configuration was pointed at through `OPENCLAW_CONFIG_PATH`, with
-state under `OPENCLAW_STATE_DIR` and a loopback Gateway on port 18921 under
-token auth. The tool policy was the deployed one plus `cron` in
-`tools.alsoAllow` and without `group:automation` in `tools.deny`, so that
-nothing in this project's own configuration could account for the tool being
-absent.
+state under `OPENCLAW_STATE_DIR` and a loopback Gateway under token auth. The
+tool policy was the deployed one plus `cron` in `tools.alsoAllow` and without
+`group:automation` in `tools.deny`, so that nothing in this project's own
+configuration could account for the tool being absent.
 
-Two instruments:
+Three instruments:
 
 - **A stub OpenAI-compatible provider** registered through `models.providers`,
-  recording every request body it received. The `tools` array of that body is
-  the effective model-visible catalog by construction, and its `cron` entry is
-  the effective schema. The stub also replays a scripted `cron` tool call as
-  the first assistant message of a run and records the tool result the runtime
-  sends back, which is how each negative below was driven from inside a real
-  agent turn rather than from an operator connection.
-- **The Gateway's own RPC surface** through `openclaw gateway call`, for the
-  operator-side comparisons and for forcing a job to run.
+  recording every request body. The `tools` array of that body is the effective
+  model-visible catalog by construction. The stub also replays a scripted `cron`
+  call as the first assistant message and records the tool result the runtime
+  sends back, which is how each result below was driven from inside a real agent
+  turn rather than from an operator connection.
+- **A WebSocket client that chooses its own scope set** on connect. This matters:
+  the CLI requests least-privilege scopes per method, so it cannot reach the
+  owner-gated branch at all, and an early version of this record drew a much
+  broader conclusion from that artifact of its own instrument.
+- **The Gateway's own RPC surface** for operator-side comparisons and for
+  forcing a job to run.
 
 Every claim carries an evidence state in the `docs/research/README.md`
-vocabulary. Section 8 says what this does not cover.
+vocabulary. Section 9 says what this does not cover.
 
 ## 2. Cron is an owner-gated control-plane tool
 
 **Observed.** The release classes `cron` with `gateway` and `nodes` as a core
-tool requiring sender owner identity on Gateway-scoped surfaces. When the turn's
-sender is not the owner it is removed by a policy step of its own, which names
-itself in the audit log:
+tool requiring sender owner identity, and removes it whenever the turn's owner
+flag is explicitly false. The removal names itself in the audit log:
 
 ```text
 [agents/tool-policy] tool policy removed 1 tool(s) via gateway sender owner-only
 tools.deny: cron; matched cron
 ```
 
-That line appeared on three separate turn kinds, each of which received the
-other four tools of the configured surface and not `cron`:
+**Observed in the release's code.** Three independent things set that flag true:
+an identity match against the configured owner list, an internal-channel caller
+holding the `operator.admin` Gateway scope, and a wildcard entry in
+`commands.ownerAllowFrom`, which short-circuits the check for every sender.
 
-| Turn | `cron` in the provider request |
-|---|---|
-| `openclaw agent` from the CLI | absent |
-| main-session cron job firing a `systemEvent` and waking the heartbeat | absent |
-| Gateway `chat.send` from a client without `operator.admin` | absent |
-| isolated cron job running an `agentTurn` | **present** |
+## 3. Which turns receive the tool
 
-The last row is the control: the same configuration puts `cron` in front of the
-model there, so the removals above are the owner gate rather than registration,
-the `minimal` profile, or the project's deny list.
+**Observed**, each row a separate run against the same configuration except
+where the row names the difference:
 
-**Derived.** The gate denies on an explicit non-owner sender rather than on an
-unset one, which is why the cron-triggered run keeps the tool: nothing on that
-path sets the flag either way.
+| Turn | `cron` present | Can it create a job |
+|---|---|---|
+| `openclaw agent` from the CLI | no | n/a |
+| Gateway `chat.send` from a least-privilege client | no | n/a |
+| Gateway `chat.send` from an `operator.admin` client | yes | **yes** |
+| main-session cron job waking the agent, no owner wildcard | no | n/a |
+| main-session cron job waking the agent, `ownerAllowFrom: ["*"]` | yes | **yes** |
+| isolated cron job running an `agentTurn` | yes | no, see section 4 |
 
-**Untested.** A turn from the owner's own Telegram direct message. Ownership
-there is decided by matching the sender against configured owner identity rather
-than by Gateway scopes, so that turn is expected to keep `cron` and to keep it
-unrestricted. Nothing in this exercise drove Telegram, and no attempt to reach
-the owner branch through the internal chat channel succeeded, because that path
-wants an `operator.admin` connection this harness could not obtain.
+The two main-session rows are one job forced twice with only
+`commands.ownerAllowFrom` changed between runs, so the difference is that
+setting and not the job, the session, or the schedule.
 
-## 3. A cron-triggered run may only clean up after itself
+**Observed.** A job created from the cron-woken turn carries
+`owner.sessionKey` of the form `agent:main:cron:<jobId>:run:<runId>`, so the
+release records that the job was born inside a cron run.
 
-**Observed.** Every agent turn started by a cron job carries a narrow
-self-cleanup grant scoped to that job's id. Driven from inside such a run, with
-one scenario per forced run:
+**Observed.** A **specific** owner entry does not reach this path. With
+`commands.ownerAllowFrom` naming a concrete identity, and the tick bound to a
+main session whose stored delivery context carried that identity as its
+recipient, the woken turn still had no `cron`. Only the wildcard satisfied it.
+The control for that negative is the row above: the same job, same session, same
+delivery context, wildcard substituted, produced the tool and a created job.
+
+**Untested.** That negative used an injected `webchat` delivery context rather
+than a real Telegram message, which carries provider and account metadata this
+did not. A real owner direct message may present sender candidates that match a
+specific entry. What is established is that binding a job to a session whose
+context names the owner is not on its own enough.
+
+## 4. A cron-triggered isolated run may only clean up after itself
+
+**Observed.** An agent turn started by an **isolated** cron job carries a
+self-cleanup grant scoped to that job's id. Driven from inside such a run, one
+scenario per forced run:
 
 | Call | Result |
 |---|---|
@@ -94,26 +110,24 @@ one scenario per forced run:
 | `get` its own job id | succeeded, returning the whole job |
 | `remove` its own job id | `{"ok": true, "removed": true}` |
 
-Every one of the nine actions in section 4 is covered. `update` and `run` were
-driven against the run's **own** job id, so the refusal is the action being
-outside the grant rather than the target being outside it.
+All nine actions of section 5 are covered. `update` and `run` were driven
+against the run's **own** job id, so the refusal is the action being outside the
+grant rather than the target being outside it. The operator connection asked the
+same `status` question at the same moment and received `enabled`, `jobs`,
+`nextWakeAtMs`, `storage`, `storePath`, and `sqlitePath`.
 
-The operator connection asked the same `status` question at the same moment and
-received `enabled`, `jobs`, `nextWakeAtMs`, `storage`, `storePath`, and
-`sqlitePath`, so the reduction above is the grant and not the release having
-little to say.
+**Observed in the release's code.** The grant is attached whenever the turn's
+trigger is cron and a job id is present, with no configuration key beside it.
 
-**Derived.** Sections 2 and 3 together leave no observed turn in which the
-deployed agent can create a scheduled job. The turn kinds that would run
-derivation lose the tool to the owner gate, and the one turn kind that keeps it
-may only remove itself. Granting the untested owner branch of section 2 would
-leave creation reachable from owner-initiated conversation and from nowhere
-else.
+**Derived.** The main-session path escapes it because that job enqueues a system
+event and wakes the heartbeat rather than running a dedicated cron agent turn,
+so the turn carries no job id to scope against. This is why the two cron rows in
+section 3 differ in kind and not only in the owner flag.
 
-## 4. The effective schema
+## 5. The effective schema
 
-**Observed**, from the `cron` entry of the provider request in the isolated
-run. Nine actions, `action` the only required property:
+**Observed**, from the `cron` entry of the provider request. Nine actions,
+`action` the only required property:
 
 ```text
 status, list, get, add, update, remove, run, runs, wake
@@ -127,7 +141,7 @@ Top-level properties beside `action`: `gatewayUrl`, `gatewayToken`, `timeoutMs`,
 `trigger`, `sessionTarget`, `wakeMode`, `payload`, `delivery`, `agentId`,
 `description`, `enabled`, `deleteAfterRun`, `sessionKey`, `failureAlert`. The
 `job`, `schedule`, `payload`, and `delivery` objects each set
-`additionalProperties: true`, so the shape is open at every level that matters.
+`additionalProperties: true`.
 
 `schedule.kind` offers `at`, `every`, and `cron`. `payload` carries `kind`
 (`systemEvent` or `agentTurn`), `text`, `message`, `model`, `thinking`,
@@ -136,28 +150,26 @@ Top-level properties beside `action`: `gatewayUrl`, `gatewayToken`, `timeoutMs`,
 `webhook`), `channel`, `to`, `threadId`, `accountId`, `bestEffort`, and
 `failureDestination`.
 
-## 5. What the surface excludes on its own
+## 6. What the surface excludes on its own
 
-**Observed** in the pinned release's own code, in the agent tool rather than in
-the Gateway beneath it:
+**Observed in the pinned release's code**, in the agent tool rather than in the
+Gateway beneath it:
 
 - **Host commands.** A `payload.kind` of `command` is refused with "cron command
   payloads cannot be created or edited through the agent cron tool; use the CLI
   or Gateway API." The shipped documentation says the same from the other side:
-  command cron is an operator-admin automation surface, and creating one
-  requires `operator.admin`.
+  command cron requires `operator.admin`.
 - **Watched-process schedules.** A `schedule.kind` of `on-exit` is refused by
   the same guard, which is why that kind appears in the CLI and not in the tool
-  schema of section 4.
+  schema of section 5.
 - **Cross-agent targets.** `job.agentId` must match the calling agent and is
   then overwritten with it; `sessionKey` and a `session:<id>` `sessionTarget`
-  must resolve to the calling agent; `patch.agentId` cannot be changed at all;
-  the `list` filter and the `wake` target are held to the same agent.
+  must resolve to the calling agent; `patch.agentId` cannot be changed at all.
 - **Tool escalation.** A job's `payload.toolsAllow` is intersected with the
-  creating turn's own effective allowlist, so a job cannot be given a tool its
-  creator does not hold.
+  creating turn's own effective allowlist. A job created from the deployed
+  surface came back carrying exactly that surface.
 - **Arbitrary Gateway targets.** `gatewayUrl` is accepted only for loopback on
-  the configured port or for an already-configured remote Gateway, and rejects
+  the configured port or for an already-configured remote, and rejects
   credentials, paths, queries, and non-websocket protocols.
 
 **Observed.** Trigger scripts, which the release documents as unattended code
@@ -166,17 +178,16 @@ execution under the creating agent's full tool policy, are refused unless
 cron.triggers.enabled=true." The evaluator is constructed only under the same
 explicit true.
 
-## 6. What remains exposed
+## 7. What remains exposed
 
-**Observed.** Two of the authority classes ADR 0016 names survive in the schema
-of section 4:
+**Observed.** Two authority classes survive in the schema of section 5:
 
 - **Arbitrary webhook delivery.** `delivery.mode: "webhook"` takes any `http(s)`
   URL in `delivery.to`, and `delivery.failureDestination` carries the same
-  field. The tool's own validation is that the string parses as an HTTP or
-  HTTPS URL and nothing else. What the release then does with it is its
-  documented behavior rather than something seen here: a POST of the finished
-  run event, carrying `cron.webhookToken` as a bearer token when one is set.
+  field. The tool's own validation is that the string parses as an HTTP or HTTPS
+  URL and nothing else. What the release then does with it is its documented
+  behavior rather than something seen here: a POST of the finished run event,
+  carrying `cron.webhookToken` as a bearer token when one is set.
 - **Per-job model and runtime overrides.** `payload.model`, `fallbacks`,
   `thinking`, `timeoutSeconds`, `lightContext`, and `allowUnsafeExternalContent`
   are all writable per job.
@@ -193,12 +204,7 @@ neither is treated here as exhaustive.
 takes an action allowlist and the shell and web tools take settings of their
 own; the cron tool reads none, so it is admitted or denied whole.
 
-**Observed.** Caller scope is the agent, not the creating session. Where the
-tool is unrestricted, every job sharing the agent's agent id is readable,
-editable, runnable, and removable by it, whoever created it. A job written by an
-operator for that same agent is not distinguishable to the guard.
-
-## 7. Ownership primitives the release does provide
+## 8. Ownership, and what the agent can reach
 
 **Observed.** `declarationKey` is a create-or-converge identity. Two `cron.add`
 calls carrying the same key and different schedules left one job, whose schedule
@@ -207,48 +213,54 @@ was the second value; the first reported `created: true` and the second
 two. **Observed in the release's code:** a key matching more than one job in
 scope raises rather than choosing one.
 
-**Observed.** A job carries an `owner` object of `agentId` and `sessionKey`
-alongside its own `agentId`, and declaration matching is scoped by it.
+**Observed.** Caller scope is the **agent**, not the creating session or client.
+From an owner-flagged turn the agent listed every job belonging to its agent id,
+including one an operator had created through the CLI, and then removed that
+job. Nothing distinguished the operator's job from its own.
 
-**Inferred.** Those two together are enough for the idempotent reconciliation
-`FR-SCHED-005` asks for, provided the caller is the one holding the identity
-scheme. Nothing in the release derives ownership from the key itself.
+**Inferred.** A job owned by a different agent id would fall outside that scope
+and be unreachable. The guard compares owning agent ids, and nothing here
+exercised a second agent.
 
-## 8. What this does not establish
+## 9. What this does not establish
 
-- **The owner's Telegram branch**, per section 2. It is the one path on which
-  the unrestricted tool was never seen.
-- **Whether an owner-created job is reachable from a differently-owned agent
-  id.** Making the reconciliation tick immune to a deployed agent that does hold
-  the native tool would rest on that, and it was not tested.
+- **A real Telegram owner turn**, per section 3. Both the positive expectation
+  for a direct message and the negative for a specific allowlist entry rest on
+  substituted delivery contexts.
 - **Firing behavior.** Every job here was forced. Nothing waited for a schedule,
   so stagger, retry, backoff, and overdue-at-startup handling are untouched.
 - **Delivery.** No webhook was ever posted and no channel was connected. The
-  webhook exposure in section 6 is the accepted field and the absent constraint,
+  webhook exposure in section 7 is the accepted field and the absent constraint,
   not an observed outbound request.
+- **A second agent id**, which section 8 marks inferred.
 - **Longevity.** Every observation is single-turn against a fresh store.
 
-## 9. Reproducing this
+## 10. Reproducing this
 
 Inside `nix develop .#openclaw`, with `OPENCLAW_CONFIG_PATH` at a scratch
 configuration carrying `cron` in `tools.alsoAllow`, `OPENCLAW_STATE_DIR` at a
 scratch directory, and a recording stub registered through `models.providers`.
 
 ```console
-$ openclaw gateway run --port 18921 --auth token --token <token>
-$ openclaw cron add --name probe --every 1h --session isolated \
-    --message "probe run" --no-deliver --json
-$ openclaw gateway call cron.run --url ws://127.0.0.1:18921 --token <token> \
+$ openclaw gateway run --port <port> --auth token --token <token>
+$ openclaw cron add --name tick --every 6h --session main \
+    --system-event "reconcile the schedule" --wake now --json
+$ openclaw gateway call cron.run --url ws://127.0.0.1:<port> --token <token> \
     --params '{"id":"<job-id>","mode":"force"}'
 ```
 
-The provider request captured by that forced run holds the schema of section 4.
-Scripting the stub to answer with a `cron` tool call, one call per forced run,
-produces the results of section 3; the tool result arrives in the messages of
-the following request.
+The provider request captured by that forced run holds the schema of section 5
+when the owner wildcard is set, and does not when it is not. Scripting the stub
+to answer with a `cron` tool call, one call per forced run, produces the results
+of section 4; the tool result arrives in the messages of the following request.
+
+Reaching the `operator.admin` rows needs a client that asks for that scope on
+connect, which the CLI does not do. A short WebSocket client suffices: protocol
+4, a client id the release recognizes, `role: "operator"`, and the shared token.
+No device pairing was required.
 
 Set `gateway.auth.mode` to `token`, as
 `docs/research/openclaw-capability-catalog-and-mcp.md` §13 already records:
 under `none` the CLI falls back to the embedded runtime without saying so, and
 the embedded runtime registers no `cron` tool at all, which reads exactly like
-the owner gate of section 2 and is not it.
+the owner gate and is not it.

@@ -1,8 +1,6 @@
 # ADR 0037: Draft-day schedule and post-draft record
 
-**Status:** Accepted; the mechanism its one-shots are created through is
-settled by ADR 0047, which replaces this record's "no new scheduling
-mechanism" consequence
+**Status:** Accepted
 **Date:** August 2, 2026
 **Relates to:** ADR 0036 (pre-draft board), ADR 0016 (runtime-derived phase-aware
 scheduling), ADR 0029 (declared reconciliation tick), ADR 0035 (availability
