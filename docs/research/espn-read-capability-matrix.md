@@ -38,6 +38,10 @@ The team and roster surface, §2, §4.2 and §4.3, was read on **August 19,
 project's own library reads rather than a prober. It adds five observations
 and retracts nothing.
 
+The league-configuration surface, §4.1, was read on **August 19, 2026** against
+the same league in the same preseason state, through the project's own library
+read. It adds five observations and retracts nothing.
+
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
 asset. What it yields is what ESPN's own client believes, which is **weaker than
@@ -132,6 +136,21 @@ strict superset, and the `POST …/settings` echo is neither. Nothing observed
 indicates which is canonical, so a field absent from `mSettings` is not absent
 from the league.
 
+**Observed:** `mSettings` returns the **expanded `status`**, 21 keys against
+the baseline's 3, so the season bounds, lifecycle and waiver rows below all
+arrive with the settings and need no second view. Only `creationInfo` and
+`lastUpdateInfo` still want `mStatus`. It **drops `teams` and `members`**,
+which the no-view baseline returns, so a league overview naming its teams or
+their owners does need a second read. It also carries `settings.draftSettings`
+and a `draftDetail` reduced to `{drafted, inProgress}`, with no `picks`.
+
+**Untested, and it contradicts the obvious reading:** `waiverProcessHour` read
+`11` while the one observed run of that league landed at `07:00:49 UTC`, a
+Wednesday, which is `03:00` in the league's local zone. Eleven is neither, so
+the field does not yield a moment on its own and the zone it is expressed in is
+unestablished. `waiverLastExecutionDate` is the only observed answer to when
+claims actually processed.
+
 | Field | View | Present | Populated when | Authoritative for |
 |---|---|---|---|---|
 | `settings.acquisitionSettings.acquisitionType` | `mSettings` | yes | always | **The only field that establishes whether the league has waivers at all.** Three writable values, and the waiver fields below stay populated under all of them: §4.7 |
@@ -146,11 +165,13 @@ from the league.
 | `settings.tradeSettings.vetoVotesRequired` | `mSettings` | yes | always | Veto threshold, `1` observed |
 | `settings.tradeSettings.deadlineDate`, `…max` | `mSettings` | yes | always | Trade deadline (epoch ms) and trade cap |
 | `settings.tradeSettings.acquisitionBudgetTradingDisabled` | `allon` only | **absent from `mSettings`** | always | FAAB trading |
-| `settings.rosterSettings.lineupSlotCounts` | `mSettings` | yes | always | Slot structure, keyed by slot id |
+| `settings.rosterSettings.lineupSlotCounts` | `mSettings` | yes | always | Slot structure, keyed by slot id. Every slot the game defines is present whether or not the league uses it: 25 keys here, 9 of them non-zero, so a slot reading `0` is one this league does not field rather than one ESPN omitted |
 | `…lineupLocktimeType`, `…rosterLocktimeType` | `mSettings` | yes | always | Lock granularity. `INDIVIDUAL_GAME` observed |
 | `…isUsingUndroppableList` | `mSettings` | yes | always | Whether `player.droppable` can be false |
 | `…allowHealthyIRPlayer`, `…autoPilotEnabledForInactivity` | `allon` only | **absent from `mSettings`** | always | IR legality, auto-pilot |
 | `settings.scoringSettings.scoringItems` | `mSettings` | yes | always | League-applied scoring (`docs/research/espn-draft-api.md` §8.1) |
+| `…scoringItems[].pointsOverrides` | `mSettings` | yes | **populated on most rules** | **Per-position scoring, and it carries the figure rather than qualifying it.** 27 of 46 rules here, every one keyed `16`, and 20 of those read `points: 0.0` with the real value only in the override. A scorer reading `points` alone gives a defence nothing on those 20. **Untested:** `16` is a defence in the position and lineup-slot id spaces alike, so which one keys this map is not distinguished by any league read so far |
+| `…scoringSettings.scoringType` | `mSettings` | yes | always | How a matchup is decided. `H2H_POINTS` observed |
 | `settings.scoringSettings.usingFractionalScoring`, `…maxDecimalsUsed` | `allon` only | **absent from `mSettings`** | always | How a point value should be read |
 | `settings.scheduleSettings.matchupPeriodCount`, `…playoffTeamCount`, `…divisions` | `mSettings` | yes | always | Schedule and playoff structure |
 | `status.firstScoringPeriod`, `…finalScoringPeriod` | any expanded view | yes | always | Season bounds, `1` and `17` observed |

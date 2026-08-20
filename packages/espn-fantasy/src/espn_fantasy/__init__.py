@@ -1,6 +1,13 @@
 """ESPN Fantasy league-API integration."""
 
 from .credentials import CredentialProvider, EspnCredentials
+from .league import (
+    AcquisitionRules,
+    League,
+    RosterStructure,
+    ScoringRule,
+    TradeRules,
+)
 from .matchups import LeagueSchedule, Matchup, MatchupSide
 from .nfl_games import NflGame, NflSeasonSchedule, ProTeam, TeamWeek, TeamWeekKind
 from .players import (
@@ -11,6 +18,7 @@ from .players import (
     StatSurface,
 )
 from .reads import (
+    read_league,
     read_league_schedule,
     read_nfl_season_schedule,
     read_players,
@@ -22,8 +30,10 @@ from .rosters import Roster, RosterEntry
 from .teams import Team, TeamRecord
 
 __all__ = [
+    "AcquisitionRules",
     "CredentialProvider",
     "EspnCredentials",
+    "League",
     "LeagueSchedule",
     "Matchup",
     "MatchupSide",
@@ -33,6 +43,8 @@ __all__ = [
     "ProTeam",
     "Roster",
     "RosterEntry",
+    "RosterStructure",
+    "ScoringRule",
     "StatHorizon",
     "StatKind",
     "StatLine",
@@ -41,6 +53,8 @@ __all__ = [
     "TeamRecord",
     "TeamWeek",
     "TeamWeekKind",
+    "TradeRules",
+    "read_league",
     "read_league_schedule",
     "read_nfl_season_schedule",
     "read_players",
