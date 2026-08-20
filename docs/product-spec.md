@@ -1467,20 +1467,17 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   record their purpose and retire them when expired, duplicated, or no longer
   useful.
 - **FR-SCHED-010:** The native scheduler must stay absent from the deployed
-  agent's model-visible surface. The pinned release classes it as a
-  control-plane tool requiring sender owner identity, removes it from every
-  turn that would run derivation, and restricts it to self-cleanup in the one
-  turn that keeps it, so no turn exists in which the agent could use it to
-  create work.
+  agent's model-visible surface. ADR 0047 settled this against the pinned
+  release, which admits or denies that tool whole and leaves no turn in which
+  the agent could use it to create work.
 - **FR-SCHED-011:** Scheduling must reach the agent through a restricted
-  adapter. It offers create-or-converge, list, and retire of owned jobs and
-  nothing else; the agent supplies only purpose, instance, firing instant,
-  the timezone that instant was derived in, and the text the run receives; and
-  the adapter derives each job's declaration identity from its ownership fields
-  rather than accepting one. Arbitrary webhook delivery and per-job model and
-  runtime overrides remain in the native surface, and no configuration key
-  removes either, which is why instruction-enforced limits over that surface
-  are not sufficient.
+  adapter that offers create-or-converge, list, and retire of owned jobs and
+  nothing else. The agent supplies purpose, instance, when the job fires, the
+  timezone that timing was derived in, and the text the run receives; the
+  adapter fixes every other field and derives each job's declaration identity
+  from its ownership fields rather than accepting one. An overdue owned job is
+  converged to fire immediately rather than invoked through a separate
+  operation.
 
 ## 6. Nonfunctional requirements
 
@@ -1631,10 +1628,12 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   mainstream browser `User-Agent` and required ESPN application headers, but
   no fabricated full-browser fingerprint or independently constructed caller
   headers.
-- **NFR-MNT-012:** The product must maintain three distinct agent-facing MCP
+- **NFR-MNT-012:** The product must maintain four distinct agent-facing MCP
   domains: ESPN Fantasy league data/actions, non-ESPN-Fantasy current data,
-  and pure deterministic Fantasy Tools. Only servers and tools required by a
-  released capability may be enabled.
+  pure deterministic Fantasy Tools, and the restricted scheduler adapter, which
+  is the only one holding Gateway control-plane authority and must hold no
+  source credential. Only servers and tools required by a released capability
+  may be enabled.
 - **NFR-MNT-013:** MCP must not be used as the internal protocol among Events,
   reference preparation, or application packages. Reuse occurs through typed
   application operations, canonical records, and repository interfaces.
@@ -2072,8 +2071,9 @@ The first useful end-to-end release is accepted when all of the following are de
 Phase-aware scheduled reconciliation is the next vertical slice, followed by
 the event watcher acceleration path. Neither blocks this initial
 conversational read/recommend/write proof. Cron is absent from the first
-slice; the scheduling slice first proves whether the pinned native
-agent-facing surface is narrow enough before introducing any adapter.
+slice, and ADR 0047 has already proved the pinned native agent-facing surface
+unusable, so the scheduling slice builds the restricted adapter rather than
+reopening that question.
 
 ### 8.2 Capability release gates
 

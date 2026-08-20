@@ -68,7 +68,8 @@ OpenClaw Gateway and main agent session
  ├── MCP stdio ──> ESPN Fantasy MCP ──> shared espn-fantasy library ──> ESPN
  ├── MCP stdio ──> Fantasy Data MCP ──> shared fantasy-data library
  │                                      └── approved non-ESPN-Fantasy sources
- └── MCP stdio ──> Fantasy Tools MCP ──> fantasy-engine
+ ├── MCP stdio ──> Fantasy Tools MCP ──> fantasy-engine
+ └── MCP stdio ──> Scheduler adapter MCP ──> Gateway operator API
  ▲
  │ Gateway chat.send(queueMode from event priority), best effort
 Fantasy Events ──> shared source libraries and canonical state
@@ -689,6 +690,25 @@ It does not fetch providers, expose model-facing schemas, choose prompt
 content, or perform fantasy calculations. SQLite is the initial deployment
 implementation; an internal network service is not.
 
+### 3.15 Scheduler adapter MCP service
+
+An OpenClaw-owned local stdio child process with no listening port, added by
+ADR 0047 because the native scheduler cannot be exposed to the model.
+
+Responsibilities:
+
+- expose create-or-converge, list, and retire over installation-owned jobs, and
+  nothing else;
+- derive each job's declaration identity from installation, league, season,
+  purpose, and instance rather than accepting one from the agent;
+- fix payload kind, delivery, model and runtime overrides, trigger scripts, and
+  agent and session targeting, and derive run style from the purpose;
+- confine list and retire to the owned namespace, leaving unowned jobs
+  invisible and immutable; and
+- hold the Gateway credential and no source credential.
+
+Its egress is the loopback Gateway and nothing else.
+
 ## 4. Package and process topology
 
 ### 4.1 Required dependency direction
@@ -1009,7 +1029,7 @@ The native scheduler is never model-visible. ADR 0047 settled this against the
 pinned release: the tool is owner-gated and absent from every turn that would
 run derivation, it permits only self-cleanup in the one turn that keeps it, and
 its webhook delivery and per-job model overrides survive every configuration
-key the release offers. Scheduling reaches the agent as a fixed-shape adapter
+key the release documents. Scheduling reaches the agent as a fixed-shape adapter
 in the tools domain, which creates, lists, and retires owned jobs and fixes
 every other field itself.
 
@@ -1563,6 +1583,7 @@ or expand the autonomous-write allowlist.
   break-glass. No overlay network and no source-IP restriction; restricting to
   a CI provider's published runner ranges would be close to no restriction.
 - Network and firewall rules are declarative through Ansible and NixOS.
+- The scheduler adapter reaches the loopback Gateway and nothing else.
 - Service egress should be limited where practical. Fantasy Tools has no
   network access; Fantasy Data receives only the approved provider egress
   needed by released sources.
@@ -1969,7 +1990,8 @@ Basic useful metrics include poll success/latency, last successful fetch, upstre
 
 Scheduler visibility additionally includes the current phase, next weekly
 planner run, owned job inventory, reconciliation diff, preserved unowned jobs,
-and recovery actions. Bounded trade/claim generation reports configured caps,
+and recovery actions. The adapter reports these; the agent does not read the
+scheduler directly, and unowned jobs never reach it. Bounded trade/claim generation reports configured caps,
 pruning, and truncation.
 
 Reference-rendering telemetry additionally includes tokens/bytes by block,

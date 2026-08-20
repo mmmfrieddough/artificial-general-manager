@@ -86,11 +86,18 @@ one scenario per forced run:
 | Call | Result |
 |---|---|
 | `add` a one-shot job | `Cron tool is restricted to the current cron job.` |
+| `update` its own job | `Cron tool is restricted to the current cron job.` |
+| `run` its own job with `runMode: "force"` | `Cron tool is restricted to the current cron job.` |
 | `remove` a different job's id | `Cron tool is restricted to the current cron job.` |
 | `wake` | `Cron tool is restricted to the current cron job.` |
 | `list` | succeeded, containing only its own job, while the store held two |
 | `status` | succeeded, reduced to `{"enabled": true}` |
+| `get` its own job id | succeeded, returning the whole job |
 | `remove` its own job id | `{"ok": true, "removed": true}` |
+
+Every one of the nine actions in section 4 is covered. `update` and `run` were
+driven against the run's **own** job id, so the refusal is the action being
+outside the grant rather than the target being outside it.
 
 The operator connection asked the same `status` question at the same moment and
 received `enabled`, `jobs`, `nextWakeAtMs`, `storage`, `storePath`, and

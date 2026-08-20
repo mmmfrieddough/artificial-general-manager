@@ -1,6 +1,7 @@
 # ADR 0024: Use three agent-facing stdio MCP adapters over shared source state
 
-**Status:** Accepted  
+**Status:** Accepted; a fourth domain carrying scheduler authority added by
+ADR 0047  
 **Date:** July 29, 2026  
 **Supersedes:** [ADR 0021](0021-single-league-stdio-mcp.md)  
 **Amends:** The cross-process cache/coalescing decision in
