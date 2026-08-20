@@ -4,6 +4,7 @@ import json
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from .league import League, parse_league
 from .matchups import LeagueSchedule, parse_league_schedule
 from .nfl_games import NflSeasonSchedule, parse_nfl_season_schedule
 from .players import Player, parse_players, player_stat_filter
@@ -12,6 +13,7 @@ from .teams import Team, parse_teams
 from .transport import EspnHttpClient, EspnUnavailableError
 
 READS_BASE = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl"
+LEAGUE = "league"
 LEAGUE_SCHEDULE = "league_schedule"
 NFL_SCHEDULE = "nfl_schedule"
 PLAYERS = "players"
@@ -36,6 +38,20 @@ def _parsed[T](operation: str, payload: Any, parse: Callable[[Any], T]) -> T:
         return parse(payload)
     except (KeyError, TypeError, ValueError) as exc:
         raise EspnUnavailableError(operation, f"unusable body: {exc}") from exc
+
+
+async def read_league(http: EspnHttpClient, *, season: int, league_id: int) -> League:
+    """The league's identity, where its season stands, and the rules it enforces.
+
+    One view carries all of it, so the overview and the configured rules are
+    always read from the same document and cannot disagree.
+    """
+    payload = await http.get_json(
+        operation=LEAGUE,
+        url=_league_url(season, league_id),
+        params={"view": "mSettings"},
+    )
+    return _parsed(LEAGUE, payload, parse_league)
 
 
 async def read_league_schedule(
