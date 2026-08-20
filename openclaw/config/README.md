@@ -45,6 +45,14 @@ that server's `env`, and an installation-specific one arrives through
 `AGM_ESPN_PROFILE` for the installation profile and otherwise looks under
 `~/.local/state/agm`, which works because `HOME` is one of the five.
 
+It also reads `AGM_ESPN_WRITE_MODE`, which decides how far a write may get:
+`disabled`, `dry-run` for a write planned and never submitted, or `enabled`. An
+absent or unrecognized value is `disabled`. This is one of the
+installation-specific values, because two installations need not permit the
+same writes. Naming a mode is
+necessary and not sufficient: a write tool the server's `toolFilter.include`
+omits is never sent to the model at all.
+
 ## Pinned rather than chosen
 
 `bootstrapMaxChars` and `bootstrapTotalMaxChars` repeat the release's own
