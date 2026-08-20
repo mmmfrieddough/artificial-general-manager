@@ -226,11 +226,13 @@ Responsibilities:
 - legal lineup enumeration and validation;
 - lineup optimization and objective modes;
 - legal scenario comparison using ESPN projection values;
-- ADR 0033 multi-game availability conversion using the published flat
-  positional factor, emitting raw value, factor, and converted value together;
+- ADR 0033 multi-game availability conversion on the ADR 0035 measured flat
+  positional factor and its deep-quarterback tier, emitting raw value, factor,
+  and converted value together;
 - pre-draft value board: the draft-depth estimate read from ESPN's rank as a
-  market ordering, the positional replacement baselines that depth implies, and
-  player ordering by value over replacement (ADR 0036);
+  market ordering, the positional replacement baselines that depth implies,
+  player ordering by value over replacement, and refusal of a lineup starting
+  more than one quarterback rather than a board that mis-ranks them (ADR 0036);
 - roster-state fingerprints;
 - available-player ranking;
 - positional market survey: available-pool distribution, replacement baseline,

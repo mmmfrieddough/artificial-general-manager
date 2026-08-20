@@ -563,12 +563,13 @@ Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modi
   ceiling.
 - **FR-REASON-018:** ESPN's multi-game projection is a 17-game figure carrying
   no injury discount. Under ADR 0033 it must be converted to expected points
-  using ESPN's published flat positional games-missed factor before informing
-  any multi-game decision. The factor must be source-published, flat within a
-  position, applied only to the multi-game surface, and computed by
-  deterministic code, with the raw and converted values both reported. Varying
-  it by player, age, workload, injury history, or archetype is prohibited, and
-  games already missed must not reduce the remaining factor. A static
+  using a flat positional games-missed factor before informing any multi-game
+  decision. Under ADR 0035 the factor must be source-published or measured over
+  public historical fact, flat within a position and tier, applied only to the
+  multi-game surface, and computed by deterministic code, with the raw and
+  converted values both reported. Varying it by player, age, workload, injury
+  history, or archetype is prohibited, and games already missed must not reduce
+  the remaining factor. A static
   full-season projection must not serve as a rest-of-season proxy.
 - **FR-REASON-012:** The initial product must not ensemble projections,
   algebraically convert rankings, or normalize third-party forecasts.
@@ -648,8 +649,9 @@ The deterministic engine must support, progressively:
 - legal lineup enumeration and validation;
 - lineup optimization;
 - legal scenario comparison using ESPN projections;
-- ADR 0033 multi-game availability conversion from the published flat
-  positional factor, reporting raw value, factor, and converted value;
+- ADR 0033 multi-game availability conversion from the ADR 0035 measured flat
+  positional factor and its deep-quarterback tier, reporting raw value, factor,
+  and converted value;
 - state fingerprints;
 - available-player ranking;
 - positional market survey: available-pool distribution, replacement baseline,

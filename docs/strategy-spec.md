@@ -113,13 +113,14 @@ This does not make ESPN infallible:
   modifying projected points.
 
 One surface is known-biased. ESPN's multi-game projection assumes a full
-17-game season and contains no injury discount, and ESPN publishes the flat
-positional correction it expects consumers to apply. Converting that figure to
-expected points with the published factor is a unit conversion rather than a
-disagreement with ESPN, and ADR 0033 governs it exactly: published factor only,
-flat within a position, multi-game surface only, both values always shown, and
-the arithmetic performed by deterministic code. Varying the factor by player is
-prohibited. The weekly pregame projection is never converted.
+17-game season and contains no injury discount, and the correction ESPN advises
+is a rule of thumb it has not itself measured. Converting that figure to
+expected points with a flat factor is a unit conversion rather than a
+disagreement with ESPN, and ADR 0033 governs it exactly, as amended by ADR 0035:
+a source-published or measured factor, flat within a position and tier,
+multi-game surface only, both values always shown, and the arithmetic performed
+by deterministic code. Varying the factor by player is prohibited. The weekly
+pregame projection is never converted.
 
 ### STR-EDGE-04 — The league market and available sources of edge
 
