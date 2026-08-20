@@ -15,15 +15,14 @@ class ScoringRule:
     points: float
     """Points per unit of the stat, for every position without an override."""
 
-    position_overrides: Mapping[int, float]
-    """Points for the named positions instead of `points`. Most of this
-    league's rules score a defence this way and carry `points: 0.0`, so a
-    scorer reading `points` alone gives defences nothing."""
+    points_overrides: Mapping[int, float]
+    """Points for one id instead of `points`, `16` for a defence in ESPN's
+    position and slot spaces alike. Most rules score a defence this way and
+    leave `points` at zero, so `points` alone gives those positions nothing."""
 
     is_reverse: bool
     """ESPN's flag for a rule settled by league ranking rather than by the
-    stat, which leaves `points` meaning something other than points per unit.
-    No rule observed sets it."""
+    stat, which leaves `points` meaning something other than points per unit."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,32 +34,47 @@ class RosterStructure:
     lineup_lock: str
     """ESPN's own token for when a started player locks."""
 
+    roster_lock: str
+    """ESPN's own token for when the roster itself locks, which a league may set
+    coarser than the lineup lock beside it."""
+
     uses_undroppable_list: bool
-    """Whether ESPN may refuse a drop, which is what makes `Player.droppable`
-    able to read false."""
 
 
 @dataclass(frozen=True, slots=True)
 class AcquisitionRules:
     acquisition_type: str
-    """ESPN's own token, and the only field establishing whether the league has
+    """ESPN's own token, and the only field saying whether the league has
     waivers at all rather than straight free agency. The waiver fields below
-    stay populated whichever it reads."""
+    stay populated either way."""
 
     waiver_order_reset: bool
     """True where the order is regenerated each period, false where a claiming
     team drops to last."""
 
     waiver_hours: int
+    """How long a player sits on waivers, a duration rather than an hour of day."""
+
     waiver_process_days: tuple[str, ...]
     """Day names, in ESPN's own spelling."""
 
     waiver_process_hour: int
+    """Which hour of those days claims process, in a zone ESPN does not state,
+    so this does not yield a moment on its own."""
+
     uses_acquisition_budget: bool
     acquisition_budget: int
     minimum_bid: int
     season_acquisition_limit: int | None
     """Nothing where the league sets no limit."""
+
+    matchup_acquisition_limit: int | None
+    """The cap that binds a single week rather than the season. Nothing where
+    the league sets no limit."""
+
+    matchup_limit_per_scoring_period: bool
+    """Whether that cap is spent per scoring period or per matchup period,
+    which differ wherever a matchup covers more than one week."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,14 +84,12 @@ class TradeRules:
     """Nothing where the league sets no limit."""
 
     review_window_hours: int
-    """How long a trade stays open to review once accepted. Zero is a value the
-    write endpoint accepts, so it is not a sign that review is off."""
+    """How long a trade stays open to review once accepted. Zero is a setting a
+    league can hold rather than a sign that review is off."""
 
     veto_votes_required: int
-    """Votes needed to overturn a trade. Independent of the review window: the
-    two are separate integers and ESPN accepts combinations that no review mode
-    describes, so neither one nor the pair reports which mode is configured.
-    ESPN publishes no review-mode field anywhere in these settings."""
+    """Independent of the review window beside it: ESPN reports no review mode,
+    and this pair does not encode one."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,12 +98,14 @@ class League:
     name: str
     season: int
     size: int
+    """The team count the league is configured for, which is a cap rather than
+    a count of the teams present."""
+
     scoring_type: str
     """ESPN's own token for how a matchup is decided."""
 
     current_scoring_period: int
-    """The newest week ESPN has opened, which is the one a read of current
-    players or matchups is about."""
+    """The week this read is scoped to, and the one to ask other reads for."""
 
     current_matchup_period: int
     first_scoring_period: int
@@ -104,17 +118,16 @@ class League:
     trade: TradeRules
 
 
-def _limit(value: int) -> int | None:
-    return None if value == NO_LIMIT else value
+def _limit(value: float) -> int | None:
+    return None if value == NO_LIMIT else int(value)
 
 
 def _scoring_rule(payload: Mapping[str, Any]) -> ScoringRule:
     return ScoringRule(
         stat_id=payload["statId"],
         points=payload["points"],
-        position_overrides={
-            int(position): points
-            for position, points in payload["pointsOverrides"].items()
+        points_overrides={
+            int(key): points for key, points in payload["pointsOverrides"].items()
         },
         is_reverse=payload["isReverseItem"],
     )
@@ -126,6 +139,7 @@ def _roster(payload: Mapping[str, Any]) -> RosterStructure:
             int(slot): count for slot, count in payload["lineupSlotCounts"].items()
         },
         lineup_lock=payload["lineupLocktimeType"],
+        roster_lock=payload["rosterLocktimeType"],
         uses_undroppable_list=payload["isUsingUndroppableList"],
     )
 
@@ -141,6 +155,8 @@ def _acquisition(payload: Mapping[str, Any]) -> AcquisitionRules:
         acquisition_budget=payload["acquisitionBudget"],
         minimum_bid=payload["minimumBid"],
         season_acquisition_limit=_limit(payload["acquisitionLimit"]),
+        matchup_acquisition_limit=_limit(payload["matchupAcquisitionLimit"]),
+        matchup_limit_per_scoring_period=payload["matchupLimitPerScoringPeriod"],
     )
 
 
@@ -162,10 +178,10 @@ def parse_league(payload: Any) -> League:
     """
     payload = payload or {}
     settings = payload.get("settings") or {}
-    status = payload.get("status") or {}
     scoring = settings.get("scoringSettings")
-    if scoring is None:
-        raise ValueError("no league settings")
+    status = payload.get("status")
+    if scoring is None or status is None:
+        raise ValueError("no league settings or status")
 
     return League(
         league_id=payload["id"],
@@ -173,7 +189,7 @@ def parse_league(payload: Any) -> League:
         season=payload["seasonId"],
         size=settings["size"],
         scoring_type=scoring["scoringType"],
-        current_scoring_period=status["latestScoringPeriod"],
+        current_scoring_period=payload["scoringPeriodId"],
         current_matchup_period=status["currentMatchupPeriod"],
         first_scoring_period=status["firstScoringPeriod"],
         final_scoring_period=status["finalScoringPeriod"],

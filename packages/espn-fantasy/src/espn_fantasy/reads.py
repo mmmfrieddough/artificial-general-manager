@@ -43,8 +43,8 @@ def _parsed[T](operation: str, payload: Any, parse: Callable[[Any], T]) -> T:
 async def read_league(http: EspnHttpClient, *, season: int, league_id: int) -> League:
     """The league's identity, where its season stands, and the rules it enforces.
 
-    One view carries all of it, so the overview and the configured rules are
-    always read from the same document and cannot disagree.
+    This view drops `teams` and `members`, which the view-less body returns, so
+    naming a team or its owner takes a second read.
     """
     payload = await http.get_json(
         operation=LEAGUE,
