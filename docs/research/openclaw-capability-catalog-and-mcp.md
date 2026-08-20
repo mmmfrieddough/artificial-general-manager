@@ -437,6 +437,11 @@ because nothing else will write it:
 }
 ```
 
+That block carries no runtime key, so the embedded runtime this section observed
+followed from the base URL above rather than from anything stated.
+`docs/research/openclaw-agent-runtime-selection.md` records the declaration the
+configuration has since added.
+
 The stored OAuth profile carries `accountId` and `chatgptPlanType`, which is
 where the workspace chosen at login lands, and an access token that expired ten
 days out. `openclaw models status` reports the plan, the remaining quota, and
@@ -454,9 +459,7 @@ Two smaller observations from the same runs. The `codex-supervisor` plugin ships
 disabled. Enabling it changed nothing about the route, which still went through
 the `openai-chatgpt-responses` transport with a
 `boundary-aware:openai-chatgpt-responses` stream strategy, meaning the embedded
-runtime rather than a native Codex harness; why that route was embedded, and
-what would have moved it, is taken up in
-`docs/research/openclaw-agent-runtime-selection.md`. It does register five tools of its
+runtime rather than a native Codex harness. It does register five tools of its
 own, `codex_endpoint_probe`, `codex_session_interrupt`, `codex_session_read`,
 `codex_session_send`, and `codex_sessions_list`, all of which the `minimal`
 profile then removed. And the subscription model arrived

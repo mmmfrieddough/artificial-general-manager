@@ -16,29 +16,49 @@ subscription route this refines.
 Two instruments, and section 3 is where they meet.
 
 The first calls the release's own selection functions directly under `node`,
-against the repository's `openclaw/config/openclaw.json` with one field mutated
-per case. `resolveAgentHarnessPolicy` answers which runtime the configuration
-resolves to and what named that runtime; `selectAgentHarness` answers which
-harness a run would then get. Both come from the modules the run path imports.
+against the repository's `openclaw/config/openclaw.json` with the fields each
+case names mutated. `resolveAgentHarnessPolicy` answers which runtime the
+configuration resolves to and what named that runtime; `selectAgentHarness`
+answers which harness a run would then get. Both come from the modules the run
+path imports.
 
 The second runs the Gateway on a loopback port under token auth and drives one
-turn through `chat.send`, against a copy of the same configuration with the
-channels removed, the MCP servers disabled, and the provider base URL pointed at
-a port nothing listens on, so that a run reaching the model fails visibly at the
-transport. Two runs, differing in the declared runtime id and nothing else.
+turn through `chat.send`. Its configuration is a copy of the same file with five
+changes: the channels removed, the MCP servers disabled, `gateway.auth.mode` set
+to `token`, the provider base URL pointed at a port nothing listens on, and the
+provider `api` set to `openai-completions`, since the subscription adapter has
+no credential here to run under. So the transport under the Gateway rows is not
+the deployed one, and a run reaching the model fails visibly at a refused
+connection. Two runs, differing in the declared runtime id and nothing else.
 
 ## 2. The runtime is chosen from the base URL when nothing declares it
 
-**Observed.** The release resolves `models.providers.<id>.agentRuntime.id` (and
-its per-model and per-agent equivalents) into a runtime id. Where no such key
-exists, the resolution is `auto` with source `implicit`, and one further rule
-applies to OpenAI: `openAIProviderUsesCodexRuntimeByDefault` turns `auto` into
-`codex` when the provider id normalizes to `openai` **and** the base URL is the
-official one. A custom base URL is what suppresses that default; the release's
-own comment on the function says so.
+**Observed.** The release resolves a runtime id from `agentRuntime.id`, read
+from four places in this order: an `agents.defaults.models` entry matching the
+model exactly, the provider's own `models[]` entry, an `agents.defaults.models`
+entry matching `openai/*`, and last `models.providers.<id>.agentRuntime`. The
+first three were set to `codex` in turn against a provider declaring `openclaw`,
+with the legacy `agents.defaults.agentRuntime` as a fourth case. So a per-model
+entry added later defeats a provider-level declaration, and the deployed
+`models[]` entry carries no `agentRuntime` today.
 
-The battery, against the repository configuration with one field changed per
-row:
+| Configuration, on top of the provider declaring `openclaw` | Resolved runtime | Source |
+| --- | --- | --- |
+| nothing added (repository file) | `openclaw` | provider |
+| `models[]` entry names `codex` | `codex` | model |
+| `agents.defaults.models["openai/gpt-5.6-sol"]` names `codex` | `codex` | model |
+| `agents.defaults.models["openai/*"]` names `codex` | `codex` | model |
+| `agents.defaults.agentRuntime` names `codex` | `openclaw` | provider |
+
+Where no such key exists anywhere, the resolution is `auto` with source
+`implicit`, and one further rule applies to OpenAI:
+`openAIProviderUsesCodexRuntimeByDefault` turns `auto` into `codex` when the
+provider id normalizes to `openai` **and** the base URL is the official one. A
+custom base URL is what suppresses that default; the release's own comment on
+the function says so.
+
+The battery, against the repository configuration with the fields each row
+names changed:
 
 | Configuration | Resolved runtime | Source | Harness |
 | --- | --- | --- | --- |
@@ -51,10 +71,11 @@ row:
 | declaration names `codex` | `codex` | provider | throws |
 
 The repository configuration carries `https://chatgpt.com/backend-api/codex`,
-which is the subscription endpoint rather than a runtime choice. So before the
-declaration this route was embedded as a side effect of an address chosen for
-authentication: the third row is the same file with the base URL swapped, and it
-resolves to the native Codex runtime with nothing else changed and no error.
+which is the subscription endpoint rather than a runtime choice, so before the
+declaration the resolution rested on an address chosen for authentication: rows
+two and three differ only in that address, and swapping it moves the resolved
+runtime from `auto` to `codex` with no error anywhere. The harness column did
+not move with it, for the reason section 4 gives.
 
 **Inferred:** that the same holds for any future OpenAI-compatible provider
 registered under an id normalizing to `openai`. Only the ids in the table above
@@ -118,15 +139,18 @@ Nothing here registered such a harness, so the branch was not run.
 
 **Observed.** The release's own type for the key reads: "Agent runtime id.
 Omitted uses `openclaw`; `auto` opts into plugin harness auto-selection." The
-first clause is wrong for this provider. Omitting the key produces `auto`, and
-for OpenAI on an official base URL `auto` produces `codex`. A reader trusting
-the comment would conclude the deployed configuration already pinned the
-embedded runtime by saying nothing.
+first clause is wrong about the resolution for this provider. Omitting the key
+produces `auto`, and for OpenAI on an official base URL `auto` produces `codex`.
+
+The comment happens to describe today's outcome, but only because section 4's
+fallback catches it, so it describes one state of the closure rather than the
+mechanism.
 
 ## 6. What this does not establish
 
-- **The Codex harness itself.** Nothing here ran one. Every claim about what a
-  registered harness would do is read from the selection code.
+- **The Codex harness itself**, which sections 2 and 4 mark inferred. Every
+  claim about what a registered harness would do is read from the selection
+  code.
 - **The subscription route.** These runs carried no credential and reached no
   provider. `docs/research/openclaw-capability-catalog-and-mcp.md` §9 is the
   record of a completed turn against the real endpoint.
@@ -143,7 +167,12 @@ Inside `nix develop .#openclaw`, with `OPENCLAW_STATE_DIR` and
 `OPENCLAW_CONFIG_PATH` at scratch paths and an `installation.json` beside the
 configuration. The direct instrument imports `resolveAgentHarnessPolicy` and
 `selectAgentHarness` from the release's `dist` and calls them with `provider`,
-`modelId`, and the parsed configuration. The Gateway instrument is:
+`modelId`, and the parsed configuration, with `$include` dropped.
+
+The Gateway instrument needs all five configuration changes section 1 lists,
+which are what make a run reproducible rather than optional: without the channel
+removal the Gateway refuses to start on the missing bot token, and without the
+base URL and `api` changes it reaches the real endpoint.
 
 ```console
 $ openclaw config validate
@@ -153,9 +182,8 @@ $ openclaw gateway call chat.send --url ws://127.0.0.1:19171 --token <token> \
     --expect-final
 ```
 
-`gateway.auth.mode` must be `token`, for the reason the capability-catalog
-record gives. The turn's outcome is in the Gateway's own log rather than in the
-`chat.send` reply, which returns as soon as the run starts.
+The turn's outcome is in the Gateway's own log rather than in the `chat.send`
+reply, which returns as soon as the run starts.
 
 ## 8. Revalidation triggers
 
