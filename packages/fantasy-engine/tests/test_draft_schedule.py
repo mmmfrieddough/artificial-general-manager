@@ -25,6 +25,8 @@ def derive(
     in_progress: bool = False,
     drafted: bool = False,
     now: datetime = WELL_AHEAD,
+    league_id: int = LEAGUE_ID,
+    season: int = SEASON,
 ) -> DraftDay:
     return derive_draft_day(
         date=date,
@@ -32,9 +34,13 @@ def derive(
         in_progress=in_progress,
         drafted=drafted,
         now=now,
-        league_id=LEAGUE_ID,
-        season=SEASON,
+        league_id=league_id,
+        season=season,
     )
+
+
+def keys(day: DraftDay) -> set[str]:
+    return {job.declaration_key for job in day.jobs}
 
 
 def test_the_anchors_hang_off_the_two_live_timestamps() -> None:
@@ -57,14 +63,28 @@ def test_the_final_anchor_follows_the_room_rather_than_the_first_pick() -> None:
     assert final.at == DRAFT_AT - timedelta(minutes=30)
 
 
-def test_an_anchor_already_past_is_due_rather_than_dropped() -> None:
+def test_an_anchor_already_behind_the_moment_is_reported_not_scheduled() -> None:
+    # A draft first seen three days out has no rehearsal left to schedule, and
+    # a one-shot at a past instant would fire again every time it is derived.
     day = derive(now=DRAFT_AT - timedelta(days=3))
 
-    assert [(job.mode, job.due) for job in day.jobs] == [
-        (DraftPrepMode.REHEARSAL, True),
-        (DraftPrepMode.PRIMARY, False),
-        (DraftPrepMode.FINAL, False),
+    assert [job.mode for job in day.jobs] == [
+        DraftPrepMode.PRIMARY,
+        DraftPrepMode.FINAL,
     ]
+    assert day.elapsed == (DraftPrepMode.REHEARSAL,)
+
+
+def test_a_draft_scheduled_inside_its_own_margin_still_says_so() -> None:
+    day = derive(now=ROOM_OPENS_AT - timedelta(minutes=10))
+
+    assert day.state is DraftState.SCHEDULED
+    assert day.jobs == ()
+    assert day.elapsed == (
+        DraftPrepMode.REHEARSAL,
+        DraftPrepMode.PRIMARY,
+        DraftPrepMode.FINAL,
+    )
 
 
 def test_moving_the_draft_moves_the_jobs_rather_than_adding_more() -> None:
@@ -74,13 +94,22 @@ def test_moving_the_draft_moves_the_jobs_rather_than_adding_more() -> None:
         available_date=ROOM_OPENS_AT + timedelta(days=2),
     )
 
-    keys = [job.declaration_key for job in before.jobs]
-    assert [job.declaration_key for job in after.jobs] == keys
-    assert len(set(keys)) == len(keys)
+    stable = [job.declaration_key for job in before.jobs]
+    assert [job.declaration_key for job in after.jobs] == stable
+    assert len(set(stable)) == len(stable)
     assert all(
         later.at == earlier.at + timedelta(days=2)
         for earlier, later in zip(before.jobs, after.jobs, strict=True)
     )
+
+
+def test_a_key_is_answerable_to_one_league_and_one_season() -> None:
+    # The key is create-or-converge, so one shared with next season's draft
+    # would silently move this season's jobs rather than sit beside them.
+    ours = keys(derive())
+
+    assert ours.isdisjoint(keys(derive(season=SEASON + 1)))
+    assert ours.isdisjoint(keys(derive(league_id=LEAGUE_ID + 1)))
 
 
 def test_a_deleted_schedule_is_a_state_rather_than_an_empty_answer() -> None:
@@ -98,7 +127,7 @@ def test_a_running_draft_takes_the_preparation_jobs_off_the_schedule() -> None:
 
 
 def test_a_finished_draft_reports_completion_over_a_schedule_espn_kept() -> None:
-    day = derive(drafted=True, in_progress=True)
+    day = derive(drafted=True)
 
     assert day.state is DraftState.COMPLETED
     assert day.jobs == ()

@@ -47,10 +47,9 @@ async def read_draft_schedule(
 ) -> DraftSchedule:
     """When the draft is, and whether it has started or finished.
 
-    Every decision anchored to the draft re-reads this. The owner may move the
-    date until the room opens, and ESPN deletes it when the league is not full
-    an hour ahead, so a value carried over from an earlier read describes a
-    draft that may have moved or that no longer exists.
+    The date is the owner's to move until the room opens, and ESPN's to
+    delete when the league is not full an hour ahead, so a value read earlier
+    may no longer hold.
     """
     payload = await http.get_json(
         operation=DRAFT_SCHEDULE,

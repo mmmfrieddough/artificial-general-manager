@@ -1,10 +1,8 @@
-"""The draft-day preparation jobs, derived from the settings in front of you.
+"""The draft-day preparation jobs, derived from the live draft settings.
 
-Nothing about the draft's timing is safe to keep. The owner may move the date
-until the room opens, and ESPN removes the schedule outright, rather than
-restoring an earlier value, when the league is not full an hour ahead. So the
-anchors below are a function of a live read taken this run, and a job whose
-moment has already passed is due rather than gone.
+The draft's timing is the owner's to move and ESPN's to delete, so nothing here
+is carried between runs: the anchors are a function of the timestamps passed in
+this time.
 """
 
 from dataclasses import dataclass
@@ -17,8 +15,8 @@ role-gated write surfaces with a week left to do something about it."""
 
 PRIMARY_LEAD = timedelta(hours=24)
 """The write that has to land. A full league can be rescheduled with less
-warning than a reconciliation interval, which a board already written
-survives and a board still pending does not."""
+warning than a reconciliation interval gives, and a board already written
+survives that where a pending one does not."""
 
 FINAL_MARGIN = timedelta(minutes=30)
 """Room ahead of the wall for one verification and one retry."""
@@ -37,15 +35,13 @@ class DraftPrepMode(Enum):
 
 class DraftState(Enum):
     UNSCHEDULED = auto()
-    """No start and no room-open time: a draft never scheduled, or one ESPN
-    deleted. A live read cannot tell those apart, and neither is nothing to
-    do."""
+    """No start and no room-open time. A draft nobody has scheduled and a
+    draft whose schedule was deleted arrive identically."""
 
     SCHEDULED = auto()
 
     IN_PROGRESS = auto()
-    """The board is closed to writes and preparation has nothing left to
-    prepare."""
+    """The board is closed to writes."""
 
     COMPLETED = auto()
 
@@ -60,16 +56,17 @@ class DraftPrepJob:
     a moment in it, so re-deriving after the owner moves the date carries the
     same job to the new time instead of leaving the old one behind."""
 
-    due: bool
-    """Its moment has passed, so it runs now rather than being scheduled. A
-    draft first seen inside a week has no future rehearsal, and the board that
-    run would have written is the reason the anchor exists."""
-
 
 @dataclass(frozen=True, slots=True)
 class DraftDay:
     state: DraftState
+
     jobs: tuple[DraftPrepJob, ...] = ()
+    """What the scheduler should hold, and by omission what it should drop."""
+
+    elapsed: tuple[DraftPrepMode, ...] = ()
+    """Anchors already behind the moment, reported rather than scheduled: a job
+    at a past instant would fire again on every derivation."""
 
 
 def declaration_key(*, league_id: int, season: int, mode: DraftPrepMode) -> str:
@@ -86,15 +83,11 @@ def derive_draft_day(
     league_id: int,
     season: int,
 ) -> DraftDay:
-    """Which preparation jobs the live settings call for.
+    """Which preparation jobs the live settings still call for.
 
-    A caller converges the scheduler on what comes back and retires every owned
-    key absent from it, so a moved draft is followed by re-derivation rather
-    than by an edit, and a deleted one leaves nothing behind to fire.
-
-    The flags close the window, never the clock: `in_progress` is a stored
-    field that has been seen set before the scheduled start, and the boundary
-    it stands for has no known expression in elapsed time.
+    The flags close the window, never the clock. ESPN has been seen setting
+    `in_progress` before the scheduled start, so no comparison of `now` against
+    the timestamps substitutes for reading them.
     """
     if drafted:
         return DraftDay(DraftState.COMPLETED)
@@ -117,8 +110,9 @@ def derive_draft_day(
                 declaration_key=declaration_key(
                     league_id=league_id, season=season, mode=mode
                 ),
-                due=at <= now,
             )
             for mode, at in anchors
+            if at > now
         ),
+        tuple(mode for mode, at in anchors if at <= now),
     )

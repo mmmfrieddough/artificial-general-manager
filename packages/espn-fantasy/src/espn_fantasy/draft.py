@@ -9,17 +9,13 @@ from typing import Any
 class DraftSchedule:
     date: datetime | None
     """When the draft starts. Nothing where the league never scheduled one, and
-    nothing where ESPN reset a schedule it had: the reset removes the field
-    rather than restoring an earlier value, so this read cannot tell the two
-    apart."""
+    nothing where ESPN reset a schedule it had, since the reset removes the
+    field rather than restoring an earlier value."""
 
     available_date: datetime | None
     """When the draft room opens, and when the schedule itself freezes. Read
-    rather than computed from `date`, which it trails by an hour for a snake
-    draft and equals for an autopick one, having no room to open."""
-
-    draft_type: str
-    """ESPN's own token, carrying the format and the mode together."""
+    rather than computed from `date`, which it precedes by an hour for a
+    snake draft and equals for an autopick one, having no room to open."""
 
     in_progress: bool
     """ESPN's flag for a running draft, and the only thing that says whether
@@ -37,10 +33,10 @@ def _instant(value: Any) -> datetime | None:
 def parse_draft_schedule(payload: Any) -> DraftSchedule:
     """Build the draft's schedule and state from `mSettings` and `mDraftDetail`.
 
-    The two timestamps are read permissively and everything around them
-    strictly. ESPN removes them outright when it resets a schedule, so their
-    absence is a state the league can be in, where a missing sub-object is an
-    unhonoured view.
+    The two timestamps are read permissively and the objects holding them
+    strictly, because absence means opposite things at the two levels: a
+    dropped timestamp is a league with no draft, a missing sub-object is a view
+    ESPN did not honour.
     """
     payload = payload or {}
     settings = (payload.get("settings") or {}).get("draftSettings")
@@ -51,7 +47,6 @@ def parse_draft_schedule(payload: Any) -> DraftSchedule:
     return DraftSchedule(
         date=_instant(settings.get("date")),
         available_date=_instant(settings.get("availableDate")),
-        draft_type=settings["type"],
         in_progress=detail["inProgress"],
         drafted=detail["drafted"],
     )
