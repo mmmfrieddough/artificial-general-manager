@@ -9,8 +9,9 @@ Two tools that share a protocol implementation:
   running an experiment battery, and produces a report. This is what produced
   the August 2 results in `docs/research/espn-draft-api.md`.
 
-Everything both tools claim about ESPN is cited to a section of that document.
-Neither is a specification and neither authorizes a feature.
+Everything both tools claim about ESPN is cited to a section of that document,
+or of `docs/research/espn-draft-strategy-writes.md` where the claim is about
+writing the board. Neither is a specification and neither authorizes a feature.
 
 ## Quick start
 
@@ -45,7 +46,7 @@ exist. This one reproduces the behaviour that has actually cost us drafts:
 | Illegal writes return `ERROR 1 <url-encoded>` | Rejections are explicit, so don't treat silence as rejection |
 | `mDraftDetail` reports nothing mid-draft | REST cannot drive live decisions; the socket is the only live source |
 | D/ST player ids are negative | A `playerId > 0` filter silently drops every defence; the filled-pick test is `playerId !== -1` |
-| `draftStrategy` lives on the league `mTeam` view | It is absent from the team endpoint |
+| `draftStrategy` is on the team endpoint and the league `mTeam` view | Either read returns a truthy `{}` rather than nothing for a team you do not own, so a presence check reports a board that is not there |
 
 `PROVEN` in `src/mockserver.js` is observed ESPN behaviour — changing an entry
 means new evidence. `HYPOTHESES` is what we have not established yet; the

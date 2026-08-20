@@ -144,6 +144,8 @@ connection receives `INIT`, `TOKEN`, `AUTOSUGGEST`, `JOINED`, and then live
 | 409 | *(message only)* `Inputted league size is smaller than current league size` | Shrinking an existing league |
 | 409 | `INVALID_TEAM_COUNT` | Creating a league with fewer than 4 teams |
 | 409 | `DRAFT_ALREADY_INPROGRESS` | Writing `draftStrategy` after the draft has **started** (§5.3) |
+| 409 | `DRAFT_ALREADY_COMPLETE` | Writing `draftStrategy` once the draft has **completed**, with `inProgress` already back to `false` (`espn-draft-strategy-writes.md` §4) |
+| 401 | `AUTH_UNAUTHORIZED_FOR_TEAM` | Writing a team you do not own. Distinct from `AUTH_NOT_LEAGUE_MANAGER`, and evaluated before draft state (`espn-draft-strategy-writes.md` §5) |
 | 409 | `SETTINGS_INVALID_DRAFT_INPROGRESS` | Changing the draft **schedule** after the room opens at `availableDate` (§5.3) |
 
 Directly relevant to `NFR-REL-007`: the status code alone is not the signal, the
@@ -587,9 +589,16 @@ expanding a short list is not proof about the autopick code path.
 |---|---|---|
 | `draftSettings.date` — the schedule | **`availableDate`**, when the room opens | `409 SETTINGS_INVALID_DRAFT_INPROGRESS` |
 | `draftStrategy` — list, exclusions, round rules | while `draftDetail.inProgress` is set | `409 DRAFT_ALREADY_INPROGRESS` |
+| `draftStrategy` — same fields, second condition | once the draft has **completed**, `inProgress` notwithstanding | `409 DRAFT_ALREADY_COMPLETE` |
 | **all** league settings | once a draft has **completed** | `409 "Settings change cannot be made after draft."` |
 
-The third is cleared only by the reset call in §3.5. Note also that
+The second `draftStrategy` row was added on August 20, 2026 by
+`espn-draft-strategy-writes.md` §4, which observed the refusal in a league with
+`drafted: true` and `inProgress: false`. Reading this table as giving the board
+one closing condition is the stale rule it corrects.
+
+The third is cleared only by the reset call in §3.5, and so is the new second
+row. Note also that
 `inProgress` is a **stored, directly writable field** rather than something
 derived from the schedule (§3.5), so the second row is a statement about a flag,
 not about a moment in time — three separate attempts to express it as a function

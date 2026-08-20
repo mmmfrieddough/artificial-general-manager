@@ -231,9 +231,9 @@ const pool = () => players.load().ordered
       assert.strictEqual(r.status, 200);
     });
 
-    await check('draftStrategy is readable on the league mTeam view, not the team endpoint', async () => {
-      const team = await (await fetch(`${base}/teams/1`)).json();
-      assert.ok(!team.draftStrategy, 'team endpoint exposed draftStrategy');
+    await check('draftStrategy is readable on the team endpoint and the league mTeam view', async () => {
+      const team = await (await fetch(`${base}/teams/1?view=mTeam`)).json();
+      assert.ok(team.draftStrategy.draftList.length, 'team endpoint lacked draftStrategy');
       const lg = await (await fetch(`${base}?view=mTeam`)).json();
       const mine = lg.teams.find((t) => t.id === 1);
       assert.ok(mine.draftStrategy.draftList.length, 'mTeam view lacked draftStrategy');
