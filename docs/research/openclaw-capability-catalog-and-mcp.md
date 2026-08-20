@@ -454,7 +454,9 @@ Two smaller observations from the same runs. The `codex-supervisor` plugin ships
 disabled. Enabling it changed nothing about the route, which still went through
 the `openai-chatgpt-responses` transport with a
 `boundary-aware:openai-chatgpt-responses` stream strategy, meaning the embedded
-runtime rather than a native Codex harness. It does register five tools of its
+runtime rather than a native Codex harness; why that route was embedded, and
+what would have moved it, is taken up in
+`docs/research/openclaw-agent-runtime-selection.md`. It does register five tools of its
 own, `codex_endpoint_probe`, `codex_session_interrupt`, `codex_session_read`,
 `codex_session_send`, and `codex_sessions_list`, all of which the `minimal`
 profile then removed. And the subscription model arrived
