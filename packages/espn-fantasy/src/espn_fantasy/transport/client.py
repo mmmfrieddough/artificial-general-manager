@@ -30,17 +30,32 @@ class EspnTransportError(Exception):
         self.operation = operation
 
 
+@dataclass(frozen=True, slots=True)
+class EspnErrorEnvelope:
+    """The error object ESPN sends with a refusal it made itself."""
+
+    messages: tuple[str, ...]
+    error_type: str | None
+    """ESPN's own name for the refusal. Not every one carries it: a payload it
+    cannot parse comes back with `messages` alone."""
+
+
 class EspnStatusError(EspnTransportError):
     """ESPN answered with a status the adapter will not retry or interpret.
 
     A `403` arrives here. Classifying it as expiry, a bot control, or an
     endpoint migration needs separate credential-health evidence, which the
     status code on its own does not supply.
+
+    `error` is nothing where the refusal never reached ESPN's own service.
     """
 
-    def __init__(self, operation: str, status_code: int) -> None:
+    def __init__(
+        self, operation: str, status_code: int, error: EspnErrorEnvelope | None
+    ) -> None:
         super().__init__(operation, f"ESPN returned HTTP {status_code}")
         self.status_code = status_code
+        self.error = error
 
 
 class EspnUnavailableError(EspnTransportError):
@@ -157,6 +172,28 @@ def _parse_polling_interval(value: str | None) -> float | None:
     except ValueError:
         return None
     return float(seconds) if seconds > 0 else None
+
+
+def _error_envelope(response: httpx.Response) -> EspnErrorEnvelope | None:
+    """ESPN's error object, which an edge or a maintenance page does not send.
+
+    Nothing here raises. A refusal answered in HTML is still a refusal, and
+    replacing its status with a decoding failure would lose the one fact the
+    caller had.
+    """
+    try:
+        body = response.json()
+        messages = tuple(str(message) for message in body["messages"])
+    except (ValueError, KeyError, TypeError):
+        return None
+    try:
+        error_type = body["details"][0]["type"]
+    except (KeyError, IndexError, TypeError):
+        error_type = None
+    return EspnErrorEnvelope(
+        messages=messages,
+        error_type=error_type if isinstance(error_type, str) else None,
+    )
 
 
 def _is_retryable(status_code: int) -> bool:
@@ -448,4 +485,4 @@ class EspnHttpClient:
                 raise EspnUnavailableError(
                     operation, f"ESPN returned HTTP {status}", status_code=status
                 )
-            raise EspnStatusError(operation, status)
+            raise EspnStatusError(operation, status, _error_envelope(response))

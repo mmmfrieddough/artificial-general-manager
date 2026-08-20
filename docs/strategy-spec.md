@@ -1509,12 +1509,19 @@ league's scoring archetype; repository availability factors; current
 6. Estimate draft depth from ESPN rank **as a price signal only**, and derive the
    positional replacement baselines (VORP, ADR 0036).
 7. Order the board by value over replacement.
-8. Read `inProgress` immediately before writing. If set, do not write; report the
-   closed window (`FR-WRITE-014`).
+8. Read `inProgress` **and** `drafted` immediately before writing. Either one
+   closes the board, so do not write; report which closed it (`FR-WRITE-014`).
+   A draft in progress is a window shut for now; a completed draft is one that
+   reopens only through the commissioner's draft reset, so the second is
+   reported as terminal and no later mode retries it.
 9. Write the ordered `draftStrategy.draftList`, clearing `positionStrategy` and
    `roundStrategy` explicitly rather than assuming a reset cleared them.
 10. Verify by fresh read, never from the response body — a `409` omitting the
-    object is not evidence that it was cleared (`FR-WRITE-013`).
+    object is not evidence that it was cleared (`FR-WRITE-013`). Classify a
+    refusal by its typed error, never by its status: both closing conditions
+    carry the same one, so a status read alone reports a draft still to come as
+    a draft already over. Where ESPN sends no type, only the unparseable
+    payload is recoverable from the status; report the rest unclassified.
 11. In `final` mode, cut tiers and build the tier sheet. A tier breaks where a
     gap exceeds `k` times the median gap in a ±`W` neighbourhood within position
     (ADR 0037). Carry boundaries **with their value gaps**, the owner's pick
