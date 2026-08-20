@@ -4,12 +4,7 @@ import json
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from .activity import (
-    TRANSACTION_TOPIC,
-    ActivityTopic,
-    activity_filter,
-    parse_activity,
-)
+from .activity import ActivityTopic, activity_filter, parse_activity
 from .draft import (
     DraftRecord,
     DraftSchedule,
@@ -23,11 +18,9 @@ from .players import Player, parse_players, player_stat_filter
 from .rosters import Roster, parse_roster, parse_rosters
 from .teams import Team, parse_teams
 from .transactions import (
-    TradeInbox,
     Transaction,
     parse_pending_transactions,
     parse_transactions,
-    trade_inbox,
 )
 from .transport import EspnHttpClient, EspnUnavailableError
 
@@ -222,7 +215,6 @@ async def read_recent_activity(
     *,
     season: int,
     league_id: int,
-    topic_types: Sequence[str] = (TRANSACTION_TOPIC,),
     limit: int = DEFAULT_ACTIVITY_LIMIT,
     offset: int = 0,
 ) -> tuple[ActivityTopic, ...]:
@@ -237,9 +229,7 @@ async def read_recent_activity(
         operation=ACTIVITY,
         url=f"{_league_url(season, league_id)}/communication/",
         params={"view": "kona_league_communication"},
-        fantasy_filter=json.dumps(
-            activity_filter(topic_types=topic_types, limit=limit, offset=offset)
-        ),
+        fantasy_filter=json.dumps(activity_filter(limit=limit, offset=offset)),
     )
     return _parsed(ACTIVITY, payload, parse_activity)
 
@@ -277,16 +267,3 @@ async def read_pending_transactions(
         params={"view": "mPendingTransactions"},
     )
     return _parsed(PENDING_TRANSACTIONS, payload, parse_pending_transactions)
-
-
-async def read_trade_inbox(
-    http: EspnHttpClient, *, season: int, league_id: int, team_id: int
-) -> TradeInbox:
-    """One team's outstanding trades, sorted by who owes the next answer.
-
-    Trades that have already resolved are not here, which is what makes this
-    answerable at all: the history view would still report a declined offer as
-    pending.
-    """
-    pending = await read_pending_transactions(http, season=season, league_id=league_id)
-    return trade_inbox(pending, team_id=team_id)

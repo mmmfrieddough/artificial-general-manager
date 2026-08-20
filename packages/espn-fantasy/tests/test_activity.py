@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import FakeClock, build_client
+from conftest import SWID, FakeClock, build_client
 from espn_fantasy import read_recent_activity
 from espn_fantasy.activity import parse_activity
 
@@ -22,7 +22,7 @@ def message_body(message_type_id: int, **extra: Any) -> dict[str, Any]:
         "id": f"message-{message_type_id}",
         "messageTypeId": message_type_id,
         "date": HAPPENED_AT,
-        "author": "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}",
+        "author": SWID,
     } | extra
 
 
@@ -50,7 +50,6 @@ def test_a_trade_offer_is_decoded_from_the_id_the_league_actually_emits() -> Non
         }
     )
 
-    # A reader matching only the other trade-proposal id sees no offer at all.
     assert [message.event for message in topic.messages] == [
         "TRANSACTION_TRADE_PROPOSAL_TRADE",
         "TRANSACTION_TRADE_PROPOSAL_TRADE",
@@ -90,7 +89,9 @@ async def test_the_feed_is_asked_for_with_the_sort_its_limit_requires() -> None:
 
     http = build_client(handler, clock=FakeClock())
     try:
-        await read_recent_activity(http, season=2026, league_id=9998887, limit=10)
+        await read_recent_activity(
+            http, season=2026, league_id=9998887, limit=10, offset=25
+        )
     finally:
         await http.aclose()
 
@@ -99,6 +100,5 @@ async def test_the_feed_is_asked_for_with_the_sort_its_limit_requires() -> None:
     topics = json.loads(request.headers["X-Fantasy-Filter"])["topics"]
     assert topics["filterType"]["value"] == ["ACTIVITY_TRANSACTIONS"]
     assert topics["limit"] == 10
-    # ESPN rejects a limit with no sort, and the sort is also what decides
-    # which topics a bounded read gets back at all.
+    assert topics["offset"] == 25
     assert topics["sortMessageDate"] == {"sortPriority": 1, "sortAsc": False}

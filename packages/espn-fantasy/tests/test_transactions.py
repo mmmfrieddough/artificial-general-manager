@@ -4,21 +4,21 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import FakeClock, build_client
-from espn_fantasy import read_trade_inbox, resolutions
+from conftest import SWID, FakeClock, build_client
+from espn_fantasy import read_pending_transactions, resolutions
 from espn_fantasy.transactions import (
     LEAGUE_PROCESSOR_MEMBER,
     parse_pending_transactions,
     parse_transactions,
     trade_inbox,
 )
+from espn_fantasy.transport import EspnUnavailableError
 
 pytestmark = pytest.mark.anyio
 
 OUR_TEAM = 4
 OTHER_TEAM = 1
 THIRD_TEAM = 2
-MEMBER = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}"
 OFFERED_AT = 1_755_000_000_000
 ANSWERED_AT = 1_755_000_060_000
 
@@ -47,7 +47,7 @@ def record_body(
     status: str | None = "EXECUTED",
     execution_type: str = "EXECUTE",
     team_id: int = OUR_TEAM,
-    member_id: str | None = MEMBER,
+    member_id: str | None = SWID,
     related: str | None = None,
     proposed: int = OFFERED_AT,
     items: list[dict[str, Any]] | None = None,
@@ -140,6 +140,18 @@ def test_nothing_pending_drops_the_key_and_is_not_a_failure() -> None:
     assert parse_pending_transactions({"status": {}, "draftDetail": {}}) == ()
 
 
+async def test_a_body_espn_sent_nothing_in_is_not_read_as_nothing_pending() -> None:
+    # What the transactions sub-resource answers this view with.
+    http = build_client(
+        lambda request: httpx.Response(200, content=b""), clock=FakeClock()
+    )
+    try:
+        with pytest.raises(EspnUnavailableError):
+            await read_pending_transactions(http, season=2026, league_id=9998887)
+    finally:
+        await http.aclose()
+
+
 def test_a_history_without_its_key_is_a_failure() -> None:
     with pytest.raises(ValueError):
         parse_transactions({"status": {}, "draftDetail": {}})
@@ -189,7 +201,7 @@ def test_the_inbox_sorts_by_who_owes_the_answer() -> None:
     assert [record.transaction_id for record in inbox.under_review] == ["reviewing"]
 
 
-async def test_the_trade_inbox_reads_the_league_address() -> None:
+async def test_the_pending_read_asks_the_league_rather_than_the_sub_resource() -> None:
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -198,15 +210,13 @@ async def test_the_trade_inbox_reads_the_league_address() -> None:
 
     http = build_client(handler, clock=FakeClock())
     try:
-        inbox = await read_trade_inbox(
-            http, season=2026, league_id=9998887, team_id=OUR_TEAM
+        outstanding = await read_pending_transactions(
+            http, season=2026, league_id=9998887
         )
     finally:
         await http.aclose()
 
     (request,) = seen
-    # The transactions sub-resource serves this view a zero-byte body, which
-    # would read as an empty inbox forever.
     assert request.url.path.endswith("/seasons/2026/segments/0/leagues/9998887")
     assert request.url.params.get("view") == "mPendingTransactions"
-    assert inbox.incoming == ()
+    assert outstanding == ()

@@ -31,12 +31,17 @@ from .reads import (
     read_roster,
     read_rosters,
     read_teams,
-    read_trade_inbox,
     read_transactions,
 )
 from .rosters import Roster, RosterEntry
 from .teams import Team, TeamRecord
-from .transactions import TradeInbox, Transaction, TransactionItem, resolutions
+from .transactions import (
+    TradeInbox,
+    Transaction,
+    TransactionItem,
+    resolutions,
+    trade_inbox,
+)
 
 __all__ = [
     "AcquisitionRules",
@@ -82,7 +87,7 @@ __all__ = [
     "read_roster",
     "read_rosters",
     "read_teams",
-    "read_trade_inbox",
     "read_transactions",
     "resolutions",
+    "trade_inbox",
 ]

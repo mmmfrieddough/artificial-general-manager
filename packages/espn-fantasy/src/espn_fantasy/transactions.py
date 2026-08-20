@@ -1,11 +1,7 @@
 """Transactions: what a team filed, what is outstanding, and what answered it.
 
-Resolving a transaction never rewrites the record it resolves. A declined
-offer, a vetoed one and a claim ESPN's own job processed all keep the status
-they were created with, so a record reading `PENDING` says where it started
-rather than where it stands. What answers a record is a separate record naming
-it, and correlating those is the only way to tell a live offer from one refused
-hours ago.
+Resolving a transaction never rewrites the record it resolves, so a record's
+own status says the stage it was created at rather than where it stands.
 """
 
 from collections.abc import Mapping, Sequence
@@ -30,8 +26,8 @@ class TransactionItem:
     """Negative for a defence, as everywhere else ESPN names a player."""
 
     action: str
-    """ESPN's own token for what happened to the player: `ADD`, `DROP`, `TRADE`
-    and `DRAFT` observed."""
+    """ESPN's own token for what happened to the player. `ADD`, `DROP`, `TRADE`
+    and `DRAFT` are part of a wider set."""
 
     from_team_id: int
     to_team_id: int
@@ -52,8 +48,7 @@ class Transaction:
     member at all, and nothing where ESPN's own job filed the record."""
 
     filed_by_league_processor: bool
-    """Whether ESPN's nightly job wrote this rather than a person, which is the
-    other reason `member_id` is empty."""
+    """Whether ESPN's nightly job wrote this rather than a person."""
 
     stage: str
     """ESPN's transaction `type` token, which names the stage the view being
@@ -105,16 +100,11 @@ class TradeInbox:
     """One team's trades, as far as the reading session can see them.
 
     Pending items are scoped to the session that reads them, so this is the
-    reading account's own view and not the league's. Trades between other teams
-    are not here even where a review makes one visible.
+    reading account's own view and not the league's.
     """
 
     incoming: tuple[Transaction, ...]
-    """Offers another team made, awaiting this team's answer."""
-
     outgoing: tuple[Transaction, ...]
-    """Offers this team made, awaiting an answer."""
-
     under_review: tuple[Transaction, ...]
     """Trades this team is party to that were accepted and are waiting out the
     league's review window."""
@@ -148,7 +138,6 @@ def _transaction(payload: Mapping[str, Any]) -> Transaction:
         member_id=None if filed_by_processor else member,
         filed_by_league_processor=filed_by_processor,
         stage=payload["type"],
-        # Absent on an acceptance record, where reading it directly raises.
         status=payload.get("status"),
         execution_type=payload["executionType"],
         scoring_period=payload["scoringPeriodId"],
@@ -175,9 +164,8 @@ def _records(payloads: Any) -> tuple[Transaction, ...]:
 def parse_transactions(payload: Any) -> tuple[Transaction, ...]:
     """Build the transaction history.
 
-    The key is required. A league with nothing in its history has not been
-    observed, so its absence is a view ESPN did not honour rather than a league
-    that has done nothing.
+    The key is required: a body without it is a view ESPN did not honour rather
+    than a league that has done nothing.
     """
     transactions = (payload or {}).get("transactions")
     if transactions is None:
@@ -189,10 +177,13 @@ def parse_pending_transactions(payload: Any) -> tuple[Transaction, ...]:
     """Build what is outstanding for the reading session.
 
     The key is dropped entirely when nothing is pending, which is the ordinary
-    state and not a failure. Nothing else distinguishes that body from a view
-    ESPN stopped honouring, so an empty read is taken at face value.
+    state and not a failure. An empty body is not that: an address that does
+    not serve this view answers with one, so accepting it would report nothing
+    outstanding for a question ESPN never answered.
     """
-    return _records((payload or {}).get("pendingTransactions") or ())
+    if payload is None:
+        raise ValueError("no body")
+    return _records(payload.get("pendingTransactions") or ())
 
 
 def resolutions(
@@ -210,6 +201,13 @@ def resolutions(
         if record.related_transaction_id is not None:
             answers.setdefault(record.related_transaction_id, []).append(record)
     return {target: tuple(found) for target, found in answers.items()}
+
+
+def _moves_for(record: Transaction, team_id: int) -> bool:
+    return any(
+        item.from_team_id == team_id or item.to_team_id == team_id
+        for item in record.items
+    )
 
 
 def trade_inbox(pending: Sequence[Transaction], *, team_id: int) -> TradeInbox:
@@ -233,11 +231,4 @@ def trade_inbox(pending: Sequence[Transaction], *, team_id: int) -> TradeInbox:
         incoming=tuple(incoming),
         outgoing=tuple(outgoing),
         under_review=tuple(under_review),
-    )
-
-
-def _moves_for(record: Transaction, team_id: int) -> bool:
-    return any(
-        item.from_team_id == team_id or item.to_team_id == team_id
-        for item in record.items
     )
