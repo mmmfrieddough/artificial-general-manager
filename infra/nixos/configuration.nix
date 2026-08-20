@@ -55,10 +55,12 @@
   };
 
   # The unit appends its output to a file instead of the journal, so nothing
-  # else bounds it. Truncating in place keeps the descriptor the running process
-  # is holding open.
+  # else bounds it. A size as well as the inherited weekly schedule, which
+  # bounds elapsed time rather than bytes; truncating in place keeps the
+  # descriptor the running process is holding open.
   services.logrotate.settings.openclaw-gateway = {
     files = config.services.openclaw-gateway.logPath;
+    maxsize = "128M";
     copytruncate = true;
     compress = true;
   };

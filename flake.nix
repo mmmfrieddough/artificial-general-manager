@@ -14,9 +14,9 @@
     # move the build off that pin.
     nix-openclaw.url = "github:openclaw/nix-openclaw/v2026.7.1";
 
-    # The declared disk layout the installer partitions against. It follows our
-    # nixpkgs because its modules become part of the host configuration and are
-    # evaluated with the same package set the host is built from.
+    # The declared disk layout the installer partitions against. Following our
+    # nixpkgs keeps a second one out of the lock: the module takes its packages
+    # from whichever configuration imports it either way.
     disko.url = "github:nix-community/disko";
     disko.inputs.nixpkgs.follows = "nixpkgs";
   };

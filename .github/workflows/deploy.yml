@@ -35,6 +35,11 @@ jobs:
         with:
           determinate: false
       - run: nix develop .#infra --command ansible-galaxy collection install -r infra/ansible/requirements.yml
+      # Also before the server exists, for the same reason the step above is: a
+      # configuration that does not evaluate has nothing to install, and finding
+      # that out afterwards leaves a machine created and billed.
+      - name: Evaluate the host configuration
+        run: nix eval --raw .#nixosConfigurations.agm.config.system.build.toplevel.drvPath
       - name: Provision the host
         env:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
@@ -72,9 +77,13 @@ jobs:
             > "$RUNNER_TEMP/host/etc/openclaw/secrets.env"
           # The keys the provider installed on the bootstrap image belong to an
           # account the installation replaces, so the host is given them again.
+          install -m 644 /dev/null "$RUNNER_TEMP/host/etc/ssh/authorized_keys.d/root"
           printf '%s' "$HETZNER_HOST_SSH_KEYS" | jq -r '.[].public_key' \
             > "$RUNNER_TEMP/host/etc/ssh/authorized_keys.d/root"
       - name: Install the configuration, or converge a host that has it
+        # The default shell sets no pipefail, and the archive below would then
+        # reach the host truncated whenever the local `tar` failed.
+        shell: bash
         run: |
           address=$(cat "$RUNNER_TEMP/address")
           key="$RUNNER_TEMP/ssh/deploy"
@@ -84,18 +93,29 @@ jobs:
           options=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10)
 
           # The provider reports the server running well before sshd answers.
-          for attempt in $(seq 60); do
+          reachable=""
+          for _ in $(seq 60); do
             if ssh -i "$key" "${options[@]}" "root@$address" true 2>/dev/null; then
+              reachable=yes
               break
-            fi
-            if [ "$attempt" = 60 ]; then
-              echo "Nothing answered on SSH at $address."
-              exit 1
             fi
             sleep 5
           done
+          if [ -z "$reachable" ]; then
+            # Once more with its own complaint, which separates a key the server
+            # was never built with from a host that is not listening.
+            ssh -i "$key" "${options[@]}" "root@$address" true || true
+            echo "Gave up reaching $address over SSH."
+            exit 1
+          fi
 
-          if ssh -i "$key" "${options[@]}" "root@$address" test -e /etc/NIXOS; then
+          # As an answer rather than an exit status: a connection that fails
+          # part way through looks exactly like a file that is not there, and
+          # the two differ by whether the host is reinstalled from scratch.
+          state=$(ssh -i "$key" "${options[@]}" "root@$address" \
+            'if test -e /etc/NIXOS; then echo installed; else echo bootstrap; fi')
+
+          if [ "$state" = installed ]; then
             # `--no-same-owner`: the archive carries the runner's ids, and every
             # file in it belongs to root on the host.
             tar -C "$RUNNER_TEMP/host" -cf - . \
@@ -107,7 +127,7 @@ jobs:
               nixos-rebuild switch --flake .#agm --target-host "root@$address" \
               --use-substitutes
             echo "Converged the host that was already installed." >> "$GITHUB_STEP_SUMMARY"
-          else
+          elif [ "$state" = bootstrap ]; then
             # `--build-on local`: the tier has four gigabytes of RAM and the
             # sizing constraints assume nothing is ever built on it.
             nix develop .#infra --command nixos-anywhere \
@@ -119,4 +139,7 @@ jobs:
               --extra-files "$RUNNER_TEMP/host" \
               --build-on local
             echo "Installed NixOS over the bootstrap image." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The host answered \"$state\", which names neither case."
+            exit 1
           fi
