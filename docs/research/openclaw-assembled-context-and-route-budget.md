@@ -61,9 +61,13 @@ are **Observed**.
 `OQ-CONTEXT-07` names three candidates in descending fidelity. Two of them exist
 at this pin and both were exercised.
 
-**Provider-side capture** is ground truth and needs nothing from OpenClaw. It is
-available only against an endpoint you control, so it covers a stand-in provider
-and not the live subscription route.
+**Provider-side capture** is ground truth and needs nothing from OpenClaw. A
+stand-in provider is the simplest form and is what most of this record uses, but
+it only covers a route you can point at yourself. Section 2.1 records the form
+that does not have that limit.
+
+**The debug proxy** is the release's own provider-side capture, and it is the
+answer to `OQ-CONTEXT-07`'s mechanism question. Section 2.1.
 
 **The per-session trajectory** is written without being asked, to
 `<state>/agents/<agent>/sessions/<session>.trajectory.jsonl`. A single turn
@@ -78,6 +82,41 @@ model.completed  trace.artifacts  session.ended
 `systemPrompt`, `prompt`, `messages`, `tools`, `imagesCount`, `streamStrategy`,
 `transport`, and `transcriptLeafId`, and the record itself is tagged with
 provider, model id, and model API.
+
+### 2.1 The debug proxy captures the bytes, against any route
+
+`openclaw proxy run -- <command>` runs a child command with capture enabled.
+`openclaw proxy coverage` reports eleven transports, nine captured and none
+uncovered, and the relevant entry is the one every provider goes through:
+
+```json
+{
+  "id": "provider-transport-fetch",
+  "label": "Provider HTTP transport",
+  "protocols": ["http", "https", "sse"],
+  "status": "captured",
+  "notes": "Central provider fetch seam routes through explicit proxy overrides and records request/response payloads."
+}
+```
+
+A turn run under it logged `proxy=env` on the provider fetch and stored the
+exchange in `capture_events` and `capture_blobs` in the state database. The
+request blob decompresses to 24,925 bytes, byte-for-byte the request the
+stand-in provider recorded, and **the tool schemas are complete**: the `message`
+tool carries all 27 properties including `gatewayToken`, `action` carries its
+`["send"]` enum, `targets` carries its item schema, and `memory_get` carries
+`["memory", "wiki", "all"]`. None of the depth-6 truncation of section 3 is
+present.
+
+It also writes its own root CA to `<state>/debug-proxy/certs/root-ca.pem`, so it
+terminates TLS rather than requiring the endpoint's cooperation.
+
+**Inferred:** that it therefore captures the live ChatGPT/Codex route, which is
+HTTPS through the same `provider-transport-fetch` seam. That follows from the
+coverage entry and the CA, and was **not** observed, because no auth profile
+exists here to complete a Codex turn. This is the one step needed to close both
+the transport gap and the absence-assertion gap, and it is a single run once a
+credential is available.
 
 Neither mechanism reports token counts, and neither labels component boundaries
 as data. `NFR-OBS-013` requires both, so whatever emits the artifact has to
@@ -139,11 +178,13 @@ five `message` properties and dropped the fifth. It is adequate for composition
 and size. It is not adequate for the absence assertion, which needs schemas in
 full.
 
-Put beside section 2, that leaves the deployed route with no mechanism for the
-absence assertion at this pin: the trajectory truncates schemas, and
-provider-side capture needs an endpoint under your control, which the ChatGPT
-subscription backend is not. `OQ-CONTEXT-07` retains its blocking scope for that
-reason.
+The mechanism that does carry it is section 2.1's debug proxy, which recorded
+the same turn with every schema intact. So the answer to `OQ-CONTEXT-07` is two
+mechanisms with a division of labor rather than one: the trajectory is the
+always-on record, written without being asked, and is what the routine
+`NFR-OBS-013` composition artifact should be built from; the debug proxy is the
+ground-truth capture, run deliberately, and is what the `NFR-SEC-013` absence
+assertion has to use.
 
 ### 3.1 Reconciling the system prompt size with the previous record
 
@@ -511,9 +552,9 @@ turn's codeword. Both commands exited zero, the triggering turn first.
   OpenAI-completions protocol, while `openclaw/config/openclaw.json` declares
   `openai-chatgpt-responses`. Two claims inherit that gap: section 3's treatment
   of the `{type, function}` envelope as presentational, and section 7's finding
-  that provider-reported usage drives the post-turn threshold. The previous
-  record closed the same split by re-running through the real Codex runtime;
-  this one could not, for the auth reason above.
+  that provider-reported usage drives the post-turn threshold. Section 2.1 is
+  the instrument that closes it, and closing it is one proxied Codex turn once a
+  credential exists.
 - **The current reference.** `CTX-CURRENT` does not exist, so the failed
   insertion half of `OQ-CONTEXT-07` has nothing to test against.
 - **`bootstrapTotalMaxChars`** and the effective-reserve rule of section 7.
@@ -604,3 +645,5 @@ Each result section needs its own configuration on top of that:
   catalog.
 - A current-reference mechanism is built, since section 4's untestable half
   becomes testable then.
+- `openclaw proxy coverage` stops reporting `provider-transport-fetch` as
+  captured, since section 2.1 rests on that seam.
