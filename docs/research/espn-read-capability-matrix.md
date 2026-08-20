@@ -204,9 +204,10 @@ team 4 read `drops: 1` and `acquisitions: 0`. After a waiver claim also
 processed, giving that team two successful adds and two drops by two different
 routes, it read `drops: 2` and `acquisitions` still `0`. The adds are both in
 `mTransactions2` as `EXECUTED` with the players on the roster, so the counter is
-not lagging, and it is not specific to free agency. Whether `acquisitions`
-advances at a period boundary or means something other than its name is
-**untested**. A limit check built on it should not be trusted before that is
+not lagging, and it is not specific to free agency. The neighbouring counters do
+work: `drops` tracked both, and `transactionCounter.trades` reached `1` for each
+side of the executed trade. Whether `acquisitions` advances at a period boundary
+or means something other than its name is **untested**. A limit check built on it should not be trusted before that is
 resolved.
 
 ### 4.3 Roster entries and players
@@ -642,6 +643,7 @@ client that treats absence as an error reports a failure that is not one.
 | Trade declined, the mirror record it creates | `TRADE_PROPOSAL` | `CANCELED` | **`true`** | `CANCEL` |
 | Trade accepted, the acceptance itself | `TRADE_ACCEPT` | **absent** | `false` | `EXECUTE` |
 | Trade accepted, the original offer | `TRADE_PROPOSAL` | `PENDING` | `true` | `EXECUTE` |
+| Trade executed after its review window | `TRADE_ACCEPT` | `EXECUTED` | **`true`** | `PROCESS` |
 
 **The client knows a wider enum than these.** From the bundle: `ACTIVATE`,
 `ACQUISITION_BUDGET_TRADE`, `ADD`, `CANCEL_TRADE`, `CLAIM`, `DRAFT_PICK_TRADE`,
@@ -755,27 +757,35 @@ two views on `type` mismatches.
 
 ### 7.5 Resolving a transaction never touches the original
 
-**Observed** on a decline, a veto, and a waiver claim processed by ESPN's own
-nightly job. Three paths, two of them trades and one not, which is what makes
-this a transaction rule rather than a trade one. An outcome creates records; it
-does not mutate the one it resolves.
+**Observed** on every outcome a transaction has: a decline, a veto, a waiver
+claim processed by ESPN's own job, and a trade that completed review and
+executed. Four paths, one of them not a trade at all. An outcome creates
+records; it does not mutate the one it resolves.
 
 | Path | Action record | Mirror record | The original |
 |---|---|---|---|
 | Declined by the counterparty | `TRADE_DECLINE` / `EXECUTED` | `TRADE_PROPOSAL` / `CANCELED` | unchanged, still `PENDING` |
 | Vetoed during review | `TRADE_VETO` / `EXECUTED` | `TRADE_ACCEPT` / `CANCELED` | unchanged, still `PENDING` |
 | Waiver claim processed | none | `WAIVER` / `EXECUTED` | unchanged, still `PENDING` |
+| Trade executed after review | none | `TRADE_ACCEPT` / `EXECUTED` | unchanged, still `PENDING` |
 
-The waiver row is the one that catches a reader who took the trade rule
-literally. The claim executed, the player moved, and the claim record still
-reads `PENDING` with `isPending: true`. Anything listing outstanding claims by
-those fields lists claims that were satisfied hours earlier.
+**Four records read `PENDING` while nothing is outstanding.** Once all of the
+above had resolved, `mPendingTransactions` returned empty and `mTransactions2`
+still showed a `PENDING` waiver claim, a declined offer, a vetoed offer and an
+executed trade. That is the whole trap in one reading: the history view's
+`status` describes the stage a record was created at and never advances, and
+`isPending` does not help, reading `true` on `CANCELED` and on `EXECUTED`
+records alike.
 
-Both new records point back through `relatedTransactionId`, and the mirror
-carries the type of the **stage the trade had reached**, not the type of the
-original. So a live offer cannot be identified from a record's own fields: it
-takes a scan for any record whose `relatedTransactionId` names it. The resolved
-trade does leave `mPendingTransactions`, which is the one reliable signal.
+`mPendingTransactions` going empty is the one reliable signal that nothing is
+outstanding. Beyond that, resolving a record takes a scan for any other record
+whose `relatedTransactionId` names it, since the mirror carries the type of the
+**stage the transaction had reached** rather than the type of the original.
+
+**The review window is computable and was exact.** The executed record carries
+`processDate` equal to `acceptedDate` plus `revisionHours` to the second. The
+same stamp appears on the **vetoed** trade's mirror at the moment its review
+would have ended, so the clock runs to completion whatever the outcome.
 
 **A veto vote is writable as an ordinary transaction.** Team 3, a
 non-participant, posted `TRADE_VETO` with `relatedTransactionId` and received
@@ -903,7 +913,7 @@ Named so none of it is mistaken for established.
 | Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape |
 | Whether a past period's stored projection is the in-force one | Needs two reads of one week separated by that week | The other half of `OQ-ESPN-03` and `FR-REASON-020` |
 | A claim processing under `waiverOrderReset: false` | One has now processed under `true`, and moved no team's rank (§7.1) | Proof that the two waiver models differ in effect at all. Processing behaviour is `OQ-ESPN-05` |
-| A trade that completed review and executed | Declined, accepted and vetoed are observed. One trade is inside its window until `acceptedDate` plus `revisionHours` | What an executed trade looks like, and whether the original record changes when it does. §7.5 predicts it will not |
+| A trade expiring unanswered, and one a league manager upheld | Every other outcome is now observed (§7.5). No offer was left to lapse, and `TRADE_UPHOLD` was never sent | Whether either produces a record shape the four observed paths do not |
 | A trade under review with `vetoVotesRequired` above 1 | This league requires one vote, and one ended it | How a partial tally reads. The single-vote case is answered in §7.4 and §7.5 |
 | The withdraw and veto paths | Their shapes are recovered in §7.3 but were not sent | Nothing here; they belong to `OQ-ESPN-02` |
 | Divisions, a veto threshold above 1, and any transaction-level budget field | Both settings validate against joined teams, which the fresh league lacks, and a FAAB `bidAmount` needs a claim on a drafted roster | A partial trade-review tally, and the budget fields on a transaction. `2078126874` can serve once its trade in review resolves |
