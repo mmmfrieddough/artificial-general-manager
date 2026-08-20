@@ -1,0 +1,24 @@
+---
+- name: Tear the Hetzner host down
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Require the value the resources are matched by
+      ansible.builtin.assert:
+        that:
+          - hetzner_host_name | default("") | length > 0
+        fail_msg: >-
+          hetzner_host_name is required. Nothing is matched without it, so the
+          run would delete nothing and still report success.
+
+    - name: Delete the server
+      hetzner.hcloud.server:
+        name: "{{ hetzner_host_name }}"
+        state: absent
+
+    # The provider refuses to delete a firewall still attached to a server, and
+    # the task above waits for the deletion to finish.
+    - name: Delete the firewall
+      hetzner.hcloud.firewall:
+        name: "{{ hetzner_host_name }}"
+        state: absent

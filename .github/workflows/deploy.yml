@@ -1,0 +1,38 @@
+name: deploy
+
+on:
+  workflow_dispatch:
+
+# The resources are matched by name, so two runs converging the same
+# installation at once would race each other. Teardown shares the group.
+concurrency:
+  group: deployment
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+        with:
+          determinate: false
+      - run: nix develop .#infra --command ansible-galaxy collection install -r infra/ansible/requirements.yml
+      - name: Provision the host
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          # Through the environment rather than expressions in the script: an
+          # installation value substituted into this shell would run as part of
+          # it.
+          HETZNER_HOST_NAME: ${{ vars.HETZNER_HOST_NAME }}
+          HETZNER_HOST_SSH_KEYS: ${{ vars.HETZNER_HOST_SSH_KEYS }}
+        run: |
+          # The JSON form: `-e key=value` would pass the list as a string.
+          nix develop .#infra --command ansible-playbook infra/ansible/provision.yml \
+            -e hetzner_host_name="$HETZNER_HOST_NAME" \
+            -e hetzner_host_address_file="$RUNNER_TEMP/address" \
+            -e "{\"hetzner_host_ssh_keys\": $HETZNER_HOST_SSH_KEYS}"
+          echo "Address: $(cat "$RUNNER_TEMP/address")" >> "$GITHUB_STEP_SUMMARY"

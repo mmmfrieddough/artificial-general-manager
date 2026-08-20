@@ -37,6 +37,8 @@
             pkgs.gitleaks
             pkgs.ruff
             pkgs.mypy
+            pkgs.actionlint
+            pkgs.zizmor
             # `nix fmt` finds the repository root by running `git`, and the
             # macOS system stub is not usable from inside this shell.
             pkgs.git

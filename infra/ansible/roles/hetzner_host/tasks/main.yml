@@ -2,7 +2,7 @@
 - name: Require the values that name the resources
   ansible.builtin.assert:
     that:
-      - hetzner_host_name is defined
+      - hetzner_host_name | default("") | length > 0
       - hetzner_host_ssh_keys | default([]) | length > 0
     fail_msg: >-
       hetzner_host_name and at least one hetzner_host_ssh_keys entry are
@@ -42,3 +42,9 @@
     msg: >-
       {{ hetzner_host_name }} is at
       {{ hetzner_host_server.hcloud_server.ipv4_address }}
+
+- name: Hand the address to a caller that asked for it
+  ansible.builtin.copy:
+    content: "{{ hetzner_host_server.hcloud_server.ipv4_address }}"
+    dest: "{{ hetzner_host_address_file }}"
+  when: hetzner_host_address_file | default("") | length > 0

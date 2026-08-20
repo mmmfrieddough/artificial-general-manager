@@ -1,0 +1,75 @@
+name: teardown
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type the host name. Everything on the host is destroyed, not archived.
+        required: true
+
+concurrency:
+  group: deployment
+
+jobs:
+  teardown:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # The API key is used only after the host is gone, so a missing one would
+      # surface too late to retire the check.
+      - name: Refuse before anything is destroyed
+        env:
+          # Compared in the shell rather than in an expression, which ignores
+          # case and would accept a name the owner did not type.
+          CONFIRM: ${{ inputs.confirm }}
+          HETZNER_HOST_NAME: ${{ vars.HETZNER_HOST_NAME }}
+          HEALTHCHECKS_API_KEY: ${{ secrets.HEALTHCHECKS_API_KEY }}
+          HEALTHCHECKS_PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
+        run: |
+          if [ "$CONFIRM" != "$HETZNER_HOST_NAME" ]; then
+            echo "The confirmation did not match the configured host name."
+            exit 1
+          fi
+          if [ -n "$HEALTHCHECKS_PING_URL" ] && [ -z "$HEALTHCHECKS_API_KEY" ]; then
+            echo "A ping URL is configured but no API key, so the check could not be retired."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
+        with:
+          determinate: false
+      - run: nix develop .#infra --command ansible-galaxy collection install -r infra/ansible/requirements.yml
+      - name: Delete the server and the firewall
+        env:
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          HETZNER_HOST_NAME: ${{ vars.HETZNER_HOST_NAME }}
+        run: |
+          nix develop .#infra --command ansible-playbook infra/ansible/teardown.yml \
+            -e hetzner_host_name="$HETZNER_HOST_NAME"
+      # After the host is gone, so that a failure here leaves an alerting check
+      # over a dead deployment rather than a live one with no monitoring.
+      - name: Retire the external liveness check
+        env:
+          HEALTHCHECKS_API_KEY: ${{ secrets.HEALTHCHECKS_API_KEY }}
+          HEALTHCHECKS_PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
+        run: |
+          if [ -z "$HEALTHCHECKS_PING_URL" ]; then
+            echo "No ping URL is configured, so there is no external check to retire." \
+              >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          # The response code rather than curl's own failure: the check id is a
+          # bearer token, and curl reports the URL it was given.
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE \
+            -H "X-Api-Key: $HEALTHCHECKS_API_KEY" \
+            "https://healthchecks.io/api/v3/checks/${HEALTHCHECKS_PING_URL##*/}")
+          if [ "$status" = 404 ]; then
+            echo "No check answers that ping URL, so none was retired." \
+              >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$status" != 200 ]; then
+            echo "Retiring the check answered $status. It may still be alerting."
+            exit 1
+          fi

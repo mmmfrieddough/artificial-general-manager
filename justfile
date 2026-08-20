@@ -13,7 +13,7 @@ install:
     npm --prefix tools/espn-draft-harness install
 
 # What CI runs on every change.
-check: fmt-check lint types doc-references doc-links secrets test verify-harness
+check: fmt-check lint types workflows doc-references doc-links secrets test verify-harness
 
 # Format the repository's Nix and Python files.
 fmt:
@@ -30,6 +30,11 @@ lint:
 # Type-check the Python code.
 types:
     mypy
+
+# Lint the workflows that hold deploy credentials.
+workflows:
+    actionlint
+    zizmor --offline .github/workflows
 
 # Fail when code or shipped prose cites a planning document.
 doc-references:

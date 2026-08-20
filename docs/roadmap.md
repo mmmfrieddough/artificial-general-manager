@@ -1,7 +1,7 @@
 # Product Roadmap
 
 **Status:** Durable delivery plan  
-**Last updated:** August 16, 2026
+**Last updated:** August 19, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/testing-strategy.md`, `docs/context-plan.md`,
 `docs/strategy-spec.md`, and
@@ -89,9 +89,9 @@ authorized Telegram message
   obligation under `docs/repository-maintenance.md`.
 - Secret scanning and the `NFR-SEC-020` workflow controls belong here
   regardless of publication, because they protect the owner's league data in a
-  private repository too. Workflow linting is the exception on timing: no
-  workflow here holds a secret yet, so it waits for the deploy workflow that
-  does, in the phase below. **Publication itself is
+  private repository too. Workflow linting is the exception on timing: it
+  belongs with the deploy and teardown workflows in the phase below, which are
+  the first workflows here to hold a secret. **Publication itself is
   owner-timed and unscheduled** (`OQ-PUBLISH-01`); no capability waits on it.
   What moves with it is one ordering advantage: publishing before the first
   real-league capture means fixtures are authored under public discipline,
