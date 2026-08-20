@@ -1,0 +1,5 @@
+# One unabbreviated revision per line; an abbreviation is a fatal error. GitHub
+# reads this path by name.
+
+# Adopt `ruff format`, reflowing the two tools scripts that predated it.
+b5555af6bc1c1eb6c57f2cc6083b97d18bd582c3

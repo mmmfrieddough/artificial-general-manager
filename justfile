@@ -5,9 +5,10 @@
 default:
     @just --list
 
-# Install the workspace, the draft harness's dependencies, and the hooks.
+# Install the workspace, the draft harness's dependencies, and the git config.
 install:
     git config core.hooksPath .githooks
+    git config blame.ignoreRevsFile .git-blame-ignore-revs
     uv sync
     npm --prefix tools/espn-draft-harness install
 

@@ -12,8 +12,9 @@ recipes; `just --list` shows the rest.
 
 `just install` syncs every workspace member editable into one `.venv`, with no
 per-member install step, installs the draft harness's Node dependencies, and
-points `core.hooksPath` at the tracked hooks, so the pre-commit credential scan
-arrives with the environment rather than with a reminder.
+points `core.hooksPath` at the tracked hooks and `blame.ignoreRevsFile` at the
+tracked blame-ignore list, so the pre-commit credential scan arrives with the
+environment rather than with a reminder.
 
 `just check` runs the format check, the `ruff` lint over every Python file,
 `mypy` in strict mode over the workspace members and the test suites, the
