@@ -1,0 +1,134 @@
+"""Draft-record readings that would pass for a finished draft."""
+
+import httpx
+import pytest
+from conftest import FakeClock, build_client
+from espn_fantasy import read_draft_record
+from espn_fantasy.draft import parse_draft_record
+from espn_fantasy.transport import EspnUnavailableError
+
+pytestmark = pytest.mark.anyio
+
+# A two-team, three-round snake, so the second round reverses and each team's
+# picks are interleaved in the order ESPN sends them.
+COMPLETED_PICKS = [
+    (1, 1, 1, 1, 4429795, 2, 0),
+    (2, 1, 2, 2, 3139477, 4, 3),
+    (3, 2, 1, 2, -16033, 16, 3),
+    (4, 2, 2, 1, 4241457, 20, 2),
+    (5, 3, 1, 1, 3116385, 0, 6),
+    (6, 3, 2, 2, 4362628, 20, 0),
+]
+
+
+def slot_body(
+    overall: int,
+    round_number: int,
+    round_pick: int,
+    team_id: int,
+    player_id: int,
+    lineup_slot: int,
+    auto_type: int,
+) -> dict[str, object]:
+    return {
+        "autoDraftTypeId": auto_type,
+        "bidAmount": 0,
+        "id": overall,
+        "keeper": False,
+        "lineupSlotId": lineup_slot,
+        "nominatingTeamId": 0,
+        "overallPickNumber": overall,
+        "playerId": player_id,
+        "reservedForKeeper": False,
+        "roundId": round_number,
+        "roundPickNumber": round_pick,
+        "teamId": team_id,
+        "tradeLocked": False,
+    }
+
+
+def empty_slots() -> list[dict[str, object]]:
+    return [
+        slot_body(overall, round_number, round_pick, team_id, -1, 0, 0)
+        for overall, round_number, round_pick, team_id, _, _, _ in COMPLETED_PICKS
+    ]
+
+
+def completed_body() -> dict[str, object]:
+    return {
+        "draftDetail": {
+            "drafted": True,
+            "inProgress": False,
+            "picks": [slot_body(*pick) for pick in COMPLETED_PICKS],
+        }
+    }
+
+
+def test_a_defence_is_a_pick_like_any_other() -> None:
+    record = parse_draft_record(completed_body())
+
+    # The positive-id filter that reads naturally here drops every defence.
+    assert [pick.player_id for pick in record.picks] == [
+        4429795,
+        3139477,
+        -16033,
+        4241457,
+        3116385,
+        4362628,
+    ]
+
+
+def test_slots_nobody_has_taken_are_not_picks() -> None:
+    record = parse_draft_record(
+        {"draftDetail": {"drafted": False, "inProgress": True, "picks": empty_slots()}}
+    )
+
+    assert record.slot_count == 6
+    assert record.picks == ()
+    with pytest.raises(ValueError):
+        record.drafted_rosters()
+
+
+def test_each_pick_reaches_the_team_that_made_it() -> None:
+    rosters = parse_draft_record(completed_body()).drafted_rosters()
+
+    assert {
+        team_id: [pick.player_id for pick in picks]
+        for team_id, picks in rosters.items()
+    } == {
+        1: [4429795, 4241457, 3116385],
+        2: [3139477, -16033, 4362628],
+    }
+    assert [pick.round_number for pick in rosters[1]] == [1, 2, 3]
+    assert [pick.auto_draft_type_id for pick in rosters[2]] == [3, 3, 0]
+
+
+async def test_a_flags_only_view_is_not_a_draft_nobody_picked_in() -> None:
+    # Several views reduce `draftDetail` to its two flags and drop `picks`.
+    reduced = {"draftDetail": {"drafted": True, "inProgress": False}}
+    http = build_client(
+        lambda request: httpx.Response(200, json=reduced), clock=FakeClock()
+    )
+    try:
+        with pytest.raises(EspnUnavailableError):
+            await read_draft_record(http, season=2026, league_id=9998887)
+    finally:
+        await http.aclose()
+
+
+async def test_the_record_is_asked_for_by_the_one_view_that_carries_picks() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=completed_body())
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        await read_draft_record(http, season=2026, league_id=9998887)
+    finally:
+        await http.aclose()
+
+    (request,) = seen
+    assert request.url.params.get_list("view") == ["mDraftDetail"]
+    assert request.url.path.endswith("/seasons/2026/segments/0/leagues/9998887")
