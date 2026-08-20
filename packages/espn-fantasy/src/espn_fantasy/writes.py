@@ -1,36 +1,15 @@
-"""Semantic writes: whether ESPN will take one, and what its refusal meant."""
+"""Semantic writes: what ESPN's refusal of one meant."""
 
 from enum import Enum, auto
 
-from .draft import DraftSchedule
 from .transport import EspnStatusError
-
-
-class BoardWriteWindow(Enum):
-    OPEN = auto()
-
-    DRAFT_IN_PROGRESS = auto()
-
-    DRAFT_COMPLETE = auto()
-    """Terminal: the board does not reopen on its own, so there is nothing to
-    wait for."""
-
-
-def board_write_window(schedule: DraftSchedule) -> BoardWriteWindow:
-    """Whether the board may still be written, from flags read immediately before.
-
-    Completion is answered first because it is the terminal condition.
-    """
-    if schedule.drafted:
-        return BoardWriteWindow.DRAFT_COMPLETE
-    if schedule.in_progress:
-        return BoardWriteWindow.DRAFT_IN_PROGRESS
-    return BoardWriteWindow.OPEN
 
 
 class BoardWriteRefusal(Enum):
     DRAFT_IN_PROGRESS = auto()
     DRAFT_COMPLETE = auto()
+    """Terminal: the board does not reopen on its own, so there is nothing to
+    wait for."""
 
     NOT_TEAM_OWNER = auto()
     """ESPN decides ownership ahead of draft state, so this reports nothing

@@ -1,22 +1,7 @@
-"""Board-write decisions ESPN would answer the same way whether or not they held."""
+"""What ESPN's refusal of a board write meant, from the envelope it sent."""
 
-from espn_fantasy import (
-    BoardWriteRefusal,
-    BoardWriteWindow,
-    DraftSchedule,
-    board_write_window,
-    classify_board_write_refusal,
-)
+from espn_fantasy import BoardWriteRefusal, classify_board_write_refusal
 from espn_fantasy.transport import EspnErrorEnvelope, EspnStatusError
-
-
-def schedule(*, in_progress: bool, drafted: bool) -> DraftSchedule:
-    return DraftSchedule(
-        date=None,
-        available_date=None,
-        in_progress=in_progress,
-        drafted=drafted,
-    )
 
 
 def untyped(status_code: int, message: str) -> EspnStatusError:
@@ -28,34 +13,6 @@ def untyped(status_code: int, message: str) -> EspnStatusError:
 def typed(status_code: int, error_type: str) -> EspnStatusError:
     return EspnStatusError(
         "draft_board", status_code, EspnErrorEnvelope(("refused",), error_type)
-    )
-
-
-def test_a_finished_draft_closes_the_window_with_in_progress_already_false() -> None:
-    assert (
-        board_write_window(schedule(in_progress=False, drafted=True))
-        is BoardWriteWindow.DRAFT_COMPLETE
-    )
-
-
-def test_a_running_draft_closes_the_window() -> None:
-    assert (
-        board_write_window(schedule(in_progress=True, drafted=False))
-        is BoardWriteWindow.DRAFT_IN_PROGRESS
-    )
-
-
-def test_completion_outranks_a_draft_still_flagged_as_running() -> None:
-    assert (
-        board_write_window(schedule(in_progress=True, drafted=True))
-        is BoardWriteWindow.DRAFT_COMPLETE
-    )
-
-
-def test_neither_flag_leaves_the_window_open() -> None:
-    assert (
-        board_write_window(schedule(in_progress=False, drafted=False))
-        is BoardWriteWindow.OPEN
     )
 
 

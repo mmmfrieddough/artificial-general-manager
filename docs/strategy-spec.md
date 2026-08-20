@@ -1509,11 +1509,8 @@ league's scoring archetype; repository availability factors; current
 6. Estimate draft depth from ESPN rank **as a price signal only**, and derive the
    positional replacement baselines (VORP, ADR 0036).
 7. Order the board by value over replacement.
-8. Read `inProgress` **and** `drafted` immediately before writing. Either one
-   closes the board, so do not write; report which closed it (`FR-WRITE-014`).
-   A draft in progress is a window shut for now; a completed draft is one that
-   reopens only through the commissioner's draft reset, so the second is
-   reported as terminal and no later mode retries it.
+8. Read `inProgress` immediately before writing. If set, do not write; report the
+   closed window (`FR-WRITE-014`).
 9. Write the ordered `draftStrategy.draftList`, clearing `positionStrategy` and
    `roundStrategy` explicitly rather than assuming a reset cleared them.
 10. Verify by fresh read, never from the response body — a `409` omitting the

@@ -300,8 +300,8 @@ The §4 lineup write then inherits a proven path.
 ### Draft day
 
 - Derive the ADR 0037 draft-day one-shots from live draft settings on every
-  run, guard each write with a fresh read of `inProgress` and `drafted`, and
-  report a schedule that ESPN has deleted.
+  run, guard each write with a fresh `inProgress` read, and report a schedule
+  that ESPN has deleted.
 - Derive and own the draft-day one-shots through the native scheduler, under
   the ADR 0047 ownership contract, from a main-session job. The declared
   reconciliation tick, scheduler inventory/diff, and the full phase-aware
