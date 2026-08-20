@@ -7,6 +7,7 @@ from fantasy_engine import (
     Position,
     ValueBoard,
     build_value_board,
+    refuse_unsupported_board_lineup,
 )
 
 TEAMS = 2
@@ -93,3 +94,15 @@ def test_a_player_the_market_does_not_rank_is_expected_to_go_undrafted() -> None
     assert board.baselines[Position.RB] == 260.0
     assert board.baselines[Position.K] == 208.0
     assert entry(board, UNRANKED_RB).value == 0.0
+
+
+def test_a_lineup_starting_a_second_quarterback_is_refused() -> None:
+    with pytest.raises(ValueError, match="not supported"):
+        refuse_unsupported_board_lineup(quarterback_slots=2, superflex_slots=0)
+
+    with pytest.raises(ValueError, match="not supported"):
+        refuse_unsupported_board_lineup(quarterback_slots=1, superflex_slots=1)
+
+
+def test_a_lineup_starting_one_quarterback_is_supported() -> None:
+    refuse_unsupported_board_lineup(quarterback_slots=1, superflex_slots=0)

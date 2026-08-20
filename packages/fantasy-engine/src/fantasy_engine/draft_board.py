@@ -11,18 +11,8 @@ off the early board.
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from enum import Enum
 
-
-class Position(Enum):
-    """The positions a fantasy roster is built from."""
-
-    QB = "QB"
-    RB = "RB"
-    WR = "WR"
-    TE = "TE"
-    K = "K"
-    DST = "DST"
+from .position import Position
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +48,24 @@ class ValueBoard:
     entries: tuple[BoardEntry, ...]
     baselines: Mapping[Position, float]
     """Only the positions the pool carries players at."""
+
+
+def refuse_unsupported_board_lineup(
+    *, quarterback_slots: int, superflex_slots: int
+) -> None:
+    """Raise where the lineup starts more than one quarterback.
+
+    The board reads the draft's expected order from a rank published for
+    one-quarterback lineups, and a second startable quarterback moves both that
+    order and where replacement sits. Nothing about the board that came out
+    would look wrong; the quarterbacks on it would simply be far too low.
+    """
+    startable = quarterback_slots + superflex_slots
+    if startable > 1:
+        raise ValueError(
+            f"a lineup starting {startable} quarterbacks is not supported: the "
+            "board's market ordering and replacement level assume one"
+        )
 
 
 def _market_key(candidate: BoardCandidate) -> tuple[float, int]:
