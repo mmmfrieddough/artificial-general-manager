@@ -68,7 +68,7 @@ def refuse_unsupported_board_lineup(
         )
 
 
-def _market_key(candidate: BoardCandidate) -> tuple[float, int]:
+def market_key(candidate: BoardCandidate) -> tuple[float, int]:
     """The market's order, with the unranked behind everyone and the player id
     settling what a shared rank leaves open."""
     rank = math.inf if candidate.draft_rank is None else candidate.draft_rank
@@ -89,9 +89,7 @@ def build_value_board(
     at the top of the board rather than at the bottom. A pool shorter than the
     draft is the way that happens.
     """
-    ranked = sorted(
-        (c for c in candidates if c.draft_rank is not None), key=_market_key
-    )
+    ranked = sorted((c for c in candidates if c.draft_rank is not None), key=market_key)
     drafted = {c.player_id for c in ranked[: teams * rounds]}
 
     baselines: dict[Position, float] = {}
@@ -113,7 +111,7 @@ def build_value_board(
     # The board is rewritten as a refresh rather than written once, so equal
     # value has to resolve the same way every run or the owner's ranking churns
     # under them with nothing behind the change.
-    ordered = sorted(candidates, key=lambda c: (-value(c), *_market_key(c)))
+    ordered = sorted(candidates, key=lambda c: (-value(c), *market_key(c)))
     return ValueBoard(
         entries=tuple(
             BoardEntry(rank=rank, candidate=candidate, value=value(candidate))
