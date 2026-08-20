@@ -1,16 +1,26 @@
 # Deployment
 
 Two workflows drive the deployment, both triggered by hand from the Actions tab.
-`deploy` runs the provisioning playbook and reports the server's address in the
-run summary. `teardown` destroys the installation.
+`deploy` provisions the server and installs the host configuration onto it.
+`teardown` destroys the installation.
 
 `infra/ansible/README.md` documents the playbooks themselves and the variables
 that have defaults, which are not set here.
 
 ## Deploy
 
-Installing NixOS onto the server and writing the application secrets to it are
-not in the workflow yet. They arrive with the host configuration they install.
+Everything a server has to be given is checked, and the configuration is built,
+before one is created. Then `deploy` provisions, reports the address in the run
+summary, and installs.
+
+Which install depends on what answers. A server still running the bootstrap
+image is installed onto with `nixos-anywhere`, which partitions the declared
+disk and carries the host's own files in with it. One that already runs NixOS
+is given those files over SSH and converged with `nixos-rebuild switch
+--target-host`. Either way the closure is built on the runner, and converging
+an existing host replaces no data.
+
+`infra/nixos/README.md` covers the configuration those two paths install.
 
 ## Teardown
 
@@ -36,6 +46,8 @@ hold the rest, and are readable in run logs.
 | Name | Kind | What it is |
 | --- | --- | --- |
 | `HCLOUD_TOKEN` | Secret | Hetzner Cloud API token. Creates the resources and deletes them |
+| `DEPLOY_SSH_PRIVATE_KEY` | Secret | Private half of a key registered in `HETZNER_HOST_SSH_KEYS`. Deploy installs and converges the host as root over it |
+| `TELEGRAM_BOT_TOKEN` | Secret | The bot the assistant answers as. Written to the host, and a second installation must never share one |
 | `HEALTHCHECKS_API_KEY` | Secret | Management key for the external liveness check. Teardown deletes the check with it |
 | `HEALTHCHECKS_PING_URL` | Secret | The check's ping URL, which is the bearer token that identifies it. Unset means no check exists yet |
 | `HETZNER_HOST_NAME` | Variable | Names the server and its firewall, and is what teardown asks to have typed back |

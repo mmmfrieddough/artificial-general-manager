@@ -13,10 +13,21 @@
     # release tag was built and tested against, and pointing it at ours would
     # move the build off that pin.
     nix-openclaw.url = "github:openclaw/nix-openclaw/v2026.7.1";
+
+    # The declared disk layout the installer partitions against. Following our
+    # nixpkgs keeps a second one out of the lock: the module takes its packages
+    # from whichever configuration imports it either way.
+    disko.url = "github:nix-community/disko";
+    disko.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs =
-    { nixpkgs, nix-openclaw, ... }:
+    {
+      nixpkgs,
+      nix-openclaw,
+      disko,
+      ...
+    }:
     let
       forEachSystem =
         f:
@@ -77,7 +88,27 @@
             ]))
           ];
         };
+
+        # The installers are their own shell for the reason the one above is:
+        # roughly 400 MB that teardown, which also enters `infra`, never runs.
+        host = pkgs.mkShell {
+          packages = [
+            pkgs.nixos-anywhere
+            pkgs.nixos-rebuild
+          ];
+        };
       });
+
+      # The deployed host. Its name here is the repository's, not the server's:
+      # the deployment names the server after its own installation.
+      nixosConfigurations.agm = nixpkgs.lib.nixosSystem {
+        specialArgs = { inherit nix-openclaw; };
+        modules = [
+          disko.nixosModules.disko
+          nix-openclaw.nixosModules.openclaw-gateway
+          ./infra/nixos/configuration.nix
+        ];
+      };
 
       formatter = forEachSystem (
         pkgs:
