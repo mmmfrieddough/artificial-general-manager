@@ -13,10 +13,21 @@
     # release tag was built and tested against, and pointing it at ours would
     # move the build off that pin.
     nix-openclaw.url = "github:openclaw/nix-openclaw/v2026.7.1";
+
+    # The declared disk layout the installer partitions against. It follows our
+    # nixpkgs because its modules become part of the host configuration and are
+    # evaluated with the same package set the host is built from.
+    disko.url = "github:nix-community/disko";
+    disko.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs =
-    { nixpkgs, nix-openclaw, ... }:
+    {
+      nixpkgs,
+      nix-openclaw,
+      disko,
+      ...
+    }:
     let
       forEachSystem =
         f:
@@ -64,9 +75,9 @@
           ];
         };
 
-        # Provisioning gets its own shell too: `ansible-core` arrives on a
-        # second Python interpreter and adds roughly 700 MB of closure past it,
-        # which every check run would otherwise carry for a deploy-only tool.
+        # Deployment gets its own shell too: `ansible-core` arrives on a second
+        # Python interpreter and adds roughly 700 MB of closure past it, which
+        # every check run would otherwise carry for a deploy-only tool.
         infra = pkgs.mkShell {
           packages = [
             (pkgs.python3.withPackages (ps: [
@@ -75,9 +86,25 @@
               ps.requests
               ps.python-dateutil
             ]))
+            # Installing the host configuration onto a fresh server, and
+            # converging one that already runs it.
+            pkgs.nixos-anywhere
+            pkgs.nixos-rebuild
           ];
         };
       });
+
+      # The deployed host. Its name here is the repository's, not the server's:
+      # the deployment names the server after its own installation, and both
+      # workflows reach this configuration by this attribute.
+      nixosConfigurations.agm = nixpkgs.lib.nixosSystem {
+        specialArgs = { inherit nix-openclaw; };
+        modules = [
+          disko.nixosModules.disko
+          nix-openclaw.nixosModules.openclaw-gateway
+          ./infra/nixos/configuration.nix
+        ];
+      };
 
       formatter = forEachSystem (
         pkgs:
