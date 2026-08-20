@@ -388,7 +388,8 @@ recognized bootstrap set composes into every run, so a separate policy file
 would depend on the unresolved stable-context mechanism that carries strategy
 and mechanics, and safety and authorization rules that might not be present are
 worse than none. `USER.md` is the writable directive memory layer described in
-§3.11. `TOOLS.md` and `HEARTBEAT.md` are unused initially, and `BOOTSTRAP.md`
+§3.11. `HEARTBEAT.md` carries the reconciliation tick from the scheduling
+slice (ADR 0047). `TOOLS.md` is unused initially, and `BOOTSTRAP.md`
 is absent. Blank read-only placeholders may be packaged only if the pinned
 release otherwise emits missing-file markers.
 
@@ -1006,10 +1007,13 @@ backstop.
 ### 5.5 Scheduled work
 
 Cron is absent from the first vertical slice. From the scheduling slice the
-agent uses the native scheduler directly (ADR 0047). The tool is owner-gated,
-and a wildcard `commands.ownerAllowFrom` is what admits it to a scheduled turn;
-an isolated cron run is restricted by the release to reading and removing its
-own job, so anything that maintains the schedule runs as a main-session job.
+agent uses the native scheduler directly (ADR 0047). The declared tick is the
+heartbeat cadence rather than a scheduled job, so nothing in the scheduler holds
+the entry that owns schedule correctness. The tool is owner-gated, and a
+wildcard `commands.ownerAllowFrom` is what admits it to a scheduled turn; an
+isolated cron run is restricted by the release to reading and removing its own
+job, so anything that maintains the schedule runs as a main-session job, which
+runs on the heartbeat.
 The release refuses host commands, watched-process schedules, cross-agent
 targets, and tool escalation on its own. Arbitrary webhook delivery and per-job
 model overrides remain, are not removable by configuration, and are accepted
@@ -2089,6 +2093,7 @@ rather than incidentally.
 | Several state changes during outage | Latest snapshot transition may collapse intermediate changes; activity cursors preserve observed chronological entries when available. |
 | Incremental event missed or never delivered | Periodic comprehensive reviews reload full current state and eventually surface actionable current conditions; missed historical transitions may remain unreported. |
 | Any baseline job missing, overdue, or lost | The declared reconciliation tick recreates or invokes it on its next run; a never-created job is indistinguishable from a lost one. |
+| Heartbeat disabled while main-session jobs exist | Those jobs record skipped with a disabled error and never run, and skipped runs do not alert by default. The tick is the heartbeat, so disabling it stops the schedule rather than degrading it. |
 | Schedule reconciliation sees an unowned job | Preserve it and report any material collision; never mutate it. Instruction-enforced only: the scheduler's caller scope does not separate owned from unowned. |
 | Two owned jobs share one declaration identity | Report the ambiguity; never guess which one to keep. |
 | Owned job is out of phase or from another season | Exit quietly or retire it through the ownership-aware diff; never perform stale fantasy work. |

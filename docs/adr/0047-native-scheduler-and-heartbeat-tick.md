@@ -1,10 +1,10 @@
-# ADR 0047: Use the native scheduler, opened by an owner wildcard
+# ADR 0047: Use the native scheduler, with the heartbeat as the declared tick
 
 **Status:** Accepted
 **Date:** August 19, 2026
 **Amends:** ADR 0016 (settles its direct-native-or-adapter question, and accepts
 two authority classes it ruled instructions insufficient for)
-**Constrains:** ADR 0029 (the tick is no longer protected by anything)
+**Amends:** ADR 0029 (the declared entry is the heartbeat cadence, not a cron job)
 **Relates to:** ADR 0015 (no deployed web access), ADR 0020 (minimal capability
 surface), ADR 0037 (draft-day schedule)
 **Evidence:** `docs/research/openclaw-agent-facing-scheduler.md`
@@ -40,6 +40,18 @@ because it wakes the heartbeat rather than running a dedicated cron agent turn.
 Work that needs to schedule therefore has to be a main-session job, which is
 what `FR-SCHED-003` already prefers for routine work.
 
+**A main-session job runs on the heartbeat.** Such a job does not run the agent
+itself. It enqueues a system event and asks the heartbeat to run, immediately or
+at its next poll. With the heartbeat disabled the run is recorded `skipped` with
+error `disabled` and no turn happens at all; with it enabled the same job records
+`ok` and produces a turn. That was one job forced twice with only
+`heartbeat.every` changed. Skipped runs raise no failure alert by default, so a
+schedule built on main-session jobs over a disabled heartbeat stops silently
+from the owner's side.
+
+**A heartbeat turn is a main-session turn.** It carries the same unrestricted
+scheduler under the owner wildcard, and a job was created from inside one.
+
 **Two authority classes cannot be removed.** Webhook delivery takes any HTTP or
 HTTPS URL with no allowlist behind it, and per-job `model`, `fallbacks`,
 `thinking`, `lightContext`, and `allowUnsafeExternalContent` are writable. No
@@ -62,10 +74,28 @@ an installation value, because it no longer names an installation's owner.
 **Build no adapter.** The one ADR 0016 held in reserve is not built, and the
 authority it would have fixed is accepted instead.
 
-**Anything that creates or retires jobs runs as a main-session job.** Isolated
-runs keep their place for intentionally large analyses that report back, and
-they may not be given scheduling responsibilities, because the release will
-refuse them and the refusal arrives at runtime rather than at review.
+**The declared reconciliation tick is the heartbeat itself**, at ADR 0039's
+six-hourly cadence, with the reconciliation procedure carried in the workspace
+file the heartbeat prompt already reads. ADR 0029 asked for exactly one
+scheduling entry in configuration that performs no fantasy strategy of its own,
+and a heartbeat cadence is that entry more literally than a cron job was: it is
+a periodic main-session turn, declared in the configuration file, with no
+league, season, or phase binding.
+
+It also closes the gap a cron tick left open. A cron tick is a job, and the
+agent holding the scheduler can remove any job under its agent id, which was
+observed. A heartbeat is not a job: there is no scheduler entry to remove, the
+agent has no filesystem or gateway tool, and the configuration is read-only to
+the runtime under Nix mode. `FR-SCHED-013` is met by the mechanism rather than
+by instructions.
+
+**Derived work is ordinary cron jobs**, created from the tick's turn. A derived
+job that must itself schedule anything has to be a main-session job, which now
+has a heartbeat to run on; one that only does work and reports can be isolated.
+
+**Isolated runs keep their place** for intentionally large analyses that report
+back, and may not be given scheduling responsibilities, because the release
+refuses them at runtime rather than at review.
 
 ### The ownership contract
 
@@ -112,12 +142,19 @@ pinned-release upgrade changes the owner gate or the self-cleanup grant.
   lifecycle.
 - **Draft day is unblocked immediately.** The ADR 0037 one-shots are created
   through the native tool, from the reconciliation turn.
-- **The tick is not protected.** From an owner-flagged turn the agent listed and
-  then removed a job an operator had created. `FR-SCHED-013` requires the tick to
-  be non-agent-modifiable and nothing now enforces that. The scope guard compares
-  owning agent ids, so a tick owned by a second agent id is the candidate
-  remedy, and it is unverified. This is the one requirement this decision leaves
-  failing, and it belongs to the tick's own slice.
+- **The heartbeat stops being optional.** It was disabled deliberately for turn
+  discipline; it is now the tick, and its cadence is the tick's cadence. The
+  cost is the one ADR 0029 already budgeted rather than a new one, and it is
+  paid once instead of by a heartbeat and a tick job separately.
+- **Every job the agent creates is still removable by it.** The tick is safe
+  because it is not a job, but nothing separates one owned job from another
+  inside the scheduler, so `FR-SCHED-017` records that boundary as
+  instruction-enforced.
+- **Whether a main-session job can say why it woke the agent is unresolved.**
+  In a stripped-down probe the system event text did not reach the turn, for
+  cron-enqueued and directly enqueued events alike, which points at that
+  environment rather than at the mechanism. The tick does not depend on it, since
+  a heartbeat carries its own prompt, but a derived main-session job does.
 - **The scheduling surface is wider than the rest of the agent's.** Every other
   capability was narrowed by absence; this one is admitted whole because the
   release offers no smaller unit.
@@ -139,6 +176,10 @@ pinned-release upgrade changes the owner gate or the self-cleanup grant.
   `operator.admin` caller sets the owner flag directly. It was rejected for
   adding a script and a second credential path to avoid a setting whose blast
   radius is bounded by the channel allowlist.
+- **A main-session cron job as the tick**, which is what an earlier draft of this
+  record chose. It needs the heartbeat anyway to run, so it buys nothing the
+  heartbeat does not already provide, and it is deletable by the agent where the
+  heartbeat is not.
 - **Instruction-enforced limits over the native surface without the wildcard.**
   Not a choice: without the setting the scheduled turn has no tool to limit.
 - **Enabling trigger scripts** so jobs could evaluate their own conditions. That

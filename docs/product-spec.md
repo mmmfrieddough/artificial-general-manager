@@ -1425,7 +1425,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-SCHED-006:** Systemd timers are for infrastructure tasks, not core
   fantasy monitoring. Backups are provider-native and require no timer.
 - **FR-SCHED-007:** Exactly one scheduling entry must exist by configuration:
-  a recurring reconciliation tick defaulting to every six hours. It owns
+  a recurring reconciliation tick defaulting to every six hours, carried by the
+  heartbeat cadence rather than by a scheduled job (ADR 0047). It owns
   schedule correctness — deriving which baseline-purpose jobs should exist,
   creating missing ones, retiring expired or duplicate owned jobs, preserving
   still-useful agent-created jobs, and invoking anything overdue. The cadence
@@ -1436,12 +1437,12 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   It reconciles baseline purposes through mechanical derivation from declared
   policy and current state, and preserves rather than recreates agent-created
   jobs beyond the catalog.
-- **FR-SCHED-013:** The tick must not be agent-modifiable. **Nothing currently
-  enforces this**: under ADR 0047 the agent holds the native scheduler, whose
-  caller scope is per agent, and it was observed removing an operator-created
-  job. Owning the tick under a second agent id is the candidate remedy and is
-  unverified. Its scheduled time is deliberately arbitrary and defaults to early
-  morning in the host's configured timezone; cadence is a configuration value. Any work with real
+- **FR-SCHED-013:** The tick must not be agent-modifiable, which the heartbeat
+  satisfies by construction: it is a configuration value rather than a job, so
+  the scheduler holds nothing for the agent to remove. This is why the tick is
+  not itself a scheduled job, since the agent can remove any job under its own
+  agent id. Cadence is a configuration value, and the tick performs no
+  time-sensitive work. Any work with real
   timing requirements must become a baseline purpose with derived timing
   rather than tick logic.
 - **FR-SCHED-014:** The primary weekly plan must not reconcile owned jobs or
@@ -1473,7 +1474,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   that flag, is what restricts who can reach the agent.
 - **FR-SCHED-011:** Any job that creates, converges, or retires other jobs must
   run as a main-session job. The release restricts an isolated cron run to
-  reading and removing its own job, and refuses the rest at runtime.
+  reading and removing its own job, and refuses the rest at runtime. A
+  main-session job runs on the heartbeat, so the heartbeat must stay enabled:
+  with it disabled such a job is recorded skipped and no turn happens, and
+  skipped runs raise no alert by default.
 - **FR-SCHED-017:** Purpose and lifecycle limits are instruction-enforced, and
   so is the rule that reconciliation never mutates a job outside the owned
   namespace. The scheduler's caller scope is per agent rather than per creator,

@@ -75,7 +75,7 @@
         }
       },
       "heartbeat": {
-        "every": "0m"
+        "every": "6h"
       },
       "memorySearch": {
         "provider": "none"

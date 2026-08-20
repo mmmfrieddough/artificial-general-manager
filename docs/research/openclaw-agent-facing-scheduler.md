@@ -39,7 +39,7 @@ Three instruments:
   forcing a job to run.
 
 Every claim carries an evidence state in the `docs/research/README.md`
-vocabulary. Section 9 says what this does not cover.
+vocabulary. Section 10 says what this does not cover.
 
 ## 2. Cron is an owner-gated control-plane tool
 
@@ -110,7 +110,7 @@ scenario per forced run:
 | `get` its own job id | succeeded, returning the whole job |
 | `remove` its own job id | `{"ok": true, "removed": true}` |
 
-All nine actions of section 5 are covered. `update` and `run` were driven
+All nine actions of section 6 are covered. `update` and `run` were driven
 against the run's **own** job id, so the refusal is the action being outside the
 grant rather than the target being outside it. The operator connection asked the
 same `status` question at the same moment and received `enabled`, `jobs`,
@@ -124,7 +124,40 @@ event and wakes the heartbeat rather than running a dedicated cron agent turn,
 so the turn carries no job id to scope against. This is why the two cron rows in
 section 3 differ in kind and not only in the owner flag.
 
-## 5. The effective schema
+## 5. A main-session job runs on the heartbeat
+
+**Observed.** A `sessionTarget: "main"` job does not run the agent itself. It
+enqueues its system event and asks the heartbeat to run, immediately for
+`wakeMode: "now"` and otherwise at the next poll. One job was forced twice with
+only `agents.defaults.heartbeat.every` changed between runs:
+
+| `heartbeat.every` | Recorded run | Turn produced |
+|---|---|---|
+| `0m` | `status: "skipped"`, `error: "disabled"` | none |
+| `5m` | `status: "ok"` | yes |
+
+**Observed.** The turn it produces is an ordinary heartbeat poll on the main
+session, and under the owner wildcard it carries the same unrestricted scheduler
+as any other main-session turn. A job was created from inside one.
+
+**Observed in the release's documentation.** The heartbeat interval is
+`agents.defaults.heartbeat.every`, `0m` disables it, its prompt is configurable
+and by default instructs the agent to read a workspace checklist file, and
+skipped runs do not raise failure alerts unless `failureAlert.includeSkipped` is
+set. It takes an interval and an optional active-hours window; there is no cron
+expression for it.
+
+**Unresolved.** The `systemEvent` text did not reach the woken turn in this
+environment. The turn's user message was the bare heartbeat poll. That held for
+a job with no session binding, for one bound to the main session, and for an
+event enqueued directly through the CLI, bypassing cron entirely. Because the
+direct path fails identically, this is more likely an artifact of a probe
+workspace carrying no checklist file, with bootstrap and startup context
+disabled, than a property of the mechanism, and the release's own documentation
+describes these events as self-contained reminders. Recorded as open rather than
+as either finding.
+
+## 6. The effective schema
 
 **Observed**, from the `cron` entry of the provider request. Nine actions,
 `action` the only required property:
@@ -150,7 +183,7 @@ Top-level properties beside `action`: `gatewayUrl`, `gatewayToken`, `timeoutMs`,
 `webhook`), `channel`, `to`, `threadId`, `accountId`, `bestEffort`, and
 `failureDestination`.
 
-## 6. What the surface excludes on its own
+## 7. What the surface excludes on its own
 
 **Observed in the pinned release's code**, in the agent tool rather than in the
 Gateway beneath it:
@@ -161,7 +194,7 @@ Gateway beneath it:
   command cron requires `operator.admin`.
 - **Watched-process schedules.** A `schedule.kind` of `on-exit` is refused by
   the same guard, which is why that kind appears in the CLI and not in the tool
-  schema of section 5.
+  schema of section 6.
 - **Cross-agent targets.** `job.agentId` must match the calling agent and is
   then overwritten with it; `sessionKey` and a `session:<id>` `sessionTarget`
   must resolve to the calling agent; `patch.agentId` cannot be changed at all.
@@ -178,9 +211,9 @@ execution under the creating agent's full tool policy, are refused unless
 cron.triggers.enabled=true." The evaluator is constructed only under the same
 explicit true.
 
-## 7. What remains exposed
+## 8. What remains exposed
 
-**Observed.** Two authority classes survive in the schema of section 5:
+**Observed.** Two authority classes survive in the schema of section 6:
 
 - **Arbitrary webhook delivery.** `delivery.mode: "webhook"` takes any `http(s)`
   URL in `delivery.to`, and `delivery.failureDestination` carries the same
@@ -204,7 +237,7 @@ neither is treated here as exhaustive.
 takes an action allowlist and the shell and web tools take settings of their
 own; the cron tool reads none, so it is admitted or denied whole.
 
-## 8. Ownership, and what the agent can reach
+## 9. Ownership, and what the agent can reach
 
 **Observed.** `declarationKey` is a create-or-converge identity. Two `cron.add`
 calls carrying the same key and different schedules left one job, whose schedule
@@ -222,7 +255,7 @@ job. Nothing distinguished the operator's job from its own.
 and be unreachable. The guard compares owning agent ids, and nothing here
 exercised a second agent.
 
-## 9. What this does not establish
+## 10. What this does not establish
 
 - **A real Telegram owner turn**, per section 3. Both the positive expectation
   for a direct message and the negative for a specific allowlist entry rest on
@@ -230,12 +263,12 @@ exercised a second agent.
 - **Firing behavior.** Every job here was forced. Nothing waited for a schedule,
   so stagger, retry, backoff, and overdue-at-startup handling are untouched.
 - **Delivery.** No webhook was ever posted and no channel was connected. The
-  webhook exposure in section 7 is the accepted field and the absent constraint,
+  webhook exposure in section 8 is the accepted field and the absent constraint,
   not an observed outbound request.
-- **A second agent id**, which section 8 marks inferred.
+- **A second agent id**, which section 9 marks inferred.
 - **Longevity.** Every observation is single-turn against a fresh store.
 
-## 10. Reproducing this
+## 11. Reproducing this
 
 Inside `nix develop .#openclaw`, with `OPENCLAW_CONFIG_PATH` at a scratch
 configuration carrying `cron` in `tools.alsoAllow`, `OPENCLAW_STATE_DIR` at a
@@ -249,7 +282,7 @@ $ openclaw gateway call cron.run --url ws://127.0.0.1:<port> --token <token> \
     --params '{"id":"<job-id>","mode":"force"}'
 ```
 
-The provider request captured by that forced run holds the schema of section 5
+The provider request captured by that forced run holds the schema of section 6
 when the owner wildcard is set, and does not when it is not. Scripting the stub
 to answer with a `cron` tool call, one call per forced run, produces the results
 of section 4; the tool result arrives in the messages of the following request.
