@@ -1,6 +1,7 @@
 """Write outcomes a caller would act on wrongly if they were reported alike."""
 
 import json
+from typing import Any
 
 import httpx
 import pytest
@@ -20,16 +21,23 @@ TEAM_URL = (
     "https://lm-api-writes.fantasy.espn.com"
     "/apis/v3/games/ffl/seasons/2026/segments/0/leagues/1612301858/teams/1"
 )
-# A GET to the writes host is answered `405`, so a read is a separate request to
-# a separate host and cannot reuse the write's address.
+# The writes host answers a GET with `405`, so a read needs the reads host.
 TEAM_READ_URL = (
     "https://lm-api-reads.fantasy.espn.com"
     "/apis/v3/games/ffl/seasons/2026/segments/0/leagues/1612301858/teams/1"
 )
 
+BOARD = {"draftStrategy": {"draftList": [{"playerId": 16800}, {"playerId": 4429202}]}}
+
+# ESPN answers a team write with the whole team object.
 STORED_BOARD = {
     "abbrev": "PPT",
-    "draftStrategy": {"draftList": [{"auctionValue": 0, "playerId": 16800}]},
+    "draftStrategy": {
+        "draftList": [
+            {"auctionValue": 0, "playerId": 16800},
+            {"auctionValue": 0, "playerId": 4429202},
+        ]
+    },
     "id": 1,
 }
 
@@ -46,80 +54,60 @@ DRAFT_ALREADY_COMPLETE = {
     ],
 }
 
-# The envelope with no `details` at all, which is the malformed-payload refusal
-# and the one a hand-written fixture is likeliest to omit.
+# ESPN's malformed-payload refusal really does arrive with no `details` array.
 INVALID_INPUT = {"messages": ["Invalid Input."]}
 
 
-async def test_the_payload_is_built_from_state_reloaded_before_the_write() -> None:
-    calls: list[str] = []
+async def test_an_accepted_write_sends_the_payload_and_returns_the_answer() -> None:
     submitted: list[object] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        calls.append("write")
         submitted.append(json.loads(request.content))
         return httpx.Response(200, json=STORED_BOARD)
 
-    async def reload() -> list[int]:
-        calls.append("reload")
-        return [16800, 4429202]
-
     client = build_client(handler, clock=FakeClock())
     result = await submit_write(
-        client,
-        operation="draft_board",
-        url=TEAM_URL,
-        reload=reload,
-        build_payload=lambda stored: {
-            "draftStrategy": {"draftList": [{"playerId": player} for player in stored]}
-        },
+        client, operation="draft_board", url=TEAM_URL, payload=BOARD
     )
     await client.aclose()
 
-    assert calls == ["reload", "write"]
-    assert submitted == [
-        {"draftStrategy": {"draftList": [{"playerId": 16800}, {"playerId": 4429202}]}}
-    ]
+    assert submitted == [BOARD]
     assert result == WriteAccepted(payload=STORED_BOARD)
 
 
-async def test_a_typed_refusal_carries_its_type_and_never_a_body() -> None:
+@pytest.mark.parametrize(
+    ("status", "envelope", "expected"),
+    [
+        pytest.param(
+            409,
+            DRAFT_ALREADY_COMPLETE,
+            WriteRejected(
+                status_code=409,
+                reason="DRAFT_ALREADY_COMPLETE",
+                message="Draft is already in complete.",
+            ),
+            id="typed",
+        ),
+        pytest.param(
+            400,
+            INVALID_INPUT,
+            WriteRejected(status_code=400, reason=None, message="Invalid Input."),
+            id="no details array",
+        ),
+    ],
+)
+async def test_a_refusal_is_read_from_the_envelope_and_never_carries_a_body(
+    status: int, envelope: Any, expected: WriteRejected
+) -> None:
     client = build_client(
-        lambda request: httpx.Response(409, json=DRAFT_ALREADY_COMPLETE),
-        clock=FakeClock(),
+        lambda request: httpx.Response(status, json=envelope), clock=FakeClock()
     )
     result = await submit_write(
-        client,
-        operation="draft_board",
-        url=TEAM_URL,
-        reload=_no_state,
-        build_payload=lambda _: {"draftStrategy": {"draftList": []}},
+        client, operation="draft_board", url=TEAM_URL, payload=BOARD
     )
     await client.aclose()
 
-    assert result == WriteRejected(
-        status_code=409,
-        reason="DRAFT_ALREADY_COMPLETE",
-        message="Draft is already in complete.",
-    )
-
-
-async def test_a_refusal_without_details_keeps_its_message_and_status() -> None:
-    client = build_client(
-        lambda request: httpx.Response(400, json=INVALID_INPUT), clock=FakeClock()
-    )
-    result = await submit_write(
-        client,
-        operation="draft_board",
-        url=TEAM_URL,
-        reload=_no_state,
-        build_payload=lambda _: {"draftStrategy": {"draftList": "not a list"}},
-    )
-    await client.aclose()
-
-    assert result == WriteRejected(
-        status_code=400, reason=None, message="Invalid Input."
-    )
+    assert result == expected
 
 
 async def test_an_answer_that_never_arrived_is_unknown_rather_than_rejected() -> None:
@@ -128,15 +116,10 @@ async def test_an_answer_that_never_arrived_is_unknown_rather_than_rejected() ->
 
     client = build_client(handler, clock=FakeClock())
     result = await submit_write(
-        client,
-        operation="draft_board",
-        url=TEAM_URL,
-        reload=_no_state,
-        build_payload=lambda _: {"draftStrategy": {"draftList": []}},
+        client, operation="draft_board", url=TEAM_URL, payload=BOARD
     )
     await client.aclose()
 
-    # Abandoning the request has been observed not to stop ESPN committing it.
     assert isinstance(result, WriteUnknown)
 
 
@@ -157,42 +140,9 @@ async def test_a_write_the_adapter_held_back_is_not_submitted() -> None:
         await client.get_json(operation="draft_board_read", url=TEAM_READ_URL)
 
     result = await submit_write(
-        client,
-        operation="draft_board",
-        url=TEAM_URL,
-        reload=_no_state,
-        build_payload=lambda _: {"draftStrategy": {"draftList": []}},
+        client, operation="draft_board", url=TEAM_URL, payload=BOARD
     )
     await client.aclose()
 
     assert isinstance(result, WriteNotSubmitted)
     assert attempts == 1
-
-
-async def test_a_reload_that_fails_submits_nothing() -> None:
-    attempts = 0
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        nonlocal attempts
-        attempts += 1
-        return httpx.Response(200, json=STORED_BOARD)
-
-    async def reload() -> None:
-        raise EspnUnavailableError("draft_board_read", "unusable body: 'teams'")
-
-    client = build_client(handler, clock=FakeClock())
-    result = await submit_write(
-        client,
-        operation="draft_board",
-        url=TEAM_URL,
-        reload=reload,
-        build_payload=lambda _: {"draftStrategy": {"draftList": []}},
-    )
-    await client.aclose()
-
-    assert isinstance(result, WriteNotSubmitted)
-    assert attempts == 0
-
-
-async def _no_state() -> None:
-    return None

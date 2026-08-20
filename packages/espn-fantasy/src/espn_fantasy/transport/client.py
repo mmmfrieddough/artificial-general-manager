@@ -38,7 +38,7 @@ class EspnStatusError(EspnTransportError):
     status code on its own does not supply.
     """
 
-    def __init__(self, operation: str, status_code: int, body: Any = None) -> None:
+    def __init__(self, operation: str, status_code: int, body: Any) -> None:
         super().__init__(operation, f"ESPN returned HTTP {status_code}")
         self.status_code = status_code
         # Off the message deliberately, so logging the error stays as narrow
@@ -153,7 +153,6 @@ def _parse_retry_after(value: str | None) -> float | None:
 
 
 def _error_body(response: httpx.Response) -> Any:
-    """ESPN's typed error envelope, for the callers that classify a refusal."""
     try:
         return response.json()
     except ValueError:
