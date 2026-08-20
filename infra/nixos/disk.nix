@@ -6,7 +6,6 @@
 # thing on the host that grows without an operator, and it lives under root.
 {
   disko.devices.disk.main = {
-    type = "disk";
     device = "/dev/sda";
     content = {
       type = "gpt";

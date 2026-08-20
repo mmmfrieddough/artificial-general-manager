@@ -13,7 +13,7 @@ install:
     npm --prefix tools/espn-draft-harness install
 
 # What CI runs on every change.
-check: fmt-check lint types workflows doc-references doc-links secrets test verify-harness
+check: fmt-check lint types host workflows doc-references doc-links secrets test verify-harness
 
 # Format the repository's Nix and Python files.
 fmt:
@@ -22,6 +22,11 @@ fmt:
 # Format the Nix and Python files, then fail if that changed one.
 fmt-check:
     nix fmt -- --ci
+
+# Fail when the deployed host configuration does not evaluate. Instantiated
+# rather than built, which needs an x86_64-linux builder a laptop has none of.
+host:
+    nix eval --raw .#nixosConfigurations.agm.config.system.build.toplevel.drvPath
 
 # Lint the Python code.
 lint:

@@ -9,20 +9,18 @@ that have defaults, which are not set here.
 
 ## Deploy
 
-`deploy` refuses before it creates anything if it has no deploy key or bot
-token, because a server created without what it takes to install onto it is a
-billed machine the run cannot finish with. Then it runs the provisioning
-playbook, reports the server's address in the run summary, and installs.
+Everything a server has to be given is checked, and the configuration is built,
+before one is created. Then `deploy` provisions, reports the address in the run
+summary, and installs.
 
 Which install depends on what answers. A server still running the bootstrap
 image is installed onto with `nixos-anywhere`, which partitions the declared
 disk and carries the host's own files in with it. One that already runs NixOS
 is given those files over SSH and converged with `nixos-rebuild switch
---target-host`. Either way the closure is built on the runner, and a rebuild
-of an existing host is idempotent rather than destructive.
+--target-host`. Either way the closure is built on the runner, and converging
+an existing host replaces no data.
 
-`infra/nixos/README.md` covers what the configuration declares, what the deploy
-writes onto the host, and what a fresh installation still cannot do.
+`infra/nixos/README.md` covers the configuration those two paths install.
 
 ## Teardown
 

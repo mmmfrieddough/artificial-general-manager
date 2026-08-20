@@ -13,6 +13,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    # The shell Actions runs by default sets no pipefail, and every pipeline
+    # below fails silently without it.
+    defaults:
+      run:
+        shell: bash
     steps:
       # Before the server exists, because one created without the values needed
       # to install onto it is a billed machine the run cannot finish with.
@@ -34,12 +39,13 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
         with:
           determinate: false
-      - run: nix develop .#infra --command ansible-galaxy collection install -r infra/ansible/requirements.yml
       # Also before the server exists, for the same reason the step above is: a
-      # configuration that does not evaluate has nothing to install, and finding
-      # that out afterwards leaves a machine created and billed.
-      - name: Evaluate the host configuration
-        run: nix eval --raw .#nixosConfigurations.agm.config.system.build.toplevel.drvPath
+      # configuration that cannot be built has nothing to install, and finding
+      # that out afterwards leaves a machine created and billed. Both branches
+      # below want this path anyway.
+      - name: Build the host configuration
+        run: nix build --no-link .#nixosConfigurations.agm.config.system.build.toplevel
+      - run: nix develop .#infra --command ansible-galaxy collection install -r infra/ansible/requirements.yml
       - name: Provision the host
         env:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
@@ -69,7 +75,7 @@ jobs:
           install -m 600 /dev/null "$RUNNER_TEMP/ssh/deploy"
           printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/ssh/deploy"
 
-          install -d -m 755 "$RUNNER_TEMP/host/etc/openclaw" "$RUNNER_TEMP/host/etc/ssh/authorized_keys.d"
+          install -d "$RUNNER_TEMP/host/etc/openclaw" "$RUNNER_TEMP/host/etc/ssh/authorized_keys.d"
           # systemd reads it as root before the service drops privileges, so
           # nothing else ever has to.
           install -m 600 /dev/null "$RUNNER_TEMP/host/etc/openclaw/secrets.env"
@@ -77,13 +83,12 @@ jobs:
             > "$RUNNER_TEMP/host/etc/openclaw/secrets.env"
           # The keys the provider installed on the bootstrap image belong to an
           # account the installation replaces, so the host is given them again.
-          install -m 644 /dev/null "$RUNNER_TEMP/host/etc/ssh/authorized_keys.d/root"
-          printf '%s' "$HETZNER_HOST_SSH_KEYS" | jq -r '.[].public_key' \
+          # `error` rather than `jq -r` alone, which answers a list of the wrong
+          # shape with `null` per entry and leaves the host with no key at all.
+          printf '%s' "$HETZNER_HOST_SSH_KEYS" \
+            | jq -r '.[].public_key // error("an SSH key entry carries no public_key")' \
             > "$RUNNER_TEMP/host/etc/ssh/authorized_keys.d/root"
       - name: Install the configuration, or converge a host that has it
-        # The default shell sets no pipefail, and the archive below would then
-        # reach the host truncated whenever the local `tar` failed.
-        shell: bash
         run: |
           address=$(cat "$RUNNER_TEMP/address")
           key="$RUNNER_TEMP/ssh/deploy"
@@ -102,11 +107,10 @@ jobs:
             sleep 5
           done
           if [ -z "$reachable" ]; then
-            # Once more with its own complaint, which separates a key the server
-            # was never built with from a host that is not listening.
-            ssh -i "$key" "${options[@]}" "root@$address" true || true
-            echo "Gave up reaching $address over SSH."
-            exit 1
+            # Once more with its complaint kept, which separates a key the
+            # server was never built with from a host that is not listening.
+            echo "Gave up reaching $address over SSH. The last attempt says:"
+            ssh -i "$key" "${options[@]}" "root@$address" true
           fi
 
           # As an answer rather than an exit status: a connection that fails
@@ -123,19 +127,17 @@ jobs:
             # `--use-substitutes`: the installation path substitutes on the
             # destination already, and without this the converge path is the
             # one that pushes the whole closure over the runner's uplink.
-            NIX_SSHOPTS="-i $key ${options[*]}" nix develop .#infra --command \
+            NIX_SSHOPTS="-i $key ${options[*]}" nix develop .#host --command \
               nixos-rebuild switch --flake .#agm --target-host "root@$address" \
               --use-substitutes
             echo "Converged the host that was already installed." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$state" = bootstrap ]; then
             # `--build-on local`: the tier has four gigabytes of RAM and the
             # sizing constraints assume nothing is ever built on it.
-            nix develop .#infra --command nixos-anywhere \
+            nix develop .#host --command nixos-anywhere \
               --flake .#agm \
               --target-host "root@$address" \
               -i "$key" \
-              --ssh-option StrictHostKeyChecking=no \
-              --ssh-option UserKnownHostsFile=/dev/null \
               --extra-files "$RUNNER_TEMP/host" \
               --build-on local
             echo "Installed NixOS over the bootstrap image." >> "$GITHUB_STEP_SUMMARY"

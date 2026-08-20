@@ -75,9 +75,9 @@
           ];
         };
 
-        # Deployment gets its own shell too: `ansible-core` arrives on a second
-        # Python interpreter and adds roughly 700 MB of closure past it, which
-        # every check run would otherwise carry for a deploy-only tool.
+        # Provisioning gets its own shell too: `ansible-core` arrives on a
+        # second Python interpreter and adds roughly 700 MB of closure past it,
+        # which every check run would otherwise carry for a deploy-only tool.
         infra = pkgs.mkShell {
           packages = [
             (pkgs.python3.withPackages (ps: [
@@ -86,8 +86,13 @@
               ps.requests
               ps.python-dateutil
             ]))
-            # Installing the host configuration onto a fresh server, and
-            # converging one that already runs it.
+          ];
+        };
+
+        # The installers are their own shell for the reason the one above is:
+        # roughly 400 MB that teardown, which enters `infra` twice, never runs.
+        host = pkgs.mkShell {
+          packages = [
             pkgs.nixos-anywhere
             pkgs.nixos-rebuild
           ];
@@ -95,8 +100,7 @@
       });
 
       # The deployed host. Its name here is the repository's, not the server's:
-      # the deployment names the server after its own installation, and both
-      # workflows reach this configuration by this attribute.
+      # the deployment names the server after its own installation.
       nixosConfigurations.agm = nixpkgs.lib.nixosSystem {
         specialArgs = { inherit nix-openclaw; };
         modules = [
