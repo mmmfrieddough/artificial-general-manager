@@ -6,9 +6,7 @@ import pytest
 from fantasy_engine import (
     BoardCandidate,
     Position,
-    Tier,
     TierSheet,
-    ValueBoard,
     build_tier_sheet,
     build_value_board,
     owner_pick_numbers,
@@ -48,7 +46,7 @@ def _run(
     ]
 
 
-def _board(*, elite_ranks: Sequence[int | None]) -> ValueBoard:
+def _sheet(*, elite_ranks: Sequence[int | None] = (1, 2, 3)) -> TierSheet:
     backs = _run(
         Position.RB,
         200,
@@ -63,17 +61,10 @@ def _board(*, elite_ranks: Sequence[int | None]) -> ValueBoard:
     )
     # The market's own answer to what a kicker is worth, and the board's.
     kickers = _run(Position.K, 400, [210.0, 208.0, 205.0], [9, 30, 40])
-    return build_value_board([*backs, *receivers, *kickers], teams=TEAMS, rounds=ROUNDS)
-
-
-def _sheet(*, elite_ranks: Sequence[int | None] = (1, 2, 3)) -> TierSheet:
-    return build_tier_sheet(
-        _board(elite_ranks=elite_ranks), owner_picks=OWNER_PICKS, disagreements=3
+    board = build_value_board(
+        [*backs, *receivers, *kickers], teams=TEAMS, rounds=ROUNDS
     )
-
-
-def _tiers_at(sheet: TierSheet, position: Position) -> list[Tier]:
-    return [tier for tier in sheet.tiers if tier.position is position]
+    return build_tier_sheet(board, owner_picks=OWNER_PICKS, disagreements=3)
 
 
 def test_a_snake_seat_alternates_ends_of_the_round() -> None:
@@ -94,7 +85,7 @@ def test_a_seat_the_order_does_not_have_is_refused() -> None:
 def test_a_cliff_cuts_the_position_and_carries_what_it_costs() -> None:
     sheet = _sheet()
 
-    elite, rest = _tiers_at(sheet, Position.RB)
+    elite, rest = [tier for tier in sheet.tiers if tier.position is Position.RB]
     assert tuple(line.candidate.player_id for line in elite.entries) == (200, 201, 202)
     assert len(rest.entries) == 21
     assert elite.gap_below == pytest.approx(40.0)

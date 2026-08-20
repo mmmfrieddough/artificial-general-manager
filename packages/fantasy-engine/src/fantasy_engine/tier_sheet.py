@@ -12,11 +12,12 @@ gap to the next one, and whether that cost lands on this pick depends entirely
 on when the owner picks again.
 """
 
+import math
 import statistics
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from .draft_board import BoardEntry, ValueBoard, market_key
+from .draft_board import BoardEntry, ValueBoard, expected_pick_order
 from .position import Position
 
 TIER_BREAK_MULTIPLE = 4.0
@@ -141,51 +142,32 @@ def _cut_tiers(board: ValueBoard) -> tuple[Tier, ...]:
     return tuple(sorted(tiers, key=lambda tier: tier.entries[0].rank))
 
 
-def _expected_picks(board: ValueBoard) -> dict[int, int]:
-    """The pick each player is expected to go at, running the draft in the
-    market's own order.
+def _survives_until(tier: Tier, expected: Mapping[int, int]) -> float:
+    """The last pick the market leaves any of this tier available at.
 
-    The board already prices replacement on that assumption. Predicting survival
-    from board order instead would assume the rest of the room drafts from this
-    board, which is exactly what the disagreements say it will not.
+    Survival is read in the market's order and not the board's. The board
+    already prices replacement on that assumption, and reading it off board
+    order would assume the rest of the room drafts from this board, which is
+    exactly what the disagreements say it will not. A player the market
+    publishes no rank for is one it expects to go undrafted, so a tier holding
+    one never empties.
     """
-    ranked = sorted(
-        (
-            line.candidate
-            for line in board.entries
-            if line.candidate.draft_rank is not None
-        ),
-        key=market_key,
-    )
-    return {candidate.player_id: pick for pick, candidate in enumerate(ranked, start=1)}
-
-
-def _survives_to(tier: Tier, pick: int, expected: Mapping[int, int]) -> bool:
-    """Whether the market leaves any of the tier for the owner at `pick`.
-
-    A player the market publishes no rank for is one it expects to go
-    undrafted, so a tier holding one never empties.
-    """
-    return any(
-        line.candidate.player_id not in expected
-        or expected[line.candidate.player_id] >= pick
-        for line in tier.entries
+    return max(
+        expected.get(line.candidate.player_id, math.inf) for line in tier.entries
     )
 
 
 def _pick_outlooks(
     tiers: Sequence[Tier], owner_picks: Sequence[int], expected: Mapping[int, int]
 ) -> tuple[PickOutlook, ...]:
+    survival = [_survives_until(tier, expected) for tier in tiers]
     outlooks: list[PickOutlook] = []
-    for index, pick in enumerate(owner_picks):
-        after = index + 1
-        next_pick = owner_picks[after] if after < len(owner_picks) else None
+    for pick, next_pick in zip(owner_picks, [*owner_picks[1:], None], strict=True):
         expiring = (
             tuple(
                 tier
-                for tier in tiers
-                if _survives_to(tier, pick, expected)
-                and not _survives_to(tier, next_pick, expected)
+                for tier, last in zip(tiers, survival, strict=True)
+                if pick <= last < next_pick
             )
             if next_pick is not None
             else ()
@@ -210,16 +192,14 @@ def _widest_disagreements(
     draft, which is the whole of what it is for: the room applies pressure at a
     pick somebody is making, and nobody argues over a player neither side takes.
     """
-    scored = [
-        RankDisagreement(
-            entry=line, distance=expected[line.candidate.player_id] - place
-        )
-        for place, line in enumerate(
-            (line for line in board.entries if line.candidate.player_id in expected),
-            start=1,
-        )
-        if min(place, expected[line.candidate.player_id]) <= board.draft_depth
+    against_market = [
+        line for line in board.entries if line.candidate.player_id in expected
     ]
+    scored: list[RankDisagreement] = []
+    for place, line in enumerate(against_market, start=1):
+        market_place = expected[line.candidate.player_id]
+        if min(place, market_place) <= board.draft_depth:
+            scored.append(RankDisagreement(entry=line, distance=market_place - place))
     scored.sort(key=lambda found: (-abs(found.distance), found.entry.rank))
     return tuple(scored[:count])
 
@@ -229,7 +209,7 @@ def build_tier_sheet(
 ) -> TierSheet:
     """Cut the board into tiers and read it against the owner's seat."""
     tiers = _cut_tiers(board)
-    expected = _expected_picks(board)
+    expected = expected_pick_order(line.candidate for line in board.entries)
     return TierSheet(
         tiers=tiers,
         picks=_pick_outlooks(tiers, owner_picks, expected),
