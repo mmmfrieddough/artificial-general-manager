@@ -8,6 +8,10 @@ from typing import Any
 NO_LIMIT = -1
 """ESPN's sentinel for an unbounded count, which reads as a real cap if kept."""
 
+NON_STARTING_SLOTS = frozenset({20, 21})
+"""The lineup slots that hold a player without starting one: bench and injured
+reserve."""
+
 
 @dataclass(frozen=True, slots=True)
 class ScoringRule:
@@ -39,6 +43,15 @@ class RosterStructure:
     coarser than the lineup lock beside it."""
 
     uses_undroppable_list: bool
+
+    @property
+    def starting_slot_counts(self) -> Mapping[int, int]:
+        """The slots that score, keyed by slot id."""
+        return {
+            slot: count
+            for slot, count in self.lineup_slot_counts.items()
+            if count and slot not in NON_STARTING_SLOTS
+        }
 
 
 @dataclass(frozen=True, slots=True)
