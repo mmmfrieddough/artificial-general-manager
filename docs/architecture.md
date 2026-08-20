@@ -233,6 +233,11 @@ Responsibilities:
   market ordering, the positional replacement baselines that depth implies,
   player ordering by value over replacement, and refusal of a lineup starting
   more than one quarterback rather than a board that mis-ranks them (ADR 0036);
+- tier sheet over that board (ADR 0037): tier boundaries cut where a gap
+  exceeds the multiple of the median gap in a neighbourhood within position and
+  carrying that gap in points, the owner's snake pick numbers, the tiers the
+  market is expected to exhaust before the owner's next pick, and the widest
+  board-versus-ESPN-rank disagreements;
 - roster-state fingerprints;
 - available-player ranking;
 - positional market survey: available-pool distribution, replacement baseline,

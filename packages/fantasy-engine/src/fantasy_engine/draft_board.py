@@ -9,7 +9,7 @@ off the early board.
 """
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from .position import Position
@@ -34,9 +34,8 @@ class BoardCandidate:
 @dataclass(frozen=True, slots=True)
 class BoardEntry:
     rank: int
-    """Where the board puts this player, counting from one. Consumers that cut
-    the board by position compare it against ESPN's rank, so it cannot be an
-    index into a slice."""
+    """Where the board puts this player among every candidate, counting from
+    one, so a position's slice does not renumber."""
 
     candidate: BoardCandidate
     value: float
@@ -48,6 +47,10 @@ class ValueBoard:
     entries: tuple[BoardEntry, ...]
     baselines: Mapping[Position, float]
     """Only the positions the pool carries players at."""
+
+    draft_depth: int
+    """How many picks the draft was assumed to run. Every baseline is priced
+    against it."""
 
 
 def refuse_unsupported_board_lineup(
@@ -75,6 +78,19 @@ def _market_key(candidate: BoardCandidate) -> tuple[float, int]:
     return rank, candidate.player_id
 
 
+def expected_pick_order(candidates: Iterable[BoardCandidate]) -> dict[int, int]:
+    """The pick each player is expected to go at, running the draft in the
+    market's own order.
+
+    A player the market publishes no rank for is one it expects to go
+    undrafted, and is left out rather than placed last.
+    """
+    ranked = sorted(
+        (c for c in candidates if c.draft_rank is not None), key=_market_key
+    )
+    return {c.player_id: pick for pick, c in enumerate(ranked, start=1)}
+
+
 def build_value_board(
     candidates: Sequence[BoardCandidate], *, teams: int, rounds: int
 ) -> ValueBoard:
@@ -89,10 +105,9 @@ def build_value_board(
     at the top of the board rather than at the bottom. A pool shorter than the
     draft is the way that happens.
     """
-    ranked = sorted(
-        (c for c in candidates if c.draft_rank is not None), key=_market_key
-    )
-    drafted = {c.player_id for c in ranked[: teams * rounds]}
+    depth = teams * rounds
+    expected = expected_pick_order(candidates)
+    drafted = {player_id for player_id, pick in expected.items() if pick <= depth}
 
     baselines: dict[Position, float] = {}
     for position in Position:
@@ -120,4 +135,5 @@ def build_value_board(
             for rank, candidate in enumerate(ordered, start=1)
         ),
         baselines=baselines,
+        draft_depth=depth,
     )
