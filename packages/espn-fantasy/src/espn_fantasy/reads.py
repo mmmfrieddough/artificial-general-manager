@@ -4,6 +4,7 @@ import json
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from .draft import DraftSchedule, parse_draft_schedule
 from .league import League, parse_league
 from .matchups import LeagueSchedule, parse_league_schedule
 from .nfl_games import NflSeasonSchedule, parse_nfl_season_schedule
@@ -13,6 +14,7 @@ from .teams import Team, parse_teams
 from .transport import EspnHttpClient, EspnUnavailableError
 
 READS_BASE = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl"
+DRAFT_SCHEDULE = "draft_schedule"
 LEAGUE = "league"
 LEAGUE_SCHEDULE = "league_schedule"
 NFL_SCHEDULE = "nfl_schedule"
@@ -38,6 +40,24 @@ def _parsed[T](operation: str, payload: Any, parse: Callable[[Any], T]) -> T:
         return parse(payload)
     except (KeyError, TypeError, ValueError) as exc:
         raise EspnUnavailableError(operation, f"unusable body: {exc}") from exc
+
+
+async def read_draft_schedule(
+    http: EspnHttpClient, *, season: int, league_id: int
+) -> DraftSchedule:
+    """When the draft is, and whether it has started or finished.
+
+    Every decision anchored to the draft re-reads this. The owner may move the
+    date until the room opens, and ESPN deletes it when the league is not full
+    an hour ahead, so a value carried over from an earlier read describes a
+    draft that may have moved or that no longer exists.
+    """
+    payload = await http.get_json(
+        operation=DRAFT_SCHEDULE,
+        url=_league_url(season, league_id),
+        params={"view": ["mSettings", "mDraftDetail"]},
+    )
+    return _parsed(DRAFT_SCHEDULE, payload, parse_draft_schedule)
 
 
 async def read_league(http: EspnHttpClient, *, season: int, league_id: int) -> League:
