@@ -1676,8 +1676,8 @@ risk.
 
 ### 9.1 Infrastructure
 
-- One small, stateful NixOS VPS on Hetzner Cloud, CPX21-class, in Ashburn,
-  Virginia, billed month-to-month.
+- One small, stateful NixOS VPS on Hetzner Cloud, cx23-class, in Nuremberg,
+  Germany, billed month-to-month.
 - Sizing is a constraint rather than a target: no GPU and no local model
   inference, CPU effectively unconstrained, RAM material only if derivations
   are built on the host, and disk the binding constraint at roughly a 20 GB
