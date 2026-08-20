@@ -1,13 +1,18 @@
-"""Draft-record readings that would pass for a finished draft."""
+"""Draft readings that would pass for a schedule, or for a finished draft."""
+
+from datetime import UTC, datetime
 
 import httpx
 import pytest
 from conftest import FakeClock, build_client
 from espn_fantasy import read_draft_record
-from espn_fantasy.draft import parse_draft_record
+from espn_fantasy.draft import parse_draft_record, parse_draft_schedule
 from espn_fantasy.transport import EspnUnavailableError
 
 pytestmark = pytest.mark.anyio
+
+DRAFT_AT = datetime(2026, 9, 1, 1, 0, tzinfo=UTC)
+ROOM_OPENS_AT = datetime(2026, 9, 1, 0, 0, tzinfo=UTC)
 
 # A two-team, three-round snake, so the second round reverses and each team's
 # picks are interleaved in the order ESPN sends them.
@@ -62,6 +67,70 @@ def completed_body() -> dict[str, object]:
             "picks": [slot_body(*pick) for pick in COMPLETED_PICKS],
         }
     }
+
+
+def schedule_body(
+    *, in_progress: bool = False, **settings: object
+) -> dict[str, object]:
+    return {
+        "settings": {"draftSettings": settings},
+        "draftDetail": {"drafted": False, "inProgress": in_progress, "picks": []},
+    }
+
+
+def test_epoch_milliseconds_become_instants() -> None:
+    schedule = parse_draft_schedule(
+        schedule_body(date=1788224400000, availableDate=1788220800000)
+    )
+
+    assert schedule.date == DRAFT_AT
+    assert schedule.available_date == ROOM_OPENS_AT
+
+
+def test_a_reset_schedule_parses_as_a_league_with_no_draft_time() -> None:
+    # ESPN drops both fields when the league is not full an hour ahead, so
+    # absence is a state to report rather than a body to refuse.
+    schedule = parse_draft_schedule(schedule_body())
+
+    assert schedule.date is None
+    assert schedule.available_date is None
+
+
+def test_the_two_draft_flags_are_told_apart() -> None:
+    # They differ only during the draft, and reading a running one as finished
+    # would report a record ESPN does not publish until it ends.
+    running = parse_draft_schedule(schedule_body(in_progress=True))
+
+    assert running.in_progress
+    assert not running.drafted
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"settings": {"name": "AGM Draft Test 02"}},
+        {"settings": {"draftSettings": {}}},
+        {"draftDetail": {"drafted": False, "inProgress": False}},
+    ],
+    ids=["neither view", "no draft detail", "no draft settings"],
+)
+def test_a_schedule_missing_either_draft_view_is_refused(payload: object) -> None:
+    # A view ESPN did not honour and a schedule ESPN deleted both arrive as
+    # absence, and only the sub-objects tell them apart.
+    with pytest.raises(ValueError):
+        parse_draft_schedule(payload)
+
+
+def test_a_flags_only_view_still_answers_the_schedule() -> None:
+    # `picks` is what the reduced views drop, and the schedule does not read it.
+    schedule = parse_draft_schedule(
+        {
+            "settings": {"draftSettings": {"date": 1788224400000}},
+            "draftDetail": {"drafted": False, "inProgress": False},
+        }
+    )
+
+    assert schedule.date == DRAFT_AT
 
 
 def test_a_defence_is_a_pick_like_any_other() -> None:

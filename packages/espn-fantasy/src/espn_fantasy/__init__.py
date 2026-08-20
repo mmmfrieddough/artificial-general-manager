@@ -1,7 +1,7 @@
 """ESPN Fantasy league-API integration."""
 
 from .credentials import CredentialProvider, EspnCredentials
-from .draft import DraftPick, DraftRecord
+from .draft import DraftPick, DraftRecord, DraftSchedule
 from .league import (
     AcquisitionRules,
     League,
@@ -20,6 +20,7 @@ from .players import (
 )
 from .reads import (
     read_draft_record,
+    read_draft_schedule,
     read_league,
     read_league_schedule,
     read_nfl_season_schedule,
@@ -36,6 +37,7 @@ __all__ = [
     "CredentialProvider",
     "DraftPick",
     "DraftRecord",
+    "DraftSchedule",
     "EspnCredentials",
     "League",
     "LeagueSchedule",
@@ -59,6 +61,7 @@ __all__ = [
     "TeamWeekKind",
     "TradeRules",
     "read_draft_record",
+    "read_draft_schedule",
     "read_league",
     "read_league_schedule",
     "read_nfl_season_schedule",
