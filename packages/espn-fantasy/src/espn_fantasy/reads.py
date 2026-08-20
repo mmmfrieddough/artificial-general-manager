@@ -4,7 +4,12 @@ import json
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from .draft import DraftSchedule, parse_draft_schedule
+from .draft import (
+    DraftRecord,
+    DraftSchedule,
+    parse_draft_record,
+    parse_draft_schedule,
+)
 from .league import League, parse_league
 from .matchups import LeagueSchedule, parse_league_schedule
 from .nfl_games import NflSeasonSchedule, parse_nfl_season_schedule
@@ -14,6 +19,7 @@ from .teams import Team, parse_teams
 from .transport import EspnHttpClient, EspnUnavailableError
 
 READS_BASE = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl"
+DRAFT_RECORD = "draft_record"
 DRAFT_SCHEDULE = "draft_schedule"
 LEAGUE = "league"
 LEAGUE_SCHEDULE = "league_schedule"
@@ -40,6 +46,24 @@ def _parsed[T](operation: str, payload: Any, parse: Callable[[Any], T]) -> T:
         return parse(payload)
     except (KeyError, TypeError, ValueError) as exc:
         raise EspnUnavailableError(operation, f"unusable body: {exc}") from exc
+
+
+async def read_draft_record(
+    http: EspnHttpClient, *, season: int, league_id: int
+) -> DraftRecord:
+    """Every pick of the draft, once the draft has finished.
+
+    ESPN fills the record when the draft ends and not before, so there is no
+    partial state to read and nothing to poll for. What it reports afterwards
+    is what the draft did, and a later trade or drop moves the player without
+    moving the pick.
+    """
+    payload = await http.get_json(
+        operation=DRAFT_RECORD,
+        url=_league_url(season, league_id),
+        params={"view": "mDraftDetail"},
+    )
+    return _parsed(DRAFT_RECORD, payload, parse_draft_record)
 
 
 async def read_draft_schedule(

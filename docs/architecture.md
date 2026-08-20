@@ -782,7 +782,7 @@ infra/
 .github/
 ├── workflows/            # checks and release currency; deploy and teardown are manual
 └── ISSUE_TEMPLATE/
-fixtures/
+tools/                    # standalone; neither imported nor shipped
 docs/
 flake.nix                 # development shell, formatting, host configuration
 flake.lock
