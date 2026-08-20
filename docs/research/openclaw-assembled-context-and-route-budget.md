@@ -50,8 +50,8 @@ trajectory, or from both. Where the two disagree, section 3 is the subject.
 
 Both runtime paths were exercised: `openclaw agent --local`, which runs the
 embedded runtime in process, and `openclaw agent` against a running
-`openclaw gateway run`, which is the deployment's path. Section 8 records where
-that distinction was checked and did not matter.
+`openclaw gateway run`, which is the deployment's path. The compaction results
+in section 8 were reproduced on both and did not differ.
 
 Claims are marked in the `docs/research/README.md` vocabulary. Unmarked claims
 are **Observed**.
@@ -350,90 +350,99 @@ Consequence for the deployment as configured: 200,000 minus the 50,000 reserve
 triggers at 150,000, which is 75% of the budget. `docs/context-plan.md` plans a
 trigger at 80 to 85% of 272,000, which would be 222,000.
 
-## 8. Compaction adds a summary and does not remove what it summarized
+## 8. Compaction trims correctly, and one fallback can stop it
 
-The primary evidence here is one session driven over the budget by real content
-with the provider reporting honest usage. The forced-usage runs of section 7
-cannot answer this question, and the reason is worth stating: they put the
-reported token count far above the real history, so a compactor trimming against
-actual message tokens would have had almost nothing to trim, and "history
-retained" is what both hypotheses predict. `docs/research/README.md` rules that
-out as evidence.
+**This section reached the opposite conclusion first, and the first conclusion
+was an instrument artifact.** It is recorded here rather than quietly replaced,
+because the artifact is easy to reproduce and the failure it produced looks
+alarming.
 
-**The run that does distinguish them.** `contextTokens: 60000`,
-`reserveTokens: 20000` echoed back unchanged, so a 40,000-token budget; nine
-turns of roughly 20,000 characters each; the recording provider reporting its own
-honest estimate throughout. Turns 1 to 5 succeeded and the request grew from
-39,958 to 119,806 characters, which is real summarizable history well past the
-three-turn tail.
+**What compaction does.** Twelve turns of roughly 10,000 characters each with
+substantial assistant replies, `contextTokens: 60000`, `reserveTokens: 20000`
+echoed back unchanged, honest usage, `mode: safeguard` as deployed. Every turn
+succeeded. The request grew normally to 118,913 characters over seven turns,
+then compaction fired and the size stabilized:
 
-Turn 6 crossed the budget, and the whole sequence is in the log:
+| Turn | Messages | Request chars | Growth |
+| ---: | ---: | ---: | ---: |
+| 7 | 14 | 118,913 | +14,773 |
+| 8 | 15 | 120,482 | +1,569 |
+| 9 | 15 | 121,753 | +1,271 |
+| 12 | 15 | 125,572 | +1,273 |
+
+The message count plateaus and per-turn growth falls by an order of magnitude,
+which is compaction bounding the context. The structure of the last request
+shows what it kept:
 
 ```text
-estimatedPromptTokens=42160 promptBudgetBeforeReserve=40000 overflowTokens=2160
-context overflow detected (attempt 1/3); attempting auto-compaction
-[compaction-safeguard] using session branch messages after compaction preparation omitted real conversation content
-auto-compaction succeeded for stub/stub-model; retrying prompt
-[post-compaction-guard] post-compaction guard armed for 3 attempts
-estimatedPromptTokens=43040 promptBudgetBeforeReserve=40000 overflowTokens=3040
-context overflow detected (attempt 2/3); attempting auto-compaction
-[compaction-diag] outcome=failed reason=already_compacted_recently
-auto-compaction failed: Already compacted
-[context-overflow-recovery] exhausted provider overflow recovery;
-livenessState=blocked suggestedAction=reset_or_new kind=context_overflow
+system     20,021 chars
+user        6,653 chars   summary covering turns 1-5
+user       10,254 chars   turn 6 verbatim
+assistant   4,519 chars
+...                       turns 7-12 verbatim
 ```
 
-Compaction ran, reported success, and the retried prompt was **880 tokens larger
-than before it**: 42,160 to 43,040. The second attempt was refused as
-already-compacted-recently, recovery was exhausted, and the session went to
-`livenessState=blocked`. Turns 7, 8, and 9 each repeated that sequence and each
-ended blocked, so the session never recovered. No post-compaction turn request
-reached the provider at all, because the precheck rejects the prompt before the
-call.
+Turns 1 to 5 were summarized and **removed**; the tail from turn 6 is verbatim.
+That is the documented behavior, working.
 
-So the failure is not that compaction saves less than hoped. Under these
-settings a session that crosses its budget is unusable, and the runtime's own
-suggested action is to start a fresh one.
-
-**The shape of what compaction produces** was read off shorter sessions where
-turns still completed, and it explains the growth. The turn after compaction
-carried the complete prior history verbatim with the summary prepended:
-
-| Session | Pre-compaction turn | Post-compaction turn |
-| --- | ---: | ---: |
-| 8 realistic turns, Gateway | 16 messages, 54,417 chars | 19 messages, 57,450 chars |
-| 8 short turns, Gateway | 16 messages, 20,985 chars | 19 messages, 23,660 chars |
-
-Every codeword from every summarized turn was still present verbatim in the
-post-compaction request, alongside a summary that also named them. Those two
-rows used forced usage and so carry the confound above for the question of
-whether trimming is possible; they are quoted for the composition of the result,
-which the honest-usage run confirms by growing.
-
-Five variants were run looking for one that trims, and none did: `mode: safeguard`
-and `mode: default`; `truncateAfterCompaction` false and true; the embedded CLI
-path and the Gateway path; turns of 106 characters and turns of 20,000; and a
-summary that fails the quality audit as well as one that passes it. With rotation
-enabled the runtime logged `[compaction] rotated active transcript after
-compaction` and the next request was unchanged in shape, so rotating the
-transcript file does not change what is assembled.
-
-In safeguard mode the runtime names a reason on every compaction:
+**The artifact, and why it mattered.** Every earlier run in this record used a
+recording provider whose assistant replies were the 17-character string
+`ack REPLYMARK0000`, against user turns of 106 to 20,000 characters. Under that
+traffic the runtime logged, on every compaction:
 
 ```text
 [compaction-safeguard] Compaction safeguard: using session branch messages
 after compaction preparation omitted real conversation content.
 ```
 
-**Inferred:** that this fallback is the proximate cause in safeguard mode. It is
-inference rather than observation because `mode: default`, which does not log
-that line, produced the same retained history; the default-mode run was on the
-CLI path with short turns only.
+Safeguard judged the prepared set to have lost the conversation and restored
+the full branch instead, so nothing was ever trimmed and each post-compaction
+request carried the complete history with a summary prepended. Giving the
+provider substantial replies and changing nothing else made the line stop firing
+and the trimming work.
 
-**Untested:** whether `keepRecentTokens` or `maxHistoryShare` changes the
-outcome. Neither was varied, and `keepRecentTokens` is the ~20,000-token half of
-the recent-tail defaults `OQ-CONTEXT-06` asks about, so that half is unmeasured;
-only the turn count below was.
+**Inferred:** that the heuristic keys on assistant content surviving into the
+prepared set, which degenerate replies cannot satisfy. The exact rule was not
+read.
+
+**What the artifact produced.** With trimming suppressed, a session driven over
+its budget could not recover:
+
+```text
+estimatedPromptTokens=42160 promptBudgetBeforeReserve=40000 overflowTokens=2160
+context overflow detected (attempt 1/3); attempting auto-compaction
+auto-compaction succeeded for stub/stub-model; retrying prompt
+estimatedPromptTokens=43040 promptBudgetBeforeReserve=40000 overflowTokens=3040
+context overflow detected (attempt 2/3); attempting auto-compaction
+[compaction-diag] outcome=failed reason=already_compacted_recently
+[context-overflow-recovery] exhausted provider overflow recovery;
+livenessState=blocked suggestedAction=reset_or_new kind=context_overflow
+```
+
+Compaction reported success while the retried prompt grew by 880 tokens, the
+second attempt was refused as already-compacted-recently, and the session went
+to `livenessState=blocked` and stayed there for every later turn. **The same
+`contextTokens` and `reserveTokens` with balanced traffic never blocked.**
+
+So this is a real recovery path with a real dead end at the end of it, reachable
+whenever the safeguard fallback suppresses trimming. What is **not** established
+is that anything in ordinary operation reaches it: it took an instrument no real
+model resembles. It is recorded as a property of the fallback, not as a defect
+in compaction.
+
+**Untested:** whether realistic traffic can trigger the fallback by other means,
+such as a run of very short assistant replies or tool-heavy turns whose results
+dominate the window; whether `mode: default` behaves the same way under balanced
+traffic, since only the degenerate case was run against it; and whether
+`keepRecentTokens` or `maxHistoryShare` changes any of it. `keepRecentTokens` is
+the roughly 20,000-token half of the recent-tail defaults `OQ-CONTEXT-06` asks
+about, and it remains unmeasured; only the turn count in section 8.1 was.
+
+**Not established, and load-bearing for anything built on this section:** these
+runs used a 60,000-token window because it makes the experiment cheap. The
+deployed window is 200,000 or whatever section 6 resolves to, and no session was
+driven over a window of that size.
+
 
 ### 8.1 What the summarization call looks like
 
@@ -459,12 +468,14 @@ Replacing the reply with a well-formed summary carrying those sections produced
 one call rather than two. Both the `/compact` context and the quality feedback
 are wrapped in `<untrusted-text>` delimiters in the prompt.
 
-The `docs/context-plan.md` step-3 requirement to measure the post-compaction
-fixed baseline has no answer in the form it expects, because no session here
-reached a reduced baseline. The fixed floor is the system prompt, 20,013 to
-20,021 characters for this five-tool configuration with section 3.1's
-adjustments, and after compaction the summary adds 990 to 1,391 characters on top
-of an unchanged history.
+The `docs/context-plan.md` step-3 post-compaction fixed baseline, from the
+balanced run in section 8: a 20,021-character system prompt, a 6,653-character
+summary standing in for five summarized turns, and the three-turn verbatim tail,
+which was roughly 44,000 characters there and scales with turn size rather than
+being fixed. So the fixed part of the floor is the system prompt plus the
+summary, about 26,700 characters, and section 3.1's adjustments apply to the
+first term. That figure comes from one summary produced by a stand-in provider,
+so treat its size as illustrative rather than as a budget.
 
 ## 9. Compaction failure is recoverable, and messages serialize
 
@@ -508,6 +519,13 @@ turn's codeword. Both commands exited zero, the triggering turn first.
 - **`bootstrapTotalMaxChars`** and the effective-reserve rule of section 7.
 - **The deployed channel's credential exposure**, per section 3.2.
 - **`keepRecentTokens` and `maxHistoryShare`**, per section 8.
+- **Compaction over a realistic window.** Section 8's runs used a
+  60,000-token window to keep the experiment cheap. Nothing was driven over a
+  200,000-token one, so the trimming shown there is verified in shape rather
+  than at deployment scale.
+- **Whether ordinary traffic can trigger the safeguard fallback.** Section 8
+  triggered it with an instrument no real model resembles, and did not
+  establish that a real one can.
 - **Real tool traffic.** The MCP servers were this repository's own entry
   points, but no turn ever called a tool, so no tool result entered the
   assembled context.
