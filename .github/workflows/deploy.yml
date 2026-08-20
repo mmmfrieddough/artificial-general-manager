@@ -13,8 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # The shell Actions runs by default sets no pipefail, and every pipeline
-    # below fails silently without it.
+    # The shell Actions runs by default sets no pipefail, which would let the
+    # archive below reach the host truncated whenever the local `tar` failed.
     defaults:
       run:
         shell: bash
@@ -39,10 +39,8 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
         with:
           determinate: false
-      # Also before the server exists, for the same reason the step above is: a
-      # configuration that cannot be built has nothing to install, and finding
-      # that out afterwards leaves a machine created and billed. Both branches
-      # below want this path anyway.
+      # Also before the server exists, for the same reason the step above is.
+      # Both branches below want this path anyway.
       - name: Build the host configuration
         run: nix build --no-link .#nixosConfigurations.agm.config.system.build.toplevel
       - run: nix develop .#infra --command ansible-galaxy collection install -r infra/ansible/requirements.yml
@@ -62,9 +60,7 @@ jobs:
             -e "{\"hetzner_host_ssh_keys\": $HETZNER_HOST_SSH_KEYS}"
           echo "Address: $(cat "$RUNNER_TEMP/address")" >> "$GITHUB_STEP_SUMMARY"
       # One tree, whether it is copied in during the installation or over SSH
-      # onto a host that already runs it. Nothing here is repository content:
-      # each file carries a value one installation holds and this repository
-      # must not.
+      # onto a host that already runs it.
       - name: Compose what the host is given
         env:
           DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}

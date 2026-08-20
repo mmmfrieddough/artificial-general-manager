@@ -90,7 +90,7 @@
         };
 
         # The installers are their own shell for the reason the one above is:
-        # roughly 400 MB that teardown, which enters `infra` twice, never runs.
+        # roughly 400 MB that teardown, which also enters `infra`, never runs.
         host = pkgs.mkShell {
           packages = [
             pkgs.nixos-anywhere

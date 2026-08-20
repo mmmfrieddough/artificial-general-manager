@@ -16,14 +16,11 @@
 
   nixpkgs.hostPlatform = "x86_64-linux";
 
-  # What the machine calls itself. The name the server and its firewall are
-  # matched by identifies one installation and is deliberately not this.
   networking.hostName = "agm";
 
-  # Key-only, and the keys are not here: which ones may reach a host belongs to
-  # an installation rather than to this repository. Declaring none for root
-  # leaves `/etc/ssh/authorized_keys.d/root`, which sshd reads already and the
-  # deployment writes, as the only place they come from.
+  # No key is declared for root on purpose. That leaves
+  # `/etc/ssh/authorized_keys.d/root`, which sshd reads already and no rebuild
+  # rewrites, as the only place root's keys come from.
   services.openssh = {
     enable = true;
     settings.PasswordAuthentication = false;
@@ -32,7 +29,7 @@
 
   # Nothing builds here, so every closure on the disk was copied in by a deploy
   # and the superseded ones are pure cost. A month leaves room to roll a bad
-  # deploy back, and bounds the one thing on the host that grows unattended.
+  # deploy back.
   nix.gc = {
     automatic = true;
     options = "--delete-older-than 30d";
@@ -55,9 +52,8 @@
   };
 
   # The unit appends its output to a file instead of the journal, so nothing
-  # else bounds it. A size as well as the inherited weekly schedule, which
-  # bounds elapsed time rather than bytes; truncating in place keeps the
-  # descriptor the running process is holding open.
+  # else bounds it. Truncating in place keeps the descriptor the running
+  # process is holding open.
   services.logrotate.settings.openclaw-gateway = {
     files = config.services.openclaw-gateway.logPath;
     maxsize = "128M";
@@ -65,5 +61,7 @@
     compress = true;
   };
 
+  # Not the nixpkgs version, and not to be raised on a host the deploy
+  # converges: it holds state at the shapes the first installation created.
   system.stateVersion = "26.05";
 }

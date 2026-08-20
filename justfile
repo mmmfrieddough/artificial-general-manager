@@ -23,8 +23,8 @@ fmt:
 fmt-check:
     nix fmt -- --ci
 
-# Fail when the deployed host configuration does not evaluate. Instantiated
-# rather than built, which needs an x86_64-linux builder a laptop has none of.
+# Instantiated rather than built, which needs an x86_64-linux builder.
+# Fail when the deployed host configuration does not evaluate.
 host:
     nix eval --raw .#nixosConfigurations.agm.config.system.build.toplevel.drvPath
 
