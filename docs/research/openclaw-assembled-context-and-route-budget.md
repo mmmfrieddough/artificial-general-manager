@@ -366,6 +366,21 @@ the stated reported usage.
 reserve is applied as written, and the runtime takes the provider-reported
 `usage.input` at face value for the decision.
 
+Both budget fields on a model entry are ours and both move the threshold.
+`contextWindow: 272000` alone moves it to 222,000, as `contextTokens: 272000`
+alone does, so the budget falls back to the window when no explicit cap is set.
+With both present `contextTokens` wins: `contextWindow: 1050000` beside
+`contextTokens: 272000` still compacts at 222,000, bisected either side. That
+pair is what `docs/context-plan.md` §4 step 3 asks for, a native window recorded
+separately from the effective route budget, and the two fields hold them
+one-to-one. Removing the `models` array entirely does not fall back to a plugin
+catalog: `openai/gpt-5.6-sol` disappears from `openclaw models list` altogether,
+so the entry is the only thing declaring the model.
+
+Note that `openclaw models list` prints `contextWindow`, not the effective
+budget, so it does not reflect `contextTokens` and cannot be used to read the
+threshold back.
+
 **Before a model call**, against the runtime's own estimate. A precheck reports
 its arithmetic in full:
 
