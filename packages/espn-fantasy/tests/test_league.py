@@ -1,5 +1,6 @@
 """League-configuration failures that would pass for a rule the league set."""
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 
 import httpx
@@ -12,8 +13,12 @@ from espn_fantasy.transport import EspnUnavailableError
 pytestmark = pytest.mark.anyio
 
 
+SLOT_COUNTS = {"0": 1, "2": 2, "16": 1, "20": 7}
+
+
 def league_body(
     *,
+    lineup_slot_counts: Mapping[str, int] = SLOT_COUNTS,
     acquisition_limit: int = -1,
     matchup_acquisition_limit: float = -1.0,
     max_trades: int = -1,
@@ -49,7 +54,7 @@ def league_body(
             "rosterSettings": {
                 "isUsingUndroppableList": True,
                 "lineupLocktimeType": "INDIVIDUAL_GAME",
-                "lineupSlotCounts": {"0": 1, "2": 2, "16": 1, "20": 7},
+                "lineupSlotCounts": lineup_slot_counts,
                 "rosterLocktimeType": "INDIVIDUAL_GAME",
             },
             "scheduleSettings": {"playoffTeamCount": 4},
@@ -89,6 +94,19 @@ def test_a_defence_only_rule_keeps_the_points_it_scores() -> None:
     assert overridden.points_overrides == {16: 5.0}
     assert plain.points == 4.0
     assert plain.points_overrides == {}
+
+
+def test_the_slots_that_start_leave_out_the_ones_that_only_hold() -> None:
+    # A bench or reserve slot counted as a starting one gives every player on
+    # the roster a place to score from, and the lineup it describes is legal
+    # nowhere.
+    league = parse_league(
+        league_body(
+            lineup_slot_counts={"0": 1, "2": 2, "6": 0, "16": 1, "20": 7, "21": 1}
+        )
+    )
+
+    assert league.roster.starting_slot_counts == {0: 1, 2: 2, 16: 1}
 
 
 def test_an_unset_limit_is_absent_rather_than_a_cap_of_minus_one() -> None:

@@ -8,6 +8,7 @@ many games players actually played.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from statistics import fmean
 
 from .position import Position
 
@@ -23,6 +24,14 @@ GAMES_MISSED: Mapping[Position, float] = {
     Position.K: 3.15,
     Position.DST: 0.0,  # A team defence does not miss games.
 }
+
+VACANT_SLOT_SHARE = (
+    fmean(missed for missed in GAMES_MISSED.values() if missed) / BASIS_GAMES
+)
+"""How much of a season a starting slot spends empty, which is also what a
+benched player is worth against a starter: they score only while the slot in
+front of them is vacant. A team defence is out of the mean, its slot being the
+one that never opens."""
 
 DEEP_QUARTERBACK_RANK = 17
 """The projection rank from which a quarterback is no longer a settled starter."""

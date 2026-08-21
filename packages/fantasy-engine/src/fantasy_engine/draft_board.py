@@ -9,7 +9,7 @@ off the early board.
 """
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from .position import Position
@@ -52,6 +52,10 @@ class ValueBoard:
     """How many picks the draft was assumed to run. Every baseline is priced
     against it."""
 
+    predicted_drafted: frozenset[int]
+    """Who the market's own order expects that many picks to take, which is
+    everybody the baselines above were priced without."""
+
 
 def refuse_unsupported_board_lineup(
     *, quarterback_slots: int, superflex_slots: int
@@ -91,6 +95,24 @@ def expected_pick_order(candidates: Iterable[BoardCandidate]) -> dict[int, int]:
     return {c.player_id: pick for pick, c in enumerate(ranked, start=1)}
 
 
+def replacement_levels(
+    candidates: Sequence[BoardCandidate], drafted: Container[int]
+) -> dict[Position, float | None]:
+    """The best player left at each position the pool carries.
+
+    Nothing where the position went entirely, which prices it against nobody
+    rather than against a low number.
+    """
+    levels: dict[Position, float | None] = {}
+    for position in Position:
+        pool = [c for c in candidates if c.position is position]
+        if not pool:
+            continue
+        left = [c.expected_points for c in pool if c.player_id not in drafted]
+        levels[position] = max(left) if left else None
+    return levels
+
+
 def build_value_board(
     candidates: Sequence[BoardCandidate], *, teams: int, rounds: int
 ) -> ValueBoard:
@@ -110,17 +132,13 @@ def build_value_board(
     drafted = {player_id for player_id, pick in expected.items() if pick <= depth}
 
     baselines: dict[Position, float] = {}
-    for position in Position:
-        pool = [c for c in candidates if c.position is position]
-        if not pool:
-            continue
-        undrafted = [c.expected_points for c in pool if c.player_id not in drafted]
-        if not undrafted:
+    for position, level in replacement_levels(candidates, drafted).items():
+        if level is None:
             raise ValueError(
                 f"the draft is expected to take every {position.value} in the "
                 "pool, leaving nothing to price the position against"
             )
-        baselines[position] = max(undrafted)
+        baselines[position] = level
 
     def value(candidate: BoardCandidate) -> float:
         return candidate.expected_points - baselines[candidate.position]
@@ -136,4 +154,5 @@ def build_value_board(
         ),
         baselines=baselines,
         draft_depth=depth,
+        predicted_drafted=frozenset(drafted),
     )
