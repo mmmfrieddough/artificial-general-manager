@@ -12,6 +12,7 @@ members = [
     "fantasy-events",
     "fantasy-reference",
     "fantasy-state",
+    "fantasy-telemetry",
     "fantasy-tools-mcp",
 ]
 
@@ -208,6 +209,7 @@ source = { editable = "packages/espn-fantasy-mcp" }
 dependencies = [
     { name = "espn-fantasy" },
     { name = "fantasy-state" },
+    { name = "fantasy-telemetry" },
     { name = "mcp" },
 ]
 
@@ -215,6 +217,7 @@ dependencies = [
 requires-dist = [
     { name = "espn-fantasy", editable = "packages/espn-fantasy" },
     { name = "fantasy-state", editable = "packages/fantasy-state" },
+    { name = "fantasy-telemetry", editable = "packages/fantasy-telemetry" },
     { name = "mcp", specifier = ">=2.0.0" },
 ]
 
@@ -230,6 +233,7 @@ source = { editable = "packages/fantasy-data-mcp" }
 dependencies = [
     { name = "fantasy-data" },
     { name = "fantasy-state" },
+    { name = "fantasy-telemetry" },
     { name = "mcp" },
 ]
 
@@ -237,6 +241,7 @@ dependencies = [
 requires-dist = [
     { name = "fantasy-data", editable = "packages/fantasy-data" },
     { name = "fantasy-state", editable = "packages/fantasy-state" },
+    { name = "fantasy-telemetry", editable = "packages/fantasy-telemetry" },
     { name = "mcp", specifier = ">=2.0.0" },
 ]
 
@@ -285,17 +290,24 @@ version = "0.1.0"
 source = { editable = "packages/fantasy-state" }
 
 [[package]]
+name = "fantasy-telemetry"
+version = "0.1.0"
+source = { editable = "packages/fantasy-telemetry" }
+
+[[package]]
 name = "fantasy-tools-mcp"
 version = "0.1.0"
 source = { editable = "packages/fantasy-tools-mcp" }
 dependencies = [
     { name = "fantasy-engine" },
+    { name = "fantasy-telemetry" },
     { name = "mcp" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "fantasy-engine", editable = "packages/fantasy-engine" },
+    { name = "fantasy-telemetry", editable = "packages/fantasy-telemetry" },
     { name = "mcp", specifier = ">=2.0.0" },
 ]
 

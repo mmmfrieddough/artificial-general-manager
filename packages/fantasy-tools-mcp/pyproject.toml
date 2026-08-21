@@ -6,6 +6,7 @@ requires-python = ">=3.14"
 license = "MIT"
 dependencies = [
     "fantasy-engine",
+    "fantasy-telemetry",
     "mcp>=2.0.0",
 ]
 

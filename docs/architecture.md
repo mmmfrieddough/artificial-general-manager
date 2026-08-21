@@ -700,6 +700,35 @@ It does not fetch providers, expose model-facing schemas, choose prompt
 content, or perform fantasy calculations. SQLite is the initial deployment
 implementation; an internal network service is not.
 
+### 3.15 `fantasy-telemetry` shared logging
+
+Every custom service routes its logging through this dependency-free library,
+which owns the one record shape §10.1 describes: a single JSON object per line
+carrying the timestamp, the service, the correlation id, and whatever safe
+fields the producer supplied.
+
+The correlation id is generated once per process and held by the formatter, so
+an adapter launched for one agent turn stamps one id across that turn without
+the id being threaded through call signatures. It is what §10.5 joins the
+service record to the session transcript by.
+
+Two boundaries hold. Field values a producer names with any of §10.1's
+never-logged names are replaced before serialization, at whatever depth they
+appear; a free-text message is not scanned, so keeping a credential out of one
+stays the producer's job. And informational records from outside this
+repository's own packages are dropped rather than recorded, because a
+dependency narrating its own work is unreviewed and names URLs, headers, and
+bodies that `NFR-OBS-006` excludes. A warning or an error from one is kept,
+since that is what an operator is looking for.
+
+Records go to a file under installation state rather than to standard error,
+because a child's standard error reaches the Gateway's log only at a trace
+level no host runs at, and a service that cannot open that file serves its
+caller anyway rather than failing to start.
+
+It performs no rotation, retention, or shipping, and it does not read logs
+back.
+
 ## 4. Package and process topology
 
 ### 4.1 Required dependency direction
@@ -710,6 +739,7 @@ fantasy-data-mcp ───imports──> fantasy-data + fantasy-state compositio
 fantasy-tools-mcp ─imports──> fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
 fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
+every service ─────imports──> fantasy-telemetry
 
 OpenClaw ──MCP stdio──> espn-fantasy-mcp
 OpenClaw ──MCP stdio──> fantasy-data-mcp       # when a source is released
@@ -769,6 +799,7 @@ packages/
 ├── fantasy-data/
 ├── fantasy-engine/
 ├── fantasy-state/
+├── fantasy-telemetry/
 ├── fantasy-reference/
 ├── espn-fantasy-mcp/
 ├── fantasy-data-mcp/
@@ -1934,6 +1965,11 @@ Gateway acknowledgement/error
 write action and result classification
 ```
 
+Of the two identifiers there, the `OpenClaw session key` is the one §10.5's
+join is made on, narrowed by timestamp and operation. `correlation_id` groups a
+service's own work and carries no meaning outside it. A service that can obtain
+neither logs neither, and §10.5 says which services those are.
+
 Never log:
 
 ```text
@@ -2089,23 +2125,49 @@ sources rather than a new one:
 - **OpenClaw session transcripts**, already owned as mutable installation state
   under §6.2, carrying the conversation, the agent's reasoning as expressed in
   its replies, and its tool calls;
-- **the structured service logs** of §10.1 in journald, carrying what the
-  system actually did — ESPN request outcomes, write actions, and result
-  classifications.
+- **the structured service logs** of §10.1, carrying what the system actually
+  did: ESPN request outcomes, write actions, and result classifications. A
+  service writes its own newline-delimited file under installation state
+  rather than reaching journald as its standard error. The Gateway pipes an
+  MCP child's standard error rather than letting it inherit, and forwards it at
+  a level no host runs at, so a child's stream reaches neither the journal nor
+  the Gateway's own log file. §3.15 owns that record, and §9.3 owns its
+  rotation.
 
-The `correlation_id` in §10.1 is what joins them. The transcript says what the
-agent decided; the service log says what happened at the boundary. Neither is
-sufficient alone for a post-mortem and the pair needs no further correlation
-mechanism.
+The `OpenClaw session key` in §10.1 is what joins them, narrowed to a turn by
+timestamp and operation. The transcript says what the agent decided; the
+service log says what happened at the boundary, and neither is sufficient alone
+for a post-mortem.
+
+A dedicated `correlation_id` would join them more precisely and is rejected.
+Nothing of ours reaches a transcript except a tool call's arguments and its
+result body, so an id the transcript carried would have to travel in the
+result, entering the model's context on every tool return for a value the agent
+must ignore. That is the opposite of a record written as a byproduct of
+operating.
+
+An MCP adapter cannot supply the session key either. The pinned release keys
+its own MCP runtime by session and never passes that key to a child: a
+`tools/call` carries the tool name and its arguments and nothing else, and a
+child's environment is resolved once from its server definition rather than per
+turn. Adapter records are joined by timestamp and operation alone, which is
+unambiguous while one session is active at a time. `OQ-OBS-01` carries what
+would close it.
 
 Nothing here involves the model. There is no logging tool, no catalog entry,
 and no workflow that depends on the agent recording its own behavior — the same
 boundary `NFR-OBS-009` draws for health, for the same reason.
 
-Retention is two settings rather than one. The pinned release runs its own
+Retention is three settings rather than one. The pinned release runs its own
 session-store retention policy whether or not it is configured, so the
 transcripts are governed by the portable configuration of §9.3 and the journal
-by the host settings there. ADR 0050 pins both against one disk budget.
+by the host settings there; ADR 0050 pins those two against one disk budget.
+The service logs are the third, and they are not in the journal, so the 2 GiB
+that record gives the journal does not reach them. Their files carry a ceiling
+of their own, set to the same 2 GiB and enforced by rotation count times size
+in §9.3. Observability therefore holds 10 GiB of the host's 40 rather than the
+8 GiB ADR 0050 names, and that record's first reconsideration trigger is the
+one this answers.
 `NFR-OBS-014` requires that sizing be deliberate rather than defaulted, and
 `AS-INFRA-01` identifies disk as the binding constraint on the selected host
 size; full transcripts include tool results, and ESPN payloads are not small.

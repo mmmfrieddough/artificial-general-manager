@@ -6,8 +6,10 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Literal
 
+from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
 
+SERVICE = "espn-fantasy-mcp"
 PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
 
 
@@ -44,4 +46,5 @@ def build_server() -> MCPServer:
 
 
 def main() -> None:
+    configure(service=SERVICE, destination=log_file(SERVICE))
     build_server().run()

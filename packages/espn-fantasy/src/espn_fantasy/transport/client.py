@@ -104,13 +104,7 @@ type TelemetrySink = Callable[[RequestTelemetry], None]
 
 
 def _log_telemetry(record: RequestTelemetry) -> None:
-    fields = asdict(record)
-    # Also in the message: a handler not configured for `extra` prints none of it.
-    _logger.info(
-        "espn transport %s",
-        " ".join(f"{name}={value}" for name, value in fields.items()),
-        extra={"espn_transport": fields},
-    )
+    _logger.info("espn transport", extra={"espn_transport": asdict(record)})
 
 
 # Seconds. A wait too small for the clock to add to its own reading leaves
