@@ -92,6 +92,16 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   reconsideration options rather than hidden requirements. Do not reintroduce
   them as though they were expected.
 
+- **The product writes the owner's team and never the league.** The owner is a
+  manager, not the commissioner. League and draft settings, the draft `date` and
+  `availableDate`, a draft reset, and member or scoring administration are
+  excluded permanently by `FR-WRITE-016`, and no MCP tool exposes one. The
+  research records these because ESPN accepted them from a commissioner account
+  in a test league; that is a fact about ESPN, not a capability to design
+  around. The draft `date` is the one that keeps resurfacing, since the draft
+  workflow reads it every run: it is read, never set, and a run that finds it
+  gone reports a lost draft.
+
 - **ESPN's league-applied pregame projection is the sole numerical forecast**
   (ADR 0011). Do not invent, substitute, blend, or import a replacement, and do
   not add a fallback projection when it is unavailable — missing stays missing

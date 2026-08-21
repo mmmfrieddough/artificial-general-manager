@@ -65,13 +65,12 @@ deterministic expiry sweep to do it. Here the owner would be approving the same
 idempotent write three times a season, in advance, to authorize something that
 cannot lose them anything. The machinery is real and this case does not need it.
 
-**A wider draft-day write category.** The same surface accepts `draftSettings`
-writes, including the `date` write that destroys a valid schedule outright when
-it lands inside the hour ESPN requires. The live draft protocol also writes:
-selecting a pick and driving the in-room queue, both of which ADR 0036 declined
-on purpose. A category worded around the draft rather than around the board
-would grant standing authority over rescheduling the draft and over taking picks,
-neither of which anything here intends.
+**A wider draft-day write category.** The board is the only pre-draft write the
+product has or will have. Wording the entry around the draft rather than around
+the board would describe authority over things that are not the product's to do:
+`draftSettings` is commissioner-owned and excluded permanently by
+`FR-WRITE-016`, and the in-room protocol that takes picks was declined by
+ADR 0036. An allowlist entry should name what it authorizes, not a surface.
 
 **Leaving the write on conversational approval.** This is what the milestone was
 otherwise going to ship. It makes the final run useless without a human awake
