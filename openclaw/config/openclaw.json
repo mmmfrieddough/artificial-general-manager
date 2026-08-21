@@ -38,7 +38,11 @@
       "group:agents",
       "group:media",
       "subagents",
-      "sessions_spawn"
+      "sessions_spawn",
+      "sessions_history",
+      "sessions_list",
+      "sessions_send",
+      "sessions_yield"
     ],
     "toolSearch": false,
     "message": {

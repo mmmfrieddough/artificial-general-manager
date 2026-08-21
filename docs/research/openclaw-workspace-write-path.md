@@ -107,12 +107,15 @@ So the by-name denial is what removes them, and it survives a widening of the
 profile. That is the drift protection the group denial would otherwise have
 provided for this group.
 
-**The same run showed the drift protection is incomplete elsewhere.** Widening
+**The same run showed the drift protection was incomplete elsewhere.** Widening
 to `coding` also admitted `sessions_history`, `sessions_list`, `sessions_send`,
-and `sessions_yield`, for ten tools in total. The deny list names
-`sessions_spawn` and `group:agents` but not `group:sessions`, so those four are
-held out by the `minimal` profile alone and nothing else. This is a property of
-the deny list as it stands rather than anything ADR 0049 changes.
+and `sessions_yield`, for ten tools in total. The deny list named
+`sessions_spawn` and `subagents` individually but not their four siblings, so
+those were held out by the `minimal` profile alone. Naming all six closed it. A
+recapture under the narrower policy returned the same six tools with
+`session_status` intact, so the addition changes nothing the model sees today;
+denying the `sessions` group instead would have removed `session_status`, which
+the profile carries deliberately.
 
 **The Gateway warns that these entries are unknown, and the warning is wrong:**
 
