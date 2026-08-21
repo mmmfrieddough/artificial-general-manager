@@ -113,6 +113,11 @@ def _log_telemetry(record: RequestTelemetry) -> None:
     )
 
 
+# Seconds. A wait too small for the clock to add to its own reading leaves
+# `acquire` recomputing the same wait forever.
+_MINIMUM_WAIT = 0.001
+
+
 class _RequestBudget:
     """A token bucket holding one client to a sustained request rate."""
 
@@ -141,7 +146,7 @@ class _RequestBudget:
                 if self._tokens >= 1.0:
                     self._tokens -= 1.0
                     return
-                wait = (1.0 - self._tokens) / self._rate
+                wait = max(_MINIMUM_WAIT, (1.0 - self._tokens) / self._rate)
             await self._sleep(wait)
 
 

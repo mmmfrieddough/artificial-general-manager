@@ -28,6 +28,11 @@ class FakeClock:
         return self.now
 
     async def sleep(self, seconds: float) -> None:
+        # A wait this reading cannot absorb hangs a caller that recomputes it,
+        # and no timeout reaches one that never yields.
+        assert self.now + seconds > self.now, (
+            f"a {seconds}s wait does not move the clock"
+        )
         self.slept.append(seconds)
         self.now += seconds
 
