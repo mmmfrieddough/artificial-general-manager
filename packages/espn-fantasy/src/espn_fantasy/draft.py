@@ -24,12 +24,15 @@ class DraftSchedule:
     snake draft and equals for an autopick one, having no room to open."""
 
     in_progress: bool
-    """ESPN's flag for a running draft, and the only thing that says whether
-    the board may still be written. It is a stored field rather than one
-    derived from the schedule, and it has been seen set before the scheduled
-    start, so no elapsed time substitutes for reading it."""
+    """ESPN's flag for a running draft, and one of the two flags that close the
+    board to writes. It is a stored field rather than one derived from the
+    schedule, and it has been seen set before the scheduled start, so no
+    elapsed time substitutes for reading it."""
 
     drafted: bool
+    """ESPN's flag for a finished draft. It closes the board permanently: it is
+    set with `in_progress` already back to false, and only the commissioner's
+    draft reset clears it."""
 
 
 @dataclass(frozen=True, slots=True)

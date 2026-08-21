@@ -42,11 +42,13 @@ from .transactions import (
     resolutions,
     trade_inbox,
 )
+from .writes import BoardWriteRefusal, classify_board_write_refusal
 
 __all__ = [
     "AcquisitionRules",
     "ActivityMessage",
     "ActivityTopic",
+    "BoardWriteRefusal",
     "CredentialProvider",
     "DraftPick",
     "DraftRecord",
@@ -76,6 +78,7 @@ __all__ = [
     "TradeRules",
     "Transaction",
     "TransactionItem",
+    "classify_board_write_refusal",
     "read_draft_record",
     "read_draft_schedule",
     "read_league",

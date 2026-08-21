@@ -184,6 +184,43 @@ async def test_forbidden_is_surfaced_unretried_and_uninterpreted() -> None:
     assert "credential" not in str(caught.value).lower()
 
 
+async def test_a_refusal_carries_its_envelope_without_putting_it_in_the_message() -> (
+    None
+):
+    envelope = {
+        "messages": ["Draft is already in complete."],
+        "details": [{"type": "DRAFT_ALREADY_COMPLETE"}],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(409, json=envelope)
+
+    client = build_client(handler, clock=FakeClock())
+    with pytest.raises(EspnStatusError) as caught:
+        await client.post_json(
+            operation="draft_board", url=LEAGUE_URL, json_body={"draftStrategy": {}}
+        )
+    await client.aclose()
+
+    assert caught.value.error is not None
+    assert caught.value.error.error_type == "DRAFT_ALREADY_COMPLETE"
+    assert caught.value.error.messages == ("Draft is already in complete.",)
+    assert "Draft is already in complete." not in str(caught.value)
+
+
+async def test_a_refusal_espn_did_not_send_json_for_still_raises_its_status() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400, text="<html>no</html>")
+
+    client = build_client(handler, clock=FakeClock())
+    with pytest.raises(EspnStatusError) as caught:
+        await client.get_json(operation="league_settings", url=LEAGUE_URL)
+    await client.aclose()
+
+    assert caught.value.status_code == 400
+    assert caught.value.error is None
+
+
 async def test_repeated_resistance_stops_the_adapter_asking() -> None:
     attempts = 0
 
