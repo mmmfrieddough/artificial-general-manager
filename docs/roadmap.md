@@ -105,12 +105,13 @@ authorized Telegram message
   workflow linting they make meaningful, NixOS/OpenClaw/Telegram
   host, the deployed Python environment built into the Nix closure from the
   workspace lockfile with nothing installed at activation time (ADR 0041,
-  `AS-NIX-01`), native first-owner pairing, three independently packageable stdio
-  MCP adapters with only ESPN Fantasy MCP and Fantasy Tools MCP enabled
-  initially, single-league mutable installation profile, protected atomic ESPN
-  credential bundle, purpose-built mixed-permission workspace, custom immutable
-  bootstrap files, writable `USER.md` and `MEMORY.md`, pinned bootstrap character
-  caps with a no-truncation assertion, absent dated/session/dreaming memory and
+  `AS-NIX-01`), first-owner admission through the configured Telegram
+  allowlist, three independently packageable stdio MCP adapters with only ESPN
+  Fantasy MCP and Fantasy Tools MCP enabled initially, single-league mutable
+  installation profile, protected atomic ESPN credential bundle, purpose-built
+  mixed-permission workspace, custom immutable bootstrap files, writable
+  `USER.md` and `MEMORY.md`, pinned bootstrap character caps with a
+  no-truncation assertion, absent dated/session/dreaming memory and
   web tools, externally held secrets written to the host at deploy time, write
   disable, the ADR 0039 health collector timer and its external check registered
   from the deploy secret set, and OpenAI flagship GPT through embedded OpenClaw
@@ -175,9 +176,9 @@ authorized Telegram message
 - Pin the bootstrap character caps and assert that injected size equals raw
   size for every bootstrap file, since exceeding a cap truncates the injected
   copy silently while leaving the on-disk file intact.
-- Verify native Telegram DM pairing/first-owner bootstrap and the private-chat
-  metadata needed to reject group, channel, forwarded, and unauthorized
-  credential input before a privileged connection tool runs.
+- Verify that the channel policy refuses group, channel, and unauthorized
+  input ahead of the turn, and that private-chat metadata distinguishes a
+  forwarded message before a privileged connection tool runs.
 - Present the Telegram surface deliberately: bot name, avatar, and
   pre-conversation descriptions; underscore skill commands registered with
   non-user-invocable skills excluded; tool-call narration and status drafts

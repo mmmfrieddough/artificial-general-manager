@@ -749,8 +749,10 @@ conversational vertical slice enables ESPN Fantasy MCP and Fantasy Tools MCP;
 Fantasy Data MCP is packaged and enabled only when its NFL.com weekly-report
 capability is released. The first slice also omits `fantasy-events.service`; before
 connection setup that service remains idle rather than polling without a
-league or credentials. Shared server scaffolding is encouraged so long as the
-services retain distinct tool namespaces and responsibilities.
+league or credentials. Adding that unit is preconditioned on the session
+ordering `FR-EVENT-026` requires, rather than left to the natural sequence.
+Shared server scaffolding is encouraged so long as the services retain
+distinct tool namespaces and responsibilities.
 
 ### 4.3 Monorepo shape
 
@@ -1329,13 +1331,22 @@ isolation for the low-stakes, single-owner personal deployment. The agent may
 send retrieval instructions and classified success/failure, but never repeat
 the submitted values.
 
-The initial host still needs a BotFather token before Telegram can start.
-OpenClaw's native DM pairing can bootstrap the first owner: the owner messages
-the bot, receives a short code, and the deployment operator approves it once
-from the deployment shell. If the numeric Telegram user ID is already known,
-prefer the current OpenClaw recommendation for a one-owner bot: a durable
-explicit DM and command-owner allowlist. Exact pinned authorization,
-private-chat, forwarded-message, and deletion fields must be verified.
+Two layers carry that, and they divide at what a turn can still see. The
+channel policy takes the sender: groups are disabled and direct messages run an
+allowlist, so a group, a channel, and an unauthorized identity are refused
+before a turn begins. A forwarded message inside the owner's own chat is not
+separable that way, which is why the deployed operating contract states the
+refusals too.
+
+The initial host still needs a BotFather token before Telegram can start. The
+first command owner arrives in that allowlist rather than through OpenClaw's
+native DM pairing, which was measured and does not complete against a
+configuration this host treats as immutable (`AS-OPENCLAW-06`). The owner's
+numeric Telegram user id is therefore one of the installation-specific values
+`NFR-OPS-011` keeps outside the repository, and obtaining it before the host is
+configured is an operator step `openclaw/config/README.md` carries. Exact pinned
+authorization, private-chat, forwarded-message, and deletion fields must be
+verified against a live bot.
 
 Transport is outbound long polling, which is the platform default. No webhook
 URL is configured, so the deployment needs no inbound port, TLS certificate, or
@@ -1532,8 +1543,8 @@ decision rather than treating it as generic external data.
 ### 7.5 OpenClaw Gateway and MCP
 
 The architecture relies on version-specific Gateway, cron, session, skill,
-auth, backup, Telegram pairing, and stdio MCP behavior. OpenClaw owns the
-saved definitions, spawns the configured commands, filters tools, disposes
+auth, backup, Telegram channel-policy, and stdio MCP behavior. OpenClaw owns
+the saved definitions, spawns the configured commands, filters tools, disposes
 cached runtimes, and may reap session-scoped children after idle time.
 Previously verified claims whose evidence is not yet in the repository are
 assumptions marked “evidence pending.” Each relied-upon claim should record
@@ -1823,12 +1834,13 @@ baseline.
 A fresh deployment is useful before ESPN setup: OpenClaw and both first-slice
 stdio MCP definitions load, the packaged Fantasy Data adapter remains disabled
 until an approved source exists, connection status reports `not_configured`,
-and Fantasy Events remains idle. After Telegram owner pairing, the owner
-supplies league ID and ESPN cookies through the private conversation. Host
-bootstrap still requires the Telegram bot token, OpenAI/OpenClaw
-authentication, generated Gateway/internal secrets, the provider API token,
-and deploy/administrative SSH keys outside that conversation. These are held
-by the deployment system and written to the host at deploy time.
+and Fantasy Events remains idle. Host bootstrap has already placed the owner's
+Telegram identity in the configuration, so their first message opens the
+conversation league ID and ESPN cookies arrive through. It still requires that
+identity, the Telegram bot token, OpenAI/OpenClaw authentication, generated
+Gateway/internal secrets, the provider API token, and deploy/administrative SSH
+keys outside that conversation. These are held by the deployment system and
+written to the host at deploy time.
 
 Connection is phase one of the `owner_setup` skill. Phase two, driven by the
 now-readable league, covers manager knowledge the data cannot supply, league
@@ -2226,9 +2238,9 @@ The historical numeric phases are superseded as a fixed ordering, while their de
 1. Specification/evidence and supported read slice.
 2. Monorepo, fixtures, CI, and package boundaries.
 3. Reproducible OpenClaw/Telegram host with writes disabled.
-   The host supports native first-owner Telegram pairing, starts with
-   `not_configured` ESPN state, and accepts verified league ID plus credentials
-   through the private onboarding conversation.
+   The host admits the first owner through the configured Telegram
+   allowlist, starts with `not_configured` ESPN state, and accepts verified
+   league ID plus credentials through the private onboarding conversation.
 4. Curated mechanics generation, context-plan measurement, and verified
    stable mechanics inclusion, including the effective route budget,
    post-compaction baseline, retained-tail behavior, and representative task
@@ -2259,7 +2271,7 @@ The following are not silently resolved here:
 - exact shared canonical/cache schema, dataset freshness ages, refresh-lease
   timing/recovery, and source-state permission split;
 - exact OpenClaw version/schema/session/Gateway/idempotency/backup, Telegram
-  pairing/private-chat/message-deletion, and stdio child-lifecycle semantics;
+  private-chat/message-deletion, and stdio child-lifecycle semantics;
 - exact OpenClaw prompt-assembly hook, insertion order, cache boundary, and
   transcript/memory exclusion mechanism for the current fantasy reference;
 - exact OpenClaw stable-handbook injection and bounded read-only detailed-file

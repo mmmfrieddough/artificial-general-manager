@@ -24,6 +24,11 @@ an unknown sender with a code and an approval command, and the approval then
 fails, because it wants to append the sender to a configuration the host treats
 as immutable.
 
+That id has to be in hand before the host is configured. Pairing mode is how it
+is read: it answers a first message with the sender's own id. Nothing else in
+the deployment surfaces one, and a wrong or absent id presents as a bot that
+does not answer.
+
 `commands.ownerAllowFrom` is a wildcard in `openclaw.json` and names no
 installation, so it is portable rather than an installation value. It is not a
 second access control: `channels.telegram.allowFrom` above is what decides who
