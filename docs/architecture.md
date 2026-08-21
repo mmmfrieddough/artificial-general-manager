@@ -749,10 +749,12 @@ conversational vertical slice enables ESPN Fantasy MCP and Fantasy Tools MCP;
 Fantasy Data MCP is packaged and enabled only when its NFL.com weekly-report
 capability is released. The first slice also omits `fantasy-events.service`; before
 connection setup that service remains idle rather than polling without a
-league or credentials. Adding that unit is preconditioned on the session
-ordering `FR-EVENT-026` requires, rather than left to the natural sequence.
-Shared server scaffolding is encouraged so long as the services retain
-distinct tool namespaces and responsibilities.
+league or credentials. When it is added it names the channel it delivers to.
+An injection that leaves delivery unset resolves it to the last external
+channel used, which is what makes a session's delivery context load-bearing at
+all; naming it is what `FR-EVENT-026` is protecting, and a startup order that
+happens to be right is not. Shared server scaffolding is encouraged so long as
+the services retain distinct tool namespaces and responsibilities.
 
 ### 4.3 Monorepo shape
 
