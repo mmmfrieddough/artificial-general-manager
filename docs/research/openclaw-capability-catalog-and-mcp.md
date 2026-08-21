@@ -23,7 +23,7 @@ sent**. The first is a stub OpenAI-compatible endpoint registered through
 `models.providers`, recording every request body it received; the `tools` array
 of that request is the effective model-visible catalog by construction. The
 second is the release's own per-session trajectory, whose `context.compiled`
-record carries the system prompt, the messages, and the full tool schemas, and
+record carries the system prompt, the messages, and the tool schemas, and
 which is written for real providers where a stub cannot stand in. Section 9
 compares the two and they agree.
 
@@ -378,8 +378,10 @@ Bootstrap caps at this pin, which is the set `NFR-OPS-011` refers to:
 discrepancy left open in `docs/research/agent-memory-structures.md` §5 in favor
 of 60000. That record also describes over-budget truncation as silent, while
 this pin's schema defaults `bootstrapPromptTruncationWarning` to `always`.
-Truncation itself was not exercised here, so the two records disagree on the
-schema rather than on observed behavior.
+Truncation was not exercised here;
+`docs/research/openclaw-assembled-context-and-route-budget.md` §4 has since run
+it and found the injected copy announcing the cut four separate ways, which
+settles the disagreement in favor of the schema.
 
 ## 9. The real Codex subscription runtime
 
@@ -466,7 +468,7 @@ Nothing in this path needed it.
 
 Every session writes `<session>.trajectory.jsonl` beside the transcript without
 being asked. Its `context.compiled` record carries the compiled system prompt,
-the messages, and the complete tool schemas, tagged with provider, model id,
+the messages, and the tool schemas, tagged with provider, model id,
 model API, and transport; `/export-trajectory` packages a redacted bundle of the
 same material. The shipped documentation describes it as recording "the prompt,
 system prompt, and tools sent to the model".
@@ -477,9 +479,10 @@ trajectory is the runtime's own record rather than a build-side reconstruction,
 and it needs no provider cooperation, which is what makes it usable against a
 subscription endpoint. It is still the runtime's view at compile time rather
 than the bytes on the wire, so it is a candidate for that question rather than
-its answer. **Untested:** whether it would reveal a silently truncated
-bootstrap file or a failed reference insertion, which is the specific failure
-that rules out build-side reconstruction.
+its answer. `docs/research/openclaw-assembled-context-and-route-budget.md` took
+both halves up: the trajectory does reveal a truncated bootstrap file, because
+truncation announces itself at this pin, and it truncates nested tool schemas at
+depth 6, which is why the schemas above are not recorded in full.
 
 ## 10. The Telegram channel
 

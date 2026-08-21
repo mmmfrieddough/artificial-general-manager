@@ -62,3 +62,12 @@ test:
 # The draft harness's fidelity suite against `docs/research/espn-draft-api.md`.
 verify-harness:
     npm --prefix tools/espn-draft-harness run verify
+
+# `openclaw.json` names its MCP servers as bare commands, whose console scripts
+# live in `.venv/bin`. `OPENCLAW_STATE_DIR` stays unset so this run reads the
+# auth profile `openclaw models auth login` wrote to the default location.
+# Run the agent from this checkout, which is unsupported.
+agent:
+    OPENCLAW_CONFIG_PATH="{{ justfile_directory() }}/openclaw/config/openclaw.json" \
+    PATH="{{ justfile_directory() }}/.venv/bin:$PATH" \
+    nix develop .#openclaw --command openclaw gateway run

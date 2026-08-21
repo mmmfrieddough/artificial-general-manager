@@ -100,7 +100,35 @@ one that enables it. A server that also names its own tools in `include` gets
 the positive allowlist on top; the two keys are independent, and the exclusion
 is what stays identical across servers whether or not one has tools yet.
 
-Verify an edit by reading the tools the provider was actually sent, either from
-a run against a local OpenAI-compatible stub or from the `context.compiled`
-record of the session trajectory. Runtime reports are not a substitute:
-`tools.effective` projects a warm MCP catalog it never connects.
+## The route's context budget
+
+The model entry carries both budget fields, and they mean different things:
+
+| Field | Value | What it is |
+| --- | ---: | --- |
+| `contextWindow` | 1,050,000 | the model's native window, as OpenAI documents it |
+| `contextTokens` | 272,000 | the active budget the runtime plans against |
+
+Neither is optional in practice. With both absent the runtime budgets 200,000,
+which is a fallback rather than anything about this route, and compaction then
+fires at 200,000 minus the reserve. `contextTokens` is what wins when both are
+present, so it is the one that sets the compaction threshold; `contextWindow` is
+recorded beside it because the native window and the effective budget are
+different facts and the plan tracks them separately.
+
+**272,000 is a documented figure, not a measured one.** It is what OpenClaw's
+ChatGPT/Codex catalog is documented to advertise. Nothing has read what this
+subscription actually exposes, because that needs a turn through an
+authenticated route, and this is the value that reading revises.
+
+Verify an edit by reading the tools the provider was actually sent. Which record
+depends on what the edit changed. Whether a tool is present or absent is
+answerable from the `context.compiled` record of the session trajectory, which
+every session writes anyway. Anything about a tool's parameters is not: the
+trajectory truncates nested schema nodes past depth 6 and drops properties
+below that, so a parameter can be on the wire and missing from it. Use
+`openclaw proxy run`, which captures the request bytes, or a run against a local
+OpenAI-compatible stub.
+
+Runtime reports are not a substitute either: `tools.effective` projects a warm
+MCP catalog it never connects.

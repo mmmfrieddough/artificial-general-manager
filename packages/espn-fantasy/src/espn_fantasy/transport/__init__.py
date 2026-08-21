@@ -1,5 +1,6 @@
 from .client import (
     EspnCooldownError,
+    EspnErrorEnvelope,
     EspnHttpClient,
     EspnStatusError,
     EspnTransportError,
@@ -12,6 +13,7 @@ from .policy import CURRENT_PROFILE, RequestProfile, TransportPolicy
 __all__ = [
     "CURRENT_PROFILE",
     "EspnCooldownError",
+    "EspnErrorEnvelope",
     "EspnHttpClient",
     "EspnStatusError",
     "EspnTransportError",

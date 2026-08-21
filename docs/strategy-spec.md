@@ -1514,7 +1514,11 @@ league's scoring archetype; repository availability factors; current
 9. Write the ordered `draftStrategy.draftList`, clearing `positionStrategy` and
    `roundStrategy` explicitly rather than assuming a reset cleared them.
 10. Verify by fresh read, never from the response body — a `409` omitting the
-    object is not evidence that it was cleared (`FR-WRITE-013`).
+    object is not evidence that it was cleared (`FR-WRITE-013`). Classify a
+    refusal by its typed error, never by its status: both closing conditions
+    carry the same one, so a status read alone reports a draft still to come as
+    a draft already over. Where ESPN sends no type, only the unparseable
+    payload is recoverable from the status; report the rest unclassified.
 11. In `final` mode, cut tiers and build the tier sheet. A tier breaks where a
     gap exceeds `k` times the median gap in a ±`W` neighbourhood within position
     (ADR 0037). Carry boundaries **with their value gaps**, the owner's pick
