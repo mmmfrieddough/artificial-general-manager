@@ -72,6 +72,11 @@ submission, and it binds only the surfaces that behave that way.
   to reconciliation before retry, and says nothing about who performs it.
 - Verifying a write with a follow-up read becomes a documentation change rather
   than an implementation.
+- The outcome classes reach the agent through the ESPN Fantasy MCP adapter,
+  which `docs/architecture.md` §3.3 already makes responsible for reporting
+  typed unknown results. The integration raises and the adapter shapes.
+  Returning the classes as values from the integration instead would give one
+  package two error conventions, since its reads raise everywhere else.
 - An agent that skips a reconciliation it should have made meets no deterministic
   barrier. This is the same exposure ADR 0045 accepted for legality, for the same
   reason: the alternative buys a guarantee on the common path by spending a call
