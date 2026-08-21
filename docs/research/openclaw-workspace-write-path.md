@@ -253,6 +253,28 @@ Nothing was written to `memory/` and then searched for, which is what would make
 this Observed. The three code paths are consistent and none of them consults a
 setting that the deployed configuration changes.
 
+### The bundled `session-memory` hook creates one, and no tool is involved
+
+**Observed.** Bundled hooks run unless an entry disables them, and the
+configuration this repository ships carried no `hooks` key at all. One change,
+the entry below, was made between two runs of `openclaw hooks list`:
+
+| `hooks.internal.entries` | Reported |
+|---|---|
+| absent | `ready` |
+| `session-memory: { "enabled": false }` | `disabled` |
+
+The one requirement the hook declares is the workspace directory, and that
+resolves to a default when nothing sets it, so the requirement never withholds
+it. Its own bundled documentation says to enable it with a command, which is
+what makes the default easy to miss.
+
+On `/new` and `/reset` it writes a transcript excerpt to
+`<workspace>/memory/YYYY-MM-DD-HHMM.md`, which is the path above. It runs inside
+the Gateway rather than through the model, so the tool catalog does not reach
+it: an absent creating tool bounds what the agent can do and says nothing about
+what the release does on its own.
+
 Two prompt observations from the same captures, both filed separately as
 prompt hygiene rather than write-path concerns. The memory plugin's "Memory
 Recall" section, which names the directory outright, appeared in no capture

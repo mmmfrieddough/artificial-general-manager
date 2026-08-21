@@ -147,6 +147,25 @@ skipped runs do not raise failure alerts unless `failureAlert.includeSkipped` is
 set. It takes an interval and an optional active-hours window; there is no cron
 expression for it.
 
+**Derived**, on August 21, 2026 against the same release, from the heartbeat
+preflight rather than from a run. A
+poll that reads its checklist file and finds nothing in it returns
+`skipReason: "empty-heartbeat-file"` and dispatches no model call at all. Empty
+there means the file exists and every line of it is blank, an HTML comment, a
+Markdown heading, a fence marker, or a bare list stub such as `- ` or `- [ ]`;
+the check strips comments first and a declared periodic task or a due commitment
+overrides it. A missing file does not qualify and the poll runs. So a checklist
+seeded with a heading and an empty list, which is the natural placeholder shape,
+stops the declared tick while `heartbeat.every` still reads as configured, and
+the skipped run raises no alert by the finding above. A wake reached through a
+cron enqueue or a wake payload bypasses the gate, so the deployment's own
+six-hourly poll is the path this reaches. **Untested:** no poll was run against
+such a file.
+
+The same preflight is why the file's prose is not decoration: everything in it
+outside a `tasks:` block is appended to the heartbeat prompt on every path that
+dispatches a turn.
+
 **Unresolved.** The `systemEvent` text did not reach the woken turn in this
 environment. The turn's user message was the bare heartbeat poll. That held for
 a job with no session binding, for one bound to the main session, and for an

@@ -6,7 +6,7 @@ belong to one installation:
 
 ```json
 {
-  "agents": { "defaults": { "workspace": "<absolute path to openclaw/workspace>" } },
+  "agents": { "defaults": { "workspace": "<absolute path to the assembled workspace>" } },
   "channels": { "telegram": { "allowFrom": ["<owner telegram user id>"] } }
 }
 ```
@@ -17,7 +17,10 @@ the directory holding the configuration. A missing one is a named startup error.
 The workspace path is here rather than in `openclaw.json` because getting it
 wrong is otherwise silent: the runtime falls back to a stock personal-assistant
 workspace it seeds itself, and the agent answers normally having never loaded
-its operating contract.
+its operating contract. The deployed host assembles that directory rather than
+pointing at a checkout, and `infra/nixos/README.md` covers the path, what goes
+into it, and what the deploy asserts about it afterwards. `workspace/` here is
+only the half that is read-only to the agent, so it is not one on its own.
 
 The owner arrives this way rather than through first-DM pairing. Pairing answers
 an unknown sender with a code and an approval command, and the approval then
@@ -82,6 +85,20 @@ the release's starter files rather than injection itself. A workspace file over
 either limit is injected truncated while the file on disk stays whole, so the
 numbers are held still rather than allowed to move under the workspace with a
 release upgrade.
+
+## What writes nothing, and what stops it
+
+The agent's prompt names none of the facilities below. Naming one to forbid it
+introduces it, so each is held off by a setting instead, and there is no second
+layer behind these entries.
+
+| Facility | What stops it |
+| --- | --- |
+| The release's starter workspace files | `agents.defaults.skipBootstrap`, above |
+| The bundled `session-memory` hook, which writes a dated note under the workspace on `/new` and `/reset` | `hooks.internal.entries`, which names it disabled. A bundled hook runs unless an entry says otherwise, so leaving that entry out leaves the hook running, and `openclaw hooks list` reports which it is |
+| Dreaming | `plugins.entries.memory-core.config.dreaming` |
+| The pre-compaction memory flush | `agents.defaults.compaction.memoryFlush`. Its write path is a dated note that no custom prompt redirects, so this is off rather than pointed elsewhere |
+| Anything else arriving under a dated path | Nothing writes one once those are off. The catalog holds no tool that can create a file, and the workspace root has to stay writable for the two memory files, so what keeps the path empty is the absence of a writer rather than the filesystem |
 
 ## The runtime is declared, not inferred
 
