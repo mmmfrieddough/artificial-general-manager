@@ -21,8 +21,8 @@ read by the agent's own process at run time, and it lands in a Codex home under
 the state directory the unit already owns. The host copies it there itself, and
 only where it finds none, because the runtime refreshes that copy in place:
 rewriting it on every converge would silently return the host to whatever
-credential the deployment last captured. Rotating it therefore takes both
-halves, and `infra/README.md` carries them.
+credential the deployment last captured. Rotating it therefore costs a stop on
+the host rather than a redeploy, and `infra/README.md` carries what it takes.
 
 ## The agent's workspace
 

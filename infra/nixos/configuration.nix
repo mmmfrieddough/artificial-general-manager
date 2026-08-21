@@ -121,8 +121,8 @@ in
     # `C` copies only where nothing is, which is the decision rather than a
     # detail. The runtime refreshes this file in place, so rewriting it on every
     # converge would put a captured credential back over a newer one and stop
-    # the agent authenticating days after a routine deploy. Rotation is then
-    # deliberate: replace the secret, and delete this copy on the host.
+    # the agent authenticating days after a routine deploy. Rotation costs a stop
+    # on the host in exchange, and `infra/README.md` carries what it takes.
     "C ${codexHome}/auth.json 0600 ${gateway.user} ${gateway.group} - ${deliveredCredential}"
   ];
 
