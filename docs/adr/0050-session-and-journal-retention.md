@@ -10,8 +10,8 @@ paragraph
 
 `NFR-OBS-014` asks for a durable record of what the assistant did, kept for at
 least one full season, and requires that its retention be sized deliberately
-rather than defaulted. The record is two artifacts joined by a correlation id:
-the session transcripts, and the structured service logs in the journal.
+rather than defaulted. The record is two artifacts: the session transcripts,
+and the structured service logs in the journal.
 
 Both were unset. The architecture described retention as a single host-owned
 setting chosen against disk, which is true of the journal and not of the
