@@ -28,12 +28,11 @@ Two instruments, both cheap and neither needing a provider:
   The type declarations ship beside the compiled code, which is what makes the
   section 3 disagreement visible at all.
 
-The discriminator for section 4 is worth stating in advance, because the
-companion record's reading of the same behaviour was too general and this is
-where the difference lies. Two archives written in the same second, differing
-only in the timestamp inside their names, separate a sweep that reads the name
-from one that reads the file. Backdating a modification time cannot make that
-distinction, and one sweep here answers only to the name.
+The discriminator for section 4 is worth stating in advance. Two archives
+written in the same second, differing only in the timestamp inside their names,
+separate a sweep that reads the name from one that reads the file. Backdating a
+modification time cannot make that distinction, which is where the companion
+record's reading of the same behaviour went too general.
 
 Every claim is **Observed** against the pinned release unless it says
 otherwise. Nothing here was run on the deployed host, and every measurement is

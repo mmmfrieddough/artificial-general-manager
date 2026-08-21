@@ -82,8 +82,8 @@ in
     options = "--delete-older-than 30d";
   };
 
-  # Otherwise journald sizes itself against the filesystem rather than against
-  # what is kept, and it drops the oldest entries once the cap is reached.
+  # Otherwise journald sizes itself at a tenth of the filesystem, four gigabytes
+  # of a disk it also shares with `session.maintenance.maxDiskBytes`.
   services.journald.extraConfig = "SystemMaxUse=2G";
 
   environment.systemPackages = [ contextProbe ];

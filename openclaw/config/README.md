@@ -93,18 +93,18 @@ type declarations document that default as `warn`. Which one an unset mode
 resolves to is therefore not answerable from the release's surface, and every
 other value here does nothing unless enforcement runs.
 
-`pruneAfter` holds a rolling window wide enough that age is never what removes
-a session inside the season being kept. `maxEntries` is raised because the
-deploy's context probe opens a session per run and the default cap would evict
-inside that window, which would make the window a claim rather than a fact.
+`pruneAfter` sets how long a session is kept, against a release default of
+thirty days. `maxEntries` is raised because the release's cap of 500 evicts
+well inside a window this wide at any real rate. Lower either and the window
+shortens without saying so.
 
-`maxDiskBytes` is the one that bounds the directory's size. Without it there is
-no size bound at all: the sweeps that run anyway expire files by age, and none
-of them looks at how much has accumulated in the meantime. It also absorbs the
-window's awkward half, since a pruned session's transcript is renamed rather
-than deleted and its archive expires a full window after that, with no separate
-setting for it. Enforcement spends archives and orphans before live sessions,
-and never the session in use.
+`maxDiskBytes` is the only bound on the directory's size, since every sweep
+that runs anyway expires files by age. It is the transcript half of a budget
+whose journal half is `services.journald.extraConfig` in the host
+configuration, both sized against the one disk they share. Two things about it
+are easy to miss: the suffix is binary, so `6gb` is 6,442,450,944 bytes, and
+the budget is per agent, so a second agent would claim this much again rather
+than share it.
 
 ## The runtime is declared, not inferred
 

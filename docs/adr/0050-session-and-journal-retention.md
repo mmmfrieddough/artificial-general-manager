@@ -27,15 +27,6 @@ every session command while leaving its bytes on the disk for a second thirty
 days. So the default loses the half of the record that is hard to reproduce and
 keeps the half that is merely large.
 
-Age is the only thing those defaults bound. There is no budget on the
-directory's size unless one is configured, and on a host whose disk is shared
-with everything else that is the bound that matters.
-
-The release's own answer to what happens when the mode is unset is ambiguous.
-Its compiled default enforces; the type declarations shipped in the same
-package document the default as warning only. Both were read from the pinned
-release.
-
 The disk is the constraint that makes this one decision rather than two.
 `AS-INFRA-01` names disk as the binding limit on the selected host size, and
 the host has 40 GB in a single root filesystem, deliberately unpartitioned so
@@ -54,10 +45,9 @@ sizes the journal on that basis.
 ## Decision
 
 The deployment gives the activity record 8 GiB of its 40 GB disk as two
-ceilings, 6 GiB for the session store and 2 GiB for the journal, and states
-every value that governs either. They are limits rather than reservations:
-neither consumes anything until something writes it, and the sum is what the
-disk has to be able to absorb.
+ceilings, 6 GiB for the session store and 2 GiB for the journal. They are
+limits rather than reservations: neither consumes anything until something
+writes it, and the sum is what the disk has to be able to absorb.
 
 The session store keeps a rolling window of 400 days, holds an entry cap high
 enough that the cap cannot bind inside that window, enforces rather than warns,
@@ -74,10 +64,11 @@ season, including the following offseason's reading of it, rather than covering
 it only when the calendar happens to be favorable. It is set so that age is
 never what removes a session inside the period being kept.
 
-The entry cap follows from the same intent rather than from a size concern. The
-deploy's context probe opens a session on every run, so entries accumulate
-faster than sessions do, and a cap that evicted inside the window would make
-the window a claim rather than a fact.
+The entry cap follows from the window rather than from a size concern. The
+release's own cap is 500, which a 400-day window passes at one and a quarter
+sessions a day, before counting the session the deploy's context probe opens on
+every run. A cap that evicted inside the window would make the window a claim
+rather than a fact, so it is raised until the window is what decides.
 
 ### Why the budget is the second bound
 
@@ -106,6 +97,17 @@ release disagrees with itself about which way it defaults, and because a
 release upgrade that moved it would fail silently and expensively: the store
 would grow unbounded until the disk it shares with everything else filled.
 
+### Why a share of one disk is still portable
+
+The store's ceiling is derived from a particular machine, which is an argument
+for supplying it to the agent's configuration from outside rather than writing
+it in. It is written in. The disk it is a share of is declared in this
+repository beside the host configuration, so it is not a fact about an
+installation the repository cannot see, which is what the external values carry.
+Keeping it here also keeps the two ceilings in one reviewable change, and a
+ceiling is inert wherever it is not reached, so the value costs nothing on a
+machine that is not this one.
+
 ### Why the journal half is a size and nothing else
 
 The journal's volume is unknown, because the logs that fill it are not written
@@ -117,14 +119,12 @@ size cap would have kept.
 
 ### What is not promised
 
-The runtime's per-turn record of what it assembled is kept, because the
-inspectable-context artifact of `NFR-OBS-013` is built from it and the deploy
-reads it at the turn it describes. It is not part of what this record retains.
-It is a rolling per-session window that drops its oldest entries while the
-session is still live, so a long-running session has already lost its early
-assembled contexts before any retention setting could act on them. Retaining it
-for a season is not something a retention setting can deliver, and no attempt
-is made to.
+The runtime's per-turn record of what it assembled stays switched on, because
+the inspectable-context artifact of `NFR-OBS-013` is built from it. It is not
+part of what this record retains, and it could not be: the release keeps it as
+a rolling per-session window, so a long-running session loses its early
+assembled contexts while it is still live and before any retention setting
+could reach them.
 
 ## Consequences
 
@@ -143,14 +143,10 @@ is made to.
 - Whether the journal's share holds a season is unknown until the service logs
   exist, and undersizing it is silent: the oldest entries are dropped and the
   loss is visible only to whoever later looks for them.
-- The journal's share assumes the service logs arrive there. Today the agent
-  host's output and its child adapters' output go to a separately rotated file
-  instead, bounded by a number chosen to stop that file growing rather than to
-  retain anything, so the work that emits the logs has to settle the sink
-  before this half is sized against anything real.
-- Session-store maintenance now has more work to do on the save path than it
-  did, since a configured budget stats the directory where an absent one
-  returned immediately.
+- Session-store maintenance now has more work to do on every save, since a
+  configured budget scans the store directory where an absent one returned
+  immediately. The scan is priced per file, so the window decides the recurring
+  cost of the budget. At this deployment's rate that is milliseconds.
 
 ## Reconsideration triggers
 
@@ -170,9 +166,8 @@ Revisit this decision if:
 
 ## Alternatives rejected
 
-- **Taking the release's defaults.** The combination they produce is the one
-  the Context describes, and `NFR-OBS-014` prohibits defaulting this in any
-  case.
+- **Taking the release's defaults.** `NFR-OBS-014` prohibits defaulting this,
+  and the Context says what defaulting would produce.
 - **Warning instead of enforcing.** Preserves everything and bounds nothing. On
   a single disk shared with the system closures, an unbounded store is an
   outage rather than a large directory, and the warning goes to the journal
@@ -185,11 +180,8 @@ Revisit this decision if:
   no session command can read, since a renamed transcript no longer answers to
   its session id. The setting that would do it reaches only half the archives
   in any case.
-- **An age limit on the journal as well.** Rejected under "Why the journal half
-  is a size and nothing else".
-- **Switching the runtime's assembled-context recording off.** It is the input
-  the deploy's inspectable-context artifact is built from, so this trades a
-  requirement for disk that the per-session window already bounds.
+- **Switching the runtime's assembled-context recording off.** Trades a
+  requirement for disk that the release already bounds per session.
 - **Copying the record off the host on a schedule.** The real answer to
   retention beyond what one disk holds, and out of scope here: it needs a
   destination, a credential, and a restore path, none of which this decision
