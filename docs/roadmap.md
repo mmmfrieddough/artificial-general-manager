@@ -278,7 +278,7 @@ The §4 lineup write then inherits a proven path.
 
 - Global write disable and dry-run.
 - Exact proposed action and conversational approval.
-- Immediate state reload, classified write result, and verification read.
+- Classified write result, with reconciliation of an unacknowledged one.
 - One controlled reversible live action after fixture-backed tests.
 - A simulated invalid-credential condition that stops writes, preserves event
   progress where applicable, sends deduplicated browser/iPhone recovery

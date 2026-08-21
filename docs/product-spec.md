@@ -500,7 +500,7 @@ endpoint.
 - **FR-WRITE-005:** Potential later actions may include reordering or canceling waiver claims and modifying trades; these are not initial requirements.
 - **FR-WRITE-006:** The model must never construct raw ESPN transaction payloads or invoke a generic arbitrary ESPN request operation.
 - **FR-WRITE-007:** Every released write operation must use typed schemas and deterministic validation appropriate to that capability.
-- **FR-WRITE-008:** A write must reload relevant ESPN state immediately before submission. ADR 0045 restates the reason as payload correctness on a whole-state surface rather than staleness detection.
+- **FR-WRITE-008:** Where a write's payload carries ESPN state it does not intend to change, that state must come from a read taken for this submission. ADR 0045 established the reason as payload correctness on a whole-state surface rather than staleness detection, and ADR 0048 narrowed the requirement from a gate before every submission to a property of how the payload is built.
 - **FR-WRITE-010:** A write result must not claim success when the upstream result is rejected, invalid, or unknown. A verification read should confirm the intended state where practical.
 - **FR-WRITE-011:** ESPN wire-level endpoint and payload details must remain inside the shared ESPN integration package and out of model-visible tool inputs.
 - **FR-WRITE-012:** Each write capability must pass dry-run/fixture tests and a controlled low-risk live rollout gate before normal use.
@@ -858,9 +858,8 @@ by its explicit workflow. It is not a miscellaneous on-demand category.
   deadline. The agent must retrieve missing, stale, inconsistent, degraded, or
   overly coarse details on demand.
 - **FR-CONTEXT-016:** Thin events prompt current-state inspection and are not
-  complete decision state. Direct authoritative pre-write revalidation and
-  post-write verification remain mandatory regardless of prior context
-  freshness.
+  complete decision state. A write still establishes what it needs directly
+  rather than from ambient context, on the terms `FR-WRITE-008` sets.
 - **FR-CONTEXT-017:** A workflow that needs facts newer than the ambient
   turn-start snapshot must use a semantic authoritative read tool. The initial
   release must not append replacement snapshots to tool results or repeatedly
@@ -1224,7 +1223,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   commands, and this deployment exposes none. A custom classifier is also
   rejected — the exec reviewer exists because shell commands are unbounded,
   whereas released writes are narrow typed semantic operations already
-  constrained by schema, deterministic validation, pre-write revalidation, and
+  constrained by schema, deterministic validation, upstream refusal, and
   logging. Reviewing them post hoc would inspect something already provably
   bounded.
 - **FR-AUTO-019:** Approval must never block a turn awaiting an answer. The
@@ -1491,8 +1490,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **NFR-REL-001:** The project favors simple, testable reliability mechanisms proportional to a personal game project.
 - **NFR-REL-002:** Services must be supervised and restart after ordinary crashes and host reboot.
 - **NFR-REL-003:** Important analysis must establish authoritative state at
-  the decision-relative freshness defined by its workflow; all writes still
-  require direct immediate pre-write revalidation.
+  the decision-relative freshness defined by its workflow. ADR 0048 removed the
+  blanket pre-write revalidation this requirement also carried; what a write
+  must reload is now `FR-WRITE-008`.
 - **NFR-REL-004:** Write operations must be small, observable, and released incrementally.
 - **NFR-REL-005:** The product may tolerate rare missed/duplicate notifications and loss of intermediate snapshot transitions.
 - **NFR-REL-006:** ESPN authentication/API-shape failures must be detected clearly; the owner should be notified when the notification path is available.

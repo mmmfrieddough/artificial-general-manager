@@ -51,13 +51,14 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0037](0037-draft-day-schedule-and-post-draft-record.md) | Draft jobs derived live from a mutable schedule; tier sheet accepted; post-draft record with lineup-scored roster ranking and no grade | Accepted; extends ADR 0036 |
 | [0038](0038-tiered-conduct-classification.md) | Tiered conduct classification with default permit and an unenumerated tier 1 | Accepted; amends ADR 0008, corrects `FR-AUTO-016` |
 | [0039](0039-external-liveness-monitoring.md) | External dead-man's-switch liveness monitoring with an agent-unaware host collector | Accepted; narrows `FR-CONV-012`, amends ADR 0029's cadence default |
-| [0040](0040-verification-scoped-to-silent-failures.md) | Verification scoped to failures that are silent and expensive | Accepted; rewrites `docs/testing-strategy.md`, retires the `STR-EX-*` namespace; fixture form amended by ADR 0044 |
+| [0040](0040-verification-scoped-to-silent-failures.md) | Verification scoped to failures that are silent and expensive | Accepted; rewrites `docs/testing-strategy.md`, retires the `STR-EX-*` namespace; fixture form amended by ADR 0044, write-path safety list narrowed by ADR 0048 |
 | [0041](0041-python-dependencies-in-the-nix-closure.md) | Python dependencies enter the Nix closure from the lockfile rather than being installed at deploy | Accepted; entry-point resolution constrained by ADR 0042 |
 | [0042](0042-portable-openclaw-configuration.md) | One portable OpenClaw configuration consumed by NixOS and by an unsupported local run | Accepted; extends ADR 0002, constrains ADR 0041, rewrites `NFR-OPS-002` and `NFR-OPS-008`, adds `NFR-OPS-011` |
 | [0043](0043-dependency-direction-reviewed-not-enforced.md) | Dependency direction is reviewed rather than enforced | Accepted; amends ADR 0002, removes a standing check from `docs/testing-strategy.md` §2.2 |
 | [0044](0044-hand-written-fixtures.md) | Fixtures are written by hand from a capture that stays local | Accepted; amends ADR 0004 and ADR 0040, rewrites `docs/testing-strategy.md` §3.1 |
-| [0045](0045-write-path-validation-ownership.md) | Write-path validation is input schema and upstream classification, with legality carried by candidate generation | Accepted; resolves `OQ-ARCH-01`, removes `FR-WRITE-009` |
+| [0045](0045-write-path-validation-ownership.md) | Write-path validation is input schema and upstream classification, with legality carried by candidate generation | Accepted; resolves `OQ-ARCH-01`, removes `FR-WRITE-009`; extended to runtime judgment by ADR 0048 |
 | [0046](0046-eu-location-and-current-generation-tier.md) | Host runs in the EU on a current-generation shared tier | Accepted; amends ADR 0030 |
 | [0047](0047-native-scheduler-and-heartbeat-tick.md) | Native scheduler used directly, with the heartbeat as the declared tick | Accepted; amends ADR 0016 and ADR 0029, resolves `OQ-SCHED-02` |
+| [0048](0048-agent-owns-runtime-write-judgment.md) | Runtime write judgment belongs to the agent, not the write path | Accepted; extends ADR 0045, narrows ADR 0040's write-path safety list, rewrites `NFR-REL-003`, narrows `FR-WRITE-008` and `FR-CONTEXT-016` |
 
 Unresolved choices are not ADRs until decided; they remain in `docs/open-questions.md`.

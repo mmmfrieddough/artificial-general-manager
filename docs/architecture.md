@@ -147,8 +147,7 @@ Responsibilities:
 - semantic write payload construction and upstream response classification;
 - redaction and error normalization at the integration boundary;
 - current-season/league parameters;
-- pre-submit state reload and ESPN-specific stale/version checks where defined;
-- verification reads and unknown-outcome handling where practical.
+- naming an unacknowledged write as its own outcome rather than a failure.
 
 Its public application API is semantic and normalized. It must not mirror raw
 ESPN endpoints, but it also must not copy model-facing MCP schemas one-for-one.
@@ -909,12 +908,17 @@ recommendation or allowlisted trigger
   -> owner approval or autonomous-policy judgment
   -> ESPN MCP typed write request
   -> input-schema validation and write-disable check
-  -> relevant ESPN state reload
   -> semantic operation converted to ESPN wire payload
   -> ESPN submission
-  -> response classification and verification read where practical
+  -> response classification
+  -> outcome returned to the agent
+  -> agent reconciles by read where the outcome was unacknowledged
   -> result reported and logged
 ```
+
+The write path submits the one action it was invoked for. It does not reload
+before submitting, retry, or take a verification read; ADR 0048 records why
+those are the agent's moves rather than the path's.
 
 A state change between the decision and the submission reaches the agent through ordinary event delivery and a later read rather than as a typed conflict result. The initial approval model relies on agent judgment; it does not use a proposal database or token. The system accepts that this can occasionally be wrong because the project is a game. A runtime classifier/approval feature may be added as secondary defense.
 

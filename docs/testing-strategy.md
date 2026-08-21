@@ -274,12 +274,15 @@ and each entry has been exercised.
 
 ### Write-path safety is a product feature
 
-Dry-run, immediate pre-write state revalidation, response classification, the
-verification read, and the global write disable are runtime behavior required
-by `NFR-REL-003`, `NFR-REL-004`, and `NFR-REL-010`.
+Dry-run, response classification, and the global write disable are runtime
+behavior required by `NFR-REL-004`.
 
 They appear here only because this document once described them. Reducing
 verification does not remove them.
+
+Pre-write revalidation and the verification read were on that list until
+ADR 0048 moved them to the agent. Classification names an unacknowledged write
+as its own outcome; reconciling one is a move the agent makes when it sees it.
 
 ## 5. What a change carries
 
