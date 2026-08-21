@@ -19,7 +19,8 @@ environment rather than with a reminder.
 `just check` runs the format check, the `ruff` lint over every Python file,
 `mypy` in strict mode over the workspace members and the test suites, the
 workflow lint, the planning-reference check, the documentation cross-reference
-check, the credential scan over the whole history, the Python test suite, and
+check, the agent capability-surface check, the credential scan over the whole
+history, the Python test suite, and
 the draft harness's fidelity suite: assertions that the simulator still matches
 observed ESPN behaviour, each citing a section of
 `docs/research/espn-draft-api.md`.

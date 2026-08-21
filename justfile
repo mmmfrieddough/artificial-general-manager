@@ -13,7 +13,7 @@ install:
     npm --prefix tools/espn-draft-harness install
 
 # What CI runs on every change.
-check: fmt-check lint types host workflows doc-references doc-links secrets test verify-harness
+check: fmt-check lint types host workflows doc-references doc-links catalog secrets test verify-harness
 
 # Format the repository's Nix and Python files.
 fmt:
@@ -48,6 +48,10 @@ doc-references:
 # Fail when a documentation cross-reference points at nothing.
 doc-links:
     python3 tools/check-doc-links/check.py
+
+# Fail when the agent's configuration widens its model-visible tool catalog.
+catalog:
+    python3 tools/check-agent-catalog/check.py
 
 # `-m` is load-bearing: git emits no diff for a merge commit without it, so a
 # credential written into a conflict resolution goes unscanned.
