@@ -141,6 +141,16 @@ in
     compress = true;
   };
 
+  # An MCP child resolves this path from `HOME`, which the module sets to the
+  # Gateway user's state directory. Five files are kept, so the size is a fifth
+  # of what this half of the activity record is allowed to hold.
+  services.logrotate.settings.agm-service-logs = {
+    files = "${gateway.stateDir}/.local/state/agm/logs/*.jsonl";
+    maxsize = "400M";
+    copytruncate = true;
+    compress = true;
+  };
+
   # Not the nixpkgs version, and not to be raised on a host the deploy
   # converges: it holds state at the shapes the first installation created.
   system.stateVersion = "26.05";

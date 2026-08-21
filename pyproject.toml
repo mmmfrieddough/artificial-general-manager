@@ -12,6 +12,7 @@ espn-fantasy = { workspace = true }
 fantasy-data = { workspace = true }
 fantasy-engine = { workspace = true }
 fantasy-state = { workspace = true }
+fantasy-telemetry = { workspace = true }
 
 [tool.mypy]
 strict = true

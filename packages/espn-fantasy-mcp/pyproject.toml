@@ -7,6 +7,7 @@ license = "MIT"
 dependencies = [
     "espn-fantasy",
     "fantasy-state",
+    "fantasy-telemetry",
     "mcp>=2.0.0",
 ]
 
