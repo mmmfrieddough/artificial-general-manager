@@ -25,9 +25,6 @@ let
     text = builtins.readFile ./assemble-workspace.sh;
   };
 
-  # The Codex CLI's credential file is what the subscription route reads, under
-  # a home named here rather than left to the service user's: a home holding no
-  # credential fails the turn, and nothing earlier than that turn says so.
   codexHome = "${gateway.stateDir}/codex";
   deliveredCredential = "/etc/openclaw/codex-auth.json";
 
@@ -114,10 +111,9 @@ in
     # Assembled prompt material, and the agent runs as another user.
     "d ${artifacts} 0700 root root - -"
 
-    # The credential the deploy leaves in /etc, put where the runtime reads it
-    # and under the user that reads it. tmpfiles copies only into a path that
-    # has none, which suits a file the release reads and never writes back:
-    # rotation deletes this copy, and the next deploy seeds the replacement.
+    # The deploy leaves the credential in /etc because its tar is unpacked as
+    # root. `C` copies only where the destination is missing, so rotation
+    # deletes this copy and the next deploy seeds the replacement.
     "d ${codexHome} 0700 ${gateway.user} ${gateway.group} - -"
     "C ${codexHome}/auth.json 0600 ${gateway.user} ${gateway.group} - ${deliveredCredential}"
   ];

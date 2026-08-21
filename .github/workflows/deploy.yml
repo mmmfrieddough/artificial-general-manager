@@ -35,10 +35,9 @@ jobs:
             echo "The deployment has no:$missing"
             exit 1
           fi
-          # A credential that does not parse installs as readily as one that
-          # does, and is otherwise found a whole installation later by the turn
-          # at the end of the run. `jq`'s own complaint is dropped: it quotes
-          # what it choked on.
+          # A credential that is not JSON passes the check above and fails
+          # nothing until the turn at the end of the run. `jq`'s stderr goes
+          # nowhere so a parse error cannot echo the credential into the log.
           if ! printf '%s' "$CODEX_AUTH_JSON" | jq empty > /dev/null 2>&1; then
             echo "CODEX_AUTH_JSON is not JSON, so nothing on the host would authenticate."
             exit 1
