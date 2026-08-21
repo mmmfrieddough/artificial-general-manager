@@ -404,6 +404,31 @@ async def test_concurrency_stays_within_the_policy() -> None:
     assert peak <= 2
 
 
+async def test_the_budget_keeps_moving_when_the_wait_it_computes_rounds_away() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return json_ok()
+
+    clock = FakeClock()
+    # Pinned because the readings below only leave the bucket a rounding error
+    # short of a whole token at this rate and burst, which is where the wait to
+    # fill it is finer than the reading it is added to.
+    policy = TransportPolicy(sustained_requests_per_minute=30.0, burst_requests=5)
+    client = build_client(handler, clock=clock, policy=policy)
+    for _ in range(4):
+        await client.get_json(operation="league_settings", url=LEAGUE_URL)
+    clock.now = 0.001
+    await client.get_json(operation="league_settings", url=LEAGUE_URL)
+    clock.now = 0.002
+    await client.get_json(operation="league_settings", url=LEAGUE_URL)
+    await client.aclose()
+
+    assert calls == 6
+
+
 async def test_a_maintenance_page_served_as_success_still_counts_as_resistance() -> (
     None
 ):
