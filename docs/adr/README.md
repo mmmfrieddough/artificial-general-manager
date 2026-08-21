@@ -29,9 +29,9 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0015](0015-disable-deployed-agent-web-access.md) | No generic web-search or browser capability for the deployed fantasy agent | Accepted |
 | [0016](0016-runtime-derived-phase-aware-scheduling.md) | Runtime-derived phase-aware OpenClaw scheduling with a non-exhaustive purpose catalog | Accepted; onboarding scope clarified by ADR 0028; reconciliation ownership amended by ADR 0029; direct-native-or-adapter question settled by ADR 0047 |
 | [0017](0017-openai-gpt-openclaw-embedded-runtime.md) | OpenAI flagship GPT through the embedded OpenClaw runtime | Accepted |
-| [0018](0018-early-boundary-compaction.md) | Completed-turn compaction with generous next-task headroom | Accepted; verification obligations narrowed by ADR 0040 |
-| [0019](0019-purpose-built-openclaw-workspace-and-curated-memory.md) | Purpose-built immutable OpenClaw workspace with one curated open-memory file | Accepted; memory layering amended by ADR 0027 |
-| [0020](0020-minimize-model-visible-capability-surface.md) | Minimal positive-allowlisted model-visible tools, skills, and plugins | Accepted |
+| [0018](0018-early-boundary-compaction.md) | Completed-turn compaction with generous next-task headroom | Accepted; verification obligations narrowed by ADR 0040; memory flush disabled by ADR 0049 |
+| [0019](0019-purpose-built-openclaw-workspace-and-curated-memory.md) | Purpose-built immutable OpenClaw workspace with one curated open-memory file | Accepted; memory layering amended by ADR 0027; write path, workspace enforcement, and memory flush amended by ADR 0049 |
+| [0020](0020-minimize-model-visible-capability-surface.md) | Minimal positive-allowlisted model-visible tools, skills, and plugins | Accepted; amended by ADR 0049 for the workspace-scoped memory write path |
 | [0021](0021-single-league-stdio-mcp.md) | Two single-league stdio MCP adapters over shared semantic libraries | Superseded by ADR 0024 |
 | [0022](0022-telegram-espn-credential-rotation.md) | Owner-only Telegram ESPN setup and credential rotation | Accepted; setup flow extended by ADR 0028 |
 | [0023](0023-conservative-browser-compatible-espn-client.md) | Conservative browser-compatible ESPN HTTP client; cache coordination amended by ADR 0024 | Accepted |
@@ -45,7 +45,7 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0031](0031-manual-github-actions-deployment.md) | Manual GitHub Actions deployment with externally-held secrets | Accepted |
 | [0032](0032-telegram-delivery-and-turn-discipline.md) | Suppressed-by-default delivery, explicit notification, and short turns | Accepted; amends ADR 0006 |
 | [0033](0033-multi-game-availability-conversion.md) | Published flat availability factor converts ESPN multi-game projections to expected points | Accepted, gated on `OQ-ESPN-03`; amends ADR 0011; factor source and values amended by ADR 0035 |
-| [0034](0034-pre-approved-unattended-plans.md) | Expiring purpose-built artifacts carry pre-approved authority for unattended overnight work | Accepted; amends ADR 0019 and ADR 0027, narrows `FR-AUTO-009` |
+| [0034](0034-pre-approved-unattended-plans.md) | Expiring purpose-built artifacts carry pre-approved authority for unattended overnight work | Accepted; amends ADR 0019 and ADR 0027, narrows `FR-AUTO-009`; `memory/` lockdown mechanism amended by ADR 0049 |
 | [0035](0035-measured-availability-factors.md) | Availability factor derived by measurement over public game logs rather than inherited from the publisher | Accepted; amends ADR 0033 |
 | [0036](0036-pre-draft-board-drafted-manually.md) | Draft support is a pre-draft board on a VORP baseline; the owner drafts manually; live-draft agency deferred | Accepted; extended by ADR 0037 |
 | [0037](0037-draft-day-schedule-and-post-draft-record.md) | Draft jobs derived live from a mutable schedule; tier sheet accepted; post-draft record with lineup-scored roster ranking and no grade | Accepted; extends ADR 0036 |
@@ -60,5 +60,6 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0046](0046-eu-location-and-current-generation-tier.md) | Host runs in the EU on a current-generation shared tier | Accepted; amends ADR 0030 |
 | [0047](0047-native-scheduler-and-heartbeat-tick.md) | Native scheduler used directly, with the heartbeat as the declared tick | Accepted; amends ADR 0016 and ADR 0029, resolves `OQ-SCHED-02` |
 | [0048](0048-agent-owns-runtime-write-judgment.md) | Runtime write judgment belongs to the agent, not the write path | Accepted; extends ADR 0045, narrows ADR 0040's write-path safety list, rewrites `NFR-REL-003`, narrows `FR-WRITE-008` and `FR-CONTEXT-016` |
+| [0049](0049-workspace-scoped-edit-for-memory.md) | Agent memory files written with workspace-scoped `read` and `edit` | Accepted; amends ADR 0018, ADR 0019, ADR 0020, and ADR 0034; adds `FR-MEM-012` and `FR-MEM-013`; narrows `NFR-SEC-013`, `NFR-SEC-015`, `NFR-SEC-012`, `NFR-SEC-014`, `FR-MEM-009`, `FR-COMPACT-009`, and `FR-COMPACT-010`; supersedes the tool policy recorded under `OQ-OPENCLAW-03`; constrains `OQ-STATE-02` |
 
 Unresolved choices are not ADRs until decided; they remain in `docs/open-questions.md`.

@@ -114,8 +114,9 @@ Constraints:
 - Start from the smallest compatible profile and expose only required
   semantic tools, bounded knowledge/memory access, minimal runtime
   necessities, and reviewed project skills. Tool search, skill workshop,
-  plugin administration, gateway/configuration/self-update, generic
-  filesystem mutation, and subagent/swarm facilities are absent.
+  plugin administration, gateway/configuration/self-update, and subagent/swarm
+  facilities are absent. Filesystem mutation is absent except for the
+  workspace-scoped memory tools `NFR-SEC-013` admits.
 - The host messaging tool is allowlisted so the agent can speak from
   suppressed-delivery turns. Its targeting must be confined to the owner's
   conversation. No synchronous question tool is allowlisted, because such a
@@ -422,9 +423,10 @@ Ownership rules:
 
 The installed OpenClaw workspace is a mixed-permission namespace. Git/Nix
 bootstrap files, mechanics, strategy, and skills are read-only to the
-deployed agent. Root `USER.md` and `MEMORY.md` are individually writable
-installation files; no dated `memory/` journal, `DREAMS.md`, or other writable
-workspace knowledge path exists. OpenClaw runtime/index state is a separate
+deployed agent, enforced per file under `FR-MEM-013` rather than by mode bits.
+Root `USER.md` and `MEMORY.md` are individually writable installation files,
+written through the workspace-scoped tools of `FR-MEM-012`; no dated `memory/`
+journal, `DREAMS.md`, or other writable workspace knowledge path exists. OpenClaw runtime/index state is a separate
 mutable installation component. The exact pinned mount/sandbox mechanism
 remains `OQ-STATE-02`.
 
@@ -598,11 +600,10 @@ mode initially, without an embedding API dependency. Budgets are set from
 measured seed output rather than chosen in advance, governed by attention
 hygiene rather than token cost.
 
-Pre-compaction memory flush remains enabled as a context-usage-triggered safety
-net, not a timer. Replace its default dated-note prompt: it may read and
-minimally update only `MEMORY.md` when information satisfies the policy and
-must otherwise remain silent. Leave the transcript-byte force trigger off and
-measure no-op flush frequency and quota cost.
+Pre-compaction memory flush is disabled. It was intended as a
+context-usage-triggered safety net writing only `MEMORY.md`, and the pinned
+release cannot be pointed at that file; `FR-COMPACT-010` carries the reason and
+what re-enabling would require.
 
 ### 3.12 `fantasy-data` library
 
@@ -1618,8 +1619,8 @@ they add egress and untrusted-input boundaries but no deployment secret.
   ESPN Fantasy MCP and Fantasy Tools cannot read those keys without a concrete
   shared-source need and a reviewed permission change.
 - The OpenClaw OS identity can launch the ESPN child and access the narrowly
-  scoped mutable bundle. Ordinary model tools still have no generic shell,
-  filesystem, or secret-reading capability.
+  scoped mutable bundle. Ordinary model tools still have no generic shell or
+  secret-reading capability, and no filesystem reach outside the workspace.
 - The model may receive `SWID` and `espn_s2` only in an explicit
   owner-initiated private-chat initialization or replacement message. Those
   values must not be echoed into tool results, normal logs, repository files,
@@ -1657,9 +1658,10 @@ they add egress and untrusted-input boundaries but no deployment secret.
   skills;
 - remove prohibited schemas and skill descriptions before model invocation;
   do not substitute invocation-time denial or approval;
-- keep generic shell/elevated execution, generic filesystem mutation,
-  web/browser, tool search, skill workshop/creation, plugin administration,
-  gateway/configuration/self-update, and subagent/swarm facilities absent;
+- keep generic shell/elevated execution, web/browser, tool search, skill
+  workshop/creation, plugin administration, gateway/configuration/self-update,
+  and subagent/swarm facilities absent, and filesystem mutation absent beyond
+  the workspace-scoped memory tools;
 - keep cron absent until the scheduling slice, which then admits it whole,
   since the release offers no smaller unit;
 - expose bounded read-only mechanics files when the core-plus-detail mode is
@@ -2216,8 +2218,9 @@ rather than incidentally.
     and the default personal-assistant bootstrap, heartbeat, dated journals,
     session-memory hook, and dreaming are disabled.
 26. The deployed model-visible tool, skill, and plugin surface is a positive
-    allowlist. Prohibited capabilities are absent before model invocation;
-    sandboxing and permissions independently limit blast radius.
+    allowlist. Prohibited capabilities are absent before model invocation,
+    with the single exception `NFR-SEC-013` bounds; sandboxing and permissions
+    independently limit blast radius.
 27. Cron is absent from the first slice. The scheduling slice uses the native
     agent-facing surface (ADR 0047), opened by a wildcard owner entry, with
     scheduling work carried by main-session jobs.

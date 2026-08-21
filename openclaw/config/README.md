@@ -120,6 +120,14 @@ channel is enabled, so neither appears there and neither is optional.
 than the denials exclude. It is there for the edit that widens the profile or
 the plugin allowlist without meaning to widen these.
 
+The session tools are the one place it names members instead of a group. The
+`sessions` group holds `session_status`, which the `minimal` profile carries and
+the agent keeps, so denying the group would take that with it. Widening the
+profile to `coding` was tried with only `sessions_spawn` and `subagents` denied,
+and it admitted `sessions_history`, `sessions_list`, `sessions_send`, and
+`sessions_yield`; all six are now named, and the catalog is unchanged by the
+addition.
+
 Each MCP server also contributes four tools it never declared. A server that
 advertises the prompts and resources capabilities surfaces as `prompts_get`,
 `prompts_list`, `resources_list`, and `resources_read` beside its own tools, and

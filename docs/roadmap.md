@@ -171,8 +171,8 @@ authorized Telegram message
   `SOUL.md`; disable the starter bootstrap, generic heartbeat, dated memory,
   session-memory hook, and dreaming, preferring a supported setting over
   filesystem denial where one exists. Prove that only root `USER.md` and
-  `MEMORY.md` are writable and that the selective usage-triggered flush cannot
-  create a journal.
+  `MEMORY.md` are writable, that no repository-controlled path in the workspace
+  can be replaced, and that no new path can be created there.
 - Pin the bootstrap character caps and assert that injected size equals raw
   size for every bootstrap file, since exceeding a cap truncates the injected
   copy silently while leaving the on-disk file intact.
