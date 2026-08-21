@@ -24,6 +24,19 @@ an unknown sender with a code and an approval command, and the approval then
 fails, because it wants to append the sender to a configuration the host treats
 as immutable.
 
+That id has to be in hand before the host is configured. Pairing mode is how it
+is read: it answers a first message with the sender's own id. Nothing else in
+the deployment surfaces one, and a wrong or absent id presents as a bot that
+does not answer.
+
+`agents.defaults.heartbeat` carries no `target`, so it keeps the release's
+default of `none`: the turn runs and delivers nothing outward. The value to
+avoid is `last`, which resolves to whichever external channel was used most
+recently and is the reason a session's stored delivery context can decide where
+a reply goes. A heartbeat here is a reconciliation tick rather than something
+with an audience, so it wants no destination at all, and the agent's own
+messaging tool is what speaks when a turn has something to say.
+
 `commands.ownerAllowFrom` is a wildcard in `openclaw.json` and names no
 installation, so it is portable rather than an installation value. It is not a
 second access control: `channels.telegram.allowFrom` above is what decides who
