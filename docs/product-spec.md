@@ -1029,7 +1029,12 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   dreaming, the bundled `session-memory` hook, and reset-time transcript
   capture must be absent. This must be achieved through a supported setting
   where the pinned release provides one and otherwise through filesystem
-  lockdown; dreaming defaults to enabled and must be positively disabled.
+  lockdown, except that ADR 0049 established the workspace root itself cannot
+  be locked down:
+  `FR-MEM-013` records that a read-only root refuses the memory writes as
+  well. What keeps the dated `memory/` path absent is therefore the tool
+  surface of `FR-MEM-012`, which contains nothing that can create a file.
+  Dreaming defaults to enabled and must be positively disabled.
   Prompts must not enumerate these absent facilities. Initial memory search
   must be deliberate keyword-only retrieval without a paid embedding
   dependency, which requires explicit configuration because the default
@@ -1038,12 +1043,15 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   not a prohibition on deliberately composed, expiring artifacts, which ADR
   0034 places in their own installation-state directory precisely so that this
   lockdown and its absence tests remain whole.
-- **FR-COMPACT-010:** Keep the usage-triggered pre-compaction memory flush
-  enabled with a custom selective prompt. It may read and minimally update
-  only the agent-editable memory files when information qualifies under the
-  memory policy and must otherwise remain silent. Leave the transcript-byte
-  force trigger disabled; measure no-op frequency and quota cost and disable
-  the flush if it becomes materially wasteful or accumulates junk.
+- **FR-COMPACT-010:** The usage-triggered pre-compaction memory flush is
+  disabled. It was specified as an enabled safety net writing only the
+  agent-editable memory files, and ADR 0049 established that the pinned release
+  cannot do that: the flush's write path is a hardcoded dated note, and a
+  re-injected safety hint instructs the flush turn to treat the memory files as
+  read-only. A custom prompt overrides neither. Re-enabling it requires a
+  release in which the target is configurable, at which point the selective
+  prompt, the disabled transcript-byte force trigger, and the no-op frequency
+  and quota measurement all become live again.
 
 #### 5.4.4 Agent-editable memory layers
 
@@ -1079,7 +1087,11 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   silently overwrite or supersede an entry the owner stated directly.
 - **FR-MEM-009:** Neither file may use pre-seeded fixed headings. Guidance
   about qualifying content and granularity belongs in memory policy prose, not
-  in scaffolding that consumes injected budget permanently.
+  in scaffolding that consumes injected budget permanently. Under ADR 0049
+  both files must ship with minimal placeholder content, because the `edit` tool of
+  `FR-MEM-012` cannot write into an empty file and a file left empty at
+  deployment can never be written. A placeholder carries no headings and no
+  taxonomy, and the first real entry replaces it.
 - **FR-MEM-010:** Both file budgets must be set from measured seed output
   rather than chosen in advance. The governing concern is attention hygiene:
   always-present content competes for attention on every task, including those
@@ -1090,6 +1102,22 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   the injected copy while the on-disk file remains intact, which is an
   unacceptable failure mode for directives and memory. Injected size must
   equal raw size for every bootstrap file.
+- **FR-MEM-012:** The agent writes both memory files through the host's
+  workspace-scoped `read` and `edit` tools, allowlisted by name and confined to
+  the workspace directory. `write` and `apply_patch` must stay out of the
+  model-visible catalog: neither is needed to edit an existing file, and both
+  can create paths the workspace is required not to accumulate. No memory write
+  tool and no MCP memory operation may be built.
+- **FR-MEM-013:** Repository-controlled workspace paths must be protected by a
+  per-file immutable attribute, or by a read-only per-path mount if one is
+  shown to produce the same refusal. Only the immutable attribute has been
+  exercised, and not on the deployment's own operating system, so the
+  mechanism is chosen and verified under `OQ-STATE-02` rather than assumed
+  here. File mode alone is not sufficient and must not be relied on: the workspace-scoped
+  tools replace a file rather than opening it for writing, so a read-only mode
+  does not stop them. The workspace root itself must stay writable, because the
+  same tools refuse a file whose own directory is read-only, including the
+  memory files they are meant to write.
 
 ### 5.5 Skills and strategy
 
@@ -1558,15 +1586,30 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   practical, not prompt instruction alone.
 - **NFR-SEC-012:** Detailed handbook file reads must be confined to the
   intentional installed reference area and must not expose secrets, mutable
-  installation state, or arbitrary host files.
+  installation state, or arbitrary host files. ADR 0049 admits one wider read
+  path and no more: the `read` tool of `FR-MEM-012` reaches the whole workspace
+  directory rather than the reference area alone, which is what makes skill
+  bodies and the memory files readable. The reference-area confinement still
+  governs everything else, and the workspace must not be used to widen it: a
+  file placed there becomes model-readable, so placing one there is the
+  decision, not the read.
 - **NFR-SEC-013:** A prohibited capability must be absent from the deployed
   agent's effective model-visible tool and skill catalog, not merely rejected
   at invocation. Runtime permissions and approvals are defense in depth, not
-  substitutes for schema removal.
+  substitutes for schema removal. ADR 0049 makes one narrow exception, and it
+  is the only one: the workspace-scoped `edit` of `FR-MEM-012` can name a
+  repository-controlled path and is refused by the filesystem enforcement of
+  `FR-MEM-013` rather than by absence. Nothing else may be justified this way,
+  and a second instance is a decision to reopen rather than a precedent to
+  follow.
 - **NFR-SEC-014:** The deployed agent must start from the smallest compatible
   tool profile with a positive per-agent allowlist of required semantic tools,
   bounded knowledge/memory access, and minimal runtime necessities. Explicit
-  denials must protect against dangerous groups and configuration drift. The
+  denials must protect against dangerous groups and configuration drift, with
+  one exception that must not be corrected: `group:fs` must not appear in the
+  deny list, because deny beats allow and denying the group removes the `read`
+  and `edit` of `FR-MEM-012` with it. The unwanted members of that group are
+  denied by name instead, which ADR 0049 records as sufficient. The
   host messaging tool is allowlisted because suppressed-delivery turns require
   it to speak; its targeting scope must be confirmed and confined to the
   owner's conversation, since arbitrary channel addressing would exceed intent.
@@ -1578,7 +1621,11 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   visible. Normal fantasy operation must not expose generic shell/elevated
   execution, generic filesystem mutation, gateway/configuration/self-update,
   browser/web search, tool search, skill workshop/creation, plugin
-  administration, or subagent/swarm facilities.
+  administration, or subagent/swarm facilities. The workspace-scoped `read` and
+  `edit` of `FR-MEM-012` are not generic filesystem mutation, because
+  configuration confines them to the workspace directory. What refuses them on
+  a repository-controlled path inside it is `FR-MEM-013` rather than absence
+  from the catalog, which is the exception `NFR-SEC-013` bounds.
 - **NFR-SEC-016:** Filesystem ownership, sandboxing, service identity,
   credential isolation, and network restrictions must independently backstop
   the minimal visible capability surface.
@@ -2041,7 +2088,9 @@ The first useful end-to-end release is accepted when all of the following are de
     necessities, and reviewed project skills. Generic web/browser,
     shell/elevated, repository-mutation, self-configuration, extension,
     tool-search, and subagent capabilities are absent rather than merely
-    invocation-denied.
+    invocation-denied, with the single exception `NFR-SEC-013` names: the
+    workspace-scoped `edit` is present, and the gate is that the filesystem
+    refuses it on every repository-controlled path.
 16. The assistant has been run against the owner's real league, read-only, for
     a period before writes were enabled, and the owner has observed its
     handling of hard feasibility, soft-status fallback, missing projections,

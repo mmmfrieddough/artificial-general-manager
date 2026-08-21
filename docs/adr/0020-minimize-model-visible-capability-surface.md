@@ -1,6 +1,7 @@
 # ADR 0020: Minimize the deployed agent's model-visible capability surface
 
-**Status:** Accepted  
+**Status:** Accepted; amended by ADR 0049 for the workspace-scoped memory
+write path  
 **Date:** July 27, 2026
 
 ## Context

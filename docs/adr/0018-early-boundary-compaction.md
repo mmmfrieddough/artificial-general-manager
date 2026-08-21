@@ -1,6 +1,7 @@
 # ADR 0018: Compact at completed-turn boundaries with generous task headroom
 
-**Status:** Accepted; verification obligations narrowed by ADR 0040  
+**Status:** Accepted; verification obligations narrowed by ADR 0040; memory
+flush disabled by ADR 0049  
 **Date:** July 26, 2026
 
 ## Context
@@ -58,7 +59,7 @@ Keep the pinned release's defaults where they remain close enough:
 - three recent user/assistant turns retained in safeguard mode;
 - strict opaque-identifier preservation and safeguard quality checks;
 - the normal primary model and reasoning setting for compaction;
-- pre-compaction memory flush enabled with the selective `MEMORY.md`-only
+- pre-compaction memory flush, since disabled by ADR 0049, enabled with the selective `MEMORY.md`-only
   prompt defined by ADR 0019; and
 - mid-turn pressure precheck disabled initially.
 
@@ -78,7 +79,8 @@ Freeform memory remains useful for low-stakes, owner-directed customization and
 tentative recollection that does not justify a structured field—for example,
 an informal request to watch for a type of opportunity. ADR 0019 confines it
 to one small curated `MEMORY.md`; dated notes, reset-time transcript capture,
-and dreaming are disabled. The usage-triggered flush reads and minimally
+and dreaming are disabled. The usage-triggered flush, before ADR 0049 disabled
+it, reads and minimally
 updates only that file when a note qualifies and otherwise remains silent. It
 cannot override current direction, structured memory, repository policy, or
 authoritative current state.

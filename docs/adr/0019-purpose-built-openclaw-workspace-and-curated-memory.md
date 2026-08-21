@@ -1,6 +1,7 @@
 # ADR 0019: Use a purpose-built immutable OpenClaw workspace with one curated open-memory file
 
-**Status:** Accepted; memory layering amended by ADR 0027  
+**Status:** Accepted; memory layering amended by ADR 0027; write path, workspace
+enforcement, and memory flush amended by ADR 0049  
 **Date:** July 27, 2026
 
 ## Context
@@ -101,7 +102,8 @@ action or override explicit current direction, directive memory, repository
 policy, or authoritative current state.
 
 Keep automatic pre-compaction memory flush enabled as a usage-triggered safety
-net, but replace its dated-note prompt. The flush may update only `MEMORY.md`
+net, but replace its dated-note prompt. ADR 0049 has since disabled it: the
+pinned release admits neither half of that instruction. The flush may update only `MEMORY.md`
 and only when information satisfies the policy above; otherwise it must
 produce the silent no-op response. Leave the transcript-byte force trigger
 disabled. Measure no-op flush frequency and quota cost; disable the flush if

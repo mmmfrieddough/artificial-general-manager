@@ -132,7 +132,13 @@ rejected call proves nothing, because a capability present but denied still
 consumes schema, still appears to the model, and still changes behavior.
 
 The same applies to the workspace boundary: that repository-controlled paths
-are not writable, and that `USER.md` and `MEMORY.md` are.
+are not writable, and that `USER.md` and `MEMORY.md` are. Both halves are
+inspected against the assembled workspace rather than against file modes,
+because `FR-MEM-013` records that a read-only mode does not stop the
+workspace-scoped tools. A third assertion belongs with them: that no new path
+can be created in the workspace root. Nothing the agent holds should be able
+to, and a dated `memory/` note that appeared there would be retrievable by the
+retained memory tools and would grow unnoticed.
 
 **Context composition.** `NFR-OBS-013` requires the deploy to emit the
 complete assembled context with component boundaries and token counts. Four
