@@ -6,7 +6,7 @@ belong to one installation:
 
 ```json
 {
-  "agents": { "defaults": { "workspace": "<absolute path to openclaw/workspace>" } },
+  "agents": { "defaults": { "workspace": "<absolute path to the assembled workspace>" } },
   "channels": { "telegram": { "allowFrom": ["<owner telegram user id>"] } }
 }
 ```
@@ -17,7 +17,10 @@ the directory holding the configuration. A missing one is a named startup error.
 The workspace path is here rather than in `openclaw.json` because getting it
 wrong is otherwise silent: the runtime falls back to a stock personal-assistant
 workspace it seeds itself, and the agent answers normally having never loaded
-its operating contract.
+its operating contract. The deployed host assembles that directory rather than
+pointing at a checkout, and `infra/nixos/README.md` covers the path, what goes
+into it, and what the deploy asserts about it afterwards. `workspace/` here is
+only the half that is read-only to the agent, so it is not one on its own.
 
 The owner arrives this way rather than through first-DM pairing. Pairing answers
 an unknown sender with a code and an approval command, and the approval then
@@ -83,6 +86,20 @@ either limit is injected truncated while the file on disk stays whole, so the
 numbers are held still rather than allowed to move under the workspace with a
 release upgrade.
 
+## What writes nothing, and what stops it
+
+The agent's prompt names none of the facilities below. Naming one to forbid it
+introduces it, so each is held off by a setting instead, and there is no second
+layer behind these entries.
+
+| Facility | What stops it |
+| --- | --- |
+| The release's starter workspace files | `agents.defaults.skipBootstrap`, above |
+| The bundled `session-memory` hook, which writes a dated note under the workspace on `/new` and `/reset` | `hooks.internal.entries`, which names it disabled. A bundled hook runs unless an entry says otherwise, so leaving that entry out leaves the hook running, and `openclaw hooks list` reports which it is |
+| Dreaming | `plugins.entries.memory-core.config.dreaming` |
+| The pre-compaction memory flush | `agents.defaults.compaction.memoryFlush`. Its write path is a dated note that no custom prompt redirects, so this is off rather than pointed elsewhere |
+| Anything else arriving under a dated path | Nothing writes one once those are off. The catalog holds no tool that can create a file, and the workspace root has to stay writable for the two memory files, so what keeps the path empty is the absence of a writer rather than the filesystem |
+
 ## Session retention
 
 `session.maintenance` states four values the release would otherwise supply
@@ -125,7 +142,7 @@ either overrides the declaration without touching it.
 
 ## Changing the capability surface
 
-`tools`, `plugins`, and `mcp.servers` decide what the model can call. Three
+`tools`, `plugins`, and `mcp.servers` decide what the model can call. Four
 edits to them look harmless and are not:
 
 - removing `bundle-mcp` from `tools.alsoAllow` drops every MCP tool, and the
@@ -133,7 +150,16 @@ edits to them look harmless and are not:
 - denying `group:plugins` takes the MCP tools with it, because configured
   servers surface as plugin-owned tools;
 - turning plugin loading off wholesale removes both memory tools even though
-  they are allowlisted by name, because a bundled plugin owns them.
+  they are allowlisted by name, because a bundled plugin owns them;
+- adding `group:fs` back to `tools.deny` removes `read` and `edit`, leaving the
+  agent unable to write either memory file. Deny beats allow, so the allowlist
+  does not save them, and the edit reads as a correction restoring a denial that
+  belongs beside the others.
+
+Only the fourth of those is enforced. `tools/check-agent-catalog` covers the
+edits whose damage is silent, and the first three announce themselves on the
+first request by removing every fantasy operation the agent has, so they live
+here as prose instead. Its README carries the rules.
 
 `plugins.allow` names only what would not load otherwise. The memory plugin
 loads because it owns the memory slot, and the Telegram plugin because its
@@ -141,15 +167,24 @@ channel is enabled, so neither appears there and neither is optional.
 
 `tools.deny` matches nothing today, since the `minimal` profile admits far less
 than the denials exclude. It is there for the edit that widens the profile or
-the plugin allowlist without meaning to widen these.
+the plugin allowlist without meaning to widen these. Widening the profile to
+`coding` was captured to prove it does that, and the catalog did not move.
 
-The session tools are the one place it names members instead of a group. The
-`sessions` group holds `session_status`, which the `minimal` profile carries and
-the agent keeps, so denying the group would take that with it. Widening the
-profile to `coding` was tried with only `sessions_spawn` and `subagents` denied,
-and it admitted `sessions_history`, `sessions_list`, `sessions_send`, and
-`sessions_yield`; all six are now named, and the catalog is unchanged by the
-addition.
+Three sets of entries name tools instead of groups, each for its own reason.
+The `sessions` group holds `session_status`, which the `minimal` profile carries
+and the agent keeps, so denying the group would take that with it; all six
+siblings are named, because a profile widened to `coding` admitted four of them
+that only the profile had been holding out. The filesystem group is the case
+above, where the group denial cannot be used at all, so `write` and
+`apply_patch` are named in its place. And `dir_fetch`, `dir_list`, `file_fetch`,
+`file_write`, and `node_inference` belong to bundled plugins rather than to a
+core group at all: the file-transfer plugin contributes a filesystem write path
+that is not in `group:fs`, so no denial written against the core groups reaches
+it.
+
+`tools.fs.workspaceOnly` is what makes `read` and `edit` a bounded capability
+rather than generic filesystem access: it defaults to `false`, and turning it on
+refuses any path outside the workspace directory for both.
 
 Each MCP server also contributes four tools it never declared. A server that
 advertises the prompts and resources capabilities surfaces as `prompts_get`,

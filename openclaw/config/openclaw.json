@@ -27,24 +27,40 @@
   },
   "tools": {
     "profile": "minimal",
-    "alsoAllow": ["bundle-mcp", "message", "memory_search", "memory_get"],
+    "alsoAllow": [
+      "bundle-mcp",
+      "message",
+      "memory_search",
+      "memory_get",
+      "read",
+      "edit"
+    ],
     "deny": [
       "group:runtime",
-      "group:fs",
       "group:web",
       "group:ui",
       "group:automation",
       "group:nodes",
       "group:agents",
       "group:media",
+      "write",
+      "apply_patch",
       "subagents",
       "sessions_spawn",
       "sessions_history",
       "sessions_list",
       "sessions_send",
-      "sessions_yield"
+      "sessions_yield",
+      "dir_fetch",
+      "dir_list",
+      "file_fetch",
+      "file_write",
+      "node_inference"
     ],
     "toolSearch": false,
+    "fs": {
+      "workspaceOnly": true
+    },
     "message": {
       "actions": {
         "allow": ["send"]
@@ -59,6 +75,15 @@
           "dreaming": {
             "enabled": false
           }
+        }
+      }
+    }
+  },
+  "hooks": {
+    "internal": {
+      "entries": {
+        "session-memory": {
+          "enabled": false
         }
       }
     }

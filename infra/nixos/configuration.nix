@@ -11,6 +11,19 @@ let
 
   secretsFile = "/etc/openclaw/secrets.env";
   artifacts = "/var/lib/agm/assembled-context";
+  workspace = "/var/lib/agm/workspace";
+  shipped = ../../openclaw/workspace;
+
+  assembleWorkspace = pkgs.writeShellApplication {
+    name = "agm-assemble-workspace";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.e2fsprogs # chattr and lsattr
+      pkgs.findutils
+      pkgs.gnugrep
+    ];
+    text = builtins.readFile ./assemble-workspace.sh;
+  };
 
   # Single-file and standard-library only, so an interpreter is the whole
   # environment it needs.
@@ -47,6 +60,8 @@ let
         --state-dir ${gateway.stateDir} \
         --agent main \
         --session-key "$session" \
+        --workspace ${workspace} \
+        --installed ${shipped} \
         --secret-env TELEGRAM_BOT_TOKEN \
         --output ${artifacts}/"''${session#agent:main:}".md
     '';
@@ -90,6 +105,19 @@ in
 
   # Assembled prompt material, and the agent runs as another user.
   systemd.tmpfiles.rules = [ "d ${artifacts} 0700 root root - -" ];
+
+  # `requiredBy` rather than only `before`: ordering alone would let the Gateway
+  # start behind a failed assembly.
+  systemd.services.agm-workspace = {
+    description = "Assemble the agent's workspace";
+    requiredBy = [ "${gateway.unitName}.service" ];
+    before = [ "${gateway.unitName}.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${assembleWorkspace}/bin/agm-assemble-workspace ${shipped} ${../../openclaw/memory-seed} ${workspace} ${gateway.user} ${gateway.group}";
+    };
+  };
 
   services.openclaw-gateway = {
     enable = true;

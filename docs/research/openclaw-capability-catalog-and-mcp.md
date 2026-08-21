@@ -136,6 +136,11 @@ does not account for the whole catalog on its own.
 The same capture ran identically through the Gateway and through the CLI's
 embedded runtime.
 
+**This is a lab policy rather than the deployed one.** ADR 0049 has since
+changed the tool policy, and `docs/research/openclaw-shipped-catalog.md` runs
+`openclaw/config/openclaw.json` itself: seven tools, differing from the ten
+here by `read` and `edit` and by which MCP servers have tools to contribute.
+
 Absent from that request, which is the observation `NFR-SEC-013` calls for:
 every shell and process tool, every filesystem read and mutation tool, web
 search and fetch, the browser and canvas, `cron` and `gateway`, `nodes`, the

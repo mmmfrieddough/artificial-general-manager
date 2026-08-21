@@ -14,6 +14,8 @@ EMIT = (
     Path(__file__).resolve().parent.parent / "infra" / "assembled-context" / "emit.py"
 )
 
+WORKSPACE = "workspace"
+
 SESSION_KEY = "agent:main:deploy-probe"
 SESSION_ID = "00000000-0000-4000-8000-000000000000"
 
@@ -33,9 +35,10 @@ def _state(
     trigger: str = "Deploy context probe.",
     measured: int = 6_000,
     injected_files: bool = True,
+    missing: bool = False,
 ) -> Path:
     """A workspace and the records one turn leaves behind it."""
-    workspace = tmp_path / "workspace"
+    workspace = tmp_path / WORKSPACE
     workspace.mkdir()
     (workspace / "AGENTS.md").write_text(f"{contract}\n", encoding="utf-8")
     injected = contract if injected is None else injected
@@ -61,7 +64,7 @@ def _state(
             {
                 "name": "AGENTS.md",
                 "path": str(workspace / "AGENTS.md"),
-                "missing": False,
+                "missing": missing,
                 "rawChars": len(contract),
                 "injectedChars": len(injected),
                 "truncated": truncated,
@@ -124,8 +127,9 @@ def _state(
 
 
 def _emit(
-    state: Path, output: Path, token: str = TOKEN
+    state: Path, output: Path, token: str = TOKEN, workspace: Path | None = None
 ) -> subprocess.CompletedProcess[str]:
+    installed = state.parent / WORKSPACE
     return subprocess.run(
         [
             sys.executable,
@@ -136,6 +140,10 @@ def _emit(
             "main",
             "--session-key",
             SESSION_KEY,
+            "--workspace",
+            str(installed if workspace is None else workspace),
+            "--installed",
+            str(installed),
             "--output",
             str(output),
             "--secret-env",
@@ -155,6 +163,8 @@ def test_a_whole_context_passes_and_carries_the_text_it_measured(
     result = _emit(_state(tmp_path), output)
 
     assert result.returncode == 0, result.stdout + result.stderr
+    assert "PASS the runtime read the workspace" in result.stdout
+    assert "PASS every bootstrap file the deployment installs" in result.stdout
     assert "PASS injected size equals raw size" in result.stdout
     assert "PASS the measured total sits within" in result.stdout
     assert "PASS no credential value or fragment" in result.stdout
@@ -163,6 +173,29 @@ def test_a_whole_context_passes_and_carries_the_text_it_measured(
     assert "Everything the owner settled." in artifact
     assert "| workspace file AGENTS.md |" in artifact
     assert output.stat().st_mode & 0o077 == 0
+
+
+def test_another_workspace_than_the_deployment_installs_fails(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+
+    result = _emit(state, tmp_path / "artifact.md", workspace=tmp_path / "elsewhere")
+
+    assert result.returncode == 1
+    assert "FAIL the runtime read the workspace" in result.stdout
+    assert f"rather than {tmp_path / 'elsewhere'}" in result.stdout
+
+
+def test_a_file_the_deployment_installs_and_the_runtime_missed_fails(
+    tmp_path: Path,
+) -> None:
+    """`missing=True` is what an unassembled workspace looks like to the runtime."""
+    state = _state(tmp_path, missing=True)
+
+    result = _emit(state, tmp_path / "artifact.md")
+
+    assert result.returncode == 1
+    assert "FAIL every bootstrap file the deployment installs" in result.stdout
+    assert "AGENTS.md: installed, and not where the runtime read" in result.stdout
 
 
 def test_a_bootstrap_file_injected_short_fails(tmp_path: Path) -> None:

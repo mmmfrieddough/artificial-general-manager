@@ -8,11 +8,12 @@ there after converging.
 The assembled context is the largest thing this system produces and the only
 one with no other means of verification: roughly a dozen sources under
 different ownership are composed at runtime, and nothing else observes them
-together. Two of the ways it goes wrong are silent. A workspace file over the
+together. Three of the ways it goes wrong are silent. A workspace file over the
 bootstrap cap is injected short while the file on disk stays whole, so the
 source and the injected copy agree with each other and the agent quietly loses
-policy or memory. And a credential that reaches a prompt is not repairable
-afterwards.
+policy or memory. A workspace the runtime cannot find is replaced by a stock one
+it writes for itself, which is whole and coherent and none of this product. And
+a credential that reaches a prompt is not repairable afterwards.
 
 ## What it reads
 
@@ -31,6 +32,11 @@ a file's own headings are indistinguishable from the one delimiting it.
 
 ## What it asserts
 
+- **The runtime read the workspace the deployment installs, and every bootstrap
+  file in it reached the prompt.** Those are the two ways of losing the whole
+  contract rather than part of one: a path the runtime cannot use is replaced by
+  a stock workspace it seeds itself, and a file it did not find is reported
+  rather than complained about. Both leave everything below passing.
 - **Injected size equals raw size for every bootstrap file**, and the injected
   copy is compared against the file on disk rather than only against the
   runtime's accounting of it. A file rewritten between the turn and the
@@ -73,9 +79,14 @@ $ agm-assembled-context \
     --state-dir /var/lib/openclaw \
     --agent main \
     --session-key agent:main:main \
+    --workspace /var/lib/agm/workspace \
+    --installed /nix/store/...-workspace \
     --secret-env TELEGRAM_BOT_TOKEN \
     --output /var/lib/agm/assembled-context/main.md
 ```
+
+`--installed` is the tree `agm-workspace.service` installs from, which
+`systemctl cat agm-workspace.service` names in its `ExecStart`.
 
 It prints the sizes, the component boundaries, and which assertions held, and
 writes those plus the assembled text to `--output`. It exits 1 when an

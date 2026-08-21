@@ -5,6 +5,8 @@
 **Amends:** ADR 0016 (settles its direct-native-or-adapter question, and accepts
 two authority classes it ruled instructions insufficient for)
 **Amends:** ADR 0029 (the declared entry is the heartbeat cadence, not a cron job)
+**Amends:** ADR 0019 (the heartbeat is the tick rather than a facility to
+disable, and `HEARTBEAT.md` is used rather than unused)
 **Relates to:** ADR 0015 (no deployed web access), ADR 0020 (minimal capability
 surface), ADR 0037 (draft-day schedule)
 **Evidence:** `docs/research/openclaw-agent-facing-scheduler.md`

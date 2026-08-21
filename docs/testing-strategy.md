@@ -218,11 +218,11 @@ is the question `AS-ESPN-04` records about the `draftStrategy` board write, and
 it makes the whole trade proposal path stageable rather than waited for: one
 team proposes, the other declines or lets the offer expire.
 
-One limit is structural. A trade between the only two managed teams leaves
-nobody eligible to vote on it, so the third-party review vote cannot be
-exercised. A capability depending on it ships verified by fixture and
-reasoning, and is confirmed the first time it occurs for real. Say so in the
-release record rather than implying parity with what was actually tested.
+The review vote is stageable too, and was once thought not to be. A third
+account holds a team, and ESPN accepts a veto from a team party to the trade as
+readily as from one that is not, so even two managed teams can exercise it. A
+capability depending on the vote is verified live rather than by fixture and
+reasoning.
 
 The commissioner account configures a league to suit an experiment, so a
 setting a question depends on is arranged rather than waited for. Two kinds of

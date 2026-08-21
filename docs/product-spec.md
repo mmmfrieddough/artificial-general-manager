@@ -2,7 +2,7 @@
 
 **Status:** Durable product source of truth  
 **Audience:** Product owner, implementers, reviewers, and operating agents  
-**Last updated:** August 19, 2026
+**Last updated:** August 21, 2026
 **Strategy contract:** `docs/strategy-spec.md`
 **Conduct contract:** `docs/conduct-policy.md`
 
@@ -1033,7 +1033,11 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   be locked down:
   `FR-MEM-013` records that a read-only root refuses the memory writes as
   well. What keeps the dated `memory/` path absent is therefore the tool
-  surface of `FR-MEM-012`, which contains nothing that can create a file.
+  surface of `FR-MEM-012`, which contains nothing that can create a file, and
+  the settings that stop the release writing one itself. The tool surface alone
+  is not sufficient: the bundled `session-memory` hook runs in the Gateway
+  rather than through the model, is enabled unless an entry disables it, and
+  writes exactly such a note on `/new` and `/reset`.
   Dreaming defaults to enabled and must be positively disabled.
   Prompts must not enumerate these absent facilities. Initial memory search
   must be deliberate keyword-only retrieval without a paid embedding
@@ -1185,9 +1189,13 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-SKILL-012:** Use a concise immutable `AGENTS.md` for the operating
   contract and standing authority, plus a short immutable `SOUL.md` for
   conversational posture. `IDENTITY.md` is optional. `USER.md` is the writable
-  directive memory layer defined in §5.4.4. `TOOLS.md`, `HEARTBEAT.md`, and
-  `BOOTSTRAP.md` are unused initially; detailed procedures remain in skills and
-  mechanics must not be copied into bootstrap files.
+  directive memory layer defined in §5.4.4. `HEARTBEAT.md` is immutable too and
+  carries what a wake works through, since ADR 0047 made the heartbeat the
+  `FR-SCHED-007` tick; it must not read as empty to the release, which skips
+  the wake outright when the file carries only headings, comments, or bare list
+  stubs. `TOOLS.md` and `BOOTSTRAP.md` are unused initially; detailed
+  procedures remain in skills and mechanics must not be copied into bootstrap
+  files.
 - **FR-SKILL-013:** The deployed agent must not edit, replace, rename, or
   delete repository/Nix-controlled bootstrap files, policy, strategy,
   mechanics, skills, configuration, or documentation. Prompt instructions are
@@ -2109,10 +2117,12 @@ The first useful end-to-end release is accepted when all of the following are de
     the recent verbatim tail, and the complete first-slice workflow finishes
     from a post-compaction baseline without planned compaction.
 19. The pre-seeded workspace uses the project `AGENTS.md`/`SOUL.md`, disables
-    starter bootstrap and generic heartbeat behavior, denies all
-    repository-controlled mutations, and allows open-memory writes only to
-    `MEMORY.md` with dated/session/dreaming memory absent. The first workflow
-    remains correct when the file is empty or unavailable.
+    starter bootstrap, denies all repository-controlled mutations, and allows
+    workspace writes only to `USER.md` and `MEMORY.md` with
+    dated/session/dreaming memory absent. The heartbeat is enabled rather than
+    disabled, being the `FR-SCHED-007` tick, and its `HEARTBEAT.md` is one of
+    the immutable files. The first workflow remains correct when either memory
+    file is empty or unavailable.
 20. The deployed ESPN adapter uses the reviewed browser-compatible request
     profile, demonstrates ETag/`304` behavior on a supported read, applies
     bounded retry/cooldown without a request storm, and completes a low-volume

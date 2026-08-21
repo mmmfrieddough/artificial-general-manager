@@ -37,9 +37,9 @@ ends red having installed and converged everything before it.
 ## Teardown
 
 `teardown` asks for the host name to be typed back before it does anything, and
-then destroys rather than archives. `USER.md`, `MEMORY.md`, and the activity
-record are the owner's to copy off over SSH first; nothing here does it for
-them.
+then destroys rather than archives. `USER.md` and `MEMORY.md`, which sit in the
+workspace under `/var/lib/agm/`, and the activity record are the owner's to copy
+off over SSH first; nothing here does it for them.
 
 Its last step retires the external liveness check, which the playbook does not
 touch. A dead man's switch that outlives what it watches alerts forever, and an

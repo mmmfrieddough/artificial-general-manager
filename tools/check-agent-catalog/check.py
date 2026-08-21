@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Fail when the deployed agent's configuration widens its model-visible catalog.
+
+Every rule guards a silent failure: the runtime starts and the turn succeeds
+whether or not the capability moved. `docs/research/openclaw-shipped-catalog.md`
+carries the captures the rules were drawn from.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+REPOSITORY = Path(__file__).resolve().parent.parent.parent
+CONFIG = REPOSITORY / "openclaw/config/openclaw.json"
+
+# `NFR-SEC-015` prohibits each of these. The `minimal` profile already holds
+# them out, so every denial reads as dead configuration and removing one costs
+# nothing visible until the profile widens.
+PROHIBITED = {
+    "group:runtime": "generic shell and elevated execution",
+    "group:web": "web search and fetch",
+    "group:ui": "the browser and canvas",
+    "group:agents": "the skill workshop and the goal and plan tools",
+    "subagents": "subagent creation",
+    "sessions_spawn": "session spawning",
+    # `group:fs` cannot be used for these two, so they are named instead.
+    "write": "a tool that can create the `memory/` note the retrieval tools index",
+    "apply_patch": "a tool that can create and delete workspace paths",
+}
+
+# `read` and `edit` are the agent's only write path to its memory files
+# (`FR-MEM-012`). Deny beats allow, so re-adding `group:fs` removes both while
+# reading as a correction.
+MEMORY_TOOLS = ("read", "edit")
+
+
+def _tool_policy(config: dict) -> tuple[set[str], set[str]]:
+    tools = config.get("tools", {})
+    return set(tools.get("alsoAllow", [])), set(tools.get("deny", []))
+
+
+def _sandboxing_enabled(config: dict) -> bool:
+    mode = config.get("agents", {}).get("defaults", {}).get("sandbox", {}).get("mode")
+    return mode is not None and mode != "off"
+
+
+def _rules(config: dict):
+    tools = config.get("tools", {})
+    allow, deny = _tool_policy(config)
+
+    if tools.get("profile") != "minimal":
+        yield "tools.profile is not minimal, which is the smallest compatible profile"
+
+    if tools.get("toolSearch") is not False:
+        yield "tools.toolSearch is not false, which is what withholds tool search"
+
+    for entry, capability in PROHIBITED.items():
+        if entry not in deny:
+            yield f"tools.deny is missing {entry}, which is how {capability} stays out"
+
+    if "group:fs" in deny:
+        yield "tools.deny names group:fs, which removes read and edit with it"
+
+    for entry in MEMORY_TOOLS:
+        if entry not in allow:
+            yield f"tools.alsoAllow is missing {entry}, which the memory layer needs"
+
+    if tools.get("fs", {}).get("workspaceOnly") is not True:
+        yield "tools.fs.workspaceOnly is not true, which is what confines read and edit"
+
+    # The Python SDK advertises the prompts and resources capabilities whether
+    # or not a server serves anything through them, and a server advertising
+    # both contributes four tools it never declared.
+    for name, server in config.get("mcp", {}).get("servers", {}).items():
+        excluded = set(server.get("toolFilter", {}).get("exclude", []))
+        if not {"prompts_*", "resources_*"} <= excluded:
+            yield (
+                f"mcp.servers.{name} does not exclude prompts_* and resources_*, "
+                "which admits four tools the server never declared"
+            )
+
+    # The sandbox gate is a second allowlist with a coding-shaped default of its
+    # own, so a sandboxed turn keeps only what is named again here. It succeeds
+    # with no tools rather than failing.
+    if _sandboxing_enabled(config):
+        repeated = set(
+            tools.get("sandbox", {}).get("tools", {}).get("alsoAllow", []),
+        )
+        for entry in sorted(allow - repeated):
+            yield (
+                f"tools.sandbox.tools.alsoAllow is missing {entry}, which "
+                "sandboxing then withholds from every turn"
+            )
+
+
+def main() -> int:
+    path = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else CONFIG
+    if not path.is_file():
+        print(f"No such configuration: {path}")
+        return 2
+
+    violations = list(_rules(json.loads(path.read_text(encoding="utf-8"))))
+    if not violations:
+        return 0
+
+    print("The agent's capability surface is wider or narrower than intended.\n")
+    for violation in violations:
+        print(f"  {violation}")
+    print(f"\n{len(violations)} violation(s) found.")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
