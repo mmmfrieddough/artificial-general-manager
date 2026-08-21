@@ -13,7 +13,7 @@ subscription route this refines.
 
 ## 1. How this was observed
 
-Two instruments, and section 3 is where they meet.
+Three instruments, and section 3 is where the first two meet.
 
 The first calls the release's own selection functions directly under `node`,
 against the repository's `openclaw/config/openclaw.json` with the fields each
@@ -27,9 +27,12 @@ turn through `chat.send`. Its configuration is a copy of the same file with five
 changes: the channels removed, the MCP servers disabled, `gateway.auth.mode` set
 to `token`, the provider base URL pointed at a port nothing listens on, and the
 provider `api` set to `openai-completions`, since the subscription adapter has
-no credential here to run under. So the transport under the Gateway rows is not
+no credential here to run under. So the transport under those two rows is not
 the deployed one, and a run reaching the model fails visibly at a refused
 connection. Two runs, differing in the declared runtime id and nothing else.
+
+The third is the same Gateway against the deployed provider block unaltered:
+the real endpoint, the subscription adapter, and the declared runtime together.
 
 ## 2. The runtime is chosen from the base URL when nothing declares it
 
@@ -135,7 +138,28 @@ resolution selects it and the route changes with no error, since selection
 returns the first supporting plugin harness before considering the embedded one.
 Nothing here registered such a harness, so the branch was not run.
 
-## 5. The type comment disagrees with the code
+## 5. The declared runtime carries the deployed route
+
+**Observed.** Neither run above could exercise the transport the deployment
+ships, because neither carried a credential. A third did, against the provider
+block exactly as the repository holds it: `openai-chatgpt-responses`, the
+subscription endpoint, and `agentRuntime.id` naming `openclaw`.
+
+```
+[model-fetch] start provider=openai api=openai-chatgpt-responses model=gpt-5.6-sol method=POST url=https://chatgpt.com/backend-api/codex/responses
+[model-fetch] response provider=openai api=openai-chatgpt-responses model=gpt-5.6-sol status=200 elapsedMs=1687
+```
+
+A declared runtime is therefore compatible with subscription auth on the real
+adapter, which is the one combination the earlier rows left open.
+
+The credential was not OpenClaw's own. The state directory was created fresh for
+this run and its auth store held no profile before it or after it, so what
+authenticated came from outside the state directory entirely. Which store that
+is, and whether it travels, is an `AS-OPENCLAW-04` question rather than a
+runtime-selection one; `docs/open-questions.md` carries it.
+
+## 6. The type comment disagrees with the code
 
 **Observed.** The release's own type for the key reads: "Agent runtime id.
 Omitted uses `openclaw`; `auto` opts into plugin harness auto-selection." The
@@ -146,22 +170,23 @@ The comment happens to describe today's outcome, but only because section 4's
 fallback catches it, so it describes one state of the closure rather than the
 mechanism.
 
-## 6. What this does not establish
+## 7. What this does not establish
 
 - **The Codex harness itself**, which sections 2 and 4 mark inferred. Every
   claim about what a registered harness would do is read from the selection
   code.
-- **The subscription route.** These runs carried no credential and reached no
-  provider. `docs/research/openclaw-capability-catalog-and-mcp.md` §9 is the
-  record of a completed turn against the real endpoint.
+- **Renewal.** Section 5's turn authenticated on a credential already present.
+  Whether it refreshes unattended, and for how long, was not observed and needs
+  elapsed time rather than another run.
+- **Anything about a second machine.** Every run here shared one host, one
+  filesystem, and one egress address.
 - **Session and live-switch overrides.** A stored per-session runtime override
   takes precedence over the configured policy. No run here set one.
 - **Reasoning effort.** The Gateway reports `thinking=low` for this
-  configuration with no credential and no thinking metadata on the model, which
-  is not the level the earlier record observed under the subscription route.
-  Nothing here varied it.
+  configuration, which is not the level the earlier record observed under the
+  subscription route. Nothing here varied it.
 
-## 7. Reproducing this
+## 8. Reproducing this
 
 Inside `nix develop .#openclaw`, with `OPENCLAW_STATE_DIR` and
 `OPENCLAW_CONFIG_PATH` at scratch paths and an `installation.json` beside the
@@ -169,10 +194,12 @@ configuration. The direct instrument imports `resolveAgentHarnessPolicy` and
 `selectAgentHarness` from the release's `dist` and calls them with `provider`,
 `modelId`, and the parsed configuration, with `$include` dropped.
 
-The Gateway instrument needs all five configuration changes section 1 lists,
-which are what make a run reproducible rather than optional: without the channel
-removal the Gateway refuses to start on the missing bot token, and without the
-base URL and `api` changes it reaches the real endpoint.
+The Gateway instrument runs in two configurations. Both drop the channels,
+disable the MCP servers, and set `gateway.auth.mode` to `token`, without which
+the Gateway refuses to start on the missing bot token. Section 3's pair
+additionally points the base URL at a dead port and sets `api` to
+`openai-completions`, so a run reaching the model fails at the transport instead
+of at the endpoint. Section 5's run changes neither and reaches the endpoint.
 
 ```console
 $ openclaw config validate
@@ -185,7 +212,7 @@ $ openclaw gateway call chat.send --url ws://127.0.0.1:19171 --token <token> \
 The turn's outcome is in the Gateway's own log rather than in the `chat.send`
 reply, which returns as soon as the run starts.
 
-## 8. Revalidation triggers
+## 9. Revalidation triggers
 
 - The pinned OpenClaw or `nix-openclaw` version moves.
 - The provider id, the base URL, or the runtime adapter changes.
