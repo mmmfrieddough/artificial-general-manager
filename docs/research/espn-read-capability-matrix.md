@@ -42,6 +42,20 @@ The league-configuration surface, §4.1, was read on **August 19, 2026** against
 the same league in the same preseason state, through the project's own library
 read. It adds five observations and retracts nothing.
 
+A configuration and transaction battery ran on **August 21, 2026** against the
+same league, to reach the three things a populated league was thought to be
+needed for: divisions, a veto threshold above 1, and a FAAB bid on a claim.
+§4.9, §7.6 and §7.7 hold what it found, and the first of those retracts §4.7's
+explanation of why the first two had not been seen. §7.1 carries three
+corrections from it.
+
+**This battery restored everything it changed.** Divisions, `vetoVotesRequired`,
+`acquisitionType` and `isUsingAcquisitionBudget` were each read before the
+write and read again after the restore, and every one matches §4.1. The trade
+it staged was vetoed rather than left to execute, the claim it filed was
+cancelled rather than left to process, and all four rosters ended at the 16
+entries they started with. The completed draft record was not touched.
+
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
 asset. What it yields is what ESPN's own client believes, which is **weaker than
@@ -421,10 +435,11 @@ rather than by inspecting any waiver field.
 | `scheduleSettings.divisions`, two of them | `409 SETTINGS_SCHEDULE_INVALID_DIVISION_TEAM_IDS` |
 | `tradeSettings.vetoVotesRequired: 3` | `409 SETTINGS_TRADE_VETO_VOTES_REQUIRED_INVALID` |
 
-The last two are the limit of a freshly created league: it holds one member
-against four team slots, and both settings are validated against the teams that
-actually exist. They need a populated league, which makes `2078126874` the
-instrument for them rather than this one.
+**Retracted.** This record previously explained the last two rows as the limit
+of a freshly created league, needing a populated one to get past. Both were
+re-sent against `2078126874`, four teams and every slot joined, on **August 21,
+2026**, and both were refused there identically. Whether the league was
+populated was never what either refusal was about. §4.9 has what each one is.
 
 ### 4.8 Matchups and the fantasy schedule
 
@@ -516,6 +531,71 @@ so a read meant to be bounded is silently unbounded. Filtering saves less than
 its arithmetic suggests, 92 KB to 82 KB for 2 entries against 28, because the
 current period's rosters are most of the payload and a period filter keeps
 them.
+
+### 4.9 Divisions and the veto threshold, on a populated league
+
+**Observed**, on league `2078126874`, four teams with every slot joined, as the
+commissioner on **August 21, 2026**. Each write was read back, and every setting
+below was restored to the value §4.1 reports.
+
+**A division write is refused for its payload, not for the league.** A
+division carrying no team ids is refused here exactly as §4.7 was, and that is
+what `SETTINGS_SCHEDULE_INVALID_DIVISION_TEAM_IDS` is reporting:
+
+```
+POST {WRITES}/…/leagues/2078126874/settings?scoringPeriodId=0
+{"scheduleSettings":{"divisions":[{"id":0,"name":"East","size":2},
+                                  {"id":1,"name":"West","size":2}]}}
+→ 409 {"messages":["The teamIds for the requested divisions are invalid."],
+       "details":[{"type":"SETTINGS_SCHEDULE_INVALID_DIVISION_TEAM_IDS"}]}
+```
+
+Adding `teamIds` to each division is accepted, and the assignment is what the
+league stores:
+
+```
+{"scheduleSettings":{"divisions":[{"id":0,"name":"East","size":2,"teamIds":[1,2]},
+                                  {"id":1,"name":"West","size":2,"teamIds":[3,4]}]}}
+→ 200
+```
+
+Read back, `scheduleSettings.divisions` held both divisions and
+`teams[].divisionId` read `{1: 0, 2: 0, 3: 1, 4: 1}`. So `teamIds` is
+write-only: it is how the partition is expressed on the way in, and
+`divisionId` on each team is how it comes back. Nothing echoes `teamIds`.
+
+| Sent | Result |
+|---|---|
+| Two divisions, no `teamIds` | `409 SETTINGS_SCHEDULE_INVALID_DIVISION_TEAM_IDS` |
+| `[1,2]` and `[3,4]`, every team once | accepted |
+| `[1,2]` and `[3]`, team 4 left out | the same `409` |
+| `[1,2]` and `[3,4,5]`, no team 5 in the league | the same `409` |
+
+The partition has to be total, and one error type covers a missing key, an
+unassigned team, and an id that names nothing, so a writer cannot tell those
+apart from the refusal.
+
+**The schedule was not regenerated.** Read while the two divisions stood,
+`schedule[]` still held 28 entries, ids 1 to 28, with the period 1 and period 14
+pairings §4.8 recorded three days earlier. Division membership and the fantasy
+schedule move independently, at least on a league whose season has not started.
+The comparison is against §4.8 rather than a reading taken the same hour, so it
+bounds the change at nothing visible in ids or pairings.
+
+**`vetoVotesRequired` has a ceiling, and four teams put it at 2.** Each value
+was sent alone and read back:
+
+| Written | Result |
+|---|---|
+| `0` | accepted, read back `0` |
+| `2` | accepted, read back `2` |
+| `3`, `4`, `5` | `409 SETTINGS_TRADE_VETO_VOTES_REQUIRED_INVALID`, read back unchanged |
+
+`0` is accepted, so review voting can be switched off while `revisionHours`
+still holds a trade. **Untested:** what the ceiling is a function of. Two rules
+fit a single four-team league equally: teams not party to a trade, `n - 2`, and
+half the league, `n / 2`. One league cannot separate them, so do not write
+either into code from this.
 
 ## 5. Pagination and result size
 
@@ -684,12 +764,12 @@ the server returns. The server adds one the client has no reason to send:
 | `items[].{playerId,type,fromTeamId,toTeamId,fromLineupSlotId,toLineupSlotId}` | all | What moved. `ADD`, `DROP`, `TRADE`, `DRAFT` observed |
 | `proposedDate` | all | Epoch ms |
 | `scoringPeriodId` | all | The period it is filed under |
-| `bidAmount` | all | FAAB bid, `0` throughout |
+| `bidAmount` | all | FAAB bid. `0` throughout here because nothing had bid; §7.7 files one and it is stored and validated |
 | `isLeagueManager`, `isActingAsTeamOwner` | all | Whether a commissioner filed it |
 | `expirationDate` | `TRADE_PROPOSAL`, and inherited by its mirrors | **The offer's** expiry, observed as `proposedDate` plus exactly 48 hours. Not the review deadline. A mirror record carries the original's rather than deriving one from its own `proposedDate` |
-| `acceptedDate` | trades that reached acceptance | When the counterparty accepted. **The review window is this plus `revisionHours`**, and nothing exposes that sum |
-| `processDate` | records ESPN's own job created | When a claim was processed |
-| `teamActions` | **`TRADE_PROPOSAL` only** | Per-team response, keyed by team id. The only value seen was the proposer's own auto-accept, `{"4": "ACCEPTED"}`. This is **participant accept and reject, not the veto tally** `vetoVotesRequired` counts, and no field carrying such a tally was found: `rating` read `0` throughout. Whether `FR-READ-012`'s tally exists at all belongs to `OQ-ESPN-06` |
+| `acceptedDate` | trades that reached acceptance | When the counterparty accepted. **The review window is this plus `revisionHours`**, and §7.6 retracts the claim that nothing exposes the sum: `processDate` carries it |
+| `processDate` | records ESPN's own job created, **and pending items ESPN has scheduled** | When a claim was processed. On a pending claim or a trade under review it is the deadline instead, published ahead of time (§7.6, §7.7) |
+| `teamActions` | the trade family | Per-team response, keyed by team id, holding each team's latest action. **It is also the veto tally**, which retracts what this row said: §7.6 records `VETOED` arriving in the same map from a team party to nothing, and from a participant who had accepted. `rating` read `0` throughout and carries nothing |
 | `rating` | all | `0` throughout, meaning unobserved |
 
 ### 7.2 Three traps in the trade records
@@ -859,6 +939,134 @@ The post-draft settings freeze recorded there applies to `draftSettings`.
 `acquisitionSettings` and `tradeSettings` were both written successfully in this
 league **after** its draft had completed.
 
+### 7.6 A partial veto tally, and who may cast a vote
+
+**Observed** on **August 21, 2026**, against `2078126874` with
+`vetoVotesRequired` temporarily at 2 and `revisionHours: 24`. Team 4 offered
+Colston Loveland for team 1's Tyler Warren, team 1 accepted, and the trade
+entered review. Timestamps below are epoch ms as ESPN sent them.
+
+**`teamActions` is the veto tally.** §7.1 recorded it as participant accept and
+reject only, and that is **retracted**. One vote from team 3, party to nothing,
+lands in the same map:
+
+```json
+{"id": "102d9494-…", "type": "TRADE_ACCEPT", "status": "PENDING",
+ "isPending": true, "teamId": 4,
+ "acceptedDate": 1787292809657, "processDate": 1787379209657,
+ "teamActions": {"1": "ACCEPTED", "3": "VETOED", "4": "ACCEPTED"}}
+```
+
+One vote against a threshold of two, and the trade stayed `PENDING`. That is
+what a partial tally reads as: no count, no threshold, no separate structure,
+just the map with one more key in it. All three accounts saw the identical
+record, and `mPendingTransactions` remains the only view carrying it: read as
+team 3, `mTransactions2` returned `teamActions: null` on all eight of its
+non-draft records, this trade's among them.
+
+**Retracted: the review deadline is exposed.** §7.1 says nothing carries
+`acceptedDate` plus `revisionHours`. `processDate` does, on the pending record,
+before anything has processed: 1787292809657 plus 24 hours is 1787379209657 to
+the millisecond. So `processDate` is not only a stamp ESPN's own job leaves
+behind; on a trade under review it is the deadline, published in advance.
+
+**A party to the trade can vote to veto its own trade.** Team 1, which had
+accepted the offer moments earlier, posted `TRADE_VETO` and received `200`.
+That second vote met the threshold and ended the trade immediately rather than
+at `processDate`. Its own entry in the tally moved from `ACCEPTED` to `VETOED`,
+so a team holds one value that is its latest action rather than one entry per
+action.
+
+The mirror record the veto created, carrying the final tally:
+
+```json
+{"id": "5c7d1540-…", "type": "TRADE_ACCEPT", "status": "CANCELED",
+ "isPending": true, "executionType": "CANCEL", "teamId": 4,
+ "relatedTransactionId": "102d9494-…",
+ "proposedDate": 1787292866793, "acceptedDate": 1787292809657,
+ "processDate": 1787379209657,
+ "teamActions": {"1": "VETOED", "3": "VETOED", "4": "ACCEPTED"}}
+```
+
+Its `proposedDate` is the second vote's timestamp and its `processDate` is the
+review end that never arrived, which refines §7.5: the mirror is written when
+the outcome is decided and carries the deadline as data rather than being
+written at it. Rosters were unchanged, the original offer still read `PENDING`,
+and §7.5's rule that resolving a transaction never touches the original holds.
+
+**`pendingTransactions` distinguishes empty from invisible.** While the offer
+was outstanding and not yet visible to team 3, team 3's read returned the key as
+an **empty array**. With nothing pending in the league at all, the key was
+**absent** entirely, as §7 records. So absence means the league has nothing
+pending, and an empty array means it has something the reading session may not
+see.
+
+### 7.7 A FAAB bid on a claim
+
+**Observed** on **August 21, 2026**. `bidAmount` read `0` on every record §7.1
+saw because nothing had ever bid; the field is real and ESPN validates it.
+
+A claim needs its target actually on waivers, which is what makes this awkward
+to stage under `WAIVERS_TRADITIONAL` in preseason. A `filterStatus` of
+`WAIVERS` returned an empty `players` array, so there was nothing to claim, and
+a claim on a free agent is refused outright.
+
+```
+POST {WRITES}/…/leagues/2078126874/transactions/
+{"type":"WAIVER", … ,"items":[{"playerId":4372016,"type":"ADD", …}]}
+→ 409 {"messages":["Jaylen Waddle is not on waivers"],
+       "details":[{"type":"TRAN_PLAYER_NOT_WAIVERS"}]}
+```
+
+Switching `acquisitionType` to `WAIVERS_CONTINUOUS` with
+`isUsingAcquisitionBudget: true` moved the whole pool: the same player read
+`WAIVERS` immediately afterwards, with no waiting period and nothing dropped.
+That is the cheapest way to stage a claim, and it needs no roster change.
+
+The claim, filed by team 4 with `bidAmount: 7` against a budget of 100:
+
+```json
+{"id": "bb95c842-…", "type": "WAIVER", "status": "PENDING", "isPending": true,
+ "executionType": "EXECUTE", "teamId": 4, "bidAmount": 7, "subOrder": 1,
+ "proposedDate": 1787292996379, "processDate": 1787324400000,
+ "items": [{"playerId": 4372016, "type": "ADD", "fromTeamId": 0, "toTeamId": 4,
+            "toLineupSlotId": 20},
+           {"playerId": 5081335, "type": "DROP", "fromTeamId": 4, "toTeamId": 0,
+            "fromLineupSlotId": 17}]}
+```
+
+**The bid is stored on the transaction and nowhere else yet.** Team 4's
+`transactionCounter.acquisitionBudgetSpent` read `0` before the claim and `0`
+while it was pending, so nothing is reserved at filing and a reader summing
+committed bids has to sum the pending claims itself.
+
+**Both bounds are enforced by ESPN, each with its own type.**
+
+| `bidAmount` | Result |
+|---|---|
+| `7`, inside a budget of 100 | accepted, echoed back |
+| `500`, above the budget | `409 TRAN_ACQUISITION_BUDGET_EXCEEDED`, "Acquisition budget of 100 exceeded." |
+| `0`, below `minimumBid: 1` | `409 TRAN_ACQUISITION_BUDGET_MINIMUM`, "Transaction bid of 0 is less than the minimum of 1." |
+
+Neither refusal left a record behind.
+
+**A claim is cancellable, which §7.3 had recovered but never sent.** `WAIVER`
+with `executionType: CANCEL` and the claim's `relatedTransactionId` returned
+`200` and a `status: CANCELED` record, and `mPendingTransactions` went back to
+absent. The cancelling record carries `bidAmount: 0` rather than the bid it
+cancels.
+
+**Derived, from one reading: `waiverProcessHour` is US Eastern.** The claim's
+`processDate` was 1787324400000, which is 15:00 UTC, and the league's
+`waiverProcessHour` is `11`. Eleven o'clock Eastern is the only ordinary
+reading of that, but a single observation inside one offset cannot separate a
+fixed zone from a fixed offset, and nothing here has crossed a daylight-saving
+boundary.
+
+**Untested:** what a claim carrying a bid looks like once it processes, and
+whether `acquisitionBudgetSpent` then advances. The claim was cancelled rather
+than left to run, so that its settings could be restored in the same session.
+
 ## 8. The activity feed
 
 **Observed.** `GET …/leagues/{id}/communication/?view=kona_league_communication`
@@ -934,10 +1142,10 @@ Named so none of it is mistaken for established.
 | Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape |
 | Whether a past period's stored projection is the in-force one | Needs two reads of one week separated by that week | The other half of `OQ-ESPN-03` and `FR-REASON-020` |
 | A claim processing under `waiverOrderReset: false` | One has now processed under `true`, and moved no team's rank (§7.1) | Proof that the two waiver models differ in effect at all. Processing behaviour is `OQ-ESPN-05` |
-| A trade expiring unanswered, and one a league manager upheld | Every other outcome is now observed (§7.5). No offer was left to lapse, and `TRADE_UPHOLD` was never sent | Whether either produces a record shape the four observed paths do not |
-| A trade under review with `vetoVotesRequired` above 1 | This league requires one vote, and one ended it | How a partial tally reads. The single-vote case is answered in §7.4 and §7.5 |
+| A trade expiring unanswered, and one a league manager upheld | Every other outcome is now observed (§7.5, §7.6). No offer was left to lapse, and `TRADE_UPHOLD` has still never been sent | Whether either produces a record shape the observed paths do not |
+| A claim carrying a bid, processed | §7.7 cancelled its claim rather than leave it to run, so that the settings it needed could be restored the same day | Whether `transactionCounter.acquisitionBudgetSpent` advances, and what a losing bid leaves behind |
+| A veto tally needing three or more votes | Four teams cap `vetoVotesRequired` at 2 (§4.9), so this league cannot stage one | Nothing: §7.6 answers how a tally reads. What stays open is what the ceiling is a function of, which needs a league of another size |
 | The withdraw and veto paths | Their shapes are recovered in §7.3 but were not sent | Nothing here; they belong to `OQ-ESPN-02` |
-| Divisions, a veto threshold above 1, and any transaction-level budget field | Both settings validate against joined teams, which the fresh league lacks, and a FAAB `bidAmount` needs a claim on a drafted roster | A partial trade-review tally, and the budget fields on a transaction. `2078126874` can serve once its trade in review resolves |
 | Postponement, cancellation, relocation, rescheduling | No such NFL game existed, and the schedule document carries no status field that would express one | The four disruption cases the canonical game record has to represent. A start time ESPN has not set yet, §4.5, is a game not scheduled rather than one moved, and covers none of them |
 | A decided matchup | Preseason: `winner` read `UNDECIDED` on all 28 | What the won, lost and tied tokens are, and whether a tie is one of them |
 | A playoff matchup | Periods 15 and 16 hold none before the bracket is set | `playoffTierType` beyond `NONE`, and how a two-week round reports its weeks |
