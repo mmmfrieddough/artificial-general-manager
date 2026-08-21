@@ -61,5 +61,6 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0047](0047-native-scheduler-and-heartbeat-tick.md) | Native scheduler used directly, with the heartbeat as the declared tick | Accepted; amends ADR 0016 and ADR 0029, resolves `OQ-SCHED-02` |
 | [0048](0048-agent-owns-runtime-write-judgment.md) | Runtime write judgment belongs to the agent, not the write path | Accepted; extends ADR 0045, narrows ADR 0040's write-path safety list, rewrites `NFR-REL-003`, narrows `FR-WRITE-008` and `FR-CONTEXT-016` |
 | [0049](0049-workspace-scoped-edit-for-memory.md) | Agent memory files written with workspace-scoped `read` and `edit` | Accepted; amends ADR 0018, ADR 0019, ADR 0020, and ADR 0034; adds `FR-MEM-012` and `FR-MEM-013`; narrows `NFR-SEC-013`, `NFR-SEC-015`, `NFR-SEC-012`, `NFR-SEC-014`, `FR-MEM-009`, `FR-COMPACT-009`, and `FR-COMPACT-010`; supersedes the tool policy recorded under `OQ-OPENCLAW-03`; constrains `OQ-STATE-02` |
+| [0050](0050-session-and-journal-retention.md) | Session and journal retention pinned as one disk budget across the two halves of the activity record | Accepted; rewrites `docs/architecture.md` §10.5's retention paragraph |
 
 Unresolved choices are not ADRs until decided; they remain in `docs/open-questions.md`.

@@ -2096,10 +2096,20 @@ Nothing here involves the model. There is no logging tool, no catalog entry,
 and no workflow that depends on the agent recording its own behavior — the same
 boundary `NFR-OBS-009` draws for health, for the same reason.
 
-Retention is a NixOS-owned setting under §9.3 and must be chosen against
-available disk rather than defaulted. Full transcripts include tool results and
-ESPN payloads are not small; `AS-INFRA-01` identifies disk as the binding
-constraint on the selected host size.
+Retention has two settings rather than one, and only the second is NixOS-owned
+under §9.3. The pinned release runs its own session-store retention policy
+whether or not it is configured, so the transcripts are governed by the
+portable configuration of §9.3 and the journal by the host. ADR 0050 pins both
+against one disk budget and states the split; `NFR-OBS-014` requires it be
+chosen deliberately rather than defaulted, and `AS-INFRA-01` identifies disk as
+the binding constraint on the selected host size. Full transcripts include tool
+results, and ESPN payloads are not small.
+
+What survives a full season is the transcript and the service log, which is
+what `NFR-OBS-014` asks for. The runtime's own per-turn record of what it
+assembled does not: it is a rolling per-session window that drops its oldest
+entries while the session is still live, so §10.2's artifact is produced at the
+turn it describes rather than recoverable afterwards.
 
 Redaction is best effort at capture, under the §10.1 never-log discipline. The
 transcript necessarily retains the `NFR-SEC-006` credential exception — the
