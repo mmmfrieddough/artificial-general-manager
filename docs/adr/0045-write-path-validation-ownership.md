@@ -1,6 +1,7 @@
 # ADR 0045: Write-path validation is input schema and upstream classification
 
-**Status:** Accepted; resolves `OQ-ARCH-01`, removes `FR-WRITE-009`  
+**Status:** Accepted; resolves `OQ-ARCH-01`, removes `FR-WRITE-009`; extended to
+runtime judgment by ADR 0048  
 **Date:** August 18, 2026  
 **Evidence:** `docs/research/espn-draft-api.md` §5.1 and §6
 

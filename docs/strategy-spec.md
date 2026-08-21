@@ -878,8 +878,8 @@ Accuracy about the counterparty's reasoning is not required. A rejected offer
 costs nothing, so the mechanism is to generate packages that win in ESPN's
 numbers and let acceptance reveal willingness. Treat an unusually eager
 acceptance as weak evidence that the counterparty holds information not yet in
-ESPN's state, and rely on the mandatory pre-write revalidation rather than on
-guessing what it is.
+ESPN's state, and read current state before committing rather than guessing what
+it is.
 
 #### Outbound proposal volume
 
@@ -1513,7 +1513,8 @@ league's scoring archetype; repository availability factors; current
    closed window (`FR-WRITE-014`).
 9. Write the ordered `draftStrategy.draftList`, clearing `positionStrategy` and
    `roundStrategy` explicitly rather than assuming a reset cleared them.
-10. Verify by fresh read, never from the response body — a `409` omitting the
+10. Reconcile by fresh read where the write's outcome was unacknowledged, and
+    never read state out of a response that refused — a `409` omitting the
     object is not evidence that it was cleared (`FR-WRITE-013`). Classify a
     refusal by its typed error, never by its status: both closing conditions
     carry the same one, so a status read alone reports a draft still to come as
@@ -1531,7 +1532,7 @@ league's scoring archetype; repository availability factors; current
 **Deterministic ownership:** settings read and anchor derivation; availability
 conversion; depth estimate, baselines, and value computation; board ordering;
 tier cutting and gap calculation; pick-number derivation; board-versus-rank
-diffing; typed write; verification read.
+diffing; typed write; write-result classification.
 
 **Agent ownership:** whether a projection set is complete enough to build on;
 whether a refusal or unverified write is worth waking the owner; how to explain a

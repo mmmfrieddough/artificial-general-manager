@@ -1,6 +1,6 @@
 # ADR 0040: Verification is scoped to failures that are silent and expensive
 
-**Status:** Accepted
+**Status:** Accepted; its write-path safety list narrowed by ADR 0048
 **Date:** August 15, 2026
 **Supersedes the verification program in:** `docs/testing-strategy.md` as it
 stood before this record; retires the `STR-EX-*` identifier namespace  
