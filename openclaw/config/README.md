@@ -121,7 +121,14 @@ ChatGPT/Codex catalog is documented to advertise. Nothing has read what this
 subscription actually exposes, because that needs a turn through an
 authenticated route, and this is the value that reading revises.
 
-Verify an edit by reading the tools the provider was actually sent, either from
-a run against a local OpenAI-compatible stub or from the `context.compiled`
-record of the session trajectory. Runtime reports are not a substitute:
-`tools.effective` projects a warm MCP catalog it never connects.
+Verify an edit by reading the tools the provider was actually sent. Which record
+depends on what the edit changed. Whether a tool is present or absent is
+answerable from the `context.compiled` record of the session trajectory, which
+every session writes anyway. Anything about a tool's parameters is not: the
+trajectory truncates nested schema nodes past depth 6 and drops properties
+below that, so a parameter can be on the wire and missing from it. Use
+`openclaw proxy run`, which captures the request bytes, or a run against a local
+OpenAI-compatible stub.
+
+Runtime reports are not a substitute either: `tools.effective` projects a warm
+MCP catalog it never connects.
