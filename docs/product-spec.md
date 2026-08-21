@@ -1246,7 +1246,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 - **FR-AUTO-001:** Reads, analysis, and notifications may occur autonomously.
 - **FR-AUTO-002:** During early live-write integration/testing, all autonomous writes may be disabled.
-- **FR-AUTO-003:** Initial operational use must have a non-empty, opinionated autonomous-write allowlist committed to the repository; the exact entries remain unresolved.
+- **FR-AUTO-003:** Initial operational use must have a non-empty, opinionated autonomous-write allowlist committed to the repository. The first entry is the draft board write, decided in ADR 0051 ahead of the rest because the draft-day runs are unattended and the write is their only product. The remaining entries are unresolved.
 - **FR-AUTO-004:** Writes not covered by the active allowlist require the owner's conversational approval.
 - **FR-AUTO-005:** The agent must describe the proposed action concretely, including affected players/slots or transaction and FAAB amount where applicable.
 - **FR-AUTO-006:** A clear typed response or Telegram approval button may be treated as approval when the agent judges that it clearly refers to the proposed action.

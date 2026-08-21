@@ -73,10 +73,9 @@ else. That is what makes the late run a refresh rather than the critical path.
    out of it. The board carries value alone: roster need is the owner's to apply
    in the room, and encoding it here would count it twice.
 
-7. Propose the write and get the owner's approval under the standing rules. Name
-   the team, how many players the list holds, and the first several in order,
-   and say that the board already stored is replaced whole. Where you do not
-   have approval, the run ends with the board computed and unwritten.
+7. This write is yours to make without asking, which is what lets a run with
+   nobody watching finish. It is the whole reason these runs are scheduled where
+   they are. Nothing about the board's order becomes yours with it.
 
 8. Read the in-progress and drafted flags again immediately before submitting.
    If either is set, do not write, and report the window as closed. Elapsed time
@@ -137,6 +136,10 @@ reason the sheet is delivered outside it.
 Report loudly, whatever the mode: a refusal, an unwritten board, an unverified
 write, a lost or unscheduled draft, and a closed write window. An ordinary
 success in `rehearsal` or `primary` is quiet.
+
+Say that you wrote the board, and that you did it on standing authority rather
+than on something the owner approved. A write they did not ask for is worth
+naming as one even when it went well.
 
 Every run has this to say: the league and the mode; the draft time and the
 room-open time; whether the schedule survived; whether the league is supported,
