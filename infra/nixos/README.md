@@ -17,12 +17,12 @@ on every run.
 
 The third is delivered rather than installed. `secrets.env` is read by systemd
 as root before the service drops privileges, so root may keep it; this one is
-read by the agent's own process at run time, and it lands in a Codex home under
-the state directory the unit already owns. The host copies it there itself, and
-only where it finds none, because the runtime refreshes that copy in place:
-rewriting it on every converge would silently return the host to whatever
-credential the deployment last captured. Rotating it therefore costs a stop on
-the host rather than a redeploy, and `infra/README.md` carries what it takes.
+read by the agent's own process and has to reach the `openclaw` user, which
+nothing in a tar unpacked as root can do. So the host copies it itself, into a
+Codex home under the state directory the unit already owns, and only where it
+finds none. That suits a file the release reads and never writes back: the copy
+stays what the deployment delivered until someone deletes it, and
+`infra/README.md` carries what rotating it takes.
 
 ## The agent's workspace
 

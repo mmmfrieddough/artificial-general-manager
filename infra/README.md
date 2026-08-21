@@ -22,22 +22,6 @@ an existing host replaces no data.
 
 `infra/nixos/README.md` covers the configuration those two paths install.
 
-The model credential is the one thing a deploy delivers and does not reinstall.
-The host seeds its Codex home from it the first time and leaves that copy alone
-afterwards, because the runtime refreshes the copy it reads and a converge that
-overwrote it would revert the host to a staler credential with nothing said.
-
-Rotating it is therefore three steps. Replace `CODEX_AUTH_JSON`; on the host,
-`systemctl stop openclaw-gateway` and then delete
-`/var/lib/openclaw/codex/auth.json`; then run the deploy. The stop is
-load-bearing twice over: a Gateway left running can refresh the credential it
-holds back into the path just emptied, after which the deploy copies nothing and
-the rotation is a silent no-op, and a process already holding the old one is not
-what the new file is for. The converge starts the unit again, since it starts
-every active target and the unit is wanted by one, so the assistant is
-unreachable only in between. The turn at the end of the run is what says whether
-the credential now on the host authenticates.
-
 Then the deploy asks the installed assistant for one turn and reads what the
 runtime assembled for it: the component boundaries, the size against the
 route's budget, whether any workspace file was injected short of what is on
@@ -49,6 +33,22 @@ covers the mechanism and what it does not establish.
 
 A host whose assistant cannot yet run a turn fails that step, and the deploy
 ends red having installed and converged everything before it.
+
+### Rotating the model credential
+
+The model credential is delivered on every run and installed by the host once.
+The deploy cannot write it where the runtime reads it: its transport is a tar
+unpacked as root at `/`, and a Codex home inside that tree would take root's
+ownership with it. So the credential lands in `/etc`, and the host copies it
+into place under the agent's own user, which it does only into a path that has
+none (`infra/nixos/README.md`).
+
+Rotating it is therefore two acts: replace `CODEX_AUTH_JSON`, then delete
+`/var/lib/openclaw/codex/auth.json` on the host so the next deploy seeds the
+replacement. No restart belongs in that sequence. The pinned release reads this
+file rather than persisting what it holds, through a cache keyed on the file's
+own modification time, so a replacement is picked up on the next read. The turn
+at the end of the run is what says whether it authenticates.
 
 ## Teardown
 

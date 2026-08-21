@@ -36,9 +36,9 @@ jobs:
             exit 1
           fi
           # A credential that does not parse installs as readily as one that
-          # does and is only found by the turn at the end of the run, which is
-          # a whole installation later than this step exists to fail. `jq`'s
-          # own complaint is dropped because it quotes what it choked on.
+          # does, and is otherwise found a whole installation later by the turn
+          # at the end of the run. `jq`'s own complaint is dropped: it quotes
+          # what it choked on.
           if ! printf '%s' "$CODEX_AUTH_JSON" | jq empty > /dev/null 2>&1; then
             echo "CODEX_AUTH_JSON is not JSON, so nothing on the host would authenticate."
             exit 1
@@ -88,10 +88,9 @@ jobs:
           install -m 600 /dev/null "$RUNNER_TEMP/host/etc/openclaw/secrets.env"
           printf 'TELEGRAM_BOT_TOKEN=%s\n' "$TELEGRAM_BOT_TOKEN" \
             > "$RUNNER_TEMP/host/etc/openclaw/secrets.env"
-          # Delivered here on every run and installed by the host once, into a
-          # Codex home the agent's own user can read. The host owns that half
-          # because it also owns the decision not to overwrite a credential the
-          # runtime may since have refreshed (infra/nixos/configuration.nix).
+          # Delivered for the host to install into the agent's Codex home: this
+          # tree is unpacked as root, and the runtime reads the credential as
+          # its own user (infra/nixos/configuration.nix).
           install -m 600 /dev/null "$RUNNER_TEMP/host/etc/openclaw/codex-auth.json"
           printf '%s\n' "$CODEX_AUTH_JSON" \
             > "$RUNNER_TEMP/host/etc/openclaw/codex-auth.json"

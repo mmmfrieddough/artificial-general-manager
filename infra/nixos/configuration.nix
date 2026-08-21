@@ -114,15 +114,11 @@ in
     # Assembled prompt material, and the agent runs as another user.
     "d ${artifacts} 0700 root root - -"
 
-    # The deploy's copy is root's, and this one is read by the node process
-    # after it has dropped to its own user.
+    # The credential the deploy leaves in /etc, put where the runtime reads it
+    # and under the user that reads it. tmpfiles copies only into a path that
+    # has none, which suits a file the release reads and never writes back:
+    # rotation deletes this copy, and the next deploy seeds the replacement.
     "d ${codexHome} 0700 ${gateway.user} ${gateway.group} - -"
-
-    # `C` copies only where nothing is, which is the decision rather than a
-    # detail. The runtime refreshes this file in place, so rewriting it on every
-    # converge would put a captured credential back over a newer one and stop
-    # the agent authenticating days after a routine deploy. Rotation costs a stop
-    # on the host in exchange, and `infra/README.md` carries what it takes.
     "C ${codexHome}/auth.json 0600 ${gateway.user} ${gateway.group} - ${deliveredCredential}"
   ];
 
