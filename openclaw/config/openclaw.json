@@ -94,6 +94,7 @@
       "openai": {
         "baseUrl": "https://chatgpt.com/backend-api/codex",
         "api": "openai-chatgpt-responses",
+        "agentRuntime": { "id": "openclaw" },
         "models": [
           {
             "id": "gpt-5.6-sol",

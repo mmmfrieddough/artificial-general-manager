@@ -57,7 +57,8 @@ manager has none, so a rewritten `flake.nix` would arrive with a stale
 `flake.lock`.
 
 The signal stops there rather than proposing the upgrade, because moving this
-pin is not a routine bump. The dated observations in
-`docs/research/openclaw-release-pin.md` and
-`docs/research/openclaw-capability-catalog-and-mcp.md` were taken against the
-pinned build, and a new release needs them revalidated rather than merged.
+pin is not a routine bump. The records under `docs/research/` whose status line
+names the pinned release were taken against the pinned build, and a new release
+needs them revalidated rather than merged. They are found by that status line
+rather than listed here, because a list of them has fallen behind every record
+added since.

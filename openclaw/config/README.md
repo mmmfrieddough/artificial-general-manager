@@ -70,6 +70,23 @@ either limit is injected truncated while the file on disk stays whole, so the
 numbers are held still rather than allowed to move under the workspace with a
 release upgrade.
 
+## The runtime is declared, not inferred
+
+`models.providers.openai.agentRuntime.id` names the embedded runtime. Without
+it the release infers one, and for the OpenAI provider the inference reads the
+base URL: the official OpenAI address resolves to the native Codex runtime, and
+the subscription endpoint `openclaw.json` registers is what suppresses it. That
+address is chosen for authentication, so leaving the runtime to the inference
+lets a change of endpoint decide which runtime is asked for.
+
+Declaring it also decides what happens when the named runtime cannot load. An
+inferred one is replaced by the embedded runtime with nothing said; a declared
+one refuses the turn and names itself.
+
+An `agentRuntime` under the provider's `models[]` entry, or under
+`agents.defaults.models`, outranks this one. Neither exists here, and adding
+either overrides the declaration without touching it.
+
 ## Changing the capability surface
 
 `tools`, `plugins`, and `mcp.servers` decide what the model can call. Three

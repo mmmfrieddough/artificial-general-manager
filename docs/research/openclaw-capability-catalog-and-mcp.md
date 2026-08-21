@@ -437,6 +437,11 @@ because nothing else will write it:
 }
 ```
 
+That block carries no runtime key, so the embedded runtime this section observed
+followed from the base URL above rather than from anything stated.
+`docs/research/openclaw-agent-runtime-selection.md` records the declaration the
+configuration has since added.
+
 The stored OAuth profile carries `accountId` and `chatgptPlanType`, which is
 where the workspace chosen at login lands, and an access token that expired ten
 days out. `openclaw models status` reports the plan, the remaining quota, and
