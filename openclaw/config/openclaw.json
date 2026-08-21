@@ -118,6 +118,14 @@
       }
     }
   },
+  "session": {
+    "maintenance": {
+      "mode": "enforce",
+      "pruneAfter": "400d",
+      "maxEntries": 2000,
+      "maxDiskBytes": "6gb"
+    }
+  },
   "models": {
     "providers": {
       "openai": {

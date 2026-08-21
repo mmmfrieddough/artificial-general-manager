@@ -97,9 +97,9 @@ in
     options = "--delete-older-than 30d";
   };
 
-  # Otherwise journald sizes itself at a tenth of the filesystem, which is four
-  # gigabytes of a disk chosen with no margin to give away.
-  services.journald.extraConfig = "SystemMaxUse=512M";
+  # Otherwise journald sizes itself at a tenth of the filesystem, four gigabytes
+  # of a disk it also shares with `session.maintenance.maxDiskBytes`.
+  services.journald.extraConfig = "SystemMaxUse=2G";
 
   environment.systemPackages = [ contextProbe ];
 

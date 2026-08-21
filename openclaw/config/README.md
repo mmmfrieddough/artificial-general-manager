@@ -100,6 +100,29 @@ layer behind these entries.
 | The pre-compaction memory flush | `agents.defaults.compaction.memoryFlush`. Its write path is a dated note that no custom prompt redirects, so this is off rather than pointed elsewhere |
 | Anything else arriving under a dated path | Nothing writes one once those are off. The catalog holds no tool that can create a file, and the workspace root has to stay writable for the two memory files, so what keeps the path empty is the absence of a writer rather than the filesystem |
 
+## Session retention
+
+`session.maintenance` states four values the release would otherwise supply
+itself. Three of them are not the release's defaults, and the fourth is:
+
+`mode` repeats the compiled default of `enforce`, because the release's own
+type declarations document that default as `warn`. Which one an unset mode
+resolves to is therefore not answerable from the release's surface, and every
+other value here does nothing unless enforcement runs.
+
+`pruneAfter` sets how long a session is kept, against a release default of
+thirty days. `maxEntries` is raised because the release's cap of 500 evicts
+well inside a window this wide at any real rate. Lower either and the window
+shortens without saying so.
+
+`maxDiskBytes` is the only bound on the directory's size, since every sweep
+that runs anyway expires files by age. It is the transcript half of a budget
+whose journal half is `services.journald.extraConfig` in the host
+configuration, both sized against the one disk they share. Two things about it
+are easy to miss: the suffix is binary, so `6gb` is 6,442,450,944 bytes, and
+the budget is per agent, so a second agent would claim this much again rather
+than share it.
+
 ## The runtime is declared, not inferred
 
 `models.providers.openai.agentRuntime.id` names the embedded runtime. Without

@@ -215,8 +215,19 @@ is older than thirty days: a hand-placed one, backdated the same way, was
 reported for removal on the next dry run. A pruned session escapes that only
 because the rename takes it out of the pattern.
 
-So under the defaults, no transcript bytes are deleted, and the assembled
-context that produced them is. An idle session loses its trajectory thirty days
+**Narrowed on August 21, 2026, by
+`docs/research/openclaw-session-retention-levers.md` §4.** The `.deleted.` half
+of that claim was too general, and the instrument is why. A third pass, whose
+counters this command does not report, removes `.deleted.` and `.reset.`
+archives by the timestamp inside the filename rather than by modification time,
+one age window after the rename that created them. Backdating an mtime cannot
+age a stamp that is part of a name, so the sweep above could not have fired.
+The `.bak.` half stands: that suffix is in none of the pass's rules, and only a
+configured disk budget reaches it.
+
+So under the defaults, a transcript's bytes outlive its store entry by a second
+thirty days rather than indefinitely, and the assembled context that produced
+them is gone with the entry. An idle session loses its trajectory thirty days
 later, and a session in continuous use is never pruned at all, because every
 turn refreshes its timestamps.
 
