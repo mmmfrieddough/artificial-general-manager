@@ -1,0 +1,222 @@
+"""Transaction readings that look settled and are not, and the reverse."""
+
+from typing import Any
+
+import httpx
+import pytest
+from conftest import SWID, FakeClock, build_client
+from espn_fantasy import read_pending_transactions, resolutions
+from espn_fantasy.transactions import (
+    LEAGUE_PROCESSOR_MEMBER,
+    parse_pending_transactions,
+    parse_transactions,
+    trade_inbox,
+)
+from espn_fantasy.transport import EspnUnavailableError
+
+pytestmark = pytest.mark.anyio
+
+OUR_TEAM = 4
+OTHER_TEAM = 1
+THIRD_TEAM = 2
+OFFERED_AT = 1_755_000_000_000
+ANSWERED_AT = 1_755_000_060_000
+
+
+def item(
+    player_id: int,
+    *,
+    action: str = "TRADE",
+    from_team: int = 0,
+    to_team: int = 0,
+) -> dict[str, Any]:
+    return {
+        "playerId": player_id,
+        "type": action,
+        "fromTeamId": from_team,
+        "toTeamId": to_team,
+        "fromLineupSlotId": -1,
+        "toLineupSlotId": -1,
+    }
+
+
+def record_body(
+    transaction_id: str,
+    kind: str,
+    *,
+    status: str | None = "EXECUTED",
+    execution_type: str = "EXECUTE",
+    team_id: int = OUR_TEAM,
+    member_id: str | None = SWID,
+    related: str | None = None,
+    proposed: int = OFFERED_AT,
+    items: list[dict[str, Any]] | None = None,
+    **extra: Any,
+) -> dict[str, Any]:
+    body: dict[str, Any] = {
+        "id": transaction_id,
+        "type": kind,
+        "executionType": execution_type,
+        "teamId": team_id,
+        "proposedDate": proposed,
+        "scoringPeriodId": 1,
+        "bidAmount": 0,
+        "isLeagueManager": False,
+        "items": items if items is not None else [],
+    }
+    # Absent rather than null: an acceptance record carries no status key.
+    if status is not None:
+        body["status"] = status
+    if member_id is not None:
+        body["memberId"] = member_id
+    if related is not None:
+        body["relatedTransactionId"] = related
+    return body | extra
+
+
+def test_a_declined_offer_is_answered_while_still_reading_as_pending() -> None:
+    history = parse_transactions(
+        {
+            "transactions": [
+                record_body(
+                    "decline", "TRADE_DECLINE", proposed=ANSWERED_AT, related="offer"
+                ),
+                record_body(
+                    "mirror",
+                    "TRADE_PROPOSAL",
+                    status="CANCELED",
+                    execution_type="CANCEL",
+                    proposed=ANSWERED_AT,
+                    related="offer",
+                ),
+                record_body("offer", "TRADE_PROPOSAL", status="PENDING"),
+                record_body("live", "TRADE_PROPOSAL", status="PENDING"),
+            ]
+        }
+    )
+
+    # The offer's own fields are what mislead: the decline leaves them alone.
+    offer = next(record for record in history if record.transaction_id == "offer")
+    assert offer.status == "PENDING"
+
+    answers = resolutions(history)
+    assert {record.stage for record in answers["offer"]} == {
+        "TRADE_DECLINE",
+        "TRADE_PROPOSAL",
+    }
+    assert "live" not in answers
+    # An answer read before the offer it answers would invert the whole feed.
+    assert [record.transaction_id for record in history][-2:] == ["decline", "mirror"]
+
+
+def test_an_acceptance_record_carrying_no_status_parses() -> None:
+    (accepted,) = parse_transactions(
+        {"transactions": [record_body("accept", "TRADE_ACCEPT", status=None)]}
+    )
+
+    assert accepted.status is None
+
+
+def test_espns_own_job_is_not_handed_back_as_a_member() -> None:
+    (processed,) = parse_transactions(
+        {
+            "transactions": [
+                record_body(
+                    "claim",
+                    "WAIVER",
+                    member_id=LEAGUE_PROCESSOR_MEMBER,
+                    processDate=ANSWERED_AT,
+                )
+            ]
+        }
+    )
+
+    assert processed.member_id is None
+    assert processed.filed_by_league_processor
+    assert processed.processed_at is not None
+
+
+def test_nothing_pending_drops_the_key_and_is_not_a_failure() -> None:
+    assert parse_pending_transactions({"status": {}, "draftDetail": {}}) == ()
+
+
+async def test_a_body_espn_sent_nothing_in_is_not_read_as_nothing_pending() -> None:
+    # What the transactions sub-resource answers this view with.
+    http = build_client(
+        lambda request: httpx.Response(200, content=b""), clock=FakeClock()
+    )
+    try:
+        with pytest.raises(EspnUnavailableError):
+            await read_pending_transactions(http, season=2026, league_id=9998887)
+    finally:
+        await http.aclose()
+
+
+def test_a_history_without_its_key_is_a_failure() -> None:
+    with pytest.raises(ValueError):
+        parse_transactions({"status": {}, "draftDetail": {}})
+
+
+def test_the_inbox_sorts_by_who_owes_the_answer() -> None:
+    pending = parse_pending_transactions(
+        {
+            "pendingTransactions": [
+                record_body(
+                    "theirs",
+                    "TRADE_PROPOSAL",
+                    status="PENDING",
+                    team_id=OTHER_TEAM,
+                    items=[item(4429795, from_team=OTHER_TEAM, to_team=OUR_TEAM)],
+                ),
+                record_body(
+                    "ours",
+                    "TRADE_PROPOSAL",
+                    status="PENDING",
+                    items=[item(3139477, from_team=OUR_TEAM, to_team=OTHER_TEAM)],
+                ),
+                record_body(
+                    "reviewing",
+                    "TRADE_ACCEPT",
+                    status="PENDING",
+                    items=[item(-16033, from_team=OUR_TEAM, to_team=OTHER_TEAM)],
+                ),
+                record_body(
+                    "elsewhere",
+                    "TRADE_ACCEPT",
+                    status="PENDING",
+                    team_id=OTHER_TEAM,
+                    items=[item(4241457, from_team=OTHER_TEAM, to_team=THIRD_TEAM)],
+                ),
+                record_body("claim", "WAIVER", status="PENDING"),
+            ]
+        }
+    )
+
+    inbox = trade_inbox(pending, team_id=OUR_TEAM)
+
+    assert [record.transaction_id for record in inbox.incoming] == ["theirs"]
+    assert [record.transaction_id for record in inbox.outgoing] == ["ours"]
+    # A trade under review is visible league-wide, so being shown one is not
+    # being in one.
+    assert [record.transaction_id for record in inbox.under_review] == ["reviewing"]
+
+
+async def test_the_pending_read_asks_the_league_rather_than_the_sub_resource() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"pendingTransactions": []})
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        outstanding = await read_pending_transactions(
+            http, season=2026, league_id=9998887
+        )
+    finally:
+        await http.aclose()
+
+    (request,) = seen
+    assert request.url.path.endswith("/seasons/2026/segments/0/leagues/9998887")
+    assert request.url.params.get("view") == "mPendingTransactions"
+    assert outstanding == ()

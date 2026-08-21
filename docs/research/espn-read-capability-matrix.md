@@ -943,7 +943,7 @@ Named so none of it is mistaken for established.
 | A playoff matchup | Periods 15 and 16 hold none before the bracket is set | `playoffTierType` beyond `NONE`, and how a two-week round reports its weeks |
 | A league whose team count leaves a team unpaired | This league is four teams | Whether an unpaired matchup omits `away`, carries a null, or is not published |
 | Any upstream failure: a `403`, a `5xx`, a timeout | None occurred under this workload | The `upstream_unavailable` half of the credential-health states. §6.1 is an **authorization** taxonomy only, and `docs/research/espn-api-traffic-policy.md` already records that a `403` is not diagnostic |
-| A `draftStrategy` board write from the ordinary manager account | Out of scope here, and the draft is complete so the board is closed | `AS-ESPN-04`'s actual question. §7.1 shows the role gate exists on a settings write, which is not the same operation |
+| A `draftStrategy` board write from the ordinary manager account | Out of scope here, and the draft is complete so the board is closed | `AS-ESPN-04`'s actual question. §7.1 shows the role gate exists on a settings write, which is not the same operation. **Taken up on August 20, 2026** in `espn-draft-strategy-writes.md` §5: the board write is gated on ownership rather than role, and the completed draft closes the board under its own type |
 | Whether a declared cookie expiry is honoured | The dates in §6.3 are a year out; nothing waits that long | Only the metadata clause of `AS-ESPN-01` is closed, not the lifetime |
 | Whether `transactionCounter.acquisitions` ever advances | See §4.2 | Any limit check built on it |
 

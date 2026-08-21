@@ -4,28 +4,49 @@ import json
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from .activity import ActivityTopic, activity_filter, parse_activity
+from .draft import (
+    DraftRecord,
+    DraftSchedule,
+    parse_draft_record,
+    parse_draft_schedule,
+)
 from .league import League, parse_league
 from .matchups import LeagueSchedule, parse_league_schedule
 from .nfl_games import NflSeasonSchedule, parse_nfl_season_schedule
 from .players import Player, parse_players, player_stat_filter
 from .rosters import Roster, parse_roster, parse_rosters
 from .teams import Team, parse_teams
+from .transactions import (
+    Transaction,
+    parse_pending_transactions,
+    parse_transactions,
+)
 from .transport import EspnHttpClient, EspnUnavailableError
 
 READS_BASE = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl"
+ACTIVITY = "activity"
+DRAFT_RECORD = "draft_record"
+DRAFT_SCHEDULE = "draft_schedule"
 LEAGUE = "league"
 LEAGUE_SCHEDULE = "league_schedule"
 NFL_SCHEDULE = "nfl_schedule"
+PENDING_TRANSACTIONS = "pending_transactions"
 PLAYERS = "players"
 ROSTER = "roster"
 ROSTERS = "rosters"
 TEAMS = "teams"
+TRANSACTIONS = "transactions"
 
 DEFAULT_RECENT_RESULTS = 4
 """Recent enough to show a trend without reaching back past a role change."""
 
 DEFAULT_POOL_LIMIT = 50
 """A filter carrying no bound returns the entire pool, several megabytes of it."""
+
+DEFAULT_ACTIVITY_LIMIT = 25
+"""The feed writes one topic per event, so this bounds events rather than the
+transactions behind them."""
 
 
 def _league_url(season: int, league_id: int) -> str:
@@ -38,6 +59,41 @@ def _parsed[T](operation: str, payload: Any, parse: Callable[[Any], T]) -> T:
         return parse(payload)
     except (KeyError, TypeError, ValueError) as exc:
         raise EspnUnavailableError(operation, f"unusable body: {exc}") from exc
+
+
+async def read_draft_record(
+    http: EspnHttpClient, *, season: int, league_id: int
+) -> DraftRecord:
+    """Every pick of the draft, once the draft has finished.
+
+    ESPN fills the record when the draft ends and not before, so there is no
+    partial state to read and nothing to poll for. What it reports afterwards
+    is what the draft did, and a later trade or drop moves the player without
+    moving the pick.
+    """
+    payload = await http.get_json(
+        operation=DRAFT_RECORD,
+        url=_league_url(season, league_id),
+        params={"view": "mDraftDetail"},
+    )
+    return _parsed(DRAFT_RECORD, payload, parse_draft_record)
+
+
+async def read_draft_schedule(
+    http: EspnHttpClient, *, season: int, league_id: int
+) -> DraftSchedule:
+    """When the draft is, and whether it has started or finished.
+
+    The date is the owner's to move until the room opens, and ESPN's to
+    delete when the league is not full an hour ahead, so a value read earlier
+    may no longer hold.
+    """
+    payload = await http.get_json(
+        operation=DRAFT_SCHEDULE,
+        url=_league_url(season, league_id),
+        params={"view": ["mSettings", "mDraftDetail"]},
+    )
+    return _parsed(DRAFT_SCHEDULE, payload, parse_draft_schedule)
 
 
 async def read_league(http: EspnHttpClient, *, season: int, league_id: int) -> League:
@@ -152,3 +208,62 @@ async def read_rosters(
         params={"view": "mRoster"},
     )
     return _parsed(ROSTERS, payload, parse_rosters)
+
+
+async def read_recent_activity(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    limit: int = DEFAULT_ACTIVITY_LIMIT,
+    offset: int = 0,
+) -> tuple[ActivityTopic, ...]:
+    """What the league has done lately, newest first.
+
+    Every member sees the same feed, unlike the transaction views, but it
+    carries executed transactions and trade offers only: a waiver claim waiting
+    to process writes nothing here for anyone, including the team that filed
+    it.
+    """
+    payload = await http.get_json(
+        operation=ACTIVITY,
+        url=f"{_league_url(season, league_id)}/communication/",
+        params={"view": "kona_league_communication"},
+        fantasy_filter=json.dumps(activity_filter(limit=limit, offset=offset)),
+    )
+    return _parsed(ACTIVITY, payload, parse_activity)
+
+
+async def read_transactions(
+    http: EspnHttpClient, *, season: int, league_id: int
+) -> tuple[Transaction, ...]:
+    """Every transaction the reading session may see, oldest first.
+
+    This is one account's history rather than the league's: another team's
+    pending claim is absent here even when the reading account created the
+    league.
+    """
+    payload = await http.get_json(
+        operation=TRANSACTIONS,
+        url=_league_url(season, league_id),
+        params={"view": "mTransactions2"},
+    )
+    return _parsed(TRANSACTIONS, payload, parse_transactions)
+
+
+async def read_pending_transactions(
+    http: EspnHttpClient, *, season: int, league_id: int
+) -> tuple[Transaction, ...]:
+    """What is still outstanding for the reading session.
+
+    The league address is the one that answers this view; the transactions
+    sub-resource returns a zero-byte body for it even where items exist. An
+    empty result is the one dependable sign that nothing is outstanding, the
+    history view having left every resolved record reading as pending.
+    """
+    payload = await http.get_json(
+        operation=PENDING_TRANSACTIONS,
+        url=_league_url(season, league_id),
+        params={"view": "mPendingTransactions"},
+    )
+    return _parsed(PENDING_TRANSACTIONS, payload, parse_pending_transactions)

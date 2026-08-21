@@ -250,7 +250,6 @@ async function main() {
 
   // The pre-draft strategy is read-only once the room opens (§5.3), but it is
   // still readable — and the P-series experiments are meaningless without it.
-  // Note it lives on the *league* mTeam view; the team endpoint omits it.
   if (!SELFTEST) {
     const t = await restGet(session, '?view=mTeam').catch(() => null);
     const mine = t?.json?.teams?.find((x) => Number(x.id) === Number(cfg.teamId));

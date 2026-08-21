@@ -1,0 +1,139 @@
+"""The draft: when it happens, and every pick it produced."""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+UNFILLED_SLOT = -1
+"""ESPN's player id for a slot nobody has taken. A defence carries a negative
+id of its own, so a completed pick is this exact value rather than any positive
+id."""
+
+
+@dataclass(frozen=True, slots=True)
+class DraftSchedule:
+    date: datetime | None
+    """When the draft starts. Nothing where the league never scheduled one, and
+    nothing where ESPN reset a schedule it had, since the reset removes the
+    field rather than restoring an earlier value."""
+
+    available_date: datetime | None
+    """When the draft room opens, and when the schedule itself freezes. Read
+    rather than computed from `date`, which it precedes by an hour for a
+    snake draft and equals for an autopick one, having no room to open."""
+
+    in_progress: bool
+    """ESPN's flag for a running draft, and the only thing that says whether
+    the board may still be written. It is a stored field rather than one
+    derived from the schedule, and it has been seen set before the scheduled
+    start, so no elapsed time substitutes for reading it."""
+
+    drafted: bool
+
+
+@dataclass(frozen=True, slots=True)
+class DraftPick:
+    overall_pick_number: int
+    round_number: int
+    round_pick_number: int
+    team_id: int
+    player_id: int
+    """Negative for a defence, as everywhere else ESPN names a player."""
+
+    lineup_slot_id: int
+    """Where the pick landed on the roster."""
+
+    auto_draft_type_id: int
+    """ESPN's own token for the mechanism that made the pick, which is what
+    distinguishes an owner's choice from the clock's. `0` is a manual pick, `2`
+    an autopick taking a queued player, `3` an autopick from rankings, and `6`
+    a commissioner picking on the team's behalf."""
+
+
+@dataclass(frozen=True, slots=True)
+class DraftRecord:
+    drafted: bool
+    slot_count: int
+    """How many picks the draft holds. ESPN publishes every slot before the
+    draft begins, so the count is the size of the draft and never its
+    progress."""
+
+    picks: tuple[DraftPick, ...]
+    """The completed picks, in draft order."""
+
+    def drafted_rosters(self) -> Mapping[int, tuple[DraftPick, ...]]:
+        """Each team's drafted roster, in the order the team took it.
+
+        Refuses a record that is not complete. ESPN reports no picks at all
+        until the draft ends, so rosters read from an unfinished one come back
+        empty rather than visibly wrong, and an empty roster is a plausible
+        enough answer to be acted on.
+        """
+        if not self.drafted:
+            raise ValueError("the draft has not completed")
+        rosters: dict[int, list[DraftPick]] = {}
+        for pick in self.picks:
+            rosters.setdefault(pick.team_id, []).append(pick)
+        return {team_id: tuple(picks) for team_id, picks in rosters.items()}
+
+
+def _instant(value: Any) -> datetime | None:
+    return None if value is None else datetime.fromtimestamp(value / 1000, UTC)
+
+
+def _pick(payload: Mapping[str, Any]) -> DraftPick:
+    return DraftPick(
+        overall_pick_number=payload["overallPickNumber"],
+        round_number=payload["roundId"],
+        round_pick_number=payload["roundPickNumber"],
+        team_id=payload["teamId"],
+        player_id=payload["playerId"],
+        lineup_slot_id=payload["lineupSlotId"],
+        auto_draft_type_id=payload["autoDraftTypeId"],
+    )
+
+
+def parse_draft_schedule(payload: Any) -> DraftSchedule:
+    """Build the draft's schedule and state from `mSettings` and `mDraftDetail`.
+
+    The two timestamps are read permissively and the objects holding them
+    strictly, because absence means opposite things at the two levels: a
+    dropped timestamp is a league with no draft, a missing sub-object is a view
+    ESPN did not honour. `picks` is not read, so a view that reduces
+    `draftDetail` to its flags still answers this.
+    """
+    payload = payload or {}
+    settings = (payload.get("settings") or {}).get("draftSettings")
+    detail = payload.get("draftDetail")
+    if settings is None or detail is None:
+        raise ValueError("no draft settings or draft detail")
+
+    return DraftSchedule(
+        date=_instant(settings.get("date")),
+        available_date=_instant(settings.get("availableDate")),
+        in_progress=detail["inProgress"],
+        drafted=detail["drafted"],
+    )
+
+
+def parse_draft_record(payload: Any) -> DraftRecord:
+    """Build the draft record from `mDraftDetail`.
+
+    A body carrying no view at all omits `draftDetail` entirely, and the views
+    that reduce it to its flags omit `picks`, so either absence is a view ESPN
+    did not honour rather than a draft with nothing in it.
+    """
+    detail = (payload or {}).get("draftDetail")
+    if detail is None:
+        raise ValueError("no draft detail")
+    slots = detail["picks"]
+    picks = [_pick(slot) for slot in slots if slot["playerId"] != UNFILLED_SLOT]
+    # Position in the array is not a stated order, so the pick number is what
+    # fixes one.
+    picks.sort(key=lambda pick: pick.overall_pick_number)
+    return DraftRecord(
+        drafted=detail["drafted"],
+        slot_count=len(slots),
+        picks=tuple(picks),
+    )

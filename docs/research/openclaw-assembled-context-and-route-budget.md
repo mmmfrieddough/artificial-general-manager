@@ -6,7 +6,8 @@
 `docs/context-plan.md` §4, `docs/testing-strategy.md` §2.5, ADR 0017, ADR 0018,
 `docs/research/openclaw-capability-catalog-and-mcp.md`,
 `docs/research/openclaw-context-window-and-compaction.md`,
-`docs/research/agent-memory-structures.md`
+`docs/research/agent-memory-structures.md`,
+`docs/research/openclaw-session-store-compaction.md`
 
 What produces the assembled model context at this pin, how faithful that
 artifact is to what was sent, and what the compaction configuration in
@@ -440,6 +441,13 @@ assistant   4,519 chars
 
 Turns 1 to 5 were summarized and **removed**; the tail from turn 6 is verbatim.
 That is the documented behavior, working.
+
+`docs/research/openclaw-session-store-compaction.md` reaches the same boundary
+from the storage side: compaction appends a record carrying a summary and a
+`firstKeptEntryId` without rewriting the bytes before it, so the file keeps
+every turn while replay sends the summary plus the turns after the boundary.
+What that record establishes about the transcript and what this section
+measures on the wire are the two halves of one mechanism, and they agree.
 
 **The artifact, and why it mattered.** Every earlier run in this record used a
 recording provider whose assistant replies were the 17-character string

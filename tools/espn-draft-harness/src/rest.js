@@ -14,8 +14,6 @@
  *     at completion (§4.1)
  *   - D/ST pick records carry **negative** player ids (§4.3), so a `playerId > 0`
  *     filter drops every defence and looks like the record omitting them
- *   - `draftStrategy` is readable on the *league* mTeam view, not the team
- *     endpoint
  *
  * Each of those is reproduced here so agent code meets them locally rather than
  * during a draft that cannot be repeated.
@@ -165,10 +163,13 @@ function createRestServer(draft, cfg) {
       });
     }
 
-    // The team endpoint deliberately does NOT carry draftStrategy — matching
-    // ESPN, where it is only reachable through the league mTeam view.
+    // ESPN sends `{}` here for a team the session does not own, and `{}` is
+    // truthy. The harness has no session identity, so it populates every team
+    // and cannot reproduce that (`espn-draft-strategy-writes.md` §9).
     if (teamWrite) {
-      return json(res, 200, { abbrev: `T${teamWrite[2]}`, id: Number(teamWrite[2]), owners: [] });
+      const mine = teamsView().find((t) => t.id === Number(teamWrite[2]));
+      if (!mine) return espnError(res, 404, 'GENERAL_NOT_FOUND', 'Not Found');
+      return json(res, 200, mine);
     }
 
     // The player pool. An agent needs a board before it needs a draft, and
