@@ -2019,7 +2019,10 @@ The first useful end-to-end release is accepted when all of the following are de
    fails.
 6. A deterministic minimum slice validates eligibility, locks, and the proposed lineup change before production lineup writes are enabled.
 7. For a non-autonomous lineup change, the assistant describes the exact player/slot move and waits for a response it judges to be the owner's explicit approval.
-8. Immediately before the write, relevant state is reloaded; a material mismatch prevents blind application of the old recommendation.
+8. The write submits the one action it was invoked for, and its result is
+   classified: a refusal, a write ESPN never acknowledged, and one that was
+   never sent are reported as three different things. An unacknowledged
+   outcome is reconciled by a read rather than resent.
 9. One reversible lineup change succeeds in a controlled live test, and a verification read shows the intended lineup. Invalid/rejected/unknown outcomes are not reported as success.
 10. ESPN secrets do not appear in model-visible output, committed fixtures, or normal logs under automated redaction checks.
 11. OpenClaw recovers after a normal host reboot and can spawn, discover, and
@@ -2086,7 +2089,7 @@ Each capability is accepted only when:
 - typed success, failure, and unknown behavior is defined where relevant;
 - its deterministic logic has tests, per `docs/testing-strategy.md` §2.1;
 - model-facing schemas are bounded and redact sensitive data;
-- writes have dry-run coverage, current-state refresh, validation, and an
+- writes have dry-run coverage, response classification, validation, and an
   enable/disable gate, and follow the `docs/testing-strategy.md` §4 rollout;
 - mechanics-dependent workflows use the selected handbook path, preserve
   uncertainty, and do not substitute live web research;

@@ -1,8 +1,17 @@
-"""Semantic writes: what ESPN's refusal of one meant."""
+"""Semantic writes: what one puts on the wire, and what a refusal of it meant."""
 
+from collections.abc import Sequence
 from enum import Enum, auto
 
-from .transport import EspnStatusError
+from .draft import parse_draft_board
+from .reads import _parsed
+from .transport import EspnHttpClient, EspnStatusError, EspnUnavailableError
+
+WRITES_BASE = "https://lm-api-writes.fantasy.espn.com/apis/v3/games/ffl"
+"""ESPN answers writes on a host of its own, which refuses a `GET` outright, so
+a read of what a write stored is a separate request to the reads host."""
+
+DRAFT_BOARD = "draft_board_write"
 
 
 class BoardWriteRefusal(Enum):
@@ -56,3 +65,42 @@ def classify_board_write_refusal(error: EspnStatusError) -> BoardWriteRefusal:
     if error.status_code == UNTYPED_REFUSAL_STATUS:
         return BoardWriteRefusal.REJECTED_BOARD
     return BoardWriteRefusal.UNCLASSIFIED
+
+
+async def write_draft_board(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    player_ids: Sequence[int],
+) -> tuple[int, ...]:
+    """Store this exact list, in this order, as the team's draft board.
+
+    The board is replaced whole rather than amended: a shorter list truncates
+    what was there and an empty one clears it. `positionStrategy` and
+    `roundStrategy` are named as empty lists because a stale one survives a
+    draft reset.
+
+    Returns the board as ESPN reports it back rather than as it was sent.
+    """
+    payload = await http.post_json(
+        operation=DRAFT_BOARD,
+        url=(
+            f"{WRITES_BASE}/seasons/{season}/segments/0"
+            f"/leagues/{league_id}/teams/{team_id}"
+        ),
+        json_body={
+            "draftStrategy": {
+                "draftList": [{"playerId": player_id} for player_id in player_ids],
+                "positionStrategy": [],
+                "roundStrategy": [],
+            }
+        },
+    )
+    stored = _parsed(DRAFT_BOARD, payload, parse_draft_board)
+    if stored is None:
+        # An answer naming no board leaves what was stored unknown rather than
+        # empty, and reading is what settles either one.
+        raise EspnUnavailableError(DRAFT_BOARD, "the answer carried no board")
+    return stored

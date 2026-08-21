@@ -20,6 +20,7 @@ from .players import (
     StatSurface,
 )
 from .reads import (
+    read_draft_board,
     read_draft_record,
     read_draft_schedule,
     read_league,
@@ -42,7 +43,7 @@ from .transactions import (
     resolutions,
     trade_inbox,
 )
-from .writes import BoardWriteRefusal, classify_board_write_refusal
+from .writes import BoardWriteRefusal, classify_board_write_refusal, write_draft_board
 
 __all__ = [
     "AcquisitionRules",
@@ -79,6 +80,7 @@ __all__ = [
     "Transaction",
     "TransactionItem",
     "classify_board_write_refusal",
+    "read_draft_board",
     "read_draft_record",
     "read_draft_schedule",
     "read_league",
@@ -93,4 +95,5 @@ __all__ = [
     "read_transactions",
     "resolutions",
     "trade_inbox",
+    "write_draft_board",
 ]
