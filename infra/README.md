@@ -22,6 +22,18 @@ an existing host replaces no data.
 
 `infra/nixos/README.md` covers the configuration those two paths install.
 
+Then the deploy asks the installed assistant for one turn and reads what the
+runtime assembled for it: the component boundaries, the size against the
+route's budget, whether any workspace file was injected short of what is on
+disk, and whether a credential reached the prompt. The run summary carries the
+measurements and which assertions held; the assembled text itself stays on the
+host, under `/var/lib/agm/assembled-context/` and readable only by root, since
+it is prompt material rather than a log. `infra/assembled-context/README.md`
+covers the mechanism and what it does not establish.
+
+A host whose assistant cannot yet run a turn fails that step, and the deploy
+ends red having installed and converged everything before it.
+
 ## Teardown
 
 `teardown` asks for the host name to be typed back before it does anything, and
