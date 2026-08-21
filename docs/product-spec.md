@@ -1360,9 +1360,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   interrupt it must state what work was dropped. An aborted run may leave an
   in-flight ESPN write with an unknown outcome, handled by `FR-WRITE-010` and
   `NFR-REL-010` rather than by additional machinery.
-- **FR-EVENT-026:** The main session must be established from an inbound
-  Telegram message before Fantasy Events begins injecting, so the session does
-  not retain a non-Telegram delivery context that silently discards replies.
+- **FR-EVENT-026:** Event injection must name the channel and recipient it
+  delivers to, rather than leaving delivery to resolve to the last external
+  channel a session used, so replies cannot be routed where nothing is
+  listening and silently discarded.
 - **FR-EVENT-008:** Event delivery is best effort with simple durability, not lossless or exactly-once.
 - **FR-EVENT-009:** On an ordinary Gateway failure, the watcher should not advance the affected checkpoint and should retry later.
 - **FR-EVENT-010:** Stable event IDs/idempotency keys should be used where supported. Duplicate, delayed, collapsed, or rarely missed notifications in edge cases are acceptable.

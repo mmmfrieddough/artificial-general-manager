@@ -749,12 +749,9 @@ conversational vertical slice enables ESPN Fantasy MCP and Fantasy Tools MCP;
 Fantasy Data MCP is packaged and enabled only when its NFL.com weekly-report
 capability is released. The first slice also omits `fantasy-events.service`; before
 connection setup that service remains idle rather than polling without a
-league or credentials. When it is added it names the channel it delivers to.
-An injection that leaves delivery unset resolves it to the last external
-channel used, which is what makes a session's delivery context load-bearing at
-all; naming it is what `FR-EVENT-026` is protecting, and a startup order that
-happens to be right is not. Shared server scaffolding is encouraged so long as
-the services retain distinct tool namespaces and responsibilities.
+league or credentials. When it is added, its injections name their delivery
+channel and recipient (`FR-EVENT-026`). Shared server scaffolding is encouraged
+so long as the services retain distinct tool namespaces and responsibilities.
 
 ### 4.3 Monorepo shape
 
@@ -985,9 +982,15 @@ correct footing. The agent states what work it dropped. An aborted run may
 leave an in-flight ESPN write with an unknown outcome, which the existing
 unknown-outcome reconciliation handles.
 
-The main session must be established from an inbound Telegram message before
-Fantasy Events starts injecting; a session first created by `chat.send` may
-retain a non-Telegram delivery context and silently discard replies.
+Injection names the channel and recipient it delivers to. Delivery otherwise
+resolves to the last external channel the session used, so one first created by
+`chat.send` can route replies where nothing is listening and drop them.
+`chat.send` carries `originatingChannel`, `originatingTo`,
+`originatingAccountId`, and `originatingThreadId` for this, alongside an
+`expectedSessionRoutingContract`; they are in the protocol schema at the pinned
+release rather than in its published documentation. Establishing the main
+session from an inbound Telegram message first only makes the fallback happen to
+be right, which is a sequence rather than a guarantee.
 
 The precise Gateway acknowledgement and idempotency behavior must be verified for the pinned release, including whether an injection without the delivery flag runs a turn without delivering to Telegram. The design promises best effort, not exactly-once or guaranteed Telegram delivery. It explicitly accepts rare duplicates, missed notifications, and collapsed intermediate snapshot transitions.
 

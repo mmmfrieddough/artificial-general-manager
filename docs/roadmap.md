@@ -400,8 +400,9 @@ being asked first.
      messaging tool delivers from within that turn, and an event concluding
      nothing notable produces no Telegram message.
    - Select queue mode from event priority. Test `interrupt` for
-     partial-output leakage and next-turn state stability, and confirm the
-     main session was established from an inbound Telegram message first.
+     partial-output leakage and next-turn state stability, and confirm
+     injections name their delivery channel rather than relying on the
+     last-channel fallback.
 7. **External football-status data**
    - Enable Fantasy Data MCP first with NFL.com's latest published weekly
      injury report: practice participation, injury reason, and game
