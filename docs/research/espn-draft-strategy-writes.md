@@ -377,7 +377,32 @@ Named so none of it is mistaken for established.
 | `excludedPlayerIds`, `positionStrategy` and `roundStrategy` as anything but cleared fields | ADR 0036 sets none of them, so a battery exercising them would characterize a surface nothing uses | Nothing this project builds |
 | Whether a very long list is bounded | The largest list sent was five entries; the largest observed at rest is 122 | Whether a full-pool board hits a size limit. `espn-draft-api.md` §5.2 records 1026 persisted through the web client |
 
-## 11. Revalidation triggers
+## 11. The same surface through the product's own write path
+
+**Observed, August 21, 2026.** Everything above came from a raw prober sharing
+the transport adapter's request profile. This run used the shipped path
+instead: the transport adapter, the semantic board write and read, and the
+adapter layer that names the outcome.
+
+In `1612301858` as the commissioner, on team 1: the board read empty, a write
+in dry-run mode sent nothing, and `[4429202, 2576336, -16007]` was accepted and
+echoed in that order, the D/ST id included. A read afterwards agreed with the
+response, and the board was returned to the empty list found before it.
+
+In `2078126874` as the ordinary manager, on team 4: refused, and classified
+`DRAFT_ALREADY_COMPLETE` from the type rather than from the `409`.
+
+**Observed, and it separates two answers §3 does not.** An accepted write names
+`draftList` in its echo whether or not the list has anything in it: a write of
+one entry came back with that entry, and a write of `[]` came back with
+`"draftList": []` rather than with the key dropped. So a `200` whose
+`draftStrategy` omits the list entirely is an answer that reports nothing about
+the board, distinct from one reporting a board that was cleared. Both echoes
+also carried `positionStrategy` and `roundStrategy` as the empty lists sent.
+
+Nothing here departs from §3, §4 or §6, and no trigger below was reached.
+
+## 12. Revalidation triggers
 
 Revisit this record when a league this project holds is undrafted and an
 ordinary manager holds a team in it, which closes §5; when the write path first

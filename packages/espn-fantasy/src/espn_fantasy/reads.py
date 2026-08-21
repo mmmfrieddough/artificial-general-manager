@@ -8,6 +8,7 @@ from .activity import ActivityTopic, activity_filter, parse_activity
 from .draft import (
     DraftRecord,
     DraftSchedule,
+    parse_draft_board,
     parse_draft_record,
     parse_draft_schedule,
 )
@@ -26,6 +27,7 @@ from .transport import EspnHttpClient, EspnUnavailableError
 
 READS_BASE = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl"
 ACTIVITY = "activity"
+DRAFT_BOARD = "draft_board"
 DRAFT_RECORD = "draft_record"
 DRAFT_SCHEDULE = "draft_schedule"
 LEAGUE = "league"
@@ -54,11 +56,30 @@ def _league_url(season: int, league_id: int) -> str:
 
 
 def _parsed[T](operation: str, payload: Any, parse: Callable[[Any], T]) -> T:
-    """Every read fails the same way, so callers only ever see a transport error."""
+    """Every parse fails the same way, so callers only ever see a transport error."""
     try:
         return parse(payload)
-    except (KeyError, TypeError, ValueError) as exc:
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
         raise EspnUnavailableError(operation, f"unusable body: {exc}") from exc
+
+
+async def read_draft_board(
+    http: EspnHttpClient, *, season: int, league_id: int, team_id: int
+) -> tuple[int, ...]:
+    """The board ESPN has stored for one team, in the order it holds it.
+
+    ESPN scopes the field to the reading session's own team and reports every
+    other team's as empty, so this answers for the account whose credentials
+    the client carries and reports an empty board for any other team rather
+    than refusing the read.
+    """
+    payload = await http.get_json(
+        operation=DRAFT_BOARD,
+        url=f"{_league_url(season, league_id)}/teams/{team_id}",
+        params={"view": "mTeam"},
+    )
+    board = _parsed(DRAFT_BOARD, payload, parse_draft_board)
+    return () if board is None else board
 
 
 async def read_draft_record(

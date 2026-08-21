@@ -140,3 +140,20 @@ def parse_draft_record(payload: Any) -> DraftRecord:
         slot_count=len(slots),
         picks=tuple(picks),
     )
+
+
+def parse_draft_board(payload: Any) -> tuple[int, ...] | None:
+    """Build the stored board from a team object carrying `draftStrategy`.
+
+    Nothing where that object holds no list at all, which is what ESPN sends
+    for a team the reading session does not own and for a team that has no
+    board. The payload does not separate the two, so what the absence means is
+    the caller's to decide.
+    """
+    strategy = (payload or {}).get("draftStrategy")
+    if strategy is None:
+        raise ValueError("no draft strategy")
+    entries = strategy.get("draftList")
+    if entries is None:
+        return None
+    return tuple(entry["playerId"] for entry in entries)
