@@ -66,6 +66,10 @@ The **owner** is the operator, policy author, and intended Telegram user. The ow
   credentials through the authorized private Telegram conversation;
 - operates or recovers the deployment.
 
+The owner is an ordinary manager in the league this installation serves, not its
+commissioner. Test leagues are commissioner-owned, which is why a capability
+observed there is not one the owner holds (`FR-WRITE-016`).
+
 The initial product does not target multiple end users, multiple owners, or a public multi-tenant service.
 
 ### 3.2 System actors
@@ -498,6 +502,17 @@ endpoint.
   decision point derived from the review window. Where the configured mode is
   commissioner review or no review, the capability is absent rather than idle.
 - **FR-WRITE-005:** Potential later actions may include reordering or canceling waiver claims and modifying trades; these are not initial requirements.
+- **FR-WRITE-016:** League administration is permanently outside the write
+  surface. The product writes the owner's own team and nothing else: no league
+  settings, no draft settings including `date` and `availableDate`, no draft
+  reset, and no member, roster, or scoring administration. These are
+  commissioner actions, the owner is an ordinary manager in the league this
+  installation serves, and no MCP tool exposes one or is planned. Observing that
+  ESPN accepts such a write from a commissioner account in a test league is
+  evidence about ESPN, not a capability under consideration; `docs/research/`
+  authorizes no feature, and this requirement is why that class never becomes
+  one. `docs/architecture.md` §7.1 names the single case severe enough to call
+  out on its own.
 - **FR-WRITE-006:** The model must never construct raw ESPN transaction payloads or invoke a generic arbitrary ESPN request operation.
 - **FR-WRITE-007:** Every released write operation must use typed schemas and deterministic validation appropriate to that capability.
 - **FR-WRITE-008:** Where a write's payload carries ESPN state it does not intend to change, that state must come from a read taken for this submission. ADR 0045 established the reason as payload correctness on a whole-state surface rather than staleness detection, and ADR 0048 narrowed the requirement from a gate before every submission to a property of how the payload is built.
@@ -1246,7 +1261,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 - **FR-AUTO-001:** Reads, analysis, and notifications may occur autonomously.
 - **FR-AUTO-002:** During early live-write integration/testing, all autonomous writes may be disabled.
-- **FR-AUTO-003:** Initial operational use must have a non-empty, opinionated autonomous-write allowlist committed to the repository; the exact entries remain unresolved.
+- **FR-AUTO-003:** Initial operational use must have a non-empty, opinionated autonomous-write allowlist committed to the repository. The first entry is the draft board write, decided in ADR 0051 ahead of the rest because the draft-day runs are unattended and the write is their only product. The remaining entries are unresolved.
 - **FR-AUTO-004:** Writes not covered by the active allowlist require the owner's conversational approval.
 - **FR-AUTO-005:** The agent must describe the proposed action concretely, including affected players/slots or transaction and FAAB amount where applicable.
 - **FR-AUTO-006:** A clear typed response or Telegram approval button may be treated as approval when the agent judges that it clearly refers to the proposed action.
@@ -1938,6 +1953,10 @@ The initial system will not:
 - add custom backup tooling, encrypted object storage, key custody, or a
   backup retention policy;
 - encode a season, offseason, or teardown schedule into the product;
+- write anything a commissioner owns rather than a manager: league or draft
+  settings, the draft date, a draft reset, or member and scoring administration
+  (`FR-WRITE-016`). This one is not "not initially"; it is the boundary of what
+  the product is;
 - expose raw ESPN HTTP requests or raw transaction-payload construction to the model;
 - rotate proxies or browser identities, emulate TLS/device fingerprints,
   solve challenges, or reproduce every browser-generated header to avoid ESPN

@@ -8,6 +8,10 @@ authenticated API calls. The August 2 results come from a purpose-built socket
 harness (`tools/espn-draft-harness/`) that drove two complete 64-pick drafts end
 to end while running a 30-experiment battery (§11).
 **Status:** Observed evidence. Not a specification, and it authorizes no feature.
+Every league-settings write recorded below was made as the test league's
+commissioner, and `FR-WRITE-016` excludes that whole class from the product
+permanently. The draft `date` and `availableDate` are read on every draft run
+and are never written.
 **Related:** `docs/research/draft-strategy.md`, ADR 0011, ADR 0023, ADR 0033
 
 ## 1. How to read this document
@@ -242,10 +246,14 @@ An earlier reading of this evidence — that there was a separate "must be
 scheduled more than an hour out" rule — was wrong. There is one check firing at
 different times. The only genuinely separate constraint is the time-of-day 409.
 
-**Product relevance.** This is a concrete `FR-WRITE-010` case: the write returns
-`200`, echoes the value, an immediate read-back confirms it, and a background
-process silently reverts it later. **Verification for this class of write must be
-delayed, not immediate.**
+**Product relevance is the reading rule, not this write.** The product never
+sets `date`, here or anywhere: it is a commissioner action the owner does in
+ESPN's interface, and `FR-WRITE-016` excludes the class. What generalizes is the
+shape of the failure. A write can return `200`, echo the value, survive an
+immediate read-back, and be reverted later by a background process, so
+verification for any write with a delayed server-side reversion must be delayed
+rather than immediate. That is the `FR-WRITE-010` case, and it reaches writes
+the product does make.
 
 **Consequence for testing:** a live draft cannot run in a league with unowned
 teams. `isFull: false` with `teamsJoined: 1` kills any scheduled live draft at

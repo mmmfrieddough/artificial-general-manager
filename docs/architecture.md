@@ -1361,6 +1361,16 @@ surface explicitly**, not merely unused, and credential compromise in a
 commissioner-owned league must be treated as league-destroying rather than
 read-exposing.
 
+It is the severe end of a boundary that holds for the whole administrative
+surface. `FR-WRITE-016` excludes every commissioner-owned write, league and
+draft settings included, and the research records that measure them are
+measuring what ESPN permits a commissioner in a test league rather than
+proposing a tool. The draft `date` and `availableDate` are the ones that
+recur, because the draft workflow reads them on every run and a reader
+meeting a writable field infers a write. The product reads them and never
+sets them: the owner reschedules their own draft in ESPN's interface, and
+a run that finds them gone reports a lost draft rather than restoring one.
+
 ### 7.2 Telegram
 
 Telegram is the primary private user surface. Only the owner's authorized identity/chat may approve or initiate privileged behavior. Ordinary conversation, commands, buttons, stop/queue controls, scheduled notifications, and event results should share the one-assistant experience.

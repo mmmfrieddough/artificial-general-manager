@@ -186,6 +186,12 @@ it.
 rather than generic filesystem access: it defaults to `false`, and turning it on
 refuses any path outside the workspace directory for both.
 
+`agents.defaults.skills` decides which skills reach the model, and it selects
+rather than suppresses: the release loads dozens of bundled ones, and only what
+this list names is visible. Packaging a skill into the workspace exposes nothing
+on its own, and an entry here matching no packaged skill exposes nothing either,
+with no error in between. `tests/test_agent_skills.py` catches the second.
+
 Each MCP server also contributes four tools it never declared. A server that
 advertises the prompts and resources capabilities surfaces as `prompts_get`,
 `prompts_list`, `resources_list`, and `resources_read` beside its own tools, and

@@ -278,7 +278,9 @@ The §4 lineup write then inherits a proven path.
 ### Write path
 
 - Global write disable and dry-run.
-- Exact proposed action and conversational approval.
+- Exact proposed action and conversational approval, for every write but the
+  board. ADR 0051 makes that one autonomous, because the runs that produce it
+  have no owner in them and asking is the same as not writing.
 - Classified write result, with reconciliation of an unacknowledged one.
 - One controlled reversible live action after fixture-backed tests.
 - A simulated invalid-credential condition that stops writes, preserves event
@@ -499,8 +501,9 @@ arrives.
   write, the review-window one-shot, and the `WF-11` procedure. This is the
   first write aimed at another manager's transaction and the only one publicly
   attributed to the owner, so it is gated separately from the §4 trade writes.
-- **Operational autonomy and recovery.** Non-empty tested autonomous-write
-  allowlist, a restore drill, and measured runtime/cost tuning including the
+- **Operational autonomy and recovery.** The autonomous-write allowlist beyond
+  its first entry, which ADR 0051 committed in §3 because the draft-day runs are
+  unattended; a restore drill; and measured runtime/cost tuning including the
   `OQ-MODEL-01` fallback decision. No rebuild cadence is guaranteed, so the
   drill remains a deliberate exercise rather than something normal operation
   satisfies.
