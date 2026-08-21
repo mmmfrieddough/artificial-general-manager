@@ -119,9 +119,16 @@ exists here to complete a Codex turn. This is the one step needed to close both
 the transport gap and the absence-assertion gap, and it is a single run once a
 credential is available.
 
-Neither mechanism reports token counts, and neither labels component boundaries
-as data. `NFR-OBS-013` requires both, so whatever emits the artifact has to
-compute them; section 5 records the one boundary marker the text itself carries.
+Neither text labels component boundaries as data, and section 5 records the one
+marker the prompt itself carries. The runtime does keep that accounting
+elsewhere, together with token figures, and section 5.1 is what it holds.
+
+**A turn through the Gateway needs a token.** `openclaw agent` against a running
+`openclaw gateway run` refuses with `GatewayCredentialsRequiredError` unless
+`gateway.auth` is configured, the device is paired, or `--token` is passed;
+setting `OPENCLAW_GATEWAY_TOKEN` on both processes was what made the runs in
+section 1 work. `openclaw agent --local` needs none of that, and compiles from
+the same configuration and workspace in its own process.
 
 ## 3. The trajectory is not the wire
 
@@ -309,6 +316,56 @@ skipped:
 That is enough to segment the injected-file region without parsing prose. It
 does not segment the platform preamble, the tool listing, the date block, or the
 trigger, which are contiguous `##` sections of the same shape.
+
+### 5.1 The runtime keeps its own accounting, and it is per component
+
+A run reports more than its text shows. `openclaw agent --json` returns
+`meta.systemPromptReport` and `meta.agentMeta.contextBudgetStatus`, and both are
+written without being asked: the report into the trajectory's `trace.metadata`
+under `prompting`, and both into the session's entry in
+`<state>/agents/<agent>/sessions/sessions.json`.
+
+The report accounts for every injected workspace file by name:
+
+```json
+{ "name": "AGENTS.md", "path": "<workspace>/AGENTS.md", "missing": false,
+  "rawChars": 9810, "injectedChars": 9810, "truncated": false }
+```
+
+Beside that it carries both bootstrap caps, the truncation warning mode with
+counts of truncated and near-limit files, the system prompt's length and hash
+split into project-context and non-project-context halves, each skill's block
+size, and each tool's summary and schema sizes with a property count. The tool
+figures are of the whole schema: `propertiesCount` for `message` is 27, the
+number the wire carries and not the truncated array of section 3. `source` is
+`"run"` on every record seen here, and the type also admits `"estimate"`.
+
+So an injected copy can be cut out of the compiled prompt exactly. The heading
+carrying the absolute path starts it and `injectedChars` ends it, which the
+file's own `##` headings cannot be used for. Cut that way against this
+repository's own workspace file, the copy equals the bytes on disk without the
+final newline; enlarged past `bootstrapMaxChars` it does not, and the report
+marks the same file truncated at 15,498 of 25,850 characters.
+
+The budget status is section 7's arithmetic reported rather than bisected:
+
+```json
+{ "source": "pre-prompt-estimate", "route": "fits", "shouldCompact": false,
+  "estimatedPromptTokens": 6042, "contextTokenBudget": 272000,
+  "promptBudgetBeforeReserve": 222000, "reserveTokens": 50000,
+  "effectiveReserveTokens": 50000, "remainingPromptBudgetTokens": 215958 }
+```
+
+It names the effective reserve per run, so the adjustment section 7 left
+untested is readable rather than inferred, and it is written before the call
+rather than after it.
+
+**Token counts are therefore available, which corrects section 2 as this record
+first stated it.** The provider-reported input lands in the trajectory's
+`model.completed` usage and in the session entry, and the runtime's own
+pre-prompt estimate sits beside it. What neither reports is tokens per
+component, so whatever emits an artifact apportions the measured total across
+the reported characters.
 
 ## 6. The registered route budgets 200,000 tokens, not 272,000
 
@@ -656,7 +713,8 @@ Each result section needs its own configuration on top of that:
 
 ## 12. Revalidation triggers
 
-- The pinned OpenClaw or `nix-openclaw` version moves.
+- The pinned OpenClaw or `nix-openclaw` version moves, which also moves the
+  shape of the section 5.1 records anything reads them by name.
 - `models.providers.openai.models[]` gains or loses `contextTokens`, or the
   Codex model id or adapter changes.
 - Any value in the `compaction` block changes.

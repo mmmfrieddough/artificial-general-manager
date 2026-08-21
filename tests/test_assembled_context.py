@@ -1,0 +1,236 @@
+"""An assertion that stops firing reports a deploy exactly as a healthy one
+does, and what it guards leaves no other trace: an agent answering normally
+from a policy file it received half of, and a token already in a prompt.
+"""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+EMIT = (
+    Path(__file__).resolve().parent.parent / "infra" / "assembled-context" / "emit.py"
+)
+
+SESSION_KEY = "agent:main:deploy-probe"
+SESSION_ID = "00000000-0000-4000-8000-000000000000"
+
+# Long enough to be searched in fragments, and built from repeated groups so
+# that a reader can tell it from a value worth protecting.
+TOKEN = "0000000000:TESTTESTTESTTESTTESTTESTTESTTEST"
+
+PLATFORM = "You are an assistant.\n# Project Context\n"
+
+
+def _state(
+    tmp_path: Path,
+    *,
+    contract: str = "# Operating contract\nEverything the owner settled.",
+    injected: str | None = None,
+    truncated: bool = False,
+    trigger: str = "Deploy context probe.",
+    measured: int = 6_000,
+    injected_files: bool = True,
+) -> Path:
+    """A workspace and the records one turn leaves behind it."""
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "AGENTS.md").write_text(f"{contract}\n", encoding="utf-8")
+    injected = contract if injected is None else injected
+
+    sessions = tmp_path / "state" / "agents" / "main" / "sessions"
+    sessions.mkdir(parents=True)
+    heading = f"## {workspace / 'AGENTS.md'}\n"
+    system_prompt = f"{PLATFORM}{heading}{injected}\n## Silent Replies\n"
+
+    report: dict[str, Any] = {
+        "sessionKey": SESSION_KEY,
+        "sessionId": SESSION_ID,
+        "workspaceDir": str(workspace),
+        "bootstrapMaxChars": 20_000,
+        "bootstrapTotalMaxChars": 60_000,
+        "bootstrapTruncation": {
+            "warningMode": "always",
+            "truncatedFiles": 1 if truncated else 0,
+            "nearLimitFiles": 0,
+        },
+        "systemPrompt": {"chars": len(system_prompt)},
+        "injectedWorkspaceFiles": [
+            {
+                "name": "AGENTS.md",
+                "path": str(workspace / "AGENTS.md"),
+                "missing": False,
+                "rawChars": len(contract),
+                "injectedChars": len(injected),
+                "truncated": truncated,
+            }
+        ]
+        if injected_files
+        else [],
+        "skills": {"promptChars": 0, "entries": []},
+        "tools": {"schemaChars": 240, "entries": [{"name": "message"}]},
+    }
+    records = [
+        {
+            "type": "trace.metadata",
+            "data": {
+                "harness": {
+                    "name": "OpenClaw",
+                    "version": "0.0.0",
+                    "gitSha": "0000000",
+                },
+                "model": {
+                    "provider": "provider",
+                    "name": "model",
+                    "api": "model-api",
+                },
+                "prompting": {"systemPromptReport": report},
+            },
+        },
+        {
+            "type": "context.compiled",
+            "data": {
+                "systemPrompt": system_prompt,
+                "prompt": trigger,
+                "messages": [],
+                "tools": [{"name": "message"}],
+            },
+        },
+        {"type": "model.completed", "data": {"usage": {"input": measured}}},
+    ]
+    (sessions / f"{SESSION_ID}.trajectory.jsonl").write_text(
+        "".join(f"{json.dumps(record)}\n" for record in records), encoding="utf-8"
+    )
+    (sessions / "sessions.json").write_text(
+        json.dumps(
+            {
+                SESSION_KEY: {
+                    "sessionId": SESSION_ID,
+                    "sessionFile": str(sessions / f"{SESSION_ID}.jsonl"),
+                    "contextBudgetStatus": {
+                        "estimatedPromptTokens": measured,
+                        "contextTokenBudget": 272_000,
+                        "promptBudgetBeforeReserve": 222_000,
+                        "effectiveReserveTokens": 50_000,
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    return tmp_path / "state"
+
+
+def _emit(
+    state: Path, output: Path, token: str = TOKEN
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            str(EMIT),
+            "--state-dir",
+            str(state),
+            "--agent",
+            "main",
+            "--session-key",
+            SESSION_KEY,
+            "--output",
+            str(output),
+            "--secret-env",
+            "TELEGRAM_BOT_TOKEN",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "TELEGRAM_BOT_TOKEN": token},
+    )
+
+
+def test_a_whole_context_passes_and_carries_the_text_it_measured(
+    tmp_path: Path,
+) -> None:
+    output = tmp_path / "artifact.md"
+    result = _emit(_state(tmp_path), output)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "PASS injected size equals raw size" in result.stdout
+    assert "PASS the measured total sits within" in result.stdout
+    assert "PASS no credential value or fragment" in result.stdout
+
+    artifact = output.read_text(encoding="utf-8")
+    assert "Everything the owner settled." in artifact
+    assert "| workspace file AGENTS.md |" in artifact
+    assert output.stat().st_mode & 0o077 == 0
+
+
+def test_a_bootstrap_file_injected_short_fails(tmp_path: Path) -> None:
+    contract = "# Operating contract\n" + "The owner settled this.\n" * 40
+    state = _state(tmp_path, contract=contract, injected=contract[:200], truncated=True)
+
+    result = _emit(state, tmp_path / "artifact.md")
+
+    assert result.returncode == 1
+    assert "FAIL injected size equals raw size" in result.stdout
+    assert "AGENTS.md: 200 chars injected of" in result.stdout
+
+
+def test_an_injected_copy_the_runtime_calls_whole_is_still_compared(
+    tmp_path: Path,
+) -> None:
+    """The runtime's own accounting is not the check: the injected copy is
+    compared against the file on disk.
+    """
+    contract = "# Operating contract\nEverything the owner settled."
+    state = _state(
+        tmp_path,
+        contract=contract,
+        injected=f"{contract[:-1]}?",
+        truncated=False,
+    )
+
+    result = _emit(state, tmp_path / "artifact.md")
+
+    assert result.returncode == 1
+    assert "AGENTS.md: the injected copy is not the file on disk" in result.stdout
+
+
+def test_a_credential_in_the_prompt_fails_without_repeating_it(
+    tmp_path: Path,
+) -> None:
+    state = _state(tmp_path, trigger=f"Deploy probe as {TOKEN}.")
+    output = tmp_path / "artifact.md"
+
+    result = _emit(state, output)
+
+    assert result.returncode == 1
+    assert "FAIL no credential value or fragment" in result.stdout
+    assert "TELEGRAM_BOT_TOKEN: 12 chars of it at offset" in result.stdout
+    assert TOKEN not in result.stdout
+
+
+def test_a_prompt_over_the_route_budget_fails(tmp_path: Path) -> None:
+    state = _state(tmp_path, measured=230_000)
+
+    result = _emit(state, tmp_path / "artifact.md")
+
+    assert result.returncode == 1
+    assert "FAIL the measured total sits within" in result.stdout
+    assert "230,000 tokens against a prompt budget of 222,000" in result.stdout
+
+
+def test_a_file_the_runtime_injected_nothing_of_fails(tmp_path: Path) -> None:
+    state = _state(tmp_path, injected="")
+
+    result = _emit(state, tmp_path / "artifact.md")
+
+    assert result.returncode == 1
+    assert "AGENTS.md: 0 chars injected of" in result.stdout
+
+
+def test_a_report_naming_no_file_stops_rather_than_passing(tmp_path: Path) -> None:
+    result = _emit(_state(tmp_path, injected_files=False), tmp_path / "artifact.md")
+
+    assert result.returncode == 2
+    assert "named no injected file" in result.stderr

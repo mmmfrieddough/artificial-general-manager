@@ -6,6 +6,53 @@
   ...
 }:
 
+let
+  gateway = config.services.openclaw-gateway;
+
+  secretsFile = "/etc/openclaw/secrets.env";
+  artifacts = "/var/lib/agm/assembled-context";
+
+  # Single-file and standard-library only, so an interpreter is the whole
+  # environment it needs.
+  assembledContext = pkgs.writeScriptBin "agm-assembled-context" (
+    "#!${pkgs.python3}/bin/python3\n" + builtins.readFile ../assembled-context/emit.py
+  );
+
+  contextProbe = pkgs.writeShellApplication {
+    name = "agm-context-probe";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.util-linux
+    ];
+    text = ''
+      session="agent:main:deploy-$(date -u +%Y%m%dT%H%M%SZ)"
+
+      # The runtime records what it assembled only while assembling it, so a
+      # turn has to run. `--local` because the Gateway's websocket wants
+      # credentials this installation does not hold, and a reply reaches nobody
+      # without `--deliver`.
+      runuser -u ${gateway.user} -- env \
+        OPENCLAW_CONFIG_PATH=${gateway.configPath} \
+        OPENCLAW_STATE_DIR=${gateway.stateDir} \
+        ${gateway.package}/bin/openclaw agent --local --agent main \
+        --session-key "$session" \
+        --message 'Deploy context probe. Nothing is expected of you.' > /dev/null
+
+      set -a
+      # shellcheck disable=SC1091 # the file exists only on the host
+      . ${secretsFile}
+      set +a
+
+      ${assembledContext}/bin/agm-assembled-context \
+        --state-dir ${gateway.stateDir} \
+        --agent main \
+        --session-key "$session" \
+        --secret-env TELEGRAM_BOT_TOKEN \
+        --output ${artifacts}/"''${session#agent:main:}".md
+    '';
+  };
+in
+
 {
   imports = [
     ./disk.nix
@@ -39,6 +86,11 @@
   # gigabytes of a disk chosen with no margin to give away.
   services.journald.extraConfig = "SystemMaxUse=512M";
 
+  environment.systemPackages = [ contextProbe ];
+
+  # Assembled prompt material, and the agent runs as another user.
+  systemd.tmpfiles.rules = [ "d ${artifacts} 0700 root root - -" ];
+
   services.openclaw-gateway = {
     enable = true;
     # The module's own default resolves against the host's package set, which
@@ -48,7 +100,7 @@
     configFile = ../../openclaw/config/openclaw.json;
     # Without a leading `-`, so a host missing its secrets fails the unit rather
     # than starting a Gateway with no bot token and no Telegram to poll.
-    environmentFiles = [ "/etc/openclaw/secrets.env" ];
+    environmentFiles = [ secretsFile ];
   };
 
   # The unit appends its output to a file instead of the journal, so nothing

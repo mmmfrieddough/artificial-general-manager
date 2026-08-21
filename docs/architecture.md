@@ -1942,11 +1942,16 @@ The artifact must reflect the request the runtime actually sent. Reconstructing
 it from the same inputs on the build side is a weaker substitute that cannot
 observe the two failures worth catching: bootstrap truncation, which leaves the
 on-disk file intact while shortening the injected copy, and a current reference
-that failed to insert. Capturing the provider request satisfies this without
-depending on a runtime feature; `OQ-CONTEXT-07` tracks the mechanism choice.
+that failed to insert. What the deploy reads is the runtime's own record of a
+turn on the host: the compiled prompt, its accounting of every file it injected,
+and the budget it planned against. That record is not the bytes on the wire, so
+it settles composition and size and leaves the absence assertion above to a
+capture of the request itself; `OQ-CONTEXT-07` carries the difference.
 
-Production is host-side and involves no model turn, and the artifact does not
-enter the deployed agent's context or capability surface — the same boundary
+Production is host-side and asks nothing of the model. The deploy triggers one
+turn so that a context is assembled and recorded, then builds the artifact from
+that record rather than from anything the agent reports about itself, and the
+artifact does not enter the deployed agent's context or capability surface — the same boundary
 `NFR-OBS-009` draws for health. It carries assembled prompt material and is
 therefore governed by `NFR-SEC-006` wherever it is stored or transferred.
 

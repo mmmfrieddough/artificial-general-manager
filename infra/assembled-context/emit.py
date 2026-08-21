@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+"""Render one session's assembled model context from the runtime's own records.
+
+Those records are the runtime's view at compile time rather than the bytes that
+left the machine. They insert a cache-boundary marker, redact the session id,
+drop the timestamp prepended to the trigger, and truncate nested tool schemas.
+Composition, size, and injected content survive that. A claim that a capability
+is absent does not, and needs a capture of the request itself.
+"""
+
+import argparse
+import json
+import os
+import sys
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, NoReturn
+
+# Short enough that a leaked piece of a token is still caught, long enough that
+# no run of ordinary prose collides with one.
+FRAGMENT_CHARS = 12
+
+
+def _fail(message: str) -> NoReturn:
+    """Exit 2, which is the emitter running nothing rather than 1 for a failure."""
+    print(message, file=sys.stderr)
+    raise SystemExit(2)
+
+
+@dataclass
+class Component:
+    name: str
+    chars: int
+
+
+@dataclass
+class Assertion:
+    name: str
+    passed: bool
+    detail: list[str]
+
+
+@dataclass
+class InjectedFile:
+    """What the runtime reported about one file, and what it actually injected."""
+
+    reported: dict[str, Any]
+    injected: str | None
+    state: str
+    complaint: str | None
+
+
+def _session_entry(state_dir: Path, agent: str, key: str) -> dict[str, Any]:
+    index = state_dir / "agents" / agent / "sessions" / "sessions.json"
+    sessions: dict[str, Any] = json.loads(index.read_text(encoding="utf-8"))
+    entry = sessions.get(key)
+    if entry is None:
+        _fail(f"{index} carries no session {key}")
+    return entry
+
+
+def _records(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def _last(records: list[dict[str, Any]], kind: str) -> dict[str, Any]:
+    for record in reversed(records):
+        if record.get("type") == kind:
+            data: dict[str, Any] = record["data"]
+            return data
+    _fail(f"the trajectory carries no {kind} record")
+
+
+def _judge(reported: dict[str, Any], injected: str | None) -> InjectedFile:
+    name = reported["name"]
+    raw_chars = reported["rawChars"]
+    injected_chars = reported["injectedChars"]
+    if reported["missing"]:
+        state, complaint = "missing", None
+    # The flag is the runtime's own word for it; the counts are the invariant.
+    elif reported["truncated"] or injected_chars != raw_chars:
+        state = "truncated" if reported["truncated"] else "short"
+        complaint = (
+            f"{name}: {injected_chars:,} chars injected of {raw_chars:,} on disk"
+        )
+    elif injected is None:
+        state = "not injected"
+        complaint = f"{name}: no delimiting heading in the prompt"
+    # The runtime trims what trails the file and leaves what leads it.
+    elif injected != Path(reported["path"]).read_text(encoding="utf-8").rstrip():
+        state = "rewritten"
+        complaint = f"{name}: the injected copy is not the file on disk"
+    else:
+        state, complaint = "whole", None
+    return InjectedFile(reported, injected, state, complaint)
+
+
+def _injected_files(system_prompt: str, report: dict[str, Any]) -> list[InjectedFile]:
+    """Cut each injected copy out of the prompt at the length the runtime says.
+
+    Files are delimited by a heading carrying the absolute path, and the file's
+    own headings are indistinguishable from it, so the reported length is what
+    ends the block rather than the next heading.
+    """
+    files = []
+    for reported in report["injectedWorkspaceFiles"]:
+        heading = f"## {reported['path']}\n"
+        start = system_prompt.find(heading)
+        injected = None
+        if start >= 0:
+            body = start + len(heading)
+            injected = system_prompt[body : body + reported["injectedChars"]]
+        files.append(_judge(reported, injected))
+    return files
+
+
+def _bootstrap_assertion(files: list[InjectedFile]) -> Assertion:
+    complaints = [entry.complaint for entry in files if entry.complaint]
+    return Assertion(
+        "injected size equals raw size for every bootstrap file",
+        not complaints,
+        complaints,
+    )
+
+
+def _budget_assertion(measured: int, budget: dict[str, Any]) -> Assertion:
+    before_reserve = budget["promptBudgetBeforeReserve"]
+    passed = measured <= before_reserve
+    return Assertion(
+        "the measured total sits within the route's effective budget",
+        passed,
+        []
+        if passed
+        else [f"{measured:,} tokens against a prompt budget of {before_reserve:,}"],
+    )
+
+
+def _credential_assertion(text: str, secrets: dict[str, str]) -> Assertion:
+    detail = []
+    for name, value in secrets.items():
+        for start in range(len(value) - FRAGMENT_CHARS + 1):
+            at = text.find(value[start : start + FRAGMENT_CHARS])
+            if at >= 0:
+                detail.append(f"{name}: {FRAGMENT_CHARS} chars of it at offset {at}")
+                break
+    return Assertion(
+        "no credential value or fragment appears in the assembled text",
+        not detail,
+        detail,
+    )
+
+
+def _components(
+    compiled: dict[str, Any], report: dict[str, Any], files: list[InjectedFile]
+) -> list[Component]:
+    system_prompt = compiled["systemPrompt"]
+    injected = sum(
+        entry.reported["injectedChars"] for entry in files if entry.injected is not None
+    )
+    # Skill bodies sit inside the system prompt rather than beside it.
+    skills = report["skills"]["promptChars"]
+    components = [
+        Component(
+            "platform material and framing", len(system_prompt) - injected - skills
+        )
+    ]
+    for entry in files:
+        if entry.injected is None:
+            continue
+        state = "" if entry.state == "whole" else f" ({entry.state})"
+        components.append(
+            Component(
+                f"workspace file {entry.reported['name']}{state}",
+                entry.reported["injectedChars"],
+            )
+        )
+    components.append(Component("skill bodies", skills))
+    tools = report["tools"]
+    components.append(
+        Component(f"tool schemas ({len(tools['entries'])} tools)", tools["schemaChars"])
+    )
+    messages = sum(len(json.dumps(message)) for message in compiled["messages"])
+    components.append(Component(f"messages ({len(compiled['messages'])})", messages))
+    components.append(Component("current trigger", len(compiled["prompt"])))
+    return components
+
+
+def _assembled_text(compiled: dict[str, Any]) -> str:
+    return "\n".join(
+        [
+            f"===== system prompt ({len(compiled['systemPrompt'])} chars) =====",
+            compiled["systemPrompt"],
+            f"===== messages ({len(compiled['messages'])}) =====",
+            json.dumps(compiled["messages"], indent=2),
+            f"===== tool schemas ({len(compiled['tools'])}) =====",
+            json.dumps(compiled["tools"], indent=2),
+            f"===== current trigger ({len(compiled['prompt'])} chars) =====",
+            compiled["prompt"],
+        ]
+    )
+
+
+def _summary(
+    metadata: dict[str, Any],
+    report: dict[str, Any],
+    budget: dict[str, Any],
+    components: list[Component],
+    files: list[InjectedFile],
+    measured: int,
+    assertions: list[Assertion],
+    searched: list[str],
+    output: Path,
+) -> str:
+    harness = metadata["harness"]
+    model = metadata["model"]
+    chars = sum(component.chars for component in components)
+    rate = chars / measured if measured else 0
+    lines = [
+        "# Assembled context",
+        "",
+        f"Emitted {datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} from the "
+        "runtime's own record of one turn.",
+        "",
+        f"- Runtime: {harness['name']} {harness['version']} ({harness['gitSha']})",
+        f"- Route: {model['provider']}/{model['name']} over {model['api']}",
+        f"- Session: {report['sessionKey']} ({report['sessionId']})",
+        f"- Workspace: {report['workspaceDir']}",
+        f"- Artifact: {output}",
+        "",
+        "## Size against the route budget",
+        "",
+        "| Measure | Tokens |",
+        "| --- | ---: |",
+        f"| Provider-reported input | {measured:,} |",
+        f"| Runtime pre-prompt estimate | {budget['estimatedPromptTokens']:,} |",
+        f"| Prompt budget before reserve | {budget['promptBudgetBeforeReserve']:,} |",
+        f"| Reserve applied | {budget['effectiveReserveTokens']:,} |",
+        f"| Route context budget | {budget['contextTokenBudget']:,} |",
+        "",
+        "## Components",
+        "",
+        f"Tokens are the measured total apportioned at {rate:.2f} chars per token.",
+        "",
+        "| Component | Chars | Tokens |",
+        "| --- | ---: | ---: |",
+    ]
+    for component in components:
+        share = round(component.chars / rate) if rate else 0
+        lines.append(f"| {component.name} | {component.chars:,} | {share:,} |")
+    lines += [
+        f"| **total** | **{chars:,}** | **{measured:,}** |",
+        "",
+        "## Injected workspace files",
+        "",
+        "| File | On disk | Injected | State |",
+        "| --- | ---: | ---: | --- |",
+    ]
+    for entry in files:
+        reported = entry.reported
+        lines.append(
+            f"| {reported['name']} | {reported['rawChars']:,} | "
+            f"{reported['injectedChars']:,} | {entry.state} |"
+        )
+    truncation = report["bootstrapTruncation"]
+    lines += [
+        "",
+        f"Caps: {report['bootstrapMaxChars']:,} chars per file, "
+        f"{report['bootstrapTotalMaxChars']:,} across all of them. The runtime "
+        f"counts {truncation['truncatedFiles']} truncated and "
+        f"{truncation['nearLimitFiles']} near a limit, and announces a cut "
+        f"'{truncation['warningMode']}'.",
+        "",
+        "## Assertions",
+        "",
+    ]
+    for assertion in assertions:
+        lines.append(f"- {'PASS' if assertion.passed else 'FAIL'} {assertion.name}")
+        lines += [f"  - {line}" for line in assertion.detail]
+    lines += [
+        "",
+        f"Credentials searched for by name: {', '.join(searched)}.",
+        "",
+        "This is the runtime's compiled view, which differs from the bytes sent: "
+        "it adds a cache-boundary marker, redacts the session id, omits the "
+        "timestamp prepended to the trigger, and truncates nested tool schemas. "
+        "It does not establish that a capability is absent.",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--state-dir", type=Path, required=True)
+    parser.add_argument("--agent", default="main")
+    parser.add_argument("--session-key", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument(
+        "--secret-env",
+        action="append",
+        required=True,
+        metavar="NAME",
+        help="environment variable holding a credential to search for",
+    )
+    arguments = parser.parse_args()
+
+    secrets = {}
+    for name in arguments.secret_env:
+        value = os.environ.get(name)
+        if not value:
+            _fail(f"{name} is unset, so nothing would be searched for")
+        if len(value) < FRAGMENT_CHARS:
+            _fail(f"{name} is too short to tell from ordinary prose")
+        secrets[name] = value
+
+    entry = _session_entry(arguments.state_dir, arguments.agent, arguments.session_key)
+    try:
+        trajectory = Path(entry["sessionFile"]).with_suffix(".trajectory.jsonl")
+        records = _records(trajectory)
+        compiled = _last(records, "context.compiled")
+        metadata = _last(records, "trace.metadata")
+        report = metadata["prompting"]["systemPromptReport"]
+        budget = entry["contextBudgetStatus"]
+        usage = _last(records, "model.completed").get("usage") or {}
+    except (OSError, KeyError, ValueError) as error:
+        _fail(f"the runtime's records are not the shape this reads: {error}")
+    if "input" not in usage:
+        _fail("the session's last run reported no input usage")
+    if not report.get("injectedWorkspaceFiles"):
+        _fail("the runtime named no injected file, so nothing would be compared")
+
+    measured = usage["input"]
+    files = _injected_files(compiled["systemPrompt"], report)
+    assembled = _assembled_text(compiled)
+    assertions = [
+        _bootstrap_assertion(files),
+        _budget_assertion(measured, budget),
+        _credential_assertion(assembled, secrets),
+    ]
+    summary = _summary(
+        metadata,
+        report,
+        budget,
+        _components(compiled, report, files),
+        files,
+        measured,
+        assertions,
+        sorted(secrets),
+        arguments.output,
+    )
+
+    arguments.output.parent.mkdir(parents=True, exist_ok=True)
+    # The artifact carries assembled prompt material.
+    descriptor = os.open(arguments.output, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(f"{summary}\n{assembled}\n")
+
+    print(summary)
+    return 0 if all(assertion.passed for assertion in assertions) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

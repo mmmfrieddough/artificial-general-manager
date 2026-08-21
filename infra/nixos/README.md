@@ -18,7 +18,8 @@ how the Gateway is given its bot token. The deploy writes both on every run.
 It installs and converges. The assistant on it does not run: `openclaw.json`
 includes an `installation.json` nothing writes yet, and the adapters it names
 are console scripts no closure has put on `PATH`. Those arrive with the issues
-that own them.
+that own them. Until they do, the deploy's last step has no turn to measure and
+the run ends red (`infra/README.md`).
 
 One consequence is worth knowing before it is met. The missing include stops
 the Gateway on startup, and five restarts two seconds apart exhaust systemd's

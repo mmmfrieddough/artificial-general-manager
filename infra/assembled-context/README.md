@@ -1,0 +1,86 @@
+# The assembled-context artifact
+
+`emit.py` renders one session's assembled model context as a file and fails
+when that context violates an invariant. `infra/nixos/configuration.nix`
+installs it on the host as `agm-assembled-context`, and the deploy runs it
+there after converging.
+
+The assembled context is the largest thing this system produces and the only
+one with no other means of verification: roughly a dozen sources under
+different ownership are composed at runtime, and nothing else observes them
+together. Two of the ways it goes wrong are silent. A workspace file over the
+bootstrap cap is injected short while the file on disk stays whole, so the
+source and the injected copy agree with each other and the agent quietly loses
+policy or memory. And a credential that reaches a prompt is not repairable
+afterwards.
+
+## What it reads
+
+Everything comes from the records the runtime writes for a turn, under
+`OPENCLAW_STATE_DIR`:
+
+| Record | What it supplies |
+| --- | --- |
+| `agents/<agent>/sessions/sessions.json` | the session's id, the runtime's own report of what it injected, and the token budget it planned against |
+| `agents/<agent>/sessions/<id>.trajectory.jsonl` | the compiled system prompt, messages, tool schemas, trigger, and the provider-reported input tokens |
+
+The report names each injected workspace file, its length on disk, and the
+length of the copy that went into the prompt, so the injected copy is cut out
+of the prompt at the length the runtime states rather than at the next heading:
+a file's own headings are indistinguishable from the one delimiting it.
+
+## What it asserts
+
+- **Injected size equals raw size for every bootstrap file**, and the injected
+  copy is compared against the file on disk rather than only against the
+  runtime's accounting of it. A file rewritten between the turn and the
+  comparison reads as a mismatch, which is why the deploy runs the two together.
+- **The measured total sits within the route's prompt budget**, which is the
+  budget minus the reserve the runtime applies before compaction.
+- **No credential value or fragment appears in the assembled text.** Values
+  come from environment variables named on the command line, and only the names
+  are ever printed or written. A value shorter than twelve characters is
+  refused rather than searched for, because a short one matches ordinary prose.
+
+Whether the context is coherent is not asserted, and is the reading the
+artifact exists to make possible.
+
+## What it is not
+
+The compiled record is the runtime's view at the moment it assembled the
+prompt, not the bytes that left the machine. It inserts a cache-boundary
+marker, redacts the session id, omits the timestamp prepended to the trigger,
+and truncates nested tool schemas, which drops properties that were sent.
+Composition, size, and injected content survive that. A claim that a capability
+is **absent** does not, and needs a capture of the request itself
+(`docs/research/openclaw-assembled-context-and-route-budget.md` §2.1).
+
+The turn it measures is a probe run from the command line, so the channel
+material a delivered conversation adds is not in it.
+
+## Running it
+
+`infra/nixos/configuration.nix` wraps the whole sequence as `agm-context-probe`,
+which is what the deploy runs over SSH: it asks the installed runtime for one
+turn as the user the Gateway runs as, sources the host's own secrets, and emits
+the artifact under `/var/lib/agm/assembled-context/`.
+
+Any session the runtime has recorded can be rendered instead, so a conversation
+that already happened is readable after the fact:
+
+```console
+$ agm-assembled-context \
+    --state-dir /var/lib/openclaw \
+    --agent main \
+    --session-key agent:main:main \
+    --secret-env TELEGRAM_BOT_TOKEN \
+    --output /var/lib/agm/assembled-context/main.md
+```
+
+It prints the sizes, the component boundaries, and which assertions held, and
+writes those plus the assembled text to `--output`. It exits 1 when an
+assertion fails and 2 when it could not run one at all.
+
+Artifacts stay on the host, readable only by root: they carry assembled prompt
+material, so they are held to what governs a credential rather than to what
+governs a log.
