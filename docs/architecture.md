@@ -1,7 +1,7 @@
 # System Architecture
 
 **Status:** Durable architecture source of truth  
-**Last updated:** August 19, 2026
+**Last updated:** August 21, 2026
 **Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, `docs/open-questions.md`, and
 `docs/adr/`; supporting research is in
@@ -355,6 +355,7 @@ Planned content:
 openclaw/workspace/
 ├── AGENTS.md
 ├── SOUL.md
+├── HEARTBEAT.md
 ├── IDENTITY.md                 # optional if a product identity is selected
 ├── fantasy-strategy.md
 ├── mechanics/
@@ -426,7 +427,11 @@ bootstrap files, mechanics, strategy, and skills are read-only to the
 deployed agent, enforced per file under `FR-MEM-013` rather than by mode bits.
 Root `USER.md` and `MEMORY.md` are individually writable installation files,
 written through the workspace-scoped tools of `FR-MEM-012`; no dated `memory/`
-journal, `DREAMS.md`, or other writable workspace knowledge path exists. OpenClaw runtime/index state is a separate
+journal, `DREAMS.md`, or other writable workspace knowledge path exists. They
+are not part of the versioned tree above, which holds only what is read-only to
+the agent: their placeholder content is seeded from beside it, so that a
+checkout is never itself a workspace and the agent's own memory cannot land in
+version control. OpenClaw runtime/index state is a separate
 mutable installation component. The exact pinned mount/sandbox mechanism
 remains `OQ-STATE-02`.
 

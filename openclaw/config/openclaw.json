@@ -63,6 +63,15 @@
       }
     }
   },
+  "hooks": {
+    "internal": {
+      "entries": {
+        "session-memory": {
+          "enabled": false
+        }
+      }
+    }
+  },
   "agents": {
     "defaults": {
       "model": "openai/gpt-5.6-sol",

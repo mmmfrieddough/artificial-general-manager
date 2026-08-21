@@ -136,6 +136,37 @@ def _budget_assertion(measured: int, budget: dict[str, Any]) -> Assertion:
     )
 
 
+def _workspace_assertion(used: str, expected: Path) -> Assertion:
+    """The runtime seeds a stock workspace of its own when it cannot use the
+    configured path, and that one passes every other assertion here.
+    """
+    passed = Path(used) == expected
+    return Assertion(
+        "the runtime read the workspace the deployment installs",
+        passed,
+        [] if passed else [f"read {used} rather than {expected}"],
+    )
+
+
+def _installed_assertion(files: list[InjectedFile], installed: Path) -> Assertion:
+    """`_judge` leaves a file the runtime reported missing without a complaint,
+    so an unassembled workspace at the right path passes every other assertion.
+    """
+    reported = {entry.reported["name"]: entry for entry in files}
+    complaints = []
+    for path in sorted(installed.iterdir()):
+        # A name the runtime never mentions is one it does not treat as a
+        # bootstrap file, which the workspace is free to carry.
+        entry = reported.get(path.name)
+        if path.is_file() and entry and entry.reported["missing"]:
+            complaints.append(f"{path.name}: installed, and not where the runtime read")
+    return Assertion(
+        "every bootstrap file the deployment installs reached the prompt",
+        not complaints,
+        complaints,
+    )
+
+
 def _credential_assertion(text: str, secrets: dict[str, str]) -> Assertion:
     detail = []
     for name, value in secrets.items():
@@ -295,6 +326,13 @@ def main() -> int:
     parser.add_argument("--state-dir", type=Path, required=True)
     parser.add_argument("--agent", default="main")
     parser.add_argument("--session-key", required=True)
+    parser.add_argument("--workspace", type=Path, required=True)
+    parser.add_argument(
+        "--installed",
+        type=Path,
+        required=True,
+        help="directory of the files the deployment installs into the workspace",
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
         "--secret-env",
@@ -334,6 +372,8 @@ def main() -> int:
     files = _injected_files(compiled["systemPrompt"], report)
     assembled = _assembled_text(compiled)
     assertions = [
+        _workspace_assertion(report["workspaceDir"], arguments.workspace),
+        _installed_assertion(files, arguments.installed),
         _bootstrap_assertion(files),
         _budget_assertion(measured, budget),
         _credential_assertion(assembled, secrets),

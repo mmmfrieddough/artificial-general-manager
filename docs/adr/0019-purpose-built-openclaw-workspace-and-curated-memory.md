@@ -1,7 +1,9 @@
 # ADR 0019: Use a purpose-built immutable OpenClaw workspace with one curated open-memory file
 
-**Status:** Accepted; memory layering amended by ADR 0027; write path, workspace
-enforcement, and memory flush amended by ADR 0049  
+**Status:** Accepted; memory layering amended by ADR 0027; the heartbeat and
+`HEARTBEAT.md` amended by ADR 0047, which makes both the declared tick rather
+than facilities to disable; write path, workspace enforcement, and memory flush
+amended by ADR 0049  
 **Date:** July 27, 2026
 
 ## Context
