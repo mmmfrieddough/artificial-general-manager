@@ -8,10 +8,21 @@ there. What it does not hold is the agent's own configuration: it installs
 `openclaw/config/openclaw.json` as it stands and points OpenClaw at it, which
 is the division `docs/architecture.md` §9.3 draws.
 
-Two files reach the host from outside the repository, because each carries a
+Three files reach the host from outside the repository, because each carries a
 value one installation holds: `/etc/ssh/authorized_keys.d/root`, which is how
-anyone reaches the machine at all, and `/etc/openclaw/secrets.env`, which is
-how the Gateway is given its bot token. The deploy writes both on every run.
+anyone reaches the machine at all, `/etc/openclaw/secrets.env`, which is how the
+Gateway is given its bot token, and `/etc/openclaw/codex-auth.json`, which is
+the credential the model route authenticates with. The deploy writes all three
+on every run.
+
+The third is delivered rather than installed. `secrets.env` is read by systemd
+as root before the service drops privileges, so root may keep it; this one is
+read by the agent's own process at run time, and it lands in a Codex home under
+the state directory the unit already owns. The host copies it there itself, and
+only where it finds none, because the runtime refreshes that copy in place:
+rewriting it on every converge would silently return the host to whatever
+credential the deployment last captured. Rotating it therefore takes both
+halves, and `infra/README.md` carries them.
 
 ## The agent's workspace
 

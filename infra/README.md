@@ -22,6 +22,15 @@ an existing host replaces no data.
 
 `infra/nixos/README.md` covers the configuration those two paths install.
 
+The model credential is the one thing a deploy delivers and does not reinstall.
+The host seeds its Codex home from it the first time and leaves that copy alone
+afterwards, because the runtime refreshes the copy it reads and a converge that
+overwrote it would revert the host to a staler credential with nothing said.
+Rotating it is therefore two acts rather than one: replace `CODEX_AUTH_JSON`,
+then delete `/var/lib/openclaw/codex/auth.json` on the host, and the next deploy
+seeds it again. Nothing else on the host has to be touched, and the turn the
+deploy takes at the end is what says whether the new one works.
+
 Then the deploy asks the installed assistant for one turn and reads what the
 runtime assembled for it: the component boundaries, the size against the
 route's budget, whether any workspace file was injected short of what is on
@@ -60,6 +69,7 @@ hold the rest, and are readable in run logs.
 | `HCLOUD_TOKEN` | Secret | Hetzner Cloud API token. Creates the resources and deletes them |
 | `DEPLOY_SSH_PRIVATE_KEY` | Secret | Private half of a key registered in `HETZNER_HOST_SSH_KEYS`. Deploy installs and converges the host as root over it |
 | `TELEGRAM_BOT_TOKEN` | Secret | The bot the assistant answers as. Written to the host, and a second installation must never share one |
+| `CODEX_AUTH_JSON` | Secret | Contents of the Codex CLI's `auth.json`, which is what the model route authenticates with. Delivered on every run, installed once |
 | `HEALTHCHECKS_API_KEY` | Secret | Management key for the external liveness check. Teardown deletes the check with it |
 | `HEALTHCHECKS_PING_URL` | Secret | The check's ping URL, which is the bearer token that identifies it. Unset means no check exists yet |
 | `HETZNER_HOST_NAME` | Variable | Names the server and its firewall, and is what teardown asks to have typed back |

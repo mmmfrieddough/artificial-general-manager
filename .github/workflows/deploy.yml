@@ -25,12 +25,22 @@ jobs:
         env:
           DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
         run: |
           missing=""
           [ -n "$DEPLOY_SSH_PRIVATE_KEY" ] || missing="$missing DEPLOY_SSH_PRIVATE_KEY"
           [ -n "$TELEGRAM_BOT_TOKEN" ] || missing="$missing TELEGRAM_BOT_TOKEN"
+          [ -n "$CODEX_AUTH_JSON" ] || missing="$missing CODEX_AUTH_JSON"
           if [ -n "$missing" ]; then
             echo "The deployment has no:$missing"
+            exit 1
+          fi
+          # A credential that does not parse installs as readily as one that
+          # does and is only found by the turn at the end of the run, which is
+          # a whole installation later than this step exists to fail. `jq`'s
+          # own complaint is dropped because it quotes what it choked on.
+          if ! printf '%s' "$CODEX_AUTH_JSON" | jq empty > /dev/null 2>&1; then
+            echo "CODEX_AUTH_JSON is not JSON, so nothing on the host would authenticate."
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,6 +75,7 @@ jobs:
         env:
           DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
           HETZNER_HOST_SSH_KEYS: ${{ vars.HETZNER_HOST_SSH_KEYS }}
         run: |
           install -d -m 700 "$RUNNER_TEMP/ssh"
@@ -77,6 +88,13 @@ jobs:
           install -m 600 /dev/null "$RUNNER_TEMP/host/etc/openclaw/secrets.env"
           printf 'TELEGRAM_BOT_TOKEN=%s\n' "$TELEGRAM_BOT_TOKEN" \
             > "$RUNNER_TEMP/host/etc/openclaw/secrets.env"
+          # Delivered here on every run and installed by the host once, into a
+          # Codex home the agent's own user can read. The host owns that half
+          # because it also owns the decision not to overwrite a credential the
+          # runtime may since have refreshed (infra/nixos/configuration.nix).
+          install -m 600 /dev/null "$RUNNER_TEMP/host/etc/openclaw/codex-auth.json"
+          printf '%s\n' "$CODEX_AUTH_JSON" \
+            > "$RUNNER_TEMP/host/etc/openclaw/codex-auth.json"
           # The keys the provider installed on the bootstrap image belong to an
           # account the installation replaces, so the host is given them again.
           # `error` rather than `jq -r` alone, which answers a list of the wrong

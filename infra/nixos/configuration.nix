@@ -25,6 +25,12 @@ let
     text = builtins.readFile ./assemble-workspace.sh;
   };
 
+  # The Codex CLI's credential file is what the subscription route reads, under
+  # a home named here rather than left to the service user's: a home holding no
+  # credential fails the turn, and nothing earlier than that turn says so.
+  codexHome = "${gateway.stateDir}/codex";
+  deliveredCredential = "/etc/openclaw/codex-auth.json";
+
   # Single-file and standard-library only, so an interpreter is the whole
   # environment it needs.
   assembledContext = pkgs.writeScriptBin "agm-assembled-context" (
@@ -47,6 +53,7 @@ let
       runuser -u ${gateway.user} -- env \
         OPENCLAW_CONFIG_PATH=${gateway.configPath} \
         OPENCLAW_STATE_DIR=${gateway.stateDir} \
+        CODEX_HOME=${codexHome} \
         ${gateway.package}/bin/openclaw agent --local --agent main \
         --session-key "$session" \
         --message 'Deploy context probe. Nothing is expected of you.' > /dev/null
@@ -103,8 +110,21 @@ in
 
   environment.systemPackages = [ contextProbe ];
 
-  # Assembled prompt material, and the agent runs as another user.
-  systemd.tmpfiles.rules = [ "d ${artifacts} 0700 root root - -" ];
+  systemd.tmpfiles.rules = [
+    # Assembled prompt material, and the agent runs as another user.
+    "d ${artifacts} 0700 root root - -"
+
+    # The deploy's copy is root's, and this one is read by the node process
+    # after it has dropped to its own user.
+    "d ${codexHome} 0700 ${gateway.user} ${gateway.group} - -"
+
+    # `C` copies only where nothing is, which is the decision rather than a
+    # detail. The runtime refreshes this file in place, so rewriting it on every
+    # converge would put a captured credential back over a newer one and stop
+    # the agent authenticating days after a routine deploy. Rotation is then
+    # deliberate: replace the secret, and delete this copy on the host.
+    "C ${codexHome}/auth.json 0600 ${gateway.user} ${gateway.group} - ${deliveredCredential}"
+  ];
 
   # `requiredBy` rather than only `before`: ordering alone would let the Gateway
   # start behind a failed assembly.
@@ -129,6 +149,7 @@ in
     # Without a leading `-`, so a host missing its secrets fails the unit rather
     # than starting a Gateway with no bot token and no Telegram to poll.
     environmentFiles = [ secretsFile ];
+    environment.CODEX_HOME = codexHome;
   };
 
   # The unit appends its output to a file instead of the journal, so nothing
