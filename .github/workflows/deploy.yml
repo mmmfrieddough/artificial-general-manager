@@ -25,12 +25,21 @@ jobs:
         env:
           DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
         run: |
           missing=""
           [ -n "$DEPLOY_SSH_PRIVATE_KEY" ] || missing="$missing DEPLOY_SSH_PRIVATE_KEY"
           [ -n "$TELEGRAM_BOT_TOKEN" ] || missing="$missing TELEGRAM_BOT_TOKEN"
+          [ -n "$CODEX_AUTH_JSON" ] || missing="$missing CODEX_AUTH_JSON"
           if [ -n "$missing" ]; then
             echo "The deployment has no:$missing"
+            exit 1
+          fi
+          # A credential that is not JSON passes the check above and fails
+          # nothing until the turn at the end of the run. `jq`'s stderr goes
+          # nowhere so a parse error cannot echo the credential into the log.
+          if ! printf '%s' "$CODEX_AUTH_JSON" | jq empty > /dev/null 2>&1; then
+            echo "CODEX_AUTH_JSON is not JSON, so nothing on the host would authenticate."
             exit 1
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -65,6 +74,7 @@ jobs:
         env:
           DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
           HETZNER_HOST_SSH_KEYS: ${{ vars.HETZNER_HOST_SSH_KEYS }}
         run: |
           install -d -m 700 "$RUNNER_TEMP/ssh"
@@ -77,6 +87,12 @@ jobs:
           install -m 600 /dev/null "$RUNNER_TEMP/host/etc/openclaw/secrets.env"
           printf 'TELEGRAM_BOT_TOKEN=%s\n' "$TELEGRAM_BOT_TOKEN" \
             > "$RUNNER_TEMP/host/etc/openclaw/secrets.env"
+          # Delivered for the host to install into the agent's Codex home: this
+          # tree is unpacked as root, and the runtime reads the credential as
+          # its own user (infra/nixos/configuration.nix).
+          install -m 600 /dev/null "$RUNNER_TEMP/host/etc/openclaw/codex-auth.json"
+          printf '%s\n' "$CODEX_AUTH_JSON" \
+            > "$RUNNER_TEMP/host/etc/openclaw/codex-auth.json"
           # The keys the provider installed on the bootstrap image belong to an
           # account the installation replaces, so the host is given them again.
           # `error` rather than `jq -r` alone, which answers a list of the wrong

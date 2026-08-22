@@ -25,6 +25,9 @@ let
     text = builtins.readFile ./assemble-workspace.sh;
   };
 
+  codexHome = "${gateway.stateDir}/codex";
+  deliveredCredential = "/etc/openclaw/codex-auth.json";
+
   # Single-file and standard-library only, so an interpreter is the whole
   # environment it needs.
   assembledContext = pkgs.writeScriptBin "agm-assembled-context" (
@@ -47,6 +50,7 @@ let
       runuser -u ${gateway.user} -- env \
         OPENCLAW_CONFIG_PATH=${gateway.configPath} \
         OPENCLAW_STATE_DIR=${gateway.stateDir} \
+        CODEX_HOME=${codexHome} \
         ${gateway.package}/bin/openclaw agent --local --agent main \
         --session-key "$session" \
         --message 'Deploy context probe. Nothing is expected of you.' > /dev/null
@@ -103,8 +107,16 @@ in
 
   environment.systemPackages = [ contextProbe ];
 
-  # Assembled prompt material, and the agent runs as another user.
-  systemd.tmpfiles.rules = [ "d ${artifacts} 0700 root root - -" ];
+  systemd.tmpfiles.rules = [
+    # Assembled prompt material, and the agent runs as another user.
+    "d ${artifacts} 0700 root root - -"
+
+    # The deploy leaves the credential in /etc because its tar is unpacked as
+    # root. `C` copies only where the destination is missing, so rotation
+    # deletes this copy and the next deploy seeds the replacement.
+    "d ${codexHome} 0700 ${gateway.user} ${gateway.group} - -"
+    "C ${codexHome}/auth.json 0600 ${gateway.user} ${gateway.group} - ${deliveredCredential}"
+  ];
 
   # `requiredBy` rather than only `before`: ordering alone would let the Gateway
   # start behind a failed assembly.
@@ -129,6 +141,7 @@ in
     # Without a leading `-`, so a host missing its secrets fails the unit rather
     # than starting a Gateway with no bot token and no Telegram to poll.
     environmentFiles = [ secretsFile ];
+    environment.CODEX_HOME = codexHome;
   };
 
   # The unit appends its output to a file instead of the journal, so nothing
