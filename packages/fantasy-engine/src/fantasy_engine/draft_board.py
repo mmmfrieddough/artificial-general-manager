@@ -42,7 +42,7 @@ class BoardEntry:
     """Expected points above the position's replacement baseline."""
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class ValueBoard:
     entries: tuple[BoardEntry, ...]
     baselines: Mapping[Position, float]
