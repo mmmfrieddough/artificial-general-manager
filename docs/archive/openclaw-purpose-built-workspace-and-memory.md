@@ -78,7 +78,7 @@ The bundled `session-memory` hook writes a recent transcript excerpt to a dated
 memory file on `/new` or `/reset`. It is **not** separately enabled, as an
 earlier revision of this document said: against the pinned release it runs
 unless an entry disables it, which
-`docs/research/openclaw-workspace-write-path.md` §8 records. Dreaming
+`docs/archive/openclaw-workspace-write-path.md` §8 records. Dreaming
 **defaults to enabled** under `plugins.entries.memory-core.config.dreaming`
 and must be positively disabled; an earlier revision of this document
 incorrectly described it as opt-in. Neither is required for root `MEMORY.md`.

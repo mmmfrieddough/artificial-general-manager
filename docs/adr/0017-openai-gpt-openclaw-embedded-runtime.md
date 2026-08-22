@@ -72,8 +72,8 @@ live pinned catalog proves otherwise. ADR 0018 governs completed-turn
 compaction and task headroom.
 
 The design-time runtime/context evidence is recorded in
-`docs/research/openclaw-model-runtime-and-context.md` and
-`docs/research/openclaw-context-window-and-compaction.md`; both must be
+`docs/archive/openclaw-model-runtime-and-context.md` and
+`docs/archive/openclaw-context-window-and-compaction.md`; both must be
 revalidated against the pinned release.
 
 ## Consequences

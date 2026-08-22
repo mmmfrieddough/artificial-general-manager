@@ -8,7 +8,7 @@
 Which agent runtime the release picks for an OpenAI model, what moves that
 choice, and what the deployed configuration has to say to hold it still.
 Observed against OpenClaw 2026.7.1 (`2d2ddc4`) from the `nix develop .#openclaw`
-shell. `docs/research/openclaw-capability-catalog-and-mcp.md` §9 records the
+shell. `docs/archive/openclaw-capability-catalog-and-mcp.md` §9 records the
 subscription route this refines.
 
 ## 1. How this was observed

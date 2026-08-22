@@ -10,7 +10,7 @@ Whether compaction rewrites what the release has already written down.
 Everything here was observed on the date above against OpenClaw 2026.7.1
 (`2d2ddc4`) from the `nix develop .#openclaw` shell.
 
-`docs/research/openclaw-context-window-and-compaction.md` is the design-time
+`docs/archive/openclaw-context-window-and-compaction.md` is the design-time
 companion: it took the compaction lifecycle from the release's documentation in
 July and carries a revalidation procedure whose item 4 asks whether the recent
 turns survive verbatim. This record answers a narrower question directly and
@@ -216,7 +216,7 @@ reported for removal on the next dry run. A pruned session escapes that only
 because the rename takes it out of the pattern.
 
 **Narrowed on August 21, 2026, by
-`docs/research/openclaw-session-retention-levers.md` §4.** The `.deleted.` half
+`docs/archive/openclaw-session-retention-levers.md` §4.** The `.deleted.` half
 of that claim was too general, and the instrument is why. A third pass, whose
 counters this command does not report, removes `.deleted.` and `.reset.`
 archives by the timestamp inside the filename rather than by modification time,
@@ -250,7 +250,7 @@ is not a route to session history.
 - **A real provider.** The stub answers instantly and reports its own token
   counts. Nothing here depends on the reply's content, but the thresholds that
   decide *when* automatic compaction fires were not measured against a real
-  route, and `docs/research/openclaw-context-window-and-compaction.md` remains
+  route, and `docs/archive/openclaw-context-window-and-compaction.md` remains
   the only source for the budget figures.
 - **Overflow behaviour.** A deliberately small window drove one session into
   `context_overflow` at the precheck. Turns rejected there left no user message

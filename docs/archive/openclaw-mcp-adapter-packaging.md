@@ -6,7 +6,7 @@
 `NFR-OPS-008`, `NFR-OPS-009`, `NFR-OPS-011`, ADR 0020, ADR 0024, ADR 0042,
 `AS-OPENCLAW-02`, `docs/research/mcp-authoring-and-transport.md`
 
-`docs/research/openclaw-capability-catalog-and-mcp.md` established how OpenClaw
+`docs/archive/openclaw-capability-catalog-and-mcp.md` established how OpenClaw
 2026.7.1 runs local stdio MCP servers, using three standard-library stub
 scripts. This record replaces those stubs with the project's own adapters,
 built on the official MCP Python SDK, and reruns the parts of that exercise
@@ -224,7 +224,7 @@ the JSON, so the shape a tool returns is what the model reads.
 
 ## 8. Reproducing this
 
-`docs/research/openclaw-capability-catalog-and-mcp.md` §13 carries the shell,
+`docs/archive/openclaw-capability-catalog-and-mcp.md` §13 carries the shell,
 the scratch state directory, the four inspection commands, and the
 loopback-provider recipe whose recorded request body is the effective catalog.
 Four things are particular to this exercise:

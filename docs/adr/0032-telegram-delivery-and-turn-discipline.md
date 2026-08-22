@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** July 31, 2026
 **Amends:** ADR 0006 (queue mode and delivery semantics)
-**Evidence:** `docs/research/openclaw-telegram-delivery-and-interaction.md`
+**Evidence:** `docs/archive/openclaw-telegram-delivery-and-interaction.md`
 
 ## Context
 

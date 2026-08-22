@@ -7,7 +7,7 @@
     # This release clears the `NFR-SEC-019` floor. It comes from nix-openclaw
     # rather than from nixpkgs so that the package here and the NixOS module
     # the host will use are one pin rather than two that have to agree
-    # (`docs/research/openclaw-release-pin.md`).
+    # (`docs/archive/openclaw-release-pin.md`).
     #
     # No `inputs.nixpkgs.follows`: nix-openclaw's package set is the one its
     # release tag was built and tested against, and pointing it at ours would

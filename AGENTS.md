@@ -47,7 +47,7 @@ entry point.
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
 | you need delivery order, a phase deadline, or what is in the first vertical slice | `docs/roadmap.md` — §1 carries the two fixed dates and the ordering rules |
 | you are working in `tools/` | that tool's own README, and the research document it cites |
-| you are touching ESPN wire behaviour — endpoints, fields, ids, draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts. `docs/research/README.md` carries how to investigate and record one |
+| you are touching ESPN wire behaviour, football data, or draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts. `docs/research/README.md` carries how to investigate and record one |
 | the change touches the mechanics handbook, its modules, or its evidence | `knowledge/espn-mechanics/README.md` — canonical source; generated artifacts belong in `openclaw/workspace/mechanics/` |
 | a seasonal audit may be due | `docs/repository-maintenance.md` |
 | an outside issue or pull request needs placing, or setup instructions change | `CONTRIBUTING.md` |
@@ -70,6 +70,13 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   durable source of truth or a later ADR, the durable document wins. A design
   that has not been applied is not current structure, however finished it
   reads.
+
+- **`docs/archive/` is history and is not extended.** It holds what was
+  observed about the OpenClaw release the project runs on. Read a record there
+  when a decision cites it; do not add one, and do not re-derive its subject
+  into a new record. A substrate question that comes up now is answered by
+  running the agent locally, which `README.md` covers, and the answer belongs in
+  the pull request rather than in a new document.
 
 - **`docs/research/` authorizes no feature.** Those documents record what was
   observed on a date, and the two draft ones say so in their status lines

@@ -68,7 +68,7 @@ planned future work only if the pinned runtime exposes a supported hook or the
 owner explicitly accepts maintaining a small OpenClaw patch.
 
 The design-time evidence is recorded in
-`docs/research/openclaw-model-runtime-and-context.md` and must be revalidated
+`docs/archive/openclaw-model-runtime-and-context.md` and must be revalidated
 against the pinned release.
 
 ## Consequences

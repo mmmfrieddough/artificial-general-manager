@@ -10,7 +10,7 @@ What the pinned release puts in front of the model, what removes it, and how it
 runs local stdio MCP servers. Everything here was observed on the date above
 against OpenClaw 2026.7.1 (`2d2ddc4`) from the `nix develop .#openclaw` shell.
 The release pin itself and its Telegram transport are recorded separately in
-`docs/research/openclaw-release-pin.md`.
+`docs/archive/openclaw-release-pin.md`.
 
 ## 1. How this was observed
 
@@ -137,7 +137,7 @@ The same capture ran identically through the Gateway and through the CLI's
 embedded runtime.
 
 **This is a lab policy rather than the deployed one.** ADR 0049 has since
-changed the tool policy, and `docs/research/openclaw-shipped-catalog.md` runs
+changed the tool policy, and `docs/archive/openclaw-shipped-catalog.md` runs
 `openclaw/config/openclaw.json` itself: seven tools, differing from the ten
 here by `read` and `edit` and by which MCP servers have tools to contribute.
 
@@ -366,7 +366,7 @@ The release seeds a stock personal-assistant workspace into whatever directory
 `SOUL.md`, `IDENTITY.md`, `USER.md`, `TOOLS.md`, `BOOTSTRAP.md`, and
 `HEARTBEAT.md`, all of which it then injects, along with a `Bootstrap Pending`
 section. Root `MEMORY.md`, which
-`docs/research/openclaw-purpose-built-workspace-and-memory.md` lists among the
+`docs/archive/openclaw-purpose-built-workspace-and-memory.md` lists among the
 recognized bootstrap files, was not among the seeded files; whether it is
 injected when present was not tested. Seeding did not overwrite an `AGENTS.md`
 that was already there.
@@ -384,7 +384,7 @@ discrepancy left open in `docs/research/agent-memory-structures.md` §5 in favor
 of 60000. That record also describes over-budget truncation as silent, while
 this pin's schema defaults `bootstrapPromptTruncationWarning` to `always`.
 Truncation was not exercised here;
-`docs/research/openclaw-assembled-context-and-route-budget.md` §4 has since run
+`docs/archive/openclaw-assembled-context-and-route-budget.md` §4 has since run
 it and found the injected copy announcing the cut four separate ways, which
 settles the disagreement in favor of the schema.
 
@@ -444,7 +444,7 @@ because nothing else will write it:
 
 That block carries no runtime key, so the embedded runtime this section observed
 followed from the base URL above rather than from anything stated.
-`docs/research/openclaw-agent-runtime-selection.md` records the declaration the
+`docs/archive/openclaw-agent-runtime-selection.md` records the declaration the
 configuration has since added.
 
 The stored OAuth profile carries `accountId` and `chatgptPlanType`, which is
@@ -489,7 +489,7 @@ trajectory is the runtime's own record rather than a build-side reconstruction,
 and it needs no provider cooperation, which is what makes it usable against a
 subscription endpoint. It is still the runtime's view at compile time rather
 than the bytes on the wire, so it is a candidate for that question rather than
-its answer. `docs/research/openclaw-assembled-context-and-route-budget.md` took
+its answer. `docs/archive/openclaw-assembled-context-and-route-budget.md` took
 both halves up: the trajectory does reveal a truncated bootstrap file, because
 truncation announces itself at this pin, and it truncates nested tool schemas at
 depth 6, which is why the schemas above are not recorded in full.
@@ -566,7 +566,7 @@ produced no backup file beside it. An invalid file refused to start the Gateway
 and named the offending key rather than starting degraded.
 
 The NixOS module's `configFile` option installs a repository-carried file rather
-than generating one, which `docs/research/openclaw-release-pin.md` §3 already
+than generating one, which `docs/archive/openclaw-release-pin.md` §3 already
 records. Three details it does not carry: the unit also receives
 `OPENCLAW_STATE_DIR`, `configPath` defaults to `/etc/openclaw/openclaw.json` and
 must be under `/etc`, and the installed file is mode 0644. That last one is a
@@ -582,7 +582,7 @@ in section 8 is not among what the module sets.
   `gpt-5.6-sol`. `tools.byProvider` can filter per provider or per model, so a
   different route is not covered by that capture.
 - **The real adapters.** Stub servers, not the project's MCP servers, and no
-  ESPN traffic. `docs/research/openclaw-mcp-adapter-packaging.md` reruns the
+  ESPN traffic. `docs/archive/openclaw-mcp-adapter-packaging.md` reruns the
   parts that depend on the server against the project's own adapters; ESPN
   traffic is still untouched there.
 - **Sandbox variants beyond `mode: "all"`.** Section 5 covers one mode with
@@ -591,7 +591,7 @@ in section 8 is not among what the module sets.
 - **Session-scoped MCP runtimes, scheduling, memory, and compaction.** No child
   outlived its turn, so the idle TTL path is untested; absence of the `cron`
   tool from the catalog says nothing about the scheduler, which
-  `docs/research/openclaw-agent-facing-scheduler.md` has since taken up; and the
+  `docs/archive/openclaw-agent-facing-scheduler.md` has since taken up; and the
   memory tools were observed as catalog entries rather than exercised.
 - **Longevity.** Every observation is single-turn.
 

@@ -47,10 +47,10 @@ every MCP tool, which is every fantasy operation the agent has.
 a loud trap.
 
 The sandbox rule is the one that closes a written obligation rather than a
-hazard: `docs/research/openclaw-capability-catalog-and-mcp.md` §5 records that
+hazard: `docs/archive/openclaw-capability-catalog-and-mcp.md` §5 records that
 the retained surface has to be written twice "with nothing enforcing that the
 two lists agree", and ADR 0049 repeats it. Nothing enforced it until here.
 
 Every rule is measured behavior against the pinned release rather than a reading
-of the schema. `docs/research/openclaw-shipped-catalog.md` carries the captures,
+of the schema. `docs/archive/openclaw-shipped-catalog.md` carries the captures,
 including the server that declares no tools of its own and contributed four.

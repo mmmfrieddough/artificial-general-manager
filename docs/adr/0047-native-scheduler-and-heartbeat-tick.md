@@ -9,7 +9,7 @@ two authority classes it ruled instructions insufficient for)
 disable, and `HEARTBEAT.md` is used rather than unused)
 **Relates to:** ADR 0015 (no deployed web access), ADR 0020 (minimal capability
 surface), ADR 0037 (draft-day schedule)
-**Evidence:** `docs/research/openclaw-agent-facing-scheduler.md`
+**Evidence:** `docs/archive/openclaw-agent-facing-scheduler.md`
 **Resolves:** `OQ-SCHED-02`
 
 ## Context

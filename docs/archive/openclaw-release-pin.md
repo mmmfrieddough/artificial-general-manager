@@ -29,7 +29,7 @@ substituter reachable from here carries, and only OpenClaw work needs it.
 
 2026.7.1 clears the `NFR-SEC-019` floor. The advisory behind that floor is
 recorded with its source in
-`docs/research/openclaw-telegram-delivery-and-interaction.md` §6.
+`docs/archive/openclaw-telegram-delivery-and-interaction.md` §6.
 
 Two currency notes, neither of which changes the pin:
 
@@ -93,11 +93,11 @@ Two further observations:
   milliseconds without a completed `getUpdates` before the polling watchdog
   restarts the runner. The schema carries the 30000–600000 bounds but no default
   value. This confirms the 120-second figure in
-  `docs/research/openclaw-telegram-delivery-and-interaction.md` §1 against the
+  `docs/archive/openclaw-telegram-delivery-and-interaction.md` §1 against the
   pinned release.
 
 This is step 1 of the revalidation procedure in
-`docs/research/openclaw-telegram-delivery-and-interaction.md` §8, carried out as
+`docs/archive/openclaw-telegram-delivery-and-interaction.md` §8, carried out as
 far as a bot-less check reaches. **Not confirmed here:** an observed `getUpdates`
 cycle against a live bot token, which needs a bot and arrives with first-owner
 pairing. The remaining steps of that procedure are untouched.

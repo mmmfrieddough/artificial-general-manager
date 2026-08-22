@@ -3,8 +3,8 @@
 **Status:** Accepted; rewrites `docs/architecture.md` §10.5's retention
 paragraph  
 **Date:** August 21, 2026  
-**Evidence:** `docs/research/openclaw-session-retention-levers.md`,
-`docs/research/openclaw-session-store-compaction.md`
+**Evidence:** `docs/archive/openclaw-session-retention-levers.md`,
+`docs/archive/openclaw-session-store-compaction.md`
 
 ## Context
 

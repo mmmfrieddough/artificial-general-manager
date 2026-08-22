@@ -9,7 +9,7 @@ ADR 0019, ADR 0020, ADR 0027, ADR 0034, ADR 0049, `OQ-STATE-02`,
 What it takes to let the deployed agent write `USER.md` and `MEMORY.md`, and
 what actually stops it writing anything else. Everything here was observed
 against OpenClaw 2026.7.1 (`2d2ddc4`) from the `nix develop .#openclaw` shell.
-`docs/research/openclaw-capability-catalog-and-mcp.md` covers the surrounding
+`docs/archive/openclaw-capability-catalog-and-mcp.md` covers the surrounding
 catalog behavior and is not repeated.
 
 **The host was macOS and the deployment target is NixOS.** Claims about tool
@@ -43,7 +43,7 @@ that the same configuration was, at that moment, sending to the provider. It
 reported the same for `exec`. The tool-policy audit line for those runs named
 17 removed tools and did not mention `read`, `write`, `edit`, `apply_patch`,
 `exec`, or `process` at all, whereas
-`docs/research/openclaw-capability-catalog-and-mcp.md` §3 records 23 including
+`docs/archive/openclaw-capability-catalog-and-mcp.md` §3 records 23 including
 those.
 
 **Derived:** the invoke path constructs tools without the workspace context the
@@ -129,7 +129,7 @@ tool unless the plugin is enabled.
 All three reached the model in the same run that logged this. The line fires at
 policy-resolution time, before the core tools are constructed. This is the same
 shape as the `bundle-mcp` warning recorded in
-`docs/research/openclaw-capability-catalog-and-mcp.md` §4: a message that reads
+`docs/archive/openclaw-capability-catalog-and-mcp.md` §4: a message that reads
 as though the entry were inert, for an entry that is load-bearing.
 
 ## 4. `tools.fs.workspaceOnly` confines the filesystem tools
@@ -161,7 +161,7 @@ the new contents. **Derived:** the workspace-scoped operations replace the file
 through the workspace root handle rather than opening the existing inode for
 writing, so a read-only mode on the file is not consulted.
 
-This is the hazard `docs/research/openclaw-purpose-built-workspace-and-memory.md`
+This is the hazard `docs/archive/openclaw-purpose-built-workspace-and-memory.md`
 §3 named in the abstract, measured: "a writable parent directory can permit
 replacement of a nominally read-only file".
 
@@ -289,7 +289,7 @@ in every capture, including one with no filesystem tools at all.
   `chattr +i` and per-file bind-mount equivalents are named, not tested, and
   `OQ-STATE-02` is the question they belong to.
 - **Sandboxed operation.** No sandbox. The sandbox tool gate is a second
-  allowlist that `docs/research/openclaw-capability-catalog-and-mcp.md` §5
+  allowlist that `docs/archive/openclaw-capability-catalog-and-mcp.md` §5
   records separately, and it would need `read` and `edit` named again in it.
 - **`apply_patch`.** Denied throughout; its two independent workspace guards and
   its model gate are read from configuration types rather than exercised.
@@ -299,7 +299,7 @@ in every capture, including one with no filesystem tools at all.
   mutations in a per-path queue; nothing here exercises it.
 - **Bootstrap injection of a written file.** Whether a file the agent has just
   rewritten is re-injected at its new size on the next turn was not measured.
-  `docs/research/openclaw-assembled-context-and-route-budget.md` §4 covers
+  `docs/archive/openclaw-assembled-context-and-route-budget.md` §4 covers
   injection and truncation generally.
 
 ## 10. Reproducing this

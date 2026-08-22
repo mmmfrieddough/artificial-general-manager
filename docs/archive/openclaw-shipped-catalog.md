@@ -6,9 +6,9 @@
 ADR 0020, ADR 0042, ADR 0049, `OQ-OPENCLAW-03`
 
 The two records before this one measured lab policies:
-`docs/research/openclaw-capability-catalog-and-mcp.md` §3 a ten-tool
+`docs/archive/openclaw-capability-catalog-and-mcp.md` §3 a ten-tool
 configuration built for the exercise, and
-`docs/research/openclaw-workspace-write-path.md` §3 a six-tool one with no MCP
+`docs/archive/openclaw-workspace-write-path.md` §3 a six-tool one with no MCP
 servers. Neither is the file the deployment installs. This one runs
 `openclaw/config/openclaw.json` itself, which is what ADR 0042 set out to make
 possible, and it is the capture the deny-list edit's own revalidation trigger
@@ -36,7 +36,7 @@ construction. One turn per variant, each on a fresh session key, driven with
 The command reports `transport: embedded, fallbackFrom: gateway` and the
 Gateway's own log shows no run, so this is the embedded path even though a
 Gateway was up under token auth.
-`docs/research/openclaw-capability-catalog-and-mcp.md` §3 found the two routes
+`docs/archive/openclaw-capability-catalog-and-mcp.md` §3 found the two routes
 produce the same catalog; that equivalence is carried over rather than
 re-established here.
 
@@ -66,7 +66,7 @@ and subagent tool, and the six `sessions_*` siblings.
 The bundled plugins' own file-transfer and inference tools are absent too, and
 this run does not establish why. Section 4's argument applies to them and its
 run does not: that capture contains no plugin-owned tool to discriminate on.
-`docs/research/openclaw-capability-catalog-and-mcp.md` §4 is where the
+`docs/archive/openclaw-capability-catalog-and-mcp.md` §4 is where the
 distinction was drawn for those five names, and they are carried from it
 unchanged.
 
@@ -131,10 +131,10 @@ is every adapter that has not yet named its own tools.
   `read` and `edit` named again in it.
 - **Invocation.** Every tool here is a catalog entry rather than a call. That
   `edit` is confined to the workspace is `tools.fs.workspaceOnly`, measured in
-  `docs/research/openclaw-workspace-write-path.md` §4 rather than here.
+  `docs/archive/openclaw-workspace-write-path.md` §4 rather than here.
 - **The five plugin-owned denials**, for the reason section 2 gives.
 - **The messaging tool's addressing scope.** Unchanged by this capture and
-  still the gap `docs/research/openclaw-capability-catalog-and-mcp.md` §10
+  still the gap `docs/archive/openclaw-capability-catalog-and-mcp.md` §10
   records.
 
 ## 7. Reproducing this

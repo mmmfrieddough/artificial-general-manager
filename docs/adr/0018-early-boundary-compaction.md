@@ -86,7 +86,7 @@ cannot override current direction, structured memory, repository policy, or
 authoritative current state.
 
 The design-time evidence is recorded in
-`docs/research/openclaw-context-window-and-compaction.md` and must be
+`docs/archive/openclaw-context-window-and-compaction.md` and must be
 revalidated against the pinned release.
 
 ## Consequences
