@@ -1438,6 +1438,12 @@ unacceptable for an assistant that must stay responsive to game-day events.
 Approvals therefore remain conversational, which is inherently non-blocking:
 the turn ends and the owner's reply begins a new one.
 
+The identity `FR-CONV-016` requires is carried by Telegram's own account
+record rather than by any configuration file, so it is applied to the bot
+instead of being deployed with the host, and a rewrite that is never pushed
+leaves no trace on either side. `tools/telegram-identity/` holds the copy and
+reports the difference against a live token.
+
 Presentation is configured deliberately: no tool-call narration or status
 drafts in chat, no acknowledgement reactions, link previews disabled, and
 channel-level infrastructure errors delivered once per cooldown rather than on

@@ -1,0 +1,65 @@
+# Telegram identity
+
+Reports whether the bot's Telegram profile matches the copy tracked here, and
+applies it when asked.
+
+```bash
+python3 apply.py "$TELEGRAM_BOT_TOKEN"
+python3 apply.py "$TELEGRAM_BOT_TOKEN" --apply
+```
+
+Python standard library only, and it anchors its own path, so it runs from any
+directory. Without `--apply` it writes nothing and exits 1 when anything
+differs, which is what makes it usable as a check:
+
+```console
+$ python3 apply.py "$TELEGRAM_BOT_TOKEN"
+name: live 'stale bot' does not match name.txt
+short_description: live '' does not match short-description.txt
+description: live '' does not match description.txt
+
+$ python3 apply.py "$TELEGRAM_BOT_TOKEN" --apply
+name: live 'stale bot' does not match name.txt
+name: applied
+short_description: live '' does not match short-description.txt
+short_description: applied
+description: live '' does not match description.txt
+description: applied
+```
+
+## What the three files are
+
+| File | Cap | Where Telegram shows it |
+| --- | ---: | --- |
+| `name.txt` | 64 | the chat header and the profile |
+| `short-description.txt` | 120 | the profile page, and beside the link when the bot is shared |
+| `description.txt` | 512 | inside the chat itself, for as long as that chat is empty |
+
+`description.txt` is the one that carries the most weight. Telegram shows it
+only while the conversation has no messages in it, which makes it the whole of
+what a new installation presents before it will answer anyone, and it has to
+read correctly both for a stranger who will get no reply and for the owner
+whose id is not in the allowlist yet.
+
+A cap is checked here before the request goes out, so an overlong rewrite is
+named against its file rather than coming back as a rejected field.
+
+## The photo
+
+`--photo <path.jpg>` sets the profile photo, and no image is tracked here: the
+one identity element that is a picture is the installation's own to choose.
+Pick something legible at the size of a chat avatar and separable at a glance
+from the owner's other conversations.
+
+Telegram has no read for it and refuses to reuse one it already holds, so
+unlike the three strings it cannot be compared and is uploaded in full whenever
+the flag is given. Without the flag the photo is left alone. BotFather's
+`/setuserpic` does the same job by hand.
+
+## Why this is a tool rather than a checklist
+
+None of it is configuration. The name, the descriptions, and the photo live in
+Telegram's account record, so nothing the host deploys reaches them and nothing
+notices a rewrite here that was never pushed. A run of this against a live token
+is the only thing that can tell the difference, which is why the drift report is
+the default and applying is the flag.
