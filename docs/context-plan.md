@@ -115,7 +115,7 @@ Total bootstrap injection is separately capped, and files exceeding budget are
 truncated in the injected copy while the file on disk stays intact. At the
 pinned release the injected copy announces the cut rather than hiding it, under
 a warning setting that defaults on
-(`docs/research/openclaw-assembled-context-and-route-budget.md` §4). The caps
+(`docs/archive/openclaw-assembled-context-and-route-budget.md` §4). The caps
 therefore bound the sum of policy, mechanics, and both memory layers, and must
 be pinned and asserted rather than discovered.
 

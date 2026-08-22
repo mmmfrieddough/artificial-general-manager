@@ -11,7 +11,7 @@ which turns receive it, what it accepts, and which setting decides it.
 Everything here was observed on the date above against OpenClaw 2026.7.1
 (`2d2ddc4`) from the `nix develop .#openclaw` shell.
 
-`docs/research/openclaw-capability-catalog-and-mcp.md` §12 named this gap
+`docs/archive/openclaw-capability-catalog-and-mcp.md` §12 named this gap
 explicitly: "absence of the `cron` tool from the catalog says nothing about the
 scheduler." This record closes it and is otherwise the same method.
 
@@ -312,7 +312,7 @@ connect, which the CLI does not do. A short WebSocket client suffices: protocol
 No device pairing was required.
 
 Set `gateway.auth.mode` to `token`, as
-`docs/research/openclaw-capability-catalog-and-mcp.md` §13 already records:
+`docs/archive/openclaw-capability-catalog-and-mcp.md` §13 already records:
 under `none` the CLI falls back to the embedded runtime without saying so, and
 the embedded runtime registers no `cron` tool at all, which reads exactly like
 the owner gate and is not it.

@@ -4,7 +4,7 @@
 **Checked:** August 21, 2026
 
 **Related:** `NFR-OBS-014`, `NFR-OBS-013`, ADR 0050,
-`docs/research/openclaw-session-store-compaction.md`
+`docs/archive/openclaw-session-store-compaction.md`
 
 What the pinned release's session-store retention policy accepts, what those
 settings resolve to, and which of them reaches the artifacts a prune leaves

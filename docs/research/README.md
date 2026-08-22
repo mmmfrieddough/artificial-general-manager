@@ -1,7 +1,9 @@
 # Research records
 
-Dated observations of external behaviour: ESPN's wire surface, the pinned
-OpenClaw release, football data sources. A record here says what was seen, on
+Dated observations of external behaviour this project cannot run locally and
+does not control: ESPN's wire surface, football data sources, draft protocol.
+Observations of the OpenClaw release are in `docs/archive/` and are not
+extended; see that directory's README for why. A record here says what was seen, on
 what date, against what version or season. It authorizes no feature, and
 turning an observation into behaviour is separate work.
 

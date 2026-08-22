@@ -59,7 +59,7 @@ marker, redacts the session id, omits the timestamp prepended to the trigger,
 and truncates nested tool schemas, which drops properties that were sent.
 Composition, size, and injected content survive that. A claim that a capability
 is **absent** does not, and needs a capture of the request itself
-(`docs/research/openclaw-assembled-context-and-route-budget.md` §2.1).
+(`docs/archive/openclaw-assembled-context-and-route-budget.md` §2.1).
 
 The turn it measures is a probe run from the command line, so the channel
 material a delivered conversation adds is not in it.

@@ -6,7 +6,7 @@
 `FR-COMPACT-010`; supersedes the tool policy recorded under `OQ-OPENCLAW-03`;
 constrains `OQ-STATE-02`  
 **Date:** August 21, 2026  
-**Evidence:** `docs/research/openclaw-workspace-write-path.md`
+**Evidence:** `docs/archive/openclaw-workspace-write-path.md`
 
 ## Context
 
@@ -111,7 +111,7 @@ building on this decision rather than a detail to discover afterwards.
   now carries that as a standing prohibition, since the repair looks like a
   correction and breaks the memory layer.
 - Two more tool schemas enter every request, against a context budget that
-  `docs/research/openclaw-capability-catalog-and-mcp.md` §8 already tracks.
+  `docs/archive/openclaw-capability-catalog-and-mcp.md` §8 already tracks.
 - The agent can read every file in its workspace, which is wider than the two
   memory files, though everything in that set is either already injected or
   repository-controlled.

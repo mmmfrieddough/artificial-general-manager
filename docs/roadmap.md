@@ -1,7 +1,7 @@
 # Product Roadmap
 
 **Status:** Durable delivery plan  
-**Last updated:** August 21, 2026
+**Last updated:** August 22, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/testing-strategy.md`, `docs/context-plan.md`,
 `docs/strategy-spec.md`, and
@@ -47,14 +47,25 @@ their position is decided by when that evidence arrives:
 Where regular-season and playoff-specific capability compete for the same
 position, the regular-season one goes first.
 
-## 2. MVP — a deployed assistant that reads
+## 2. MVP: a local assistant that reads
 
 An assistant the owner can hold a conversation with, that reads the real league
 and answers from it. No projection-backed recommendation, no optimizer, no
-write. This phase exists to put the whole host stack under load early: most of
-the project's unresolved implementation questions are questions about the
-pinned OpenClaw release rather than about fantasy football, and none of them
-can be answered from the repository.
+write. It runs from a checkout rather than from a host: `openclaw/config/` is
+portable under ADR 0042, so this phase is reached with `just agent` and a
+Telegram bot token.
+
+**The deployed host is its own phase and follows the draft.** Most of this
+project's unresolved implementation questions are questions about the pinned
+OpenClaw release rather than about fantasy football, and a local run answers
+those at the cost of a command instead of a deploy. Ordering the host first
+front-loads the substrate's unknowns rather than the product's, and the draft
+capability in §3 runs from a checkout either way. What defers with the host:
+Ansible provisioning, the NixOS host configuration, the deploy and teardown
+workflows, the workspace assembly unit, retention sizing, and the ADR 0039
+health collector. What stays here is everything the agent needs in order to
+answer: the packages, the MCP adapters and the tools they expose, the portable
+configuration, the credential path, and the conversation surface.
 
 This is the first vertical slice. Where another document defers a capability
 "from the first slice," this phase is the one it means.
@@ -70,7 +81,7 @@ authorized Telegram message
   -> answer in the owner's Telegram conversation
 ```
 
-### Repository and host foundation
+### Repository foundation, and the host that follows the draft
 
 - Lay out the repository before implementation starts: the `uv` workspace with
   its virtual root, `just` as the task entry point, one flake carrying the whole

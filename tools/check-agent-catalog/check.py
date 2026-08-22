@@ -2,7 +2,7 @@
 """Fail when the deployed agent's configuration widens its model-visible catalog.
 
 Every rule guards a silent failure: the runtime starts and the turn succeeds
-whether or not the capability moved. `docs/research/openclaw-shipped-catalog.md`
+whether or not the capability moved. `docs/archive/openclaw-shipped-catalog.md`
 carries the captures the rules were drawn from.
 """
 

@@ -9,7 +9,7 @@ the evidence behind them.
 
 Revalidate before moving it. The dated observations under `docs/research/` were
 taken against the pinned build, and each document that moves with the pin says
-so in its own revalidation section. `docs/research/openclaw-release-pin.md`
+so in its own revalidation section. `docs/archive/openclaw-release-pin.md`
 records what this pin is and what it clears. The security floor is a lower
 bound, so a newer release clears it by construction and the open question is
 whether a newer advisory has raised it.

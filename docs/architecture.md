@@ -10,7 +10,7 @@
 `docs/research/espn-api-traffic-policy.md`,
 `docs/research/football-status-source-experiment.md`,
 `docs/research/nfl-injury-information.md`, and
-`docs/research/openclaw-telegram-delivery-and-interaction.md`
+`docs/archive/openclaw-telegram-delivery-and-interaction.md`
 
 ## 1. Architectural drivers
 
@@ -1829,7 +1829,7 @@ Home Manager is not used. Every target NixOS owns here is system-level and
 NixOS modules express all of them, including the pinned `nix-openclaw`
 integration, which ships one and accepts an existing configuration file rather
 than insisting on generating an equivalent
-(`docs/research/openclaw-release-pin.md`).
+(`docs/archive/openclaw-release-pin.md`).
 
 ### 9.4 Recovery
 

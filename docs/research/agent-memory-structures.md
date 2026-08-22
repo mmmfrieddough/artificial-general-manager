@@ -117,7 +117,7 @@ When a bootstrap file exceeds its computed budget the on-disk file remains
 intact and the copy injected into model context is truncated. This section
 originally recorded that as silent and without a user-visible warning; against
 the pinned release it is not.
-`docs/research/openclaw-assembled-context-and-route-budget.md` §4 observed the
+`docs/archive/openclaw-assembled-context-and-route-budget.md` §4 observed the
 injected copy carrying a notice section, an inline marker at the cut, a
 re-injected policy digest, and an accounting line, under a
 `bootstrapPromptTruncationWarning` that defaults to `always` and can be turned

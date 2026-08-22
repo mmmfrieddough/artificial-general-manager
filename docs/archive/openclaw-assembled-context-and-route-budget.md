@@ -4,10 +4,10 @@
 **Checked:** August 20, 2026
 **Related:** `NFR-OBS-013`, `NFR-SEC-013`, `OQ-CONTEXT-06`, `OQ-CONTEXT-07`,
 `docs/context-plan.md` §4, `docs/testing-strategy.md` §2.5, ADR 0017, ADR 0018,
-`docs/research/openclaw-capability-catalog-and-mcp.md`,
-`docs/research/openclaw-context-window-and-compaction.md`,
+`docs/archive/openclaw-capability-catalog-and-mcp.md`,
+`docs/archive/openclaw-context-window-and-compaction.md`,
 `docs/research/agent-memory-structures.md`,
-`docs/research/openclaw-session-store-compaction.md`
+`docs/archive/openclaw-session-store-compaction.md`
 
 What produces the assembled model context at this pin, how faithful that
 artifact is to what was sent, and what the compaction configuration in
@@ -15,7 +15,7 @@ artifact is to what was sent, and what the compaction configuration in
 the date above against OpenClaw 2026.7.1 (`2d2ddc4`) from the
 `nix develop .#openclaw` shell.
 
-`docs/research/openclaw-capability-catalog-and-mcp.md` established the catalog
+`docs/archive/openclaw-capability-catalog-and-mcp.md` established the catalog
 and named the trajectory as a candidate assembled-context mechanism. This record
 tests that candidate. Two of its claims are corrected here: the trajectory does
 not carry tool schemas in full (section 3), and over-budget bootstrap truncation
@@ -176,7 +176,7 @@ items, and `attachments` items of `message`. And the `message` tool's
 `gatewayToken` property, present on the wire as a bare `{"type": "string"}`, **is
 absent from the trajectory altogether**.
 
-This corrects `docs/research/openclaw-capability-catalog-and-mcp.md`, which
+This corrects `docs/archive/openclaw-capability-catalog-and-mcp.md`, which
 describes `context.compiled` as carrying the tool schemas in full.
 
 Consequence, and it is a limit on how the artifact may be used. `NFR-SEC-013`
@@ -196,7 +196,7 @@ assertion has to use.
 
 ### 3.1 Reconciling the system prompt size with the previous record
 
-`docs/research/openclaw-capability-catalog-and-mcp.md` §8 measured 11,604
+`docs/archive/openclaw-capability-catalog-and-mcp.md` §8 measured 11,604
 characters for a ten-tool configuration it also described as project-owned
 `AGENTS.md` with `skipBootstrap: true`. This record measures 20,015 for five
 tools, and the difference is the injected file rather than a disagreement:
@@ -265,7 +265,7 @@ release.** `bootstrapPromptTruncationWarning` defaults to `always` and also
 accepts `once` and `off`. `openclaw/config/openclaw.json` does not set it, so the
 deployment gets `always`; setting it to `off` would make truncation silent again
 and is the single value this whole section depends on. This settles the
-disagreement `docs/research/openclaw-capability-catalog-and-mcp.md` §8 left open
+disagreement `docs/archive/openclaw-capability-catalog-and-mcp.md` §8 left open
 between the schema default and `docs/research/agent-memory-structures.md` §5's
 account of silent truncation, in favor of the schema, and on observed behavior
 rather than on schema presence.
@@ -387,7 +387,7 @@ declares `id` and `name` and nothing else. With no `contextTokens` on the entry
 and none on the provider, the runtime budgets 200,000.
 
 The planning assumption throughout `docs/context-plan.md` and
-`docs/research/openclaw-context-window-and-compaction.md` is approximately
+`docs/archive/openclaw-context-window-and-compaction.md` is approximately
 272,000 active tokens. As the configuration is written, it is 200,000.
 
 `contextTokens` on the model entry is the lever, and section 7 verifies the
@@ -499,7 +499,7 @@ assistant   4,519 chars
 Turns 1 to 5 were summarized and **removed**; the tail from turn 6 is verbatim.
 That is the documented behavior, working.
 
-`docs/research/openclaw-session-store-compaction.md` reaches the same boundary
+`docs/archive/openclaw-session-store-compaction.md` reaches the same boundary
 from the storage side: compaction appends a record carrying a summary and a
 `firstKeptEntryId` without rewriting the bytes before it, so the file keeps
 every turn while replay sends the summary plus the turns after the boundary.
