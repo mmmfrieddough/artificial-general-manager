@@ -47,7 +47,9 @@ can reach the agent, and the wildcard only says that whoever gets through is
 treated as the owner. It is set that way because the scheduler tool is withheld
 from any turn without an owner-flagged sender, which would otherwise include
 every scheduled turn, and no narrower entry was found to satisfy that path.
-Narrowing it silently disables scheduling rather than failing loudly.
+Narrowing it silently disables scheduling rather than failing loudly. The
+wildcard gates nothing on its own: `cron` also has to be in `tools.alsoAllow`,
+or the owner-flagged turn has no scheduler to be granted.
 
 ## Environment
 
@@ -143,7 +145,7 @@ either overrides the declaration without touching it.
 
 ## Changing the capability surface
 
-`tools`, `plugins`, and `mcp.servers` decide what the model can call. Four
+`tools`, `plugins`, and `mcp.servers` decide what the model can call. Five
 edits to them look harmless and are not:
 
 - removing `bundle-mcp` from `tools.alsoAllow` drops every MCP tool, and the
@@ -156,8 +158,12 @@ edits to them look harmless and are not:
   agent unable to write either memory file. Deny beats allow, so the allowlist
   does not save them, and the edit reads as a correction restoring a denial that
   belongs beside the others.
+- adding `group:automation` back to `tools.deny` removes `cron`, leaving the
+  reconciliation tick with no way to create, converge, or retire a job. It is
+  the same trap, and the edit reads as tidying `gateway` and
+  `heartbeat_respond` back into the entry they were named out of.
 
-Only the fourth of those is enforced. `tools/check-agent-catalog` covers the
+The last two of those are enforced. `tools/check-agent-catalog` covers the
 edits whose damage is silent, and the first three announce themselves on the
 first request by removing every fantasy operation the agent has, so they live
 here as prose instead. Its README carries the rules.
@@ -171,13 +177,15 @@ than the denials exclude. It is there for the edit that widens the profile or
 the plugin allowlist without meaning to widen these. Widening the profile to
 `coding` was captured to prove it does that, and the catalog did not move.
 
-Three sets of entries name tools instead of groups, each for its own reason.
+Four sets of entries name tools instead of groups, each for its own reason.
 The `sessions` group holds `session_status`, which the `minimal` profile carries
 and the agent keeps, so denying the group would take that with it; all six
 siblings are named, because a profile widened to `coding` admitted four of them
 that only the profile had been holding out. The filesystem group is the case
 above, where the group denial cannot be used at all, so `write` and
-`apply_patch` are named in its place. And `dir_fetch`, `dir_list`, `file_fetch`,
+`apply_patch` are named in its place. The automation group is the same case, so
+`gateway` and `heartbeat_respond` are named in its place, which leaves both
+exactly where the group had them. And `dir_fetch`, `dir_list`, `file_fetch`,
 `file_write`, and `node_inference` belong to bundled plugins rather than to a
 core group at all: the file-transfer plugin contributes a filesystem write path
 that is not in `group:fs`, so no denial written against the core groups reaches

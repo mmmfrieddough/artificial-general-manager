@@ -33,16 +33,18 @@
       "memory_search",
       "memory_get",
       "read",
-      "edit"
+      "edit",
+      "cron"
     ],
     "deny": [
       "group:runtime",
       "group:web",
       "group:ui",
-      "group:automation",
       "group:nodes",
       "group:agents",
       "group:media",
+      "gateway",
+      "heartbeat_respond",
       "write",
       "apply_patch",
       "subagents",

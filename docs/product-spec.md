@@ -1630,14 +1630,16 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   tool profile with a positive per-agent allowlist of required semantic tools,
   bounded knowledge/memory access, and minimal runtime necessities. Explicit
   denials must protect against dangerous groups and configuration drift, with
-  one exception that must not be corrected: `group:fs` must not appear in the
+  two exceptions that must not be corrected: `group:fs` must not appear in the
   deny list, because deny beats allow and denying the group removes the `read`
-  and `edit` of `FR-MEM-012` with it. The unwanted members of that group are
-  denied by name instead, which ADR 0049 records as sufficient. The
-  host messaging tool is allowlisted because suppressed-delivery turns require
-  it to speak; its targeting scope must be confirmed and confined to the
-  owner's conversation, since arbitrary channel addressing would exceed intent.
-  No synchronous question tool is allowlisted.
+  and `edit` of `FR-MEM-012` with it, and `group:automation` must not appear
+  either, because it holds the `cron` of `FR-SCHED-010`. The unwanted members
+  of both groups are denied by name instead, which ADR 0049 records as
+  sufficient and ADR 0047 relies on for `gateway`. The host messaging tool is
+  allowlisted because suppressed-delivery turns require it to speak; its
+  targeting scope must be confirmed and confined to the owner's conversation,
+  since arbitrary channel addressing would exceed intent. No synchronous
+  question tool is allowlisted.
 - **NFR-SEC-019:** The pinned OpenClaw release must be 2026.2.23 or later.
   Earlier releases carry a published permission auto-approval bypass in which
   tool calls were approved from untrusted call metadata.
