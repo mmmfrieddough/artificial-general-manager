@@ -1,7 +1,7 @@
 # Product Roadmap
 
 **Status:** Durable delivery plan  
-**Last updated:** August 22, 2026
+**Last updated:** August 24, 2026
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/testing-strategy.md`, `docs/context-plan.md`,
 `docs/strategy-spec.md`, and
@@ -16,13 +16,14 @@ evidence, tests, and current owner priority.
 
 | Date | What it gates |
 | --- | --- |
-| August 31, 2026 | §3 draft capability complete, polish included. |
+| September 4, 2026 | §3 draft capability complete, polish included. |
 | September 9, 2026 | NFL season opener. Every §4 capability working. |
 
-The league's draft is not yet scheduled. September 1 is the working assumption
-and August 31 follows from it; a later published draft date extends that
-deadline and nothing else does. Both dates are external. **Scope is the
-adjustable quantity** — a phase behind schedule sheds capabilities rather than
+September 4 is the draft deadline, and it sits ahead of any draft this
+installation will run rather than on the day of one. An installation's own draft
+date is its own and is not recorded here; what that date changes is when the
+work gets used, never when it is due. Both dates are external. **Scope is the
+adjustable quantity**: a phase behind schedule sheds capabilities rather than
 its date.
 
 Draft is the only phase with no partial credit. Everything intended for it,
@@ -271,7 +272,7 @@ authorized Telegram message
 - Operational alarms beyond the initial `NFR-OBS-011` set. Each addition must
   name the owner action it implies before it is added.
 
-## 3. Draft — complete by August 31
+## 3. Draft: complete by September 4
 
 Draft depends on exactly two things MVP does not deliver: an ESPN write path
 and derived scheduling. It needs no mechanics handbook, no current fantasy
