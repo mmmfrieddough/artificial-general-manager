@@ -37,6 +37,7 @@ description: applied
 | `name.txt` | 64 | the chat header and the profile |
 | `short-description.txt` | 120 | the profile page, and beside the link when the bot is shared |
 | `description.txt` | 512 | inside the chat itself, for as long as that chat is empty |
+| `photo.jpg` | | the chat list, the chat header, the profile, and mobile notifications |
 
 `description.txt` is the one that carries the most weight. Telegram shows it
 only while the conversation has no messages in it, which makes it the whole of
@@ -49,19 +50,29 @@ named against its file rather than coming back as a rejected field.
 
 ## The photo
 
-`--photo <path.jpg>` sets the profile photo, and no image is tracked here: the
-one identity element that is a picture is the installation's own to choose.
-Pick something legible at the size of a chat avatar and separable at a glance
-from the owner's other conversations.
+`photo.svg` is the drawing and `photo.jpg` is what gets uploaded, because
+`setMyProfilePhoto` takes a static `.JPG` and nothing else. Redraw by editing
+the SVG and rendering it again:
 
-Telegram has no read for it and refuses to reuse one it already holds, so
-unlike the three strings it cannot be compared and is uploaded in full whenever
-the flag is given. Without the flag the photo is left alone. BotFather's
-`/setuserpic` does the same job by hand.
+```bash
+nix run nixpkgs#librsvg -- photo.svg -w 512 -h 512 -o photo.png
+sips -s format jpeg -s formatOptions 90 photo.png --out photo.jpg
+```
+
+It is a chalked football on a slate ground, drawn for the size it is actually
+seen at. Telegram crops it to a circle in a list of other circles, so the mark
+sits well inside the square, carries one shape rather than a scene, and uses
+three laces rather than four because four smear into a single block once the
+avatar is small enough to sit in a notification.
+
+`--photo <path>` is what sends it. Telegram has no read for a profile photo and
+refuses to reuse one it already holds, so unlike the three strings it cannot be
+compared: it uploads in full every time the flag is given, and is left entirely
+alone when it is not. BotFather's `/setuserpic` does the same job by hand.
 
 ## Who runs it
 
-`.github/workflows/deploy.yml` runs `--apply` as its last step, after
+`.github/workflows/deploy.yml` runs `--apply --photo photo.jpg` as its last step, after
 everything touching the host, so the identity converges with each deployment
 and a refusal here leaves a converged host with a stale profile rather than a
 broken one. Run it by hand against the same token when a rewrite should reach
