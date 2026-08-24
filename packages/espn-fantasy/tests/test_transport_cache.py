@@ -161,8 +161,9 @@ async def test_a_caller_waits_for_the_refresh_another_one_is_making() -> None:
 
 
 async def test_a_caller_accepting_nothing_stale_asks_rather_than_waiting() -> None:
-    """What the draft's own state is read at, since a board write turns on it:
-    someone else's answer is not evidence about now, and neither is waiting."""
+    """Accepting nothing older than the moment of asking is what a read before
+    a write does, and neither a stored document nor someone else's refresh in
+    progress answers it."""
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:

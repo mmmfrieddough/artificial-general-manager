@@ -176,7 +176,9 @@ def _enable_wal(connection: sqlite3.Connection) -> None:
 def _migrate(connection: sqlite3.Connection) -> None:
     """Create the schema, under the write lock, so that two processes opening a
     new file at the same moment leave one of them creating it and the other
-    finding it there."""
+    finding it there. Once it exists, opening the file takes no lock at all."""
+    if connection.execute("PRAGMA user_version").fetchone()[0] == _SCHEMA_VERSION:
+        return
     connection.execute("BEGIN IMMEDIATE")
     with connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]

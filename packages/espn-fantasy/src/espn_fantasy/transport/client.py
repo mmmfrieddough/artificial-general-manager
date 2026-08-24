@@ -119,17 +119,12 @@ _MINIMUM_WAIT = 0.001
 _REFRESH_POLL = 0.25
 
 
-class _NotModified:
-    """ESPN's answer that the cached document still stands."""
-
-
-_NOT_MODIFIED = _NotModified()
+_NOT_MODIFIED = object()
+"""ESPN's answer that the document already stored still stands."""
 
 
 @dataclass(frozen=True, slots=True)
 class _CacheContext:
-    """Where one request's answer is kept, and what it was last stored under."""
-
     cache: ReadCache
     key: CacheKey
     etag: str | None
@@ -331,7 +326,7 @@ class EspnHttpClient:
             if holder is not None:
                 self._cache.release_refresh(key, holder)
 
-        if not isinstance(payload, _NotModified):
+        if payload is not _NOT_MODIFIED:
             return payload
         if cached is None:
             raise EspnUnavailableError(
