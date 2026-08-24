@@ -1,0 +1,191 @@
+"""What the draft tools would report to the agent that ESPN did not say."""
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import anyio
+import httpx
+import pytest
+from espn_fantasy.transport import EspnHttpClient, TransportPolicy
+from espn_fantasy_mcp import build_server
+from espn_fantasy_mcp.installation import (
+    CREDENTIALS_PATH_VARIABLE,
+    PROFILE_PATH_VARIABLE,
+    read_credentials,
+)
+from espn_fantasy_mcp.writes import WRITE_MODE_VARIABLE
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult
+
+type MockHandler = Callable[[httpx.Request], httpx.Response]
+
+SEASON = 2026
+LEAGUE_ID = 9998887
+TEAM_ID = 4
+
+
+@pytest.fixture
+def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    profile = tmp_path / "espn-profile.json"
+    profile.write_text(
+        json.dumps({"season": SEASON, "league_id": LEAGUE_ID, "team_id": TEAM_ID})
+    )
+    credentials = tmp_path / "espn-credentials.json"
+    credentials.write_text(json.dumps({"swid": "{SWID}", "espn_s2": "SYNTHETIC"}))
+    monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(profile))
+    monkeypatch.setenv(CREDENTIALS_PATH_VARIABLE, str(credentials))
+
+
+def call(handler: MockHandler, tool: str, arguments: Any = None) -> CallToolResult:
+    def connect() -> EspnHttpClient:
+        return EspnHttpClient(
+            credentials=read_credentials,
+            policy=TransportPolicy(max_attempts=1),
+            transport=httpx.MockTransport(handler),
+            telemetry=lambda record: None,
+        )
+
+    server = build_server(connect)
+    result = anyio.run(server.call_tool, tool, arguments or {})
+    assert isinstance(result, CallToolResult)
+    return result
+
+
+def structured(handler: MockHandler, tool: str, arguments: Any = None) -> Any:
+    result = call(handler, tool, arguments)
+    assert not result.is_error, result.content
+    return result.structured_content
+
+
+def answer(payload: Any) -> MockHandler:
+    return lambda request: httpx.Response(200, json=payload)
+
+
+def schedule_body(**settings: Any) -> dict[str, Any]:
+    return {
+        "settings": {
+            "draftSettings": {"type": "SNAKE", "orderType": "MANUAL"} | settings
+        },
+        "draftDetail": {"drafted": False, "inProgress": False, "picks": []},
+    }
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_deleted_schedule_reports_no_time_rather_than_the_epoch() -> None:
+    # ESPN removes both timestamps when the league is not full an hour ahead,
+    # and a zero would read as a draft that already happened.
+    window = structured(answer(schedule_body()), "espn_get_draft_schedule")
+
+    assert window["date"] is None
+    assert window["available_date"] is None
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_draft_type_and_order_reach_the_agent() -> None:
+    window = structured(
+        answer(schedule_body(date=1788224400000, availableDate=1788220800000)),
+        "espn_get_draft_schedule",
+    )
+
+    assert window["date"] == "2026-09-01T01:00:00Z"
+    assert window["available_date"] == "2026-09-01T00:00:00Z"
+    assert window["draft_type"] == "SNAKE"
+    assert window["order_type"] == "MANUAL"
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_league_the_installation_is_bound_to_is_the_one_read() -> None:
+    # No tool takes a league, a season, or a team, so nothing else selects one.
+    seen: list[httpx.URL] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url)
+        return httpx.Response(200, json=schedule_body())
+
+    structured(handler, "espn_get_draft_schedule")
+
+    assert f"/seasons/{SEASON}/segments/0/leagues/{LEAGUE_ID}" in str(seen[0])
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_stored_board_comes_back_in_the_order_espn_holds_it() -> None:
+    stored = answer(
+        {
+            "id": TEAM_ID,
+            "draftStrategy": {
+                "draftList": [{"playerId": 4429795}, {"playerId": 3139477}]
+            },
+        }
+    )
+
+    assert structured(stored, "espn_get_draft_board") == {"result": [4429795, 3139477]}
+
+
+@pytest.mark.usefixtures("configured")
+def test_an_unconfigured_installation_is_named_rather_than_reported_as_broken(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The failure the owner has to act on is that nothing is configured, and a
+    # tool that merely broke would be retried instead.
+    monkeypatch.delenv(PROFILE_PATH_VARIABLE)
+    monkeypatch.setenv("HOME", "/nonexistent")
+
+    with pytest.raises(ToolError, match="not_configured"):
+        call(answer(schedule_body()), "espn_get_draft_schedule")
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_refusal_reaches_the_agent_as_the_condition_espn_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # One status covers both a draft still to come and a draft already over, so
+    # a refusal that arrived without its condition would be acted on as either.
+    monkeypatch.setenv(WRITE_MODE_VARIABLE, "enabled")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            409,
+            json={
+                "messages": ["Draft is already in progress."],
+                "details": [{"type": "DRAFT_ALREADY_INPROGRESS"}],
+            },
+        )
+
+    write = structured(handler, "espn_submit_draft_board", {"player_ids": [16800]})
+
+    assert write == {
+        "outcome": "refused",
+        "board": None,
+        "reason": "draft_in_progress",
+    }
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_write_the_installation_never_permitted_is_not_reported_as_one_made(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(WRITE_MODE_VARIABLE, raising=False)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("a write left the process")
+
+    write = structured(handler, "espn_submit_draft_board", {"player_ids": [16800]})
+
+    assert write == {"outcome": "not_submitted", "board": None, "reason": "disabled"}
+
+
+@pytest.mark.usefixtures("configured")
+def test_an_empty_board_is_refused_rather_than_sent_as_a_clearance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # ESPN reads an empty list as "clear the board", which would come back
+    # accepted, having thrown away the list the owner was drafting from.
+    monkeypatch.setenv(WRITE_MODE_VARIABLE, "enabled")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("a write left the process")
+
+    with pytest.raises(ToolError):
+        call(handler, "espn_submit_draft_board", {"player_ids": []})

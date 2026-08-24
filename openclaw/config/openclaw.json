@@ -9,14 +9,23 @@
         "enabled": true,
         "command": "espn-fantasy-mcp",
         "toolFilter": {
-          "include": ["espn_get_auth_status"],
+          "include": [
+            "espn_get_auth_status",
+            "espn_get_draft_schedule",
+            "espn_get_draft_board",
+            "espn_get_draft_results",
+            "espn_submit_draft_board"
+          ],
           "exclude": ["prompts_*", "resources_*"]
         }
       },
       "fantasy-tools": {
         "enabled": true,
         "command": "fantasy-tools-mcp",
-        "toolFilter": { "exclude": ["prompts_*", "resources_*"] }
+        "toolFilter": {
+          "include": ["fantasy_build_draft_board"],
+          "exclude": ["prompts_*", "resources_*"]
+        }
       },
       "fantasy-data": {
         "enabled": false,

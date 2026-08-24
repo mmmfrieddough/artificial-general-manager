@@ -49,7 +49,7 @@ have landed and is settled by reading the board, never by sending it again.
 """
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class BoardWrite:
     outcome: BoardWriteOutcome
     board: tuple[int, ...] | None

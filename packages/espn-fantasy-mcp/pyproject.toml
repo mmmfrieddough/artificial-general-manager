@@ -9,6 +9,7 @@ dependencies = [
     "fantasy-state",
     "fantasy-telemetry",
     "mcp>=2.0.0",
+    "pydantic>=2",
 ]
 
 [project.scripts]

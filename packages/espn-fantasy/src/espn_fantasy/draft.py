@@ -11,7 +11,7 @@ id of its own, so a completed pick is this exact value rather than any positive
 id."""
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class DraftSchedule:
     date: datetime | None
     """When the draft starts. Nothing where the league never scheduled one, and
@@ -34,6 +34,14 @@ class DraftSchedule:
     set with `in_progress` already back to false, and only the commissioner's
     draft reset clears it."""
 
+    draft_type: str
+    """ESPN's own token for how the draft runs, and what decides whether the
+    room opens ahead of the start: a snake draft has an hour of room, an
+    autopick draft none."""
+
+    order_type: str
+    """ESPN's own token for how the pick order is set."""
+
 
 @dataclass(frozen=True, slots=True)
 class DraftPick:
@@ -54,7 +62,7 @@ class DraftPick:
     a commissioner picking on the team's behalf."""
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class DraftRecord:
     drafted: bool
     slot_count: int
@@ -100,11 +108,12 @@ def _pick(payload: Mapping[str, Any]) -> DraftPick:
 def parse_draft_schedule(payload: Any) -> DraftSchedule:
     """Build the draft's schedule and state from `mSettings` and `mDraftDetail`.
 
-    The two timestamps are read permissively and the objects holding them
-    strictly, because absence means opposite things at the two levels: a
-    dropped timestamp is a league with no draft, a missing sub-object is a view
-    ESPN did not honour. `picks` is not read, so a view that reduces
-    `draftDetail` to its flags still answers this.
+    The two timestamps are read permissively and everything else strictly,
+    because absence means opposite things: a dropped timestamp is a league with
+    no draft, and anything else missing is a view ESPN did not honour. A reset
+    takes the timestamps and leaves the type and the order in place. `picks` is
+    not read, so a view that reduces `draftDetail` to its flags still answers
+    this.
     """
     payload = payload or {}
     settings = (payload.get("settings") or {}).get("draftSettings")
@@ -117,6 +126,8 @@ def parse_draft_schedule(payload: Any) -> DraftSchedule:
         available_date=_instant(settings.get("availableDate")),
         in_progress=detail["inProgress"],
         drafted=detail["drafted"],
+        draft_type=settings["type"],
+        order_type=settings["orderType"],
     )
 
 

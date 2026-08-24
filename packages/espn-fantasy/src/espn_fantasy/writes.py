@@ -1,7 +1,7 @@
 """Semantic writes: what one puts on the wire, and what a refusal of it meant."""
 
 from collections.abc import Sequence
-from enum import Enum, auto
+from enum import StrEnum, auto
 
 from .draft import parse_draft_board
 from .reads import _parsed
@@ -14,7 +14,11 @@ a read of what a write stored is a separate request to the reads host."""
 DRAFT_BOARD = "draft_board_write"
 
 
-class BoardWriteRefusal(Enum):
+class BoardWriteRefusal(StrEnum):
+    """Why a board write did not land."""
+
+    # `auto()` under `StrEnum` makes each value the lowercased member name, so
+    # renaming a member changes what serializes.
     DRAFT_IN_PROGRESS = auto()
     DRAFT_COMPLETE = auto()
     """Terminal: the board does not reopen on its own, so there is nothing to
