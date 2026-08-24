@@ -290,6 +290,12 @@ requires-dist = [
 name = "fantasy-state"
 version = "0.1.0"
 source = { editable = "packages/fantasy-state" }
+dependencies = [
+    { name = "espn-fantasy" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "espn-fantasy", editable = "packages/espn-fantasy" }]
 
 [[package]]
 name = "fantasy-telemetry"

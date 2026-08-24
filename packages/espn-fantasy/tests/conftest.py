@@ -3,7 +3,14 @@ from collections.abc import Callable, Coroutine
 import httpx
 import pytest
 from espn_fantasy import EspnCredentials
-from espn_fantasy.transport import EspnHttpClient, RequestTelemetry, TransportPolicy
+from espn_fantasy.transport import (
+    CachedRead,
+    CacheKey,
+    EspnHttpClient,
+    ReadCache,
+    RequestTelemetry,
+    TransportPolicy,
+)
 
 SWID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}"
 ESPN_S2 = "SECRETESPNS2VALUE"
@@ -49,12 +56,51 @@ def build_client(
     clock: FakeClock,
     policy: TransportPolicy | None = None,
     telemetry: Callable[[RequestTelemetry], None] | None = None,
+    cache: ReadCache | None = None,
 ) -> EspnHttpClient:
     return EspnHttpClient(
         credentials=lambda: EspnCredentials(swid=SWID, espn_s2=ESPN_S2),
         policy=policy if policy is not None else TransportPolicy(),
+        cache=cache,
         transport=httpx.MockTransport(handler),
         telemetry=telemetry if telemetry is not None else (lambda record: None),
         sleep=clock.sleep,
         monotonic=clock.monotonic,
     )
+
+
+class FakeCache:
+    """The shared file, in a dictionary, with the same expiry the file has."""
+
+    def __init__(self, now: Callable[[], float], *, lease: float = 30.0) -> None:
+        self._now = now
+        self._lease = lease
+        self.documents: dict[CacheKey, tuple[str, str | None, float]] = {}
+        self.leases: dict[CacheKey, float] = {}
+
+    def load(self, key: CacheKey) -> CachedRead | None:
+        held = self.documents.get(key)
+        if held is None:
+            return None
+        document, etag, retrieved_at = held
+        return CachedRead(document=document, etag=etag, age=self._now() - retrieved_at)
+
+    def store(self, key: CacheKey, *, document: str, etag: str | None) -> None:
+        self.documents[key] = (document, etag, self._now())
+
+    def renew(self, key: CacheKey) -> None:
+        document, etag, _ = self.documents[key]
+        self.documents[key] = (document, etag, self._now())
+
+    def invalidate(self, dataset: str) -> None:
+        for key in [key for key in self.documents if key.dataset == dataset]:
+            del self.documents[key]
+
+    def claim_refresh(self, key: CacheKey) -> str | None:
+        if self.leases.get(key, 0.0) > self._now():
+            return None
+        self.leases[key] = self._now() + self._lease
+        return "holder"
+
+    def release_refresh(self, key: CacheKey, holder: str) -> None:
+        del self.leases[key]

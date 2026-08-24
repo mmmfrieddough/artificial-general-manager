@@ -12,12 +12,18 @@ from espn_fantasy import (
     read_draft_record,
     read_draft_schedule,
 )
-from espn_fantasy.transport import EspnHttpClient
+from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
+from fantasy_state import open_read_cache
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
-from .installation import is_configured, read_credentials, read_installation
+from .installation import (
+    is_configured,
+    read_credentials,
+    read_installation,
+    state_path,
+)
 from .writes import BoardWrite, configured_write_mode, submit_draft_board
 
 SERVICE = "espn-fantasy-mcp"
@@ -29,7 +35,10 @@ class ConnectionStatus:
 
 
 def open_connection() -> EspnHttpClient:
-    return EspnHttpClient(credentials=read_credentials)
+    return EspnHttpClient(
+        credentials=read_credentials,
+        cache=open_read_cache(state_path(), source=CACHE_SOURCE),
+    )
 
 
 def build_server(connect: Callable[[], EspnHttpClient] = open_connection) -> MCPServer:

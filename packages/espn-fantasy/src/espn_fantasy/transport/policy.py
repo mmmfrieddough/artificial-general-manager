@@ -63,6 +63,10 @@ class TransportPolicy:
     # longer delay is still honoured; the caller is refused instead of waiting.
     max_server_directed_delay: float = 60.0
 
+    # How long a caller waits on the refresh another one is already making
+    # before asking for itself. Long enough to cover an ordinary read.
+    refresh_wait: float = 5.0
+
     # Counted per failed operation, not per attempt.
     cooldown_after_failures: int = 3
     cooldown_duration: float = 300.0
