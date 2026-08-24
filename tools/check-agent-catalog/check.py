@@ -2,8 +2,7 @@
 """Fail when the deployed agent's configuration widens its model-visible catalog.
 
 Every rule guards a silent failure: the runtime starts and the turn succeeds
-whether or not the capability moved. `docs/archive/openclaw-shipped-catalog.md`
-carries the captures the rules were drawn from.
+whether or not the capability moved.
 """
 
 import json
@@ -21,6 +20,9 @@ PROHIBITED = {
     "group:web": "web search and fetch",
     "group:ui": "the browser and canvas",
     "group:agents": "the skill workshop and the goal and plan tools",
+    # `group:automation` cannot be used here, because the scheduler belongs to
+    # it and is admitted.
+    "gateway": "configuration and self-update through the Gateway",
     "subagents": "subagent creation",
     "sessions_spawn": "session spawning",
     # `group:fs` cannot be used for these two, so they are named instead.
@@ -64,6 +66,12 @@ def _rules(config: dict):
     for entry in MEMORY_TOOLS:
         if entry not in allow:
             yield f"tools.alsoAllow is missing {entry}, which the memory layer needs"
+
+    if "group:automation" in deny:
+        yield "tools.deny names group:automation, which removes cron with it"
+
+    if "cron" not in allow:
+        yield "tools.alsoAllow is missing cron, which the tick reconciles jobs with"
 
     if tools.get("fs", {}).get("workspaceOnly") is not True:
         yield "tools.fs.workspaceOnly is not true, which is what confines read and edit"

@@ -31,7 +31,7 @@ def test_every_rule_fires(tmp_path: Path) -> None:
             "profile": "coding",
             "toolSearch": True,
             "alsoAllow": ["bundle-mcp", "message"],
-            "deny": ["group:fs"],
+            "deny": ["group:fs", "group:automation"],
             "sandbox": {"tools": {"alsoAllow": ["message"]}},
         },
         "mcp": {
@@ -49,17 +49,20 @@ def test_every_rule_fires(tmp_path: Path) -> None:
     assert "tools.toolSearch is not false" in result.stdout
     for entry in ("group:runtime", "group:web", "group:ui", "group:agents"):
         assert f"tools.deny is missing {entry}," in result.stdout
-    for entry in ("subagents", "sessions_spawn", "write", "apply_patch"):
+    for entry in ("gateway", "subagents", "sessions_spawn", "write", "apply_patch"):
         assert f"tools.deny is missing {entry}," in result.stdout
     assert "tools.deny names group:fs" in result.stdout
+    assert "tools.deny names group:automation" in result.stdout
     assert "tools.alsoAllow is missing read" in result.stdout
     assert "tools.alsoAllow is missing edit" in result.stdout
+    assert "tools.alsoAllow is missing cron" in result.stdout
     assert "tools.fs.workspaceOnly is not true" in result.stdout
     assert "mcp.servers.espn-fantasy does not exclude" in result.stdout
     assert "tools.sandbox.tools.alsoAllow is missing bundle-mcp" in result.stdout
-    # Eight prohibitions, group:fs, two memory tools, the profile, tool search,
-    # workspaceOnly, the one server, and the one unrepeated sandbox entry.
-    assert "16 violation(s) found." in result.stdout
+    # Nine prohibitions, the two group denials, two memory tools, cron, the
+    # profile, tool search, workspaceOnly, the one server, and the one
+    # unrepeated sandbox entry.
+    assert "19 violation(s) found." in result.stdout
 
 
 def test_the_sandbox_gate_is_checked_only_when_sandboxing_is_on(tmp_path: Path) -> None:
@@ -75,4 +78,4 @@ def test_the_sandbox_gate_is_checked_only_when_sandboxing_is_on(tmp_path: Path) 
 
     assert result.returncode == 1, result.stdout
     assert "tools.sandbox.tools.alsoAllow is missing read" in result.stdout
-    assert "6 violation(s) found." in result.stdout
+    assert "7 violation(s) found." in result.stdout
