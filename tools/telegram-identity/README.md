@@ -4,21 +4,24 @@ Reports whether the bot's Telegram profile matches the copy tracked here, and
 applies it when asked.
 
 ```bash
-python3 apply.py "$TELEGRAM_BOT_TOKEN"
-python3 apply.py "$TELEGRAM_BOT_TOKEN" --apply
+python3 apply.py
+python3 apply.py --apply
 ```
+
+`TELEGRAM_BOT_TOKEN` supplies the bot, which is the variable the rest of the
+deployment already carries it in and keeps it out of this process's `argv`.
 
 Python standard library only, and it anchors its own path, so it runs from any
 directory. Without `--apply` it writes nothing and exits 1 when anything
 differs, which is what makes it usable as a check:
 
 ```console
-$ python3 apply.py "$TELEGRAM_BOT_TOKEN"
+$ python3 apply.py
 name: live 'stale bot' does not match name.txt
 short_description: live '' does not match short-description.txt
 description: live '' does not match description.txt
 
-$ python3 apply.py "$TELEGRAM_BOT_TOKEN" --apply
+$ python3 apply.py --apply
 name: live 'stale bot' does not match name.txt
 name: applied
 short_description: live '' does not match short-description.txt
@@ -55,6 +58,14 @@ Telegram has no read for it and refuses to reuse one it already holds, so
 unlike the three strings it cannot be compared and is uploaded in full whenever
 the flag is given. Without the flag the photo is left alone. BotFather's
 `/setuserpic` does the same job by hand.
+
+## Who runs it
+
+`.github/workflows/deploy.yml` runs `--apply` as its last step, after
+everything touching the host, so the identity converges with each deployment
+and a refusal here leaves a converged host with a stale profile rather than a
+broken one. Run it by hand against the same token when a rewrite should reach
+the bot sooner than the next deploy.
 
 ## Why this is a tool rather than a checklist
 

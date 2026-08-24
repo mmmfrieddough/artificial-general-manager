@@ -9,6 +9,7 @@ rewrite here that was never pushed.
 import argparse
 import json
 import mimetypes
+import os
 import sys
 import urllib.error
 import urllib.parse
@@ -87,7 +88,6 @@ def _upload_photo(api_root: str, token: str, photo: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("token", help="the bot token, from BotFather")
     parser.add_argument(
         "--apply",
         action="store_true",
@@ -102,6 +102,12 @@ def main() -> int:
     parser.add_argument("--api-root", default="https://api.telegram.org")
     arguments = parser.parse_args()
 
+    # The variable the rest of the deployment already carries the token in,
+    # rather than an argument, which would put it in this process's `argv`.
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    if not token:
+        raise LookupError("TELEGRAM_BOT_TOKEN is missing or empty")
+
     # Every cap is checked before any request, so an overlong file cannot leave
     # the profile half rewritten.
     wanted = {}
@@ -115,7 +121,7 @@ def main() -> int:
 
     drifted = False
     for field, (filename, setter, getter, _) in FIELDS.items():
-        live = _read(arguments.api_root, arguments.token, getter, field)
+        live = _read(arguments.api_root, token, getter, field)
         if live == wanted[field]:
             print(f"{field}: matches")
             continue
@@ -123,14 +129,14 @@ def main() -> int:
         drifted = True
         print(f"{field}: live {live!r} does not match {filename}")
         if arguments.apply:
-            _call(arguments.api_root, arguments.token, setter, {field: wanted[field]})
+            _call(arguments.api_root, token, setter, {field: wanted[field]})
             print(f"{field}: applied")
 
     if arguments.photo:
         drifted = True
         print(f"photo: {arguments.photo} is not read back, so it cannot be compared")
         if arguments.apply:
-            _upload_photo(arguments.api_root, arguments.token, arguments.photo)
+            _upload_photo(arguments.api_root, token, arguments.photo)
             print("photo: applied")
 
     return 1 if drifted and not arguments.apply else 0
