@@ -163,7 +163,17 @@
         "id": "TELEGRAM_BOT_TOKEN"
       },
       "dmPolicy": "allowlist",
-      "groupPolicy": "disabled"
+      "groupPolicy": "disabled",
+      "streaming": {
+        "mode": "off"
+      },
+      "reactionLevel": "off",
+      "linkPreview": false,
+      "responsePrefix": "🏈",
+      "markdown": {
+        "tables": "bullets"
+      },
+      "errorPolicy": "once"
     }
   },
   "commands": {

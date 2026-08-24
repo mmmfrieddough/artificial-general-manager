@@ -173,3 +173,16 @@ jobs:
           # The summary only. The assembled text stays on the host.
           cat "$RUNNER_TEMP/assembled-context.md" >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
+      # Last, because none of it touches the host: Telegram holds the bot's
+      # name and descriptions in its own account record, so this step failing
+      # leaves a converged host with a stale profile rather than a broken one.
+      - name: Converge the bot's Telegram identity
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          # The three strings are read before they are written and only the
+          # ones that differ are sent. The photo has no read and cannot be
+          # reused from a file id, so it goes every run whatever it holds.
+          python3 tools/telegram-identity/apply.py --apply \
+            --photo tools/telegram-identity/photo.jpg \
+            >> "$GITHUB_STEP_SUMMARY"
