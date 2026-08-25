@@ -6,11 +6,15 @@ from importlib.metadata import version
 from typing import Annotated, Literal
 
 from espn_fantasy import (
+    LAST_PROJECTED_WEEK,
     DraftRecord,
     DraftSchedule,
+    PlayerRead,
     read_draft_board,
     read_draft_record,
     read_draft_schedule,
+    read_league,
+    read_players,
 )
 from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
 from fantasy_state import open_read_cache
@@ -111,6 +115,71 @@ def build_server(connect: Callable[[], EspnHttpClient] = open_connection) -> MCP
         installation = read_installation()
         return await read_draft_record(
             espn, season=installation.season, league_id=installation.league_id
+        )
+
+    @server.tool()
+    async def espn_get_players(
+        player_ids: Annotated[Sequence[int], Field(min_length=1)],
+        scoring_period: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = (
+            None
+        ),
+    ) -> PlayerRead:
+        """What ESPN publishes for the named players, under this league's scoring.
+
+        `player_ids` names a set, and a defence is addressed by the negative id
+        it carries everywhere else. An id ESPN does not know comes back absent
+        rather than as a failure, so compare what arrived against what you
+        asked for. `scoring_period` is the week to project, and defaults to the
+        week the league is on; ESPN publishes no weekly figure past the last
+        week this accepts.
+
+        Every figure arrives with the surface it belongs to, and the four are
+        different questions that must not be answered with one another. A
+        `projection` over a `week` whose `scoring_period` is the one asked for
+        is ESPN's pregame forecast, applied to this league's scoring rules; it
+        is the only forecast there is, and where it is absent nothing may stand
+        in for it. A `projection` over a `season` is a full-season total
+        carrying no injury discount. An `actual` over a `week` is a game ESPN
+        has scored, identified by the NFL `game_id` it was scored in; nothing
+        published says whether that game has finished, so a week now being
+        played is a total still moving. The most recent of those come back,
+        reaching into last season to fill the window. An `actual` over a
+        `season` is the running total for the season being read, and no other
+        season's arrives.
+
+        `points` is ESPN's central estimate and nothing more: not a mean, a
+        median, a floor, or a ceiling, and no spread is published beside it.
+        `average` is per-game and populated on season surfaces alone.
+
+        **`points` of null is unknown, never zero.** ESPN sends a total of zero
+        for a figure it holds no data for, so the number alone cannot be
+        trusted: `component_count` is how many raw stats back it, and zero of
+        them is what makes the total meaningless. A played game really worth
+        nothing arrives with components and a real zero, and a weekly total can
+        also be genuinely negative, so a total that is merely falsy says
+        nothing on its own.
+
+        `age_seconds` is how long ago ESPN last confirmed these figures. Zero
+        is a figure ESPN stands behind now, and anything above it was reused
+        rather than asked for, which for a projection is not the same thing.
+
+        `injury_status` is absent for a defence and present for everyone else.
+        `lineup_locked`, `roster_locked` and `trade_locked` are what has already
+        closed for this player. The remaining ids and tokens are ESPN's own,
+        and nothing here translates them.
+        """
+        installation = read_installation()
+        if scoring_period is None:
+            league = await read_league(
+                espn, season=installation.season, league_id=installation.league_id
+            )
+            scoring_period = league.current_scoring_period
+        return await read_players(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            scoring_period=scoring_period,
+            player_ids=player_ids,
         )
 
     @server.tool()

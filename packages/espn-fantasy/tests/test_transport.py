@@ -112,9 +112,8 @@ async def test_a_read_retries_a_transient_status_and_backs_off() -> None:
 
     clock = FakeClock()
     client = build_client(handler, clock=clock)
-    assert await client.get_json(operation="league_settings", url=LEAGUE_URL) == {
-        "ok": True
-    }
+    answer = await client.get_json(operation="league_settings", url=LEAGUE_URL)
+    assert answer.payload == {"ok": True}
     await client.aclose()
 
     assert not statuses

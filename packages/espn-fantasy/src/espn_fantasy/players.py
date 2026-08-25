@@ -12,17 +12,27 @@ from typing import Any
 
 
 class StatKind(Enum):
-    """ESPN's `statSourceId`."""
+    """Whether ESPN measured a figure or forecast it."""
 
-    ACTUAL = 0
-    PROJECTION = 1
+    ACTUAL = "actual"
+    PROJECTION = "projection"
 
 
 class StatHorizon(Enum):
-    """ESPN's `statSplitTypeId`."""
+    """The span a figure covers."""
 
-    SEASON = 0
-    WEEK = 1
+    SEASON = "season"
+    WEEK = "week"
+
+
+_SOURCE_IDS = {StatKind.ACTUAL: 0, StatKind.PROJECTION: 1}
+"""ESPN's `statSourceId`, which is also the leading digit of a stat id."""
+
+_SPLIT_IDS = {StatHorizon.SEASON: 0, StatHorizon.WEEK: 1}
+"""ESPN's `statSplitTypeId`, and the digit after it."""
+
+_KIND_BY_SOURCE_ID = {source: kind for kind, source in _SOURCE_IDS.items()}
+_HORIZON_BY_SPLIT_ID = {split: horizon for horizon, split in _SPLIT_IDS.items()}
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,7 +63,7 @@ class StatSurface:
             if self.horizon is StatHorizon.SEASON
             else f"{self.season}{self.scoring_period}"
         )
-        return f"{self.kind.value}{self.horizon.value}{external}"
+        return f"{_SOURCE_IDS[self.kind]}{_SPLIT_IDS[self.horizon]}{external}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,9 +163,9 @@ class Player:
 
 
 def _surface(payload: Mapping[str, Any]) -> StatSurface:
-    horizon = StatHorizon(payload["statSplitTypeId"])
+    horizon = _HORIZON_BY_SPLIT_ID[payload["statSplitTypeId"]]
     return StatSurface(
-        kind=StatKind(payload["statSourceId"]),
+        kind=_KIND_BY_SOURCE_ID[payload["statSourceId"]],
         horizon=horizon,
         season=payload["seasonId"],
         scoring_period=(

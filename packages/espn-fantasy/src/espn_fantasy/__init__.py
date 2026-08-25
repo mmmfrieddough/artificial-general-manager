@@ -20,6 +20,8 @@ from .players import (
     StatSurface,
 )
 from .reads import (
+    LAST_PROJECTED_WEEK,
+    PlayerRead,
     read_draft_board,
     read_draft_record,
     read_draft_schedule,
@@ -46,6 +48,7 @@ from .transactions import (
 from .writes import BoardWriteRefusal, classify_board_write_refusal, write_draft_board
 
 __all__ = [
+    "LAST_PROJECTED_WEEK",
     "AcquisitionRules",
     "ActivityMessage",
     "ActivityTopic",
@@ -62,6 +65,7 @@ __all__ = [
     "NflGame",
     "NflSeasonSchedule",
     "Player",
+    "PlayerRead",
     "ProTeam",
     "Roster",
     "RosterEntry",

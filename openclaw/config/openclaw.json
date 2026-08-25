@@ -14,6 +14,7 @@
             "espn_get_draft_schedule",
             "espn_get_draft_board",
             "espn_get_draft_results",
+            "espn_get_players",
             "espn_submit_draft_board"
           ],
           "exclude": ["prompts_*", "resources_*"]

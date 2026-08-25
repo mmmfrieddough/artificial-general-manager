@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from .activity import ActivityTopic, activity_filter, parse_activity
@@ -43,6 +44,11 @@ TRANSACTIONS = "transactions"
 DEFAULT_RECENT_RESULTS = 4
 """Recent enough to show a trend without reaching back past a role change."""
 
+LAST_PROJECTED_WEEK = 18
+"""The furthest week ESPN carries a weekly figure for, past the final period a
+league of its own sets. Beyond it a read comes back carrying none, which reads
+exactly like a player ESPN forecasts nothing for."""
+
 DEFAULT_POOL_LIMIT = 50
 """A filter carrying no bound returns the entire pool, several megabytes of it."""
 
@@ -60,6 +66,20 @@ BEFORE_WRITE_MAX_AGE = 0.0
 """What the draft's own state is read at, since it decides whether a board
 write may go at all. ESPN has been seen opening a draft ahead of its scheduled
 start, so a value read a minute ago says nothing about now."""
+
+
+@dataclass(frozen=True)
+class PlayerRead:
+    """The players a read returned, and how current their figures are."""
+
+    players: tuple[Player, ...]
+    scoring_period: int
+    """The week the projection was asked for. A player carrying no projection
+    is no evidence of which week was missing one."""
+
+    age_seconds: float
+    """Seconds since ESPN last confirmed these figures, zero where this read is
+    what asked."""
 
 
 def _league_url(season: int, league_id: int) -> str:
@@ -89,13 +109,13 @@ async def read_draft_board(
     the client carries and reports an empty board for any other team rather
     than refusing the read.
     """
-    payload = await http.get_json(
+    answer = await http.get_json(
         operation=DRAFT_BOARD,
         url=f"{_league_url(season, league_id)}/teams/{team_id}",
         params={"view": "mTeam"},
         max_age=max_age,
     )
-    board = _parsed(DRAFT_BOARD, payload, parse_draft_board)
+    board = _parsed(DRAFT_BOARD, answer.payload, parse_draft_board)
     return () if board is None else board
 
 
@@ -113,13 +133,13 @@ async def read_draft_record(
     is what the draft did, and a later trade or drop moves the player without
     moving the pick.
     """
-    payload = await http.get_json(
+    answer = await http.get_json(
         operation=DRAFT_RECORD,
         url=_league_url(season, league_id),
         params={"view": "mDraftDetail"},
         max_age=max_age,
     )
-    return _parsed(DRAFT_RECORD, payload, parse_draft_record)
+    return _parsed(DRAFT_RECORD, answer.payload, parse_draft_record)
 
 
 async def read_draft_schedule(
@@ -135,13 +155,13 @@ async def read_draft_schedule(
     delete when the league is not full an hour ahead, so a value read earlier
     may no longer hold.
     """
-    payload = await http.get_json(
+    answer = await http.get_json(
         operation=DRAFT_SCHEDULE,
         url=_league_url(season, league_id),
         params={"view": ["mSettings", "mDraftDetail"]},
         max_age=max_age,
     )
-    return _parsed(DRAFT_SCHEDULE, payload, parse_draft_schedule)
+    return _parsed(DRAFT_SCHEDULE, answer.payload, parse_draft_schedule)
 
 
 async def read_league(
@@ -156,13 +176,13 @@ async def read_league(
     This view drops `teams` and `members`, which the view-less body returns, so
     naming a team or its owner takes a second read.
     """
-    payload = await http.get_json(
+    answer = await http.get_json(
         operation=LEAGUE,
         url=_league_url(season, league_id),
         params={"view": "mSettings"},
         max_age=max_age,
     )
-    return _parsed(LEAGUE, payload, parse_league)
+    return _parsed(LEAGUE, answer.payload, parse_league)
 
 
 async def read_league_schedule(
@@ -173,26 +193,26 @@ async def read_league_schedule(
     max_age: float = DEFAULT_MAX_AGE,
 ) -> LeagueSchedule:
     """Every matchup of the season, with the period in progress scored."""
-    payload = await http.get_json(
+    answer = await http.get_json(
         operation=LEAGUE_SCHEDULE,
         url=_league_url(season, league_id),
         params={"view": ["mMatchupScore", "mSettings"]},
         max_age=max_age,
     )
-    return _parsed(LEAGUE_SCHEDULE, payload, parse_league_schedule)
+    return _parsed(LEAGUE_SCHEDULE, answer.payload, parse_league_schedule)
 
 
 async def read_nfl_season_schedule(
     http: EspnHttpClient, *, season: int, max_age: float = DEFAULT_MAX_AGE
 ) -> NflSeasonSchedule:
     """Kickoffs, byes, and lock eligibility for the whole NFL season."""
-    payload = await http.get_json(
+    answer = await http.get_json(
         operation=NFL_SCHEDULE,
         url=f"{READS_BASE}/seasons/{season}",
         params={"view": "proTeamSchedules_wl"},
         max_age=max_age,
     )
-    return _parsed(NFL_SCHEDULE, payload, parse_nfl_season_schedule)
+    return _parsed(NFL_SCHEDULE, answer.payload, parse_nfl_season_schedule)
 
 
 async def read_players(
@@ -206,15 +226,15 @@ async def read_players(
     limit: int | None = DEFAULT_POOL_LIMIT,
     recent_results: int = DEFAULT_RECENT_RESULTS,
     max_age: float = DEFAULT_MAX_AGE,
-) -> tuple[Player, ...]:
+) -> PlayerRead:
     """Players with the week's projection and their most recent results.
 
     `scoring_period` selects the projected week: ESPN returns that one and no
-    other, and nothing beyond week 18. `player_ids` names an exact set and
-    supersedes `limit`; without it the read is bounded, and ordered by how
-    widely a player is owned.
+    other, and nothing past `LAST_PROJECTED_WEEK`. `player_ids` names an exact
+    set and supersedes `limit`; without it the read is bounded, and ordered by
+    how widely a player is owned.
     """
-    payload = await http.get_json(
+    answer = await http.get_json(
         operation=PLAYERS,
         url=_league_url(season, league_id),
         params={"view": "kona_player_info", "scoringPeriodId": scoring_period},
@@ -230,7 +250,11 @@ async def read_players(
         ),
         max_age=max_age,
     )
-    return _parsed(PLAYERS, payload, parse_players)
+    return PlayerRead(
+        players=_parsed(PLAYERS, answer.payload, parse_players),
+        scoring_period=scoring_period,
+        age_seconds=answer.age,
+    )
 
 
 async def read_teams(
@@ -241,13 +265,13 @@ async def read_teams(
     max_age: float = DEFAULT_MAX_AGE,
 ) -> tuple[Team, ...]:
     """Every team, with its owners and its standing."""
-    payload = await http.get_json(
+    answer = await http.get_json(
         operation=TEAMS,
         url=_league_url(season, league_id),
         params={"view": "mTeam"},
         max_age=max_age,
     )
-    return _parsed(TEAMS, payload, parse_teams)
+    return _parsed(TEAMS, answer.payload, parse_teams)
 
 
 async def read_roster(
@@ -263,13 +287,13 @@ async def read_roster(
     `X-Fantasy-Filter` has no teams collection, so this sub-resource is the
     only way to ask for a single roster rather than every roster in the league.
     """
-    payload = await http.get_json(
+    answer = await http.get_json(
         operation=ROSTER,
         url=f"{_league_url(season, league_id)}/teams/{team_id}",
         params={"view": "mRoster"},
         max_age=max_age,
     )
-    return _parsed(ROSTER, payload, parse_roster)
+    return _parsed(ROSTER, answer.payload, parse_roster)
 
 
 async def read_rosters(
@@ -280,13 +304,13 @@ async def read_rosters(
     max_age: float = DEFAULT_MAX_AGE,
 ) -> tuple[Roster, ...]:
     """Every team's roster, several times the size of a single one."""
-    payload = await http.get_json(
+    answer = await http.get_json(
         operation=ROSTERS,
         url=_league_url(season, league_id),
         params={"view": "mRoster"},
         max_age=max_age,
     )
-    return _parsed(ROSTERS, payload, parse_rosters)
+    return _parsed(ROSTERS, answer.payload, parse_rosters)
 
 
 async def read_recent_activity(
@@ -305,14 +329,14 @@ async def read_recent_activity(
     to process writes nothing here for anyone, including the team that filed
     it.
     """
-    payload = await http.get_json(
+    answer = await http.get_json(
         operation=ACTIVITY,
         url=f"{_league_url(season, league_id)}/communication/",
         params={"view": "kona_league_communication"},
         fantasy_filter=json.dumps(activity_filter(limit=limit, offset=offset)),
         max_age=max_age,
     )
-    return _parsed(ACTIVITY, payload, parse_activity)
+    return _parsed(ACTIVITY, answer.payload, parse_activity)
 
 
 async def read_transactions(
@@ -328,13 +352,13 @@ async def read_transactions(
     pending claim is absent here even when the reading account created the
     league.
     """
-    payload = await http.get_json(
+    answer = await http.get_json(
         operation=TRANSACTIONS,
         url=_league_url(season, league_id),
         params={"view": "mTransactions2"},
         max_age=max_age,
     )
-    return _parsed(TRANSACTIONS, payload, parse_transactions)
+    return _parsed(TRANSACTIONS, answer.payload, parse_transactions)
 
 
 async def read_pending_transactions(
@@ -351,10 +375,10 @@ async def read_pending_transactions(
     empty result is the one dependable sign that nothing is outstanding, the
     history view having left every resolved record reading as pending.
     """
-    payload = await http.get_json(
+    answer = await http.get_json(
         operation=PENDING_TRANSACTIONS,
         url=_league_url(season, league_id),
         params={"view": "mPendingTransactions"},
         max_age=max_age,
     )
-    return _parsed(PENDING_TRANSACTIONS, payload, parse_pending_transactions)
+    return _parsed(PENDING_TRANSACTIONS, answer.payload, parse_pending_transactions)

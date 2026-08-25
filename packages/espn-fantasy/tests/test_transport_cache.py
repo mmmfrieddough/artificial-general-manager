@@ -58,7 +58,8 @@ async def test_a_read_within_its_max_age_is_answered_without_asking_espn() -> No
     second = await client.get_json(operation=LEAGUE, url=LEAGUE_URL, max_age=60.0)
     await client.aclose()
 
-    assert first == second == {"id": 1}
+    assert first.payload == second.payload == {"id": 1}
+    assert (first.age, second.age) == (0.0, 30.0)
     assert len(seen) == 1
 
 
@@ -84,7 +85,9 @@ async def test_a_read_past_its_max_age_revalidates_and_reuses_the_document() -> 
     renewed = await client.get_json(operation=LEAGUE, url=LEAGUE_URL, max_age=60.0)
     await client.aclose()
 
-    assert revalidated == renewed == {"id": 1}
+    assert revalidated.payload == renewed.payload == {"id": 1}
+    # The reuse is as old as the confirmation, not as old as the document.
+    assert (revalidated.age, renewed.age) == (0.0, 30.0)
     assert len(seen) == 2
     assert [record.outcome for record in records] == ["ok", "not_modified", "cached"]
 
@@ -106,12 +109,12 @@ async def test_a_changed_document_replaces_the_one_stored_under_its_key() -> Non
     client = build_client(handler, clock=clock, cache=cache)
 
     clock.now += 120.0
-    payload = await client.get_json(operation=LEAGUE, url=LEAGUE_URL, max_age=60.0)
+    answer = await client.get_json(operation=LEAGUE, url=LEAGUE_URL, max_age=60.0)
     clock.now += 120.0
     await client.get_json(operation=LEAGUE, url=LEAGUE_URL, max_age=60.0)
     await client.aclose()
 
-    assert payload == {"id": 2}
+    assert answer.payload == {"id": 2}
     assert seen[0].headers["if-none-match"] == 'W/"first"'
     assert seen[1].headers["if-none-match"] == 'W/"second"'
 
@@ -131,8 +134,8 @@ async def test_two_views_of_one_league_do_not_answer_for_each_other() -> None:
     )
     await client.aclose()
 
-    assert settings == {"view": "mSettings"}
-    assert teams == {"view": "mTeam"}
+    assert settings.payload == {"view": "mSettings"}
+    assert teams.payload == {"view": "mTeam"}
 
 
 async def test_a_caller_waits_for_the_refresh_another_one_is_making() -> None:
@@ -152,10 +155,10 @@ async def test_a_caller_waits_for_the_refresh_another_one_is_making() -> None:
     cache.claim_refresh(key)
     clock.lands(cache, key, '{"id": 2}')
     client = build_client(handler, clock=clock, cache=cache, telemetry=records.append)
-    payload = await client.get_json(operation=LEAGUE, url=LEAGUE_URL, max_age=60.0)
+    answer = await client.get_json(operation=LEAGUE, url=LEAGUE_URL, max_age=60.0)
     await client.aclose()
 
-    assert payload == {"id": 2}
+    assert answer.payload == {"id": 2}
     assert seen == []
     assert [record.outcome for record in records] == ["coalesced"]
 
@@ -178,10 +181,10 @@ async def test_a_caller_accepting_nothing_stale_asks_rather_than_waiting() -> No
     clock.now += 1.0
     cache.claim_refresh(key)
     client = build_client(handler, clock=clock, cache=cache)
-    payload = await client.get_json(operation=LEAGUE, url=LEAGUE_URL, max_age=0.0)
+    answer = await client.get_json(operation=LEAGUE, url=LEAGUE_URL, max_age=0.0)
     await client.aclose()
 
-    assert payload == {"id": 3}
+    assert answer.payload == {"id": 3}
     assert len(seen) == 1
     assert clock.slept == []
 
