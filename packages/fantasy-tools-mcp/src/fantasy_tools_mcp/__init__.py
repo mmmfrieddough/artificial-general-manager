@@ -63,18 +63,16 @@ def build_server() -> MCPServer:
     ) -> tuple[BaselineError, ...]:
         """Price each position's replacement again from the players the room left.
 
-        The board assumed the draft would run in ESPN's rank order and take the
-        first `teams * rounds` players, and priced each position against the
-        best player it expected that to leave. The set the room actually left
-        measures the assumption directly, and this is the only thing in the
-        pipeline the draft itself can falsify.
+        The board priced each position against the best player it expected the
+        draft to leave, so the set the room actually left measures that
+        assumption directly.
 
         `error` is what the board's replacement level sat below the real one by,
         so a positive number is a position the room left better players at than
         expected, and every value the board carried there was that much too
         high. It is nothing, along with `actual`, at a position the room took
-        every candidate at: there is no player left to read a replacement level
-        off, so the position is unmeasured rather than wrong by zero.
+        every candidate at: no player is left to read a replacement level off,
+        so the position is unmeasured rather than wrong by zero.
 
         The two counts are the assumption's misses in each direction, whatever
         they did to the level.
@@ -97,11 +95,6 @@ def build_server() -> MCPServer:
         `taken` and `value_forgone` are nothing where the player was never on
         the board at all, which is an absence of value rather than a low one.
 
-        This is a preseason input for next year rather than an account of
-        mistakes, and it carries no judgment: every pick counts however it
-        reached the board, since a team that stages a list and lets the clock
-        run drafted from it as much as one that picked by hand.
-
         A team that took none of these picks is refused rather than answered
         with an empty log.
         """
@@ -114,21 +107,21 @@ def build_server() -> MCPServer:
     ) -> RosterRanking:
         """Rank every team by its best starting lineup, in both currencies.
 
-        `rosters` is keyed by team id and `starting_slots` maps the league's own
-        lineup slot ids to how many of each the lineup starts. Only starters
+        `rosters` is keyed by team id, and `starting_slots` maps the league's
+        own lineup slot ids to how many of each the lineup starts. Only starters
         score, so a roster is worth its lineup rather than its players and a
         third elite runner who fills no third slot is worth what the bench is
         worth. Replacement level cancels between whole teams and stays out.
 
-        Both rankings come back: `adjusted` on the availability-adjusted points
-        the board was built from, `raw` on ESPN's projections with no adjustment
-        at all. The first shares its inputs with the decisions being ranked and
-        the second does not, which is why both are computed. Where they
-        disagree, `disagreements` is the finding rather than something to
-        settle.
+        `adjusted` ranks on the availability-adjusted points the board was built
+        from and `raw` on ESPN's projections with no adjustment at all. Both
+        come back because the first shares its inputs with the decisions being
+        ranked and the second does not, and `disagreements` is where the two
+        place a team differently.
 
-        Report the gaps rather than the places alone. Teams separated by less
-        than the error in a projection are not distinguishable.
+        A slot the league does not field carries a zero rather than being left
+        out, and passing those through is fine. No rosters at all, or a lineup
+        that starts nobody, is refused rather than ranked on the bench alone.
         """
         return rank_rosters(rosters, starting_slots=starting_slots)
 

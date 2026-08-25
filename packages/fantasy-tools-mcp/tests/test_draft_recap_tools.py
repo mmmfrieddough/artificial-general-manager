@@ -1,15 +1,15 @@
 """Recap numbers that arrive as operands rather than as results.
 
 A quantity the engine derives in a property is invisible to the tool schema, so
-it reaches the model as two figures to subtract or not at all, and a missing one
-arrives as a zero.
+it reaches the model as two figures to subtract, and a missing one arrives as a
+zero. What each number is worth is the engine's suite; that it survives the
+boundary at all is here.
 """
 
 from typing import Any
 
 import anyio
 import pytest
-from fantasy_engine.availability import VACANT_SLOT_SHARE
 from fantasy_tools_mcp import build_server
 from mcp.types import CallToolResult
 
@@ -62,130 +62,76 @@ def picks(*taken: int) -> list[dict[str, int]]:
     ]
 
 
-def baseline(calibration: Any, position: str) -> Any:
-    return next(
-        found for found in calibration["result"] if found["position"] == position
-    )
+def calibrate(*taken: int) -> dict[str, Any]:
+    calibration = call("fantasy_calibrate_baselines", board=BOARD, picks=picks(*taken))
+    return {found["position"]: found for found in calibration["result"]}
 
 
 def test_the_baseline_error_arrives_computed_and_signed() -> None:
     # The room skipped the kicker the board expected to go and reached past it
     # for a second receiver, moving replacement in opposite directions.
-    calibration = call(
-        "fantasy_calibrate_baselines",
-        board=BOARD,
-        picks=picks(101, 102, 103, 105, 106, 107),
-    )
+    calibration = calibrate(101, 102, 103, 105, 106, 107)
 
-    assert baseline(calibration, "WR")["error"] == pytest.approx(-15.0)
-    assert baseline(calibration, "K")["error"] == pytest.approx(2.0)
+    assert calibration["WR"]["error"] < 0 < calibration["K"]["error"]
+    for found in calibration.values():
+        assert found["error"] == pytest.approx(found["actual"] - found["predicted"])
 
 
 def test_a_position_the_room_emptied_is_unmeasured_rather_than_wrong_by_zero() -> None:
-    calibration = call(
-        "fantasy_calibrate_baselines",
-        board=BOARD,
-        picks=picks(101, 102, 103, 104, 108, 112),
-    )
+    calibration = calibrate(101, 102, 103, 104, 108, 112)
 
-    kicker = baseline(calibration, "K")
-    assert kicker["actual"] is None
-    assert kicker["error"] is None
+    assert calibration["K"]["actual"] is None
+    assert calibration["K"]["error"] is None
 
 
-def test_a_deviation_carries_what_the_board_would_have_had_instead() -> None:
+def test_a_deviation_carries_its_cost_and_says_when_there_is_none() -> None:
+    # The owner takes the runner over the quarterback the board wanted, then a
+    # player the board never carried at all.
     log = call(
         "fantasy_build_deviation_log",
         board=BOARD,
-        picks=picks(102, 101, 103, 105, 106, 104),
+        picks=picks(102, 101, 103, 999, 105, 106),
         team_id=OWNER,
     )
 
-    (deviation,) = log["result"]
-    assert deviation["taken"]["candidate"]["player_id"] == 102
-    assert deviation["best_available"]["candidate"]["player_id"] == 101
-    assert deviation["value_forgone"] == pytest.approx(40.0)
-
-
-def test_a_pick_the_board_never_carried_costs_nothing_stated() -> None:
-    log = call(
-        "fantasy_build_deviation_log",
-        board=BOARD,
-        picks=picks(101, 102, 103, 999, 105, 106),
-        team_id=OWNER,
+    priced, unpriced = log["result"]
+    assert priced["value_forgone"] == pytest.approx(
+        priced["best_available"]["value"] - priced["taken"]["value"]
     )
-
-    (deviation,) = log["result"]
-    assert deviation["taken"] is None
-    assert deviation["value_forgone"] is None
+    assert unpriced["taken"] is None
+    assert unpriced["value_forgone"] is None
 
 
 QUARTERBACK, FLEX = 1, 7
 """Slot ids of the test's own, since the solve matches them and reads nothing
 into them."""
 
-ROSTERS = {
-    10: [
-        {
-            "player_id": 11,
-            "eligible_slots": [QUARTERBACK],
-            "adjusted_points": 200.0,
-            "raw_points": 220.0,
-        },
-        {
-            "player_id": 12,
-            "eligible_slots": [FLEX],
-            "adjusted_points": 150.0,
-            "raw_points": 160.0,
-        },
-        {
-            "player_id": 13,
-            "eligible_slots": [FLEX],
-            "adjusted_points": 100.0,
-            "raw_points": 110.0,
-        },
-    ],
-    20: [
-        {
-            "player_id": 21,
-            "eligible_slots": [QUARTERBACK],
-            "adjusted_points": 190.0,
-            "raw_points": 240.0,
-        },
-        {
-            "player_id": 22,
-            "eligible_slots": [FLEX],
-            "adjusted_points": 160.0,
-            "raw_points": 165.0,
-        },
-    ],
-}
+
+def player(player_id: int, slot: int, points: float) -> dict[str, Any]:
+    return {
+        "player_id": player_id,
+        "eligible_slots": [slot],
+        "adjusted_points": points,
+        "raw_points": points,
+    }
 
 
 def test_a_roster_is_worth_its_lineup_and_its_discounted_bench_together() -> None:
     ranking = call(
         "fantasy_rank_rosters",
-        rosters=ROSTERS,
+        rosters={
+            10: [
+                player(11, QUARTERBACK, 200.0),
+                player(12, FLEX, 150.0),
+                player(13, FLEX, 100.0),
+            ],
+            20: [player(21, QUARTERBACK, 180.0), player(22, FLEX, 150.0)],
+        },
         starting_slots={QUARTERBACK: 1, FLEX: 1},
     )
 
-    leader = ranking["adjusted"][0]
-    assert leader["team_id"] == 10
-    assert leader["lineup"]["points"] == pytest.approx(
-        350.0 + VACANT_SLOT_SHARE * 100.0
+    leader = ranking["adjusted"][0]["lineup"]
+    assert leader["bench_points"] > 0
+    assert leader["points"] == pytest.approx(
+        leader["starting_points"] + leader["bench_points"]
     )
-
-
-def test_the_adjustment_flipping_the_order_reaches_the_model_as_the_finding() -> None:
-    ranking = call(
-        "fantasy_rank_rosters",
-        rosters=ROSTERS,
-        starting_slots={QUARTERBACK: 1, FLEX: 1},
-    )
-
-    assert ranking["adjusted"][0]["team_id"] == 10
-    assert ranking["raw"][0]["team_id"] == 20
-    assert {
-        (found["team_id"], found["adjusted_place"], found["raw_place"])
-        for found in ranking["disagreements"]
-    } == {(10, 1, 2), (20, 2, 1)}

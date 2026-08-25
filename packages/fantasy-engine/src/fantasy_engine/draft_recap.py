@@ -37,7 +37,7 @@ class BaselineError:
 
     error: float | None
     """Points the board's replacement level sat below the real one, and nothing
-    where there was nobody to read a real one off."""
+    for the same reason `actual` is."""
 
     wrongly_expected_drafted: int
     """Candidates the board removed from the pool that the room left in it."""
@@ -172,7 +172,7 @@ class Lineup:
     the slot in front of them is expected to be vacant."""
 
     points: float
-    """What the roster is worth, which is the two above together."""
+    """What the roster is worth: `starting_points` and `bench_points` together."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -273,6 +273,15 @@ def rank_rosters(
     the decisions it is ranking and the unadjusted one does not. Where the two
     disagree, the disagreement is the result.
     """
+    if not rosters:
+        raise ValueError("no rosters to rank against one another")
+    # ESPN sends every slot the game defines and zeroes the ones the league
+    # does not field, so a zero here is ordinary and only the total is a claim
+    # about the lineup.
+    if sum(starting_slots.values()) < 1:
+        raise ValueError(
+            "a lineup with no starting slot ranks every roster on its bench"
+        )
     adjusted = _standings(
         rosters, starting_slots, lambda player: player.adjusted_points
     )

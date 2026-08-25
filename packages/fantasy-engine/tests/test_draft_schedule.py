@@ -98,10 +98,9 @@ def test_moving_the_draft_moves_the_jobs_rather_than_adding_more() -> None:
     stable = [job.declaration_key for job in before.jobs]
     assert [job.declaration_key for job in after.jobs] == stable
     assert len(set(stable)) == len(stable)
-    assert all(
-        later.at == earlier.at + timedelta(days=2)
-        for earlier, later in zip(before.jobs, after.jobs, strict=True)
-    )
+    for earlier, later in zip(before.jobs, after.jobs, strict=True):
+        assert earlier.at is not None
+        assert later.at == earlier.at + timedelta(days=2)
 
 
 def test_a_key_is_answerable_to_one_league_and_one_season() -> None:
@@ -128,19 +127,26 @@ def test_a_running_draft_takes_the_preparation_jobs_off_the_schedule() -> None:
 
 
 def test_a_finished_draft_routes_to_the_recap_over_a_schedule_espn_kept() -> None:
-    seen_at = DRAFT_AT + timedelta(hours=4)
-    day = derive(drafted=True, now=seen_at)
+    day = derive(drafted=True)
 
     assert day.state is DraftState.COMPLETED
     (recap,) = day.jobs
     assert recap.procedure is DraftProcedure.RECAP
     assert recap.mode is None
-    assert recap.at == seen_at
+
+
+def test_the_recap_is_derived_the_same_however_late_it_is_read() -> None:
+    # An instant of its own would move under every derivation, and a job whose
+    # schedule moved is one the scheduler arms again.
+    late = derive(drafted=True, now=DRAFT_AT + timedelta(days=40))
+
+    assert late.jobs == derive(drafted=True).jobs
 
 
 def test_the_recap_shares_no_identity_with_a_preparation_run() -> None:
     # One key across the two would leave the league holding whichever was
-    # derived last, and the recap is derived after all three.
+    # derived last, and the recap is only derived once all three already have
+    # been.
     assert keys(derive(drafted=True)).isdisjoint(keys(derive()))
 
 

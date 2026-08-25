@@ -28,8 +28,6 @@ reconciliation may retire from the ones it must leave alone."""
 
 
 class DraftProcedure(Enum):
-    """What a derived job runs when it fires."""
-
     PREP = "draft_prep"
     RECAP = "draft_recap"
 
@@ -60,7 +58,11 @@ class DraftJob:
     """Which of the preparation runs this is, and nothing for the recap, which
     has one form."""
 
-    at: datetime
+    at: datetime | None
+    """When the job fires, and nothing for the recap, which is due on discovery:
+    the settings carry no moment the draft ended, and an instant taken from the
+    clock would move under every derivation, re-arming the job its key
+    converges on."""
 
     declaration_key: str
     """Create-or-converge identity. It names the league's one draft rather than
@@ -85,7 +87,7 @@ def declaration_key(
     league_id: int,
     season: int,
     procedure: DraftProcedure,
-    mode: DraftPrepMode | None = None,
+    mode: DraftPrepMode | None,
 ) -> str:
     purpose = procedure.value if mode is None else f"{procedure.value}.{mode.value}"
     return f"{OWNED_NAMESPACE}.{league_id}.{season}.{purpose}"
@@ -101,27 +103,25 @@ def derive_draft_day(
     league_id: int,
     season: int,
 ) -> DraftDay:
-    """Which preparation jobs the live settings still call for.
+    """Which jobs the live draft settings still call for.
 
     The flags close the window, never the clock. ESPN has been seen setting
     `in_progress` before the scheduled start, so no comparison of `now` against
     the timestamps substitutes for reading them.
     """
     if drafted:
-        # The record is whole the moment the draft ends and does not expire, so
-        # the recap is anchored to the completion being read rather than to
-        # anything the settings still carry.
         return DraftDay(
             DraftState.COMPLETED,
             (
                 DraftJob(
                     procedure=DraftProcedure.RECAP,
                     mode=None,
-                    at=now,
+                    at=None,
                     declaration_key=declaration_key(
                         league_id=league_id,
                         season=season,
                         procedure=DraftProcedure.RECAP,
+                        mode=None,
                     ),
                 ),
             ),
