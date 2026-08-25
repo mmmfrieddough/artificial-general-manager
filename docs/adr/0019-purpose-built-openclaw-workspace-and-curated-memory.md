@@ -4,7 +4,9 @@
 `HEARTBEAT.md` amended by ADR 0047, which makes both the declared tick rather
 than facilities to disable; write path, workspace enforcement, and memory flush
 amended by ADR 0049  
-**Date:** July 27, 2026
+**Date:** July 27, 2026  
+**Amended:** August 24, 2026. Scoped the prompt guarantee to the content this
+project authors. The decision is unchanged.
 
 ## Context
 
@@ -71,10 +73,10 @@ setting where the pinned release provides one; otherwise enforce it through
 filesystem lockdown. Dreaming defaults to enabled and must be positively
 disabled rather than left alone.
 
-Consistent with ADR 0020, the prompt must not enumerate absent memory
-facilities. Naming them would introduce the model to capabilities it would
-otherwise never consider. The prompt names the destination, never the
-prohibition: memory means `MEMORY.md` and `USER.md`, full stop. The custom
+Consistent with ADR 0020, the prompt content this project authors must not
+enumerate absent memory facilities. Naming them would introduce the model to
+capabilities it would otherwise never consider. It names the destination, never
+the prohibition: memory means `MEMORY.md` and `USER.md`, full stop. The custom
 flush prompt likewise directs writes positively rather than listing exclusions.
 This trades an instruction layer of defense for a smaller model-visible
 capability surface, which makes the configuration and filesystem boundary
@@ -139,9 +141,9 @@ gateway configuration, and self-update facilities are not agent capabilities.
 - Sparse informal memory is always visible without a retrieval decision.
 - Every retained memory token consumes attention on every task, so curation and
   size telemetry are required.
-- Because absent memory facilities are unmentioned in the prompt, no
-  instruction backstop exists if the filesystem or configuration boundary has a
-  gap.
+- No instruction backstop exists if the filesystem or configuration boundary
+  has a gap. The prompt content this project authors carries no prohibition
+  (`FR-COMPACT-009`).
 - The agent cannot accumulate a hidden dated journal or reset-time transcript
   archive.
 - Pre-compaction flush needs a pinned, tested custom prompt rather than the

@@ -149,9 +149,12 @@ release upgrade.
 
 ## What writes nothing, and what stops it
 
-The agent's prompt names none of the facilities below. Naming one to forbid it
-introduces it, so each is held off by a setting instead, and there is no second
-layer behind these entries.
+Nothing this project writes into the prompt names the facilities below. Naming
+one to forbid it introduces it, so each is held off by a setting instead, and
+there is no second layer behind these entries. The release's own assembled
+sections name the dated `memory/` path anyway, and `promptMode`, the setting
+that would suppress them, is carried on the per-run agent request rather than
+in configuration.
 
 | Facility | What stops it |
 | --- | --- |
