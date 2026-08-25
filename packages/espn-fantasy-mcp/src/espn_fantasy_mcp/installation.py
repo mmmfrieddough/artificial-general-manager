@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from espn_fantasy import EspnCredentials
+from espn_fantasy import EspnCredentials, load_credentials
 
 PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
 CREDENTIALS_PATH_VARIABLE = "AGM_ESPN_CREDENTIALS"
@@ -80,9 +80,10 @@ def read_installation() -> Installation:
 
 
 def read_credentials() -> EspnCredentials:
-    payload = _payload(credentials_path(), "this installation has no ESPN credentials")
     try:
-        return EspnCredentials(swid=payload["swid"], espn_s2=payload["espn_s2"])
+        return load_credentials(credentials_path())
+    except (OSError, ValueError) as exc:
+        raise NotConfigured("this installation has no ESPN credentials") from exc
     except (KeyError, TypeError) as exc:
         raise NotConfigured("the ESPN credentials are missing a cookie") from exc
 
