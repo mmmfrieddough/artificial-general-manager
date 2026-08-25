@@ -681,8 +681,7 @@ The deterministic engine must support, progressively:
 - FAB budget/history context and model-selected ceiling enforcement;
 - roster-surplus and trade analysis;
 - bounded trade-package generation;
-- phase and conservative clinch/elimination derivation;
-- scheduler inventory and ownership-aware diff;
+- conservative clinch and elimination derivation;
 - transaction validation.
 
 The planned agent-facing Fantasy Tools surface is:
@@ -702,8 +701,7 @@ fantasy_calculate_fab_context
 fantasy_evaluate_trade
 fantasy_enumerate_trade_packages
 fantasy_calculate_roster_surplus
-fantasy_calculate_phase
-fantasy_diff_scheduled_jobs
+fantasy_calculate_clinch_status
 fantasy_validate_transaction
 fantasy_write_unattended_plan
 fantasy_resolve_unattended_plan
