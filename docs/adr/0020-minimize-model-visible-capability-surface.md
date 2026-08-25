@@ -2,7 +2,9 @@
 
 **Status:** Accepted; amended by ADR 0049 for the workspace-scoped memory
 write path  
-**Date:** July 27, 2026
+**Date:** July 27, 2026  
+**Amended:** August 24, 2026. Scoped the instruction consequence to what this
+project writes. The decision is unchanged.
 
 ## Context
 
@@ -53,10 +55,11 @@ reviewed required plugins, and expose only the project skills assigned to this
 agent. Repository/Nix configuration, not the deployed model, owns these
 allowlists.
 
-Do not enumerate absent facilities in ordinary agent instructions. Instructions
-should describe the supplied purpose-built capabilities and behavioral
-boundaries. The model may know that OpenClaw supports other features in
-general, but it receives no callable schema for them.
+Do not enumerate absent facilities in the ordinary agent instructions this
+project writes. Instructions should describe the supplied purpose-built
+capabilities and behavioral boundaries. The model may know that OpenClaw
+supports other features in general, but it receives no callable schema for
+them.
 
 Tool policy is the first layer. Filesystem ownership, sandboxing, service
 identity, credential isolation, network policy, and runtime permission checks
@@ -73,8 +76,9 @@ in depth.
 
 - Tool-schema and skill-description context stays small and task-relevant.
 - The agent should not waste turns calling deliberately unusable tools.
-- Operating instructions do not become a catalog of unavailable OpenClaw
-  features.
+- The operating instructions this project writes do not become a catalog of
+  unavailable OpenClaw features; the release's own assembled prompt sections
+  are outside that.
 - Adding a tool, skill, or plugin is a reviewed capability and context change,
   not an incidental installation detail.
 - Exact effective-policy behavior remains a pinned-version contract because

@@ -599,11 +599,12 @@ There is no memory schema engine, field registry, memory write tool, or
 knowledge-graph store.
 
 Dated notes, the session-memory hook, dreaming, and `DREAMS.md` are absent
-through configuration and filesystem lockdown rather than prompt instruction;
-the prompt does not enumerate them. Memory search uses deliberate keyword-only
-mode initially, without an embedding API dependency. Budgets are set from
-measured seed output rather than chosen in advance, governed by attention
-hygiene rather than token cost.
+through configuration and filesystem lockdown rather than prompt instruction,
+and the prompt content this project authors does not enumerate them
+(`FR-COMPACT-009`). Memory search uses deliberate keyword-only mode initially,
+without an embedding API dependency. Budgets are set from measured seed output
+rather than chosen in advance, governed by attention hygiene rather than token
+cost.
 
 Pre-compaction memory flush is disabled. It was intended as a
 context-usage-triggered safety net writing only `MEMORY.md`, and the pinned

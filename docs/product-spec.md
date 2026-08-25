@@ -1054,14 +1054,17 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   rather than through the model, is enabled unless an entry disables it, and
   writes exactly such a note on `/new` and `/reset`.
   Dreaming defaults to enabled and must be positively disabled.
-  Prompts must not enumerate these absent facilities. Initial memory search
-  must be deliberate keyword-only retrieval without a paid embedding
-  dependency, which requires explicit configuration because the default
-  provider is `"openai"`. What this requirement excludes is ambient automatic
-  accretion — facilities that write unprompted and grow without bound. It is
-  not a prohibition on deliberately composed, expiring artifacts, which ADR
-  0034 places in their own installation-state directory precisely so that this
-  lockdown and its absence tests remain whole.
+  The prompt content this project authors must not enumerate these absent
+  facilities. The whole prompt carries no such guarantee: the pinned release
+  assembles sections of its own naming the dated `memory/` path, and the
+  suppression that exists is out of reach of the deployed configuration.
+  Initial memory search must be deliberate keyword-only retrieval without a
+  paid embedding dependency, which requires explicit configuration because the
+  default provider is `"openai"`. What this requirement excludes is ambient
+  automatic accretion — facilities that write unprompted and grow without
+  bound. It is not a prohibition on deliberately composed, expiring artifacts,
+  which ADR 0034 places in their own installation-state directory precisely so
+  that this lockdown and its absence tests remain whole.
 - **FR-COMPACT-010:** The usage-triggered pre-compaction memory flush is
   disabled. It was specified as an enabled safety net writing only the
   agent-editable memory files, and ADR 0049 established that the pinned release
