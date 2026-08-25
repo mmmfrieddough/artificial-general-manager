@@ -217,6 +217,11 @@ normal structured logging path with credential redaction.
 
 A pure or mostly pure deterministic domain/calculation library.
 
+It knows fantasy football and nothing about the assistant that runs on top of
+it. When work happens, which procedure answers a situation, and what a
+scheduled job is called are the deployed agent's instructions to carry, not
+values for a library to hold.
+
 Responsibilities:
 
 - pure identity-matching/confidence primitives over supplied source records;
@@ -263,8 +268,9 @@ Responsibilities:
 - FAB context and bid-bound validation;
 - roster-surplus and trade/waiver analysis;
 - bounded trade-package generation;
-- phase and conservative clinch/elimination calculation;
-- scheduler inventory and ownership-aware diff;
+- conservative clinch and elimination calculation, which is the league's
+  competitive state rather than the platform phase the agent reads from the
+  calendar;
 - fantasy-domain transaction legality.
 
 The engine provides evidence and legal candidates. The agent remains responsible for synthesis and judgment.
