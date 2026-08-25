@@ -11,6 +11,8 @@
         "toolFilter": {
           "include": [
             "espn_get_auth_status",
+            "espn_get_league_overview",
+            "espn_get_league_settings",
             "espn_get_draft_schedule",
             "espn_get_draft_board",
             "espn_get_draft_results",
