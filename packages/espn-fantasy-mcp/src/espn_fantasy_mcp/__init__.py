@@ -7,9 +7,13 @@ from typing import Annotated, Literal
 
 from espn_fantasy import (
     LAST_PROJECTED_WEEK,
+    AcquisitionRules,
     DraftRecord,
     DraftSchedule,
     PlayerRead,
+    RosterStructure,
+    ScoringRule,
+    TradeRules,
     read_draft_board,
     read_draft_record,
     read_draft_schedule,
@@ -38,6 +42,29 @@ class ConnectionStatus:
     status: Literal["not_configured", "unknown"]
 
 
+@dataclass(frozen=True)
+class LeagueOverview:
+    league_id: int
+    name: str
+    season: int
+    size: int
+    current_scoring_period: int
+    current_matchup_period: int
+    first_scoring_period: int
+    final_scoring_period: int
+    playoff_team_count: int
+    is_active: bool
+
+
+@dataclass(frozen=True)
+class LeagueSettings:
+    scoring_type: str
+    scoring_rules: tuple[ScoringRule, ...]
+    roster: RosterStructure
+    acquisition: AcquisitionRules
+    trade: TradeRules
+
+
 def open_connection() -> EspnHttpClient:
     return EspnHttpClient(
         credentials=read_credentials,
@@ -59,6 +86,94 @@ def build_server(connect: Callable[[], EspnHttpClient] = open_connection) -> MCP
         """
         return ConnectionStatus(
             status="unknown" if is_configured() else "not_configured"
+        )
+
+    @server.tool()
+    async def espn_get_league_overview() -> LeagueOverview:
+        """This league's identity, and where its season currently stands.
+
+        `current_scoring_period` is the week the league is on, and the week to
+        ask other reads for. `current_matchup_period` is the matchup that week
+        belongs to, and the two part company wherever a matchup covers more
+        than one week, so neither stands in for the other.
+        `first_scoring_period` and `final_scoring_period` bound the league's
+        own season, which need not run to the end of the NFL's.
+
+        `size` is the team count the league is configured for, a cap rather
+        than a count of the teams that filled it.
+        """
+        installation = read_installation()
+        league = await read_league(
+            espn, season=installation.season, league_id=installation.league_id
+        )
+        return LeagueOverview(
+            league_id=league.league_id,
+            name=league.name,
+            season=league.season,
+            size=league.size,
+            current_scoring_period=league.current_scoring_period,
+            current_matchup_period=league.current_matchup_period,
+            first_scoring_period=league.first_scoring_period,
+            final_scoring_period=league.final_scoring_period,
+            playoff_team_count=league.playoff_team_count,
+            is_active=league.is_active,
+        )
+
+    @server.tool()
+    async def espn_get_league_settings() -> LeagueSettings:
+        """The rules this league enforces, as ESPN holds them.
+
+        `scoring_type` is ESPN's own token for how a matchup is decided, and
+        `scoring_rules` carries one entry per stat the league scores. `points`
+        is awarded per unit of that stat, and `points_overrides` replaces it
+        for a single id, `16` being a defence in ESPN's position and slot
+        spaces alike. Most rules score a defence through an override alone and
+        leave `points` at zero, so
+        `points` by itself gives every defence nothing. `is_reverse` marks a
+        rule settled by league ranking rather than by the stat, and `points`
+        on one of those is not points per unit.
+
+        `roster.lineup_slot_counts` is how many of each slot a team carries,
+        and a slot the league does not use is present with a count of zero
+        rather than absent. Slot `20` is the bench and `21` is injured
+        reserve; every other slot carrying a count is one that starts and
+        scores. `lineup_lock` and `roster_lock` are ESPN's own tokens for when
+        a started player and the roster itself lock, and a league may set the
+        roster one coarser than the lineup one.
+
+        `acquisition.acquisition_type` is the only field saying whether the
+        league runs waivers at all rather than straight free agency. Every
+        other field in the block stays populated either way, the budget and
+        the minimum bid included where `uses_acquisition_budget` is false, so
+        a figure there is no evidence the league spends one. `waiver_hours` is
+        how long a player sits, a duration and not an hour of day, while
+        `waiver_process_hour` is an hour in a zone ESPN does not state and so
+        yields no moment on its own. `waiver_order_reset` false is not a fixed
+        order: it is the setting under which a claiming team drops to last.
+        `matchup_limit_per_scoring_period` says which of the two windows an
+        acquisition cap is spent over, and they differ wherever a matchup
+        covers more than one week.
+
+        `trade.deadline` is a moment. `trade.review_window_hours` and
+        `trade.veto_votes_required` are independent numbers: ESPN reports no
+        review mode anywhere in these settings, and this pair does not encode
+        one. A window of zero is a setting a league can hold rather than a
+        sign that review is switched off.
+
+        A limit that is null is no limit, wherever one appears. The remaining
+        ids and tokens are ESPN's own, nothing here translates them, and the
+        ones keying a map arrive as strings rather than as numbers.
+        """
+        installation = read_installation()
+        league = await read_league(
+            espn, season=installation.season, league_id=installation.league_id
+        )
+        return LeagueSettings(
+            scoring_type=league.scoring_type,
+            scoring_rules=league.scoring_rules,
+            roster=league.roster,
+            acquisition=league.acquisition,
+            trade=league.trade,
         )
 
     @server.tool()
