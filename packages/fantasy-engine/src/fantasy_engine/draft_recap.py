@@ -35,16 +35,15 @@ class BaselineError:
     """Nothing where the draft took every candidate the pool held at the
     position, leaving it priced against nobody."""
 
+    error: float | None
+    """Points the board's replacement level sat below the real one, and nothing
+    where there was nobody to read a real one off."""
+
     wrongly_expected_drafted: int
     """Candidates the board removed from the pool that the room left in it."""
 
     wrongly_expected_undrafted: int
     """Candidates the board priced replacement from that the room took."""
-
-    @property
-    def error(self) -> float | None:
-        """Points the board's replacement level sat below the real one."""
-        return None if self.actual is None else self.actual - self.predicted
 
 
 def calibrate_baselines(
@@ -66,11 +65,13 @@ def calibrate_baselines(
     errors: list[BaselineError] = []
     for position, baseline in board.baselines.items():
         pool = [c for c in candidates if c.position is position]
+        level = actual[position]
         errors.append(
             BaselineError(
                 position=position,
                 predicted=baseline,
-                actual=actual[position],
+                actual=level,
+                error=None if level is None else level - baseline,
                 wrongly_expected_drafted=sum(
                     1
                     for c in pool
@@ -96,12 +97,8 @@ class Deviation:
     value rather than a low one."""
 
     best_available: BoardEntry
-
-    @property
-    def value_forgone(self) -> float | None:
-        if self.taken is None:
-            return None
-        return self.best_available.value - self.taken.value
+    value_forgone: float | None
+    """Nothing for the same reason `taken` is."""
 
 
 def build_deviation_log(
@@ -133,11 +130,15 @@ def build_deviation_log(
                 None,
             )
             if best is not None and best.candidate.player_id != pick.player_id:
+                entry = entries.get(pick.player_id)
                 deviations.append(
                     Deviation(
                         overall_pick_number=pick.overall_pick_number,
-                        taken=entries.get(pick.player_id),
+                        taken=entry,
                         best_available=best,
+                        value_forgone=None
+                        if entry is None
+                        else best.value - entry.value,
                     )
                 )
         taken.add(pick.player_id)
@@ -170,9 +171,8 @@ class Lineup:
     """What everyone else contributes, discounted to the share of the season
     the slot in front of them is expected to be vacant."""
 
-    @property
-    def points(self) -> float:
-        return self.starting_points + self.bench_points
+    points: float
+    """What the roster is worth, which is the two above together."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -190,7 +190,7 @@ class PlaceDisagreement:
     raw_place: int
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class RosterRanking:
     adjusted: tuple[Standing, ...]
     raw: tuple[Standing, ...]
@@ -230,11 +230,14 @@ def _solve_lineup(
 
     starting_points, starters = fill(0, tuple(starting_slots[slot] for slot in slots))
     started = set(starters)
+    bench_points = VACANT_SLOT_SHARE * sum(
+        score for score, player in scored if player.player_id not in started
+    )
     return Lineup(
         starters=starters,
         starting_points=starting_points,
-        bench_points=VACANT_SLOT_SHARE
-        * sum(score for score, player in scored if player.player_id not in started),
+        bench_points=bench_points,
+        points=starting_points + bench_points,
     )
 
 

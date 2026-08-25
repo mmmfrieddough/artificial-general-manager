@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from fantasy_engine import (
     DraftDay,
     DraftPrepMode,
+    DraftProcedure,
     DraftState,
     derive_draft_day,
 )
@@ -126,8 +127,25 @@ def test_a_running_draft_takes_the_preparation_jobs_off_the_schedule() -> None:
     assert day.jobs == ()
 
 
-def test_a_finished_draft_reports_completion_over_a_schedule_espn_kept() -> None:
-    day = derive(drafted=True)
+def test_a_finished_draft_routes_to_the_recap_over_a_schedule_espn_kept() -> None:
+    seen_at = DRAFT_AT + timedelta(hours=4)
+    day = derive(drafted=True, now=seen_at)
 
     assert day.state is DraftState.COMPLETED
-    assert day.jobs == ()
+    (recap,) = day.jobs
+    assert recap.procedure is DraftProcedure.RECAP
+    assert recap.mode is None
+    assert recap.at == seen_at
+
+
+def test_the_recap_shares_no_identity_with_a_preparation_run() -> None:
+    # One key across the two would leave the league holding whichever was
+    # derived last, and the recap is derived after all three.
+    assert keys(derive(drafted=True)).isdisjoint(keys(derive()))
+
+
+def test_a_recap_key_is_answerable_to_one_league_and_one_season() -> None:
+    ours = keys(derive(drafted=True))
+
+    assert ours.isdisjoint(keys(derive(drafted=True, season=SEASON + 1)))
+    assert ours.isdisjoint(keys(derive(drafted=True, league_id=LEAGUE_ID + 1)))

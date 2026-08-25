@@ -23,7 +23,12 @@
         "enabled": true,
         "command": "fantasy-tools-mcp",
         "toolFilter": {
-          "include": ["fantasy_build_draft_board"],
+          "include": [
+            "fantasy_build_draft_board",
+            "fantasy_calibrate_baselines",
+            "fantasy_build_deviation_log",
+            "fantasy_rank_rosters"
+          ],
           "exclude": ["prompts_*", "resources_*"]
         }
       },

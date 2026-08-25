@@ -1,4 +1,4 @@
-"""The draft-day preparation jobs, derived from the live draft settings.
+"""The draft-day jobs, derived from the live draft settings.
 
 The draft's timing is the owner's to move and ESPN's to delete, so nothing here
 is carried between runs: the anchors are a function of the timestamps passed in
@@ -27,6 +27,13 @@ agent rather than by creator, so this is the whole of what separates the jobs
 reconciliation may retire from the ones it must leave alone."""
 
 
+class DraftProcedure(Enum):
+    """What a derived job runs when it fires."""
+
+    PREP = "draft_prep"
+    RECAP = "draft_recap"
+
+
 class DraftPrepMode(Enum):
     REHEARSAL = "rehearsal"
     PRIMARY = "primary"
@@ -47,8 +54,12 @@ class DraftState(Enum):
 
 
 @dataclass(frozen=True, slots=True)
-class DraftPrepJob:
-    mode: DraftPrepMode
+class DraftJob:
+    procedure: DraftProcedure
+    mode: DraftPrepMode | None
+    """Which of the preparation runs this is, and nothing for the recap, which
+    has one form."""
+
     at: datetime
 
     declaration_key: str
@@ -61,7 +72,7 @@ class DraftPrepJob:
 class DraftDay:
     state: DraftState
 
-    jobs: tuple[DraftPrepJob, ...] = ()
+    jobs: tuple[DraftJob, ...] = ()
     """What the scheduler should hold, and by omission what it should drop."""
 
     elapsed: tuple[DraftPrepMode, ...] = ()
@@ -69,8 +80,15 @@ class DraftDay:
     at a past instant would fire again on every derivation."""
 
 
-def declaration_key(*, league_id: int, season: int, mode: DraftPrepMode) -> str:
-    return f"{OWNED_NAMESPACE}.{league_id}.{season}.draft_prep.{mode.value}"
+def declaration_key(
+    *,
+    league_id: int,
+    season: int,
+    procedure: DraftProcedure,
+    mode: DraftPrepMode | None = None,
+) -> str:
+    purpose = procedure.value if mode is None else f"{procedure.value}.{mode.value}"
+    return f"{OWNED_NAMESPACE}.{league_id}.{season}.{purpose}"
 
 
 def derive_draft_day(
@@ -90,7 +108,24 @@ def derive_draft_day(
     the timestamps substitutes for reading them.
     """
     if drafted:
-        return DraftDay(DraftState.COMPLETED)
+        # The record is whole the moment the draft ends and does not expire, so
+        # the recap is anchored to the completion being read rather than to
+        # anything the settings still carry.
+        return DraftDay(
+            DraftState.COMPLETED,
+            (
+                DraftJob(
+                    procedure=DraftProcedure.RECAP,
+                    mode=None,
+                    at=now,
+                    declaration_key=declaration_key(
+                        league_id=league_id,
+                        season=season,
+                        procedure=DraftProcedure.RECAP,
+                    ),
+                ),
+            ),
+        )
     if in_progress:
         return DraftDay(DraftState.IN_PROGRESS)
     if date is None or available_date is None:
@@ -104,11 +139,15 @@ def derive_draft_day(
     return DraftDay(
         DraftState.SCHEDULED,
         tuple(
-            DraftPrepJob(
+            DraftJob(
+                procedure=DraftProcedure.PREP,
                 mode=mode,
                 at=at,
                 declaration_key=declaration_key(
-                    league_id=league_id, season=season, mode=mode
+                    league_id=league_id,
+                    season=season,
+                    procedure=DraftProcedure.PREP,
+                    mode=mode,
                 ),
             )
             for mode, at in anchors
