@@ -14,7 +14,7 @@ class TeamRecord:
     points_against: float
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class Team:
     team_id: int
     name: str

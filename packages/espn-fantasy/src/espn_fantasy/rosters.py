@@ -21,7 +21,7 @@ class RosterEntry:
     player: Player
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class Roster:
     team_id: int
     entries: tuple[RosterEntry, ...]
