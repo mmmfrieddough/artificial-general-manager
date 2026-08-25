@@ -27,9 +27,8 @@ from .draft_recap import (
 )
 from .draft_schedule import (
     DraftDay,
-    DraftJob,
+    DraftPrepJob,
     DraftPrepMode,
-    DraftProcedure,
     DraftState,
     declaration_key,
     derive_draft_day,
@@ -50,9 +49,8 @@ __all__ = [
     "BoardEntry",
     "Deviation",
     "DraftDay",
-    "DraftJob",
+    "DraftPrepJob",
     "DraftPrepMode",
-    "DraftProcedure",
     "DraftState",
     "DraftedPick",
     "ExpectedPoints",

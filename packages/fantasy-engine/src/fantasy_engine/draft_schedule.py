@@ -1,4 +1,4 @@
-"""The draft-day jobs, derived from the live draft settings.
+"""The draft-day preparation jobs, derived from the live draft settings.
 
 The draft's timing is the owner's to move and ESPN's to delete, so nothing here
 is carried between runs: the anchors are a function of the timestamps passed in
@@ -27,11 +27,6 @@ agent rather than by creator, so this is the whole of what separates the jobs
 reconciliation may retire from the ones it must leave alone."""
 
 
-class DraftProcedure(Enum):
-    PREP = "draft_prep"
-    RECAP = "draft_recap"
-
-
 class DraftPrepMode(Enum):
     REHEARSAL = "rehearsal"
     PRIMARY = "primary"
@@ -52,17 +47,9 @@ class DraftState(Enum):
 
 
 @dataclass(frozen=True, slots=True)
-class DraftJob:
-    procedure: DraftProcedure
-    mode: DraftPrepMode | None
-    """Which of the preparation runs this is, and nothing for the recap, which
-    has one form."""
-
-    at: datetime | None
-    """When the job fires, and nothing for the recap, which is due on discovery:
-    the settings carry no moment the draft ended, and an instant taken from the
-    clock would move under every derivation, re-arming the job its key
-    converges on."""
+class DraftPrepJob:
+    mode: DraftPrepMode
+    at: datetime
 
     declaration_key: str
     """Create-or-converge identity. It names the league's one draft rather than
@@ -74,7 +61,7 @@ class DraftJob:
 class DraftDay:
     state: DraftState
 
-    jobs: tuple[DraftJob, ...] = ()
+    jobs: tuple[DraftPrepJob, ...] = ()
     """What the scheduler should hold, and by omission what it should drop."""
 
     elapsed: tuple[DraftPrepMode, ...] = ()
@@ -82,15 +69,8 @@ class DraftDay:
     at a past instant would fire again on every derivation."""
 
 
-def declaration_key(
-    *,
-    league_id: int,
-    season: int,
-    procedure: DraftProcedure,
-    mode: DraftPrepMode | None,
-) -> str:
-    purpose = procedure.value if mode is None else f"{procedure.value}.{mode.value}"
-    return f"{OWNED_NAMESPACE}.{league_id}.{season}.{purpose}"
+def declaration_key(*, league_id: int, season: int, mode: DraftPrepMode) -> str:
+    return f"{OWNED_NAMESPACE}.{league_id}.{season}.draft_prep.{mode.value}"
 
 
 def derive_draft_day(
@@ -103,29 +83,14 @@ def derive_draft_day(
     league_id: int,
     season: int,
 ) -> DraftDay:
-    """Which jobs the live draft settings still call for.
+    """Which preparation jobs the live settings still call for.
 
     The flags close the window, never the clock. ESPN has been seen setting
     `in_progress` before the scheduled start, so no comparison of `now` against
     the timestamps substitutes for reading them.
     """
     if drafted:
-        return DraftDay(
-            DraftState.COMPLETED,
-            (
-                DraftJob(
-                    procedure=DraftProcedure.RECAP,
-                    mode=None,
-                    at=None,
-                    declaration_key=declaration_key(
-                        league_id=league_id,
-                        season=season,
-                        procedure=DraftProcedure.RECAP,
-                        mode=None,
-                    ),
-                ),
-            ),
-        )
+        return DraftDay(DraftState.COMPLETED)
     if in_progress:
         return DraftDay(DraftState.IN_PROGRESS)
     if date is None or available_date is None:
@@ -139,15 +104,11 @@ def derive_draft_day(
     return DraftDay(
         DraftState.SCHEDULED,
         tuple(
-            DraftJob(
-                procedure=DraftProcedure.PREP,
+            DraftPrepJob(
                 mode=mode,
                 at=at,
                 declaration_key=declaration_key(
-                    league_id=league_id,
-                    season=season,
-                    procedure=DraftProcedure.PREP,
-                    mode=mode,
+                    league_id=league_id, season=season, mode=mode
                 ),
             )
             for mode, at in anchors
