@@ -50,6 +50,17 @@ DEFAULT_ACTIVITY_LIMIT = 25
 """The feed writes one topic per event, so this bounds events rather than the
 transactions behind them."""
 
+DEFAULT_MAX_AGE = 60.0
+"""Seconds a read will reuse a cached answer for. Long enough that one turn
+asking for the same dataset twice asks ESPN once, short enough that a lineup
+set or a claim filed a minute ago is not missed. A caller needing otherwise
+names its own."""
+
+BEFORE_WRITE_MAX_AGE = 0.0
+"""What the draft's own state is read at, since it decides whether a board
+write may go at all. ESPN has been seen opening a draft ahead of its scheduled
+start, so a value read a minute ago says nothing about now."""
+
 
 def _league_url(season: int, league_id: int) -> str:
     return f"{READS_BASE}/seasons/{season}/segments/0/leagues/{league_id}"
@@ -64,7 +75,12 @@ def _parsed[T](operation: str, payload: Any, parse: Callable[[Any], T]) -> T:
 
 
 async def read_draft_board(
-    http: EspnHttpClient, *, season: int, league_id: int, team_id: int
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    max_age: float = BEFORE_WRITE_MAX_AGE,
 ) -> tuple[int, ...]:
     """The board ESPN has stored for one team, in the order it holds it.
 
@@ -77,13 +93,18 @@ async def read_draft_board(
         operation=DRAFT_BOARD,
         url=f"{_league_url(season, league_id)}/teams/{team_id}",
         params={"view": "mTeam"},
+        max_age=max_age,
     )
     board = _parsed(DRAFT_BOARD, payload, parse_draft_board)
     return () if board is None else board
 
 
 async def read_draft_record(
-    http: EspnHttpClient, *, season: int, league_id: int
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    max_age: float = DEFAULT_MAX_AGE,
 ) -> DraftRecord:
     """Every pick of the draft, once the draft has finished.
 
@@ -96,12 +117,17 @@ async def read_draft_record(
         operation=DRAFT_RECORD,
         url=_league_url(season, league_id),
         params={"view": "mDraftDetail"},
+        max_age=max_age,
     )
     return _parsed(DRAFT_RECORD, payload, parse_draft_record)
 
 
 async def read_draft_schedule(
-    http: EspnHttpClient, *, season: int, league_id: int
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    max_age: float = BEFORE_WRITE_MAX_AGE,
 ) -> DraftSchedule:
     """When the draft is, and whether it has started or finished.
 
@@ -113,11 +139,18 @@ async def read_draft_schedule(
         operation=DRAFT_SCHEDULE,
         url=_league_url(season, league_id),
         params={"view": ["mSettings", "mDraftDetail"]},
+        max_age=max_age,
     )
     return _parsed(DRAFT_SCHEDULE, payload, parse_draft_schedule)
 
 
-async def read_league(http: EspnHttpClient, *, season: int, league_id: int) -> League:
+async def read_league(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    max_age: float = DEFAULT_MAX_AGE,
+) -> League:
     """The league's identity, where its season stands, and the rules it enforces.
 
     This view drops `teams` and `members`, which the view-less body returns, so
@@ -127,30 +160,37 @@ async def read_league(http: EspnHttpClient, *, season: int, league_id: int) -> L
         operation=LEAGUE,
         url=_league_url(season, league_id),
         params={"view": "mSettings"},
+        max_age=max_age,
     )
     return _parsed(LEAGUE, payload, parse_league)
 
 
 async def read_league_schedule(
-    http: EspnHttpClient, *, season: int, league_id: int
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    max_age: float = DEFAULT_MAX_AGE,
 ) -> LeagueSchedule:
     """Every matchup of the season, with the period in progress scored."""
     payload = await http.get_json(
         operation=LEAGUE_SCHEDULE,
         url=_league_url(season, league_id),
         params={"view": ["mMatchupScore", "mSettings"]},
+        max_age=max_age,
     )
     return _parsed(LEAGUE_SCHEDULE, payload, parse_league_schedule)
 
 
 async def read_nfl_season_schedule(
-    http: EspnHttpClient, *, season: int
+    http: EspnHttpClient, *, season: int, max_age: float = DEFAULT_MAX_AGE
 ) -> NflSeasonSchedule:
     """Kickoffs, byes, and lock eligibility for the whole NFL season."""
     payload = await http.get_json(
         operation=NFL_SCHEDULE,
         url=f"{READS_BASE}/seasons/{season}",
         params={"view": "proTeamSchedules_wl"},
+        max_age=max_age,
     )
     return _parsed(NFL_SCHEDULE, payload, parse_nfl_season_schedule)
 
@@ -165,6 +205,7 @@ async def read_players(
     pool_statuses: Sequence[str] | None = None,
     limit: int | None = DEFAULT_POOL_LIMIT,
     recent_results: int = DEFAULT_RECENT_RESULTS,
+    max_age: float = DEFAULT_MAX_AGE,
 ) -> tuple[Player, ...]:
     """Players with the week's projection and their most recent results.
 
@@ -187,24 +228,35 @@ async def read_players(
                 limit=limit,
             )
         ),
+        max_age=max_age,
     )
     return _parsed(PLAYERS, payload, parse_players)
 
 
 async def read_teams(
-    http: EspnHttpClient, *, season: int, league_id: int
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    max_age: float = DEFAULT_MAX_AGE,
 ) -> tuple[Team, ...]:
     """Every team, with its owners and its standing."""
     payload = await http.get_json(
         operation=TEAMS,
         url=_league_url(season, league_id),
         params={"view": "mTeam"},
+        max_age=max_age,
     )
     return _parsed(TEAMS, payload, parse_teams)
 
 
 async def read_roster(
-    http: EspnHttpClient, *, season: int, league_id: int, team_id: int
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    max_age: float = DEFAULT_MAX_AGE,
 ) -> Roster:
     """One team's roster, as it currently stands.
 
@@ -215,18 +267,24 @@ async def read_roster(
         operation=ROSTER,
         url=f"{_league_url(season, league_id)}/teams/{team_id}",
         params={"view": "mRoster"},
+        max_age=max_age,
     )
     return _parsed(ROSTER, payload, parse_roster)
 
 
 async def read_rosters(
-    http: EspnHttpClient, *, season: int, league_id: int
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    max_age: float = DEFAULT_MAX_AGE,
 ) -> tuple[Roster, ...]:
     """Every team's roster, several times the size of a single one."""
     payload = await http.get_json(
         operation=ROSTERS,
         url=_league_url(season, league_id),
         params={"view": "mRoster"},
+        max_age=max_age,
     )
     return _parsed(ROSTERS, payload, parse_rosters)
 
@@ -238,6 +296,7 @@ async def read_recent_activity(
     league_id: int,
     limit: int = DEFAULT_ACTIVITY_LIMIT,
     offset: int = 0,
+    max_age: float = DEFAULT_MAX_AGE,
 ) -> tuple[ActivityTopic, ...]:
     """What the league has done lately, newest first.
 
@@ -251,12 +310,17 @@ async def read_recent_activity(
         url=f"{_league_url(season, league_id)}/communication/",
         params={"view": "kona_league_communication"},
         fantasy_filter=json.dumps(activity_filter(limit=limit, offset=offset)),
+        max_age=max_age,
     )
     return _parsed(ACTIVITY, payload, parse_activity)
 
 
 async def read_transactions(
-    http: EspnHttpClient, *, season: int, league_id: int
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    max_age: float = DEFAULT_MAX_AGE,
 ) -> tuple[Transaction, ...]:
     """Every transaction the reading session may see, oldest first.
 
@@ -268,12 +332,17 @@ async def read_transactions(
         operation=TRANSACTIONS,
         url=_league_url(season, league_id),
         params={"view": "mTransactions2"},
+        max_age=max_age,
     )
     return _parsed(TRANSACTIONS, payload, parse_transactions)
 
 
 async def read_pending_transactions(
-    http: EspnHttpClient, *, season: int, league_id: int
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    max_age: float = DEFAULT_MAX_AGE,
 ) -> tuple[Transaction, ...]:
     """What is still outstanding for the reading session.
 
@@ -286,5 +355,6 @@ async def read_pending_transactions(
         operation=PENDING_TRANSACTIONS,
         url=_league_url(season, league_id),
         params={"view": "mPendingTransactions"},
+        max_age=max_age,
     )
     return _parsed(PENDING_TRANSACTIONS, payload, parse_pending_transactions)

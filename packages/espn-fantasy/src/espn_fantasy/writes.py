@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from enum import StrEnum, auto
 
 from .draft import parse_draft_board
+from .reads import DRAFT_BOARD as BOARD_READ
 from .reads import _parsed
 from .transport import EspnHttpClient, EspnStatusError, EspnUnavailableError
 
@@ -88,20 +89,25 @@ async def write_draft_board(
 
     Returns the board as ESPN reports it back rather than as it was sent.
     """
-    payload = await http.post_json(
-        operation=DRAFT_BOARD,
-        url=(
-            f"{WRITES_BASE}/seasons/{season}/segments/0"
-            f"/leagues/{league_id}/teams/{team_id}"
-        ),
-        json_body={
-            "draftStrategy": {
-                "draftList": [{"playerId": player_id} for player_id in player_ids],
-                "positionStrategy": [],
-                "roundStrategy": [],
-            }
-        },
-    )
+    try:
+        payload = await http.post_json(
+            operation=DRAFT_BOARD,
+            url=(
+                f"{WRITES_BASE}/seasons/{season}/segments/0"
+                f"/leagues/{league_id}/teams/{team_id}"
+            ),
+            json_body={
+                "draftStrategy": {
+                    "draftList": [{"playerId": player_id} for player_id in player_ids],
+                    "positionStrategy": [],
+                    "roundStrategy": [],
+                }
+            },
+        )
+    finally:
+        # A write ESPN never acknowledged may still have landed, so a board
+        # cached before it is no longer evidence of what is stored.
+        http.invalidate(BOARD_READ)
     stored = _parsed(DRAFT_BOARD, payload, parse_draft_board)
     if stored is None:
         # An answer naming no board leaves what was stored unknown rather than

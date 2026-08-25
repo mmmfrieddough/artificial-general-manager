@@ -1,6 +1,8 @@
 """The shared ESPN HTTP adapter."""
 
 import asyncio
+import hashlib
+import json
 import logging
 import random
 import time
@@ -13,6 +15,7 @@ from typing import Any
 import httpx
 
 from ..credentials import CredentialProvider
+from .cache import CachedRead, CacheKey, ReadCache
 from .policy import CURRENT_PROFILE, DEFAULT_POLICY, RequestProfile, TransportPolicy
 
 _logger = logging.getLogger(__name__)
@@ -110,6 +113,35 @@ def _log_telemetry(record: RequestTelemetry) -> None:
 # Seconds. A wait too small for the clock to add to its own reading leaves
 # `acquire` recomputing the same wait forever.
 _MINIMUM_WAIT = 0.001
+
+# Seconds between looks at what another caller is retrieving. Short enough that
+# waiting costs less than the request it stands in for.
+_REFRESH_POLL = 0.25
+
+
+_NOT_MODIFIED = object()
+"""ESPN's answer that the document already stored still stands."""
+
+
+@dataclass(frozen=True, slots=True)
+class _CacheContext:
+    cache: ReadCache
+    key: CacheKey
+    etag: str | None
+
+
+def _cache_key(
+    operation: str,
+    url: str,
+    params: Mapping[str, Any] | None,
+    fantasy_filter: str | None,
+) -> CacheKey:
+    request = str(httpx.URL(url, params=params))
+    if fantasy_filter is not None:
+        request = f"{request}\n{fantasy_filter}"
+    return CacheKey(
+        dataset=operation, request=hashlib.sha256(request.encode()).hexdigest()
+    )
 
 
 class _RequestBudget:
@@ -212,6 +244,7 @@ class EspnHttpClient:
         profile: RequestProfile = CURRENT_PROFILE,
         policy: TransportPolicy = DEFAULT_POLICY,
         telemetry: TelemetrySink = _log_telemetry,
+        cache: ReadCache | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         monotonic: Callable[[], float] = time.monotonic,
@@ -220,6 +253,7 @@ class EspnHttpClient:
         self._profile = profile
         self._policy = policy
         self._telemetry = telemetry
+        self._cache = cache
         self._sleep = sleep
         self._monotonic = monotonic
         self._concurrency = asyncio.Semaphore(policy.max_concurrency)
@@ -246,14 +280,84 @@ class EspnHttpClient:
         url: str,
         params: Mapping[str, Any] | None = None,
         fantasy_filter: str | None = None,
+        max_age: float = 0.0,
     ) -> Any:
-        return await self._request_json(
-            operation=operation,
-            method="GET",
-            url=url,
-            params=params,
-            fantasy_filter=fantasy_filter,
-        )
+        """`max_age` is how old an answer the caller will accept without ESPN
+        being asked again. Nothing is reused past it, and with no cache
+        composed in, nothing is reused at all."""
+        if self._cache is None:
+            return await self._request_json(
+                operation=operation,
+                method="GET",
+                url=url,
+                params=params,
+                fantasy_filter=fantasy_filter,
+            )
+
+        key = _cache_key(operation, url, params, fantasy_filter)
+        cached = self._cache.load(key)
+        if cached is not None and cached.age <= max_age:
+            self._emit_local(operation, "cached", cached.document)
+            return json.loads(cached.document)
+
+        holder = self._cache.claim_refresh(key)
+        if holder is None:
+            # Another caller is already asking for this exact request, and its
+            # answer is worth more than a second identical one.
+            shared = await self._wait_for_refresh(self._cache, key, max_age)
+            if shared is not None:
+                self._emit_local(operation, "coalesced", shared.document)
+                return json.loads(shared.document)
+
+        try:
+            payload = await self._request_json(
+                operation=operation,
+                method="GET",
+                url=url,
+                params=params,
+                fantasy_filter=fantasy_filter,
+                cached=_CacheContext(
+                    cache=self._cache,
+                    key=key,
+                    etag=None if cached is None else cached.etag,
+                ),
+            )
+        finally:
+            if holder is not None:
+                self._cache.release_refresh(key, holder)
+
+        if payload is not _NOT_MODIFIED:
+            return payload
+        if cached is None:
+            raise EspnUnavailableError(
+                operation, "ESPN answered an unconditional request with HTTP 304"
+            )
+        return json.loads(cached.document)
+
+    async def _wait_for_refresh(
+        self, cache: ReadCache, key: CacheKey, max_age: float
+    ) -> CachedRead | None:
+        """What another caller is retrieving, once it has stored it.
+
+        Nothing it stores is new enough for a caller that accepts only what
+        ESPN says now, and past the bound this caller asks for itself rather
+        than waiting on a refresh that may never land.
+        """
+        if max_age <= 0.0:
+            return None
+        waited = 0.0
+        while waited < self._policy.refresh_wait:
+            await self._sleep(_REFRESH_POLL)
+            waited += _REFRESH_POLL
+            shared = cache.load(key)
+            if shared is not None and shared.age <= max_age:
+                return shared
+        return None
+
+    def invalidate(self, dataset: str) -> None:
+        """Drop what is held for one dataset, so the next read asks ESPN."""
+        if self._cache is not None:
+            self._cache.invalidate(dataset)
 
     async def post_json(
         self,
@@ -275,7 +379,11 @@ class EspnHttpClient:
         await self._client.aclose()
 
     def _headers(
-        self, *, fantasy_filter: str | None, has_json_body: bool
+        self,
+        *,
+        fantasy_filter: str | None,
+        has_json_body: bool,
+        if_none_match: str | None = None,
     ) -> dict[str, str]:
         credentials = self._credentials()
         headers = self._profile.headers(
@@ -285,7 +393,16 @@ class EspnHttpClient:
         # request: `http.cookiejar` declines to add its own header when one is
         # already present, so a `Set-Cookie` ESPN returns is never sent back.
         headers["Cookie"] = f"SWID={credentials.swid}; espn_s2={credentials.espn_s2}"
+        if if_none_match is not None:
+            headers["If-None-Match"] = if_none_match
         return headers
+
+    def _note_pacing(self, operation: str, response: httpx.Response) -> float | None:
+        """A delay ESPN directed for this endpoint, held until the next call."""
+        interval = _parse_polling_interval(response.headers.get("Polling-Interval"))
+        if interval is not None:
+            self._earliest_next[operation] = self._monotonic() + interval
+        return interval
 
     def _raise_if_cooling_down(self, operation: str) -> None:
         if self._cooldown_until is None:
@@ -317,6 +434,18 @@ class EspnHttpClient:
         )
         half = ceiling / 2
         return half + random.uniform(0.0, half)
+
+    def _emit_local(self, operation: str, outcome: str, document: str) -> None:
+        """An answer served without asking ESPN, which is otherwise invisible:
+        a dataset nothing logs looks like a dataset nothing reads."""
+        self._emit(
+            operation=operation,
+            method="GET",
+            attempt=0,
+            outcome=outcome,
+            latency=0.0,
+            response_bytes=len(document),
+        )
 
     def _emit(
         self,
@@ -356,6 +485,7 @@ class EspnHttpClient:
         params: Mapping[str, Any] | None = None,
         fantasy_filter: str | None = None,
         json_body: Any = None,
+        cached: _CacheContext | None = None,
     ) -> Any:
         # A write retried after an unknown outcome can duplicate an ESPN
         # transaction, so only reads are retried.
@@ -370,7 +500,9 @@ class EspnHttpClient:
             await self._budget.acquire()
 
             headers = self._headers(
-                fantasy_filter=fantasy_filter, has_json_body=json_body is not None
+                fantasy_filter=fantasy_filter,
+                has_json_body=json_body is not None,
+                if_none_match=None if cached is None else cached.etag,
             )
             try:
                 async with self._concurrency:
@@ -402,12 +534,23 @@ class EspnHttpClient:
             status = response.status_code
             size = len(response.content)
 
-            if response.is_success:
-                interval = _parse_polling_interval(
-                    response.headers.get("Polling-Interval")
+            if cached is not None and status == httpx.codes.NOT_MODIFIED:
+                self._consecutive_resistance = 0
+                cached.cache.renew(cached.key)
+                self._emit(
+                    operation=operation,
+                    method=method,
+                    attempt=attempt,
+                    outcome="not_modified",
+                    latency=latency,
+                    status_code=status,
+                    response_bytes=size,
+                    server_directed_delay=self._note_pacing(operation, response),
                 )
-                if interval is not None:
-                    self._earliest_next[operation] = self._monotonic() + interval
+                return _NOT_MODIFIED
+
+            if response.is_success:
+                interval = self._note_pacing(operation, response)
                 try:
                     # A write that carries nothing back is still a write that
                     # happened; decoding an empty body would report it failed.
@@ -431,6 +574,12 @@ class EspnHttpClient:
                         operation, "ESPN returned a non-JSON body", status_code=status
                     ) from exc
                 self._consecutive_resistance = 0
+                if cached is not None and size:
+                    cached.cache.store(
+                        cached.key,
+                        document=response.text,
+                        etag=response.headers.get("ETag"),
+                    )
                 self._emit(
                     operation=operation,
                     method=method,

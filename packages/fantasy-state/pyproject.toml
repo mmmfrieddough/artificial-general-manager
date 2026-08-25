@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Shared canonical state repository for the source integrations."
 requires-python = ">=3.14"
 license = "MIT"
-dependencies = []
+dependencies = ["espn-fantasy"]
 
 [build-system]
 requires = ["hatchling"]

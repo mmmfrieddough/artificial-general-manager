@@ -1,7 +1,9 @@
-"""The league this installation is bound to, and the credentials for it.
+"""Where this installation keeps what it was given: the league it is bound to,
+the credentials for it, and the state its source reads are cached in.
 
-Both files are read per call rather than held. The profile can arrive after the
-server is already running, and the credential pair is replaced underneath it.
+The profile and the credentials are read per call rather than held. The profile
+can arrive after the server is already running, and the credential pair is
+replaced underneath it.
 """
 
 import json
@@ -14,6 +16,7 @@ from espn_fantasy import EspnCredentials
 
 PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
 CREDENTIALS_PATH_VARIABLE = "AGM_ESPN_CREDENTIALS"
+STATE_PATH_VARIABLE = "AGM_STATE_DB"
 
 
 class NotConfigured(Exception):
@@ -42,6 +45,10 @@ def profile_path() -> Path:
 
 def credentials_path() -> Path:
     return _state_path(CREDENTIALS_PATH_VARIABLE, "espn-credentials.json")
+
+
+def state_path() -> Path:
+    return _state_path(STATE_PATH_VARIABLE, "state.sqlite3")
 
 
 @dataclass(frozen=True, slots=True)

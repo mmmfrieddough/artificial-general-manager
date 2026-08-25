@@ -4,7 +4,7 @@ import json
 
 import httpx
 import pytest
-from conftest import FakeClock, build_client
+from conftest import FakeCache, FakeClock, build_client
 from espn_fantasy import (
     BoardWriteRefusal,
     classify_board_write_refusal,
@@ -213,3 +213,28 @@ async def test_a_board_read_as_another_account_is_empty_rather_than_missing() ->
     (request,) = seen
     assert request.url.host == "lm-api-reads.fantasy.espn.com"
     assert request.url.params.get("view") == "mTeam"
+
+
+async def test_a_write_drops_a_board_it_may_have_replaced() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "lm-api-writes.fantasy.espn.com":
+            # Whether this one landed is unknown, which is exactly when a
+            # board cached before it would be read as though it had not.
+            return httpx.Response(500)
+        return httpx.Response(200, json=stored_team([16800]))
+
+    clock = FakeClock()
+    cache = FakeCache(clock.monotonic)
+    http = build_client(handler, clock=clock, cache=cache)
+    try:
+        await read_draft_board(http, season=2026, league_id=9998887, team_id=4)
+        assert cache.documents
+
+        with pytest.raises(EspnUnavailableError):
+            await write_draft_board(
+                http, season=2026, league_id=9998887, team_id=4, player_ids=[4429205]
+            )
+    finally:
+        await http.aclose()
+
+    assert cache.documents == {}
