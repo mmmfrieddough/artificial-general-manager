@@ -221,6 +221,27 @@ def test_the_adjustment_flipping_the_order_is_reported_rather_than_resolved() ->
     } == {(10, 1, 2), (20, 2, 1)}
 
 
+def test_a_ranking_with_nothing_to_rank_is_refused_rather_than_answered() -> None:
+    # A lineup with no startable slot scores every roster on its discounted
+    # bench alone, in the same shape and the same order a real ranking has.
+    with pytest.raises(ValueError, match="no starting slot"):
+        rank_rosters(ROSTERS, starting_slots={})
+
+    with pytest.raises(ValueError, match="no starting slot"):
+        rank_rosters(ROSTERS, starting_slots={QUARTERBACK: -1})
+
+    with pytest.raises(ValueError, match="no rosters"):
+        rank_rosters({}, starting_slots=STARTING_SLOTS)
+
+
+def test_the_slots_a_league_does_not_field_are_not_a_missing_lineup() -> None:
+    # ESPN sends all 25 slots and zeroes the unused ones, so refusing a map
+    # that holds a zero refuses the shape the league read hands over.
+    unfielded = {**STARTING_SLOTS, RECEIVER_TIGHT_END: 0, RUNNING_BACK: 0}
+
+    assert rank_rosters(ROSTERS, starting_slots=unfielded).adjusted
+
+
 def test_two_rankings_that_agree_report_no_disagreement() -> None:
     agreed = {
         **ROSTERS,
