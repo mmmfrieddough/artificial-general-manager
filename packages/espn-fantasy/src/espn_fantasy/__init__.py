@@ -1,7 +1,12 @@
 """ESPN Fantasy league-API integration."""
 
 from .activity import ActivityMessage, ActivityTopic
-from .credentials import CredentialProvider, EspnCredentials
+from .credentials import (
+    CredentialProvider,
+    EspnCredentials,
+    install_credentials,
+    load_credentials,
+)
 from .draft import DraftPick, DraftRecord, DraftSchedule
 from .league import (
     AcquisitionRules,
@@ -84,6 +89,8 @@ __all__ = [
     "Transaction",
     "TransactionItem",
     "classify_board_write_refusal",
+    "install_credentials",
+    "load_credentials",
     "read_draft_board",
     "read_draft_record",
     "read_draft_schedule",

@@ -1696,7 +1696,16 @@ they add egress and untrusted-input boundaries but no deployment secret.
   once published, and host-key encryption would require rekeying every secret
   on each rebuild.
 - ESPN cookies are protected mutable auth state and are re-entered through
-  Telegram after a fresh rebuild.
+  Telegram after a fresh rebuild. The bundle is one file at mode `0600`, owned
+  by the identity the Gateway runs as, and replacement stages a candidate beside
+  it and renames it over the top, so a reader between operations sees one whole
+  pair, a failed replacement leaves the working pair installed, and the mode is
+  re-established on every replacement. The directory holding it also holds the
+  read cache and the service logs and is created by whichever of them runs
+  first, so the file's own mode is the boundary. Because a stdio child inherits the
+  Gateway's identity, the mode is not what separates Fantasy Tools from the
+  bundle: the absence of any code that reads the path is, backed by the model
+  having no filesystem reach outside the workspace.
 - Subscription OAuth/CLI auth is mutable state. Whether the post-login
   credential is portable between machines is unverified; if it is device- or
   session-bound, or provider terms disallow it, each rebuild requires an
