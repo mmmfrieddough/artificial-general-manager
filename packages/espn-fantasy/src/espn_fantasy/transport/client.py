@@ -87,6 +87,16 @@ class EspnCooldownError(EspnTransportError):
 
 
 @dataclass(frozen=True, slots=True)
+class Answer:
+    """A read's body, and how long ago ESPN last stood behind it."""
+
+    payload: Any
+    age: float
+    """Seconds since ESPN last confirmed these values, which a `304` renews.
+    Zero where this call is what confirmed them."""
+
+
+@dataclass(frozen=True, slots=True)
 class RequestTelemetry:
     """One attempt, described in terms safe to log."""
 
@@ -281,24 +291,25 @@ class EspnHttpClient:
         params: Mapping[str, Any] | None = None,
         fantasy_filter: str | None = None,
         max_age: float = 0.0,
-    ) -> Any:
+    ) -> Answer:
         """`max_age` is how old an answer the caller will accept without ESPN
         being asked again. Nothing is reused past it, and with no cache
         composed in, nothing is reused at all."""
         if self._cache is None:
-            return await self._request_json(
+            payload = await self._request_json(
                 operation=operation,
                 method="GET",
                 url=url,
                 params=params,
                 fantasy_filter=fantasy_filter,
             )
+            return Answer(payload=payload, age=0.0)
 
         key = _cache_key(operation, url, params, fantasy_filter)
         cached = self._cache.load(key)
         if cached is not None and cached.age <= max_age:
             self._emit_local(operation, "cached", cached.document)
-            return json.loads(cached.document)
+            return Answer(payload=json.loads(cached.document), age=cached.age)
 
         holder = self._cache.claim_refresh(key)
         if holder is None:
@@ -307,7 +318,7 @@ class EspnHttpClient:
             shared = await self._wait_for_refresh(self._cache, key, max_age)
             if shared is not None:
                 self._emit_local(operation, "coalesced", shared.document)
-                return json.loads(shared.document)
+                return Answer(payload=json.loads(shared.document), age=shared.age)
 
         try:
             payload = await self._request_json(
@@ -327,12 +338,14 @@ class EspnHttpClient:
                 self._cache.release_refresh(key, holder)
 
         if payload is not _NOT_MODIFIED:
-            return payload
+            return Answer(payload=payload, age=0.0)
         if cached is None:
             raise EspnUnavailableError(
                 operation, "ESPN answered an unconditional request with HTTP 304"
             )
-        return json.loads(cached.document)
+        # The confirmation renewed the stored document, so it is as current as
+        # one ESPN had just sent.
+        return Answer(payload=json.loads(cached.document), age=0.0)
 
     async def _wait_for_refresh(
         self, cache: ReadCache, key: CacheKey, max_age: float

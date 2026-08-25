@@ -113,12 +113,12 @@ async def read_one(
 
     http = build_client(handler, clock=FakeClock())
     try:
-        players = await read_players(
+        read = await read_players(
             http, season=2026, league_id=9998887, scoring_period=1
         )
     finally:
         await http.aclose()
-    return seen, players
+    return seen, read.players
 
 
 async def test_a_week_with_no_data_is_unknown_and_a_scoreless_game_is_zero() -> None:
