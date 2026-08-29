@@ -70,7 +70,7 @@ verify-harness:
 # `openclaw.json` names its MCP servers as bare commands, whose console scripts
 # live in `.venv/bin`. `OPENCLAW_STATE_DIR` stays unset so this run reads the
 # auth profile `openclaw models auth login` wrote to the default location.
-# Run the agent from this checkout, which is unsupported.
+# Run the agent from this checkout.
 agent:
     OPENCLAW_CONFIG_PATH="{{ justfile_directory() }}/openclaw/config/openclaw.json" \
     PATH="{{ justfile_directory() }}/.venv/bin:$PATH" \

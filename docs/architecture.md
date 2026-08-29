@@ -1936,11 +1936,11 @@ are not planned product features and no phone SSH identity is required.
 
 ### 9.5 Local execution
 
-Running the agent from a local checkout is a real path and is deliberately
-unsupported (ADR 0042). It follows from §9.3's portable configuration rather
-than from any accommodation made for it: the same configuration, packages, and
-code run, with environment values supplying the paths and secrets the host
-would otherwise supply.
+Running the agent from a local checkout is a documented way to run the
+installation, kept small because the deployed host is the real one (ADR 0052).
+It follows from §9.3's portable configuration: the same configuration,
+packages, and code run, with environment values supplying the paths and secrets
+the host would otherwise supply.
 
 Nothing in the runtime requires the host. Telegram transport is outbound long
 polling, so no inbound port, certificate, or public name is involved (§7.2);
@@ -1968,11 +1968,10 @@ solve. Two installations sharing one ESPN account coordinate nothing: the
 each enforces its own budget and the account sees the sum from two egress
 addresses. Nothing prevents this and nothing detects it.
 
-The project owes this path no compatibility, support, testing, packaging, or
-secret-storage accommodation. It carries one standing constraint instead: local
-and deployed share one configuration and one code path, differing only in
-environment values. A second configuration, or a local-only branch in
-application code, is out of scope.
+What does not vary is the sharing itself: local and deployed consume one
+configuration and one application code path, differing only in environment
+values. A second configuration, or a local-only branch in application code, is
+out of scope.
 
 ## 10. Observability
 
@@ -2346,9 +2345,10 @@ rather than incidentally.
     a rebuild depends on Git, externally held secrets, and Nix rather than on a
     reachable package index.
 30. The agent's configuration is one repository file consumed by both the
-    deployed host and a local checkout (ADR 0042, `NFR-OPS-011`), which is
-    where item 26's positive allowlist lives. Running locally is possible and
-    unsupported; it never acquires a second configuration or a local-only
+    deployed host and a local checkout (ADR 0042, ADR 0052, `NFR-OPS-011`),
+    which is
+    where item 26's positive allowlist lives. Running locally is documented and
+    kept small; it never acquires a second configuration or a local-only
     application code path.
 
 ## 13. Planned delivery order
