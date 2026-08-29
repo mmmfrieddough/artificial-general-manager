@@ -66,7 +66,12 @@ def answer(payload: Any) -> MockHandler:
 def schedule_body(**settings: Any) -> dict[str, Any]:
     return {
         "settings": {
-            "draftSettings": {"type": "SNAKE", "orderType": "MANUAL"} | settings
+            "draftSettings": {
+                "type": "SNAKE",
+                "orderType": "MANUAL",
+                "timePerSelection": 90,
+            }
+            | settings
         },
         "draftDetail": {"drafted": False, "inProgress": False, "picks": []},
     }

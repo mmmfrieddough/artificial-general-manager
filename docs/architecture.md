@@ -1138,18 +1138,19 @@ ADR 0037 fixes the shape; the times below are derived, not configured.
 
 ```text
 reconciliation tick, preseason phase
-  -> read draftSettings.date and availableDate live
+  -> read draftSettings.date, availableDate, timePerSelection and the slot count
   -> derive/retire one-shots, all routing to draft_prep:
        date − 7d              rehearsal      build and write the board
        date − 24h             primary        board write
        availableDate − 30m    final          board write; deliver the tier sheet
-  -> on draft completion: draft_recap reads the record and produces the artifacts
+  -> date + slots × timePerSelection: draft_recap reads the record and produces
+     the artifacts
 ```
 
 The two workflows are `STR-SKILL-DRAFT-PREP` and `STR-SKILL-DRAFT-RECAP`; the
 owner-side policy they serve is `STR-WF-DRAFT`.
 
-Three properties of this derivation are load-bearing:
+Four properties of this derivation are load-bearing:
 
 - **Every run re-reads the settings and re-derives its successors.** The owner
   may move the draft until the room opens, and ESPN deletes `date` and
@@ -1162,6 +1163,9 @@ Three properties of this derivation are load-bearing:
   server-side boundary that locks `draftStrategy` is uncharacterized, so the
   earlier bound is treated as operative and the flag is checked immediately
   before writing (`FR-WRITE-014`).
+- **The recap is anchored ahead of the draft rather than triggered by its
+  end**, since nothing watches for an end ESPN does not publish. It survives its
+  own run, so the tick reads its presence rather than recalling whether it ran.
 
 The board write is idempotent and team-scoped, so running it three times costs
 three projection reads and nothing else. That is what allows the late run to be

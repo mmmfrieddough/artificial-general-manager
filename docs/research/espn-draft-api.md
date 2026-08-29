@@ -216,6 +216,14 @@ Response is the complete settings object. Full `draftSettings` shape:
 `type` carries format **and** mode: `SNAKE`, `AUTOPICK` (others unobserved).
 `orderType` observed as `DRAFT_START` and `MANUAL`.
 
+**Observed August 29, 2026.** The shape above is the write echo, and the
+`mSettings` read returns the same object: a `view=mSettings&view=mDraftDetail`
+read of league `2078126874` carried `timePerSelection` at `90` alongside `type`,
+`orderType`, and the two timestamps. The reset of §3.3 takes only `date` and
+`availableDate`, so the pick clock answers whether or not a schedule survives.
+It is the only published quantity bounding how long a draft runs: nothing in
+`draftSettings` or `draftDetail` states an end time.
+
 ### 3.2 `availableDate` semantics
 
 **Derived.** `availableDate` is the draft-room open time.
