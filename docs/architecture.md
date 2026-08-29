@@ -828,12 +828,13 @@ infra/
 └── ISSUE_TEMPLATE/
 tools/                    # standalone; neither imported nor shipped
 docs/
-flake.nix                 # development shell, formatting, host configuration
+flake.nix                 # host configuration, and formatting for the files carrying it
 flake.lock
 pyproject.toml            # workspace root only; no [project] table
 uv.lock
 justfile
-.envrc                    # `use flake`; .direnv/ is ignored
+.pre-commit-config.yaml   # the toolchain that is not Python, each hook pinned by rev
+.envrc                    # test-league credentials from outside the tree; .direnv/ is ignored
 AGENTS.md                 # maintainer and coding-agent guidance; see §3.7
 CLAUDE.md                 # pointer to AGENTS.md
 README.md                 # document map: what is authoritative, what is history
@@ -849,13 +850,15 @@ packages is deferred until an external consumer exists.
 
 The workspace root is virtual: it carries workspace configuration and the
 single lockfile, is never imported or run, and each member keeps its own
-project file. The flake carries the whole toolchain, so entering the
-development shell yields the same environment the checks run in and no
-separate installation ritual exists. Root task automation is `just`, chosen
+project file. The toolchain is resolved from that lockfile and from
+revision-pinned commit hooks, so one install step yields the environment the
+checks run in and the flake is left carrying the deployed host alone. Root task
+automation is `just`, chosen
 over `make` because the repository has no compile dependency graph and every
-root task is a named command; a single aggregate target is the canonical entry
-point for the check suite that `docs/testing-strategy.md` §6 tells agents to
-run narrowly. Ordinary hygiene files — editor and attribute configuration, and
+root task is a named command; an aggregate target per prerequisite is the
+canonical entry point for the check suite that `docs/testing-strategy.md` §6
+tells agents to run narrowly, which is one target now and two while the host
+still needs Nix. Ordinary hygiene files — editor and attribute configuration, and
 a blame-ignore list created before the first mass-format commit — sit at the
 root alongside these.
 

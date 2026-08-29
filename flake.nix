@@ -1,5 +1,5 @@
 {
-  description = "Artificial General Manager development toolchain";
+  description = "Artificial General Manager deployed host";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
@@ -39,30 +39,6 @@
     in
     {
       devShells = forEachSystem (pkgs: {
-        default = pkgs.mkShell {
-          packages = [
-            pkgs.python314
-            pkgs.uv
-            pkgs.just
-            pkgs.nodejs
-            pkgs.gitleaks
-            pkgs.ruff
-            pkgs.mypy
-            pkgs.actionlint
-            pkgs.zizmor
-            # `nix fmt` finds the repository root by running `git`, and the
-            # macOS system stub is not usable from inside this shell.
-            pkgs.git
-          ];
-
-          # The shell owns the interpreter: uv resolves the workspace against
-          # this one instead of downloading a second copy that only it can see.
-          env = {
-            UV_PYTHON = pkgs.python314.interpreter;
-            UV_PYTHON_DOWNLOADS = "never";
-          };
-        };
-
         # OpenClaw work gets its own shell: the gateway is a 700 MiB source
         # build no cache here can substitute, and nothing else needs it. The
         # gateway alone, not the `openclaw` bundle, whose extra tool set is
@@ -70,8 +46,6 @@
         openclaw = pkgs.mkShell {
           packages = [
             nix-openclaw.packages.${pkgs.stdenv.hostPlatform.system}.openclaw-gateway
-            # The tracked pre-commit hook fails without it.
-            pkgs.gitleaks
           ];
         };
 
@@ -110,18 +84,6 @@
         ];
       };
 
-      formatter = forEachSystem (
-        pkgs:
-        pkgs.nixfmt-tree.override {
-          settings.formatter.ruff = {
-            command = "ruff";
-            options = [ "format" ];
-            includes = [ "*.py" ];
-          };
-          # `nix fmt` does not run inside the development shell, so the wrapper
-          # needs its own ruff rather than the one in `packages` above.
-          runtimeInputs = [ pkgs.ruff ];
-        }
-      );
+      formatter = forEachSystem (pkgs: pkgs.nixfmt-tree);
     };
 }

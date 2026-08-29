@@ -11,6 +11,12 @@
     enabled: true,
   },
 
+  // Shipped disabled for the same reason, and each `rev` in
+  // `.pre-commit-config.yaml` is what pins the tool it names.
+  "pre-commit": {
+    enabled: true,
+  },
+
   packageRules: [
     {
       // Renovate ships `security:minimumReleaseAge*` presets only for crate,

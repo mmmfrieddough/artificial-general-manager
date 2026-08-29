@@ -1,7 +1,8 @@
 # ADR 0041: Python dependencies enter the Nix closure from the lockfile
 
 **Status:** Accepted; entry-point resolution constrained by ADR 0042, which also
-moves the stdio MCP command definitions out of NixOS
+moves the stdio MCP command definitions out of NixOS; the development shell it
+names replaced by ADR 0053
 **Date:** August 15, 2026
 **Relates to:** ADR 0002 (monorepo), ADR 0030 (provisioning), ADR 0031 (deploy)
 

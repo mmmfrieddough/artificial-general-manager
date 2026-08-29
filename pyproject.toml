@@ -2,7 +2,14 @@
 members = ["packages/*", "services/*"]
 
 [dependency-groups]
-dev = ["pytest>=8", "anyio>=4"]
+dev = [
+    "pytest>=8",
+    "anyio>=4",
+    "ruff>=0.16",
+    "mypy>=2.3",
+    "zizmor>=1.29",
+    "pre-commit>=4.6",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["packages", "services", "tests"]
@@ -17,7 +24,3 @@ fantasy-telemetry = { workspace = true }
 [tool.mypy]
 strict = true
 files = ["packages", "services", "tests"]
-# `mypy` comes from the flake, so on its own it neither targets the version the
-# workspace declares nor sees the workspace's installed dependencies.
-python_version = "3.14"
-python_executable = ".venv/bin/python"
