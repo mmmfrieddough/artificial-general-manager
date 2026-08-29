@@ -11,14 +11,19 @@ from espn_fantasy import (
     DraftRecord,
     DraftSchedule,
     PlayerRead,
+    Roster,
     RosterStructure,
     ScoringRule,
+    Team,
     TradeRules,
     read_draft_board,
     read_draft_record,
     read_draft_schedule,
     read_league,
     read_players,
+    read_roster,
+    read_rosters,
+    read_teams,
 )
 from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
 from fantasy_state import open_read_cache
@@ -174,6 +179,83 @@ def build_server(connect: Callable[[], EspnHttpClient] = open_connection) -> MCP
             roster=league.roster,
             acquisition=league.acquisition,
             trade=league.trade,
+        )
+
+    @server.tool()
+    async def espn_get_standings() -> tuple[Team, ...]:
+        """Every team in the league, ordered by the standing ESPN publishes.
+
+        The order is `playoff_seed`, which ESPN publishes before a game has
+        been played. Where ESPN has not seeded the league it is zero on every
+        team, and this order falls back to ESPN's own listing, which is not a
+        ranking. A record of all zeroes is a season that has not started
+        rather than a read that came back empty.
+
+        `abbrev` is not unique: two teams in one league may carry the same
+        one, so `team_id` alone identifies a team, and it is what a roster is
+        keyed by. `owner_ids` are ESPN member ids, empty where ESPN reports no
+        owner.
+        """
+        installation = read_installation()
+        teams = await read_teams(
+            espn, season=installation.season, league_id=installation.league_id
+        )
+        return tuple(sorted(teams, key=lambda team: team.playoff_seed))
+
+    @server.tool()
+    async def espn_get_team() -> Team:
+        """The team this installation manages, and where it stands.
+
+        The fields are the ones `espn_get_standings` describes for every
+        team, and `team_id` is what matches this team to its roster in
+        `espn_get_all_rosters`.
+        """
+        installation = read_installation()
+        teams = await read_teams(
+            espn, season=installation.season, league_id=installation.league_id
+        )
+        for team in teams:
+            if team.team_id == installation.team_id:
+                return team
+        raise ValueError(f"ESPN lists no team {installation.team_id} in this league")
+
+    @server.tool()
+    async def espn_get_roster() -> Roster:
+        """This team's roster as it currently stands, bench and all.
+
+        `lineup_slot_id` is where a player sits now. Slot `20` is the bench
+        and `21` is injured reserve; every other slot is one that starts and
+        scores, and `espn_get_league_settings` says how many of each this
+        league fields. `status` is ESPN's own token for how the slot is held,
+        which is where an injured reserve placement shows, and the
+        `injury_status` beside it is drawn from a different set of tokens than
+        the one on the player.
+
+        `player.stats` is empty here whatever ESPN attaches to this view: ask
+        `espn_get_players` for a projection or a result. A defence carries a
+        negative `player_id` and no `player.injury_status`, though the entry
+        beside it still has one.
+        """
+        installation = read_installation()
+        return await read_roster(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            team_id=installation.team_id,
+        )
+
+    @server.tool()
+    async def espn_get_all_rosters() -> tuple[Roster, ...]:
+        """Every team's roster, in the shape `espn_get_roster` describes.
+
+        Several times the size of one roster, and the only read that reaches
+        another team's roster: ESPN's filter grammar has no way to name two
+        teams and leave out the rest. Each roster carries the `team_id` it
+        belongs to, which is what matches it to a standings row.
+        """
+        installation = read_installation()
+        return await read_rosters(
+            espn, season=installation.season, league_id=installation.league_id
         )
 
     @server.tool()
