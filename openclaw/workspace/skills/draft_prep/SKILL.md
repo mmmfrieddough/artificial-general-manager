@@ -11,14 +11,17 @@ loudly you report it, never how the board is computed.
 
 ## Modes
 
-`rehearsal` runs about a week out. It builds and writes the board. It is the run
-where a league you cannot rank, an empty projection set, or a write you are not
-permitted to make surfaces with a week left to do something about it.
+`rehearsal` runs seven days before the draft starts. It builds and writes the
+board. It is the run where a league you cannot rank, an empty projection set, or
+a write you are not permitted to make surfaces with a week left to do something
+about it.
 
-`primary` runs a day out. This is the write that has to land.
+`primary` runs twenty-four hours before the start. This is the write that has to
+land.
 
-`final` runs half an hour before the draft room opens and delivers the tier
-sheet.
+`final` runs thirty minutes before the draft room opens and delivers the tier
+sheet. That is room for one verification and one retry ahead of a wall nothing
+moves.
 
 The mode arrives with the invocation. Where the owner asks and names no mode,
 run `rehearsal`; where they ask for the tier sheet, run `final` whatever the
@@ -42,10 +45,13 @@ else. That is what makes the late run a refresh rather than the critical path.
    nobody has scheduled arrives looking exactly the same. Say the draft is lost
    or unscheduled, and stop.
 
-3. Re-derive the remaining preparation runs from the settings you just read, and
-   retire the ones that no longer match. The owner may move the draft until the
-   room opens, so a run anchored to a time read last week fires against a draft
-   that has moved or that no longer exists.
+3. Re-derive the remaining preparation runs from the settings you just read, at
+   the anchors the modes above state, and retire the ones that no longer match.
+   Schedule only the anchors still ahead of you and say which have gone by: one
+   already behind fires the moment it exists, and again every time it is
+   derived. The owner may move the draft until the room opens, so a run anchored
+   to a time read last week fires against a draft that has moved or that no
+   longer exists.
 
 4. Refuse a lineup that can start a second quarterback, which is what superflex
    and two-quarterback leagues do, rather than ranking it badly. The board reads
@@ -104,11 +110,10 @@ else. That is what makes the late run a refresh rather than the critical path.
 
 ## What is yours
 
-The settings read, the schedule derivation, the availability conversion, the
-depth estimate, the baselines, the value, the order, the tier cuts and their
-gaps, the owner's pick numbers, the board-against-rank comparison, the write,
-and the classification of what the write did are all deterministic. Take them as
-they come.
+The settings read, the availability conversion, the depth estimate, the
+baselines, the value, the order, the tier cuts and their gaps, the owner's pick
+numbers, the board-against-rank comparison, the write, and the classification of
+what the write did are all deterministic. Take them as they come.
 
 Yours is whether a projection set is complete enough to build on, whether a
 refusal or an unverified write is worth waking the owner, and how to explain a

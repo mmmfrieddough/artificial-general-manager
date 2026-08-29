@@ -74,7 +74,12 @@ def schedule_body(
 ) -> dict[str, object]:
     return {
         "settings": {
-            "draftSettings": {"type": "SNAKE", "orderType": "MANUAL"} | settings
+            "draftSettings": {
+                "type": "SNAKE",
+                "orderType": "MANUAL",
+                "timePerSelection": 90,
+            }
+            | settings
         },
         "draftDetail": {"drafted": False, "inProgress": in_progress, "picks": []},
     }
@@ -98,11 +103,35 @@ def test_a_reset_schedule_parses_as_a_league_with_no_draft_time() -> None:
     assert schedule.available_date is None
 
 
-def test_a_reset_schedule_keeps_the_draft_type_and_order() -> None:
+def test_a_reset_schedule_keeps_everything_but_the_two_timestamps() -> None:
     schedule = parse_draft_schedule(schedule_body(type="AUTOPICK"))
 
     assert schedule.draft_type == "AUTOPICK"
     assert schedule.order_type == "MANUAL"
+    assert schedule.time_per_selection == 90
+
+
+def test_the_schedule_counts_the_slots_the_draft_holds() -> None:
+    # ESPN publishes every slot unfilled before the draft starts, so the count
+    # is the size of the board rather than its progress.
+    schedule = parse_draft_schedule(
+        {
+            "settings": {
+                "draftSettings": {
+                    "type": "SNAKE",
+                    "orderType": "MANUAL",
+                    "timePerSelection": 90,
+                }
+            },
+            "draftDetail": {
+                "drafted": False,
+                "inProgress": False,
+                "picks": empty_slots(),
+            },
+        }
+    )
+
+    assert schedule.slot_count == len(COMPLETED_PICKS)
 
 
 def test_the_two_draft_flags_are_told_apart() -> None:
@@ -131,7 +160,7 @@ def test_a_schedule_missing_either_draft_view_is_refused(payload: object) -> Non
 
 
 def test_a_flags_only_view_still_answers_the_schedule() -> None:
-    # `picks` is what the reduced views drop, and the schedule does not read it.
+    # `picks` is what the reduced views drop, and only the slot count needs it.
     schedule = parse_draft_schedule(
         {
             "settings": {
@@ -139,6 +168,7 @@ def test_a_flags_only_view_still_answers_the_schedule() -> None:
                     "date": 1788224400000,
                     "type": "SNAKE",
                     "orderType": "MANUAL",
+                    "timePerSelection": 90,
                 }
             },
             "draftDetail": {"drafted": False, "inProgress": False},
@@ -146,6 +176,7 @@ def test_a_flags_only_view_still_answers_the_schedule() -> None:
     )
 
     assert schedule.date == DRAFT_AT
+    assert schedule.slot_count is None
 
 
 def test_a_defence_is_a_pick_like_any_other() -> None:

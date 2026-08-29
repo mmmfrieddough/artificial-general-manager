@@ -42,6 +42,15 @@ class DraftSchedule:
     order_type: str
     """ESPN's own token for how the pick order is set."""
 
+    time_per_selection: int
+    """Seconds a team holds the clock for one pick. ESPN publishes no end time
+    for a draft, so the whole slot count at this rate is the longest the room
+    can run."""
+
+    slot_count: int | None
+    """How many picks the draft holds, published in full before the first one
+    is made. Nothing where the reduced views omitted `picks` altogether."""
+
 
 @dataclass(frozen=True, slots=True)
 class DraftPick:
@@ -111,9 +120,9 @@ def parse_draft_schedule(payload: Any) -> DraftSchedule:
     The two timestamps are read permissively and everything else strictly,
     because absence means opposite things: a dropped timestamp is a league with
     no draft, and anything else missing is a view ESPN did not honour. A reset
-    takes the timestamps and leaves the type and the order in place. `picks` is
-    not read, so a view that reduces `draftDetail` to its flags still answers
-    this.
+    takes the timestamps and leaves the rest of the settings in place. `picks`
+    is counted rather than read, so a view that reduces `draftDetail` to its
+    flags still answers this, without the slot count.
     """
     payload = payload or {}
     settings = (payload.get("settings") or {}).get("draftSettings")
@@ -121,6 +130,7 @@ def parse_draft_schedule(payload: Any) -> DraftSchedule:
     if settings is None or detail is None:
         raise ValueError("no draft settings or draft detail")
 
+    slots = detail.get("picks")
     return DraftSchedule(
         date=_instant(settings.get("date")),
         available_date=_instant(settings.get("availableDate")),
@@ -128,6 +138,8 @@ def parse_draft_schedule(payload: Any) -> DraftSchedule:
         drafted=detail["drafted"],
         draft_type=settings["type"],
         order_type=settings["orderType"],
+        time_per_selection=settings["timePerSelection"],
+        slot_count=None if slots is None else len(slots),
     )
 
 

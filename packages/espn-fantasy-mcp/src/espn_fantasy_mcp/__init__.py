@@ -271,6 +271,11 @@ def build_server(connect: Callable[[], EspnHttpClient] = open_connection) -> MCP
         has no room to open. `draft_type` is which of those it is, in ESPN's
         own tokens, and `order_type` is how the pick order was set.
 
+        `time_per_selection` is the seconds a team holds the clock for one
+        pick and `slot_count` how many picks the draft holds, published in
+        full before the first one is made. ESPN publishes no end time, so the
+        slot count at that rate is the longest the room can run.
+
         `in_progress` and `drafted` are what close the board to writes. Read
         them again immediately before writing: ESPN has been seen setting
         `in_progress` ahead of the scheduled start, so elapsed time is no

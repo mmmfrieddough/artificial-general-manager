@@ -9,9 +9,11 @@ user-invocable: true
 This produces a record, not a verdict.
 
 Run it when the draft completes, when the owner asks for it afterwards, and
-again when an earlier run did not finish. Never before the draft is over: the
-record is not a live feed, and a run against a draft in progress reads as an
-empty one rather than an early one.
+again when an earlier run did not finish. Never produce a recap before the draft
+is over: the record is not a live feed, and a run against a draft in progress
+reads as an empty one rather than an early one. A scheduled run can still arrive
+early, because the room can run longer than its own clock allows; stopping at
+step 1 with the record reported incomplete is that run finishing correctly.
 
 ## Procedure
 
