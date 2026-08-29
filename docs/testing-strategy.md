@@ -18,7 +18,7 @@ lineup recommendation is visible in the message the owner is reading. A
 mis-shaped MCP response fails at the call site. Catching a loud failure with a
 test buys minutes of debugging and costs permanent maintenance.
 
-This project is one supported installation with one user, on a deadline set by
+This project is one deployed installation with one user, on a deadline set by
 the season it manages. Assurance beyond what ordinary use reveals buys nothing
 here, and a verification plan that cannot be satisfied inside a task does not
 slow work down — it gets skipped, which leaves review-by-reading as the only

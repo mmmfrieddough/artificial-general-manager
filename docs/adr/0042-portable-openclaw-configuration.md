@@ -1,7 +1,8 @@
 # ADR 0042: One portable OpenClaw configuration, consumed by NixOS and by an unsupported local run
 
 **Status:** Accepted; extends ADR 0002, constrains ADR 0041, rewrites
-`NFR-OPS-002` and `NFR-OPS-008`, adds `NFR-OPS-011`
+`NFR-OPS-002` and `NFR-OPS-008`, adds `NFR-OPS-011`; the local run's support
+status is amended by ADR 0052, which is what `NFR-OPS-011` now says
 **Date:** August 16, 2026
 **Extends:** ADR 0002
 **Relates to:** ADR 0020 (capability surface), ADR 0030 and ADR 0031

@@ -53,8 +53,10 @@ position, the regular-season one goes first.
 An assistant the owner can hold a conversation with, that reads the real league
 and answers from it. No projection-backed recommendation, no optimizer, no
 write. It runs from a checkout rather than from a host: `openclaw/config/` is
-portable under ADR 0042, so this phase is reached with `just agent` and a
-Telegram bot token.
+portable under ADR 0042, so this phase needs no server. It still needs what
+any installation needs, which `NFR-OPS-011` names: the assembled workspace, the
+installation values, and the bot token and model credentials it reads from the
+environment.
 
 **The deployed host is its own phase and follows the draft.** Most of this
 project's unresolved implementation questions are questions about the pinned
@@ -136,9 +138,10 @@ authorized Telegram message
   answer that would otherwise cost a deploy — the effective catalog, bootstrap
   caps, MCP child behavior, context assembly — becomes answerable in the
   development shell. Sequence accordingly: configuration, then local run, then
-  the host. The local path is deliberately unsupported and acquires no
-  obligation; a run concurrent with a deployed one needs its own Telegram bot,
-  and sharing one ESPN account between two installations coordinates nothing.
+  the host. The deployed host is the real installation, so the local path is
+  kept small rather than grown; a run concurrent with a deployed one needs its
+  own Telegram bot, and sharing one ESPN account between two installations
+  coordinates nothing.
 - Add the single shared ESPN HTTP policy adapter with the versioned request
   profile, timeouts, conservative per-process budget, shared persistent
   cache/freshness state, cache/ETag handling, expiring per-key refresh

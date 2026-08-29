@@ -1784,13 +1784,15 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   model credentials, and the league binding are none of them repository
   content. The deployed host and a local checkout must consume one
   configuration and one application code path, differing only in environment
-  values. Running from a local checkout is therefore possible and is
-  deliberately unsupported: it must acquire no second configuration, no
-  local-only application code path, and no compatibility, testing, packaging,
-  or secret-storage obligation. A local run concurrent with a deployed one must
-  use a distinct Telegram bot, because two long pollers on one token contend
-  for the same update stream and produce the transport restart loop ADR 0039
-  rejected an external probe to avoid.
+  values. A local run must therefore acquire no second configuration and no
+  local-only application code path. It must be invocable with one command
+  against instructions the repository carries, and what it needs in order to
+  start must be supplied rather than left to be rediscovered: the assembled
+  workspace, the installation values, and the locations its secrets are read
+  from. A local run concurrent with a deployed one must use a distinct Telegram
+  bot, because two long pollers on one token contend for the same update stream
+  and produce the transport restart loop ADR 0039 rejected an external probe to
+  avoid.
 
 ### 6.5 Performance and cost
 
@@ -1941,15 +1943,8 @@ The initial system will not:
 - commit encrypted secrets to the repository or hold installation-specific
   values in version control;
 - deploy automatically on push;
-- maintain a changelog or cut versioned package releases. There is one
-  supported installation and no consumer owed compatibility, and `main` is
-  deployed by manual workflow, so Git history is the changelog and a maintained
-  one would have no reader;
-- support other installations. `NFR-OPS-011` makes running from a local
-  checkout possible and leaves it unsupported: no setup tooling, environment
-  compatibility, migration path, or answered question is owed to anyone but the
-  owner. The possibility is what was granted; the obligation is what was
-  declined;
+- maintain a changelog or cut versioned package releases. `main` is deployed by
+  manual workflow, so Git history is the changelog;
 - require code-owner assignment or human pull-request review, there being no
   second human. Required status checks on the default branch remain
   worthwhile; required reviews do not;
