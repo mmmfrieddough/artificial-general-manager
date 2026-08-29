@@ -55,8 +55,7 @@ Small is the priority rather than a support status. Where local and deployed
 can share a mechanism they share it, and where the host's version rests on
 privilege the local one has not got, the local path does without rather than
 growing a second implementation. Entry points resolve through `PATH` on both,
-so which directory supplies them is an environment value like any other: the
-development shell's editable install, or the closure once one is built. Not
+so which directory supplies them is an environment value like any other. Not
 built for it: always-on operation, and any detection of a local run held
 concurrently with a deployed one.
 
