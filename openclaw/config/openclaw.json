@@ -118,7 +118,7 @@
     "defaults": {
       "model": "openai/gpt-5.6-sol",
       "thinkingDefault": "medium",
-      "skills": ["draft_prep", "draft_recap"],
+      "skills": ["draft_prep", "draft_recap", "owner_setup"],
       "skipBootstrap": true,
       "bootstrapMaxChars": 20000,
       "bootstrapTotalMaxChars": 60000,
@@ -205,6 +205,10 @@
         {
           "command": "draft_recap",
           "description": "Review the finished draft: final rosters and how the league compares."
+        },
+        {
+          "command": "owner_setup",
+          "description": "Connect me to your ESPN league, or hand me fresh cookies once the old ones stop working."
         }
       ]
     }
