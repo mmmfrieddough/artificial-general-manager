@@ -82,6 +82,12 @@ the credential-scan rule check is nothing.
 With `direnv` installed, `direnv allow` loads the ESPN test-league credentials
 below on arrival in the repository. It does nothing else.
 
+### Running the agent
+
+`just agent` runs the assistant from this checkout, and `README.md` carries the
+setup it needs. What belongs to this installation is read from one file beside
+the test-league credentials below.
+
 ### Deploying
 
 Ansible is a dependency group rather than part of the default sync, so it stays

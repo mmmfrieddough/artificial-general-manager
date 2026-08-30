@@ -52,6 +52,7 @@ entry point.
 | you are touching ESPN wire behaviour, football data, or draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts. `docs/research/README.md` carries how to investigate and record one |
 | the change touches the mechanics handbook, its modules, or its evidence | `knowledge/espn-mechanics/README.md` — canonical source; generated artifacts belong in `openclaw/workspace/mechanics/` |
 | a seasonal audit may be due | `docs/repository-maintenance.md` |
+| you are running the agent from a checkout | `README.md` |
 | an outside issue or pull request needs placing, or setup instructions change | `CONTRIBUTING.md` |
 
 Infer the relevant rows from the requested area instead of requiring the user to
