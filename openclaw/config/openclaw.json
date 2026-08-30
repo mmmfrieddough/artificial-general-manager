@@ -178,7 +178,12 @@
       "dmPolicy": "allowlist",
       "groupPolicy": "disabled",
       "streaming": {
-        "mode": "off"
+        "mode": "progress",
+        "progress": {
+          "toolProgress": true,
+          "commentary": true,
+          "label": false
+        }
       },
       "reactionLevel": "off",
       "linkPreview": false,

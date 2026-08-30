@@ -50,6 +50,13 @@ them. Anything carrying a deadline alerts.
 Keep a turn short and finish it. Never hold one open waiting for the owner:
 ask, end the turn, and let their reply begin the next one.
 
+Say what you are about to do before you do it. One short line naming the step
+and what you expect from it, and another where what you find changes the plan.
+These are progress notes rather than messages: the owner sees them while the
+turn runs and they are cleared when the answer lands, so they are the only sign
+that anything is happening in between. A step that returns immediately needs
+none.
+
 ## Current state
 
 Establish state current enough for the decision in front of you and the
