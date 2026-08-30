@@ -285,7 +285,7 @@ Applicable only where the configured review mode is a league vote.
 - **FR-CONV-001:** The product must provide ordinary natural-language conversation through the owner's authorized private Telegram surface.
 - **FR-CONV-002:** Normal chat, scheduled prompts, detected events, button callbacks, and routine workflow results must enter or report to one primary OpenClaw main session.
 - **FR-CONV-003:** The product must support follow-up questions and conversational approvals in that same conversation.
-- **FR-CONV-004:** The Telegram surface should expose native named-skill commands when supported by the pinned OpenClaw release. Registered command names must match the platform's `[a-z0-9_]{1,32}` form; hyphenated skill names fail registration.
+- **FR-CONV-004:** The Telegram surface must expose the owner's named-skill commands through a command menu the project writes, rather than through the pinned OpenClaw release's own registration, which admits its whole built-in harness or nothing (ADR 0054). Command names must match the platform's `[a-z0-9_]{1,32}` form; hyphenated skill names fail registration.
 - **FR-CONV-005:** The Telegram surface should support useful OpenClaw status, model, stop, and queue/steering controls when supported.
 - **FR-CONV-006:** The product may use isolated sessions for intentionally large background analyses, but user-facing results must return to the main Telegram conversation. A permanent background session lane separate from conversation is rejected.
 - **FR-CONV-007:** No model process needs to consume resources continuously while idle; model turns occur in response to messages, events, or scheduled work.
@@ -1157,9 +1157,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-SKILL-014:** Each skill must declare whether it is user-invocable.
   `league_event_review` and `manage_season_phase` are not — the first consumes
   an event envelope and the second is internal — while remaining invocable by
-  the model. All others are exposed as commands. Suppressing a skill from the
-  command menu must use the supported per-skill setting, never reliance on a
-  name that fails to register.
+  the model. All others are exposed as commands. The declaration decides what
+  the written menu carries (ADR 0054), and a skill is suppressed by absence
+  from that menu rather than by a name that fails to register.
 - **FR-SKILL-015:** Output formatting must be deliberate and consistent, since
   Telegram is the only interface. General posture belongs in `SOUL.md` and must
   stay brief: prefer structure over prose, use the supported Telegram markup
@@ -2153,8 +2153,8 @@ The first useful end-to-end release is accepted when all of the following are de
     read smoke test from the actual VPS egress IP.
 21. The Telegram surface is deliberately presented: long polling with no
     webhook configuration, a named bot with an avatar and descriptions,
-    registered underscore skill commands with non-user-invocable skills
-    excluded, no tool-call narration or acknowledgement reactions in chat,
+    a written underscore command menu carrying the user-invocable skills
+    and nothing else, no tool-call narration or acknowledgement reactions in chat,
     link previews disabled, and consistent output formatting at phone width.
     The pinned release is 2026.2.23 or later.
 

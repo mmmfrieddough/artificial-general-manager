@@ -99,6 +99,38 @@ The bot's name, descriptions, and photo are not here and not in `openclaw.json`
 at all. They are Telegram account properties that no deploy reaches, and
 `tools/telegram-identity/` holds the copy and the run that applies it.
 
+## The command menu
+
+`channels.telegram.commands.native` is `false` and `customCommands` carries the
+menu instead. The release's own registration admits its entire built-in harness
+or nothing, and the harness is most of it: forty-four built-in commands and one
+per bundled plugin, none of which an owner has any use for. Custom commands are
+the one menu source the native switch does not gate, which is what leaves a menu
+to write at all.
+
+They carry a name and a description and nothing else, so tapping one sends that
+text as an ordinary message, and a name matching a packaged user-invocable skill
+dispatches into it through the text path that `commands.text` leaves on. Every
+entry names such a skill, and the test suite fails if one does not.
+
+The descriptions are written for the owner. A skill's own `description` is
+routing text addressed to the model, and the release carries no second one, so
+registering skills natively puts the model's copy in front of the owner at a
+length the menu truncates.
+
+Three edits here look like tightenings and are not. Setting `commands.config`,
+`commands.mcp`, `commands.plugins`, `commands.debug`, or `commands.bash` to
+`false` removes nothing, because those five are opt-in and already absent, and
+they are the only built-ins a flag reaches at all. Setting `commands.text` to
+`false` reads as stopping the built-ins running when typed, and stops the menu
+dispatching into skills instead, leaving the turn to answer plausibly from the
+model. Turning `native` back on restores the whole built-in menu, which is at
+least visible on sight.
+
+Hiding is not disabling. Built-in commands still run when typed, and the
+release's directives are parsed ahead of them on every message from an
+authorized sender and cannot be turned off at all.
+
 ## Environment
 
 | Variable | Supplies | Without it |
