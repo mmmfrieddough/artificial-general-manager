@@ -64,7 +64,7 @@ OpenClaw release rather than about fantasy football, and a local run answers
 those at the cost of a command instead of a deploy. Ordering the host first
 front-loads the substrate's unknowns rather than the product's, and the draft
 capability in §3 runs from a checkout either way. What defers with the host:
-Ansible provisioning, the NixOS host configuration, the deploy and teardown
+Ansible provisioning, the host configuration, the deploy and teardown
 workflows, the workspace assembly unit, retention sizing, and the ADR 0039
 health collector. What stays here is everything the agent needs in order to
 answer: the packages, the MCP adapters and the tools they expose, the portable
@@ -87,18 +87,17 @@ authorized Telegram message
 ### Repository foundation, and the host that follows the draft
 
 - Lay out the repository before implementation starts: the `uv` workspace with
-  its virtual root, `just` as the task entry point, one flake carrying the whole
-  toolchain and the development shell, secret scanning, relative-link checking,
+  its virtual root, `just` as the task entry point, the Python toolchain resolved
+  from the workspace lockfile and the rest pinned by `pre-commit`, secret
+  scanning, relative-link checking,
   and a `README.md` that maps which documents are authoritative and which are
   history. Dependency and
   toolchain updates arrive as unmerged pull requests from Renovate, which covers
-  flake inputs, the workspace lockfile, and workflow references in one
-  configuration; Dependabot handles no Nix, which would mean either two update
-  mechanisms or updating flake inputs by hand. A minimum release age keeps a
-  freshly published malicious version from being adopted within hours. The
-  OpenClaw release is the one flake input Renovate cannot move, so a weekly
-  check opens an issue when the pin is not the latest release; what follows a
-  release there is revalidation of dated observations rather than a merge.
+  the workspace lockfile, the pinned pre-commit hooks, the OpenClaw release, and
+  workflow references in one configuration. A minimum release age keeps a
+  freshly published malicious version from being adopted within hours. Moving
+  the OpenClaw pin is not a routine merge, so its pull request carries the note
+  that dated observations are revalidated first.
   Neither dependency nor toolchain currency becomes a recurring human
   obligation under `docs/repository-maintenance.md`.
 - Secret scanning and the `NFR-SEC-020` workflow controls belong here
@@ -116,10 +115,9 @@ authorized Telegram message
   development ones.
 - Monorepo/package skeleton, CI, stateless Ansible provisioning of the Hetzner
   host, manually triggered deploy and teardown workflows and the `NFR-SEC-020`
-  workflow linting they make meaningful, NixOS/OpenClaw/Telegram
-  host, the deployed Python environment built into the Nix closure from the
-  workspace lockfile with nothing installed at activation time (ADR 0041,
-  `AS-NIX-01`), first-owner admission through the configured Telegram
+  workflow linting they make meaningful, the OpenClaw/Telegram
+  host, the deployed Python environment installed on it from the workspace
+  lockfile (ADR 0053), first-owner admission through the configured Telegram
   allowlist, three independently packageable stdio MCP adapters with only ESPN
   Fantasy MCP and Fantasy Tools MCP enabled initially, single-league mutable
   installation profile, protected atomic ESPN credential bundle, purpose-built

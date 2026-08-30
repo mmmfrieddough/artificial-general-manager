@@ -1,10 +1,5 @@
 #!/bin/sh
 
-if ! command -v gitleaks >/dev/null 2>&1; then
-    # Failing is the point: a skipped scan and a clean one look alike.
-    echo "pre-commit: gitleaks not found. Commit from the development shell:" >&2
-    echo "  nix develop --command git commit ..." >&2
-    exit 1
-fi
-
-exec gitleaks git --staged --redact --no-banner .
+# Not `pre-commit install`: that writes an absolute interpreter path into the
+# hooks directory every worktree of this repository shares.
+exec uv run pre-commit run

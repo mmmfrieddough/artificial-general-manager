@@ -428,7 +428,7 @@ Ownership rules:
 - optional strategy examples are narrow, read-only, and consulted only through
   explicit triggers in an owning skill.
 
-The installed OpenClaw workspace is a mixed-permission namespace. Git/Nix
+The installed OpenClaw workspace is a mixed-permission namespace. Repository
 bootstrap files, mechanics, strategy, and skills are read-only to the
 deployed agent, enforced per file under `FR-MEM-013` rather than by mode bits.
 Root `USER.md` and `MEMORY.md` are individually writable installation files,
@@ -787,7 +787,7 @@ OpenClaw-owned stdio children:
 ```
 
 OpenClaw supervises the lifecycle of each released MCP child within its runtime
-rather than NixOS running them as independent network services. The first
+rather than the host running them as independent network services. The first
 conversational vertical slice enables ESPN Fantasy MCP and Fantasy Tools MCP;
 Fantasy Data MCP is packaged and enabled only when its NFL.com weekly-report
 capability is released. The first slice also omits `fantasy-events.service`; before
@@ -821,19 +821,21 @@ knowledge/
 maintenance-skills/
 └── update-espn-mechanics/
 infra/
-├── ansible/              # provisioning; portable role, no installation values
-└── nixos/                # portable modules plus one host definition
+├── ansible/              # provisioning and host roles; no installation values
+├── assembled-context/    # the deploy's prompt-material reader
+└── host/                 # what the host role installs; see infra/host/README.md
 .github/
 ├── workflows/            # checks and release currency; deploy and teardown are manual
 └── ISSUE_TEMPLATE/
 tools/                    # standalone; neither imported nor shipped
 docs/
-flake.nix                 # development shell, formatting, host configuration
-flake.lock
 pyproject.toml            # workspace root only; no [project] table
 uv.lock
+package.json              # pins the OpenClaw release; the host and a local run share it
+package-lock.json
 justfile
-.envrc                    # `use flake`; .direnv/ is ignored
+.pre-commit-config.yaml   # the toolchain that is not Python, each hook pinned by rev
+.envrc                    # test-league credentials from outside the tree; .direnv/ is ignored
 AGENTS.md                 # maintainer and coding-agent guidance; see §3.7
 CLAUDE.md                 # pointer to AGENTS.md
 README.md                 # document map: what is authoritative, what is history
@@ -849,9 +851,9 @@ packages is deferred until an external consumer exists.
 
 The workspace root is virtual: it carries workspace configuration and the
 single lockfile, is never imported or run, and each member keeps its own
-project file. The flake carries the whole toolchain, so entering the
-development shell yields the same environment the checks run in and no
-separate installation ritual exists. Root task automation is `just`, chosen
+project file. The toolchain is resolved from that lockfile and from
+revision-pinned commit hooks, so one install step yields the environment the
+checks run in. Root task automation is `just`, chosen
 over `make` because the repository has no compile dependency graph and every
 root task is a named command; a single aggregate target is the canonical entry
 point for the check suite that `docs/testing-strategy.md` §6 tells agents to
@@ -1656,7 +1658,7 @@ or expand the autonomous-write allowlist.
   dedicated deploy keypair for automated access and the owner's key for
   break-glass. No overlay network and no source-IP restriction; restricting to
   a CI provider's published runner ranges would be close to no restriction.
-- Network and firewall rules are declarative through Ansible and NixOS.
+- Network and firewall rules are declarative through Ansible.
 - Service egress should be limited where practical. Fantasy Tools has no
   network access; Fantasy Data receives only the approved provider egress
   needed by released sources.
@@ -1695,8 +1697,8 @@ they add egress and untrusted-input boundaries but no deployment secret.
   repository, which is intended for publication. Provisioning secrets that
   create the host, application secrets that must reach it, and non-secret
   installation values are held by the deployment system and written to the
-  host at deploy time. An encrypted-in-repository mechanism such as `agenix`
-  or `sops-nix` was considered and rejected: committed ciphertext is permanent
+  host at deploy time. An encrypted-in-repository mechanism was considered and
+  rejected: committed ciphertext is permanent
   once published, and host-key encryption would require rekeying every secret
   on each rebuild.
 - ESPN cookies are protected mutable auth state and are re-entered through
@@ -1782,12 +1784,13 @@ risk.
 
 ### 9.1 Infrastructure
 
-- One small, stateful NixOS VPS on Hetzner Cloud, cx23-class, in Nuremberg,
-  Germany, billed month-to-month.
+- One small, stateful VPS on Hetzner Cloud, cx23-class, in Nuremberg,
+  Germany, running the provider's current Ubuntu image and billed
+  month-to-month.
 - Sizing is a constraint rather than a target: no GPU and no local model
-  inference, CPU effectively unconstrained, RAM material only if derivations
-  are built on the host, and disk the binding constraint at roughly a 20 GB
-  floor. Take the cheapest tier clearing these and resize on measurement.
+  inference, CPU effectively unconstrained, RAM material only if something is
+  built on the host rather than installed, and disk the binding constraint at
+  roughly a 20 GB floor. Take the cheapest tier clearing these and resize on measurement.
 - No Docker, Kubernetes, Temporal, Postgres, or ephemeral runner dependency.
 - A single VM carries single-instance availability exposure. Multi-instance
   redundancy is an explicit non-goal, so provider choice does not change the
@@ -1829,16 +1832,15 @@ The deployed host and a local checkout consume the same file, so the capability
 surface ADR 0020 depends on is reviewable in a pull request rather than
 observable only after a deploy.
 
-NixOS and the selected pinned OpenClaw integration manage what is host-level:
+Configuration management owns what is host-level:
 
 - OS and runtime/package versions;
-- the flake-pinned OpenClaw release, and installing the portable configuration
+- the pinned OpenClaw release, and installing the portable configuration
   and pointing OpenClaw at it rather than generating it;
 - Python/`uv` and Node requirements;
-- the monorepo release as a Nix closure built from the workspace lockfile
-  (ADR 0041), with no package installation at activation time, no package
-  index on the critical path of a rebuild, and the workspace's console-script
-  entry points reachable on `PATH`;
+- the monorepo's own environment, built on the host from the workspace
+  lockfile, with the workspace's console-script entry points reachable on
+  `PATH`;
 - service users/groups, installation-state paths, and secret paths;
 - the OpenClaw and Fantasy Events systemd services and their
   dependency/restart behavior;
@@ -1849,19 +1851,18 @@ NixOS and the selected pinned OpenClaw integration manage what is host-level:
   deploy secret set;
 - health/readiness behavior appropriate to the first release.
 
-Backups are provider-native and need no NixOS timer.
+Backups are provider-native and need no timer on the host.
 
-Home Manager is not used. Every target NixOS owns here is system-level and
-NixOS modules express all of them, including the pinned `nix-openclaw`
-integration, which ships one and accepts an existing configuration file rather
-than insisting on generating an equivalent
+Every target here is system-level, so no per-user configuration layer is
+involved. The release accepts an existing configuration file rather than
+insisting on generating an equivalent
 (`docs/archive/openclaw-release-pin.md`).
 
 ### 9.4 Recovery
 
 ```text
-Ansible   -> server, firewall, SSH keys (matched by name, no state file)
-NixOS     -> software and system configuration
+Ansible   -> server, firewall, SSH keys (matched by name, no state file), then
+             software and system configuration on the host it created
 Git       -> code, policy, skills, strategy, mechanics, schedules
 CI store  -> provisioning secrets, application secrets, installation values
 regenerated -> ESPN credentials via Telegram, canonical cache from ESPN,
@@ -2340,10 +2341,10 @@ rather than incidentally.
     health collector is invisible to the model, derives health from real work
     rather than synthetic probes, and its absence — not its content — is what
     alerts the owner.
-29. Deployed Python dependencies are built into the Nix closure from the
-    workspace lockfile (ADR 0041). Nothing is installed at activation time, so
-    a rebuild depends on Git, externally held secrets, and Nix rather than on a
-    reachable package index.
+29. Deployed Python dependencies are installed on the host from the workspace
+    lockfile, and the OpenClaw release from the version `package.json` pins
+    (ADR 0053). A rebuild therefore depends on the package indexes those
+    versions are published on, which is the cost of retiring the closure.
 30. The agent's configuration is one repository file consumed by both the
     deployed host and a local checkout (ADR 0042, ADR 0052, `NFR-OPS-011`),
     which is
@@ -2415,9 +2416,6 @@ The following are not silently resolved here:
   format, and the exact pinned per-path enforcement and bootstrap-cap values;
 - persistent OpenClaw/Fantasy Events identity split and shared credential-file
   permissions;
-- whether the lockfile-derived Nix closure handles this workspace shape —
-  nine members with console-script entry points the MCP command definitions
-  reference — and how it coexists with the pinned OpenClaw integration;
 - database table/migration details.
 
 `docs/open-questions.md` is authoritative for status and blocking scope.

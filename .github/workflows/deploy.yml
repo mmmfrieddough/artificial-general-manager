@@ -13,8 +13,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    # The shell Actions runs by default sets no pipefail, which would let the
-    # archive below reach the host truncated whenever the local `tar` failed.
     defaults:
       run:
         shell: bash
@@ -45,14 +43,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
-        with:
-          determinate: false
-      # Also before the server exists, for the same reason the step above is.
-      # Both branches below want this path anyway.
-      - name: Build the host configuration
-        run: nix build --no-link .#nixosConfigurations.agm.config.system.build.toplevel
-      - run: nix develop .#infra --command ansible-galaxy collection install -r infra/ansible/requirements.yml
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+      - name: Install Ansible and the collections the playbooks use
+        run: |
+          uv sync --group deploy
+          uv run ansible-galaxy collection install -r infra/ansible/requirements.yml
       - name: Provision the host
         env:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
@@ -63,112 +58,54 @@ jobs:
           HETZNER_HOST_SSH_KEYS: ${{ vars.HETZNER_HOST_SSH_KEYS }}
         run: |
           # The JSON form: `-e key=value` would pass the list as a string.
-          nix develop .#infra --command ansible-playbook infra/ansible/provision.yml \
+          uv run ansible-playbook infra/ansible/provision.yml \
             -e hetzner_host_name="$HETZNER_HOST_NAME" \
             -e hetzner_host_address_file="$RUNNER_TEMP/address" \
             -e "{\"hetzner_host_ssh_keys\": $HETZNER_HOST_SSH_KEYS}"
           echo "Address: $(cat "$RUNNER_TEMP/address")" >> "$GITHUB_STEP_SUMMARY"
-      # One tree, whether it is copied in during the installation or over SSH
-      # onto a host that already runs it.
-      - name: Compose what the host is given
+      - name: Configure the host
         env:
           DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          # Read by the role through the environment, so that neither reaches
+          # the process arguments of a task.
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
-          HETZNER_HOST_SSH_KEYS: ${{ vars.HETZNER_HOST_SSH_KEYS }}
+          # A rebuild yields a new address and the provider installs a fresh
+          # host key with it, so there is nothing stable to pin.
+          ANSIBLE_HOST_KEY_CHECKING: "false"
         run: |
           install -d -m 700 "$RUNNER_TEMP/ssh"
           install -m 600 /dev/null "$RUNNER_TEMP/ssh/deploy"
           printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/ssh/deploy"
 
-          install -d "$RUNNER_TEMP/host/etc/openclaw" "$RUNNER_TEMP/host/etc/ssh/authorized_keys.d"
-          # systemd reads it as root before the service drops privileges, so
-          # nothing else ever has to.
-          install -m 600 /dev/null "$RUNNER_TEMP/host/etc/openclaw/secrets.env"
-          printf 'TELEGRAM_BOT_TOKEN=%s\n' "$TELEGRAM_BOT_TOKEN" \
-            > "$RUNNER_TEMP/host/etc/openclaw/secrets.env"
-          # Delivered for the host to install into the agent's Codex home: this
-          # tree is unpacked as root, and the runtime reads the credential as
-          # its own user (infra/nixos/configuration.nix).
-          install -m 600 /dev/null "$RUNNER_TEMP/host/etc/openclaw/codex-auth.json"
-          printf '%s\n' "$CODEX_AUTH_JSON" \
-            > "$RUNNER_TEMP/host/etc/openclaw/codex-auth.json"
-          # The keys the provider installed on the bootstrap image belong to an
-          # account the installation replaces, so the host is given them again.
-          # `error` rather than `jq -r` alone, which answers a list of the wrong
-          # shape with `null` per entry and leaves the host with no key at all.
-          printf '%s' "$HETZNER_HOST_SSH_KEYS" \
-            | jq -r '.[].public_key // error("an SSH key entry carries no public_key")' \
-            > "$RUNNER_TEMP/host/etc/ssh/authorized_keys.d/root"
-      - name: Install the configuration, or converge a host that has it
-        run: |
           address=$(cat "$RUNNER_TEMP/address")
-          key="$RUNNER_TEMP/ssh/deploy"
-          # A rebuild yields a new address, and installing over the bootstrap
-          # image replaces the host key that answered at it. There is nothing
-          # stable to pin and nothing worth carrying between runs.
-          options=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10)
-
-          # The provider reports the server running well before sshd answers.
-          reachable=""
+          # The provider reports the server running well before sshd answers,
+          # and the playbook's first task would otherwise be the thing that
+          # discovers it.
           for _ in $(seq 60); do
-            if ssh -i "$key" "${options[@]}" "root@$address" true 2>/dev/null; then
-              reachable=yes
+            if ssh -i "$RUNNER_TEMP/ssh/deploy" -o StrictHostKeyChecking=no \
+                 -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10 \
+                 "root@$address" true 2>/dev/null; then
               break
             fi
             sleep 5
           done
-          if [ -z "$reachable" ]; then
-            # Once more with its complaint kept, which separates a key the
-            # server was never built with from a host that is not listening.
-            echo "Gave up reaching $address over SSH. The last attempt says:"
-            ssh -i "$key" "${options[@]}" "root@$address" true
-          fi
 
-          # As an answer rather than an exit status: a connection that fails
-          # part way through looks exactly like a file that is not there, and
-          # the two differ by whether the host is reinstalled from scratch.
-          state=$(ssh -i "$key" "${options[@]}" "root@$address" \
-            'if test -e /etc/NIXOS; then echo installed; else echo bootstrap; fi')
-
-          if [ "$state" = installed ]; then
-            # `--no-same-owner`: the archive carries the runner's ids, and every
-            # file in it belongs to root on the host.
-            tar -C "$RUNNER_TEMP/host" -cf - . \
-              | ssh -i "$key" "${options[@]}" "root@$address" tar -C / --no-same-owner -xf -
-            # `--use-substitutes`: the installation path substitutes on the
-            # destination already, and without this the converge path is the
-            # one that pushes the whole closure over the runner's uplink.
-            NIX_SSHOPTS="-i $key ${options[*]}" nix develop .#host --command \
-              nixos-rebuild switch --flake .#agm --target-host "root@$address" \
-              --use-substitutes
-            echo "Converged the host that was already installed." >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$state" = bootstrap ]; then
-            # `--build-on local`: the tier has four gigabytes of RAM and the
-            # sizing constraints assume nothing is ever built on it.
-            nix develop .#host --command nixos-anywhere \
-              --flake .#agm \
-              --target-host "root@$address" \
-              -i "$key" \
-              --extra-files "$RUNNER_TEMP/host" \
-              --build-on local
-            echo "Installed NixOS over the bootstrap image." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "The host answered \"$state\", which names neither case."
-            exit 1
-          fi
+          uv run ansible-playbook infra/ansible/host.yml \
+            -i "$address," \
+            --private-key "$RUNNER_TEMP/ssh/deploy"
       - name: Emit the assembled context and assert its invariants
+        env:
+          DEPLOY_SSH_PRIVATE_KEY_PATH: ${{ runner.temp }}/ssh/deploy
         run: |
           address=$(cat "$RUNNER_TEMP/address")
-          key="$RUNNER_TEMP/ssh/deploy"
           options=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=10)
 
-          # `agm-context-probe` comes from infra/nixos/configuration.nix. A
-          # failed assertion exits 1 and its detail is on that stdout, so the
+          # A failed assertion exits 1 and its detail is on that stdout, so the
           # status waits until the evidence has been published.
           status=0
-          ssh -i "$key" "${options[@]}" "root@$address" agm-context-probe \
-            > "$RUNNER_TEMP/assembled-context.md" || status=$?
+          ssh -i "$DEPLOY_SSH_PRIVATE_KEY_PATH" "${options[@]}" "root@$address" \
+            agm-context-probe > "$RUNNER_TEMP/assembled-context.md" || status=$?
 
           # The summary only. The assembled text stays on the host.
           cat "$RUNNER_TEMP/assembled-context.md" >> "$GITHUB_STEP_SUMMARY"
@@ -183,6 +120,6 @@ jobs:
           # The three strings are read before they are written and only the
           # ones that differ are sent. The photo has no read and cannot be
           # reused from a file id, so it goes every run whatever it holds.
-          python3 tools/telegram-identity/apply.py --apply \
+          uv run python tools/telegram-identity/apply.py --apply \
             --photo tools/telegram-identity/photo.jpg \
             >> "$GITHUB_STEP_SUMMARY"

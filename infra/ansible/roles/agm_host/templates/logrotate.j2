@@ -1,0 +1,23 @@
+# The gateway appends its output to a file instead of the journal, so nothing
+# else bounds it. Truncating in place keeps the descriptor the running process
+# is holding open.
+{{ agm_state_dir }}/logs/gateway.log {
+    maxsize 128M
+    copytruncate
+    compress
+    missingok
+    notifempty
+    rotate 5
+}
+
+# An MCP child resolves this path from `HOME`, which is the gateway user's
+# state directory. Five files are kept, so the size is a fifth of what this
+# half of the activity record is allowed to hold.
+{{ agm_state_dir }}/.local/state/agm/logs/*.jsonl {
+    maxsize 400M
+    copytruncate
+    compress
+    missingok
+    notifempty
+    rotate 5
+}

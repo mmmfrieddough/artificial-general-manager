@@ -1,0 +1,30 @@
+[Unit]
+Description=OpenClaw gateway
+After=network.target
+
+[Service]
+User={{ agm_user }}
+Group={{ agm_group }}
+WorkingDirectory={{ agm_state_dir }}
+Environment=OPENCLAW_CONFIG_PATH={{ agm_config_dir }}/openclaw.json
+# Named for the distribution that used to set it, and the release reads nothing
+# else: with it unset, `openclaw` rewrites this file in place and leaves a
+# backup beside it, which is how an approval would persist a sender into
+# `channels.telegram.allowFrom`.
+Environment=OPENCLAW_NIX_MODE=1
+Environment=OPENCLAW_STATE_DIR={{ agm_state_dir }}
+Environment=CODEX_HOME={{ agm_state_dir }}/codex
+# `openclaw.json` names its MCP servers as bare commands, so the workspace's
+# console scripts have to be resolvable from here.
+Environment=PATH={{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin
+# Without a leading `-`, so a host missing its secrets fails the unit rather
+# than starting a gateway with no bot token and no Telegram to poll.
+EnvironmentFile={{ agm_config_dir }}/secrets.env
+ExecStart=/usr/bin/openclaw gateway
+Restart=always
+RestartSec=2
+StandardOutput=append:{{ agm_state_dir }}/logs/gateway.log
+StandardError=append:{{ agm_state_dir }}/logs/gateway.log
+
+[Install]
+WantedBy=multi-user.target

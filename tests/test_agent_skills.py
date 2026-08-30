@@ -20,10 +20,10 @@ FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 def _frontmatter(skill: Path) -> dict[str, str]:
     block = FRONTMATTER.match(skill.read_text(encoding="utf-8"))
     assert block is not None, f"{skill} carries no frontmatter"
-    return dict(
-        (key.strip(), value.strip())
+    return {
+        key.strip(): value.strip()
         for key, _, value in (line.partition(":") for line in block[1].splitlines())
-    )
+    }
 
 
 def test_every_allowlisted_skill_is_packaged() -> None:

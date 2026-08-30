@@ -1,13 +1,14 @@
-# Provisioning and teardown
+# Provisioning, the host, and teardown
 
 One playbook creates the three Hetzner Cloud resources the deployment stands
 on: the SSH keys that may reach the host, a firewall, and the server itself.
 Every resource is matched by name, so there is no state file anywhere and a
 rerun converges rather than duplicating.
 
-Everything above the machine belongs to NixOS. The server is created from a
-stock Ubuntu image that the NixOS installation replaces, and nothing about the
-running assistant comes from it.
+A second playbook, `host.yml`, configures what runs on the machine through the
+`agm_host` role. The server keeps the distribution image it was created from,
+so there is one install path rather than a first-install and a converge:
+`infra/host/README.md` covers what it puts there.
 
 Nothing here identifies an installation. The server name, the SSH keys, and the
 API token are supplied at the command line and by the environment; the
@@ -15,30 +16,35 @@ defaults that ship are the ones any installation would want.
 
 ## Running it
 
-Provisioning has a development shell of its own:
+Ansible is a deploy-only dependency group, and the collections are pinned
+separately from it:
 
 ```console
-nix develop .#infra
-```
-
-The collection is pinned outside the Nix closure, so install it once per
-machine:
-
-```console
-ansible-galaxy collection install -r infra/ansible/requirements.yml
+uv sync --group deploy
+uv run ansible-galaxy collection install -r infra/ansible/requirements.yml
 ```
 
 `HCLOUD_TOKEN` carries the API token, which is why no task names it:
 
 ```console
-HCLOUD_TOKEN=... ansible-playbook infra/ansible/provision.yml \
+HCLOUD_TOKEN=... uv run ansible-playbook infra/ansible/provision.yml \
   -e hetzner_host_name=agm \
   -e '{"hetzner_host_ssh_keys": [{"name": "deploy", "public_key": "ssh-ed25519 AAAA..."}]}'
 ```
 
 The last task prints the public IPv4 address, and writes it to
-`hetzner_host_address_file` when a caller names one. Installing NixOS onto it is
-a separate step, and a rebuild yields a new address, so nothing may record one.
+`hetzner_host_address_file` when a caller names one. A rebuild yields a new
+address, so nothing may record one.
+
+Configuring the host is the separate step, against the address that came back.
+`TELEGRAM_BOT_TOKEN` and `CODEX_AUTH_JSON` are read from the environment rather
+than passed with `-e`, which would put them in each task's process arguments:
+
+```console
+TELEGRAM_BOT_TOKEN=... CODEX_AUTH_JSON="$(cat auth.json)" \
+  uv run ansible-playbook infra/ansible/host.yml -i "1.2.3.4," \
+  --private-key ~/.ssh/deploy
+```
 
 ## Tearing it down
 
@@ -49,7 +55,7 @@ one starts. The registered SSH keys are left alone, so the next provisioning run
 starts from the keys it already has.
 
 ```console
-HCLOUD_TOKEN=... ansible-playbook infra/ansible/teardown.yml -e hetzner_host_name=agm
+HCLOUD_TOKEN=... uv run ansible-playbook infra/ansible/teardown.yml -e hetzner_host_name=agm
 ```
 
 That is the provider's half. Retiring the external liveness check is a step in
@@ -64,7 +70,7 @@ leaves the check alerting over a host that is gone (`infra/README.md`).
 | `hetzner_host_ssh_keys` | required | List of `{name, public_key}`. Registered with the provider, and installed on the server at creation. Dropping one does not revoke it; the server keeps the keys it was built with |
 | `hetzner_host_location` | `nbg1` | Nuremberg, Germany. Falkenstein and Helsinki price the same tier identically |
 | `hetzner_host_server_type` | `cx23` | 2 vCPU, 4 GB, 40 GB disk. Disk is the constraint that binds; CPU and RAM are not expected to |
-| `hetzner_host_image` | `ubuntu-26.04` | Bootstrap image, replaced by the NixOS installation |
+| `hetzner_host_image` | `ubuntu-26.04` | The image the server keeps. The host role is written against its package set |
 | `hetzner_host_backups` | `true` | Provider-native backups, which protect operator time rather than the data |
 | `hetzner_host_firewall_rules` | inbound SSH | Rules as the collection's `firewall` module takes them. No outbound rule means all egress is allowed |
 | `hetzner_host_address_file` | unset | Where to write the server's public IPv4. Nothing is written when it is unset |
@@ -77,6 +83,8 @@ server created with no SSH key is unreachable and still billed.
 
 `docs/adr/0030-hetzner-vps-stateless-ansible-provisioning.md` covers the
 provider, the sizing constraints, and why name matching replaced a state file.
+`docs/adr/0053-remove-nix.md` covers why the host is configured here rather than
+declared as an operating system.
 `docs/adr/0031-manual-github-actions-deployment.md` covers where the token and
 the installation values are held, and `infra/README.md` covers the two workflows
 that run these playbooks in anger.

@@ -1,0 +1,6 @@
+---
+- name: Configure the agent host
+  hosts: all
+  remote_user: root
+  roles:
+    - agm_host

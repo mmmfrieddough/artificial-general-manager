@@ -250,8 +250,10 @@ def _summary(
     lines = [
         "# Assembled context",
         "",
-        f"Emitted {datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} from the "
-        "runtime's own record of one turn.",
+        (
+            f"Emitted {datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} from the "
+            "runtime's own record of one turn."
+        ),
         "",
         f"- Runtime: {harness['name']} {harness['version']} ({harness['gitSha']})",
         f"- Route: {model['provider']}/{model['name']} over {model['api']}",
@@ -296,11 +298,13 @@ def _summary(
     truncation = report["bootstrapTruncation"]
     lines += [
         "",
-        f"Caps: {report['bootstrapMaxChars']:,} chars per file, "
-        f"{report['bootstrapTotalMaxChars']:,} across all of them. The runtime "
-        f"counts {truncation['truncatedFiles']} truncated and "
-        f"{truncation['nearLimitFiles']} near a limit, and announces a cut "
-        f"'{truncation['warningMode']}'.",
+        (
+            f"Caps: {report['bootstrapMaxChars']:,} chars per file, "
+            f"{report['bootstrapTotalMaxChars']:,} across all of them. The runtime "
+            f"counts {truncation['truncatedFiles']} truncated and "
+            f"{truncation['nearLimitFiles']} near a limit, and announces a cut "
+            f"'{truncation['warningMode']}'."
+        ),
         "",
         "## Assertions",
         "",
@@ -312,10 +316,12 @@ def _summary(
         "",
         f"Credentials searched for by name: {', '.join(searched)}.",
         "",
-        "This is the runtime's compiled view, which differs from the bytes sent: "
-        "it adds a cache-boundary marker, redacts the session id, omits the "
-        "timestamp prepended to the trigger, and truncates nested tool schemas. "
-        "It does not establish that a capability is absent.",
+        (
+            "This is the runtime's compiled view, which differs from the bytes sent: "
+            "it adds a cache-boundary marker, redacts the session id, omits the "
+            "timestamp prepended to the trigger, and truncates nested tool schemas. "
+            "It does not establish that a capability is absent."
+        ),
         "",
     ]
     return "\n".join(lines)

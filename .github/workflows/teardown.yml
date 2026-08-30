@@ -38,16 +38,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25 # v22
-        with:
-          determinate: false
-      - run: nix develop .#infra --command ansible-galaxy collection install -r infra/ansible/requirements.yml
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+      - run: |
+          uv sync --group deploy
+          uv run ansible-galaxy collection install -r infra/ansible/requirements.yml
       - name: Delete the server and the firewall
         env:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
           HETZNER_HOST_NAME: ${{ vars.HETZNER_HOST_NAME }}
         run: |
-          nix develop .#infra --command ansible-playbook infra/ansible/teardown.yml \
+          uv run ansible-playbook infra/ansible/teardown.yml \
             -e hetzner_host_name="$HETZNER_HOST_NAME"
       # After the host is gone, so that a failure here leaves an alerting check
       # over a dead deployment rather than a live one with no monitoring.

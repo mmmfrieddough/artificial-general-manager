@@ -1,0 +1,8 @@
+{
+  "name": "artificial-general-manager",
+  "private": true,
+  "description": "Pins the OpenClaw release the deployed host and a local run both install.",
+  "dependencies": {
+    "openclaw": "2026.7.1"
+  }
+}

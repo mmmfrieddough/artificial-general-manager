@@ -1,0 +1,24 @@
+---
+- name: Reload sshd
+  ansible.builtin.systemd_service:
+    name: ssh
+    state: reloaded
+
+- name: Restart journald
+  ansible.builtin.systemd_service:
+    name: systemd-journald
+    state: restarted
+
+# Before the gateway, which requires it, so a converge that changes both does
+# not restart the gateway onto a workspace the old script assembled.
+- name: Reassemble the workspace
+  ansible.builtin.systemd_service:
+    name: agm-workspace.service
+    state: restarted
+    daemon_reload: true
+
+- name: Restart the gateway
+  ansible.builtin.systemd_service:
+    name: openclaw-gateway.service
+    state: restarted
+    daemon_reload: true

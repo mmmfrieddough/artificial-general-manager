@@ -1,0 +1,243 @@
+---
+- name: Require the secrets the gateway cannot start without
+  ansible.builtin.assert:
+    that:
+      - agm_telegram_bot_token | default("") | length > 0
+      - agm_codex_auth_json | default("") | length > 0
+    fail_msg: >-
+      agm_telegram_bot_token and agm_codex_auth_json are required. Without them
+      the unit starts, fails, and exhausts its restart limit inside the first
+      ten seconds of the boot.
+
+# The provider's image ships `PasswordAuthentication yes`, so this is the line
+# that closes it rather than a restatement.
+- name: Refuse password SSH
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/10-agm.conf
+    mode: "0644"
+    content: |
+      PasswordAuthentication no
+  notify: Reload sshd
+
+# Present on the provider's current image, so this normally installs nothing.
+# It is the role's dependency list rather than a default being restated.
+- name: Install what the runtime and the deploy need
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      # `chattr` and `lsattr`, which are what hold the workspace files down.
+      - e2fsprogs
+      - logrotate
+      - rsync
+    update_cache: true
+    cache_valid_time: 3600
+
+# The distribution's Node is not reliably above the release's floor, and the
+# release refuses to start below it rather than degrading.
+- name: Trust the NodeSource signing key
+  ansible.builtin.get_url:
+    url: https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
+    dest: /etc/apt/keyrings/nodesource.asc
+    mode: "0644"
+
+- name: Add the NodeSource repository
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [signed-by=/etc/apt/keyrings/nodesource.asc]
+      https://deb.nodesource.com/node_{{ agm_node_major }}.x nodistro main
+    filename: nodesource
+    update_cache: true
+
+- name: Install Node
+  ansible.builtin.apt:
+    name: nodejs
+
+- name: Install the pinned OpenClaw release
+  community.general.npm:
+    name: openclaw
+    version: "{{ agm_openclaw_version }}"
+    global: true
+    state: present
+
+- name: Install uv
+  ansible.builtin.get_url:
+    url: https://astral.sh/uv/install.sh
+    dest: /tmp/uv-install.sh
+    mode: "0755"
+
+- name: Run the uv installer
+  ansible.builtin.command:
+    cmd: /tmp/uv-install.sh -q
+    creates: /usr/local/bin/uv
+  environment:
+    # Sets the directory, and with it turns off the self-updater and the
+    # profile edit that a server has no use for.
+    UV_UNMANAGED_INSTALL: /usr/local/bin
+
+- name: Create the gateway's group
+  ansible.builtin.group:
+    name: "{{ agm_group }}"
+    system: true
+
+- name: Create the gateway's user
+  ansible.builtin.user:
+    name: "{{ agm_user }}"
+    group: "{{ agm_group }}"
+    home: "{{ agm_state_dir }}"
+    shell: /usr/sbin/nologin
+    system: true
+
+- name: Create the directories the gateway owns
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ agm_user }}"
+    group: "{{ agm_group }}"
+    mode: "0700"
+  loop:
+    - "{{ agm_state_dir }}"
+    - "{{ agm_state_dir }}/logs"
+    - "{{ agm_state_dir }}/codex"
+
+- name: Create the directories root owns
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    # Assembled prompt material, and the agent runs as another user.
+    - "{{ agm_artifacts }}"
+    - "{{ agm_config_dir }}"
+    - /usr/local/lib/agm
+
+- name: Copy the workspace and the packages the adapters come from
+  ansible.posix.synchronize:
+    src: "{{ playbook_dir }}/../../"
+    dest: "{{ agm_source_dir }}/"
+    delete: true
+    rsync_opts:
+      # A run from a working checkout must not carry local material onto the
+      # host. `rsync_opts` is word-split, so a dir-merge filter naming
+      # `.gitignore` cannot be passed here and these are listed instead.
+      - "--exclude=.git"
+      - "--exclude=.venv"
+      - "--exclude=.direnv"
+      - "--exclude=node_modules"
+      - "--exclude=__pycache__"
+      - "--exclude=captures"
+      - "--exclude=.envrc.local"
+      - "--exclude=installation.json"
+
+- name: Build the adapters' environment from the lockfile
+  ansible.builtin.command:
+    cmd: /usr/local/bin/uv sync --frozen --no-dev
+    chdir: "{{ agm_source_dir }}"
+  environment:
+    UV_PROJECT_ENVIRONMENT: "{{ agm_source_dir }}/.venv"
+  register: agm_uv_sync
+  changed_when: "'Installed' in agm_uv_sync.stderr or 'Prepared' in agm_uv_sync.stderr"
+
+- name: Install the portable agent configuration
+  ansible.builtin.copy:
+    src: "{{ agm_source_dir }}/openclaw/config/openclaw.json"
+    dest: "{{ agm_config_dir }}/openclaw.json"
+    remote_src: true
+    mode: "0644"
+  notify: Restart the gateway
+
+# systemd reads it as root before the service drops privileges, so nothing
+# else ever has to.
+- name: Deliver the bot token
+  ansible.builtin.copy:
+    dest: "{{ agm_config_dir }}/secrets.env"
+    mode: "0600"
+    content: "TELEGRAM_BOT_TOKEN={{ agm_telegram_bot_token }}\n"
+  no_log: true
+  notify: Restart the gateway
+
+# The release reads this file rather than persisting what it holds, so a
+# replacement is picked up on the next read. `force: false` is what makes
+# rotation deleting the copy the way to replace it.
+- name: Seed the model credential where the agent's own user reads it
+  ansible.builtin.copy:
+    dest: "{{ agm_state_dir }}/codex/auth.json"
+    owner: "{{ agm_user }}"
+    group: "{{ agm_group }}"
+    mode: "0600"
+    force: false
+    content: "{{ agm_codex_auth_json }}"
+  no_log: true
+
+- name: Install the workspace assembly script
+  ansible.builtin.copy:
+    src: "{{ agm_source_dir }}/infra/host/assemble-workspace.sh"
+    dest: /usr/local/lib/agm/assemble-workspace.sh
+    remote_src: true
+    mode: "0755"
+  notify: Reassemble the workspace
+
+- name: Install the assembled-context reader
+  ansible.builtin.copy:
+    src: "{{ agm_source_dir }}/infra/assembled-context/emit.py"
+    dest: /usr/local/lib/agm/emit.py
+    remote_src: true
+    mode: "0755"
+
+- name: Install the deploy's context probe
+  ansible.builtin.template:
+    src: context-probe.sh.j2
+    dest: /usr/local/bin/agm-context-probe
+    mode: "0755"
+
+# The image ships no drop-in directory for it.
+- name: Make room for the journald drop-in
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    mode: "0755"
+
+# Otherwise journald sizes itself at a tenth of the filesystem, four gigabytes
+# of a disk it also shares with the session store's own budget.
+- name: Cap the journal
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/10-agm.conf
+    mode: "0644"
+    content: |
+      [Journal]
+      SystemMaxUse={{ agm_journal_max_use }}
+  notify: Restart journald
+
+- name: Bound both halves of the activity record
+  ansible.builtin.template:
+    src: logrotate.j2
+    dest: /etc/logrotate.d/agm
+    mode: "0644"
+
+- name: Install the units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    mode: "0644"
+  loop:
+    - agm-workspace.service
+    - openclaw-gateway.service
+  notify:
+    - Reassemble the workspace
+    - Restart the gateway
+
+- name: Enable the workspace assembly
+  ansible.builtin.systemd_service:
+    name: agm-workspace.service
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Enable the gateway
+  ansible.builtin.systemd_service:
+    name: openclaw-gateway.service
+    enabled: true
+    state: started
+    daemon_reload: true

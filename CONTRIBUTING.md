@@ -42,61 +42,57 @@ than current.
 
 ## Working locally
 
-Nix with flakes enabled is the only prerequisite — the Determinate installer
-enables them, and the upstream installer needs `experimental-features =
-nix-command flakes` in `nix.conf`. The flake's development shell carries the
-whole toolchain, so every command below runs inside it:
-
-```console
-nix develop
-```
-
-With `direnv` installed, `direnv allow` enters that shell on arrival in the
-repository instead, and `nix develop --command <command>` runs a single command
-in it without the interactive shell.
-
-The pinned OpenClaw release has a shell of its own, because entering it builds
-the gateway from source and takes minutes:
-
-```console
-nix develop .#openclaw
-```
-
-Provisioning has one as well, because Ansible arrives on a second Python
-interpreter and a closure to match:
-
-```console
-nix develop .#infra
-```
-
-`infra/ansible/README.md` carries the worked invocation.
+Three things are installed by hand: [`uv`](https://docs.astral.sh/uv/), Node,
+and [`just`](https://just.systems/). Nothing else is a prerequisite. Node has to
+clear the floor the OpenClaw release states in its own `engines`, which is above
+what some distributions ship; `just agent` fails naming the version it wants. `uv`
+resolves the Python toolchain from the workspace lockfile, and `pre-commit`
+supplies the tools that are not Python, each pinned by the `rev` that names it
+in `.pre-commit-config.yaml`.
 
 `just` is the task entry point, and CI runs the same recipes, so a green local
 run and a green CI run mean the same thing. `just --list` shows all of them.
 
 The application packages form one `uv` workspace and the draft harness carries
-its own Node dependencies; this installs both:
+its own Node dependencies. This installs both, and installs the commit hook that
+scans a change for credentials before it becomes a commit:
 
 ```console
 just install
 ```
 
-This runs what CI checks a change against: the Nix and Python formatting, the
-`ruff` lint, the `mypy` type check, the workflow lint, the planning-reference
-check, the documentation cross-reference check, a credential scan of the whole
-history, the Python test suite, and `verify`, a fidelity suite asserting that
-the bundled ESPN draft simulator still matches the behaviour recorded in
-`docs/research/espn-draft-api.md`:
+This runs what CI checks a change against: the Python formatting, the `ruff`
+lint, the `mypy` type check, the workflow lint, the planning-reference check,
+the documentation cross-reference check, a credential scan of the whole history
+and a check that its rules still match, the Python test suite, and `verify`, a
+fidelity suite asserting that the bundled ESPN draft simulator still matches the
+behaviour recorded in `docs/research/espn-draft-api.md`:
 
 ```console
 just check
 ```
 
-The remaining tools under `tools/` use the Python standard library only and need
-nothing beyond `python3`. They resolve their own paths, so they run from any
-directory, and each carries a README with a worked invocation.
+The remaining tools under `tools/` use the Python standard library only. They
+resolve their own paths, so they run from any directory, and each carries a
+README with a worked invocation naming anything else it needs, which for all but
+the credential-scan rule check is nothing.
 
-`just fmt` formats the repository's Nix and Python files.
+`just fmt` formats the repository's Python files.
+
+With `direnv` installed, `direnv allow` loads the ESPN test-league credentials
+below on arrival in the repository. It does nothing else.
+
+### Deploying
+
+Ansible is a dependency group rather than part of the default sync, so it stays
+off every check run:
+
+```console
+uv sync --group deploy
+```
+
+`infra/ansible/README.md` carries the worked invocations, and `infra/README.md`
+the two workflows that run them in anger.
 
 ### ESPN test league access
 
@@ -146,10 +142,9 @@ fixture by hand from what is there rather than committing the capture itself.
 
 A capture saved under some other name is what the credential scanning is for:
 `just secrets` reads the whole history, and the pre-commit hook `just install`
-enables reads what is staged. The hook needs `gitleaks` on `PATH` and fails
-rather than passing without it, so commit from the development shell. Issue and
-pull request text is covered by no gitignore, so the same care applies when
-quoting output.
+enables reads what is staged. The hook carries its own pinned `gitleaks` and
+fails rather than passing without one. Issue and pull request text is covered by
+no gitignore, so the same care applies when quoting output.
 
 ## Where things live
 

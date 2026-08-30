@@ -18,7 +18,7 @@ The workspace path is here rather than in `openclaw.json` because getting it
 wrong is otherwise silent: the runtime falls back to a stock personal-assistant
 workspace it seeds itself, and the agent answers normally having never loaded
 its operating contract. The deployed host assembles that directory rather than
-pointing at a checkout, and `infra/nixos/README.md` covers the path, what goes
+pointing at a checkout, and `infra/host/README.md` covers the path, what goes
 into it, and what the deploy asserts about it afterwards. `workspace/` here is
 only the half that is read-only to the agent, so it is not one on its own.
 

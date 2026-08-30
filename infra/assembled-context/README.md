@@ -1,9 +1,8 @@
 # The assembled-context artifact
 
 `emit.py` renders one session's assembled model context as a file and fails
-when that context violates an invariant. `infra/nixos/configuration.nix`
-installs it on the host as `agm-assembled-context`, and the deploy runs it
-there after converging.
+when that context violates an invariant. The host role installs it, and the
+deploy runs it there after converging.
 
 The assembled context is the largest thing this system produces and the only
 one with no other means of verification: roughly a dozen sources under
@@ -66,8 +65,8 @@ material a delivered conversation adds is not in it.
 
 ## Running it
 
-`infra/nixos/configuration.nix` wraps the whole sequence as `agm-context-probe`,
-which is what the deploy runs over SSH: it asks the installed runtime for one
+`infra/host/README.md` covers the host that wraps the whole sequence as
+`agm-context-probe`, which is what the deploy runs over SSH: it asks the installed runtime for one
 turn as the user the Gateway runs as, sources the host's own secrets, and emits
 the artifact under `/var/lib/agm/assembled-context/`.
 
@@ -75,12 +74,12 @@ Any session the runtime has recorded can be rendered instead, so a conversation
 that already happened is readable after the fact:
 
 ```console
-$ agm-assembled-context \
+$ python3 /usr/local/lib/agm/emit.py \
     --state-dir /var/lib/openclaw \
     --agent main \
     --session-key agent:main:main \
     --workspace /var/lib/agm/workspace \
-    --installed /nix/store/...-workspace \
+    --installed /opt/agm/openclaw/workspace \
     --secret-env TELEGRAM_BOT_TOKEN \
     --output /var/lib/agm/assembled-context/main.md
 ```

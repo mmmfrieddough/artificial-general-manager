@@ -55,7 +55,7 @@ named against its file rather than coming back as a rejected field.
 the SVG and rendering it again:
 
 ```bash
-nix run nixpkgs#librsvg -- photo.svg -w 512 -h 512 -o photo.png
+rsvg-convert photo.svg -w 512 -h 512 -o photo.png
 sips -s format jpeg -s formatOptions 90 photo.png --out photo.jpg
 ```
 

@@ -3,8 +3,8 @@
 ## Commands
 
 ```console agent-commands
-nix develop --command just install
-nix develop --command just check
+just install
+just check
 ```
 
 `just` is the entry point for repository-level tasks and CI runs these same
@@ -12,18 +12,20 @@ recipes; `just --list` shows the rest.
 
 `just install` syncs every workspace member editable into one `.venv`, with no
 per-member install step, installs the draft harness's Node dependencies, and
-points `core.hooksPath` at the tracked hooks and `blame.ignoreRevsFile` at the
-tracked blame-ignore list, so the pre-commit credential scan arrives with the
-environment rather than with a reminder.
+installs the `pre-commit` hook and `blame.ignoreRevsFile`, so the credential
+scan arrives with the environment rather than with a reminder. `uv`, Node, and
+`just` are installed by hand; everything else that runs below comes from
+`uv.lock`, from a `rev` in `.pre-commit-config.yaml`, or from `package.json`,
+which pins the OpenClaw release the deployed host and a local run both install.
 
 `just check` runs the format check, the `ruff` lint over every Python file,
 `mypy` in strict mode over the workspace members and the test suites, the
 workflow lint, the planning-reference check, the documentation cross-reference
 check, the agent capability-surface check, the credential scan over the whole
-history, the Python test suite, and
-the draft harness's fidelity suite: assertions that the simulator still matches
-observed ESPN behaviour, each citing a section of
-`docs/research/espn-draft-api.md`.
+history, the check that the scan's own rules still match this project's
+credentials, the Python test suite, and the draft harness's fidelity suite:
+assertions that the simulator still matches observed ESPN behaviour, each citing
+a section of `docs/research/espn-draft-api.md`.
 
 Everything under `tools/` is standalone and self-contained — Python tools are
 standard-library only and anchor their paths to the script, so they run from any

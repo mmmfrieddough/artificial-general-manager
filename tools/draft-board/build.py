@@ -240,7 +240,7 @@ def main():
                 for k in (args.tier_k * 0.75, args.tier_k, args.tier_k * 1.5)
             ]
             print(
-                "\nbreaks in top %d by k: " % args.top
+                f"\nbreaks in top {args.top} by k: "
                 + "  ".join(f"k={k:.1f} -> {n}" for k, n in counts)
             )
 

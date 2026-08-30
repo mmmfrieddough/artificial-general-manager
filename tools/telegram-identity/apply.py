@@ -37,9 +37,10 @@ FIELDS = {
 
 def _read(api_root: str, token: str, method: str, field: str) -> str:
     answered = _call(api_root, token, method, {})
-    if not isinstance(answered, dict) or not isinstance(answered.get(field), str):
-        raise LookupError(f"{method} answered without a {field}")
-    return answered[field]
+    value = answered.get(field) if isinstance(answered, dict) else None
+    if not isinstance(value, str):
+        raise TypeError(f"{method} answered with no string {field}")
+    return value
 
 
 def _call(api_root: str, token: str, method: str, fields: dict[str, str]) -> object:
