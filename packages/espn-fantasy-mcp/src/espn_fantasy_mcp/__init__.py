@@ -189,8 +189,9 @@ def build_server(
         """Every fantasy-football league the installed credentials hold a team in.
 
         What the owner picks from before a league is bound, and the only place
-        `league_id` comes from. `season` is the season each entry belongs to,
-        and `is_commissioner` says whether this account runs that league.
+        `league_id` comes from. `season` is the season each entry belongs to, so
+        a league played several years running appears once per season, and
+        `is_commissioner` says whether this account runs that league.
 
         No team name: ESPN does not report one here, and reading the league
         itself is what names the team. Reports what the account's own profile
@@ -205,9 +206,10 @@ def build_server(
         """Bind this installation to one of the leagues it can see, once.
 
         `league_id` comes from `espn_list_leagues`, and the season and the team
-        come with it rather than being asked for. Nothing is bound unless ESPN
-        opens that league with the installed pair and the `SWID` owns a team in
-        it.
+        come with it rather than being asked for: where that league was played
+        across several seasons, the newest of them is the one bound. Nothing is
+        bound unless ESPN opens that league with the installed pair and the
+        `SWID` owns a team in it.
 
         Available only while nothing is bound. Credentials are replaced with
         `espn_set_credentials`, which leaves the binding alone; moving the
