@@ -1440,10 +1440,15 @@ would deliver raw reasoning to the owner's chat.
 
 #### Interaction surface
 
-Skill commands register natively, so command names use underscores; the
-platform rejects hyphens. Skills that are not user-invocable — event review and
-season-phase management — are excluded through the supported per-skill setting
-rather than by relying on an unregistrable name.
+The command menu is written rather than registered. The release's own
+registration admits its entire built-in harness or nothing, so the project
+carries the menu itself and puts only the owner's skills in it (ADR 0054).
+Command names still use underscores, since the platform rejects hyphens. Skills
+that are not user-invocable, event review and season-phase management, are
+absent from that menu while staying invocable by the model. Absence from it
+decides what the owner is offered and not what the surface accepts: the built-in
+commands still run when typed, and the release's directives cannot be disabled
+at all.
 
 The synchronous question facility is not used anywhere. It pauses the agent
 turn while the session queue holds incoming work behind it, which is

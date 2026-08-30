@@ -193,8 +193,8 @@ authorized Telegram message
   input ahead of the turn, and that private-chat metadata distinguishes a
   forwarded message before a privileged connection tool runs.
 - Present the Telegram surface deliberately: bot name, avatar, and
-  pre-conversation descriptions; underscore skill commands registered with
-  non-user-invocable skills excluded; tool-call narration and status drafts
+  pre-conversation descriptions; a written underscore command menu carrying
+  the user-invocable skills and nothing else; tool-call narration and status drafts
   suppressed; no acknowledgement reactions; link previews off; the football
   response prefix; channel error delivery limited to once per cooldown; and a
   provisional typing indicator with its disable setting as the fallback.
