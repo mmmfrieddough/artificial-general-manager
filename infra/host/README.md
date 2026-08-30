@@ -48,6 +48,10 @@ immutable attribute that it did not install, so a file dropped from
 injected on every turn. The attribute is the record of what an earlier run put
 there; nothing is stored beside the workspace.
 
+A local run calls the same script with no owner and no group, so it gets no
+retirement either and a dropped file lingers there. `README.md` covers that
+path.
+
 Two things follow for whoever writes `installation.json`. Its workspace value
 is this path, not a checkout, and the deploy asserts afterwards that the
 runtime assembled the same one. And the two memory files are outside
