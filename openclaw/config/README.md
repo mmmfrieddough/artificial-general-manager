@@ -66,7 +66,7 @@ or the owner-flagged turn has no scheduler to be granted.
 
 ## How the conversation reads
 
-Six values decide what the owner actually sees, and each is set because the
+Five values decide what the owner actually sees, and each is set because the
 release's own default is something else.
 
 | Setting | Why it moves |
@@ -74,7 +74,6 @@ release's own default is something else.
 | `channels.telegram.streaming.mode` | `progress` puts a temporary draft above the answer carrying what the agent says it is about to do and the tools it calls, then deletes it and sends the answer as its own message. `partial` instead streams the answer itself and cannot carry the commentary at all, which is a mode check in the release rather than a setting. Approvals, media, and errors deliver normally under either |
 | `channels.telegram.reactionLevel` | the default of `minimal` both permits the agent to react and appends a `## Reactions` section to the system prompt telling it to, which the send-only message tool cannot act on. `off` clears both |
 | `channels.telegram.linkPreview` | a preview card is larger than most of what the agent says, and turning it off also skips entity detection on every outbound message |
-| `channels.telegram.responsePrefix` | unset sends no prefix at all. The football is the identity showing up in the message rather than a distinction the client does not already draw, and it costs a character every time |
 | `channels.telegram.markdown.tables` | the Telegram default resolves to a monospace block, which does not wrap and scrolls sideways on a phone. `bullets` flattens each row into a bold label with one bullet per remaining column |
 | `channels.telegram.errorPolicy` | `once` sends each distinct channel error one time per cooldown, so an outage does not repeat itself into the conversation. The cooldown stays at the release's four hours |
 
