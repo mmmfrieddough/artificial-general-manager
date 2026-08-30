@@ -109,10 +109,12 @@ def install_profile(installation: Installation) -> None:
     )
 
 
-def is_bound() -> bool:
-    """Whether a league is recorded, which outlives any pair made for it."""
+def bound_league() -> Installation | None:
     try:
-        read_installation()
+        return read_installation()
     except NotConfigured:
-        return False
-    return True
+        return None
+
+
+def is_bound() -> bool:
+    return bound_league() is not None

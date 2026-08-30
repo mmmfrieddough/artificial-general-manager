@@ -27,7 +27,6 @@ OTHER_TEAM_ID = 7
 SWID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}"
 SENT_S2 = "SENTESPNS2VALUE"
 INSTALLED_S2 = "INSTALLEDESPNS2VALUE"
-INITIALIZE = {"season": SEASON, "league_id": LEAGUE_ID}
 PROFILE = {"season": SEASON, "league_id": LEAGUE_ID, "team_id": TEAM_ID}
 INSTALLED = {"swid": SWID, "espn_s2": INSTALLED_S2}
 
@@ -100,7 +99,7 @@ def teams_body(owned: int | None) -> dict[str, Any]:
     }
 
 
-type Handler = Callable[[httpx.Request], httpx.Response]
+type MockHandler = Callable[[httpx.Request], httpx.Response]
 
 
 def fan_body(leagues: tuple[tuple[int, str, int, int], ...]) -> dict[str, Any]:
@@ -140,7 +139,7 @@ def espn(
     heartbeat: int = 204,
     leagues: tuple[tuple[int, str, int, int], ...] = LEAGUES,
     seen: list[str] | None = None,
-) -> Handler:
+) -> MockHandler:
     """ESPN answering the three surfaces a connection touches: the presence
     heartbeat, the account's profile, and the league itself."""
 
@@ -162,9 +161,9 @@ def espn(
     return handle
 
 
-def build(reads: Handler, checks: Handler | None = None) -> MCPServer:
+def build(reads: MockHandler, checks: MockHandler | None = None) -> MCPServer:
     def client(
-        credentials: Callable[[], EspnCredentials], handler: Handler
+        credentials: Callable[[], EspnCredentials], handler: MockHandler
     ) -> EspnHttpClient:
         return EspnHttpClient(
             credentials=credentials,
@@ -291,7 +290,7 @@ def test_binding_records_the_team_espn_names(files: tuple[Path, Path]) -> None:
     ],
 )
 def test_a_pair_espn_will_not_accept_is_not_installed(
-    files: tuple[Path, Path], handler: Handler, status: str
+    files: tuple[Path, Path], handler: MockHandler, status: str
 ) -> None:
     # An installed pair ESPN never accepted looks connected and answers nothing.
     _, credentials = files
@@ -363,19 +362,16 @@ def test_replacing_credentials_refuses_a_pair_that_owns_another_team(
 
 
 @pytest.mark.parametrize(
-    ("tool", "arguments", "handler", "already"),
+    ("handler", "already"),
     [
-        ("espn_set_credentials", {}, espn(), False),
-        ("espn_set_credentials", {}, espn(heartbeat=401), False),
-        ("espn_set_credentials", {}, espn(owned=OTHER_TEAM_ID), True),
+        (espn(), False),
+        (espn(heartbeat=401), False),
+        (espn(owned=OTHER_TEAM_ID), True),
     ],
+    ids=["accepted", "refused", "rejected against a bound league"],
 )
 def test_nothing_a_tool_reports_carries_a_submitted_value(
-    files: tuple[Path, Path],
-    tool: str,
-    arguments: dict[str, Any],
-    handler: Handler,
-    already: bool,
+    files: tuple[Path, Path], handler: MockHandler, already: bool
 ) -> None:
     # Success, refusal, and rejection are all text the agent may repeat to the
     # owner, and a value reaching one has already been logged and sent to the
@@ -385,13 +381,9 @@ def test_nothing_a_tool_reports_carries_a_submitted_value(
         profile.write_text(json.dumps(PROFILE))
         credentials.write_text(json.dumps(INSTALLED))
 
-    server = build(handler)
-    try:
-        reported = call(
-            server, tool, swid=SWID, espn_s2=SENT_S2, **arguments
-        ).model_dump_json()
-    except ToolError as refusal:
-        reported = str(refusal)
+    reported = call(
+        build(handler), "espn_set_credentials", swid=SWID, espn_s2=SENT_S2
+    ).model_dump_json()
 
     assert SENT_S2 not in reported
     assert INSTALLED_S2 not in reported

@@ -47,9 +47,9 @@ def _cookie_value(name: str, value: str) -> str:
     value = value.strip()
     if not value:
         raise ValueError(f"the {name} value is empty")
-    # Both go into one `Cookie` header: a semicolon starts another cookie,
-    # anything unprintable is a value the header cannot carry, and a space is a
-    # paste that took in more than the cookie.
+    # Both go into one `Cookie` header, which a semicolon or an unprintable
+    # character would break. A space would not, but no ESPN cookie holds one,
+    # so it is a paste that took in more than the value.
     if ";" in value or " " in value or not value.isprintable():
         raise ValueError(f"the {name} value is not one a cookie header can hold")
     return value

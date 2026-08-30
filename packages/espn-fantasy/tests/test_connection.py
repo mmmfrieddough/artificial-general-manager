@@ -21,6 +21,28 @@ LEAGUE_ID = 9998887
 TEAM_ID = 4
 
 
+def preference(
+    game_id: int, league_id: int, *, name: str = "n", manager: bool = False
+) -> dict[str, object]:
+    return {
+        "typeId": 9,
+        "metaData": {
+            "entry": {
+                "entryId": 4,
+                "gameId": game_id,
+                "seasonId": SEASON,
+                "groups": [
+                    {
+                        "groupId": league_id,
+                        "groupName": name,
+                        "groupManager": manager,
+                    }
+                ],
+            }
+        },
+    }
+
+
 def denied(status: int) -> Callable[[httpx.Request], httpx.Response]:
     return lambda request: httpx.Response(status, json={"messages": ["denied"]})
 
@@ -106,24 +128,7 @@ async def test_a_pair_is_judged_by_the_heartbeat_alone(
 async def test_the_league_list_carries_what_the_owner_picks_by() -> None:
     # A bare id is not something an owner can choose between, and ESPN reports
     # no team name here, so the league name is the whole of what identifies one.
-    entry = {
-        "typeId": 9,
-        "metaData": {
-            "entry": {
-                "entryId": 4,
-                "gameId": 1,
-                "seasonId": SEASON,
-                "name": "Fantasy Football 2026",
-                "groups": [
-                    {
-                        "groupId": LEAGUE_ID,
-                        "groupName": "Synthetic",
-                        "groupManager": True,
-                    }
-                ],
-            }
-        },
-    }
+    entry = preference(1, LEAGUE_ID, name="Synthetic", manager=True)
     http = build_client(
         lambda request: httpx.Response(
             200, json={"preferences": [entry, {"typeId": 1}]}
@@ -155,20 +160,6 @@ async def test_an_answer_that_cannot_be_read_is_not_blamed_on_espn() -> None:
 
     assert check.health == "unknown"
     assert "does not understand" in check.detail
-
-
-def preference(game_id: int, league_id: int) -> dict[str, object]:
-    return {
-        "typeId": 9,
-        "metaData": {
-            "entry": {
-                "entryId": 4,
-                "gameId": game_id,
-                "seasonId": SEASON,
-                "groups": [{"groupId": league_id, "groupName": "n"}],
-            }
-        },
-    }
 
 
 async def test_a_league_from_another_fantasy_sport_is_not_listed() -> None:

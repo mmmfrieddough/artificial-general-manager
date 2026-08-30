@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from urllib.parse import quote
 
-from .reads import read_league, read_teams
+from .reads import _parsed, read_league, read_teams
 from .teams import Team
 from .transport import (
     EspnCooldownError,
@@ -42,6 +42,13 @@ proof of anything."""
 
 CREDENTIALS = "credentials"
 FAN_PROFILE = "fan_profile"
+
+FANTASY = 9
+"""The preference kind covering fantasy of any sport."""
+
+FOOTBALL = 1
+"""ESPN's `gameId` for fantasy football. Every league read is addressed to
+`ffl`, so an entry for another sport is one this could not open."""
 
 CHECK_AGE = 0.0
 """What a check reads at. A stored answer was retrieved under whichever pair
@@ -95,7 +102,9 @@ async def check_connection(
             http, season=season, league_id=league_id, max_age=CHECK_AGE
         )
     except EspnTransportError as failure:
-        return _classify_failure(failure, established=expected_team_id is not None)
+        return _classify_league_failure(
+            failure, established=expected_team_id is not None
+        )
 
     owned = _owned_team(teams, swid)
     if owned is None:
@@ -139,28 +148,8 @@ async def check_credentials(http: EspnHttpClient) -> ConnectionCheck:
             },
             max_age=CHECK_AGE,
         )
-    except EspnCooldownError:
-        return _refusal(
-            "unknown", "the adapter is holding back from ESPN, so it asked nothing"
-        )
-    except EspnStatusError as refusal:
-        if refusal.status_code == 401:
-            return _refusal("invalid", "ESPN does not accept this pair")
-        if refusal.status_code == 403:
-            # The status alone does not separate an expired pair from ESPN
-            # pushing back on the client, and the pair survives either way.
-            return _refusal(
-                "suspected_invalid",
-                "ESPN refused without saying why, which a stale pair would "
-                "explain and so would ESPN pushing back on the client",
-            )
-        return _refusal(
-            "unknown",
-            f"ESPN refused with HTTP {refusal.status_code}, which says nothing "
-            "about the pair",
-        )
-    except EspnTransportError:
-        return _refusal("upstream_unavailable", "ESPN gave no usable answer")
+    except EspnTransportError as failure:
+        return _classify_failure(failure)
     return ConnectionCheck(
         health="valid", identity=None, detail="ESPN accepts this pair"
     )
@@ -191,26 +180,16 @@ async def read_fan_leagues(
         url=FAN_PROFILE_URL + quote(swid, safe=""),
         max_age=CHECK_AGE,
     )
-    payload: Any = answer.payload
-    try:
-        return tuple(
-            league
-            for preference in (payload or {}).get("preferences") or []
-            if preference.get("typeId") == FANTASY
-            for league in _fan_leagues(preference)
-        )
-    except (AttributeError, KeyError, TypeError) as exc:
-        # Every other read reaches a caller as a transport error, and the
-        # connection check reads one of those as evidence about the pair.
-        raise EspnUnreadableError(FAN_PROFILE, f"unusable body: {exc}") from exc
+    return _parsed(FAN_PROFILE, answer.payload, parse_fan_leagues)
 
 
-FANTASY = 9
-"""The preference kind covering fantasy of any sport."""
-
-FOOTBALL = 1
-"""ESPN's `gameId` for fantasy football. Every league read is addressed to
-`ffl`, so an entry for another sport is one this could not open."""
+def parse_fan_leagues(payload: Any) -> tuple[FantasyLeague, ...]:
+    return tuple(
+        league
+        for preference in (payload or {}).get("preferences") or []
+        if preference.get("typeId") == FANTASY
+        for league in _fan_leagues(preference)
+    )
 
 
 def _fan_leagues(preference: Any) -> Sequence[FantasyLeague]:
@@ -244,16 +223,13 @@ def _refusal(health: ConnectionHealth, detail: str) -> ConnectionCheck:
     return ConnectionCheck(health=health, identity=None, detail=detail)
 
 
-def _classify_failure(
-    failure: EspnTransportError, *, established: bool
-) -> ConnectionCheck:
+def _classify_failure(failure: EspnTransportError) -> ConnectionCheck:
+    """What a refusal says about the pair, where no league is in question."""
     if isinstance(failure, EspnCooldownError):
         return _refusal(
             "unknown", "the adapter is holding back from ESPN, so it asked nothing"
         )
     if isinstance(failure, EspnUnreadableError):
-        # A success this could not read: the pair worked, so pointing the owner
-        # at ESPN or at their cookies would send them after the wrong thing.
         return _refusal(
             "unknown",
             "ESPN answered in a shape this does not understand, which is no "
@@ -262,25 +238,36 @@ def _classify_failure(
     if not isinstance(failure, EspnStatusError):
         return _refusal("upstream_unavailable", "ESPN gave no usable answer")
     if failure.status_code == 401:
-        if established:
-            return _refusal(
-                "invalid", "ESPN no longer opens the configured league for this pair"
-            )
-        return _refusal(
-            "suspected_invalid",
-            "ESPN did not open that league: the pair may be wrong or expired, "
-            "or the account may not be in the league that was named",
-        )
+        return _refusal("invalid", "ESPN does not accept this pair")
     if failure.status_code == 403:
         return _refusal(
             "suspected_invalid",
-            "ESPN refused without saying why, which a stale pair would "
-            "explain and so would ESPN pushing back on the client",
+            "ESPN refused without saying why, which a stale pair would explain "
+            "and so would ESPN pushing back on the client",
         )
-    if failure.status_code == 404:
-        return _refusal("unknown", "ESPN has no such league in that season")
     return _refusal(
         "unknown",
-        f"ESPN refused the read with HTTP {failure.status_code}, which says "
-        "nothing about the pair",
+        f"ESPN refused with HTTP {failure.status_code}, which says nothing "
+        "about the pair",
     )
+
+
+def _classify_league_failure(
+    failure: EspnTransportError, *, established: bool
+) -> ConnectionCheck:
+    """The same reading, plus the two answers a named league changes."""
+    if isinstance(failure, EspnStatusError):
+        if failure.status_code == 401:
+            if established:
+                return _refusal(
+                    "invalid",
+                    "ESPN no longer opens the configured league for this pair",
+                )
+            return _refusal(
+                "suspected_invalid",
+                "ESPN did not open that league: the pair may be wrong or "
+                "expired, or the account may not be in the league that was named",
+            )
+        if failure.status_code == 404:
+            return _refusal("unknown", "ESPN has no such league in that season")
+    return _classify_failure(failure)

@@ -43,6 +43,7 @@ from pydantic import Field
 from .installation import (
     Installation,
     NotConfigured,
+    bound_league,
     install_credentials,
     install_profile,
     is_bound,
@@ -114,13 +115,16 @@ def build_server(
         `espn_set_league` are what supply them.
         `valid`: the pair is live, ESPN opened the bound league with it, and it
         owns the team recorded there. `league` names what it opened.
-        `invalid`: ESPN refused the pair outright, or it owns another team.
-        `suspected_invalid`: ESPN refused the league in a way an account no
-        longer in it would also explain.
+        `invalid`: ESPN refused the pair outright, or the pair owns another
+        team in the league, or it owns none at all, which is what a reassigned
+        team or an account removed from the league looks like.
+        `suspected_invalid`: ESPN refused without saying why, which a stale
+        pair would explain and so would ESPN pushing back on the client.
         `upstream_unavailable`: ESPN gave no usable answer, which is no
         evidence about the credentials.
         `unknown`: nothing was learned, because ESPN was not asked or answered
-        about something else.
+        about something else. Asking again later is the move; nothing the owner
+        supplies changes it.
         """
         try:
             credentials = read_credentials()
@@ -163,10 +167,10 @@ def build_server(
         client = probe(candidate)
         try:
             checked = await check_credentials(client)
-            if checked.health == "valid" and is_bound():
+            bound = bound_league()
+            if checked.health == "valid" and bound is not None:
                 # A league is only read here to protect one already bound: an
                 # unbound installation has nothing this could invalidate.
-                bound = read_installation()
                 checked = await check_connection(
                     client,
                     season=bound.season,
