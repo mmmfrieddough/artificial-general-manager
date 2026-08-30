@@ -115,12 +115,17 @@
     dest: "{{ agm_source_dir }}/"
     delete: true
     rsync_opts:
-      # Honour the ignore rules, so that a run from a working checkout cannot
-      # carry `captures/` or a local environment file onto the host.
-      - "--filter=:- .gitignore"
+      # A run from a working checkout must not carry local material onto the
+      # host. `rsync_opts` is word-split, so a dir-merge filter naming
+      # `.gitignore` cannot be passed here and these are listed instead.
       - "--exclude=.git"
       - "--exclude=.venv"
+      - "--exclude=.direnv"
       - "--exclude=node_modules"
+      - "--exclude=__pycache__"
+      - "--exclude=captures"
+      - "--exclude=.envrc.local"
+      - "--exclude=installation.json"
 
 - name: Build the adapters' environment from the lockfile
   ansible.builtin.command:
@@ -181,6 +186,13 @@
   ansible.builtin.template:
     src: context-probe.sh.j2
     dest: /usr/local/bin/agm-context-probe
+    mode: "0755"
+
+# The image ships no drop-in directory for it.
+- name: Make room for the journald drop-in
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
     mode: "0755"
 
 # Otherwise journald sizes itself at a tenth of the filesystem, four gigabytes
