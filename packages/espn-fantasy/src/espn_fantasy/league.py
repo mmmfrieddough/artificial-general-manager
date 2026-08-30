@@ -12,6 +12,24 @@ NON_STARTING_SLOTS = frozenset({20, 21})
 """The lineup slots that hold a player without starting one: bench and injured
 reserve."""
 
+LINEUP_SLOT_NAMES: Mapping[int, str] = {
+    0: "QB",
+    2: "RB",
+    3: "RB/WR",
+    4: "WR",
+    5: "WR/TE",
+    6: "TE",
+    7: "OP",
+    16: "D/ST",
+    17: "K",
+    20: "Bench",
+    21: "IR",
+    23: "FLEX",
+}
+"""ESPN's abbreviation for each slot whose admitted positions have been decoded,
+so a slot ESPN defines and this does not name is unknown rather than unused.
+`OP` admits a quarterback and `FLEX` does not."""
+
 
 @dataclass(frozen=True, slots=True)
 class ScoringRule:
@@ -34,6 +52,10 @@ class RosterStructure:
     lineup_slot_counts: Mapping[int, int]
     """How many of each lineup slot a team carries, keyed by ESPN slot id.
     Slots the league does not use are present with a count of zero."""
+
+    lineup_slot_names: Mapping[int, str]
+    """`LINEUP_SLOT_NAMES` whatever the league fields: ESPN sends no names
+    beside the counts above."""
 
     lineup_lock: str
     """ESPN's own token for when a started player locks."""
@@ -151,6 +173,7 @@ def _roster(payload: Mapping[str, Any]) -> RosterStructure:
         lineup_slot_counts={
             int(slot): count for slot, count in payload["lineupSlotCounts"].items()
         },
+        lineup_slot_names=LINEUP_SLOT_NAMES,
         lineup_lock=payload["lineupLocktimeType"],
         roster_lock=payload["rosterLocktimeType"],
         uses_undroppable_list=payload["isUsingUndroppableList"],

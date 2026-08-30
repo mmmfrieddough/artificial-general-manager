@@ -109,6 +109,17 @@ def test_the_slots_that_start_leave_out_the_ones_that_only_hold() -> None:
     assert league.roster.starting_slot_counts == {0: 1, 2: 2, 16: 1}
 
 
+def test_the_slot_a_quarterback_starts_in_is_named_apart_from_the_flex() -> None:
+    # A board reading `OP` off the flex reports a supported league and ranks
+    # every quarterback far too low, with nothing about the board looking
+    # wrong. An undecoded slot like `1` stays unnamed rather than guessed at.
+    league = parse_league(league_body(lineup_slot_counts={"1": 1, "7": 1, "23": 1}))
+
+    assert league.roster.lineup_slot_names[7] == "OP"
+    assert league.roster.lineup_slot_names[23] == "FLEX"
+    assert 1 not in league.roster.lineup_slot_names
+
+
 def test_an_unset_limit_is_absent_rather_than_a_cap_of_minus_one() -> None:
     league = parse_league(
         league_body(acquisition_limit=-1, matchup_acquisition_limit=-1.0, max_trades=-1)
