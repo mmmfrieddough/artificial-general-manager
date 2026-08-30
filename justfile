@@ -66,14 +66,31 @@ test:
 verify-harness:
     npm --prefix tools/espn-draft-harness run verify
 
+agm_secrets := env('XDG_CONFIG_HOME', home_directory() / '.config') / 'agm' / 'secrets.env'
+agm_workspace := env('XDG_STATE_HOME', home_directory() / '.local/state') / 'agm' / 'workspace'
+
 # `openclaw.json` names its MCP servers as bare commands, whose console scripts
-# live in `.venv/bin`. `OPENCLAW_STATE_DIR` stays unset so this run reads the
-# auth profile `openclaw models auth login` wrote to the default location.
-# `OPENCLAW_NIX_MODE` is what stops the release rewriting the tracked
-# configuration in place, and the deployed unit sets it for the same reason.
+# live in `.venv/bin`. `OPENCLAW_NIX_MODE` is what stops the release rewriting
+# the tracked configuration in place, and the deployed unit sets it for the same
+# reason.
 # Run the agent from this checkout.
 agent:
-    OPENCLAW_CONFIG_PATH="{{ justfile_directory() }}/openclaw/config/openclaw.json" \
-    OPENCLAW_NIX_MODE=1 \
-    PATH="{{ justfile_directory() }}/.venv/bin:$PATH" \
-    npx openclaw gateway run
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -f "{{ agm_secrets }}" ]; then
+        set -a
+        . "{{ agm_secrets }}"
+        set +a
+    fi
+    : "${AGM_OWNER_TELEGRAM_ID:?not found in {{ agm_secrets }}; README.md says what goes in it}"
+    infra/host/assemble-workspace.sh openclaw/workspace openclaw/memory-seed "{{ agm_workspace }}"
+    cat >openclaw/config/installation.json <<EOF
+    {
+      "agents": { "defaults": { "workspace": "{{ agm_workspace }}" } },
+      "channels": { "telegram": { "allowFrom": ["$AGM_OWNER_TELEGRAM_ID"] } }
+    }
+    EOF
+    export OPENCLAW_CONFIG_PATH="{{ justfile_directory() }}/openclaw/config/openclaw.json"
+    export OPENCLAW_NIX_MODE=1
+    export PATH="{{ justfile_directory() }}/.venv/bin:$PATH"
+    exec npx openclaw gateway run

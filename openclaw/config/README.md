@@ -14,6 +14,11 @@ belong to one installation:
 The file must sit beside `openclaw.json`, because include paths are confined to
 the directory holding the configuration. A missing one is a named startup error.
 
+A local run writes it on every `just agent`, so the workspace it names cannot
+drift from the one that run just assembled. It writes the whole file, so an
+installation value added there by hand does not survive the next run. The
+repository's `README.md` covers where the two values come from.
+
 The workspace path is here rather than in `openclaw.json` because getting it
 wrong is otherwise silent: the runtime falls back to a stock personal-assistant
 workspace it seeds itself, and the agent answers normally having never loaded
@@ -22,15 +27,23 @@ pointing at a checkout, and `infra/host/README.md` covers the path, what goes
 into it, and what the deploy asserts about it afterwards. `workspace/` here is
 only the half that is read-only to the agent, so it is not one on its own.
 
-The owner arrives this way rather than through first-DM pairing. Pairing answers
-an unknown sender with a code and an approval command, and the approval then
-fails, because it wants to append the sender to a configuration the host treats
-as immutable.
+The owner arrives this way rather than through first-DM pairing, because this
+installation holds its configuration immutable and pairing's approval is a write
+to it. `OPENCLAW_NIX_MODE` is what holds it and both the deployed unit and the
+local run set it themselves, so pairing failing to persist an approval follows
+from that choice rather than standing as a reason for it.
 
-That id has to be in hand before the host is configured. Pairing mode is how it
-is read: it answers a first message with the sender's own id. Nothing else in
-the deployment surfaces one, and a wrong or absent id presents as a bot that
-does not answer.
+The id has to be in hand before anything starts, and pairing cannot supply it:
+pairing answers a first message with the sender's own id, but it needs a running
+Gateway, and the Gateway does not start until `installation.json` exists, which
+is the file the id goes in. The Bot API answers without either. Message the bot
+once, then read the sender back from the update it recorded:
+
+```console
+curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates"
+```
+
+A wrong or absent id presents as a bot that does not answer.
 
 `agents.defaults.heartbeat` carries no `target`, so it keeps the release's
 default of `none`: the turn runs and delivers nothing outward. The value to
@@ -85,6 +98,38 @@ The release tells it every turn to ask the owner to enable rich messages, so
 The bot's name, descriptions, and photo are not here and not in `openclaw.json`
 at all. They are Telegram account properties that no deploy reaches, and
 `tools/telegram-identity/` holds the copy and the run that applies it.
+
+## The command menu
+
+`channels.telegram.commands.native` is `false` and `customCommands` carries the
+menu instead. The release's own registration admits its entire built-in harness
+or nothing, and the harness is most of it: forty-four built-in commands and one
+per bundled plugin, none of which an owner has any use for. Custom commands are
+the one menu source the native switch does not gate, which is what leaves a menu
+to write at all.
+
+They carry a name and a description and nothing else, so tapping one sends that
+text as an ordinary message, and a name matching a packaged user-invocable skill
+dispatches into it through the text path that `commands.text` leaves on. Every
+entry names such a skill, and the test suite fails if one does not.
+
+The descriptions are written for the owner. A skill's own `description` is
+routing text addressed to the model, and the release carries no second one, so
+registering skills natively puts the model's copy in front of the owner at a
+length the menu truncates.
+
+Three edits here look like tightenings and are not. Setting `commands.config`,
+`commands.mcp`, `commands.plugins`, `commands.debug`, or `commands.bash` to
+`false` removes nothing, because those five are opt-in and already absent, and
+they are the only built-ins a flag reaches at all. Setting `commands.text` to
+`false` reads as stopping the built-ins running when typed, and stops the menu
+dispatching into skills instead, leaving the turn to answer plausibly from the
+model. Turning `native` back on restores the whole built-in menu, which is at
+least visible on sight.
+
+Hiding is not disabling. Built-in commands still run when typed, and the
+release's directives are parsed ahead of them on every message from an
+authorized sender and cannot be turned off at all.
 
 ## Environment
 
@@ -206,6 +251,14 @@ one refuses the turn and names itself.
 An `agentRuntime` under the provider's `models[]` entry, or under
 `agents.defaults.models`, outranks this one. Neither exists here, and adding
 either overrides the declaration without touching it.
+
+`agents.defaults.thinkingDefault` is declared for the same reason.
+Unset, the release resolves the reasoning effort from the model's profile and
+the runtime catalog, then clamps it to a level that catalog advertises, so what
+the turn is asked to spend depends on what the route publishes on the day. This
+route resolved to `low` against the release's own target of `medium`. A declared
+value is returned before any of that runs, and `params.thinking` under
+`agents.defaults.models` outranks it.
 
 ## Changing the capability surface
 

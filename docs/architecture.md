@@ -1405,11 +1405,12 @@ refusals too.
 
 The initial host still needs a BotFather token before Telegram can start. The
 first command owner arrives in that allowlist rather than through OpenClaw's
-native DM pairing, which was measured and does not complete against a
-configuration this host treats as immutable (`AS-OPENCLAW-06`). The owner's
-numeric Telegram user id is therefore one of the installation-specific values
-`NFR-OPS-011` keeps outside the repository, and obtaining it before the host is
-configured is an operator step `openclaw/config/README.md` carries. Exact pinned
+native DM pairing. Holding the configuration immutable is this installation's
+own choice, and pairing's approval is a write to that configuration, so pairing
+cannot complete here (`AS-OPENCLAW-06`). The owner's numeric Telegram user id is
+therefore one of the installation-specific values `NFR-OPS-011` keeps outside
+the repository, and obtaining it before the host is configured is an operator
+step `openclaw/config/README.md` carries. Exact pinned
 authorization, private-chat, forwarded-message, and deletion fields must be
 verified against a live bot.
 
@@ -1440,10 +1441,15 @@ would deliver raw reasoning to the owner's chat.
 
 #### Interaction surface
 
-Skill commands register natively, so command names use underscores; the
-platform rejects hyphens. Skills that are not user-invocable — event review and
-season-phase management — are excluded through the supported per-skill setting
-rather than by relying on an unregistrable name.
+The command menu is written rather than registered. The release's own
+registration admits its entire built-in harness or nothing, so the project
+carries the menu itself and puts only the owner's skills in it (ADR 0054).
+Command names still use underscores, since the platform rejects hyphens. Skills
+that are not user-invocable, event review and season-phase management, are
+absent from that menu while staying invocable by the model. Absence from it
+decides what the owner is offered and not what the surface accepts: the built-in
+commands still run when typed, and the release's directives cannot be disabled
+at all.
 
 The synchronous question facility is not used anywhere. It pauses the agent
 turn while the session queue holds incoming work behind it, which is

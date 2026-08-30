@@ -1,6 +1,5 @@
-"""A skill that never reaches the model leaves no trace: the command is absent
-from Telegram, the model is told of nothing, and every turn still answers
-normally.
+"""A skill that never reaches the model leaves no trace: the model is told of
+nothing and every turn still answers normally.
 """
 
 import json
@@ -17,6 +16,10 @@ COMMAND_NAME = re.compile(r"^[a-z0-9_]{1,32}$")
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 
 
+def _packaged() -> dict[str, Path]:
+    return {skill.parent.name: skill for skill in SKILLS.rglob("SKILL.md")}
+
+
 def _frontmatter(skill: Path) -> dict[str, str]:
     block = FRONTMATTER.match(skill.read_text(encoding="utf-8"))
     assert block is not None, f"{skill} carries no frontmatter"
@@ -28,7 +31,7 @@ def _frontmatter(skill: Path) -> dict[str, str]:
 
 def test_every_allowlisted_skill_is_packaged() -> None:
     configured = json.loads(CONFIGURATION.read_text(encoding="utf-8"))
-    packaged = {skill.parent.name for skill in SKILLS.rglob("SKILL.md")}
+    packaged = set(_packaged())
 
     # Containment rather than equality: the allowlist is a capability control,
     # so packaging a skill must not be what exposes it.
@@ -46,3 +49,25 @@ def test_every_skill_declares_what_the_command_menu_needs() -> None:
         assert declared["description"]
         # Defaulting a skill that should not be a command exposes it as one.
         assert declared["user-invocable"] in {"true", "false"}
+
+
+def test_the_menu_offers_exactly_the_skills_the_owner_can_run() -> None:
+    configured = json.loads(CONFIGURATION.read_text(encoding="utf-8"))
+    packaged = _packaged()
+    menu = {
+        entry["command"]
+        for entry in configured["channels"]["telegram"]["customCommands"]
+    }
+
+    # A menu entry sends its name as ordinary text, so this flag is what
+    # dispatches it into the skill. Off, the model answers plausibly instead.
+    assert configured["commands"].get("text", True) is True
+
+    # This is the whole menu only while native registration stays off. A skill
+    # left out is one the owner is never offered, and an entry naming anything
+    # else reaches the model as bare text with no skill behind it.
+    assert menu == {
+        name
+        for name in configured["agents"]["defaults"]["skills"]
+        if _frontmatter(packaged[name])["user-invocable"] == "true"
+    }
