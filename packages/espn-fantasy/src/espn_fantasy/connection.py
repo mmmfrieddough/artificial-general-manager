@@ -144,8 +144,16 @@ async def check_credentials(http: EspnHttpClient) -> ConnectionCheck:
             "unknown", "the adapter is holding back from ESPN, so it asked nothing"
         )
     except EspnStatusError as refusal:
-        if refusal.status_code in (401, 403):
+        if refusal.status_code == 401:
             return _refusal("invalid", "ESPN does not accept this pair")
+        if refusal.status_code == 403:
+            # The status alone does not separate an expired pair from ESPN
+            # pushing back on the client, and the pair survives either way.
+            return _refusal(
+                "suspected_invalid",
+                "ESPN refused without saying why, which a stale pair would "
+                "explain and so would ESPN pushing back on the client",
+            )
         return _refusal(
             "unknown",
             f"ESPN refused with HTTP {refusal.status_code}, which says nothing "
@@ -184,20 +192,31 @@ async def read_fan_leagues(
         max_age=CHECK_AGE,
     )
     payload: Any = answer.payload
-    return tuple(
-        league
-        for preference in (payload or {}).get("preferences") or []
-        # Fantasy football alone: an account may follow other sports here.
-        if preference.get("typeId") == FANTASY_FOOTBALL
-        for league in _fan_leagues(preference)
-    )
+    try:
+        return tuple(
+            league
+            for preference in (payload or {}).get("preferences") or []
+            if preference.get("typeId") == FANTASY
+            for league in _fan_leagues(preference)
+        )
+    except (AttributeError, KeyError, TypeError) as exc:
+        # Every other read reaches a caller as a transport error, and the
+        # connection check reads one of those as evidence about the pair.
+        raise EspnUnreadableError(FAN_PROFILE, f"unusable body: {exc}") from exc
 
 
-FANTASY_FOOTBALL = 9
+FANTASY = 9
+"""The preference kind covering fantasy of any sport."""
+
+FOOTBALL = 1
+"""ESPN's `gameId` for fantasy football. Every league read is addressed to
+`ffl`, so an entry for another sport is one this could not open."""
 
 
 def _fan_leagues(preference: Any) -> Sequence[FantasyLeague]:
     entry = (preference.get("metaData") or {}).get("entry") or {}
+    if entry.get("gameId") != FOOTBALL:
+        return []
     return [
         FantasyLeague(
             league_id=group["groupId"],

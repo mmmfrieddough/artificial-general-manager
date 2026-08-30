@@ -103,7 +103,7 @@ def teams_body(owned: int | None) -> dict[str, Any]:
 type Handler = Callable[[httpx.Request], httpx.Response]
 
 
-def fan_body(leagues: tuple[tuple[int, str, int], ...]) -> dict[str, Any]:
+def fan_body(leagues: tuple[tuple[int, str, int, int], ...]) -> dict[str, Any]:
     """The account's own profile, one preference entry per league it holds."""
     return {
         "preferences": [
@@ -112,7 +112,8 @@ def fan_body(leagues: tuple[tuple[int, str, int], ...]) -> dict[str, Any]:
                 "metaData": {
                     "entry": {
                         "entryId": team_id,
-                        "seasonId": SEASON,
+                        "gameId": 1,
+                        "seasonId": season,
                         "name": "Fantasy Football 2026",
                         "groups": [
                             {
@@ -124,12 +125,12 @@ def fan_body(leagues: tuple[tuple[int, str, int], ...]) -> dict[str, Any]:
                     }
                 },
             }
-            for league_id, name, team_id in leagues
+            for league_id, name, team_id, season in leagues
         ]
     }
 
 
-LEAGUES = ((LEAGUE_ID, "Synthetic", TEAM_ID),)
+LEAGUES = ((LEAGUE_ID, "Synthetic", TEAM_ID, SEASON),)
 
 
 def espn(
@@ -137,7 +138,7 @@ def espn(
     owned: int | None = TEAM_ID,
     status: int = 200,
     heartbeat: int = 204,
-    leagues: tuple[tuple[int, str, int], ...] = LEAGUES,
+    leagues: tuple[tuple[int, str, int, int], ...] = LEAGUES,
     seen: list[str] | None = None,
 ) -> Handler:
     """ESPN answering the three surfaces a connection touches: the presence
@@ -152,6 +153,8 @@ def espn(
             return httpx.Response(200, json=fan_body(leagues))
         if status != 200:
             return httpx.Response(status, json={"messages": ["denied"]})
+        if f"/seasons/{SEASON}/" not in str(request.url):
+            return httpx.Response(404, json={"messages": ["Not Found"]})
         if request.url.params.get("view") == "mSettings":
             return httpx.Response(200, json=LEAGUE_BODY)
         return httpx.Response(200, json=teams_body(owned))
@@ -409,4 +412,26 @@ def test_a_read_carries_the_new_pair_without_a_restart(
     overview = structured(server, "espn_get_league_overview")
 
     assert overview["league_id"] == LEAGUE_ID
-    assert sent == [f"SWID={SWID}; espn_s2={SENT_S2}"]
+    assert sent and set(sent) == {f"SWID={SWID}; espn_s2={SENT_S2}"}
+
+
+def test_a_league_played_before_binds_to_the_current_season(
+    files: tuple[Path, Path],
+) -> None:
+    # A league id outlives a season and the profile carries an entry per season
+    # it was played. Binding an old one reads last year's rosters for good,
+    # because nothing moves a binding afterwards. The fake serves this league
+    # for one season only, so picking the wrong entry cannot succeed.
+    profile, credentials = files
+    credentials.write_text(json.dumps(INSTALLED))
+    played = (
+        (LEAGUE_ID, "Synthetic", TEAM_ID, SEASON - 1),
+        (LEAGUE_ID, "Synthetic", TEAM_ID, SEASON),
+    )
+
+    answer = structured(
+        build(espn(leagues=played)), "espn_set_league", league_id=LEAGUE_ID
+    )
+
+    assert answer["status"] == "valid"
+    assert json.loads(profile.read_text())["season"] == SEASON

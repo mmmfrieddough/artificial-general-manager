@@ -105,25 +105,6 @@ def build_server(
     server = MCPServer(name="espn-fantasy", version=version("espn-fantasy-mcp"))
     espn = connect()
 
-    async def check(
-        credentials: EspnCredentials,
-        *,
-        season: int,
-        league_id: int,
-        expected_team_id: int | None,
-    ) -> ConnectionCheck:
-        client = probe(credentials)
-        try:
-            return await check_connection(
-                client,
-                season=season,
-                league_id=league_id,
-                swid=credentials.swid,
-                expected_team_id=expected_team_id,
-            )
-        finally:
-            await client.aclose()
-
     @server.tool()
     async def espn_get_auth_status() -> ConnectionStatus:
         """Whether this installation reaches its ESPN league, asked of ESPN now.
@@ -213,11 +194,7 @@ def build_server(
         listed here is still opened and verified before anything is bound.
         """
         credentials = read_credentials()
-        client = probe(credentials)
-        try:
-            return await read_fan_leagues(client, swid=credentials.swid)
-        finally:
-            await client.aclose()
+        return await read_fan_leagues(espn, swid=credentials.swid)
 
     @server.tool()
     async def espn_set_league(league_id: int) -> ConnectionStatus:
@@ -238,26 +215,26 @@ def build_server(
                 "espn_set_credentials replaces the pair it uses"
             )
         credentials = read_credentials()
-        client = probe(credentials)
-        try:
-            leagues = await read_fan_leagues(client, swid=credentials.swid)
-            wanted = next(
-                (league for league in leagues if league.league_id == league_id), None
+        leagues = [
+            league
+            for league in await read_fan_leagues(espn, swid=credentials.swid)
+            if league.league_id == league_id
+        ]
+        if not leagues:
+            return ConnectionStatus(
+                status="invalid",
+                detail="these credentials hold no team in that league",
+                league=None,
             )
-            if wanted is None:
-                return ConnectionStatus(
-                    status="invalid",
-                    detail="these credentials hold no team in that league",
-                    league=None,
-                )
-            checked = await check_connection(
-                client,
-                season=wanted.season,
-                league_id=wanted.league_id,
-                swid=credentials.swid,
-            )
-        finally:
-            await client.aclose()
+        # A league id outlives a season and the profile lists an entry per
+        # season it was played, so the newest is the one being asked for.
+        wanted = max(leagues, key=lambda league: league.season)
+        checked = await check_connection(
+            espn,
+            season=wanted.season,
+            league_id=wanted.league_id,
+            swid=credentials.swid,
+        )
         if checked.identity is not None:
             install_profile(
                 Installation(

@@ -176,8 +176,9 @@ operation. Neither is placed here by hand in the ordinary case:
 `espn_set_league` writes the binding once ESPN opens a league the pair holds a
 team in. Replacing the pair leaves the binding alone. Either one
 missing or unreadable reports the whole installation as `not_configured`: half
-of one is an installation every ESPN tool refuses, and reporting it as
-configured leaves the owner with nothing to supply.
+of one is an installation every ESPN read and write refuses, and reporting it
+as configured leaves the owner with nothing to supply. The connection tools are
+the exception, since supplying the missing half is what they are for.
 
 It also reads `AGM_ESPN_WRITE_MODE`, which decides how far a write may get:
 `disabled`, `dry-run` for a write planned and never submitted, or `enabled`. An
