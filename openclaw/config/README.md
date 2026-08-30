@@ -14,6 +14,11 @@ belong to one installation:
 The file must sit beside `openclaw.json`, because include paths are confined to
 the directory holding the configuration. A missing one is a named startup error.
 
+A local run writes it on every `just agent`, so the workspace it names cannot
+drift from the one that run just assembled. It writes the whole file, so an
+installation value added there by hand does not survive the next run. The
+repository's `README.md` covers where the two values come from.
+
 The workspace path is here rather than in `openclaw.json` because getting it
 wrong is otherwise silent: the runtime falls back to a stock personal-assistant
 workspace it seeds itself, and the agent answers normally having never loaded
