@@ -8,22 +8,31 @@ from typing import Annotated, Literal
 from espn_fantasy import (
     LAST_PROJECTED_WEEK,
     AcquisitionRules,
+    ConnectionCheck,
+    ConnectionHealth,
+    ConnectionIdentity,
     DraftRecord,
     DraftSchedule,
+    EspnCredentials,
+    FantasyLeague,
     PlayerRead,
     Roster,
     RosterStructure,
     ScoringRule,
     Team,
     TradeRules,
+    check_connection,
+    check_credentials,
     read_draft_board,
     read_draft_record,
     read_draft_schedule,
+    read_fan_leagues,
     read_league,
     read_players,
     read_roster,
     read_rosters,
     read_teams,
+    staged_credentials,
 )
 from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
 from fantasy_state import open_read_cache
@@ -32,7 +41,12 @@ from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
 from .installation import (
-    is_configured,
+    Installation,
+    NotConfigured,
+    bound_league,
+    install_credentials,
+    install_profile,
+    is_bound,
     read_credentials,
     read_installation,
     state_path,
@@ -44,7 +58,9 @@ SERVICE = "espn-fantasy-mcp"
 
 @dataclass(frozen=True)
 class ConnectionStatus:
-    status: Literal["not_configured", "unknown"]
+    status: ConnectionHealth | Literal["not_configured"]
+    detail: str
+    league: ConnectionIdentity | None
 
 
 @dataclass(frozen=True)
@@ -77,21 +93,161 @@ def open_connection() -> EspnHttpClient:
     )
 
 
-def build_server(connect: Callable[[], EspnHttpClient] = open_connection) -> MCPServer:
+def open_probe(credentials: EspnCredentials) -> EspnHttpClient:
+    """A client for one pair, reaching no shared cache: a check has to be
+    answered by ESPN under the pair being checked."""
+    return EspnHttpClient(credentials=lambda: credentials)
+
+
+def build_server(
+    connect: Callable[[], EspnHttpClient] = open_connection,
+    probe: Callable[[EspnCredentials], EspnHttpClient] = open_probe,
+) -> MCPServer:
     server = MCPServer(name="espn-fantasy", version=version("espn-fantasy-mcp"))
     espn = connect()
 
     @server.tool()
-    def espn_get_auth_status() -> ConnectionStatus:
-        """Report whether this installation has its ESPN league and credentials.
+    async def espn_get_auth_status() -> ConnectionStatus:
+        """Whether this installation reaches its ESPN league, asked of ESPN now.
 
-        `not_configured`: not supplied yet, so every other ESPN operation is
-        unavailable until the owner supplies them.
-        `unknown`: supplied, and never checked against ESPN since.
+        `not_configured`: no credentials, or no league bound to them. `detail`
+        says which half is missing; `espn_set_credentials` and
+        `espn_set_league` are what supply them.
+        `valid`: the pair is live, ESPN opened the bound league with it, and it
+        owns the team recorded there. `league` names what it opened.
+        `invalid`: ESPN refused the pair outright, or the pair owns another
+        team in the league, or it owns none at all, which is what a reassigned
+        team or an account removed from the league looks like.
+        `suspected_invalid`: ESPN refused without saying why, which a stale
+        pair would explain and so would ESPN pushing back on the client.
+        `upstream_unavailable`: ESPN gave no usable answer, which is no
+        evidence about the credentials.
+        `unknown`: nothing was learned, because ESPN was not asked or answered
+        about something else. Asking again later is the move; nothing the owner
+        supplies changes it.
         """
-        return ConnectionStatus(
-            status="unknown" if is_configured() else "not_configured"
+        try:
+            credentials = read_credentials()
+            installation = read_installation()
+        except NotConfigured as absent:
+            return ConnectionStatus(
+                status="not_configured", detail=absent.detail, league=None
+            )
+        # The adapter's own client, so repeated status calls answer under the
+        # request budget and the cooldown that stop this knocking at an ESPN
+        # already pushing back.
+        checked = await check_connection(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            swid=credentials.swid,
+            expected_team_id=installation.team_id,
         )
+        return _status(checked)
+
+    @server.tool()
+    async def espn_set_credentials(swid: str, espn_s2: str) -> ConnectionStatus:
+        """Give this installation the ESPN cookies it authenticates with.
+
+        The same call whether nothing is connected yet or a working pair has
+        expired. It names no league: ESPN is asked only whether the pair is
+        live, so a first connection needs nothing else.
+
+        `swid` and `espn_s2` are the two cookies from the owner's own ESPN
+        browser session, and they are the only credential material there is: an
+        ESPN password is not one of them and no field here accepts one.
+
+        The pair in place is replaced only once ESPN accepts the new one, and
+        survives every other outcome. Where a league is already bound, a pair
+        that no longer manages its recorded team is refused too, so a rotation
+        cannot quietly move the installation to another account. Nothing
+        submitted comes back.
+        """
+        candidate = staged_credentials(swid=swid, espn_s2=espn_s2)
+        client = probe(candidate)
+        try:
+            checked = await check_credentials(client)
+            bound = bound_league()
+            if checked.health == "valid" and bound is not None:
+                # A league is only read here to protect one already bound: an
+                # unbound installation has nothing this could invalidate.
+                checked = await check_connection(
+                    client,
+                    season=bound.season,
+                    league_id=bound.league_id,
+                    swid=candidate.swid,
+                    expected_team_id=bound.team_id,
+                )
+        finally:
+            await client.aclose()
+        if checked.health == "valid":
+            install_credentials(candidate)
+        return _status(checked)
+
+    @server.tool()
+    async def espn_list_leagues() -> tuple[FantasyLeague, ...]:
+        """Every fantasy-football league the installed credentials hold a team in.
+
+        What the owner picks from before a league is bound, and the only place
+        `league_id` comes from. `season` is the season each entry belongs to,
+        and `is_commissioner` says whether this account runs that league.
+
+        No team name: ESPN does not report one here, and reading the league
+        itself is what names the team. Reports what the account's own profile
+        claims, which ESPN serves to anyone holding the `SWID`, so a league
+        listed here is still opened and verified before anything is bound.
+        """
+        credentials = read_credentials()
+        return await read_fan_leagues(espn, swid=credentials.swid)
+
+    @server.tool()
+    async def espn_set_league(league_id: int) -> ConnectionStatus:
+        """Bind this installation to one of the leagues it can see, once.
+
+        `league_id` comes from `espn_list_leagues`, and the season and the team
+        come with it rather than being asked for. Nothing is bound unless ESPN
+        opens that league with the installed pair and the `SWID` owns a team in
+        it.
+
+        Available only while nothing is bound. Credentials are replaced with
+        `espn_set_credentials`, which leaves the binding alone; moving the
+        installation to a different league is not something this can do.
+        """
+        if is_bound():
+            raise ValueError(
+                "this installation is already bound to a league; "
+                "espn_set_credentials replaces the pair it uses"
+            )
+        credentials = read_credentials()
+        leagues = [
+            league
+            for league in await read_fan_leagues(espn, swid=credentials.swid)
+            if league.league_id == league_id
+        ]
+        if not leagues:
+            return ConnectionStatus(
+                status="invalid",
+                detail="these credentials hold no team in that league",
+                league=None,
+            )
+        # A league id outlives a season and the profile lists an entry per
+        # season it was played, so the newest is the one being asked for.
+        wanted = max(leagues, key=lambda league: league.season)
+        checked = await check_connection(
+            espn,
+            season=wanted.season,
+            league_id=wanted.league_id,
+            swid=credentials.swid,
+        )
+        if checked.identity is not None:
+            install_profile(
+                Installation(
+                    season=checked.identity.season,
+                    league_id=checked.identity.league_id,
+                    team_id=checked.identity.team_id,
+                )
+            )
+        return _status(checked)
 
     @server.tool()
     async def espn_get_league_overview() -> LeagueOverview:
@@ -420,6 +576,12 @@ def build_server(connect: Callable[[], EspnHttpClient] = open_connection) -> MCP
         )
 
     return server
+
+
+def _status(checked: ConnectionCheck) -> ConnectionStatus:
+    return ConnectionStatus(
+        status=checked.health, detail=checked.detail, league=checked.identity
+    )
 
 
 def main() -> None:

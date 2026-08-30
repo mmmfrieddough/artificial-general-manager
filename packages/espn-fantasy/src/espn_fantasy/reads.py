@@ -24,7 +24,7 @@ from .transactions import (
     parse_pending_transactions,
     parse_transactions,
 )
-from .transport import EspnHttpClient, EspnUnavailableError
+from .transport import EspnHttpClient, EspnUnreadableError
 
 READS_BASE = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl"
 ACTIVITY = "activity"
@@ -91,7 +91,7 @@ def _parsed[T](operation: str, payload: Any, parse: Callable[[Any], T]) -> T:
     try:
         return parse(payload)
     except (AttributeError, KeyError, TypeError, ValueError) as exc:
-        raise EspnUnavailableError(operation, f"unusable body: {exc}") from exc
+        raise EspnUnreadableError(operation, f"unusable body: {exc}") from exc
 
 
 async def read_draft_board(

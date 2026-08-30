@@ -212,10 +212,10 @@ authorized Telegram message
   cleanup, tool filters, stdout/stderr discipline, and an initially unconfigured
   ESPN connection. Validate the reusable third-adapter packaging pattern without
   enabling Fantasy Data tools before an approved source exists.
-- Exercise private-chat `espn_initialize_connection`: supply league ID plus a
-  synthetic credential pair, verify the recognized league/team, atomically
-  activate mutable installation state, and prove that normal reads become
-  healthy without a restart.
+- Exercise the private-chat connection tools: supply a credential pair,
+  choose from the leagues it holds a team in, verify the recognized
+  league/team, atomically activate mutable installation state, and prove that
+  normal reads become healthy without a restart.
 - Verify the shared browser-compatible ESPN request profile against the
   current first-party application, including the stable `User-Agent`,
   meaningful ESPN application headers, required-cookie-only behavior, and

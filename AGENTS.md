@@ -123,6 +123,12 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   tool, plugin, or skill to that surface is an ADR-level decision, not an
   implementation convenience.
 
+- **A running gateway keeps the adapter code it started with.** The release
+  caches each MCP server's runtime, so editing anything under `packages/` and
+  taking another turn runs the old module and reports the old behaviour. Stop
+  and restart `just agent` after changing adapter code; a fresh turn is not
+  enough, and the symptom is a fix that appears not to work.
+
 - **Code and agent-facing prose cite nothing.** No requirement id, `ADR NNNN`,
   `docs/` path, or handbook claim id under `packages/`, `services/`,
   `openclaw/`, `tests/`, or in a mechanics module that ships. State the reason instead:

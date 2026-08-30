@@ -52,6 +52,10 @@ curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" |
 [openclaw/config/README.md](openclaw/config/README.md) carries every
 environment value the Gateway reads and what each one does without.
 
+ESPN is not one of them. The league and the two browser cookies are handed to
+the agent in the conversation once it is running, and until they are, every
+ESPN read reports that nothing is connected.
+
 ### The run
 
 ```console

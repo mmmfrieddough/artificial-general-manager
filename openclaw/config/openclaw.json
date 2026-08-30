@@ -11,6 +11,9 @@
         "toolFilter": {
           "include": [
             "espn_get_auth_status",
+            "espn_set_credentials",
+            "espn_list_leagues",
+            "espn_set_league",
             "espn_get_league_overview",
             "espn_get_league_settings",
             "espn_get_standings",

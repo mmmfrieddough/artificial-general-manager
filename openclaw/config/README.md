@@ -154,9 +154,9 @@ the credential pair, and otherwise looks under `~/.local/state/agm` for
 `espn-profile.json` and `espn-credentials.json`, which works because `HOME` is
 one of the five.
 
-Those two files are what bind the installation to one league, and no ESPN tool
-takes a league, a season, or a team, so nothing else selects one. The profile
-carries the binding:
+Those two files are what bind the installation to one league, and no ESPN read
+or write takes a league, a season, or a team, so nothing else selects one. The
+profile carries the binding:
 
 ```json
 { "season": 2026, "league_id": 0, "team_id": 0 }
@@ -171,9 +171,14 @@ and the credential file the pair ESPN authenticates with:
 The pair sits beside the profile rather than in it, because the binding above
 is ordinary configuration and the pair is not. Both are read per call rather
 than held, so a pair replaced under a running adapter is observed by the next
-operation. Either one missing or unreadable reports the whole installation as
-`not_configured`: half of one is an installation every ESPN tool refuses, and
-reporting it as configured leaves the owner with nothing to supply.
+operation. Neither is placed here by hand in the ordinary case:
+`espn_set_credentials` writes the pair once ESPN accepts it, and
+`espn_set_league` writes the binding once ESPN opens a league the pair holds a
+team in. Replacing the pair leaves the binding alone. Either one
+missing or unreadable reports the whole installation as `not_configured`: half
+of one is an installation every ESPN read and write refuses, and reporting it
+as configured leaves the owner with nothing to supply. The connection tools are
+the exception, since supplying the missing half is what they are for.
 
 It also reads `AGM_ESPN_WRITE_MODE`, which decides how far a write may get:
 `disabled`, `dry-run` for a write planned and never submitted, or `enabled`. An

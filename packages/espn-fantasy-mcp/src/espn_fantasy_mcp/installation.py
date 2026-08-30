@@ -12,7 +12,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from espn_fantasy import EspnCredentials, load_credentials
+from espn_fantasy import (
+    EspnCredentials,
+    load_credentials,
+    replace_json,
+)
+from espn_fantasy import install_credentials as write_credentials
 
 PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
 CREDENTIALS_PATH_VARIABLE = "AGM_ESPN_CREDENTIALS"
@@ -28,6 +33,7 @@ class NotConfigured(Exception):
 
     def __init__(self, detail: str) -> None:
         super().__init__(f"not_configured: {detail}")
+        self.detail = detail
 
 
 def _state_path(variable: str, name: str) -> Path:
@@ -88,13 +94,27 @@ def read_credentials() -> EspnCredentials:
         raise NotConfigured("the ESPN credentials are missing a cookie") from exc
 
 
-def is_configured() -> bool:
-    """Whether both files are there and usable. A file the tools would refuse
-    is not an installation, and reporting one as configured leaves the owner
-    with nothing to supply."""
+def install_credentials(credentials: EspnCredentials) -> None:
+    write_credentials(credentials_path(), credentials)
+
+
+def install_profile(installation: Installation) -> None:
+    replace_json(
+        profile_path(),
+        {
+            "season": installation.season,
+            "league_id": installation.league_id,
+            "team_id": installation.team_id,
+        },
+    )
+
+
+def bound_league() -> Installation | None:
     try:
-        read_installation()
-        read_credentials()
+        return read_installation()
     except NotConfigured:
-        return False
-    return True
+        return None
+
+
+def is_bound() -> bool:
+    return bound_league() is not None

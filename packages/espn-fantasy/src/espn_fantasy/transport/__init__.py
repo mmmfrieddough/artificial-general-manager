@@ -6,6 +6,7 @@ from .client import (
     EspnStatusError,
     EspnTransportError,
     EspnUnavailableError,
+    EspnUnreadableError,
     RequestTelemetry,
     TelemetrySink,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "EspnStatusError",
     "EspnTransportError",
     "EspnUnavailableError",
+    "EspnUnreadableError",
     "ReadCache",
     "RequestProfile",
     "RequestTelemetry",

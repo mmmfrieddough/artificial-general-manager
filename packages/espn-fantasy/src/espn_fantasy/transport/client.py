@@ -74,6 +74,16 @@ class EspnUnavailableError(EspnTransportError):
         self.status_code = status_code
 
 
+class EspnUnreadableError(EspnUnavailableError):
+    """ESPN answered, and the answer was not in a shape this understands.
+
+    A subclass because a caller weighing whether a request landed cannot tell
+    the two apart and should keep treating both as unanswered. A caller
+    reporting *why* can: the status was a success, so the credentials worked
+    and the upstream is healthy, and no retry will change the outcome.
+    """
+
+
 class EspnCooldownError(EspnTransportError):
     """Refused locally rather than sent: the adapter is holding back.
 
