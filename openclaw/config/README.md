@@ -209,6 +209,14 @@ An `agentRuntime` under the provider's `models[]` entry, or under
 `agents.defaults.models`, outranks this one. Neither exists here, and adding
 either overrides the declaration without touching it.
 
+`agents.defaults.thinkingDefault` is declared for the same reason.
+Unset, the release resolves the reasoning effort from the model's profile and
+the runtime catalog, then clamps it to a level that catalog advertises, so what
+the turn is asked to spend depends on what the route publishes on the day. This
+route resolved to `low` against the release's own target of `medium`. A declared
+value is returned before any of that runs, and `params.thinking` under
+`agents.defaults.models` outranks it.
+
 ## Changing the capability surface
 
 `tools`, `plugins`, and `mcp.servers` decide what the model can call. Five
