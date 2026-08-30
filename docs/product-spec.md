@@ -1213,7 +1213,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   procedures remain in skills and mechanics must not be copied into bootstrap
   files.
 - **FR-SKILL-013:** The deployed agent must not edit, replace, rename, or
-  delete repository/Nix-controlled bootstrap files, policy, strategy,
+  delete repository-controlled bootstrap files, policy, strategy,
   mechanics, skills, configuration, or documentation. Prompt instructions are
   defense in depth; filesystem mounts, sandbox/tool policy, and declarative
   configuration must enforce the boundary while allowing the individual
@@ -1680,7 +1680,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   custom `espn-fantasy` package. Approved current football sources outside
   that API, including any operated by ESPN, belong in `fantasy-data`.
 - **NFR-MNT-003:** `espn-api` may be used as a reference, endpoint-discovery aid, comparison target, and source of tests, but not as the permanent domain model.
-- **NFR-MNT-004:** Time-sensitive OpenClaw, MCP, Nix, model, and ESPN claims must be versioned and revalidated when dependencies or seasons change.
+- **NFR-MNT-004:** Time-sensitive OpenClaw, MCP, model, and ESPN claims must be versioned and revalidated when dependencies or seasons change.
 - **NFR-MNT-005:** Portable policy, strategy, skills, mechanics, schemas,
   schedule-purpose definitions, and defaults must be version-controlled
   Markdown/YAML where appropriate. Concrete runtime jobs and owner-, league-,
@@ -1725,16 +1725,20 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   by name so that provisioning is idempotent from an ephemeral runner. This is
   viable only because the infrastructure surface is small; growth beyond a
   handful of resources reopens the choice.
-- **NFR-OPS-002:** NixOS with pinned inputs must declaratively configure the
+- **NFR-OPS-002:** Configuration management must declaratively configure the
   pinned OpenClaw release, runtimes, packages, service identities,
   installation-state paths, systemd services, secret paths, ports, restart
   behavior, and log retention. It must install the `NFR-OPS-011` portable agent
   configuration and point OpenClaw at it rather than generating an equivalent
-  from its own options.
-- **NFR-OPS-003:** A rebuild from infrastructure, Nix, Git, and externally held
-  secrets must yield a functioning fresh assistant even without restored
-  conversation memory. This guarantee is load-bearing rather than theoretical,
-  because no state is required to survive a teardown.
+  from its own options. Only what the tasks name is enforced; a hand edit to
+  anything else is not reverted.
+- **NFR-OPS-003:** A rebuild from infrastructure, Git, externally held secrets,
+  and the package indexes the pinned versions are published on must yield a
+  functioning fresh assistant even without restored conversation memory. This
+  guarantee is load-bearing rather than theoretical, because no state is
+  required to survive a teardown. What is pinned is the version rather than the
+  bytes: a rebuild resolves the OpenClaw release, the Python lockfile, and the
+  distribution's packages at the moment it runs.
 - **NFR-OPS-004:** Provider-native backups may be enabled while the deployment
   runs, justified by protecting operator time rather than the value of the
   data. The repository must carry no retention policy, snapshot lifecycle,
@@ -1762,8 +1766,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   OpenClaw Gateway and, when released, Fantasy Events. OpenClaw launches and
   retires each released MCP adapter as a stdio child; their commands,
   arguments, and working directories are declared in the `NFR-OPS-011` portable
-  configuration and NixOS packages the entry points those commands resolve,
-  rather than separate MCP systemd units or ports. The first slice enables ESPN
+  configuration, and the deployment puts the entry points those commands
+  resolve on the Gateway's own path, rather than separate MCP systemd units or
+  ports. The first slice enables ESPN
   Fantasy MCP and Fantasy Tools MCP; Fantasy Data MCP is enabled when the
   NFL.com weekly-report capability is released.
 - **NFR-OPS-009:** A fresh deployment must be usable before ESPN
@@ -1801,9 +1806,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   only if measurement disagrees. No GPU and no local model inference are
   required; all reasoning is remote. CPU is effectively unconstrained for an
   idle gateway, a small poller, and short-lived stdio children. RAM matters
-  materially only if Nix derivations are built on the host. Disk is the
-  binding constraint, driven by the Nix store and retained generations, with
-  roughly 20 GB as a floor and more preferred.
+  materially only if something is built on the host rather than installed.
+  Disk is the binding constraint, driven by the runtime, the adapters'
+  environment, and the activity record, with roughly 20 GB as a floor and more
+  preferred.
 - **NFR-PERF-002:** Tool outputs and deterministic searches must be bounded so large roster/free-agent/trade spaces do not exhaust model context or runtime resources.
 - **NFR-PERF-003:** Context size is not the primary exclusion criterion for
   useful approved facts, but the system must measure tokens by block, cache
@@ -2103,7 +2109,8 @@ The first useful end-to-end release is accepted when all of the following are de
     MCP services. The same contract applies to Fantasy Data MCP when its first
     source is released.
 12. The manually triggered deploy workflow recreates a functioning fresh
-    assistant from provisioning, NixOS, Git, and externally held secrets, and
+    assistant from provisioning, configuration management, Git, and externally
+    held secrets, and
     the teardown workflow destroys it. Provider-native backups are enabled and
     inspectable; a full restore drill may be a later operations gate.
 13. The reviewed mechanics handbook exists, its full and core artifacts build
@@ -2225,7 +2232,7 @@ The product is initially optimized for the owner's actual private league and cur
 The following remain assumptions until versioned evidence or tests are attached:
 
 - the pinned OpenClaw release supports the expected main-session, Telegram, skill, cron, MCP, queue-mode, delivery-suppression, acknowledgement, idempotency, auth, and backup behaviors;
-- the selected Nix integration supports the required immutable configuration
+- the pinned release supports the required immutable configuration
   (`OQ-OPENCLAW-01`);
 - ESPN exposes the required data and writes for the configured league and current season;
 - ESPN credentials and transaction endpoints behave as observed during prior

@@ -43,14 +43,15 @@ than current.
 ## Working locally
 
 Three things are installed by hand: [`uv`](https://docs.astral.sh/uv/), Node,
-and [`just`](https://just.systems/). Nothing else is a prerequisite. `uv`
+and [`just`](https://just.systems/). Nothing else is a prerequisite. Node has to
+clear the floor the OpenClaw release states in its own `engines`, which is above
+what some distributions ship; `just agent` fails naming the version it wants. `uv`
 resolves the Python toolchain from the workspace lockfile, and `pre-commit`
 supplies the tools that are not Python, each pinned by the `rev` that names it
 in `.pre-commit-config.yaml`.
 
 `just` is the task entry point, and CI runs the same recipes, so a green local
-run and a green CI run mean the same thing. `just --list` shows all of them. The
-two aggregates are `just check` and, for the half still on Nix, `just nix-check`.
+run and a green CI run mean the same thing. `just --list` shows all of them.
 
 The application packages form one `uv` workspace and the draft harness carries
 its own Node dependencies. This installs both, and installs the commit hook that
@@ -81,27 +82,17 @@ the credential-scan rule check is nothing.
 With `direnv` installed, `direnv allow` loads the ESPN test-league credentials
 below on arrival in the repository. It does nothing else.
 
-### What still needs Nix
+### Deploying
 
-The deployed host, and nothing above it. `just nix-check` evaluates that
-configuration and checks the formatting of the files carrying it, and it is a
-separate job in CI so the checks above run without Nix at all. Bare `nix fmt` is
-what repairs a formatting failure there, since `just fmt` is Python only. The Determinate installer enables
-flakes; the upstream installer needs `experimental-features = nix-command
-flakes` in `nix.conf`.
-
-The pinned OpenClaw release is still built from Nix too, in a shell of its own
-because building the gateway from source takes minutes. `just agent` enters it,
-and `nix develop .#openclaw` gives an interactive one.
-
-Provisioning has a shell as well, because Ansible arrives on a second Python
-interpreter and a closure to match:
+Ansible is a dependency group rather than part of the default sync, so it stays
+off every check run:
 
 ```console
-nix develop .#infra
+uv sync --group deploy
 ```
 
-`infra/ansible/README.md` carries the worked invocation.
+`infra/ansible/README.md` carries the worked invocations, and `infra/README.md`
+the two workflows that run them in anger.
 
 ### ESPN test league access
 

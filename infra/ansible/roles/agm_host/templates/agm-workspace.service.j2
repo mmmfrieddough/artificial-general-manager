@@ -1,0 +1,15 @@
+[Unit]
+Description=Assemble the agent's workspace
+# `RequiredBy` rather than only `Before`: ordering alone would let the gateway
+# start behind a failed assembly, and an assistant whose operating contract
+# failed to install does not fail. It answers as the general assistant the
+# runtime seeds for itself.
+Before=openclaw-gateway.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=true
+ExecStart=/usr/local/lib/agm/assemble-workspace.sh {{ agm_source_dir }}/openclaw/workspace {{ agm_source_dir }}/openclaw/memory-seed {{ agm_workspace }} {{ agm_user }} {{ agm_group }}
+
+[Install]
+RequiredBy=openclaw-gateway.service

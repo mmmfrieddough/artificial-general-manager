@@ -220,6 +220,9 @@ __marimo__/
 .direnv/
 .envrc.local
 
+# The OpenClaw release `package.json` pins, installed rather than tracked
+node_modules/
+
 # ESPN captures and browser profiles
 #   They carry account and league identifiers, so they stay on the machine
 #   that made them.

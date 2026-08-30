@@ -1,6 +1,8 @@
 # ADR 0030: Provision one Hetzner NixOS VPS with stateless Ansible
 
-**Status:** Accepted; location and tier amended by ADR 0046  
+**Status:** Accepted; location and tier amended by ADR 0046; NixOS replaced by
+Ansible host configuration in ADR 0053, which leaves the provider, the sizing
+constraints, and the stateless name matching standing  
 **Date:** July 31, 2026  
 **Supersedes:** ADR 0003
 

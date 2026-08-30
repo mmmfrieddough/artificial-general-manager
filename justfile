@@ -1,4 +1,5 @@
 # `uv`, `node`, and `just` are installed by hand; `just install` brings the rest.
+# Node has to clear the OpenClaw release's own floor, which `package.json` names.
 
 # List the recipes.
 default:
@@ -9,10 +10,11 @@ install:
     git config core.hooksPath .githooks
     git config blame.ignoreRevsFile .git-blame-ignore-revs
     uv sync
+    npm install
     npm --prefix tools/espn-draft-harness install
     uv run pre-commit install-hooks
 
-# Everything a change needs that does not need Nix.
+# What CI runs on every change.
 check: fmt-check lint types workflows doc-references doc-links catalog secrets secret-rules test verify-harness
 
 # Format the Python files.
@@ -64,17 +66,14 @@ test:
 verify-harness:
     npm --prefix tools/espn-draft-harness run verify
 
-# Instantiated rather than built, which needs an x86_64-linux builder.
-# Fail when the deployed host configuration does not evaluate or format.
-nix-check:
-    nix fmt -- --ci
-    nix eval --raw .#nixosConfigurations.agm.config.system.build.toplevel.drvPath
-
 # `openclaw.json` names its MCP servers as bare commands, whose console scripts
 # live in `.venv/bin`. `OPENCLAW_STATE_DIR` stays unset so this run reads the
 # auth profile `openclaw models auth login` wrote to the default location.
+# `OPENCLAW_NIX_MODE` is what stops the release rewriting the tracked
+# configuration in place, and the deployed unit sets it for the same reason.
 # Run the agent from this checkout.
 agent:
     OPENCLAW_CONFIG_PATH="{{ justfile_directory() }}/openclaw/config/openclaw.json" \
+    OPENCLAW_NIX_MODE=1 \
     PATH="{{ justfile_directory() }}/.venv/bin:$PATH" \
-    nix develop .#openclaw --command openclaw gateway run
+    npx openclaw gateway run

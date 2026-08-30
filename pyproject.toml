@@ -2,6 +2,10 @@
 members = ["packages/*", "services/*"]
 
 [dependency-groups]
+# Deploy-only, so it stays out of the default sync and off every check run.
+# `requests` and `python-dateutil` are what the pinned Hetzner collection
+# imports.
+deploy = ["ansible-core>=2.20", "requests>=2.32", "python-dateutil>=2.9"]
 dev = [
     "pytest>=8",
     "anyio>=4",

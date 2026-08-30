@@ -3,15 +3,10 @@
   extends: [
     "config:best-practices",
     "security:minimumReleaseAgePypi",
+    "security:minimumReleaseAgeNpm",
   ],
 
-  // Renovate ships this manager disabled, so without it nothing reads
-  // `flake.nix` and `config:best-practices` never maintains `flake.lock`.
-  nix: {
-    enabled: true,
-  },
-
-  // Shipped disabled for the same reason, and each `rev` in
+  // Renovate ships this manager disabled, and each `rev` in
   // `.pre-commit-config.yaml` is what pins the tool it names.
   "pre-commit": {
     enabled: true,
@@ -25,6 +20,15 @@
       // the tag moved, so a re-pointed tag can pass immediately.
       matchDatasources: ["github-tags"],
       minimumReleaseAge: "3 days",
+    },
+    {
+      // Moving this pin is not a routine bump: the dated records under
+      // `docs/research/` were taken against the release it names, and each one
+      // that moves with it carries its own revalidation section.
+      matchPackageNames: ["openclaw"],
+      prBodyNotes: [
+        "Revalidate before merging. The dated observations under `docs/research/` were taken against the pinned release, and `docs/archive/openclaw-release-pin.md` records what this pin is and what it clears. The `NFR-SEC-019` floor is a lower bound, so a newer release clears it by construction; the open question is whether a newer advisory has raised it.",
+      ],
     },
   ],
 }

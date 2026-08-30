@@ -1,0 +1,31 @@
+#!/bin/sh
+set -eu
+
+session="agent:main:deploy-$(date -u +%Y%m%dT%H%M%SZ)"
+
+# The runtime records what it assembled only while assembling it, so a turn has
+# to run. `--local` because the gateway's websocket wants credentials this
+# installation does not hold, and a reply reaches nobody without `--deliver`.
+runuser -u {{ agm_user }} -- env \
+    OPENCLAW_CONFIG_PATH={{ agm_config_dir }}/openclaw.json \
+    OPENCLAW_NIX_MODE=1 \
+    OPENCLAW_STATE_DIR={{ agm_state_dir }} \
+    CODEX_HOME={{ agm_state_dir }}/codex \
+    PATH={{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin \
+    openclaw agent --local --agent main \
+    --session-key "$session" \
+    --message 'Deploy context probe. Nothing is expected of you.' > /dev/null
+
+set -a
+# shellcheck disable=SC1091 # the file exists only on the host
+. {{ agm_config_dir }}/secrets.env
+set +a
+
+exec python3 /usr/local/lib/agm/emit.py \
+    --state-dir {{ agm_state_dir }} \
+    --agent main \
+    --session-key "$session" \
+    --workspace {{ agm_workspace }} \
+    --installed {{ agm_source_dir }}/openclaw/workspace \
+    --secret-env TELEGRAM_BOT_TOKEN \
+    --output {{ agm_artifacts }}/"${session#agent:main:}".md

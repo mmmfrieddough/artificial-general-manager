@@ -1,6 +1,8 @@
 # ADR 0046: Run the host in the EU on a current-generation shared tier
 
-**Status:** Accepted; amends ADR 0030 (location and tier)  
+**Status:** Accepted; amends ADR 0030 (location and tier); what fills the disk
+restated by ADR 0053, which leaves the location, the tier, and the cost figure
+standing  
 **Date:** August 19, 2026  
 **Amends:** ADR 0030 (location, tier, and the cost figure in its consequences)  
 **Evidence:** the provider's own catalog, read with an account token on August 19, 2026;

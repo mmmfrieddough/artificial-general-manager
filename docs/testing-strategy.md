@@ -77,7 +77,7 @@ rule that stopped matching would leave every scan reporting a clean
 repository. `ruff` and `mypy` are seconds of runtime and stop agent-written
 code from rotting quietly between reviews.
 
-Other static checks — Nix evaluation, Ansible lint, schema validation,
+Other static checks — Ansible lint, schema validation,
 dependency consistency, relative-link checking, whitespace — are adopted when
 the scaffolding makes them free. They are not standing requirements and none
 of them gates a change on its own.

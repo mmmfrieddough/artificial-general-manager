@@ -1,27 +1,24 @@
 # The host configuration
 
-`flake.nix` exposes this as `nixosConfigurations.agm`, which is the name both
-halves of the deploy install and converge by (`infra/README.md`).
+`infra/ansible/roles/agm_host/` holds it, and `infra/ansible/host.yml` is what
+applies it. The role says why each part of it is there. What it does not hold
+is the agent's own configuration: it installs `openclaw/config/openclaw.json`
+as it stands and points OpenClaw at it, which is the division
+`docs/architecture.md` §9.3 draws.
 
-`configuration.nix` holds the system-level half and says why each part of it is
-there. What it does not hold is the agent's own configuration: it installs
-`openclaw/config/openclaw.json` as it stands and points OpenClaw at it, which
-is the division `docs/architecture.md` §9.3 draws.
+The server keeps the distribution image it was created from. Nothing repartitions
+it, and the keys the provider installed at creation are what reach it, so the
+only things delivered from outside the repository are the two the agent needs:
+`/etc/openclaw/secrets.env`, which is how the Gateway is given its bot token,
+and the Codex credential the model route authenticates with. The deploy writes
+both on every run.
 
-Three files reach the host from outside the repository, because each carries a
-value one installation holds: `/etc/ssh/authorized_keys.d/root`, which is how
-anyone reaches the machine at all, `/etc/openclaw/secrets.env`, which is how the
-Gateway is given its bot token, and `/etc/openclaw/codex-auth.json`, which is
-the credential the model route authenticates with. The deploy writes all three
-on every run.
-
-The third is delivered rather than installed. `secrets.env` is read by systemd
-as root before the service drops privileges, so root may keep it; this one is
-read by the agent's own process and has to reach the `openclaw` user, which
-nothing in a tar unpacked as root can do. So the host copies it itself, into a
-Codex home under the state directory the unit already owns, and only where it
-finds none. That suits a file the release reads and never writes back: the copy
-stays what the deployment delivered until someone deletes it, and
+The second is delivered rather than installed. `secrets.env` is read by systemd
+as root before the service drops privileges, so root may keep it; the credential
+is read by the agent's own process and has to reach the `openclaw` user. So it
+is copied into a Codex home under the state directory the unit already owns, and
+only where none is there. That suits a file the release reads and never writes
+back: the copy stays what the deployment delivered until someone deletes it, and
 `infra/README.md` carries what rotating it takes.
 
 ## The agent's workspace
@@ -39,7 +36,7 @@ by the Gateway's user, and never made immutable. Every file directly in that
 seed directory is copied, so nothing else belongs there.
 
 The mixed permissions are the arrangement rather than a preference.
-`infra/nixos/assemble-workspace.sh` carries why a read-only file mode is not
+`infra/host/assemble-workspace.sh` carries why a read-only file mode is not
 what protects a file here, and why the directory holding these files cannot be
 closed instead. The two memory files also have to sit at the workspace root to
 be injected at all, which is what rules out putting the writable half in a
@@ -63,16 +60,21 @@ reaches zero bytes stays unwritable until someone restores a line by hand.
 Nothing here re-seeds one, since a run that did would overwrite what the agent
 wrote.
 
+## Where the adapters come from
+
+The repository is copied to `/opt/agm` and its environment built there from the
+tracked lockfile, so the console scripts `openclaw.json` names as bare commands
+resolve on the unit's `PATH`. That puts a package index on the path of a
+rebuild, which a closure did not: a deploy needs the index reachable and the
+locked versions still published.
+
 ## What a fresh installation does not do yet
 
 It installs and converges. The assistant on it does not run: `openclaw.json`
-includes an `installation.json` nothing writes yet, and the adapters it names
-are console scripts no closure has put on `PATH`. Those arrive with the issues
-that own them. Until they do, the deploy's last step has no turn to measure and
-the run ends red (`infra/README.md`).
-
-One consequence is worth knowing before it is met. The missing include stops
-the Gateway on startup, and five restarts two seconds apart exhaust systemd's
-start limit inside the first ten seconds of a boot. The unit is then `failed`
-and stays that way, so whoever writes the include first needs
-`systemctl reset-failed openclaw-gateway` before anything will start it.
+includes an `installation.json` nothing writes yet, so the Gateway stops on
+startup. Five restarts two seconds apart exhaust systemd's start limit inside
+the first ten seconds of a boot, and the unit is then `failed` and stays that
+way, so whoever writes the include first needs
+`systemctl reset-failed openclaw-gateway` before anything will start it. Until
+then the deploy's last step has no turn to measure and the run ends red
+(`infra/README.md`).

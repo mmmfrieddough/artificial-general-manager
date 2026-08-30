@@ -15,7 +15,8 @@ per-member install step, installs the draft harness's Node dependencies, and
 installs the `pre-commit` hook and `blame.ignoreRevsFile`, so the credential
 scan arrives with the environment rather than with a reminder. `uv`, Node, and
 `just` are installed by hand; everything else that runs below comes from
-`uv.lock` or from a `rev` in `.pre-commit-config.yaml`.
+`uv.lock`, from a `rev` in `.pre-commit-config.yaml`, or from `package.json`,
+which pins the OpenClaw release the deployed host and a local run both install.
 
 `just check` runs the format check, the `ruff` lint over every Python file,
 `mypy` in strict mode over the workspace members and the test suites, the
@@ -25,9 +26,6 @@ history, the check that the scan's own rules still match this project's
 credentials, the Python test suite, and the draft harness's fidelity suite:
 assertions that the simulator still matches observed ESPN behaviour, each citing
 a section of `docs/research/espn-draft-api.md`.
-
-`just nix-check` is separate and is what still needs Nix: the deployed host,
-which nothing else here does.
 
 Everything under `tools/` is standalone and self-contained — Python tools are
 standard-library only and anchor their paths to the script, so they run from any

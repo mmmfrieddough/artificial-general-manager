@@ -1,11 +1,11 @@
-# usage: agm-assemble-workspace <shipped> <seed> <workspace> <owner> <group>
+#!/usr/bin/env bash
+set -euo pipefail
+
+# usage: assemble-workspace.sh <shipped> <seed> <workspace> <owner> <group>
 #
 # Installs the repository-controlled workspace files immutable, retires the
 # ones an earlier run installed and this one does not ship, and seeds the
 # agent's own files the first time only.
-#
-# The text of a `writeShellApplication`, which supplies the shebang and
-# `set -euo pipefail`.
 
 shipped=$1
 seed=$2

@@ -2,3 +2,10 @@
 collections:
   - name: hetzner.hcloud
     version: "7.0.0"
+  # `npm`, for the pinned OpenClaw release.
+  - name: community.general
+    version: "13.3.0"
+  # `synchronize`, which is how the packages the adapters come from reach the
+  # host.
+  - name: ansible.posix
+    version: "2.2.2"

@@ -1,6 +1,7 @@
 # ADR 0031: Deploy from manual GitHub Actions with externally-held secrets
 
-**Status:** Accepted  
+**Status:** Accepted; the install mechanism it names replaced by ADR 0053,
+which leaves the two manual workflows and the externally held secrets standing  
 **Date:** July 31, 2026
 
 ## Context

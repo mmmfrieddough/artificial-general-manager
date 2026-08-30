@@ -9,18 +9,15 @@ that have defaults, which are not set here.
 
 ## Deploy
 
-Everything a server has to be given is checked, and the configuration is built,
-before one is created. Then `deploy` provisions, reports the address in the run
-summary, and installs.
+Everything a server has to be given is checked before one is created. Then
+`deploy` provisions, reports the address in the run summary, and configures.
 
-Which install depends on what answers. A server still running the bootstrap
-image is installed onto with `nixos-anywhere`, which partitions the declared
-disk and carries the host's own files in with it. One that already runs NixOS
-is given those files over SSH and converged with `nixos-rebuild switch
---target-host`. Either way the closure is built on the runner, and converging
+There is one install path rather than two. The server keeps the distribution
+image it was created from, so a first run and a converge are the same playbook
+against a host that either already has what it asks for or does not. Converging
 an existing host replaces no data.
 
-`infra/nixos/README.md` covers the configuration those two paths install.
+`infra/host/README.md` covers the configuration that playbook applies.
 
 Then the deploy asks the installed assistant for one turn and reads what the
 runtime assembled for it: the component boundaries, the size against the
@@ -36,16 +33,13 @@ ends red having installed and converged everything before it.
 
 ### Rotating the model credential
 
-The model credential is delivered on every run and installed by the host once.
-The deploy cannot write it where the runtime reads it: its transport is a tar
-unpacked as root at `/`, and a Codex home inside that tree would take root's
-ownership with it. So the credential lands in `/etc`, and the host copies it
-into place under the agent's own user, which it does only into a path that has
-none (`infra/nixos/README.md`).
+The model credential is delivered on every run and installed once. It is
+written under the agent's own user, and only where none is there, so a converge
+does not overwrite what an earlier one delivered.
 
 Rotating it is therefore two acts: replace `CODEX_AUTH_JSON`, then delete
 `/var/lib/openclaw/codex/auth.json` on the host so the next deploy seeds the
-replacement. No restart belongs in that sequence. The pinned release reads this
+replacement (`infra/host/README.md`). No restart belongs in that sequence. The pinned release reads this
 file rather than persisting what it holds, through a cache keyed on the file's
 own modification time, so a replacement is picked up on the next read. The turn
 at the end of the run is what says whether it authenticates.
