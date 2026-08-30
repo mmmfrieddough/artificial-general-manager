@@ -154,9 +154,9 @@ the credential pair, and otherwise looks under `~/.local/state/agm` for
 `espn-profile.json` and `espn-credentials.json`, which works because `HOME` is
 one of the five.
 
-Those two files are what bind the installation to one league, and no ESPN tool
-takes a league, a season, or a team, so nothing else selects one. The profile
-carries the binding:
+Those two files are what bind the installation to one league, and no ESPN read
+or write takes a league, a season, or a team, so nothing else selects one. The
+profile carries the binding:
 
 ```json
 { "season": 2026, "league_id": 0, "team_id": 0 }
