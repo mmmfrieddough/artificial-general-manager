@@ -223,7 +223,7 @@ does not answer it.
 | Field | View | Present | Populated when | Authoritative for |
 |---|---|---|---|---|
 | `teams[].id`, `…abbrev`, `…name`, `…logo` | `mTeam` | yes | always | Team identity. `name` is one field, with `location` and `nickname` null beside it. **`abbrev` is not unique:** two of the four teams read `JST`, so only `id` identifies a team |
-| `teams[].primaryOwner`, `…owners[]` | `mTeam` | yes | always | Owner SWIDs. Match against `members[].id`. The value is the `SWID` cookie verbatim, braces and case included, so an installation's own credential names the team it owns: the manager account's `SWID` matched exactly one team's `owners` |
+| `teams[].primaryOwner`, `…owners[]` | `mTeam` | **on a claimed team only** | a team has an owner | Owner SWIDs. Match against `members[].id`. The value is the `SWID` cookie verbatim, braces and case included, so an installation's own credential names the team it owns: the manager account's `SWID` matched exactly one team's `owners`. **Both keys are absent outright, not null, on a team nobody has claimed** (§4.2.1) |
 | `teams[].waiverRank` | `mTeam` | yes | always | **The league-wide waiver order.** One integer per team, `1` through `4` observed across four teams. This is the whole exposure; there is no separate order document. That `1` is the best priority is **inferred** from the value range, not observed through a processing run |
 | `teams[].isTransactionLocked` | `mTeam` | yes | always | Team-level transaction lock, `false` throughout |
 | `teams[].transactionCounter.{acquisitions,drops,trades,moveToIR,acquisitionBudgetSpent}` | `mTeam` | yes | always | Counts against the limits in §4.1. See the caveat below |
@@ -244,6 +244,26 @@ work: `drops` tracked both, and `transactionCounter.trades` reached `1` for each
 side of the executed trade. Whether `acquisitions` advances at a period boundary
 or means something other than its name is **untested**. A limit check built on it should not be trusted before that is
 resolved.
+
+#### 4.2.1 An unclaimed team omits its owner keys
+
+**Observed August 30, 2026.** `owners` and `primaryOwner` are absent keys on a
+team nobody has taken, not present-and-empty. `watchList` goes with them, and a
+team that has never been opened also drops `draftStrategy` and `tradeBlock`.
+Key presence across three leagues held by one account, one `mTeam` call each:
+
+| League | Teams | Claimed | Absent on an unclaimed team |
+|---|---|---|---|
+| `AGM Draft Test 02` (`2078126874`) | 4 | 4 | nothing: every team claimed |
+| `AGM Capability Test 03` (`1612301858`) | 4 | 1 | `owners`, `primaryOwner`, `watchList` |
+| `AGM Draft Test 01` (`118441700`) | 12 | 1 | those three, plus `draftStrategy` and `tradeBlock` on teams 5 through 12 |
+
+`id`, `name`, `abbrev`, `record`, and `playoffSeed` are present on every team in
+all three, claimed or not. An unclaimed team carries ESPN's default name,
+`Team 2` through `Team 12`.
+
+**Untested:** whether a league in which no team is claimed returns `teams` at
+all, and whether an abandoned team that once had an owner keeps the keys.
 
 ### 4.3 Roster entries and players
 
