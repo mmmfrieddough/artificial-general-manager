@@ -56,6 +56,10 @@ it staged was vetoed rather than left to execute, the claim it filed was
 cancelled rather than left to process, and all four rosters ended at the 16
 entries they started with. The completed draft record was not touched.
 
+The lineup slot id space, §4.10, was read on **August 30, 2026** against the
+same league, through the project's own library read over 250 pool entries. It
+adds one section and retracts nothing.
+
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
 asset. What it yields is what ESPN's own client believes, which is **weaker than
@@ -617,6 +621,69 @@ fit a single four-team league equally: teams not party to a trade, `n - 2`, and
 half the league, `n / 2`. One league cannot separate them, so do not write
 either into code from this.
 
+### 4.10 The lineup slot id space
+
+**Derived**, from 250 pool entries read on August 30, 2026.
+
+`eligibleSlots` is every slot a player may be placed in, so the set of positions
+carrying a slot id is the set that slot admits. Setting aside the two variations
+recorded at the end of this section, six sets covered the pool, one per
+position, and every player of a position carried its whole set:
+
+```
+defaultPositionId  1 (QB)    eligibleSlots [0, 7, 20, 21]
+defaultPositionId  2 (RB)                  [2, 3, 7, 20, 21, 23]
+defaultPositionId  3 (WR)                  [3, 4, 5, 7, 20, 21, 23]
+defaultPositionId  4 (TE)                  [5, 6, 7, 20, 21, 23]
+defaultPositionId  5 (K)                   [17, 20, 21]
+defaultPositionId 16 (D/ST)                [16, 20, 21]
+```
+
+Inverting that gives the positions each id admits, and the slot catalogue in
+`knowledge/espn-mechanics/rosters-and-eligibility.md` [ROST-C03, ROST-C04] holds
+exactly one slot admitting each of those sets:
+
+| Slot id | Admits | Slot |
+|---|---|---|
+| `0` | QB | QB |
+| `2` | RB | RB |
+| `3` | RB, WR | RB/WR |
+| `4` | WR | WR |
+| `5` | WR, TE | WR/TE |
+| `6` | TE | TE |
+| `7` | QB, RB, WR, TE | OP |
+| `16` | D/ST | D/ST |
+| `17` | K | K |
+| `23` | RB, WR, TE | FLEX |
+
+`20` and `21` are the two ids this inversion cannot separate: both admit every
+position, so it says only that the pair is Bench and IR. Which is which comes
+from §4.7 and from `espn-draft-api.md` §6.7 instead, and is unchanged here.
+
+**`7` is the superflex slot and `23` is not**, which is the distinction a value
+board turns on. No quarterback carried a slot outside `0`, `7`, `20`, `21` and
+the rookies' `25`, so `7` is the only slot besides `QB` that starts one. The
+opposite result was distinguishable and did not occur: had `23` been the slot
+superflex leagues field, it would have appeared on the quarterback rows and `7`
+would not have. That much rests on the eligibility sets alone. The
+abbreviations in the table rest on the catalogue as well, and it is an
+unreviewed record, so a wrong name there would survive this.
+
+The eight ids `espn-draft-api.md` §6.7 recovered through the socket's roster
+slot index agree on every id the two share.
+
+**A two-way player carries defensive slots.** One WR row read
+`[3, 4, 5, 7, 12, 14, 15, 20, 21, 23]` where every other read
+`[3, 4, 5, 7, 20, 21, 23]`. `12`, `14` and `15` are the three slots that
+catalogue says admit a cornerback, `CB`, `DB` and `DP`, but one player cannot
+say which id is which, so none of the three is decoded here.
+
+**`eligibleSlots` carries an id `lineupSlotCounts` does not list.** `25`
+appeared on every 2026 rookie row and on no other, across QB, RB, WR, TE and K
+alike, while `lineupSlotCounts` runs `0` to `24`. What `25` means is
+**unobserved**; that it is not a slot this league can field follows from its
+absence there.
+
 ## 5. Pagination and result size
 
 **Observed.** `X-Fantasy-Filter` accepts exactly four collections, and ESPN
@@ -1174,6 +1241,7 @@ Named so none of it is mistaken for established.
 | A `draftStrategy` board write from the ordinary manager account | Out of scope here, and the draft is complete so the board is closed | `AS-ESPN-04`'s actual question. §7.1 shows the role gate exists on a settings write, which is not the same operation. **Taken up on August 20, 2026** in `espn-draft-strategy-writes.md` §5: the board write is gated on ownership rather than role, and the completed draft closes the board under its own type |
 | Whether a declared cookie expiry is honoured | The dates in §6.3 are a year out; nothing waits that long | Only the metadata clause of `AS-ESPN-01` is closed, not the lifetime |
 | Whether `transactionCounter.acquisitions` ever advances | See §4.2 | Any limit check built on it |
+| What slot ids `1`, `8` to `15`, `18`, `19`, `22`, `24` and `25` are | This league fields none of them, and one two-way player carries three (§4.10) | Naming a slot in a league that fields an individual defensive, team-quarterback or head-coach slot. Every id such a league would meet is undecoded |
 
 ## 10. Revalidation triggers
 

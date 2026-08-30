@@ -54,13 +54,16 @@ else. That is what makes the late run a refresh rather than the critical path.
    longer exists.
 
 4. Refuse a lineup that can start a second quarterback, which is what superflex
-   and two-quarterback leagues do, rather than ranking it badly. The board reads
-   the draft's expected order from a rank published for one-quarterback lineups,
-   and a second startable slot moves both that order and where replacement
-   sits. Nothing about the board that came out would look wrong; the
-   quarterbacks on it would simply be far too low. Say what makes the league
-   unsupported and stop. In `rehearsal` this is the early warning the run
-   exists for, not an error.
+   and two-quarterback leagues do, rather than ranking it badly. The settings
+   read names the lineup's slots and says which of them a quarterback starts
+   in. Refuse a lineup fielding a slot that read does not name for the same
+   reason: what it starts is unknown. The board reads the draft's expected
+   order from a rank published for one-quarterback lineups, and a second
+   startable slot moves both that order and where replacement sits. Nothing
+   about the board that came out would look wrong; the quarterbacks on it
+   would simply be far too low. Say what makes the league unsupported and
+   stop. In `rehearsal` this is the early warning the run exists for, not an
+   error.
 
 5. Read the league-applied season projections for every eligible player, with
    the health of that source, and ESPN's draft rank for the league's scoring.

@@ -296,11 +296,18 @@ def build_server(
 
         `roster.lineup_slot_counts` is how many of each slot a team carries,
         and a slot the league does not use is present with a count of zero
-        rather than absent. Slot `20` is the bench and `21` is injured
-        reserve; every other slot carrying a count is one that starts and
-        scores. `lineup_lock` and `roster_lock` are ESPN's own tokens for when
-        a started player and the roster itself lock, and a league may set the
-        roster one coarser than the lineup one.
+        rather than absent. `roster.lineup_slot_names` says what those ids
+        mean, in ESPN's own abbreviations. `Bench` and `IR` hold a player
+        without starting one and every other slot carrying a count starts and
+        scores. `OP` is the only starting slot besides `QB` that a quarterback
+        is eligible for, so those two counts together are how many
+        quarterbacks the lineup can start, and `FLEX` takes none. A slot
+        carrying a count that `lineup_slot_names` does not name is one nothing
+        here has decoded: what it admits is unknown, and that quarterback
+        count cannot be read off a lineup fielding one. `lineup_lock` and
+        `roster_lock` are ESPN's own tokens for when a started player and the
+        roster itself lock, and a league may set the roster one coarser than
+        the lineup one.
 
         `acquisition.acquisition_type` is the only field saying whether the
         league runs waivers at all rather than straight free agency. Every
@@ -321,9 +328,10 @@ def build_server(
         one. A window of zero is a setting a league can hold rather than a
         sign that review is switched off.
 
-        A limit that is null is no limit, wherever one appears. The remaining
-        ids and tokens are ESPN's own, nothing here translates them, and the
-        ones keying a map arrive as strings rather than as numbers.
+        A limit that is null is no limit, wherever one appears. The lineup
+        slots above are the only ids anything here translates; the remaining
+        ids and tokens are ESPN's own, and the ones keying a map arrive as
+        strings rather than as numbers.
         """
         installation = read_installation()
         league = await read_league(
@@ -379,13 +387,12 @@ def build_server(
     async def espn_get_roster() -> Roster:
         """This team's roster as it currently stands, bench and all.
 
-        `lineup_slot_id` is where a player sits now. Slot `20` is the bench
-        and `21` is injured reserve; every other slot is one that starts and
-        scores, and `espn_get_league_settings` says how many of each this
-        league fields. `status` is ESPN's own token for how the slot is held,
-        which is where an injured reserve placement shows, and the
-        `injury_status` beside it is drawn from a different set of tokens than
-        the one on the player.
+        `lineup_slot_id` is where a player sits now, in the ids
+        `espn_get_league_settings` names and counts. `20` is `Bench` and `21`
+        is `IR`; every other slot starts and scores. `status` is ESPN's own
+        token for how the slot is held, which is where an injured reserve
+        placement shows, and the `injury_status` beside it is drawn from a
+        different set of tokens than the one on the player.
 
         `player.stats` is empty here whatever ESPN attaches to this view: ask
         `espn_get_players` for a projection or a result. A defence carries a
@@ -523,8 +530,13 @@ def build_server(
 
         `injury_status` is absent for a defence and present for everyone else.
         `lineup_locked`, `roster_locked` and `trade_locked` are what has already
-        closed for this player. The remaining ids and tokens are ESPN's own,
-        and nothing here translates them.
+        closed for this player.
+
+        `eligible_slots` is the authoritative statement of where a player may
+        be placed, starting slots and holding ones alike, in the lineup slot
+        ids `espn_get_league_settings` names. It carries slots this league
+        does not field, and ids nothing here has decoded. The remaining ids
+        and tokens are ESPN's own, and nothing else here translates them.
         """
         installation = read_installation()
         if scoring_period is None:

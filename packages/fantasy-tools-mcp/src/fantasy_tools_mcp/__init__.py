@@ -47,10 +47,12 @@ def build_server() -> MCPServer:
         The board carries value alone. Roster need belongs to the owner in the
         room, and encoding it here would count it twice.
 
-        `quarterback_slots` and `superflex_slots` are the lineup's, and a
-        lineup that can start two quarterbacks is refused rather than ranked
-        badly: the market ordering this reads is published for one-quarterback
-        lineups, and nothing about the board that came out would look wrong.
+        `quarterback_slots` and `superflex_slots` are the lineup's counts of
+        the `QB` and `OP` slots, which are the only two a quarterback may
+        start in. A lineup that can start two quarterbacks is refused rather
+        than ranked badly: the market ordering this reads is published for
+        one-quarterback lineups, and nothing about the board that came out
+        would look wrong.
         """
         refuse_unsupported_board_lineup(
             quarterback_slots=quarterback_slots, superflex_slots=superflex_slots
