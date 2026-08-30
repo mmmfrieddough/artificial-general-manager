@@ -126,9 +126,12 @@ and the credential file the pair ESPN authenticates with:
 The pair sits beside the profile rather than in it, because the binding above
 is ordinary configuration and the pair is not. Both are read per call rather
 than held, so a pair replaced under a running adapter is observed by the next
-operation. Either one missing or unreadable reports the whole installation as
-`not_configured`: half of one is an installation every ESPN tool refuses, and
-reporting it as configured leaves the owner with nothing to supply.
+operation. Neither is placed here by hand in the ordinary case:
+`espn_initialize_connection` writes both once ESPN has opened the league the
+owner named, and `espn_replace_credentials` replaces the pair alone. Either one
+missing or unreadable reports the whole installation as `not_configured`: half
+of one is an installation every ESPN tool refuses, and reporting it as
+configured leaves the owner with nothing to supply.
 
 It also reads `AGM_ESPN_WRITE_MODE`, which decides how far a write may get:
 `disabled`, `dry-run` for a write planned and never submitted, or `enabled`. An

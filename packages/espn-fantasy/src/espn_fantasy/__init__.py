@@ -1,13 +1,21 @@
 """ESPN Fantasy league-API integration."""
 
 from .activity import ActivityMessage, ActivityTopic
+from .connection import (
+    ConnectionCheck,
+    ConnectionHealth,
+    ConnectionIdentity,
+    check_connection,
+)
 from .credentials import (
     CredentialProvider,
     EspnCredentials,
     install_credentials,
     load_credentials,
+    staged_credentials,
 )
 from .draft import DraftPick, DraftRecord, DraftSchedule
+from .files import replace_json
 from .league import (
     AcquisitionRules,
     League,
@@ -58,6 +66,9 @@ __all__ = [
     "ActivityMessage",
     "ActivityTopic",
     "BoardWriteRefusal",
+    "ConnectionCheck",
+    "ConnectionHealth",
+    "ConnectionIdentity",
     "CredentialProvider",
     "DraftPick",
     "DraftRecord",
@@ -88,6 +99,7 @@ __all__ = [
     "TradeRules",
     "Transaction",
     "TransactionItem",
+    "check_connection",
     "classify_board_write_refusal",
     "install_credentials",
     "load_credentials",
@@ -104,7 +116,9 @@ __all__ = [
     "read_rosters",
     "read_teams",
     "read_transactions",
+    "replace_json",
     "resolutions",
+    "staged_credentials",
     "trade_inbox",
     "write_draft_board",
 ]

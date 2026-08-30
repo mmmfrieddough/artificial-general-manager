@@ -407,9 +407,10 @@ espn_replace_credentials
 ```
 
 `espn_initialize_connection` is available only while unconfigured. It accepts
-the owner-supplied league ID plus `SWID` and `espn_s2`, stages them, verifies
-access to that private league, retrieves the authenticated team/owner identity,
-and only then activates the installation profile and credential bundle.
+the owner-supplied league ID, the season it is played in, and `SWID` and
+`espn_s2`, stages them, verifies access to that private league, retrieves the
+authenticated team/owner identity, and only then activates the installation
+profile and credential bundle.
 `espn_replace_credentials` cannot change league identity and atomically
 replaces both values only after verification against the existing profile,
 including its recorded team/owner identity. A future league change requires a
