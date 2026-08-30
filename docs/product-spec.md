@@ -402,20 +402,24 @@ Names are planned contracts and must be verified during implementation; they are
 The privileged connection-maintenance surface is:
 
 ```text
-espn_initialize_connection
-espn_replace_credentials
+espn_set_credentials
+espn_list_leagues
+espn_set_league
 ```
 
-`espn_initialize_connection` is available only while unconfigured. It accepts
-the owner-supplied league ID, the season it is played in, and `SWID` and
-`espn_s2`, stages them, verifies access to that private league, retrieves the
-authenticated team/owner identity, and only then activates the installation
-profile and credential bundle.
-`espn_replace_credentials` cannot change league identity and atomically
-replaces both values only after verification against the existing profile,
-including its recorded team/owner identity. A future league change requires a
-separate explicit reconfiguration decision. Neither operation accepts an ESPN
-password or returns submitted values.
+`espn_set_credentials` accepts `SWID` and `espn_s2`, stages them, and installs
+them only once ESPN accepts the pair. It names no league: the check is
+league-free, so a first connection needs nothing else. Where a league is
+already bound it additionally requires the recorded team/owner identity to
+still match, so a rotation cannot move the installation to another account.
+`espn_list_leagues` reports the leagues the installed pair holds a team in,
+with their names and seasons, which is what a league is chosen by.
+`espn_set_league` is available only while unbound. It verifies access to the
+chosen private league, retrieves the authenticated team/owner identity, and
+only then activates the installation profile, taking the season from the same
+source rather than accepting one. A later league change requires a separate
+explicit reconfiguration decision. No operation accepts an ESPN password or
+returns submitted values.
 
 #### 5.2.2 Non-ESPN-Fantasy current data
 

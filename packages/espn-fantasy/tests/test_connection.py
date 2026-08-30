@@ -6,7 +6,12 @@ from collections.abc import Callable
 import httpx
 import pytest
 from conftest import SWID, FakeClock, build_client
-from espn_fantasy import ConnectionHealth, check_connection
+from espn_fantasy import (
+    ConnectionHealth,
+    check_connection,
+    check_credentials,
+    read_fan_leagues,
+)
 from espn_fantasy.transport import TransportPolicy
 
 pytestmark = pytest.mark.anyio
@@ -73,3 +78,56 @@ async def test_a_check_the_adapter_never_sent_learns_nothing() -> None:
 
     assert await health() == "suspected_invalid"
     assert await health() == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("status", "health"),
+    [(204, "valid"), (401, "invalid"), (403, "invalid"), (500, "upstream_unavailable")],
+)
+async def test_a_pair_is_judged_by_the_heartbeat_alone(
+    status: int, health: ConnectionHealth
+) -> None:
+    # No league is named, so a refusal has nothing else it could be about, and
+    # the first-contact reading a league read needs does not arise.
+    http = build_client(
+        lambda request: httpx.Response(status),
+        clock=FakeClock(),
+        policy=TransportPolicy(max_attempts=1),
+    )
+
+    assert (await check_credentials(http)).health == health
+
+
+async def test_the_league_list_carries_what_the_owner_picks_by() -> None:
+    # A bare id is not something an owner can choose between, and ESPN reports
+    # no team name here, so the league name is the whole of what identifies one.
+    entry = {
+        "typeId": 9,
+        "metaData": {
+            "entry": {
+                "entryId": 4,
+                "seasonId": SEASON,
+                "name": "Fantasy Football 2026",
+                "groups": [
+                    {
+                        "groupId": LEAGUE_ID,
+                        "groupName": "Synthetic",
+                        "groupManager": True,
+                    }
+                ],
+            }
+        },
+    }
+    http = build_client(
+        lambda request: httpx.Response(
+            200, json={"preferences": [entry, {"typeId": 1}]}
+        ),
+        clock=FakeClock(),
+        policy=TransportPolicy(max_attempts=1),
+    )
+
+    leagues = await read_fan_leagues(http, swid=SWID)
+
+    assert [(l.league_id, l.league_name, l.season, l.team_id) for l in leagues] == [
+        (LEAGUE_ID, "Synthetic", SEASON, 4)
+    ]

@@ -103,14 +103,53 @@ def teams_body(owned: int | None) -> dict[str, Any]:
 type Handler = Callable[[httpx.Request], httpx.Response]
 
 
+def fan_body(leagues: tuple[tuple[int, str, int], ...]) -> dict[str, Any]:
+    """The account's own profile, one preference entry per league it holds."""
+    return {
+        "preferences": [
+            {
+                "typeId": 9,
+                "metaData": {
+                    "entry": {
+                        "entryId": team_id,
+                        "seasonId": SEASON,
+                        "name": "Fantasy Football 2026",
+                        "groups": [
+                            {
+                                "groupId": league_id,
+                                "groupName": name,
+                                "groupManager": False,
+                            }
+                        ],
+                    }
+                },
+            }
+            for league_id, name, team_id in leagues
+        ]
+    }
+
+
+LEAGUES = ((LEAGUE_ID, "Synthetic", TEAM_ID),)
+
+
 def espn(
-    *, owned: int | None = TEAM_ID, status: int = 200, seen: list[str] | None = None
+    *,
+    owned: int | None = TEAM_ID,
+    status: int = 200,
+    heartbeat: int = 204,
+    leagues: tuple[tuple[int, str, int], ...] = LEAGUES,
+    seen: list[str] | None = None,
 ) -> Handler:
-    """ESPN answering both reads a check makes, recording the cookies sent."""
+    """ESPN answering the three surfaces a connection touches: the presence
+    heartbeat, the account's profile, and the league itself."""
 
     def handle(request: httpx.Request) -> httpx.Response:
         if seen is not None:
             seen.append(request.headers["Cookie"])
+        if "presence" in request.url.host:
+            return httpx.Response(heartbeat)
+        if "fan.api" in request.url.host:
+            return httpx.Response(200, json=fan_body(leagues))
         if status != 200:
             return httpx.Response(status, json={"messages": ["denied"]})
         if request.url.params.get("view") == "mSettings":
@@ -212,31 +251,27 @@ def test_the_default_locations_are_under_the_home_directory(
     assert structured(build(espn()), "espn_get_auth_status")["status"] == "valid"
 
 
-def test_initialization_binds_to_the_team_espn_names(
-    files: tuple[Path, Path],
-) -> None:
-    # The team is not submitted, so a check that reported the wrong one would
-    # bind the installation to a team the owner does not manage, and every
-    # later read would answer for it without complaint.
+def test_binding_records_the_team_espn_names(files: tuple[Path, Path]) -> None:
+    # The team is never submitted, so a binding that recorded the wrong one
+    # would answer every later read for a team the owner does not manage.
     profile, credentials = files
+    server = build(espn())
 
-    answer = structured(
-        build(espn()),
-        "espn_initialize_connection",
-        season=SEASON,
-        league_id=LEAGUE_ID,
-        swid=SWID,
-        espn_s2=SENT_S2,
-    )
+    pair = structured(server, "espn_set_credentials", swid=SWID, espn_s2=SENT_S2)
+    listed = structured(server, "espn_list_leagues")
+    bound = structured(server, "espn_set_league", league_id=LEAGUE_ID)
 
-    assert answer["status"] == "valid"
-    assert answer["league"] == {
-        "season": SEASON,
-        "league_id": LEAGUE_ID,
-        "league_name": "Synthetic",
-        "team_id": TEAM_ID,
-        "team_name": f"Team {TEAM_ID}",
-    }
+    assert pair["status"] == "valid"
+    assert listed["result"] == [
+        {
+            "league_id": LEAGUE_ID,
+            "league_name": "Synthetic",
+            "season": SEASON,
+            "team_id": TEAM_ID,
+            "is_commissioner": False,
+        }
+    ]
+    assert bound["league"]["team_id"] == TEAM_ID
     assert json.loads(profile.read_text()) == {
         "season": SEASON,
         "league_id": LEAGUE_ID,
@@ -248,68 +283,56 @@ def test_initialization_binds_to_the_team_espn_names(
 @pytest.mark.parametrize(
     ("handler", "status"),
     [
-        (espn(owned=None), "invalid"),
-        (espn(status=401), "suspected_invalid"),
-        (espn(status=500), "upstream_unavailable"),
+        (espn(heartbeat=401), "invalid"),
+        (espn(heartbeat=500), "upstream_unavailable"),
     ],
 )
-def test_an_unverified_pair_installs_nothing(
+def test_a_pair_espn_will_not_accept_is_not_installed(
     files: tuple[Path, Path], handler: Handler, status: str
 ) -> None:
-    # An installation activated on a pair ESPN never accepted looks connected
-    # and answers nothing.
-    profile, credentials = files
+    # An installed pair ESPN never accepted looks connected and answers nothing.
+    _, credentials = files
 
     answer = structured(
-        build(handler),
-        "espn_initialize_connection",
-        season=SEASON,
-        league_id=LEAGUE_ID,
-        swid=SWID,
-        espn_s2=SENT_S2,
+        build(handler), "espn_set_credentials", swid=SWID, espn_s2=SENT_S2
     )
 
     assert answer["status"] == status
-    assert answer["league"] is None
-    assert not profile.exists()
     assert not credentials.exists()
 
 
-@pytest.mark.parametrize(
-    "installed", [json.dumps(INSTALLED), ""], ids=["a working pair", "an unusable one"]
-)
-@pytest.mark.usefixtures("connected")
-def test_a_bound_league_is_not_initialized_over(
-    files: tuple[Path, Path], installed: str
+def test_a_league_the_credentials_hold_no_team_in_is_refused(
+    files: tuple[Path, Path],
 ) -> None:
-    # Half an installation is not an unconnected one, and moving the league the
-    # owner is bound to is a decision this tool does not carry: a pair that has
-    # gone is replaced rather than initialized.
     profile, credentials = files
-    credentials.write_text(installed)
+    credentials.write_text(json.dumps(INSTALLED))
 
-    with pytest.raises(ToolError, match="already connected"):
-        call(
-            build(espn()),
-            "espn_initialize_connection",
-            season=SEASON,
-            league_id=LEAGUE_ID + 1,
-            swid=SWID,
-            espn_s2=SENT_S2,
-        )
+    answer = structured(build(espn()), "espn_set_league", league_id=LEAGUE_ID + 99)
+
+    assert answer["status"] == "invalid"
+    assert not profile.exists()
+
+
+@pytest.mark.usefixtures("connected")
+def test_a_bound_league_is_not_set_over(files: tuple[Path, Path]) -> None:
+    # Moving the league the owner is bound to is a decision this tool does not
+    # carry, and a pair that has gone is replaced rather than rebound.
+    profile, _ = files
+
+    with pytest.raises(ToolError, match="already bound"):
+        call(build(espn()), "espn_set_league", league_id=LEAGUE_ID + 1)
 
     assert json.loads(profile.read_text())["league_id"] == LEAGUE_ID
-    assert credentials.read_text() == installed
 
 
-def test_replacement_leaves_the_league_binding_alone(
+def test_replacing_credentials_leaves_the_binding_alone(
     connected: tuple[Path, Path],
 ) -> None:
     profile, credentials = connected
     bound = profile.read_text()
 
     answer = structured(
-        build(espn()), "espn_replace_credentials", swid=SWID, espn_s2=SENT_S2
+        build(espn()), "espn_set_credentials", swid=SWID, espn_s2=SENT_S2
     )
 
     assert answer["status"] == "valid"
@@ -317,16 +340,17 @@ def test_replacement_leaves_the_league_binding_alone(
     assert profile.read_text() == bound
 
 
-def test_replacement_refuses_a_pair_that_owns_another_team(
+def test_replacing_credentials_refuses_a_pair_that_owns_another_team(
     connected: tuple[Path, Path],
 ) -> None:
     # ESPN authorizes a read on `espn_s2` alone and never checks the `SWID`, so
-    # a pair from another account opens this league and reads it happily.
+    # a live pair from another account passes the heartbeat happily. Only the
+    # bound league says it manages a different team.
     _, credentials = connected
 
     answer = structured(
         build(espn(owned=OTHER_TEAM_ID)),
-        "espn_replace_credentials",
+        "espn_set_credentials",
         swid=SWID,
         espn_s2=SENT_S2,
     )
@@ -338,10 +362,9 @@ def test_replacement_refuses_a_pair_that_owns_another_team(
 @pytest.mark.parametrize(
     ("tool", "arguments", "handler", "already"),
     [
-        ("espn_initialize_connection", INITIALIZE, espn(), False),
-        ("espn_initialize_connection", INITIALIZE, espn(status=401), False),
-        ("espn_initialize_connection", INITIALIZE, espn(), True),
-        ("espn_replace_credentials", {}, espn(owned=None), True),
+        ("espn_set_credentials", {}, espn(), False),
+        ("espn_set_credentials", {}, espn(heartbeat=401), False),
+        ("espn_set_credentials", {}, espn(owned=OTHER_TEAM_ID), True),
     ],
 )
 def test_nothing_a_tool_reports_carries_a_submitted_value(
@@ -351,9 +374,9 @@ def test_nothing_a_tool_reports_carries_a_submitted_value(
     handler: Handler,
     already: bool,
 ) -> None:
-    # Success, refusal, and outright rejection are all text the agent may
-    # repeat to the owner, and a value reaching one of them has already been
-    # logged and sent to the model.
+    # Success, refusal, and rejection are all text the agent may repeat to the
+    # owner, and a value reaching one has already been logged and sent to the
+    # model.
     profile, credentials = files
     if already:
         profile.write_text(json.dumps(PROFILE))
@@ -375,20 +398,14 @@ def test_nothing_a_tool_reports_carries_a_submitted_value(
 def test_a_read_carries_the_new_pair_without_a_restart(
     files: tuple[Path, Path],
 ) -> None:
-    # One server, one client, and a pair that arrived after both were built:
-    # an adapter holding the pair it started with reads for the old account
-    # until something restarts it.
+    # One server, one client, and a pair that arrived after both were built: an
+    # adapter holding the pair it started with reads for the old account until
+    # something restarts it.
     sent: list[str] = []
-
     server = build(espn(seen=sent), espn())
-    structured(
-        server,
-        "espn_initialize_connection",
-        season=SEASON,
-        league_id=LEAGUE_ID,
-        swid=SWID,
-        espn_s2=SENT_S2,
-    )
+
+    structured(server, "espn_set_credentials", swid=SWID, espn_s2=SENT_S2)
+    structured(server, "espn_set_league", league_id=LEAGUE_ID)
     overview = structured(server, "espn_get_league_overview")
 
     assert overview["league_id"] == LEAGUE_ID

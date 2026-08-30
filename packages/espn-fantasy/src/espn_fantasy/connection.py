@@ -3,7 +3,8 @@ which team it manages there."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
+from urllib.parse import quote
 
 from .reads import read_league, read_teams
 from .teams import Team
@@ -25,6 +26,21 @@ pair would explain and so would something else, a league the account is no
 longer in or ESPN pushing back on the client; `upstream_unavailable` is ESPN
 failing to answer at all.
 """
+
+HEARTBEAT_URL = "https://presence.fantasy.espn.com/apis/v1/heartbeat"
+"""What a pair is checked against when no league is in hand. It reports whether
+the session is live and nothing else: no league, no account, and an empty body.
+
+A presence heartbeat rather than an authentication API, so a check also tells
+ESPN the account is active, and nothing published fixes its shape."""
+
+FAN_PROFILE_URL = "https://fan.api.espn.com/apis/v2/fans/"
+"""Where an account's leagues are listed. Keyed on the `SWID` alone and served
+to anyone holding one, so what it returns is the owner's own claim rather than
+proof of anything."""
+
+CREDENTIALS = "credentials"
+FAN_PROFILE = "fan_profile"
 
 CHECK_AGE = 0.0
 """What a check reads at. A stored answer was retrieved under whichever pair
@@ -102,6 +118,95 @@ async def check_connection(
         ),
         detail="ESPN opened that league and the SWID sent owns one team in it",
     )
+
+
+async def check_credentials(http: EspnHttpClient) -> ConnectionCheck:
+    """Ask ESPN whether this pair is live, naming no league.
+
+    A refusal here is about the pair and nothing else, so there is none of the
+    first-contact ambiguity a league read carries: a league the account was
+    never in cannot explain it.
+    """
+    try:
+        await http.get_json(
+            operation=CREDENTIALS,
+            url=HEARTBEAT_URL,
+            params={
+                "platform": "espn-fantasy-web",
+                "location": "other",
+                "attribute": "game:ffl",
+            },
+            max_age=CHECK_AGE,
+        )
+    except EspnCooldownError:
+        return _refusal(
+            "unknown", "the adapter is holding back from ESPN, so it asked nothing"
+        )
+    except EspnStatusError as refusal:
+        if refusal.status_code in (401, 403):
+            return _refusal("invalid", "ESPN does not accept this pair")
+        return _refusal(
+            "unknown",
+            f"ESPN refused with HTTP {refusal.status_code}, which says nothing "
+            "about the pair",
+        )
+    except EspnTransportError:
+        return _refusal("upstream_unavailable", "ESPN gave no usable answer")
+    return ConnectionCheck(
+        health="valid", identity=None, detail="ESPN accepts this pair"
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class FantasyLeague:
+    """One league an account holds a team in, as its own profile reports it."""
+
+    league_id: int
+    league_name: str
+    season: int
+    team_id: int
+    is_commissioner: bool
+
+
+async def read_fan_leagues(
+    http: EspnHttpClient, *, swid: str
+) -> tuple[FantasyLeague, ...]:
+    """Every fantasy-football league this `SWID` holds a team in.
+
+    Reports no team name: the one field named for it carries the game's name on
+    every entry instead, so a team is named by reading its league.
+    """
+    answer = await http.get_json(
+        operation=FAN_PROFILE,
+        # Braces are part of the value and a literal one is not found.
+        url=FAN_PROFILE_URL + quote(swid, safe=""),
+        max_age=CHECK_AGE,
+    )
+    payload: Any = answer.payload
+    return tuple(
+        league
+        for preference in (payload or {}).get("preferences") or []
+        # Fantasy football alone: an account may follow other sports here.
+        if preference.get("typeId") == FANTASY_FOOTBALL
+        for league in _fan_leagues(preference)
+    )
+
+
+FANTASY_FOOTBALL = 9
+
+
+def _fan_leagues(preference: Any) -> Sequence[FantasyLeague]:
+    entry = (preference.get("metaData") or {}).get("entry") or {}
+    return [
+        FantasyLeague(
+            league_id=group["groupId"],
+            league_name=group["groupName"],
+            season=entry["seasonId"],
+            team_id=entry["entryId"],
+            is_commissioner=group.get("groupManager", False),
+        )
+        for group in entry.get("groups") or []
+    ]
 
 
 def _owned_team(teams: Sequence[Team], swid: str) -> Team | None:

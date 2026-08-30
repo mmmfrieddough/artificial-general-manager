@@ -172,8 +172,9 @@ The pair sits beside the profile rather than in it, because the binding above
 is ordinary configuration and the pair is not. Both are read per call rather
 than held, so a pair replaced under a running adapter is observed by the next
 operation. Neither is placed here by hand in the ordinary case:
-`espn_initialize_connection` writes both once ESPN has opened the league the
-owner named, and `espn_replace_credentials` replaces the pair alone. Either one
+`espn_set_credentials` writes the pair once ESPN accepts it, and
+`espn_set_league` writes the binding once ESPN opens a league the pair holds a
+team in. Replacing the pair leaves the binding alone. Either one
 missing or unreadable reports the whole installation as `not_configured`: half
 of one is an installation every ESPN tool refuses, and reporting it as
 configured leaves the owner with nothing to supply.
