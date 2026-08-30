@@ -27,15 +27,23 @@ pointing at a checkout, and `infra/host/README.md` covers the path, what goes
 into it, and what the deploy asserts about it afterwards. `workspace/` here is
 only the half that is read-only to the agent, so it is not one on its own.
 
-The owner arrives this way rather than through first-DM pairing. Pairing answers
-an unknown sender with a code and an approval command, and the approval then
-fails, because it wants to append the sender to a configuration the host treats
-as immutable.
+The owner arrives this way rather than through first-DM pairing, because this
+installation holds its configuration immutable and pairing's approval is a write
+to it. `OPENCLAW_NIX_MODE` is what holds it and both the deployed unit and the
+local run set it themselves, so pairing failing to persist an approval follows
+from that choice rather than standing as a reason for it.
 
-That id has to be in hand before the host is configured. Pairing mode is how it
-is read: it answers a first message with the sender's own id. Nothing else in
-the deployment surfaces one, and a wrong or absent id presents as a bot that
-does not answer.
+The id has to be in hand before anything starts, and pairing cannot supply it:
+pairing answers a first message with the sender's own id, but it needs a running
+Gateway, and the Gateway does not start until `installation.json` exists, which
+is the file the id goes in. The Bot API answers without either. Message the bot
+once, then read the sender back from the update it recorded:
+
+```console
+curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates"
+```
+
+A wrong or absent id presents as a bot that does not answer.
 
 `agents.defaults.heartbeat` carries no `target`, so it keeps the release's
 default of `none`: the turn runs and delivers nothing outward. The value to
