@@ -47,7 +47,8 @@ def _team(payload: Mapping[str, Any]) -> Team:
         team_id=payload["id"],
         name=payload["name"],
         abbrev=payload["abbrev"],
-        owner_ids=tuple(payload["owners"] or ()),
+        # Absent, not merely null, on a team nobody has claimed.
+        owner_ids=tuple(payload.get("owners") or ()),
         record=_record(payload["record"]["overall"]),
         playoff_seed=payload["playoffSeed"],
     )

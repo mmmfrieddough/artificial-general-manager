@@ -13,6 +13,7 @@ from .transport import (
     EspnHttpClient,
     EspnStatusError,
     EspnTransportError,
+    EspnUnreadableError,
 )
 
 type ConnectionHealth = Literal[
@@ -230,6 +231,14 @@ def _classify_failure(
     if isinstance(failure, EspnCooldownError):
         return _refusal(
             "unknown", "the adapter is holding back from ESPN, so it asked nothing"
+        )
+    if isinstance(failure, EspnUnreadableError):
+        # A success this could not read: the pair worked, so pointing the owner
+        # at ESPN or at their cookies would send them after the wrong thing.
+        return _refusal(
+            "unknown",
+            "ESPN answered in a shape this does not understand, which is no "
+            "evidence about the pair",
         )
     if not isinstance(failure, EspnStatusError):
         return _refusal("upstream_unavailable", "ESPN gave no usable answer")

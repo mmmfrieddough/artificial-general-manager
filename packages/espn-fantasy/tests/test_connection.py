@@ -131,3 +131,21 @@ async def test_the_league_list_carries_what_the_owner_picks_by() -> None:
     assert [(l.league_id, l.league_name, l.season, l.team_id) for l in leagues] == [
         (LEAGUE_ID, "Synthetic", SEASON, 4)
     ]
+
+
+async def test_an_answer_that_cannot_be_read_is_not_blamed_on_espn() -> None:
+    # A body ESPN served happily and this could not parse: reporting it as an
+    # outage sends the owner after new cookies or a status page for a defect
+    # neither can touch, and the 200 is positive evidence the pair works.
+    http = build_client(
+        lambda request: httpx.Response(200, json={"teams": [{"id": 4}]}),
+        clock=FakeClock(),
+        policy=TransportPolicy(max_attempts=1),
+    )
+
+    check = await check_connection(
+        http, season=SEASON, league_id=LEAGUE_ID, swid=SWID, expected_team_id=TEAM_ID
+    )
+
+    assert check.health == "unknown"
+    assert "does not understand" in check.detail

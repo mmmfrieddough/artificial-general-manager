@@ -29,6 +29,19 @@ def team_body(team_id: int, *, seed: int) -> dict[str, object]:
     }
 
 
+def test_a_team_nobody_has_claimed_still_parses() -> None:
+    # ESPN omits the key entirely rather than sending an empty list, and a
+    # league with one unclaimed slot is otherwise readable, so raising here
+    # loses every other team in it.
+    unclaimed = team_body(2, seed=2)
+    del unclaimed["owners"]
+
+    claimed, empty = parse_teams({"teams": [team_body(4, seed=1), unclaimed]})
+
+    assert claimed.owner_ids == (SWID,)
+    assert empty.owner_ids == ()
+
+
 def test_a_record_keeps_points_scored_apart_from_points_allowed() -> None:
     (team,) = parse_teams({"teams": [team_body(4, seed=1)]})
 
