@@ -20,9 +20,6 @@ agm_workspace: /var/lib/agm/workspace
 agm_artifacts: /var/lib/agm/assembled-context
 agm_config_dir: /etc/openclaw
 
-# The port the gateway binds on loopback.
-agm_gateway_port: 18789
-
 # Session transcripts hold the larger half of a shared disk budget, so the
 # journal is capped rather than left to size itself against the filesystem.
 agm_journal_max_use: 2G

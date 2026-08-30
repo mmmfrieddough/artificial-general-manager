@@ -20,7 +20,7 @@ Environment=PATH={{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin
 # Without a leading `-`, so a host missing its secrets fails the unit rather
 # than starting a gateway with no bot token and no Telegram to poll.
 EnvironmentFile={{ agm_config_dir }}/secrets.env
-ExecStart=/usr/bin/openclaw gateway --port {{ agm_gateway_port }}
+ExecStart=/usr/bin/openclaw gateway
 Restart=always
 RestartSec=2
 StandardOutput=append:{{ agm_state_dir }}/logs/gateway.log

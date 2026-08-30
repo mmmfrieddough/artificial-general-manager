@@ -9,15 +9,18 @@
       the unit starts, fails, and exhausts its restart limit inside the first
       ten seconds of the boot.
 
-- name: Refuse password and keyboard-interactive SSH
+# The provider's image ships `PasswordAuthentication yes`, so this is the line
+# that closes it rather than a restatement.
+- name: Refuse password SSH
   ansible.builtin.copy:
     dest: /etc/ssh/sshd_config.d/10-agm.conf
     mode: "0644"
     content: |
       PasswordAuthentication no
-      KbdInteractiveAuthentication no
   notify: Reload sshd
 
+# Present on the provider's current image, so this normally installs nothing.
+# It is the role's dependency list rather than a default being restated.
 - name: Install what the runtime and the deploy need
   ansible.builtin.apt:
     name:
@@ -68,7 +71,8 @@
     cmd: /tmp/uv-install.sh -q
     creates: /usr/local/bin/uv
   environment:
-    UV_INSTALL_DIR: /usr/local/bin
+    # Sets the directory, and with it turns off the self-updater and the
+    # profile edit that a server has no use for.
     UV_UNMANAGED_INSTALL: /usr/local/bin
 
 - name: Create the gateway's group
