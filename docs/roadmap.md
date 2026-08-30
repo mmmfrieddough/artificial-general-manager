@@ -195,8 +195,8 @@ authorized Telegram message
 - Present the Telegram surface deliberately: bot name, avatar, and
   pre-conversation descriptions; a written underscore command menu carrying
   the user-invocable skills and nothing else; tool-call narration and status drafts
-  suppressed; no acknowledgement reactions; link previews off; the football
-  response prefix; channel error delivery limited to once per cooldown; and a
+  suppressed; no acknowledgement reactions; link previews off; no response
+  prefix; channel error delivery limited to once per cooldown; and a
   provisional typing indicator with its disable setting as the fallback.
 - Establish output formatting conventions: brief posture in `SOUL.md` covering
   the supported markup subset, absence of tables, and phone-width monospace

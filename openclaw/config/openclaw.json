@@ -190,7 +190,6 @@
       },
       "reactionLevel": "off",
       "linkPreview": false,
-      "responsePrefix": "🏈",
       "markdown": {
         "tables": "bullets"
       },
