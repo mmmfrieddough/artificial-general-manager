@@ -1405,11 +1405,12 @@ refusals too.
 
 The initial host still needs a BotFather token before Telegram can start. The
 first command owner arrives in that allowlist rather than through OpenClaw's
-native DM pairing, which was measured and does not complete against a
-configuration this host treats as immutable (`AS-OPENCLAW-06`). The owner's
-numeric Telegram user id is therefore one of the installation-specific values
-`NFR-OPS-011` keeps outside the repository, and obtaining it before the host is
-configured is an operator step `openclaw/config/README.md` carries. Exact pinned
+native DM pairing. Holding the configuration immutable is this installation's
+own choice, and pairing's approval is a write to that configuration, so pairing
+cannot complete here (`AS-OPENCLAW-06`). The owner's numeric Telegram user id is
+therefore one of the installation-specific values `NFR-OPS-011` keeps outside
+the repository, and obtaining it before the host is configured is an operator
+step `openclaw/config/README.md` carries. Exact pinned
 authorization, private-chat, forwarded-message, and deletion fields must be
 verified against a live bot.
 
