@@ -137,7 +137,7 @@
         "provider": "none"
       },
       "compaction": {
-        "mode": "safeguard",
+        "mode": "default",
         "reserveTokens": 50000,
         "memoryFlush": {
           "enabled": false

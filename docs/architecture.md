@@ -537,13 +537,14 @@ through persistent context and skill activation.
 ### 3.11 Session history, compaction, and open-memory boundary
 
 The main session is rolling, but old conversation is not an operational source
-of truth. OpenClaw safeguard compaction summarizes an older prefix after a
+of truth. OpenClaw compaction summarizes an older prefix after a
 successful completed turn and retains a verbatim recent tail. The summary
 supports conversational continuity only.
 
-Use the pinned release's default recent-tail, recent-turn, tool-pairing,
-identifier-preservation, quality-guard, and primary-model behavior when
-verified. Configure approximately 50,000 tokens of reserve on the expected
+Use the pinned release's default recent-tail, tool-pairing, and primary-model
+behavior when verified. Recent-turn preservation, the stronger
+identifier-preservation instruction, and the quality guard belong to safeguard
+summarization, which ADR 0055 does not run. Configure approximately 50,000 tokens of reserve on the expected
 272,000-token GPT subscription route, or the smallest pinned-release
 equivalent that triggers compaction near 80–85% active-window utilization.
 This leaves room for a meaningful next task without compacting after every
@@ -2327,7 +2328,7 @@ rather than incidentally.
     turn. Its ambient snapshot does not refresh between internal tool/model
     continuations; semantic reads and pre-write revalidation provide stronger
     decision-relative freshness.
-24. Safeguard compaction occurs at completed-turn thresholds with provisional
+24. Compaction occurs at completed-turn thresholds with provisional
     50k next-task headroom, default recent-tail preservation, and no
     correctness dependency on generated summaries.
 25. The OpenClaw workspace is a purpose-built, pre-seeded mixed-permission
