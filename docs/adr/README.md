@@ -66,7 +66,6 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0052](0052-local-execution-is-documented.md) | Local execution is a documented way to run the installation | Accepted; amends ADR 0042; rewrites `NFR-OPS-011`, `docs/architecture.md` §9.5 and §12 item 30, and the local-run text in `docs/roadmap.md` §2 and `README.md`; removes a `docs/product-spec.md` §7 non-goal and the same claim from `docs/testing-strategy.md` §1 and `OQ-PUBLISH-01` |
 | [0053](0053-remove-nix.md) | Nix removed: toolchain from the workspace lockfile and pinned hooks, OpenClaw from npm, host configured with Ansible | Accepted; supersedes ADR 0041; amends ADR 0030, ADR 0031, ADR 0042, and ADR 0046 |
 | [0054](0054-hand-written-telegram-command-menu.md) | The Telegram command menu is written by hand rather than registered natively | Accepted; narrows `FR-SKILL-014`, rewrites `FR-CONV-004`, `docs/architecture.md` §7.2's interaction surface, `docs/product-spec.md` §8.1 item 21, and the Telegram bullet in `docs/roadmap.md` §2; partially resolves `OQ-TELEGRAM-03` |
-
 | [0055](0055-post-turn-compaction-mode.md) | Compaction runs at the post-turn threshold, in the lighter mode that carries one | Accepted; amends ADR 0018; rewrites `FR-COMPACT-001` and `FR-COMPACT-002`, `docs/architecture.md` §3.11 and §12 item 24, `docs/product-spec.md` §8.1 item 18, the `CTX-HISTORY` row in `docs/context-plan.md`, and the compaction bullets in `docs/roadmap.md` |
 
 Unresolved choices are not ADRs until decided; they remain in `docs/open-questions.md`.

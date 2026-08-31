@@ -13,14 +13,20 @@ It imports the pinned release's own `resolveEffectiveCompactionMode`,
 their arithmetic, so a release that changes any of them fails here instead of
 silently changing when the owner waits.
 
-Two settings are what it watches, and both look inert:
+Four things switch the post-turn check off, and each looks inert in the
+configuration:
 
-- `compaction.mode`. Anything resolving to `safeguard` switches the runtime's
-  post-turn check off, which moves every compaction in front of an incoming
-  message. That was the measured behaviour before ADR 0055, at 42.4 seconds.
-- `compaction.reserveTokensFloor`. It is a floor under `reserveTokens` rather
-  than a separate threshold, so raising it puts the pre-run check below the
-  post-turn one and takes compaction back off the turn boundary.
+- `compaction.mode` resolving to `safeguard`, which moves every compaction in
+  front of an incoming message. That was the measured behaviour before
+  ADR 0055, at 42.4 seconds.
+- `compaction.mode` being absent at all. The release rewrites an absent mode to
+  `safeguard` before the runtime reads it, so deleting the line is the same
+  edit as setting it.
+- `compaction.reserveTokensFloor` being set. It is a floor under
+  `reserveTokens` rather than a separate threshold, so raising it puts the
+  pre-run check below the post-turn one.
+- a configured context engine that owns compaction, or an active model the
+  release treats as silent-overflow-prone.
 
 The band is 80 to 85% of the route's active budget, which is what the
 compaction requirement in `docs/product-spec.md` asks for.
