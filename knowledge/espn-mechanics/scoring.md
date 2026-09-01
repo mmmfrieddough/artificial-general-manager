@@ -15,6 +15,8 @@ evidence:
   - SRC-HC-360035254612
   - SRC-HC-47160137571988
   - SRC-HC-7669711607828
+  - SRC-OBS-CLIENTSTATS-20260901
+  - SRC-OBS-DEFAULTS-20260901
 ---
 
 # Scoring formats and stat categories
@@ -42,10 +44,11 @@ The default point values in ESPN's Standard game [SCOR-C04]:
 | D/ST scoring plays | Any defensive or return TD 6 · interception 2 · fumble recovered 2 · block 2 · safety 2 · sack 1 |
 | D/ST points allowed | 0 → 5 · 1–6 → 4 · 7–13 → 3 · 14–17 → 1 · 18–27 → 0 · 28–34 → −1 · 35–45 → −3 · 46+ → −5 |
 
-ESPN elsewhere describes a standard D/ST as starting each game at 10 points,
-which implies a yards-allowed category this table does not contain
-[SCOR-C17 · contradictory]. The standard D/ST baseline is therefore either 5 or
-10.
+The Standard game also enables a **D/ST yards allowed** group, which the table
+above and the article behind it both omit [SCOR-C17 · observed]. Its top band
+is worth 5, as the points-allowed group's is, so a Standard D/ST that has
+allowed nothing starts a game on 10 rather than 5. The bands are in
+`evidence/observations.md` O-08.
 
 Punters, individual defensive players, and head coaches score nothing in the
 Standard game and exist only as custom categories [SCOR-C05].
@@ -68,7 +71,8 @@ alternative intervals, completions, incompletions, attempts, sacks taken, long
 touchdown bonuses, single-game yardage thresholds, receiving targets, the full
 punting group, per-yard and per-point D/ST scaling, extensive D/ST yards-allowed
 bands, the IDP group, and a head-coach group scoring wins, losses, and margin
-bands [SCOR-C05].
+bands [SCOR-C05]. ESPN lists the yards-allowed bands here, yet enables them in
+its own Standard format [SCOR-C17 · observed].
 
 Two scoring-adjacent LM settings sit outside the category table:
 
@@ -125,13 +129,13 @@ adjustment [SCOR-C11].
 
 ## Evidence and unknowns
 
-ESPN's D/ST explainer states that a D/ST begins each game with 10 points in
-standard scoring — five for zero points allowed and five for zero yards
-allowed. The Standard scoring table lists points-allowed bands but no
-yards-allowed category, and yards-allowed bands appear only among the custom
-options. The two statements cannot both be complete [SCOR-C17 · contradictory];
-see `evidence/contradictions.md` C-04. Resolve by reading the league's actual
-enabled categories rather than by assuming either.
+ESPN's D/ST explainer and its Scoring Formats table disagreed over whether
+standard scoring includes yards allowed. The explainer is right
+[SCOR-C17 · observed]. Reading a league's enabled categories to check is
+subtler than it looks: a band ESPN values at zero is absent from the enabled
+set rather than present with a zero, so an absent band is not evidence that its
+group is absent. See `evidence/observations.md` O-08 and
+`evidence/contradictions.md` C-04.
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
@@ -151,4 +155,4 @@ enabled categories rather than by assuming either.
 | SCOR-C14 | documented | SRC-HC-115003847231 | Definition of a stuff, effective November 12, 2021. |
 | SCOR-C15 | documented | SRC-HC-360020013252 | Faked field goals score as ordinary passing or rushing TDs. |
 | SCOR-C16 | documented | SRC-HC-115003847231 | D/ST safety and return scoring on a point-after attempt. |
-| SCOR-C17 | contradictory | SRC-HC-115003847231, SRC-HC-360003914032 | Ten-point D/ST start implies a standard yards-allowed category the table omits. |
+| SCOR-C17 | observed | SRC-HC-115003847231, SRC-HC-360003914032, SRC-OBS-CLIENTSTATS-20260901, SRC-OBS-DEFAULTS-20260901 | Standard scoring enables both D/ST band groups, so the baseline is 10 and the explainer is right. Resolves C-04. |

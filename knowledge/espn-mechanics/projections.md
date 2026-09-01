@@ -10,6 +10,7 @@ evidence:
   - SRC-HC-115003862972
   - SRC-HC-115003883612
   - SRC-HC-360003914032
+  - SRC-OBS-LEAGUE-20260901
 ---
 
 # Projection surface semantics
@@ -60,7 +61,7 @@ underlying forecast [PROJ-C02 · inferred].
 ## Lifecycle and timing
 
 The projection guide is republished through the preseason and carries its own
-"Updated" date; the version this module cites is dated August 13, 2026
+"Updated" date; the version this module cites is dated August 31, 2026
 [PROJ-C05]. In-game projections update on ESPN's own cadence, which no source
 found describes.
 
@@ -86,23 +87,18 @@ therefore a statement about expected role, not about per-game quality
 
 ## Evidence and unknowns
 
-**The attribution boundary matters here.** The methodology statement above is
-published in Mike Clay's 2026 NFL Projection Guide, an ESPN draft-kit
-publication. That guide directs readers to "the projections tab inside the ESPN
-Fantasy game" for sortable numbers, but it does not state that the projection
-ESPN applies inside a league is the same series. Whether the league-applied
-value shares this methodology is therefore **not established**
-[PROJ-C07 · unresolved].
+The methodology statement above is published in Mike Clay's 2026 NFL Projection
+Guide, an ESPN draft-kit publication. The guide never says the projection ESPN
+applies inside a league is the same series, and it is: the league-applied
+season projection carries the guide's per-player stat line, figure for figure
+to the guide's rounding [PROJ-C07 · observed]. That is what lets the
+methodology attach to the value the game applies rather than only to the
+guide's table.
 
-This distinction is load-bearing: converting the 17-game number into expected
-points is permissible only because the no-injury-discount claim is
-source-published rather than derived here. It is published — for
-the projection guide. Confirming that the in-game league-applied projection is
-the same series requires an observation, not another document, and that
-observation has not been made.
-
-Both the 17-game framing and the flat positional games-missed factors were
-current on August 13, 2026.
+The agreement was read in preseason, before any game was played. The guide is
+republished on its own schedule and the in-game figure moves on ESPN's, so the
+two are expected to diverge in numbers while remaining one series. See
+`evidence/observations.md` O-10.
 
 No ESPN source found defines the weekly projection's methodology, states
 whether in-season weekly projections already account for a diminished role, or
@@ -114,7 +110,7 @@ describes any rest-of-season surface [PROJ-C08 · unresolved].
 | PROJ-C02 | inferred | SRC-HC-360003914032 | Projections are in league scoring units; follows from scoring being per-league, not separately stated. |
 | PROJ-C03 | documented | SRC-DOC-CLAY-PROJGUIDE-2026 | 17-game projections, no injury discount, ~2 games QB/WR/TE and ~3 RB. |
 | PROJ-C04 | documented | SRC-DOC-CLAY-PROJGUIDE-2026 | Numbers cover the NFL regular season, weeks 1–18. |
-| PROJ-C05 | documented | SRC-DOC-CLAY-PROJGUIDE-2026 | Guide updated August 13, 2026. |
+| PROJ-C05 | documented | SRC-DOC-CLAY-PROJGUIDE-2026 | Guide updated August 31, 2026. |
 | PROJ-C06 | documented | SRC-HC-115003883612 | Two-week playoff projection sums both weeks. |
-| PROJ-C07 | unresolved | SRC-DOC-CLAY-PROJGUIDE-2026 | Whether the league-applied projection is the same series as the guide's. |
+| PROJ-C07 | observed | SRC-DOC-CLAY-PROJGUIDE-2026, SRC-OBS-LEAGUE-20260901 | The league-applied season projection is the guide's series; the stat lines match. |
 | PROJ-C08 | unresolved | — | Weekly methodology, in-season role adjustment, and rest-of-season surface unpublished. |

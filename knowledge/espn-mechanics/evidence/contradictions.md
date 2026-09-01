@@ -1,6 +1,7 @@
 # Recorded contradictions
 
-**Recorded:** August 15, 2026 · **Applicability:** 2026 NFL season
+**Recorded:** August 15, 2026 · **Extended:** September 1, 2026 ·
+**Applicability:** 2026 NFL season
 
 Places where ESPN's own current documentation disagrees with itself. Each is
 preserved rather than resolved by synthesis: choosing one reading and writing
@@ -11,7 +12,10 @@ drift apart — the module states the mechanic, this file states why it is
 uncertain.
 
 A contradiction is resolved only by an observation of actual platform behavior
-or by ESPN republishing consistently. Neither has happened for any entry below.
+or by ESPN republishing consistently. A read-only pass over live ESPN state on
+September 1, 2026 resolved C-04, C-06 and C-07, narrowed C-05 and C-11, and
+established that C-12 cannot be answered without a write. The rest are still
+open and untouched.
 
 ---
 
@@ -93,6 +97,14 @@ options, and the standard "0 points allowed" value is 5.
 on which article is right. Read the league's enabled categories rather than
 either statement.
 
+**Resolved, September 1, 2026, in favour of the explainer.** ESPN's Standard
+format template enables both a points allowed family and a yards allowed
+family, and the top band of each is worth 5, so an unscored D/ST holds 10. The
+Scoring Formats table is the incomplete statement: it omits the yards allowed
+family. See O-08, which also records that a band ESPN values at zero is absent
+from the enabled set rather than present with a zero, so absence is not
+evidence a family is missing.
+
 ---
 
 ## C-05 — How long trade review lasts
@@ -107,6 +119,14 @@ contradicting itself)
 
 **Consequence:** the review length cannot be inferred at all. It is a
 configured value and must be read from the league.
+
+**Narrowed, September 1, 2026.** The setting is a plain count of hours,
+`tradeSettings.revisionHours`, defaulting to 24 across every format template,
+and no mode field sits beside it. So "1 day is the default" is right and the
+article's list of 1, 2, 3 or none is a set of offered values rather than the
+shape of the field. Whether 48 hours binds as a floor underneath a configured
+value is still open: it is a question about what the platform enforces during a
+review, which no settings read answers. See O-07.
 
 ---
 
@@ -145,6 +165,20 @@ football-scoped source says H2H. Reading an existing league cannot settle it,
 because a configured value does not reveal whether it was ever changed. A
 league created and left untouched would show the default directly.
 
+**Resolved, September 1, 2026, in favour of Points For.** A league was not
+needed. `leaguedefaults/{formatId}` returns a format's settings without any
+league behind them, so nothing can have changed what it carries. Every format
+that scores head to head on points, which is every ordinary football format,
+reads `playoffSeedingRule: TOTAL_POINTS_SCORED`. Only the two all play formats
+read `H2H_RECORD`, and those are not what the H2H Points League article is
+about. See O-07.
+
+**What the modules take from this is the mechanism, not the answer.** The
+primary criterion is exposed per league and read live, so the agent never needs
+the published default and nothing it does changes with it. `SCHD-C04` keeps
+both published orderings, because the sequence that runs *after* the primary
+criterion is a separate question this does not touch.
+
 ---
 
 ## C-07 — When the playoffs start
@@ -162,6 +196,13 @@ Fourteen regular-season weeks and a week-14 playoff start cannot both hold.
 
 **Consequence:** week 14 is either the last regular-season week or the first
 playoff week. Read the league's schedule.
+
+**Resolved, September 1, 2026: neither number is a constant.** The playoff
+start is derived from the regular season length rather than fixed. Under
+ESPN's Standard default the regular season is 14 matchup periods, so the
+playoffs begin in week 15 and the final spans weeks 16 and 17. The Playoff
+Schedule article is wrong twice against that default, since round lengths
+differ by round and the first round is one week. See O-09.
 
 ---
 
@@ -244,6 +285,14 @@ denominator of every league-relative calculation, including the veto threshold
 worked examples in O-04. The 2021 article is the older of the two by five
 years, which is the likeliest explanation, but neither is marked superseded.
 
+**Narrowed, September 1, 2026, and its consequence removed.** Every format
+template that scores head to head on points reads `size` 10; only Knockout
+departs from it, at 18. That is ESPN's default rather than the sizes its public
+league catalog offers at join time, which is a property of the join flow and
+not of any settings read, so the published disagreement is not settled. It no
+longer matters: `settings.size` is read per league, so no league relative
+calculation reaches for a documented figure. See O-07.
+
 ---
 
 ## C-12 — When the roster lock time stops being editable
@@ -262,3 +311,8 @@ SRC-HC-360012409752
 change the setting or already too late. The lock-times article was last edited
 in 2020 and the settings table in 2026, which is a reason to prefer the table
 but not evidence for it. Both agree the setting is fixed once the draft starts.
+
+**Still open, and out of reach of a read.** This asks whether a setting can be
+changed at a moment, not what it holds. Settling it needs a settings write
+attempted inside the final hour before a draft, against an undrafted league,
+under commissioner credentials.

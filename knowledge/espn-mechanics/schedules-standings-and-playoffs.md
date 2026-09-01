@@ -21,6 +21,8 @@ evidence:
   - SRC-HC-360031085331
   - SRC-HC-360036952471
   - SRC-HC-47190901074708
+  - SRC-OBS-DEFAULTS-20260901
+  - SRC-OBS-LEAGUE-20260901
 ---
 
 # Schedules, standings, tiebreakers, and playoffs
@@ -40,9 +42,11 @@ and 8-4-2 are tied [SCHD-C02].
 Playoff seeding uses two primary factors in order: **division winners take the
 top seeds**, then **winning percentage** among the rest [SCHD-C03].
 
-When teams are tied on winning percentage, a tiebreaker sequence runs. ESPN
-publishes the sequence two different ways, and which is the default is
-genuinely unclear [SCHD-C04 · contradictory]:
+When teams are tied on winning percentage, a tiebreaker sequence runs. Its
+first criterion is a league setting, so it is read from the league rather than
+taken from a published default [SCHD-C27 · observed]. ESPN publishes the rest
+of the sequence two different ways, and they disagree
+[SCHD-C04 · contradictory]:
 
 | Source position | Sequence |
 | --- | --- |
@@ -93,13 +97,15 @@ change made after a week completes does not apply retroactively to earlier ties
 ## Lifecycle and timing
 
 The Standard-league season is fourteen fixed regular-season weeks [SCHD-C13].
-Playoffs follow, each round spanning two weeks, with scores accumulating across
-both weeks rather than resetting [SCHD-C14]. In an LM league the round length is
-configurable [SCHD-C15].
+Playoffs follow, and a round spanning more than one week accumulates scores
+across those weeks rather than resetting them [SCHD-C14]. In an LM league the
+round length is configurable [SCHD-C15], and it is carried per round rather
+than once for the bracket [SCHD-C28 · observed].
 
-ESPN states the playoff start inconsistently: one article places playoffs in
-weeks 15 through 18, another says each round spans two weeks "starting in week
-14" [SCHD-C16 · contradictory].
+The playoff start is not a published week. Playoffs occupy the matchup periods
+after the regular season, so the first playoff week is the one after the last
+regular-season week and is read from the schedule [SCHD-C16 · observed]. ESPN
+publishes the start as week 15 in one article and as week 14 in another.
 
 In Standard leagues the top four teams reach the championship bracket — two
 division winners and two wild cards — with the top division winner facing the
@@ -149,6 +155,8 @@ asserts Points For is the default "for all leagues unless changed", another
 asserts H2H heads the standard sequence while noting Points For is first in
 public leagues.
 
+See `evidence/contradictions.md` C-06.
+
 Beyond that, ESPN does not publish how a bye week is scored in standings — as a
 non-result, a win, or otherwise — for LM leagues that assign byes
 [SCHD-C25 · unresolved].
@@ -158,7 +166,7 @@ non-result, a win, or otherwise — for LM leagues that assign byes
 | SCHD-C01 | documented | SRC-HC-360003914032, SRC-HC-360031085331 | Head-to-head points format; the sources scope this to customizable leagues. |
 | SCHD-C02 | documented | SRC-HC-360004507992 | Standings order on winning percentage. |
 | SCHD-C03 | documented | SRC-HC-360036952471, SRC-HC-47190901074708 | Division winners then winning percentage. |
-| SCHD-C04 | contradictory | SRC-HC-360036952471, SRC-HC-360004507992, SRC-HC-115003870271 | Two published tiebreaker orders. See C-06. |
+| SCHD-C04 | contradictory | SRC-HC-360036952471, SRC-HC-360004507992, SRC-HC-115003870271 | Two published tiebreaker orders. The primary criterion is settled by SCHD-C27; the order after it is not. See C-06. |
 | SCHD-C05 | documented | SRC-HC-360036952471, SRC-HC-47190901074708 | H2H validity rule and per-seed restart. |
 | SCHD-C06 | documented | SRC-HC-360036952471 | Points Against as a strength-of-schedule proxy; most wins the tie. |
 | SCHD-C07 | documented | SRC-HC-360000095931 | Nightly refresh of standings, seeding, and waiver order. |
@@ -168,9 +176,9 @@ non-result, a win, or otherwise — for LM leagues that assign byes
 | SCHD-C11 | documented | SRC-HC-115003914792 | LM may edit matchups and assign byes at any time. |
 | SCHD-C12 | documented | SRC-HC-115003870271 | Regular-season tie options; no retroactive application. |
 | SCHD-C13 | documented | SRC-HC-360000065991, SRC-HC-115003883312, SRC-HC-360004507992 | Fourteen fixed Standard regular-season weeks. |
-| SCHD-C14 | documented | SRC-HC-115003883612, SRC-HC-115003870091 | Two-week playoff rounds with cumulative scoring. |
+| SCHD-C14 | documented | SRC-HC-115003883612, SRC-HC-115003870091 | A multi-week playoff round scores cumulatively across its weeks. |
 | SCHD-C15 | documented | SRC-HC-115003870091 | LM-configurable playoff round length. |
-| SCHD-C16 | contradictory | SRC-HC-360000065991, SRC-HC-115003883552 | Weeks 15–18 versus rounds starting in week 14. See C-07. |
+| SCHD-C16 | observed | SRC-HC-360000065991, SRC-HC-115003883552, SRC-OBS-DEFAULTS-20260901 | Playoffs begin the week after the regular season, so neither published week is a constant. Resolves C-07. |
 | SCHD-C17 | documented | SRC-HC-360004507992 | Standard-league four-team championship bracket and pairing. |
 | SCHD-C18 | documented | SRC-HC-360036952471, SRC-HC-47190901074708 | LM authority over advancement and tiebreaker order. |
 | SCHD-C19 | documented | SRC-HC-115003870091, SRC-HC-360004507992 | Higher seed advances on a playoff tie. |
@@ -181,3 +189,5 @@ non-result, a win, or otherwise — for LM leagues that assign byes
 | SCHD-C24 | documented | SRC-HC-115003870271 | Automatic home and away balancing. |
 | SCHD-C25 | unresolved | — | Standings treatment of an assigned bye week is unpublished. |
 | SCHD-C26 | documented | SRC-HC-47190901074708 | ESPN states that all ESPN Fantasy Football leagues use the H2H Points format. |
+| SCHD-C27 | observed | SRC-OBS-DEFAULTS-20260901, SRC-OBS-LEAGUE-20260901 | The primary seeding criterion is a league setting, read rather than assumed. |
+| SCHD-C28 | observed | SRC-OBS-DEFAULTS-20260901, SRC-OBS-LEAGUE-20260901 | Playoff round length is carried per round, not once for the bracket. |

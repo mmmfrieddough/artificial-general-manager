@@ -17,6 +17,9 @@ evidence:
   - SRC-HC-360000036711
   - SRC-HC-360012409752
   - SRC-HC-4407164936980
+  - SRC-OBS-CLIENTSTATS-20260901
+  - SRC-OBS-DEFAULTS-20260901
+  - SRC-OBS-LEAGUE-20260901
 ---
 
 # Rosters, slots, position eligibility, and limits
@@ -52,10 +55,12 @@ Offensive slots and their maximum starter counts [ROST-C03]:
 Defensive and team slots [ROST-C04]: `DT`, `DE`, `LB`, `CB`, `S` at 5 starters
 each; `DB` (CB or S) at 6; `DP` (any defensive slot) at 15; `D/ST` at 4.
 
-**The kicker slot is missing from ESPN's catalog.** `K` appears in ESPN's
-abbreviation list and carries a full scoring group, and a kicker is among the
-nine Standard starting slots, but neither slot article states its admissibility
-rule or its maximum [ROST-C18 · unresolved]. Nothing above describes it.
+**The kicker slot is missing from ESPN's catalog, and only from it.** `K`
+appears in ESPN's abbreviation list and carries a full scoring group, and a
+kicker is among the nine Standard starting slots, but neither slot article
+states its admissibility rule or its maximum. It is an ordinary starting slot:
+it admits the kicker position and nothing else, and it takes a starter count
+like any other [ROST-C18 · observed].
 
 A league using individual quarterbacks cannot also use TQB. A Team QB may only
 occupy the TQB slot and never the OP utility slot, while individual
@@ -137,6 +142,9 @@ The rule for gaining eligibility during a season is stated only as ESPN acting
 "if circumstances warrant it". No threshold — games at a position, snaps, or
 otherwise — is published [ROST-C17 · unresolved].
 
+ESPN publishes a maximum starter count for every slot in the two tables above
+except the kicker's, which it publishes nowhere [ROST-C20 · unresolved].
+
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | ROST-C01 | documented | SRC-HC-115003939432, SRC-HC-115003902651 | Rosters are slots with defined admissible positions. |
@@ -157,4 +165,5 @@ otherwise — is published [ROST-C17 · unresolved].
 | ROST-C16 | documented | SRC-HC-115003849751 | Two-way scoring without IDP: counted in total, absent from breakdown. |
 | ROST-C17 | unresolved | SRC-HC-115003849751 | No published threshold for gaining in-season eligibility. |
 | ROST-C19 | unresolved | SRC-HC-115003849751 | Whether ESPN can narrow a player's eligibility mid-season is unaddressed; only widening is documented. |
-| ROST-C18 | unresolved | SRC-HC-115003939432, SRC-HC-115003939192, SRC-HC-115003862972 | The kicker slot is absent from both roster-slot articles despite existing in the product. |
+| ROST-C18 | observed | SRC-HC-115003939432, SRC-HC-115003939192, SRC-HC-115003862972, SRC-OBS-CLIENTSTATS-20260901, SRC-OBS-DEFAULTS-20260901, SRC-OBS-LEAGUE-20260901 | The kicker slot admits kickers, takes a starter count, and its position takes a roster limit; only the articles omit it. |
+| ROST-C20 | unresolved | SRC-HC-115003939432, SRC-HC-115003939192 | No maximum starter count is published for the kicker slot. |
