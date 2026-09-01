@@ -223,9 +223,11 @@
     mode: "0644"
   loop:
     - agm-workspace.service
+    - fantasy-events.service
     - openclaw-gateway.service
   notify:
     - Reassemble the workspace
+    - Restart Fantasy Events
     - Restart the gateway
 
 - name: Enable the workspace assembly
@@ -238,6 +240,13 @@
 - name: Enable the gateway
   ansible.builtin.systemd_service:
     name: openclaw-gateway.service
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Enable Fantasy Events
+  ansible.builtin.systemd_service:
+    name: fantasy-events.service
     enabled: true
     state: started
     daemon_reload: true

@@ -128,6 +128,32 @@ class TradeRules:
 
 
 @dataclass(frozen=True, slots=True)
+class WaiverStatus:
+    """Where waiver processing has actually got to, as against the settings in
+    `AcquisitionRules` that schedule it.
+
+    Every field is nullable because none of them is worth failing a league read
+    over: this is what the league says about itself, and the reads that carry it
+    are the ones a connection check and every league question run through.
+    """
+
+    last_execution: datetime | None
+    """When claims last processed. Nothing before the first run of a season."""
+
+    runs: Mapping[datetime, int]
+    """How many transactions each run processed, keyed by the run's own
+    timestamp. ESPN writes an entry only for a run that had something to do, so
+    an empty map is a league whose runs have all been idle rather than one that
+    has never run."""
+
+    order_edited: bool | None
+    """Whether a commissioner has hand-edited the waiver order."""
+
+    transaction_scoring_period: int | None
+    """The period a transaction filed now counts against."""
+
+
+@dataclass(frozen=True, slots=True)
 class League:
     league_id: int
     name: str
@@ -151,6 +177,7 @@ class League:
     roster: RosterStructure
     acquisition: AcquisitionRules
     trade: TradeRules
+    waiver_status: WaiverStatus
 
 
 def _limit(value: float) -> int | None:
@@ -196,6 +223,24 @@ def _acquisition(payload: Mapping[str, Any]) -> AcquisitionRules:
     )
 
 
+def _waiver_status(payload: Mapping[str, Any]) -> WaiverStatus:
+    last_execution = payload.get("waiverLastExecutionDate")
+    return WaiverStatus(
+        last_execution=(
+            None
+            if last_execution is None
+            else datetime.fromtimestamp(last_execution / 1000, UTC)
+        ),
+        # Absent until a run processes something, rather than empty.
+        runs={
+            datetime.fromisoformat(run): count
+            for run, count in (payload.get("waiverProcessStatus") or {}).items()
+        },
+        order_edited=payload.get("isWaiverOrderEdited"),
+        transaction_scoring_period=payload.get("transactionScoringPeriod"),
+    )
+
+
 def _trade(payload: Mapping[str, Any]) -> TradeRules:
     return TradeRules(
         deadline=datetime.fromtimestamp(payload["deadlineDate"] / 1000, UTC),
@@ -235,4 +280,5 @@ def parse_league(payload: Any) -> League:
         roster=_roster(settings["rosterSettings"]),
         acquisition=_acquisition(settings["acquisitionSettings"]),
         trade=_trade(settings["tradeSettings"]),
+        waiver_status=_waiver_status(status),
     )

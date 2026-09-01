@@ -10,13 +10,14 @@ from espn_fantasy.transport import EspnUnavailableError
 pytestmark = pytest.mark.anyio
 
 
-def team_body(team_id: int, *, seed: int) -> dict[str, object]:
+def team_body(team_id: int, *, seed: int, waiver_rank: int = 1) -> dict[str, object]:
     return {
         "id": team_id,
         "abbrev": "JST",
         "name": "John's Supreme Team",
         "owners": [SWID],
         "playoffSeed": seed,
+        "waiverRank": waiver_rank,
         "record": {
             "overall": {
                 "wins": 3,

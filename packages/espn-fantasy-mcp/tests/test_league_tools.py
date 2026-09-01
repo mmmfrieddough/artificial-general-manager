@@ -11,7 +11,7 @@ import pytest
 from espn_fantasy import League
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import build_server
-from espn_fantasy_mcp.installation import (
+from fantasy_state import (
     CREDENTIALS_PATH_VARIABLE,
     PROFILE_PATH_VARIABLE,
     read_credentials,
@@ -117,6 +117,12 @@ def structured(tool: str) -> Any:
     return result.structured_content
 
 
+WITHHELD = {"waiver_status"}
+"""Fields the tools deliberately do not carry. Where waiver processing has got
+to is read by the service that records it and by nothing the agent does; it
+reaches a tool when a workflow acts on it."""
+
+
 @pytest.mark.usefixtures("configured")
 def test_the_league_record_reaches_the_agent_whole_across_the_two_tools() -> None:
     # Equality rather than inclusion: a field landing in neither tool is one
@@ -125,7 +131,10 @@ def test_the_league_record_reaches_the_agent_whole_across_the_two_tools() -> Non
     overview = structured("espn_get_league_overview")
     settings = structured("espn_get_league_settings")
 
-    assert overview.keys() | settings.keys() == {field.name for field in fields(League)}
+    assert (
+        overview.keys() | settings.keys()
+        == {field.name for field in fields(League)} - WITHHELD
+    )
 
 
 @pytest.mark.usefixtures("configured")

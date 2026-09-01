@@ -31,6 +31,12 @@ class Team:
     """The team's place in the standings, which ESPN publishes before a game
     has been played."""
 
+    waiver_rank: int | None
+    """The team's place in the league-wide waiver order, which is the whole of
+    what ESPN exposes of it, and nothing where ESPN sent none. That `1` is the
+    best priority is inferred from the range the values take rather than
+    observed through a processing run."""
+
 
 def _record(payload: Mapping[str, Any]) -> TeamRecord:
     return TeamRecord(
@@ -51,6 +57,7 @@ def _team(payload: Mapping[str, Any]) -> Team:
         owner_ids=tuple(payload.get("owners") or ()),
         record=_record(payload["record"]["overall"]),
         playoff_seed=payload["playoffSeed"],
+        waiver_rank=payload.get("waiverRank"),
     )
 
 

@@ -35,22 +35,22 @@ from espn_fantasy import (
     staged_credentials,
 )
 from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
-from fantasy_state import open_read_cache
-from fantasy_telemetry import configure, log_file
-from mcp.server.mcpserver import MCPServer
-from pydantic import Field
-
-from .installation import (
+from fantasy_state import (
     Installation,
     NotConfigured,
     bound_league,
     install_credentials,
     install_profile,
     is_bound,
+    open_read_cache,
     read_credentials,
     read_installation,
     state_path,
 )
+from fantasy_telemetry import configure, log_file
+from mcp.server.mcpserver import MCPServer
+from pydantic import Field
+
 from .writes import BoardWrite, configured_write_mode, submit_draft_board
 
 SERVICE = "espn-fantasy-mcp"
@@ -361,6 +361,12 @@ def build_server(
         one, so `team_id` alone identifies a team, and it is what a roster is
         keyed by. `owner_ids` are ESPN member ids, empty where ESPN reports no
         owner.
+
+        `waiver_rank` is the team's place in the league-wide waiver order and
+        the whole of what ESPN publishes about it, null where ESPN sent none.
+        That `1` is the best priority is inferred from the values rather than
+        seen in a processing run, and the order means nothing at all in a
+        league whose acquisitions run on a budget.
         """
         installation = read_installation()
         teams = await read_teams(

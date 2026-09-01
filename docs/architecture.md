@@ -791,9 +791,9 @@ OpenClaw supervises the lifecycle of each released MCP child within its runtime
 rather than the host running them as independent network services. The first
 conversational vertical slice enables ESPN Fantasy MCP and Fantasy Tools MCP;
 Fantasy Data MCP is packaged and enabled only when its NFL.com weekly-report
-capability is released. The first slice also omits `fantasy-events.service`; before
-connection setup that service remains idle rather than polling without a
-league or credentials. When it is added, its injections name their delivery
+capability is released. `fantasy-events.service` is installed with the host and
+starts with it; before connection setup it remains idle rather than polling
+without a league or credentials. When it is added, its injections name their delivery
 channel and recipient (`FR-EVENT-026`). Shared server scaffolding is encouraged
 so long as the services retain distinct tool namespaces and responsibilities.
 

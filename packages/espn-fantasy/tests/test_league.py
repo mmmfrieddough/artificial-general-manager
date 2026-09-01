@@ -24,6 +24,8 @@ def league_body(
     max_trades: int = -1,
     revision_hours: int = 24,
     veto_votes_required: int = 1,
+    waiver_last_execution: int | None = 1787209249760,
+    waiver_process_status: Mapping[str, int] | None = None,
 ) -> dict[str, object]:
     return {
         "id": 9998887,
@@ -34,6 +36,14 @@ def league_body(
             "finalScoringPeriod": 17,
             "firstScoringPeriod": 1,
             "isActive": True,
+            "isWaiverOrderEdited": False,
+            "transactionScoringPeriod": 1,
+            "waiverLastExecutionDate": waiver_last_execution,
+            **(
+                {}
+                if waiver_process_status is None
+                else {"waiverProcessStatus": waiver_process_status}
+            ),
         },
         "settings": {
             "name": "AGM Draft Test 02",
@@ -178,3 +188,23 @@ async def test_an_unhonoured_view_is_not_a_league_without_rules() -> None:
             await read_league(http, season=2026, league_id=9998887)
     finally:
         await http.aclose()
+
+
+def test_a_league_whose_runs_have_all_been_idle_still_parses() -> None:
+    # ESPN adds the key only once a run has something to do, so a preseason
+    # league is read with it missing. Raising there would leave the waiver
+    # instrumentation failing for every poll before the first claim.
+    league = parse_league(league_body(waiver_last_execution=None))
+
+    assert league.waiver_status.runs == {}
+    assert league.waiver_status.last_execution is None
+
+
+def test_a_processed_run_is_keyed_by_the_moment_espn_says_it_ran() -> None:
+    league = parse_league(
+        league_body(waiver_process_status={"2026-08-19T07:00:49.760+00:00": 1})
+    )
+
+    assert league.waiver_status.runs == {
+        datetime(2026, 8, 19, 7, 0, 49, 760000, tzinfo=UTC): 1
+    }

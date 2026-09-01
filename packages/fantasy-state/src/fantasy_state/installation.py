@@ -1,8 +1,8 @@
 """Where this installation keeps what it was given: the league it is bound to,
-the credentials for it, and the state its source reads are cached in.
+the credentials for it, and the files its source reads and observations sit in.
 
 The profile and the credentials are read per call rather than held. The profile
-can arrive after the server is already running, and the credential pair is
+can arrive after a process is already running, and the credential pair is
 replaced underneath it.
 """
 
@@ -22,13 +22,14 @@ from espn_fantasy import install_credentials as write_credentials
 PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
 CREDENTIALS_PATH_VARIABLE = "AGM_ESPN_CREDENTIALS"
 STATE_PATH_VARIABLE = "AGM_STATE_DB"
+OBSERVATIONS_PATH_VARIABLE = "AGM_OBSERVATIONS_DB"
 
 
 class NotConfigured(Exception):
     """The installation has no confirmed league, or no credentials for it.
 
-    The message leads with the `not_configured` state `espn_get_auth_status`
-    reports, so the two name one condition.
+    The message leads with `not_configured`, which is the state the agent's own
+    connection check reports for the same condition.
     """
 
     def __init__(self, detail: str) -> None:
@@ -55,6 +56,10 @@ def credentials_path() -> Path:
 
 def state_path() -> Path:
     return _state_path(STATE_PATH_VARIABLE, "state.sqlite3")
+
+
+def observations_path() -> Path:
+    return _state_path(OBSERVATIONS_PATH_VARIABLE, "observations.sqlite3")
 
 
 @dataclass(frozen=True, slots=True)
