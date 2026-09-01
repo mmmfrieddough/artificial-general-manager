@@ -9,11 +9,13 @@ Its own file rather than a table beside the read cache, because the cache is
 disposable and this is not.
 """
 
+import json
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from time import time
+from typing import Any
 
 from .store import open_database
 
@@ -36,8 +38,6 @@ _MIGRATIONS = (
 class Observation:
     """One value, and the moment it was first seen carrying it."""
 
-    kind: str
-    subject: str
     observed_at: float
     value: str
 
@@ -51,19 +51,24 @@ class SqliteObservations:
         self._connection = connection
         self._now = now
 
-    def record(self, *, kind: str, subject: str, value: str) -> bool:
+    def record(self, *, kind: str, subject: str, value: Any) -> bool:
         """Append `value` unless it is what this subject already reads.
+
+        The text is written here rather than by the caller, because whether two
+        readings compare equal is what makes this a record of transitions
+        rather than of polls, and two writers spelling one value differently
+        would end that quietly.
 
         Reports whether anything was appended, so a caller can say how much of
         what it read was new.
         """
-        latest = self._latest(kind, subject)
-        if latest == value:
+        written = _text(value)
+        if self._latest(kind, subject) == written:
             return False
         self._connection.execute(
             "INSERT INTO observations (kind, subject, observed_at, value)"
             " VALUES (?, ?, ?, ?)",
-            (kind, subject, self._now(), value),
+            (kind, subject, self._now(), written),
         )
         return True
 
@@ -74,10 +79,7 @@ class SqliteObservations:
             " WHERE kind = ? AND subject = ? ORDER BY observed_at",
             (kind, subject),
         ).fetchall()
-        return tuple(
-            Observation(kind=kind, subject=subject, observed_at=at, value=value)
-            for at, value in rows
-        )
+        return tuple(Observation(observed_at=at, value=value) for at, value in rows)
 
     def close(self) -> None:
         self._connection.close()
@@ -89,6 +91,13 @@ class SqliteObservations:
             (kind, subject),
         ).fetchone()
         return None if row is None else str(row[0])
+
+
+def _text(value: Any) -> str:
+    """One value's stable text. A mapping ESPN sent in a different key order is
+    the same reading, and anything the encoder does not know becomes what it
+    prints rather than a failed poll."""
+    return json.dumps(value, sort_keys=True, default=str, separators=(",", ":"))
 
 
 def open_observations(

@@ -205,6 +205,4 @@ def test_a_processed_run_is_keyed_by_the_moment_espn_says_it_ran() -> None:
         league_body(waiver_process_status={"2026-08-19T07:00:49.760+00:00": 1})
     )
 
-    assert league.waiver_status.runs == {
-        datetime(2026, 8, 19, 7, 0, 49, 760000, tzinfo=UTC): 1
-    }
+    assert league.waiver_status.runs == {"2026-08-19T07:00:49.760+00:00": 1}

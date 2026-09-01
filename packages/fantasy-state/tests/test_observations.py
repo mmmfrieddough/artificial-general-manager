@@ -13,8 +13,8 @@ def test_a_value_that_has_not_moved_is_not_recorded_again(tmp_path: Path) -> Non
     # moment a figure changed is buried under every poll that saw it standing.
     observations = open_observations(tmp_path / "observations.sqlite3")
 
-    assert observations.record(kind=KIND, subject=SUBJECT, value="14.7")
-    assert not observations.record(kind=KIND, subject=SUBJECT, value="14.7")
+    assert observations.record(kind=KIND, subject=SUBJECT, value=14.7)
+    assert not observations.record(kind=KIND, subject=SUBJECT, value=14.7)
 
     assert len(observations.history(kind=KIND, subject=SUBJECT)) == 1
 
@@ -27,8 +27,8 @@ def test_what_a_subject_held_before_survives_what_it_holds_now(
         tmp_path / "observations.sqlite3", now=lambda: next(clock)
     )
 
-    observations.record(kind=KIND, subject=SUBJECT, value="14.7")
-    observations.record(kind=KIND, subject=SUBJECT, value="9.2")
+    observations.record(kind=KIND, subject=SUBJECT, value=14.7)
+    observations.record(kind=KIND, subject=SUBJECT, value=9.2)
 
     assert [
         (entry.observed_at, entry.value)
@@ -41,7 +41,7 @@ def test_a_recorded_value_outlives_the_process_that_recorded_it(
 ) -> None:
     path = tmp_path / "observations.sqlite3"
     first = open_observations(path)
-    first.record(kind=KIND, subject=SUBJECT, value="14.7")
+    first.record(kind=KIND, subject=SUBJECT, value=14.7)
     first.close()
 
     assert (

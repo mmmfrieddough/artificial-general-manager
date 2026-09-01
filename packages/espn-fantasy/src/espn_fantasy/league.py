@@ -140,11 +140,11 @@ class WaiverStatus:
     last_execution: datetime | None
     """When claims last processed, and nothing where ESPN sent none."""
 
-    runs: Mapping[datetime, int]
+    runs: Mapping[str, int]
     """How many transactions each run processed, keyed by the run's own
-    timestamp. ESPN writes an entry only for a run that had something to do, so
-    an empty map is a league whose runs have all been idle rather than one that
-    has never run."""
+    timestamp in ESPN's own spelling of one. ESPN writes an entry only for a
+    run that had something to do, so an empty map is a league whose runs have
+    all been idle rather than one that has never run."""
 
     order_edited: bool | None
     """Whether a commissioner has hand-edited the waiver order."""
@@ -232,10 +232,7 @@ def _waiver_status(payload: Mapping[str, Any]) -> WaiverStatus:
             else datetime.fromtimestamp(last_execution / 1000, UTC)
         ),
         # Absent until a run processes something, rather than empty.
-        runs={
-            datetime.fromisoformat(run): count
-            for run, count in (payload.get("waiverProcessStatus") or {}).items()
-        },
+        runs=dict(payload.get("waiverProcessStatus") or {}),
         order_edited=payload.get("isWaiverOrderEdited"),
         transaction_scoring_period=payload.get("transactionScoringPeriod"),
     )

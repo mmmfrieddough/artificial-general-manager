@@ -18,6 +18,9 @@ from espn_fantasy import (
     replace_json,
 )
 from espn_fantasy import install_credentials as write_credentials
+from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
+
+from .read_cache import open_read_cache
 
 PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
 CREDENTIALS_PATH_VARIABLE = "AGM_ESPN_CREDENTIALS"
@@ -111,6 +114,19 @@ def install_profile(installation: Installation) -> None:
             "league_id": installation.league_id,
             "team_id": installation.team_id,
         },
+    )
+
+
+def open_connection() -> EspnHttpClient:
+    """The ESPN client this installation reaches its league with.
+
+    Every process composes it the same way or they stop sharing the read cache,
+    which is the only thing holding their combined traffic to what the
+    transport policy is sized for.
+    """
+    return EspnHttpClient(
+        credentials=read_credentials,
+        cache=open_read_cache(state_path(), source=CACHE_SOURCE),
     )
 
 

@@ -12,16 +12,14 @@ import sqlite3
 import time
 
 from espn_fantasy import read_league
-from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient, EspnTransportError
+from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from fantasy_state import (
     NotConfigured,
     SqliteObservations,
     observations_path,
+    open_connection,
     open_observations,
-    open_read_cache,
-    read_credentials,
     read_installation,
-    state_path,
 )
 from fantasy_telemetry import configure, log_file
 
@@ -45,15 +43,16 @@ _logger = logging.getLogger(__name__)
 async def serve(*, once: bool = False) -> None:
     """Poll until the process is stopped, or once where a caller is checking."""
     observations = open_observations(observations_path())
-    http = EspnHttpClient(
-        credentials=read_credentials,
-        cache=open_read_cache(state_path(), source=CACHE_SOURCE),
-    )
+    http = open_connection()
     projections_due = 0.0
     try:
         while True:
+            now = time.monotonic()
+            projections = now >= projections_due
             try:
-                projections_due = await _poll(http, observations, projections_due)
+                await _poll(http, observations, projections=projections)
+                if projections:
+                    projections_due = now + PROJECTION_INTERVAL
             except NotConfigured as absent:
                 _logger.info(
                     "waiting for an installation", extra={"detail": absent.detail}
@@ -73,8 +72,11 @@ async def serve(*, once: bool = False) -> None:
 
 
 async def _poll(
-    http: EspnHttpClient, observations: SqliteObservations, projections_due: float
-) -> float:
+    http: EspnHttpClient,
+    observations: SqliteObservations,
+    *,
+    projections: bool,
+) -> None:
     installation = read_installation()
     league = await read_league(
         http,
@@ -83,12 +85,9 @@ async def _poll(
         max_age=FRESH,
     )
     recorded = await record_waiver_state(http, observations, league)
-    now = time.monotonic()
-    if now >= projections_due:
+    if projections:
         recorded += await record_projections(http, observations, league)
-        projections_due = now + PROJECTION_INTERVAL
     _logger.info("polled", extra={"recorded": recorded})
-    return projections_due
 
 
 def main() -> None:

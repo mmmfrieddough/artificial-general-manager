@@ -5,14 +5,11 @@ are between two moments, and the earlier moment cannot be revisited once it has
 passed.
 """
 
-import json
 from dataclasses import asdict
-from typing import Any
 
 from espn_fantasy import (
     League,
     StatLine,
-    Team,
     read_pending_transactions,
     read_players,
     read_teams,
@@ -59,32 +56,29 @@ async def record_waiver_state(
         http, season=league.season, league_id=league.league_id, max_age=FRESH
     )
 
-    recorded = [
+    recorded = int(
         observations.record(
             kind=WAIVER_STATUS, subject=where, value=_waiver_status(league)
-        ),
-        observations.record(
-            kind=WAIVER_ORDER, subject=where, value=_waiver_order(teams)
-        ),
-        observations.record(
-            kind=PENDING_TRANSACTIONS,
-            subject=where,
-            value=_value(sorted(record.transaction_id for record in pending)),
-        ),
-        # One id reports a different stage in each view, so a single subject
-        # holding both would read as a transition on every poll.
-        *(
-            observations.record(
-                kind=kind, subject=record.transaction_id, value=_value(asdict(record))
+        )
+    )
+    recorded += observations.record(
+        kind=WAIVER_ORDER,
+        subject=where,
+        value={str(team.team_id): team.waiver_rank for team in teams},
+    )
+    recorded += observations.record(
+        kind=PENDING_TRANSACTIONS,
+        subject=where,
+        value=sorted(record.transaction_id for record in pending),
+    )
+    # One id reports a different stage in each view, so a single subject
+    # holding both would read as a transition on every poll.
+    for kind, records in ((PENDING_TRANSACTION, pending), (TRANSACTION, history)):
+        for record in records:
+            recorded += observations.record(
+                kind=kind, subject=record.transaction_id, value=asdict(record)
             )
-            for kind, records in (
-                (PENDING_TRANSACTION, pending),
-                (TRANSACTION, history),
-            )
-            for record in records
-        ),
-    ]
-    return sum(recorded)
+    return recorded
 
 
 async def record_projections(
@@ -129,31 +123,20 @@ async def record_projections(
     return recorded
 
 
-def _waiver_status(league: League) -> str:
+def _waiver_status(league: League) -> dict[str, object]:
     status = league.waiver_status
-    return _value(
-        {
-            "current_scoring_period": league.current_scoring_period,
-            "last_execution": status.last_execution,
-            "order_edited": status.order_edited,
-            "runs": {str(run): count for run, count in status.runs.items()},
-            "transaction_scoring_period": status.transaction_scoring_period,
-        }
-    )
+    return {
+        "current_scoring_period": league.current_scoring_period,
+        "last_execution": status.last_execution,
+        "order_edited": status.order_edited,
+        "runs": dict(status.runs),
+        "transaction_scoring_period": status.transaction_scoring_period,
+    }
 
 
-def _waiver_order(teams: tuple[Team, ...]) -> str:
-    return _value({str(team.team_id): team.waiver_rank for team in teams})
-
-
-def _projection(line: StatLine | None) -> str:
+def _projection(line: StatLine | None) -> dict[str, object] | None:
     if line is None:
-        return _value(None)
+        return None
     # A total with nothing behind it is unknown rather than zero, so the
     # component count travels with the figure it qualifies.
-    return _value({"components": line.component_count, "points": line.points})
-
-
-def _value(payload: Any) -> str:
-    """One value's stable text, so that an unchanged reading compares equal."""
-    return json.dumps(payload, sort_keys=True, default=str, separators=(",", ":"))
+    return {"components": line.component_count, "points": line.points}

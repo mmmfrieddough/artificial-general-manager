@@ -34,7 +34,7 @@ from espn_fantasy import (
     read_teams,
     staged_credentials,
 )
-from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
+from espn_fantasy.transport import EspnHttpClient
 from fantasy_state import (
     Installation,
     NotConfigured,
@@ -42,10 +42,9 @@ from fantasy_state import (
     install_credentials,
     install_profile,
     is_bound,
-    open_read_cache,
+    open_connection,
     read_credentials,
     read_installation,
-    state_path,
 )
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
@@ -84,13 +83,6 @@ class LeagueSettings:
     roster: RosterStructure
     acquisition: AcquisitionRules
     trade: TradeRules
-
-
-def open_connection() -> EspnHttpClient:
-    return EspnHttpClient(
-        credentials=read_credentials,
-        cache=open_read_cache(state_path(), source=CACHE_SOURCE),
-    )
 
 
 def open_probe(credentials: EspnCredentials) -> EspnHttpClient:

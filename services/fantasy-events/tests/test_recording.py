@@ -26,18 +26,18 @@ CLAIM_ID = "bb95c842-0000-4000-8000-000000000001"
 PLAYER_ID = 4362628
 
 
-def league_body(*, current_week: int = CURRENT_WEEK) -> dict[str, Any]:
+def league_body() -> dict[str, Any]:
     return {
         "id": LEAGUE_ID,
-        "scoringPeriodId": current_week,
+        "scoringPeriodId": CURRENT_WEEK,
         "seasonId": SEASON,
         "status": {
-            "currentMatchupPeriod": current_week,
+            "currentMatchupPeriod": CURRENT_WEEK,
             "finalScoringPeriod": 17,
             "firstScoringPeriod": 1,
             "isActive": True,
             "isWaiverOrderEdited": False,
-            "transactionScoringPeriod": current_week,
+            "transactionScoringPeriod": CURRENT_WEEK,
             "waiverLastExecutionDate": 1787209249760,
             "waiverProcessStatus": {"2026-08-19T07:00:49.760+00:00": 1},
         },
