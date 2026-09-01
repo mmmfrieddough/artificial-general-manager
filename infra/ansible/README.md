@@ -10,9 +10,9 @@ A second playbook, `host.yml`, configures what runs on the machine through the
 so there is one install path rather than a first-install and a converge:
 `infra/host/README.md` covers what it puts there.
 
-Nothing here identifies an installation. The server name, the SSH keys, and the
-API token are supplied at the command line and by the environment; the
-defaults that ship are the ones any installation would want.
+Nothing here identifies an installation. The server name, the SSH keys, the API
+token, and the owner's Telegram id are supplied at the command line and by the
+environment; the defaults that ship are the ones any installation would want.
 
 ## Running it
 
@@ -37,11 +37,12 @@ The last task prints the public IPv4 address, and writes it to
 address, so nothing may record one.
 
 Configuring the host is the separate step, against the address that came back.
-`TELEGRAM_BOT_TOKEN` and `CODEX_AUTH_JSON` are read from the environment rather
-than passed with `-e`, which would put them in each task's process arguments:
+`TELEGRAM_BOT_TOKEN`, `CODEX_AUTH_JSON`, and `AGM_OWNER_TELEGRAM_ID` are read
+from the environment rather than passed with `-e`, which would put them in each
+task's process arguments:
 
 ```console
-TELEGRAM_BOT_TOKEN=... CODEX_AUTH_JSON="$(cat auth.json)" \
+TELEGRAM_BOT_TOKEN=... CODEX_AUTH_JSON="$(cat auth.json)" AGM_OWNER_TELEGRAM_ID=... \
   uv run ansible-playbook infra/ansible/host.yml -i "1.2.3.4," \
   --private-key ~/.ssh/deploy
 ```

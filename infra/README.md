@@ -62,14 +62,16 @@ the host pings a URL nothing answers and the deployment runs unmonitored.
 
 ## Secrets and variables
 
-Set these on the repository. Secrets hold anything that grants access; variables
-hold the rest, and are readable in run logs.
+Set these on the repository. Secrets hold anything that grants access and
+anything that identifies the owner; variables hold the rest, and are readable
+in run logs.
 
 | Name | Kind | What it is | Where it comes from |
 | --- | --- | --- | --- |
 | `HCLOUD_TOKEN` | Secret | Hetzner Cloud API token. Creates the resources and deletes them | A read and write API token for the project, from the Hetzner Cloud console |
 | `DEPLOY_SSH_PRIVATE_KEY` | Secret | Private half of a key registered in `HETZNER_HOST_SSH_KEYS`. Deploy installs and converges the host as root over it | `ssh-keygen -t ed25519`, kept out of the working tree. Its public half goes in `HETZNER_HOST_SSH_KEYS` |
 | `TELEGRAM_BOT_TOKEN` | Secret | The bot the assistant answers as. Written to the host, and a second installation must never share one | BotFather's `/newbot`, which answers with the token |
+| `AGM_OWNER_TELEGRAM_ID` | Secret | The owner's numeric Telegram user id, which is the only account the assistant answers. Written into the host's `installation.json` on every run | Message the bot once and read the sender back from the Bot API, which `openclaw/config/README.md` covers. Held as a secret rather than a variable so that a run log on a public repository does not carry it (ADR 0056) |
 | `CODEX_AUTH_JSON` | Secret | Contents of the Codex CLI's `auth.json`, which is what the model route authenticates with. Delivered on every run, installed once | `codex login` on a machine with a browser, then the contents of `~/.codex/auth.json`. That file is rewritten whenever the CLI refreshes, so a copy taken here goes stale on its own schedule |
 | `HEALTHCHECKS_API_KEY` | Secret | Management key for the external liveness check. Teardown deletes the check with it | The project's API key on Healthchecks.io |
 | `HEALTHCHECKS_PING_URL` | Secret | The check's ping URL, which is the bearer token that identifies it. Unset means no check exists yet | The check's own ping URL on Healthchecks.io, once a check exists |

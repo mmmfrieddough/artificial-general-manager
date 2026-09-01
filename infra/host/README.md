@@ -8,18 +8,35 @@ as it stands and points OpenClaw at it, which is the division
 
 The server keeps the distribution image it was created from. Nothing repartitions
 it, and the keys the provider installed at creation are what reach it, so the
-only things delivered from outside the repository are the two the agent needs:
-`/etc/openclaw/secrets.env`, which is how the Gateway is given its bot token,
+only things delivered from outside the repository are the three the agent needs:
+`/etc/openclaw/secrets.env`, which is how the Gateway is given its bot token;
+`/etc/openclaw/installation.json`, which is the file the configuration includes;
 and the Codex credential the model route authenticates with. The deploy writes
-both on every run.
+all three on every run.
 
-The second is delivered rather than installed. `secrets.env` is read by systemd
-as root before the service drops privileges, so root may keep it; the credential
-is read by the agent's own process and has to reach the `openclaw` user. So it
-is copied into a Codex home under the state directory the unit already owns, and
-only where none is there. That suits a file the release reads and never writes
-back: the copy stays what the deployment delivered until someone deletes it, and
-`infra/README.md` carries what rotating it takes.
+The Codex credential is delivered rather than installed. `secrets.env` is read
+by systemd as root before the service drops privileges, so root may keep it; the
+credential is read by the agent's own process and has to reach the `openclaw`
+user. So it is copied into a Codex home under the state directory the unit
+already owns, and only where none is there. That suits a file the release reads
+and never writes back: the copy stays what the deployment delivered until
+someone deletes it, and `infra/README.md` carries what rotating it takes.
+
+## The configuration and its include
+
+`openclaw.json` is installed as it stands and includes `./installation.json`
+beside it, which holds what belongs to one installation. Its workspace value is
+rendered from the same variable the assembly unit is given, so the configuration
+cannot name a directory nothing assembles; the owner's numeric Telegram id is
+the only half the deployment carries, and a wrong or absent one presents as a
+bot that does not answer.
+
+Both files are 0644 in a directory that is 0755, which is load-bearing rather
+than incidental. The Gateway opens its configuration as its own user, and a
+directory it cannot enter reads to the release as a configuration that is not
+there: it starts on its own defaults, on a model nothing here chose, and says
+so nowhere. The bot token beside them keeps its own 0600, since systemd is what
+reads that one.
 
 ## The agent's workspace
 
@@ -52,9 +69,8 @@ A local run calls the same script with no owner and no group, so it gets no
 retirement either and a dropped file lingers there. `README.md` covers that
 path.
 
-Two things follow for whoever writes `installation.json`. Its workspace value
-is this path, not a checkout, and the deploy asserts afterwards that the
-runtime assembled the same one. And the two memory files are outside
+This path is what `installation.json` names, and the deploy asserts afterwards
+that the runtime assembled the one it named. The two memory files are outside
 `openclaw/workspace/` on purpose, so a checkout is not a workspace: pointing at
 one leaves the agent unable to write its memory at all.
 
@@ -71,14 +87,3 @@ tracked lockfile, so the console scripts `openclaw.json` names as bare commands
 resolve on the unit's `PATH`. That puts a package index on the path of a
 rebuild, which a closure did not: a deploy needs the index reachable and the
 locked versions still published.
-
-## What a fresh installation does not do yet
-
-It installs and converges. The assistant on it does not run: `openclaw.json`
-includes an `installation.json` nothing writes yet, so the Gateway stops on
-startup. Five restarts two seconds apart exhaust systemd's start limit inside
-the first ten seconds of a boot, and the unit is then `failed` and stays that
-way, so whoever writes the include first needs
-`systemctl reset-failed openclaw-gateway` before anything will start it. Until
-then the deploy's last step has no turn to measure and the run ends red
-(`infra/README.md`).
