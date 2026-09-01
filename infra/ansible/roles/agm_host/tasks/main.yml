@@ -4,12 +4,14 @@
     that:
       - agm_telegram_bot_token | default("") | length > 0
       - agm_codex_auth_json | default("") | length > 0
-      - agm_owner_telegram_id | default("") | length > 0
+      - agm_owner_telegram_id | default("") is match('[0-9]+\Z')
     fail_msg: >-
-      agm_telegram_bot_token, agm_codex_auth_json and agm_owner_telegram_id are
-      all required. Missing one of the first two leaves a unit that starts,
-      fails, and exhausts its restart limit inside the first ten seconds of the
-      boot. Missing the third leaves a gateway that runs and answers nobody.
+      agm_telegram_bot_token and agm_codex_auth_json are required, and
+      agm_owner_telegram_id has to be a bare number. Missing one of the first
+      two leaves a unit that starts, fails, and exhausts its restart limit
+      inside the first ten seconds of the boot. An id that is absent or carries
+      anything else reaches the allowlist as it stands, leaving a gateway that
+      runs and answers nobody.
 
 # The provider's image ships `PasswordAuthentication yes`, so this is the line
 # that closes it rather than a restatement.
@@ -260,10 +262,9 @@
     state: started
     daemon_reload: true
 
-# A host deployed before the include existed holds a gateway that failed five
-# times two seconds apart and is no longer startable at all, so the converge
-# that delivers the file cannot start it.
-- name: Clear a start limit an earlier deploy left behind
+# A gateway that failed five times two seconds apart is no longer startable at
+# all, whatever put it there, and a converge is the thing that repairs it.
+- name: Clear a start limit that would refuse the unit below
   ansible.builtin.command:
     cmd: systemctl reset-failed openclaw-gateway.service
   changed_when: false
