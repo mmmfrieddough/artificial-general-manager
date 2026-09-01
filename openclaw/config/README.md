@@ -374,7 +374,12 @@ every session writes anyway. Anything about a tool's parameters is not: the
 trajectory truncates nested schema nodes past depth 6 and drops properties
 below that, so a parameter can be on the wire and missing from it. Use
 `openclaw proxy run`, which captures the request bytes, or a run against a local
-OpenAI-compatible stub.
+OpenAI-compatible stub. `openclaw proxy run` needs
+`models.providers.openai.request.allowPrivateNetwork: true` added for the run:
+the proxy is on loopback, and without that opt-in the transport's own guard
+refuses every model fetch with `SsrFBlockedError` before a request leaves the
+process. The tracked configuration does not carry it, since it is a debugging
+opt-in rather than something a deployed run needs.
 
 Runtime reports are not a substitute either: `tools.effective` projects a warm
 MCP catalog it never connects.
