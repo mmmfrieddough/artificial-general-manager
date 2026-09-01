@@ -78,8 +78,19 @@ an ESPN identifier costs conversational continuity, not a wrong write.
 
 ## Consequences
 
-- Ordinary context growth is absorbed after the turn that caused it, while the
-  session is idle, rather than in front of the next message.
+- The cost lands on the turn that caused the growth rather than on whatever
+  arrives next, which matters because the next thing may be a time-critical
+  event. It is not absorbed during downtime: the check runs after the model
+  loop but before the reply is delivered, so a conversational turn that
+  compacts still holds its own reply. Measured at 3.3 seconds of compaction
+  inside a 7.3-second round trip, against 4.6 seconds for a comparable turn
+  that did not compact.
+- On a turn with delivery suppressed, which is every event injection and
+  scheduled run under ADR 0032, there is no held reply to delay. The agent has
+  already spoken through the messaging tool, which is a tool call inside the
+  loop and therefore completes before compaction. Those turns absorb a
+  compaction without anyone waiting on it, and they are the ones that run while
+  the conversation is quiet.
 - Summaries are produced by one model call, or two when the cut point lands
   inside a turn, instead of one per chunk plus a merge plus audit retries. Both
   quota and compaction duration fall.
