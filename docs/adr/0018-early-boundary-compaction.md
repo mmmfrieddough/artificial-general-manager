@@ -1,7 +1,8 @@
 # ADR 0018: Compact at completed-turn boundaries with generous task headroom
 
-**Status:** Accepted; verification obligations narrowed by ADR 0040; memory
-flush disabled by ADR 0049  
+**Status:** Accepted; compaction mode and its threshold amended by ADR 0055;
+verification obligations narrowed by ADR 0040; memory flush disabled by
+ADR 0049  
 **Date:** July 26, 2026
 
 ## Context

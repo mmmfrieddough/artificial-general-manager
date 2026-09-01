@@ -196,6 +196,23 @@ either limit is injected truncated while the file on disk stays whole, so the
 numbers are held still rather than allowed to move under the workspace with a
 release upgrade.
 
+`compaction.mode` reads as redundant and is not. The release picks `safeguard`
+for a new configuration, and `default` here is an explicit opt-out rather than
+a restatement, so deleting the line changes behaviour instead of leaving it
+alone. Only `default` carries a post-turn compaction trigger: `safeguard` takes
+ownership of compaction and switches the runtime's own post-turn check off,
+which leaves every compaction happening in front of an incoming message. What
+the lighter mode gives up is chunked summarization of a long history, summary
+quality audits, recent turns held verbatim outside the summary, and a stronger
+identifier-preservation instruction. The token-based recent tail and the
+tool-call pairing at the cut point survive either way.
+
+`compaction.reserveTokensFloor` is deliberately absent for the same reason in
+reverse. It is a floor under `reserveTokens` rather than a separate threshold,
+and raising it moves the pre-run check below the post-turn one, which would
+take the compaction back off the boundary and put it in front of the owner
+again.
+
 ## What writes nothing, and what stops it
 
 Nothing this project writes into the prompt names the facilities below. Naming

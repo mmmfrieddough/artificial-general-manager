@@ -154,9 +154,9 @@ authorized Telegram message
   effort and subscription-backed auth, and that native Codex is not selected.
 - Record the live route's effective context budget separately from the
   model-native window; assume approximately 272k for planning until verified.
-- Measure the post-compaction fixed baseline and prove that safeguard
+- Measure the post-compaction fixed baseline and prove that post-turn
   compaction triggers near the provisional 50k reserve while retaining the
-  default recent tail and three recent turns.
+  default recent tail.
 - Run a representative conversational read task from that baseline without
   planned compaction and with comfortable remaining headroom.
 - Establish how the assembled context is captured (`OQ-CONTEXT-07`) and emit it
@@ -355,7 +355,7 @@ being asked first.
    - Deterministic full/core build, context-plan measurement, stable inclusion,
      bounded detailed-file access if needed, persistent common strategy,
      canonical `STR-*` contract validation, complete lineup-skill delivery,
-     safeguard compaction/retained-tail verification, representative
+     post-turn compaction/retained-tail verification, representative
      post-compaction task measurement, and a small manual behavior exercise.
    - Measure the complete assembled context and select full-handbook inclusion
      or core-plus-bounded-file access through attention, latency, cost, caching,

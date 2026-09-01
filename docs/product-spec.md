@@ -995,14 +995,18 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 #### 5.4.3 Session history, compaction, and open memory
 
-- **FR-COMPACT-001:** OpenClaw must use safeguard compaction after successful
+- **FR-COMPACT-001:** OpenClaw must use post-turn threshold compaction after successful
   completed turns with enough reserved headroom for a representative new task.
   The initial target is 50,000 reserved tokens, or the pinned-release
   equivalent of triggering near 80–85% of the selected route's active window.
+  The configured compaction mode must be one that carries a post-turn
+  trigger.
 - **FR-COMPACT-002:** Keep the pinned release's default recent-tail behavior
-  when verified: approximately 20,000 transcript tokens, three recent
-  user/assistant turns, tool-call/result pairing, and strict identifier
-  preservation remain verbatim across compaction.
+  when verified: approximately 20,000 transcript tokens and tool-call/result
+  pairing remain verbatim across compaction. Recent-turn preservation outside
+  summarization and the stronger identifier-preservation instruction belong to
+  the summarization mode this installation does not run, and are not in
+  force.
 - **FR-COMPACT-003:** Compaction summaries are low-authority conversational
   continuity. No correctness-critical, authorization-relevant, current-state,
   pending-action, scheduler, event-checkpoint, or write-result fact may exist
@@ -2141,7 +2145,7 @@ The first useful end-to-end release is accepted when all of the following are de
     embedded runtime using the standard reasoning effort. Subscription
     authentication survives the required unattended/restart smoke test, and
     the native Codex harness is not selected.
-18. The live route's effective context budget is recorded; safeguard
+18. The live route's effective context budget is recorded; post-turn
     compaction triggers near the verified 50k-reserve equivalent, preserves
     the recent verbatim tail, and the complete first-slice workflow finishes
     from a post-compaction baseline without planned compaction.
