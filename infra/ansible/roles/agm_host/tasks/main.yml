@@ -6,12 +6,11 @@
       - agm_codex_auth_json | default("") | length > 0
       - agm_owner_telegram_id | default("") is match('[0-9]+\Z')
     fail_msg: >-
-      agm_telegram_bot_token and agm_codex_auth_json are required, and
-      agm_owner_telegram_id has to be a bare number. Missing one of the first
-      two leaves a unit that starts, fails, and exhausts its restart limit
-      inside the first ten seconds of the boot. An id that is absent or carries
-      anything else reaches the allowlist as it stands, leaving a gateway that
-      runs and answers nobody.
+      The deployment has to supply agm_telegram_bot_token, agm_codex_auth_json,
+      and agm_owner_telegram_id as a bare number. Without a token or a
+      credential the unit starts, fails, and exhausts its restart limit inside
+      the first ten seconds of the boot; without a usable id the gateway runs
+      and answers nobody.
 
 # The provider's image ships `PasswordAuthentication yes`, so this is the line
 # that closes it rather than a restatement.
@@ -116,9 +115,9 @@
     - "{{ agm_artifacts }}"
     - /usr/local/lib/agm
 
-# Traversable, unlike the two above: the gateway opens its configuration as its
-# own user, and a directory it cannot enter reads to the release as a missing
-# configuration, which it replaces with defaults rather than refusing to start.
+# Traversable, unlike the directories above: the gateway opens its configuration
+# as its own user, and a directory it cannot enter reads to the release as a
+# missing configuration, which it replaces with defaults rather than refusing.
 - name: Create the configuration directory
   ansible.builtin.file:
     path: "{{ agm_config_dir }}"
@@ -163,15 +162,15 @@
     mode: "0644"
   notify: Restart the gateway
 
-# The workspace path comes from the same variable the assembly unit is given,
-# so the configuration cannot name a directory nothing assembles. Getting that
-# wrong is silent: the runtime seeds a workspace of its own and the agent
-# answers normally having never loaded its operating contract.
+# The workspace path renders from the same variable the assembly unit is given,
+# so the configuration cannot name a directory nothing assembles.
 - name: Write the installation values the configuration includes
   ansible.builtin.template:
     src: installation.json.j2
     dest: "{{ agm_config_dir }}/installation.json"
     mode: "0644"
+  # The rendered allowlist carries the owner id, which the deployment holds as
+  # a secret.
   no_log: true
   notify: Restart the gateway
 
