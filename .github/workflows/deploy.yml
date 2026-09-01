@@ -42,6 +42,15 @@ jobs:
             echo "CODEX_AUTH_JSON is not JSON, so nothing on the host would authenticate."
             exit 1
           fi
+          # An id with a stray character or a pasted handle in it renders into
+          # the allowlist as it stands, and the deploy stays green over a bot
+          # that answers nobody.
+          case "$AGM_OWNER_TELEGRAM_ID" in
+            *[!0-9]*)
+              echo "AGM_OWNER_TELEGRAM_ID is not a bare number, so the agent would answer nobody."
+              exit 1
+              ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

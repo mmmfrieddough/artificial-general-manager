@@ -124,6 +124,7 @@
     owner: root
     group: root
     mode: "0755"
+  notify: Restart the gateway
 
 - name: Copy the workspace and the packages the adapters come from
   ansible.posix.synchronize:
@@ -266,7 +267,8 @@
   ansible.builtin.command:
     cmd: systemctl reset-failed openclaw-gateway.service
   changed_when: false
-  # A unit that has never been loaded has no failure to clear.
+  # A fresh host has no loaded unit to clear, which systemctl calls an error.
+  # Anything else it could report is reported again by the task below.
   failed_when: false
 
 - name: Enable the gateway

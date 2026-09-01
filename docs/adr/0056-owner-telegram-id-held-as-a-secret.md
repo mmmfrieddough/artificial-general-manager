@@ -27,9 +27,9 @@ separately.
 What the table did not weigh is publication. This repository is intended to be
 published, and a public repository's workflow logs are public with it. Variables
 are not masked, so anything that prints one carries the id into a log that
-outlives the run: a task's arguments, a diff enabled while debugging, a
-convenience line echoed into a summary. Each of those is a change someone makes
-for an unrelated reason.
+outlives the run: a task's arguments, a diff enabled while debugging, a line
+echoed to see what a step received. Each of those is a change someone makes for
+an unrelated reason.
 
 ## Decision
 
@@ -39,10 +39,12 @@ identifies the owner; variables hold the rest. The two values that stay
 variables, the hostname and the SSH public keys, identify neither.
 
 **The file it lands in on the host is not treated as secret.** It is installed
-world-readable beside the agent configuration, at the same mode, because the
-Gateway opens both as its own unprivileged user. The classification decided here
-is about the deployment's store and the logs its runs produce, not about the
-value at rest on a single-purpose host.
+at the same mode as the agent configuration beside it, which the Gateway opens
+as its own unprivileged user and which is no more secret for holding half the
+same values. A narrower mode is available and buys nothing: the host carries one
+unprivileged account and it is the Gateway's. The classification decided here is
+about the deployment's store and the logs its runs produce, not about the value
+at rest on a single-purpose host.
 
 ## Alternatives rejected
 
@@ -60,9 +62,9 @@ immutable so an approval could not persist into it either.
 
 ## Consequences
 
-- Masking applies to whatever a run prints, including a line added later for
-  another purpose, so the exposure is closed at the store rather than at each
-  place that might print.
+- Redaction covers a run's log output whatever put the value there, including a
+  line added later for another purpose, so the exposure is closed at the store
+  rather than at each place that might print.
 - The value cannot be read back out of the deployment once set. Recovering it
   means reading the sender back from the Bot API again, which is one request and
   needs no host.

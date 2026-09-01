@@ -2,17 +2,18 @@
 
 `infra/ansible/roles/agm_host/` holds it, and `infra/ansible/host.yml` is what
 applies it. The role says why each part of it is there. What it does not hold
-is the agent's own configuration: it installs `openclaw/config/openclaw.json`
-as it stands and points OpenClaw at it, which is the division
-`docs/architecture.md` §9.3 draws.
+is the portable agent configuration: it installs `openclaw/config/openclaw.json`
+as it stands and points OpenClaw at it, writing only the installation values
+that file includes, which is the division `docs/architecture.md` §9.3 draws.
 
 The server keeps the distribution image it was created from. Nothing repartitions
 it, and the keys the provider installed at creation are what reach it, so the
 only things delivered from outside the repository are the three the agent needs:
-`/etc/openclaw/secrets.env`, which is how the Gateway is given its bot token;
-`/etc/openclaw/installation.json`, which is the file the configuration includes;
-and the Codex credential the model route authenticates with. The deploy writes
-all three on every run.
+the bot token, which reaches the Gateway through `/etc/openclaw/secrets.env`;
+the owner's numeric Telegram id, which the role renders into the
+`/etc/openclaw/installation.json` the configuration includes; and the Codex
+credential the model route authenticates with. The deploy writes all three on
+every run.
 
 The Codex credential is delivered rather than installed. `secrets.env` is read
 by systemd as root before the service drops privileges, so root may keep it; the
