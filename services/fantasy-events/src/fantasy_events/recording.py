@@ -11,7 +11,6 @@ from typing import Any
 
 from espn_fantasy import (
     League,
-    Player,
     StatLine,
     Team,
     read_pending_transactions,
@@ -34,6 +33,7 @@ be asked for again after it is over."""
 WAIVER_STATUS = "espn.waiver_status"
 WAIVER_ORDER = "espn.waiver_order"
 PENDING_TRANSACTIONS = "espn.pending_transactions"
+PENDING_TRANSACTION = "espn.pending_transaction"
 TRANSACTION = "espn.transaction"
 WEEKLY_PROJECTION = "espn.weekly_projection"
 SEASON_PROJECTION = "espn.season_projection"
@@ -71,13 +71,17 @@ async def record_waiver_state(
             subject=where,
             value=_value(sorted(record.transaction_id for record in pending)),
         ),
+        # One id reports a different stage in each view, so a single subject
+        # holding both would read as a transition on every poll.
         *(
             observations.record(
-                kind=TRANSACTION,
-                subject=record.transaction_id,
-                value=_value(asdict(record)),
+                kind=kind, subject=record.transaction_id, value=_value(asdict(record))
             )
-            for record in (*pending, *history)
+            for kind, records in (
+                (PENDING_TRANSACTION, pending),
+                (TRANSACTION, history),
+            )
+            for record in records
         ),
     ]
     return sum(recorded)
@@ -88,9 +92,10 @@ async def record_projections(
 ) -> int:
     """Record what ESPN currently projects for the weeks still worth asking about.
 
-    The players are the most widely owned rather than a chosen set: which ones
-    they are does not matter to the comparison, only that the same player is
-    read for the same week twice.
+    The players are whoever is most widely owned when the read is made, so a
+    player who falls out of that set stops being read and contributes no pair.
+    Which players they are does not matter to the comparison, only that enough
+    of them stay in the set across the weeks either side of one being played.
     """
     # ESPN reports a period the league's own season has not reached yet while
     # already publishing a projection for its first week.
@@ -109,25 +114,19 @@ async def record_projections(
         for player in read.players:
             recorded += observations.record(
                 kind=WEEKLY_PROJECTION,
-                subject=f"{league.season}/{week}/{player.player_id}",
+                subject=f"{league.season}/{league.league_id}/{week}/{player.player_id}",
                 value=_projection(
                     player.pregame_projection(season=league.season, scoring_period=week)
                 ),
             )
             if week == current:
                 # The same figure whichever week's read carried it back.
-                recorded += _record_season_projection(observations, player, league)
+                recorded += observations.record(
+                    kind=SEASON_PROJECTION,
+                    subject=f"{league.season}/{league.league_id}/{player.player_id}",
+                    value=_projection(player.season_projection(season=league.season)),
+                )
     return recorded
-
-
-def _record_season_projection(
-    observations: SqliteObservations, player: Player, league: League
-) -> bool:
-    return observations.record(
-        kind=SEASON_PROJECTION,
-        subject=f"{league.season}/{player.player_id}",
-        value=_projection(player.season_projection(season=league.season)),
-    )
 
 
 def _waiver_status(league: League) -> str:

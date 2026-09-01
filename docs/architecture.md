@@ -779,7 +779,7 @@ enforced (ADR 0043).
 ```text
 Persistent systemd services:
   openclaw-gateway.service
-  fantasy-events.service           # added in the event slice
+  fantasy-events.service
 
 OpenClaw-owned stdio children:
   espn-fantasy-mcp

@@ -8,6 +8,7 @@ before the league is connected finds no installation and waits.
 
 import asyncio
 import logging
+import sqlite3
 import time
 
 from espn_fantasy import read_league
@@ -38,10 +39,6 @@ PROJECTION_INTERVAL = 21600.0
 """Seconds between projection reads. A stored projection moves over days, and
 this is several reads per week either side of a week being played."""
 
-RETRY_INTERVAL = 300.0
-"""How long an unconfigured or unreachable installation waits before looking
-again."""
-
 _logger = logging.getLogger(__name__)
 
 
@@ -55,20 +52,21 @@ async def serve(*, once: bool = False) -> None:
     projections_due = 0.0
     try:
         while True:
-            delay = WAIVER_INTERVAL
             try:
                 projections_due = await _poll(http, observations, projections_due)
             except NotConfigured as absent:
                 _logger.info(
                     "waiting for an installation", extra={"detail": absent.detail}
                 )
-                delay = RETRY_INTERVAL
-            except EspnTransportError as failure:
+            except (EspnTransportError, OSError, sqlite3.Error) as failure:
+                # ESPN, the disk, and the file this writes to are the three
+                # that fail on their own. A poll lost to one costs a poll; the
+                # process exiting costs the season, because systemd stops
+                # restarting a unit that keeps failing and nothing says so.
                 _logger.warning("poll failed", extra={"detail": str(failure)})
-                delay = RETRY_INTERVAL
             if once:
                 return
-            await asyncio.sleep(delay)
+            await asyncio.sleep(WAIVER_INTERVAL)
     finally:
         await http.aclose()
         observations.close()

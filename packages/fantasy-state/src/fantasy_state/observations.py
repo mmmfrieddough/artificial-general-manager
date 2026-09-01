@@ -61,7 +61,7 @@ class SqliteObservations:
         if latest == value:
             return False
         self._connection.execute(
-            "INSERT OR REPLACE INTO observations (kind, subject, observed_at, value)"
+            "INSERT INTO observations (kind, subject, observed_at, value)"
             " VALUES (?, ?, ?, ?)",
             (kind, subject, self._now(), value),
         )

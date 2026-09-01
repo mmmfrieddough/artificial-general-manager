@@ -138,7 +138,7 @@ class WaiverStatus:
     """
 
     last_execution: datetime | None
-    """When claims last processed. Nothing before the first run of a season."""
+    """When claims last processed, and nothing where ESPN sent none."""
 
     runs: Mapping[datetime, int]
     """How many transactions each run processed, keyed by the run's own

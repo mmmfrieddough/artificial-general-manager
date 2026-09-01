@@ -191,9 +191,9 @@ async def test_an_unhonoured_view_is_not_a_league_without_rules() -> None:
 
 
 def test_a_league_whose_runs_have_all_been_idle_still_parses() -> None:
-    # ESPN adds the key only once a run has something to do, so a preseason
-    # league is read with it missing. Raising there would leave the waiver
-    # instrumentation failing for every poll before the first claim.
+    # ESPN adds `waiverProcessStatus` only once a run has something to do, so
+    # a preseason league is read with it missing. Raising there would leave the
+    # waiver instrumentation failing for every poll before the first claim.
     league = parse_league(league_body(waiver_last_execution=None))
 
     assert league.waiver_status.runs == {}

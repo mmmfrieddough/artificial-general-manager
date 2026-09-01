@@ -175,6 +175,7 @@ def responder(
 ) -> tuple[list[int], Callable[[httpx.Request], httpx.Response]]:
     """A stand-in league, and the scoring periods its player reads asked for."""
     asked: list[int] = []
+    history = [{**record, "type": "WAIVER_HISTORY"} for record in pending]
 
     def handle(request: httpx.Request) -> httpx.Response:
         views = request.url.params.get_list("view")
@@ -183,7 +184,9 @@ def responder(
         if "mPendingTransactions" in views:
             return httpx.Response(200, json={"pendingTransactions": pending})
         if "mTransactions2" in views:
-            return httpx.Response(200, json={"transactions": []})
+            # The history carries the same ids under its own stage token, so
+            # both views describe one claim and describe it differently.
+            return httpx.Response(200, json={"transactions": history})
         if "kona_player_info" in views:
             week = int(request.url.params["scoringPeriodId"])
             asked.append(week)
@@ -196,7 +199,8 @@ def responder(
 async def test_a_poll_that_saw_nothing_move_records_nothing(tmp_path: Any) -> None:
     # Every value is read again every poll, so a reading that does not compare
     # equal to itself turns the record into a poll trace and buries the moment
-    # a figure actually changed.
+    # a figure actually changed. A claim ESPN reports in both transaction views
+    # is where that goes wrong first: the two payloads disagree by design.
     _, handle = responder(pending=[claim_body()])
     http = build_client(handle)
     observations = open_observations(tmp_path / "observations.sqlite3")
@@ -242,7 +246,7 @@ async def test_a_week_already_played_is_asked_for_again(tmp_path: Any) -> None:
 
     assert asked == [1, 2, 3, 4]
     assert observations.history(
-        kind=WEEKLY_PROJECTION, subject=f"{SEASON}/1/{PLAYER_ID}"
+        kind=WEEKLY_PROJECTION, subject=f"{SEASON}/{LEAGUE_ID}/1/{PLAYER_ID}"
     )
 
 
@@ -259,6 +263,6 @@ async def test_a_projection_that_moved_after_its_week_is_kept_beside_the_old_one
             await http.aclose()
 
     held = observations.history(
-        kind=WEEKLY_PROJECTION, subject=f"{SEASON}/1/{PLAYER_ID}"
+        kind=WEEKLY_PROJECTION, subject=f"{SEASON}/{LEAGUE_ID}/1/{PLAYER_ID}"
     )
     assert [json.loads(entry.value)["points"] for entry in held] == [14.7, 9.2]
