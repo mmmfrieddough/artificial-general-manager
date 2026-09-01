@@ -1,6 +1,6 @@
 # ADR 0032: Suppressed-by-default delivery, explicit notification, and short turns
 
-**Status:** Accepted
+**Status:** Accepted; notification threshold, priority assignment, and rate limits filled in by ADR 0056
 **Date:** July 31, 2026
 **Amends:** ADR 0006 (queue mode and delivery semantics)
 **Evidence:** `docs/archive/openclaw-telegram-delivery-and-interaction.md`
