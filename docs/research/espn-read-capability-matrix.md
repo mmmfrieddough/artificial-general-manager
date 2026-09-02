@@ -38,6 +38,10 @@ The team and roster surface, §2, §4.2 and §4.3, was read on **August 19,
 project's own library reads rather than a prober. It adds five observations
 and retracts nothing.
 
+The availability surface, §4.3, was re-read on **September 2, 2026** against
+the same league, over 1,036 player-pool entries, with week 1 still unplayed.
+It retracts one August 19 claim and adds §4.3.1.
+
 The league-configuration surface, §4.1, was read on **August 19, 2026** against
 the same league in the same preseason state, through the project's own library
 read. It adds five observations and retracts nothing.
@@ -297,14 +301,48 @@ all, and whether an abandoned team that once had an owner keeps the keys.
 | `player.fullName`, `…firstName`, `…lastName`, `…jersey` | `kona_player_info` | yes | `jersey` absent from `mRoster` | Player identity |
 | `player.proTeamId` | both | yes | always | NFL team. Join key to §5 |
 | `player.defaultPositionId`, `…eligibleSlots[]` | both | yes | always | **Eligibility.** `eligibleSlots` is the authoritative list |
-| `player.injuryStatus` | both | **not always** | absent on every D/ST row | `ACTIVE` observed. Distinct from the entry-level field. **Retracted:** the earlier "always" was read off skill players. Over 705 entries it is absent on exactly the 63 position-16 rows and present on every other, so a defence has no injury status while `player.injured` is still sent for one |
-| `player.injured`, `…active`, `…droppable` | both | yes | always | `droppable: false` observed on three players, which is the undroppable list |
+| `player.injuryStatus` | both | **not always** | absent on defences, and on some players ESPN carries as free agents | Seven tokens observed. Distinct from the entry-level field. §4.3.1 carries the distribution and retracts the August 19 reading of what the absence means |
+| `player.injured`, `…active`, `…droppable` | both | yes | always | `droppable: false` observed on three players, which is the undroppable list. `active` is true on out, injured-reserve and suspended rows alike, so it separates nothing about availability; `injured` is true on only two of the seven tokens (§4.3.1) |
 | `player.ownership.percentOwned`, `…percentStarted`, `…averageDraftPosition`, `…auctionValueAverage` | both | yes | always | Market signal, league-independent |
 | `player.seasonOutlook` | both | yes | always | ESPN prose |
 | `player.lastNewsDate`, `…lastVideoDate` | both | yes | always | Freshness of ESPN's own coverage |
 | `player.draftRanksByRankType` | `kona_player_info` | yes | always | Format-keyed ranks, not league-computed (`espn-draft-api.md` §9) |
 | `player.stats[]` | both | yes | see §4.4 | Projections and actuals |
 | `player.stats[]` under `mRoster` | `mRoster` | yes | always | **The set is ESPN's choice, not the caller's.** No `X-Fantasy-Filter` applies to this view, and it returned 318 records across four 16-player rosters in preseason: season actual and season projection for 2025 and 2026, and a weekly projection whose `externalId` is the `{season}{period}` form rather than the game id §4.4 records for a weekly actual. Whether an in-season weekly actual arrives here keyed by game id is **unobserved** |
+
+#### 4.3.1 The availability tokens, and the two flags beside them
+
+**Observed September 2, 2026.** One `kona_player_info` call over the whole
+pool, 1,036 entries, `scoringPeriodId` 1 and no 2026 NFL game played.
+`player.injuryStatus` carries seven tokens:
+
+| Token | Entries | `player.injured` | `player.active` | Positions carrying it |
+|---|---|---|---|---|
+| `ACTIVE` | 807 | false | true | QB, RB, WR, TE, K |
+| `QUESTIONABLE` | 122 | false | true | QB, RB, WR, TE, K |
+| `INJURY_RESERVE` | 54 | true | true | QB, RB, WR, TE |
+| absent | 42 | false | true | D/ST, QB, RB, WR |
+| `OUT` | 9 | true | true | RB, WR, TE |
+| `DAY_TO_DAY` | 1 | false | true | RB |
+| `SUSPENSION` | 1 | false | true | WR |
+
+`DOUBTFUL` was not observed, a week out from the first game and with no club
+having filed one. `DAY_TO_DAY` is not an NFL game designation, and the one row
+carrying it read `injured: false`.
+
+**Retracted:** the August 19 reading that the field is absent on exactly the
+position-16 rows. It is absent on the 32 defences and on ten other rows: Adam
+Thielen, Derek Carr, Amari Cooper, Mike Williams, C.J. Ham, David Bell, Robert
+Woods, Jordan Travis, Trishton Jackson and Chris Conley. All ten are
+`FREEAGENT` in the pool; six carry a `proTeamId` and four carry `0`.
+**Inferred:** these are players with no current NFL club whom ESPN still
+lists, which is why it publishes no designation for them.
+
+Every one of those ten reads `active: true`, as does every `OUT`,
+`INJURY_RESERVE` and `SUSPENSION` row. `player.active` therefore says nothing
+about whether a player can play, and `player.injured` marks only `OUT` and
+`INJURY_RESERVE`. The absence of `injuryStatus` is a designation ESPN did not
+publish, not an available player.
 
 ### 4.4 Projections and actual results
 
@@ -1238,6 +1276,7 @@ Named so none of it is mistaken for established.
 | Any `true` value of `lineupLocked`, `rosterLocked`, `tradeLocked`, or `isTransactionLocked` | Preseason: no game had started | Confidence that the lock fields are the ones that move |
 | Live game state, and any value of `statsOfficial` at all | Same. The field is absent from every record rather than `false` | The live half of `FR-REASON-011`. Game state is currently carried by the three lock flags alone, and none of those has been seen `true` either |
 | Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape |
+| A `DOUBTFUL` value of `player.injuryStatus` | Read a week out from the first game, before any club files one | Whether ESPN spells that designation the way it spells the three beside it (§4.3.1) |
 | Whether a past period's stored projection is the in-force one | Needs two reads of one week separated by that week | The other half of `OQ-ESPN-03` and `FR-REASON-020` |
 | A claim processing under `waiverOrderReset: false` | One has now processed under `true`, and moved no team's rank (§7.1) | Proof that the two waiver models differ in effect at all. Processing behaviour is `OQ-ESPN-05` |
 | A trade expiring unanswered, and one a league manager upheld | Every other outcome is now observed (§7.5, §7.6). No offer was left to lapse, and `TRADE_UPHOLD` has still never been sent | Whether either produces a record shape the observed paths do not |

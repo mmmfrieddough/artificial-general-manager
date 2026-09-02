@@ -1,5 +1,23 @@
 """Shared canonical state for the source integrations."""
 
+from .availability import (
+    ESPN_FANTASY_PROVIDER,
+    AvailabilityAuthority,
+    AvailabilityFact,
+    EspnAvailability,
+    EspnPlayerStatus,
+    GameDesignation,
+    GameScope,
+    InactiveListRow,
+    InactiveListStatus,
+    Participation,
+    ParticipationVerdict,
+    PracticeParticipation,
+    SourceAttribution,
+    WeeklyInjuryReport,
+    espn_availability,
+    resolve_game_participation,
+)
 from .read_cache import (
     CACHE_LIFETIME,
     REFRESH_LEASE,
@@ -11,9 +29,25 @@ from .read_cache import (
 
 __all__ = [
     "CACHE_LIFETIME",
+    "ESPN_FANTASY_PROVIDER",
     "REFRESH_LEASE",
+    "AvailabilityAuthority",
+    "AvailabilityFact",
+    "EspnAvailability",
+    "EspnPlayerStatus",
+    "GameDesignation",
+    "GameScope",
+    "InactiveListRow",
+    "InactiveListStatus",
+    "Participation",
+    "ParticipationVerdict",
+    "PracticeParticipation",
+    "SourceAttribution",
     "SqliteReadCache",
     "UnknownSchema",
+    "WeeklyInjuryReport",
     "connect",
+    "espn_availability",
     "open_read_cache",
+    "resolve_game_participation",
 ]
