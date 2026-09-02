@@ -2,7 +2,7 @@
 
 **Status:** Durable product source of truth  
 **Audience:** Product owner, implementers, reviewers, and operating agents  
-**Last updated:** August 21, 2026
+**Last updated:** September 1, 2026
 **Strategy contract:** `docs/strategy-spec.md`
 **Conduct contract:** `docs/conduct-policy.md`
 
@@ -232,7 +232,7 @@ may produce a compact no-action plan.
 1. Receive a thin event envelope in the main session.
 2. Reload authoritative state rather than treating the event as complete context.
 3. Select the appropriate specific workflow.
-4. Notify the owner only when the result is actionable or interesting under the configured policy.
+4. Notify the owner under `FR-EVENT-014`.
 
 ### WF-09 — Scheduled review
 
@@ -323,8 +323,11 @@ Applicable only where the configured review mode is a league vote.
 - **FR-CONV-013:** The agent selects notification loudness when it sends, using
   the platform's silent-send option to distinguish a message that should alert
   the owner from one that should appear quietly. Loudness is a conclusion about
-  what was found, not a property of the triggering event. A notification
-  carrying an action deadline must never be sent silently.
+  what was found, not a property of the triggering event. Three classes alert:
+  a notification carrying an action deadline, which must never be sent silently
+  and which no clock may defer; one reporting an action already taken for the
+  owner; and one reporting something broken that stops the agent working.
+  Everything else is sent silently.
 - **FR-CONV-014:** Agent turns must stay short. A turn spans one input through
   its final output, including internal tool calls and model continuations.
   Short turns are what make queue serialization, unreliable mid-turn steering,
@@ -1414,7 +1417,14 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-EVENT-024:** The event envelope's `priority` field governs queue-mode
   selection. It is an inbound property determining how urgently the event is
   handled and must not be used to control outbound notification loudness, which
-  is decided after reasoning under `FR-CONV-013`.
+  is decided after reasoning under `FR-CONV-013`. An event is urgent when
+  handling it after the current turn would cost something unrecoverable: a lock
+  or deadline passing, a bounded window closing, or a write leaving on
+  authority that has just become invalid. Over the `FR-EVENT-006` registry that
+  is an authentication failure, waiver processing completing, and a
+  starter-status change for a player on the owner's roster whose lock has not
+  passed. Everything else is routine, and each urgent case must be decided from
+  state the watcher already holds rather than from a configured clock.
 - **FR-EVENT-025:** Interrupting an active run ends the current turn, so the
   replacing turn assembles a fresh current fantasy reference rather than
   continuing against the turn-start snapshot. When the agent handles an
@@ -1428,10 +1438,14 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - **FR-EVENT-008:** Event delivery is best effort with simple durability, not lossless or exactly-once.
 - **FR-EVENT-009:** On an ordinary Gateway failure, the watcher should not advance the affected checkpoint and should retry later.
 - **FR-EVENT-010:** Stable event IDs/idempotency keys should be used where supported. Duplicate, delayed, collapsed, or rarely missed notifications in edge cases are acceptable.
-- **FR-EVENT-011:** The initial system must not add a custom debounce or transactional outbox without demonstrated need.
+- **FR-EVENT-011:** The initial system must not add a custom debounce or transactional outbox without demonstrated need. The same refusal governs the speaking path: notification deduplication must rest on the agent's retained context and on current state, not on a stored record of what was sent.
 - **FR-EVENT-012:** An outbox may be reconsidered if large backlogs, replay inspection, independent source advancement, or strict multi-source ordering becomes necessary.
 - **FR-EVENT-013:** Permanently malformed data should not block useful monitoring forever; the initial handling may remain simple and bounded.
-- **FR-EVENT-014:** The agent should notify only when a change is actionable or interesting under the committed notification policy. Exact thresholds are unresolved. The mechanism that makes this implementable is `FR-CONV-010`: an event turn concluding that nothing is notable simply does not invoke the messaging tool.
+- **FR-EVENT-014:** The agent must notify when the owner's action changes
+  rather than when a value moves, under the two closed lists and the quiet
+  default that `docs/strategy-spec.md` §8 states and ADR 0056 reasons for. The
+  mechanism that makes this implementable is `FR-CONV-010`: an event turn
+  concluding that nothing is notable simply does not invoke the messaging tool.
 - **FR-EVENT-015:** Independent periodic reconciliation triggers must make the agent reload and analyze the complete relevant current league state, so missed or collapsed incremental updates are eventually reconciled into current recommendations and notifications.
 - **FR-EVENT-016:** Periodic reconciliation is required to recover useful current-state awareness, but it does not promise reconstruction or notification of every missed historical transition.
 - **FR-EVENT-017:** Event routing must establish current league/season state,

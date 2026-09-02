@@ -28,8 +28,9 @@ reads it.
 The other two sit in one file at
 `${XDG_CONFIG_HOME:-$HOME/.config}/agm/secrets.env`. `TELEGRAM_BOT_TOKEN` is
 the same variable in the same file shape the deployed host is given at
-`/etc/openclaw/secrets.env`; the owner id is read only here, since nothing
-writes the deployed installation's own yet.
+`/etc/openclaw/secrets.env`; `AGM_OWNER_TELEGRAM_ID` is the same name the
+deployment holds as a repository secret and renders into the host's own
+`installation.json`.
 
 ```console
 TELEGRAM_BOT_TOKEN=...

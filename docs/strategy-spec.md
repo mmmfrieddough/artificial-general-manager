@@ -1,7 +1,7 @@
 # Fantasy Strategy and Procedure Specification
 
 **Status:** Authoritative implementation-facing strategy source  
-**Last updated:** August 15, 2026  
+**Last updated:** September 1, 2026  
 **Related:** `docs/product-spec.md`, `docs/architecture.md`,
 `docs/testing-strategy.md`, `docs/context-plan.md`, `docs/roadmap.md`, and
 `docs/open-questions.md`
@@ -1419,8 +1419,8 @@ notification and action policy.
 7. Invalidate only affected installation-owned work; changed actions require
    fresh authorization.
 8. Run and verify the owning workflow.
-9. Notify only for changed recommendation/action/deadline, failure, unexpected
-   mutation, material uncertainty, or autonomous action.
+9. Notify under the §8 policy, which decides an unexpected mutation and a
+   material uncertainty by whether the owner's action changes.
 10. Leave watcher checkpoints, retries, and delivery guarantees to the
     watcher.
 
@@ -1647,12 +1647,37 @@ does not delete one merely because it is absent from the baseline catalog.
 - Events accelerate awareness. Weekly planning remains the independent
   full-state recovery path.
 
-Cadence never creates a notification obligation. Notify for decisions,
-material recommendation/risk changes, autonomous actions, write or lifecycle
-failure, illegality, material service degradation, and important phase or
-capability transitions. Remain quiet for unchanged optimization, successful
-verification, duplicates, superseded states, harmless scheduler repair, and
-no-action plans.
+Cadence never creates a notification obligation. The threshold is whether the
+owner's action changes rather than how far a number moved: a small change that
+flips the recommended action is worth sending, and a large one that leaves
+every decision where it was is not.
+
+Always notify for a decision the owner has to make, a recommendation whose
+action changed since they were last told, an action taken under standing
+authority said once when it is taken, an illegal roster, a phase or capability
+transition that changes what the owner can ask for, and any fault that stands:
+a write that failed or whose outcome is unknown, or a source, credential, or
+capability state that stops work the agent would otherwise have done. Never notify on its own for a duplicate, a superseded intermediate state,
+an unchanged conclusion, successful verification, successful internal repair
+including harmless scheduler reconciliation, or a healthy no-action plan.
+Anything neither list names is quiet, unless an action deadline the owner can
+still act on says otherwise, or an obligation stated elsewhere here or in the
+operating contract does: the draft tier sheet and a lost draft schedule are
+both such obligations. The lists close against the agent promoting something on
+its own judgment, and directive memory may narrow either one and may never
+widen it.
+
+Rate is bounded by shape rather than by a counter. A message carries a
+conclusion and not an event, so a backlog read at once collapses to the
+decisions it moved. A standing condition speaks when it begins, and again when
+it clears if the owner was told about it, rather than on every poll between.
+"Already said" covers conclusions and never covers an action taken, which
+always speaks once.
+
+Loudness follows `FR-CONV-013`: alert for an action deadline, an action already
+taken for the owner, or something broken that stops the agent working, and send
+everything else silently. There are no quiet hours, so no message waits on a
+clock; the silent send is what keeps a routine one from interrupting.
 
 ## 9. Artifact and responsibility map
 
@@ -1696,6 +1721,7 @@ an agent that complies until the first case that matters.
 | STR-WF-DRAFT | Draft skills, and the owner-facing tier sheet whose fields it determines | Repository |
 | STR-SKILL-* contracts | Corresponding skill bodies or generated inputs | Repository |
 | Baseline schedule purposes and cadence constraints | Scheduling policy | Repository |
+| Notification threshold, lists, rate bounds, and loudness | Deployed operating contract | Repository |
 | Concrete timestamps, recurrences, enabled state, and job instances | Runtime scheduler state | Agent/installation |
 | League/season/phase, roster, lineup, projections, resources, offers, jobs | Timestamped current operational context/tools | Approved sources/tools |
 | Owner preferences, house rules, league conventions | Directive memory (`USER.md`) | Agent under memory policy |
@@ -1824,8 +1850,7 @@ The following remain open in `docs/open-questions.md`:
 - supported phase/bracket fields and calculations;
 - memory-versus-configuration boundary and measured budgets (both memory
   layers are resolved by ADR 0027; open memory is separately
-  fixed by ADR 0019);
-- notification thresholds and rate limits; and
+  fixed by ADR 0019); and
 - whether another outgoing search/proposal satisfies an enabled weekly trade
   challenge.
 

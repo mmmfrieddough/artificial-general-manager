@@ -13,6 +13,7 @@ from functools import cache
 
 from .availability import VACANT_SLOT_SHARE
 from .draft_board import BoardEntry, ValueBoard, replacement_levels
+from .eligibility import build_slot_graph
 from .position import Position
 
 
@@ -212,23 +213,28 @@ def _solve_lineup(
         ((points(player), player) for player in players),
         key=lambda pair: (-pair[0], pair[1].player_id),
     )
-    slots = tuple(sorted(starting_slots))
+    graph = build_slot_graph(
+        {player.player_id: player.eligible_slots for player in players},
+        starting_slots=starting_slots,
+    )
+    slots = tuple(graph.seats)
 
     @cache
     def fill(index: int, remaining: tuple[int, ...]) -> tuple[float, tuple[int, ...]]:
         if index == len(scored):
             return 0.0, ()
         score, player = scored[index]
+        eligible = graph.slots_by_player[player.player_id]
         best, chosen = fill(index + 1, remaining)
         for seat, slot in enumerate(slots):
-            if remaining[seat] and slot in player.eligible_slots:
+            if remaining[seat] and slot in eligible:
                 after = (*remaining[:seat], remaining[seat] - 1, *remaining[seat + 1 :])
                 below, taken = fill(index + 1, after)
                 if score + below > best:
                     best, chosen = score + below, (player.player_id, *taken)
         return best, chosen
 
-    starting_points, starters = fill(0, tuple(starting_slots[slot] for slot in slots))
+    starting_points, starters = fill(0, tuple(graph.seats.values()))
     started = set(starters)
     bench_points = VACANT_SLOT_SHARE * sum(
         score for score, player in scored if player.player_id not in started

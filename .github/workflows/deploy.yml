@@ -24,11 +24,13 @@ jobs:
           DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+          AGM_OWNER_TELEGRAM_ID: ${{ secrets.AGM_OWNER_TELEGRAM_ID }}
         run: |
           missing=""
           [ -n "$DEPLOY_SSH_PRIVATE_KEY" ] || missing="$missing DEPLOY_SSH_PRIVATE_KEY"
           [ -n "$TELEGRAM_BOT_TOKEN" ] || missing="$missing TELEGRAM_BOT_TOKEN"
           [ -n "$CODEX_AUTH_JSON" ] || missing="$missing CODEX_AUTH_JSON"
+          [ -n "$AGM_OWNER_TELEGRAM_ID" ] || missing="$missing AGM_OWNER_TELEGRAM_ID"
           if [ -n "$missing" ]; then
             echo "The deployment has no:$missing"
             exit 1
@@ -40,6 +42,13 @@ jobs:
             echo "CODEX_AUTH_JSON is not JSON, so nothing on the host would authenticate."
             exit 1
           fi
+          # The role checks this too, but only after the server exists.
+          case "$AGM_OWNER_TELEGRAM_ID" in
+            *[!0-9]*)
+              echo "AGM_OWNER_TELEGRAM_ID is not a bare number, so the agent would answer nobody."
+              exit 1
+              ;;
+          esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -66,10 +75,11 @@ jobs:
       - name: Configure the host
         env:
           DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
-          # Read by the role through the environment, so that neither reaches
-          # the process arguments of a task.
+          # Read by the role through the environment, so that none of them
+          # reaches the process arguments of a task.
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+          AGM_OWNER_TELEGRAM_ID: ${{ secrets.AGM_OWNER_TELEGRAM_ID }}
           # A rebuild yields a new address and the provider installs a fresh
           # host key with it, so there is nothing stable to pin.
           ANSIBLE_HOST_KEY_CHECKING: "false"
