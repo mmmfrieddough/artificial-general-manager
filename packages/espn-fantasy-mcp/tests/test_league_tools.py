@@ -117,11 +117,6 @@ def structured(tool: str) -> Any:
     return result.structured_content
 
 
-WITHHELD = {"waiver_status"}
-"""Fields no tool exposes on purpose: nothing the agent does reads where waiver
-processing has got to."""
-
-
 @pytest.mark.usefixtures("configured")
 def test_the_league_record_reaches_the_agent_whole_across_the_two_tools() -> None:
     # Equality rather than inclusion: a field landing in neither tool is one
@@ -130,10 +125,7 @@ def test_the_league_record_reaches_the_agent_whole_across_the_two_tools() -> Non
     overview = structured("espn_get_league_overview")
     settings = structured("espn_get_league_settings")
 
-    assert (
-        overview.keys() | settings.keys()
-        == {field.name for field in fields(League)} - WITHHELD
-    )
+    assert overview.keys() | settings.keys() == {field.name for field in fields(League)}
 
 
 @pytest.mark.usefixtures("configured")

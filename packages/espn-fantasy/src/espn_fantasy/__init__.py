@@ -25,7 +25,6 @@ from .league import (
     RosterStructure,
     ScoringRule,
     TradeRules,
-    WaiverStatus,
 )
 from .matchups import LeagueSchedule, Matchup, MatchupSide
 from .nfl_games import NflGame, NflSeasonSchedule, ProTeam, TeamWeek, TeamWeekKind
@@ -104,7 +103,6 @@ __all__ = [
     "TradeRules",
     "Transaction",
     "TransactionItem",
-    "WaiverStatus",
     "check_connection",
     "check_credentials",
     "classify_board_write_refusal",

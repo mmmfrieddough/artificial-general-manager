@@ -9,7 +9,7 @@ knowing about it.
 import asyncio
 import logging
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from espn_fantasy import (
     read_league,
@@ -18,7 +18,12 @@ from espn_fantasy import (
     read_transactions,
 )
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
-from fantasy_state import NotConfigured, open_connection, read_installation
+from fantasy_state import (
+    NotConfigured,
+    UnknownSchema,
+    open_connection,
+    read_installation,
+)
 from fantasy_telemetry import configure, log_file
 
 from .events import Deliver, executed_transactions, record_only
@@ -40,31 +45,45 @@ async def serve(
     *,
     connect: Callable[[], EspnHttpClient] = open_connection,
     deliver: Deliver = record_only,
-    once: bool = False,
+    polls: int | None = None,
+    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
-    """Poll until the process is stopped, or once where a caller is checking."""
-    http = connect()
+    """Poll until the process is stopped, or `polls` times where a caller is
+    checking."""
+    http: EspnHttpClient | None = None
     # A restart announces nothing rather than replaying the league's history:
     # the first poll takes what is already there as the starting point.
     seen: set[str] | None = None
+    completed = 0
     try:
         while True:
             try:
+                # Here rather than before the loop, because a state file this
+                # build cannot open would otherwise take the process with it.
+                if http is None:
+                    http = connect()
                 seen = await _poll(http, deliver, seen)
             except NotConfigured as absent:
                 _logger.info(
                     "waiting for an installation", extra={"detail": absent.detail}
                 )
-            except (EspnTransportError, OSError, sqlite3.Error) as failure:
+            except (
+                EspnTransportError,
+                OSError,
+                UnknownSchema,
+                sqlite3.Error,
+            ) as failure:
                 # A poll lost to one of these costs a poll; the process
                 # exiting costs every poll after it, because systemd stops
                 # restarting a unit that keeps failing and nothing says so.
                 _logger.warning("poll failed", extra={"detail": str(failure)})
-            if once:
+            completed += 1
+            if polls is not None and completed >= polls:
                 return
-            await asyncio.sleep(POLL_INTERVAL)
+            await sleep(POLL_INTERVAL)
     finally:
-        await http.aclose()
+        if http is not None:
+            await http.aclose()
 
 
 async def _poll(
@@ -72,19 +91,23 @@ async def _poll(
 ) -> set[str]:
     installation = read_installation()
     season, league_id = installation.season, installation.league_id
+    # First, because the rest are read so that the record beneath them fills
+    # and a failure in one of those must not cost the detection.
+    history = await read_transactions(
+        http, season=season, league_id=league_id, max_age=FRESH
+    )
+    if seen is None:
+        seen = {record.transaction_id for record in history}
+    else:
+        for event in executed_transactions(history, seen):
+            deliver(event)
+            seen.add(event.subject)
+
     await read_league(http, season=season, league_id=league_id, max_age=FRESH)
     await read_teams(http, season=season, league_id=league_id, max_age=FRESH)
     await read_pending_transactions(
         http, season=season, league_id=league_id, max_age=FRESH
     )
-    history = await read_transactions(
-        http, season=season, league_id=league_id, max_age=FRESH
-    )
-
-    if seen is None:
-        return {record.transaction_id for record in history}
-    for event in executed_transactions(history, seen):
-        deliver(event)
     return seen
 
 

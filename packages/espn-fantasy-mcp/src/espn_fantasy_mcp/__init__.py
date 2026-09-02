@@ -353,10 +353,6 @@ def build_server(
         one, so `team_id` alone identifies a team, and it is what a roster is
         keyed by. `owner_ids` are ESPN member ids, empty where ESPN reports no
         owner.
-
-        `waiver_rank` is the team's place in the league-wide waiver order, null
-        where ESPN sent none. `1` appears to be the best priority, and the order
-        means nothing at all in a league whose acquisitions run on a budget.
         """
         installation = read_installation()
         teams = await read_teams(

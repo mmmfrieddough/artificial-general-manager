@@ -12,9 +12,11 @@ from espn_fantasy.transport import EspnHttpClient
 from fantasy_events import serve
 from fantasy_events.events import Event
 from fantasy_state import (
+    CREDENTIALS_PATH_VARIABLE,
     OBSERVATIONS_PATH_VARIABLE,
     PROFILE_PATH_VARIABLE,
     STATE_PATH_VARIABLE,
+    UnknownSchema,
 )
 
 pytestmark = pytest.mark.anyio
@@ -119,6 +121,8 @@ def teams_body() -> dict[str, Any]:
 
 
 def league(history: list[str]) -> Callable[[], EspnHttpClient]:
+    """A stand-in whose transaction history the caller can grow between polls."""
+
     def handle(request: httpx.Request) -> httpx.Response:
         views = request.url.params.get_list("view")
         if "mTeam" in views:
@@ -142,6 +146,16 @@ def league(history: list[str]) -> Callable[[], EspnHttpClient]:
     return connect
 
 
+def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every path this reads, including the credential file: `serve`'s default
+    client resolves that one from `HOME`, and a maintainer's own is there."""
+    monkeypatch.setenv(CREDENTIALS_PATH_VARIABLE, str(tmp_path / "absent-cookies.json"))
+    monkeypatch.setenv(
+        OBSERVATIONS_PATH_VARIABLE, str(tmp_path / "observations.sqlite3")
+    )
+    monkeypatch.setenv(STATE_PATH_VARIABLE, str(tmp_path / "state.sqlite3"))
+
+
 @pytest.fixture
 def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     profile = tmp_path / "espn-profile.json"
@@ -149,10 +163,7 @@ def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         json.dumps({"season": SEASON, "league_id": LEAGUE_ID, "team_id": 1})
     )
     monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(profile))
-    monkeypatch.setenv(
-        OBSERVATIONS_PATH_VARIABLE, str(tmp_path / "observations.sqlite3")
-    )
-    monkeypatch.setenv(STATE_PATH_VARIABLE, str(tmp_path / "state.sqlite3"))
+    _isolated(tmp_path, monkeypatch)
 
 
 @pytest.mark.usefixtures("configured")
@@ -161,9 +172,29 @@ async def test_a_first_poll_announces_nothing_it_merely_found_there() -> None:
     # treats it as new tells the owner about every transaction they have made.
     announced: list[Event] = []
 
-    await serve(connect=league([EXISTING]), deliver=announced.append, once=True)
+    await serve(connect=league([EXISTING]), deliver=announced.append, polls=1)
 
     assert announced == []
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_transaction_that_appeared_between_polls_reaches_delivery() -> None:
+    # The whole output path: a poll finds something the last one did not, and
+    # it arrives at whatever carries it to the agent.
+    history = [EXISTING]
+    announced: list[Event] = []
+
+    async def add_one(_: float) -> None:
+        history.append(NEW)
+
+    await serve(
+        connect=league(history),
+        deliver=announced.append,
+        polls=2,
+        sleep=add_one,
+    )
+
+    assert [event.subject for event in announced] == [NEW]
 
 
 async def test_a_deployment_with_no_league_yet_waits_instead_of_failing(
@@ -173,9 +204,18 @@ async def test_a_deployment_with_no_league_yet_waits_instead_of_failing(
     # A run that exits there is restarted until systemd gives up on the unit,
     # and nothing polls again.
     monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(tmp_path / "absent.json"))
-    monkeypatch.setenv(
-        OBSERVATIONS_PATH_VARIABLE, str(tmp_path / "observations.sqlite3")
-    )
-    monkeypatch.setenv(STATE_PATH_VARIABLE, str(tmp_path / "state.sqlite3"))
+    _isolated(tmp_path, monkeypatch)
 
-    await serve(once=True)
+    await serve(polls=1)
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_state_file_this_build_cannot_open_costs_a_poll_not_the_process(
+    tmp_path: Path,
+) -> None:
+    # Composing the client before the loop would put this outside the handler,
+    # and systemd stops restarting a unit that fails five times in ten seconds.
+    def refuse() -> EspnHttpClient:
+        raise UnknownSchema("state schema version 9")
+
+    await serve(connect=refuse, polls=1)

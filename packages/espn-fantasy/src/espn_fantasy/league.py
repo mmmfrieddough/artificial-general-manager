@@ -128,26 +128,6 @@ class TradeRules:
 
 
 @dataclass(frozen=True, slots=True)
-class WaiverStatus:
-    """Where waiver processing has actually got to, as against the settings in
-    `AcquisitionRules` that schedule it."""
-
-    last_execution: datetime | None
-    """When claims last processed, and nothing where ESPN sent none."""
-
-    runs: Mapping[str, int]
-    """How many transactions each run processed, keyed by the run's own
-    timestamp in ESPN's own spelling of one. ESPN writes an entry only for a
-    run that had something to do, so an empty map is a league whose runs have
-    all been idle rather than one that has never run."""
-
-    order_edited: bool | None
-
-    transaction_scoring_period: int | None
-    """The period a transaction filed now counts against."""
-
-
-@dataclass(frozen=True, slots=True)
 class League:
     league_id: int
     name: str
@@ -171,7 +151,6 @@ class League:
     roster: RosterStructure
     acquisition: AcquisitionRules
     trade: TradeRules
-    waiver_status: WaiverStatus
 
 
 def _limit(value: float) -> int | None:
@@ -217,20 +196,6 @@ def _acquisition(payload: Mapping[str, Any]) -> AcquisitionRules:
     )
 
 
-def _waiver_status(payload: Mapping[str, Any]) -> WaiverStatus:
-    last_execution = payload.get("waiverLastExecutionDate")
-    return WaiverStatus(
-        last_execution=(
-            None
-            if last_execution is None
-            else datetime.fromtimestamp(last_execution / 1000, UTC)
-        ),
-        runs=dict(payload.get("waiverProcessStatus") or {}),
-        order_edited=payload.get("isWaiverOrderEdited"),
-        transaction_scoring_period=payload.get("transactionScoringPeriod"),
-    )
-
-
 def _trade(payload: Mapping[str, Any]) -> TradeRules:
     return TradeRules(
         deadline=datetime.fromtimestamp(payload["deadlineDate"] / 1000, UTC),
@@ -270,5 +235,4 @@ def parse_league(payload: Any) -> League:
         roster=_roster(settings["rosterSettings"]),
         acquisition=_acquisition(settings["acquisitionSettings"]),
         trade=_trade(settings["tradeSettings"]),
-        waiver_status=_waiver_status(status),
     )

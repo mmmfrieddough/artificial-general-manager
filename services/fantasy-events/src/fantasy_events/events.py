@@ -6,7 +6,7 @@ opinion formed from older data.
 """
 
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Container, Iterable
 from dataclasses import asdict, dataclass
 
 from espn_fantasy import Transaction
@@ -16,6 +16,11 @@ ENVELOPE_VERSION = 1
 older shape can say so rather than misread it."""
 
 TRANSACTION_EXECUTED = "transaction.executed"
+
+EXECUTED = "EXECUTED"
+"""ESPN's own token for a record that describes something that happened. The
+history carries every stage, so without this a withdrawn claim and an offer
+nobody has answered both read as news."""
 
 _logger = logging.getLogger(__name__)
 
@@ -45,19 +50,19 @@ def record_only(event: Event) -> None:
 
 
 def executed_transactions(
-    history: Iterable[Transaction], seen: set[str]
+    history: Iterable[Transaction], seen: Container[str]
 ) -> tuple[Event, ...]:
-    """Events for transactions absent from `seen`, which gains every id read."""
-    events = []
-    for record in history:
-        if record.transaction_id in seen:
-            continue
-        seen.add(record.transaction_id)
-        events.append(
-            Event(
-                kind=TRANSACTION_EXECUTED,
-                subject=record.transaction_id,
-                scoring_period=record.scoring_period,
-            )
+    """Events for executed transactions `seen` does not already hold.
+
+    Marking one seen is the caller's, and belongs after it has gone somewhere:
+    an event dropped between here and delivery is not re-emitted.
+    """
+    return tuple(
+        Event(
+            kind=TRANSACTION_EXECUTED,
+            subject=record.transaction_id,
+            scoring_period=record.scoring_period,
         )
-    return tuple(events)
+        for record in history
+        if record.status == EXECUTED and record.transaction_id not in seen
+    )

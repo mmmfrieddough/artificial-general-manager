@@ -85,3 +85,52 @@ def test_a_churning_dataset_cannot_evict_a_quiet_one(tmp_path: Path) -> None:
         request="https://example.invalid/transactions",
     )
     assert observations.history(source=SOURCE, dataset=DATASET, request=REQUEST)
+
+
+def test_eviction_never_invents_a_change_that_did_not_happen(tmp_path: Path) -> None:
+    # Dropping the last document a request returned would leave the next
+    # identical read comparing against nothing and recording a transition at
+    # today's date. A missing row is a gap; a wrong date is a wrong answer.
+    tick = iter(float(second) for second in range(1, 10_000))
+    observations = open_observations(
+        tmp_path / "observations.sqlite3", budget=500, now=lambda: next(tick)
+    )
+    observations.record(
+        source=SOURCE, dataset=DATASET, request="quiet", document='{"season": 300}'
+    )
+    for poll in range(300):
+        observations.record(
+            source=SOURCE,
+            dataset=DATASET,
+            request="weekly",
+            document=f'{{"week": {poll}, "pad": "{"y" * 80}"}}',
+        )
+
+    kept = observations.history(source=SOURCE, dataset=DATASET, request="quiet")
+
+    assert [entry.observed_at for entry in kept] == [1.0]
+    assert not observations.record(
+        source=SOURCE, dataset=DATASET, request="quiet", document='{"season": 300}'
+    )
+
+
+def test_a_backward_clock_does_not_reorder_what_was_recorded(tmp_path: Path) -> None:
+    # An NTP correction between two polls would otherwise read the newer
+    # document out first, and the questions this exists for are about which
+    # value came before which.
+    clock = iter([200.0, 170.0])
+    observations = open_observations(
+        tmp_path / "observations.sqlite3", now=lambda: next(clock)
+    )
+
+    for points in ('{"points": 14.7}', '{"points": 9.2}'):
+        observations.record(
+            source=SOURCE, dataset=DATASET, request=REQUEST, document=points
+        )
+
+    assert [
+        entry.document
+        for entry in observations.history(
+            source=SOURCE, dataset=DATASET, request=REQUEST
+        )
+    ] == ['{"points": 14.7}', '{"points": 9.2}']

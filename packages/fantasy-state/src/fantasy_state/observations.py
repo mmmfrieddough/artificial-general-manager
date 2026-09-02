@@ -28,6 +28,11 @@ every poll cannot become the reason a disk fills."""
 _COMPRESSION = 6
 """zlib's own default, which turns ESPN's JSON into a fifth of itself."""
 
+_CHECKS_EVERY = 64
+"""Records between budget checks. The check reads the whole table and sits on
+the path of every source read, so overshooting the budget by a handful of
+documents is the cheaper side of the trade."""
+
 _MIGRATIONS = (
     (
         """
@@ -46,6 +51,12 @@ _MIGRATIONS = (
         """,
     ),
 )
+
+
+_ROW_BYTES = "LENGTH(body) + LENGTH(request)"
+"""What a row costs. The request is stored beside the document and is a
+kilobyte of filter on a player read, so counting the body alone would size the
+budget against a fraction of the file."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +78,7 @@ class SqliteObservations:
         self._connection = connection
         self._budget = budget
         self._now = now
+        self._since_check = 0
 
     def record(self, *, source: str, dataset: str, request: str, document: str) -> bool:
         """Keep `document` unless it is what this request last returned, and
@@ -87,7 +99,10 @@ class SqliteObservations:
                 zlib.compress(document.encode(), _COMPRESSION),
             ),
         )
-        self._evict()
+        self._since_check += 1
+        if self._since_check >= _CHECKS_EVERY:
+            self._since_check = 0
+            self._evict()
         return True
 
     def history(
@@ -96,7 +111,7 @@ class SqliteObservations:
         """Every document this request has returned, oldest first."""
         rows = self._connection.execute(
             "SELECT observed_at, body FROM observations"
-            " WHERE source = ? AND dataset = ? AND request = ? ORDER BY observed_at",
+            " WHERE source = ? AND dataset = ? AND request = ? ORDER BY rowid",
             (source, dataset, request),
         ).fetchall()
         return tuple(
@@ -111,7 +126,7 @@ class SqliteObservations:
         row = self._connection.execute(
             "SELECT digest FROM observations"
             " WHERE source = ? AND dataset = ? AND request = ?"
-            " ORDER BY observed_at DESC LIMIT 1",
+            " ORDER BY rowid DESC LIMIT 1",
             (source, dataset, request),
         ).fetchone()
         return None if row is None else str(row[0])
@@ -119,23 +134,31 @@ class SqliteObservations:
     def _evict(self) -> None:
         while (over := self._stored() - self._budget) > 0:
             row = self._connection.execute(
-                "SELECT dataset, SUM(LENGTH(body)), AVG(LENGTH(body))"
-                " FROM observations GROUP BY dataset ORDER BY 2 DESC LIMIT 1"
+                f"SELECT source, dataset, SUM({_ROW_BYTES}), AVG({_ROW_BYTES})"
+                " FROM observations GROUP BY source, dataset ORDER BY 3 DESC LIMIT 1"
             ).fetchone()
             if row is None:
                 return
-            dataset, _, average = row
-            self._connection.execute(
+            source, dataset, _, average = row
+            deleted = self._connection.execute(
                 "DELETE FROM observations WHERE rowid IN ("
-                " SELECT rowid FROM observations WHERE dataset = ?"
-                " ORDER BY observed_at LIMIT ?)",
-                (dataset, max(1, int(over // average) + 1)),
-            )
+                "  SELECT rowid FROM observations"
+                "  WHERE source = ? AND dataset = ? AND rowid NOT IN ("
+                "    SELECT MAX(rowid) FROM observations"
+                "    GROUP BY source, dataset, request)"
+                "  ORDER BY rowid LIMIT ?)",
+                (source, dataset, max(1, int(over // average) + 1)),
+            ).rowcount
+            if deleted == 0:
+                # Everything left is the last thing its request returned, and
+                # dropping one of those would make the next identical read look
+                # like a change. Over budget is the better of the two.
+                return
 
     def _stored(self) -> int:
         return int(
             self._connection.execute(
-                "SELECT COALESCE(SUM(LENGTH(body)), 0) FROM observations"
+                f"SELECT COALESCE(SUM({_ROW_BYTES}), 0) FROM observations"
             ).fetchone()[0]
         )
 
