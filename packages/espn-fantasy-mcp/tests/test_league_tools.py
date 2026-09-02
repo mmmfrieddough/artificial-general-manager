@@ -118,9 +118,8 @@ def structured(tool: str) -> Any:
 
 
 WITHHELD = {"waiver_status"}
-"""Fields the tools deliberately do not carry. Where waiver processing has got
-to is read by the service that records it and by nothing the agent does; it
-reaches a tool when a workflow acts on it."""
+"""Fields no tool exposes on purpose: nothing the agent does reads where waiver
+processing has got to."""
 
 
 @pytest.mark.usefixtures("configured")

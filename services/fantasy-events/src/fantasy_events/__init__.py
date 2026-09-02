@@ -1,9 +1,8 @@
 """The Fantasy Events service.
 
-It observes and delivers nothing. Every poll records what ESPN says about
-waiver processing and what it projects, so that two questions nothing yet
-answers have the season's evidence behind them when they are asked. A run
-before the league is connected finds no installation and waits.
+It only observes: every poll records what ESPN says about waiver processing and
+what it projects, and nothing reads the rows back yet. A run before the league
+is connected waits rather than failing.
 """
 
 import asyncio
@@ -28,10 +27,8 @@ from .recording import FRESH, record_projections, record_waiver_state
 SERVICE = "fantasy-events"
 
 WAIVER_INTERVAL = 300.0
-"""Seconds between polls. ESPN stamps a processing run to the millisecond and
-publishes a pending claim's scheduled moment ahead of time, so a poll has to
-catch the transition rather than time it. Narrowing this to a raised cadence
-across the nightly window belongs with the capability that acts on a run."""
+"""Seconds between polls. ESPN stamps a processing run to the millisecond, so a
+poll has to catch the transition rather than be timed to it."""
 
 PROJECTION_INTERVAL = 21600.0
 """Seconds between projection reads. A stored projection moves over days, and
@@ -58,10 +55,9 @@ async def serve(*, once: bool = False) -> None:
                     "waiting for an installation", extra={"detail": absent.detail}
                 )
             except (EspnTransportError, OSError, sqlite3.Error) as failure:
-                # ESPN, the disk, and the file this writes to are the three
-                # that fail on their own. A poll lost to one costs a poll; the
-                # process exiting costs the season, because systemd stops
-                # restarting a unit that keeps failing and nothing says so.
+                # A poll lost to one of these costs a poll; the process
+                # exiting costs the season, because systemd stops restarting a
+                # unit that keeps failing and nothing says so.
                 _logger.warning("poll failed", extra={"detail": str(failure)})
             if once:
                 return

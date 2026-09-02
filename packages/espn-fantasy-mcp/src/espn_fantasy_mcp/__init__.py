@@ -354,11 +354,9 @@ def build_server(
         keyed by. `owner_ids` are ESPN member ids, empty where ESPN reports no
         owner.
 
-        `waiver_rank` is the team's place in the league-wide waiver order and
-        the whole of what ESPN publishes about it, null where ESPN sent none.
-        That `1` is the best priority is inferred from the values rather than
-        seen in a processing run, and the order means nothing at all in a
-        league whose acquisitions run on a budget.
+        `waiver_rank` is the team's place in the league-wide waiver order, null
+        where ESPN sent none. `1` appears to be the best priority, and the order
+        means nothing at all in a league whose acquisitions run on a budget.
         """
         installation = read_installation()
         teams = await read_teams(

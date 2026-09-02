@@ -130,12 +130,7 @@ class TradeRules:
 @dataclass(frozen=True, slots=True)
 class WaiverStatus:
     """Where waiver processing has actually got to, as against the settings in
-    `AcquisitionRules` that schedule it.
-
-    Every field is nullable because none of them is worth failing a league read
-    over: this is what the league says about itself, and the reads that carry it
-    are the ones a connection check and every league question run through.
-    """
+    `AcquisitionRules` that schedule it."""
 
     last_execution: datetime | None
     """When claims last processed, and nothing where ESPN sent none."""
@@ -147,7 +142,6 @@ class WaiverStatus:
     all been idle rather than one that has never run."""
 
     order_edited: bool | None
-    """Whether a commissioner has hand-edited the waiver order."""
 
     transaction_scoring_period: int | None
     """The period a transaction filed now counts against."""
@@ -231,7 +225,6 @@ def _waiver_status(payload: Mapping[str, Any]) -> WaiverStatus:
             if last_execution is None
             else datetime.fromtimestamp(last_execution / 1000, UTC)
         ),
-        # Absent until a run processes something, rather than empty.
         runs=dict(payload.get("waiverProcessStatus") or {}),
         order_edited=payload.get("isWaiverOrderEdited"),
         transaction_scoring_period=payload.get("transactionScoringPeriod"),

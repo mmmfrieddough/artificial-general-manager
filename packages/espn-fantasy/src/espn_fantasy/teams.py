@@ -32,10 +32,8 @@ class Team:
     has been played."""
 
     waiver_rank: int | None
-    """The team's place in the league-wide waiver order, which is the whole of
-    what ESPN exposes of it, and nothing where ESPN sent none. That `1` is the
-    best priority is inferred from the range the values take rather than
-    observed through a processing run."""
+    """The team's place in the league-wide waiver order, and nothing where ESPN
+    sent none. `1` appears to be the best priority."""
 
 
 def _record(payload: Mapping[str, Any]) -> TeamRecord:

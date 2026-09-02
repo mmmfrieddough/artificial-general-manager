@@ -2,11 +2,7 @@
 
 A row is appended where the value differs from the one last recorded for the
 same subject, so the table holds transitions rather than polls. Nothing here
-expires or is revised: a figure that stood in week three cannot be read back
-out of week twelve, which is the whole reason it is kept.
-
-Its own file rather than a table beside the read cache, because the cache is
-disposable and this is not.
+expires or is revised.
 """
 
 import json
@@ -36,15 +32,17 @@ _MIGRATIONS = (
 
 @dataclass(frozen=True, slots=True)
 class Observation:
-    """One value, and the moment it was first seen carrying it."""
+    """One value, and the moment it was first seen carrying it.
+
+    `observed_at` is part of the key, so a clock that hands out the same reading
+    twice cannot record two different values for one subject.
+    """
 
     observed_at: float
     value: str
 
 
 class SqliteObservations:
-    """Recorded transitions, keyed by what they are about."""
-
     def __init__(
         self, connection: sqlite3.Connection, *, now: Callable[[], float] = time
     ) -> None:
@@ -52,15 +50,12 @@ class SqliteObservations:
         self._now = now
 
     def record(self, *, kind: str, subject: str, value: Any) -> bool:
-        """Append `value` unless it is what this subject already reads.
+        """Append `value` unless it is what this subject already reads, and
+        report whether it was.
 
-        The text is written here rather than by the caller, because whether two
-        readings compare equal is what makes this a record of transitions
-        rather than of polls, and two writers spelling one value differently
-        would end that quietly.
-
-        Reports whether anything was appended, so a caller can say how much of
-        what it read was new.
+        Serialising here rather than taking text is what makes two readings
+        compare equal, so two callers cannot spell one value differently and
+        turn the record into a poll trace.
         """
         written = _text(value)
         if self._latest(kind, subject) == written:

@@ -9,8 +9,6 @@ SUBJECT = "2026/3/4362628"
 
 
 def test_a_value_that_has_not_moved_is_not_recorded_again(tmp_path: Path) -> None:
-    # Polling writes one row per transition rather than one per poll, or the
-    # moment a figure changed is buried under every poll that saw it standing.
     observations = open_observations(tmp_path / "observations.sqlite3")
 
     assert observations.record(kind=KIND, subject=SUBJECT, value=14.7)

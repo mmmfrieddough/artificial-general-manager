@@ -1,8 +1,7 @@
-"""What each poll writes down, for questions whose window is the season itself.
+"""What each poll writes down.
 
-Nothing reads these rows back yet. They exist because the comparisons they feed
-are between two moments, and the earlier moment cannot be revisited once it has
-passed.
+Nothing reads these rows back yet: they are kept because the earlier of the two
+moments a comparison needs cannot be revisited once it has passed.
 """
 
 from dataclasses import asdict
@@ -86,10 +85,9 @@ async def record_projections(
 ) -> int:
     """Record what ESPN currently projects for the weeks still worth asking about.
 
-    The players are whoever is most widely owned when the read is made, so a
-    player who falls out of that set stops being read and contributes no pair.
-    Which players they are does not matter to the comparison, only that enough
-    of them stay in the set across the weeks either side of one being played.
+    `read_players` returns whoever is most widely owned when the read is made,
+    so a player who falls out of that set stops being read and contributes no
+    later half to a pair.
     """
     # ESPN reports a period the league's own season has not reached yet while
     # already publishing a projection for its first week.

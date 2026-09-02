@@ -197,10 +197,8 @@ def responder(
 
 
 async def test_a_poll_that_saw_nothing_move_records_nothing(tmp_path: Any) -> None:
-    # Every value is read again every poll, so a reading that does not compare
-    # equal to itself turns the record into a poll trace and buries the moment
-    # a figure actually changed. A claim ESPN reports in both transaction views
-    # is where that goes wrong first: the two payloads disagree by design.
+    # A claim ESPN reports in both transaction views is where an unstable
+    # reading shows up first: the two payloads disagree by design.
     _, handle = responder(pending=[claim_body()])
     http = build_client(handle)
     observations = open_observations(tmp_path / "observations.sqlite3")

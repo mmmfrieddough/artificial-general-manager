@@ -1,8 +1,7 @@
 """The SQLite files this installation keeps, and how one is opened.
 
-Each file carries its own migration list and its own `user_version`, so a file
-that must survive the season is not opened, migrated, or deleted alongside one
-that may be thrown away.
+Each file carries its own migration list and its own `user_version`, so files
+with different lifetimes migrate independently.
 """
 
 import sqlite3

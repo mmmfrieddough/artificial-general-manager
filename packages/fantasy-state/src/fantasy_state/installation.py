@@ -29,11 +29,7 @@ OBSERVATIONS_PATH_VARIABLE = "AGM_OBSERVATIONS_DB"
 
 
 class NotConfigured(Exception):
-    """The installation has no confirmed league, or no credentials for it.
-
-    The message leads with `not_configured`, which is the state the agent's own
-    connection check reports for the same condition.
-    """
+    """The installation has no confirmed league, or no credentials for it."""
 
     def __init__(self, detail: str) -> None:
         super().__init__(f"not_configured: {detail}")
