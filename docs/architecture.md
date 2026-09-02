@@ -1268,10 +1268,14 @@ question about a week that has passed are not. The logical model includes:
 - `source_health`: status, non-secret detail, and check time.
 - cache identity/freshness metadata and short expiring refresh leases for
   eligible shared source reads;
-- `observations`: what a source last said about a subject and when it started
-  saying it, appended on change and never revised. This is where the
-  `FR-CONTEXT-009` projection value and the `OQ-ESPN-05` waiver timestamps
-  accumulate, and it belongs with the durable half.
+- `observations`: the document a request returned and when it started
+  returning it, kept where it differs from the one before and never revised.
+  It is written under the read cache rather than by any consumer, so what a
+  component reads is recorded and what nothing reads is not. This is where the
+  `OQ-ESPN-03` projection values and the `OQ-ESPN-05` waiver timestamps
+  accumulate, and it belongs with the durable half. It is capped, and
+  eviction takes from the dataset using the most space, since nothing depends
+  on it and it must not be what fills a disk.
 
 The original names `activity_cursors` and `pending_transaction_cursors` are consolidated into the logical `source_cursors` concept; final table names and migrations are implementation contracts, not an ADR.
 

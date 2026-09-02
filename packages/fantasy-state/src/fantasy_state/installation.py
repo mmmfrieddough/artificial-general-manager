@@ -20,6 +20,8 @@ from espn_fantasy import (
 from espn_fantasy import install_credentials as write_credentials
 from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
 
+from .logged_reads import LoggingReadCache
+from .observations import open_observations
 from .read_cache import open_read_cache
 
 PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
@@ -118,11 +120,16 @@ def open_connection() -> EspnHttpClient:
 
     Every process composes it the same way or they stop sharing the read cache,
     which is the only thing holding their combined traffic to what the
-    transport policy is sized for.
+    transport policy is sized for. Composing the record here is what makes it
+    cover every consumer rather than the ones that remembered.
     """
     return EspnHttpClient(
         credentials=read_credentials,
-        cache=open_read_cache(state_path(), source=CACHE_SOURCE),
+        cache=LoggingReadCache(
+            open_read_cache(state_path(), source=CACHE_SOURCE),
+            open_observations(observations_path()),
+            source=CACHE_SOURCE,
+        ),
     )
 
 

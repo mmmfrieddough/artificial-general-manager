@@ -17,6 +17,7 @@ from .installation import (
     read_installation,
     state_path,
 )
+from .logged_reads import LoggingReadCache
 from .observations import Observation, SqliteObservations, open_observations
 from .read_cache import (
     CACHE_LIFETIME,
@@ -35,6 +36,7 @@ __all__ = [
     "REFRESH_LEASE",
     "STATE_PATH_VARIABLE",
     "Installation",
+    "LoggingReadCache",
     "NotConfigured",
     "Observation",
     "SqliteObservations",

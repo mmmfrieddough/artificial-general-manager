@@ -7,6 +7,7 @@ a refresh already under way elsewhere holds the others off instead of being
 repeated.
 """
 
+import hashlib
 import sqlite3
 import uuid
 from collections.abc import Callable
@@ -75,7 +76,7 @@ class SqliteReadCache:
         row = self._connection.execute(
             "SELECT document, etag, retrieved_at FROM cached_reads"
             " WHERE source = ? AND dataset = ? AND request = ?",
-            (self._source, key.dataset, key.request),
+            (self._source, key.dataset, _indexed(key.request)),
         ).fetchone()
         if row is None:
             return None
@@ -96,7 +97,7 @@ class SqliteReadCache:
             " ON CONFLICT (source, dataset, request) DO UPDATE SET"
             " document = excluded.document, etag = excluded.etag,"
             " retrieved_at = excluded.retrieved_at",
-            (self._source, key.dataset, key.request, document, etag, now),
+            (self._source, key.dataset, _indexed(key.request), document, etag, now),
         )
         self._connection.execute(
             "DELETE FROM cached_reads WHERE source = ? AND retrieved_at < ?",
@@ -107,7 +108,7 @@ class SqliteReadCache:
         self._connection.execute(
             "UPDATE cached_reads SET retrieved_at = ?"
             " WHERE source = ? AND dataset = ? AND request = ?",
-            (self._now(), self._source, key.dataset, key.request),
+            (self._now(), self._source, key.dataset, _indexed(key.request)),
         )
 
     def invalidate(self, dataset: str) -> None:
@@ -125,7 +126,14 @@ class SqliteReadCache:
             " ON CONFLICT (source, dataset, request) DO UPDATE SET"
             " holder = excluded.holder, expires_at = excluded.expires_at"
             " WHERE expires_at <= ?",
-            (self._source, key.dataset, key.request, holder, now + self._lease, now),
+            (
+                self._source,
+                key.dataset,
+                _indexed(key.request),
+                holder,
+                now + self._lease,
+                now,
+            ),
         )
         return holder if cursor.rowcount == 1 else None
 
@@ -135,11 +143,17 @@ class SqliteReadCache:
         self._connection.execute(
             "DELETE FROM refresh_leases"
             " WHERE source = ? AND dataset = ? AND request = ? AND holder = ?",
-            (self._source, key.dataset, key.request, holder),
+            (self._source, key.dataset, _indexed(key.request), holder),
         )
 
     def close(self) -> None:
         self._connection.close()
+
+
+def _indexed(request: str) -> str:
+    """A request is an address and a filter, so what is kept here is a digest of
+    one rather than the kilobyte it can reach."""
+    return hashlib.sha256(request.encode()).hexdigest()
 
 
 def connect(path: Path) -> sqlite3.Connection:

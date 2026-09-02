@@ -1,89 +1,91 @@
 """The Fantasy Events service.
 
-It only observes: every poll records what ESPN says about waiver processing and
-what it projects, and nothing reads the rows back yet. A run before the league
-is connected waits rather than failing.
+It polls the league, notices what changed, and hands an event to whatever will
+carry it to the agent. Every read it makes is recorded underneath it by the
+shared cache, so the record of what ESPN said accumulates without this service
+knowing about it.
 """
 
 import asyncio
 import logging
 import sqlite3
-import time
+from collections.abc import Callable
 
-from espn_fantasy import read_league
-from espn_fantasy.transport import EspnHttpClient, EspnTransportError
-from fantasy_state import (
-    NotConfigured,
-    SqliteObservations,
-    observations_path,
-    open_connection,
-    open_observations,
-    read_installation,
+from espn_fantasy import (
+    read_league,
+    read_pending_transactions,
+    read_teams,
+    read_transactions,
 )
+from espn_fantasy.transport import EspnHttpClient, EspnTransportError
+from fantasy_state import NotConfigured, open_connection, read_installation
 from fantasy_telemetry import configure, log_file
 
-from .recording import FRESH, record_projections, record_waiver_state
+from .events import Deliver, executed_transactions, record_only
 
 SERVICE = "fantasy-events"
 
-WAIVER_INTERVAL = 300.0
-"""Seconds between polls. ESPN stamps a processing run to the millisecond, so a
-poll has to catch the transition rather than be timed to it."""
+POLL_INTERVAL = 300.0
+"""Seconds between polls. ESPN stamps a waiver run to the millisecond, so this
+has to catch a transition rather than be timed to one."""
 
-PROJECTION_INTERVAL = 21600.0
-"""Seconds between projection reads. A stored projection moves over days, and
-this is several reads per week either side of a week being played."""
+FRESH = 0.0
+"""What every read here asks for, since a poll exists to find out whether
+anything moved since the last one."""
 
 _logger = logging.getLogger(__name__)
 
 
-async def serve(*, once: bool = False) -> None:
+async def serve(
+    *,
+    connect: Callable[[], EspnHttpClient] = open_connection,
+    deliver: Deliver = record_only,
+    once: bool = False,
+) -> None:
     """Poll until the process is stopped, or once where a caller is checking."""
-    observations = open_observations(observations_path())
-    http = open_connection()
-    projections_due = 0.0
+    http = connect()
+    # A restart announces nothing rather than replaying the league's history:
+    # the first poll takes what is already there as the starting point.
+    seen: set[str] | None = None
     try:
         while True:
-            now = time.monotonic()
-            projections = now >= projections_due
             try:
-                await _poll(http, observations, projections=projections)
-                if projections:
-                    projections_due = now + PROJECTION_INTERVAL
+                seen = await _poll(http, deliver, seen)
             except NotConfigured as absent:
                 _logger.info(
                     "waiting for an installation", extra={"detail": absent.detail}
                 )
             except (EspnTransportError, OSError, sqlite3.Error) as failure:
                 # A poll lost to one of these costs a poll; the process
-                # exiting costs the season, because systemd stops restarting a
-                # unit that keeps failing and nothing says so.
+                # exiting costs every poll after it, because systemd stops
+                # restarting a unit that keeps failing and nothing says so.
                 _logger.warning("poll failed", extra={"detail": str(failure)})
             if once:
                 return
-            await asyncio.sleep(WAIVER_INTERVAL)
+            await asyncio.sleep(POLL_INTERVAL)
     finally:
         await http.aclose()
-        observations.close()
 
 
 async def _poll(
-    http: EspnHttpClient,
-    observations: SqliteObservations,
-    *,
-    projections: bool,
-) -> None:
+    http: EspnHttpClient, deliver: Deliver, seen: set[str] | None
+) -> set[str]:
     installation = read_installation()
-    league = await read_league(
-        http,
-        season=installation.season,
-        league_id=installation.league_id,
-        max_age=FRESH,
+    season, league_id = installation.season, installation.league_id
+    await read_league(http, season=season, league_id=league_id, max_age=FRESH)
+    await read_teams(http, season=season, league_id=league_id, max_age=FRESH)
+    await read_pending_transactions(
+        http, season=season, league_id=league_id, max_age=FRESH
     )
-    recorded = await record_waiver_state(http, observations, league)
-    if projections:
-        recorded += await record_projections(http, observations, league)
-    _logger.info("polled", extra={"recorded": recorded})
+    history = await read_transactions(
+        http, season=season, league_id=league_id, max_age=FRESH
+    )
+
+    if seen is None:
+        return {record.transaction_id for record in history}
+    for event in executed_transactions(history, seen):
+        deliver(event)
+    return seen
 
 
 def main() -> None:
