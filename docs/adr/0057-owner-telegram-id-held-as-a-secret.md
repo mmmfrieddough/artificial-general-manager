@@ -1,4 +1,4 @@
-# ADR 0056: The owner's Telegram id is held as a deployment secret
+# ADR 0057: The owner's Telegram id is held as a deployment secret
 
 **Status:** Accepted; amends ADR 0031's store table  
 **Date:** September 1, 2026  

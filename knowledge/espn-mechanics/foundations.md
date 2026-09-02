@@ -63,8 +63,8 @@ found, but it is not necessarily closed: besides per-person email invitations,
 the LM can post a league invite link that anyone may use to join, first come
 first served, until the league is full [FOUND-C12].
 
-Standard leagues are built at 8, 10, or 12 teams [FOUND-C13 · contradictory];
-an older article calls them 10-team. LM leagues run 4 to 20 [FOUND-C14].
+Standard leagues are built at 8, 10, or 12 teams; an older article calls them
+10-team [FOUND-C13 · contradictory]. LM leagues run 4 to 20 [FOUND-C14].
 
 An ESPN account may join up to 25 leagues per sport [FOUND-C03].
 
@@ -101,9 +101,8 @@ lock permanently at the draft, which makes the draft the hard boundary of
 league configuration rather than a mere event — see `MECH-LSET`.
 
 The standard season shape is fourteen regular-season weeks, fixed and
-unalterable in Standard leagues, with playoffs following [FOUND-C05]. ESPN
-states the playoff span inconsistently; see `MECH-SCHD` for the discrepancy and
-for LM-league flexibility.
+unalterable in Standard leagues, with playoffs following [FOUND-C05]. See
+`MECH-SCHD` for where the playoffs start and for LM-league flexibility.
 
 ## Legality and enforcement
 

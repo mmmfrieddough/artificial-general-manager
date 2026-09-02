@@ -1,7 +1,7 @@
 # System Architecture
 
 **Status:** Durable architecture source of truth  
-**Last updated:** August 21, 2026
+**Last updated:** September 1, 2026
 **Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, `docs/open-questions.md`, and
 `docs/adr/`; supporting research is in
@@ -330,12 +330,14 @@ current fantasy reference.
 
 #### Waiver processing window
 
-ESPN begins waiver processing nightly within a window rather than at a
-published instant, and the effective time varies between leagues and between
-runs. Events therefore polls transaction and pending-transaction state at a
-raised cadence across the whole window rather than firing at a configured
-time, and the completion of processing — not a clock — is what activates any
-dependent work.
+ESPN runs waiver processing in a nightly window whose completion time varies
+between leagues and between runs, and it schedules a second run at the league's
+configured hour; `docs/research/espn-scheduling-inputs.md` carries both
+schedules and the measured band. The window sized here is the nightly one and
+does not reach the configured hour. Events polls transaction and
+pending-transaction state at a raised cadence across the whole window rather
+than firing at a configured time, and the completion of processing — not a
+clock — is what activates any dependent work.
 
 Covering the full window is affordable and requires no prior observation: at a
 roughly ninety-second cadence it is on the order of eighty additional requests
@@ -1428,7 +1430,7 @@ and produces a full transcript, but nothing reaches Telegram unless the agent
 explicitly invokes the host messaging tool. The trigger sets the default and
 the agent overrides upward once it knows what it found, because no injecting
 component can know in advance whether an outcome deserves a message. This is
-what makes `FR-EVENT-014`'s notify-only-when-actionable policy implementable.
+what makes `FR-EVENT-014`'s notification policy implementable.
 
 When the agent does send, it chooses loudness. A message carrying an action
 deadline alerts normally; a routine informational message is sent silently and
@@ -2418,7 +2420,6 @@ The following are not silently resolved here:
 - degraded-projection behavior at a final consequential deadline;
 - executable trade-counter support;
 - exact autonomous-write allowlist entries;
-- notification thresholds and rate limits;
 - measured budgets for the two accepted memory layers, the provenance marker
   format, and the exact pinned per-path enforcement and bootstrap-cap values;
 - persistent OpenClaw/Fantasy Events identity split and shared credential-file

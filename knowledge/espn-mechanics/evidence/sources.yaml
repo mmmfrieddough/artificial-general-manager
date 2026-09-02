@@ -5,7 +5,8 @@
 #
 # `authority` names a tier of the five-level source priority in
 # `docs/espn-mechanics-authoring-brief.md` §5: tier 1 is current official ESPN
-# product support, tier 2 an ESPN product author. Lower tiers were not used.
+# product support, tier 2 an ESPN product author, tier 3 a sanitized empirical
+# observation of ESPN state. Tiers 4 and 5 were not used.
 # `revalidate` names the recurring task that re-checks the source, from
 # `docs/repository-maintenance.md`.
 
@@ -356,17 +357,17 @@ sources:
     url: https://g.espncdn.com/s/ffldraftkit/26/NFLDK2026_CS_ClayProjections2026.pdf
     type: espn-published-projection-guide
     authority: tier-2-espn-product-author
-    publisher_edited: 2026-08-13
+    accessed: 2026-09-01
+    publisher_edited: 2026-08-31
     retrieval: >-
       Direct PDF fetch from ESPN's CDN; the "Understanding the graphics"
       note block on page 1 carries the methodology statements.
     revalidate: RM-02
     limitations: >-
-      The guide is the draft-kit publication. It points readers at "the
-      projections tab inside the ESPN Fantasy game" for sortable numbers but
-      does not state that the league-applied in-game projection is the same
-      series, so the methodology statement is attributed to the guide rather
-      than to the value ESPN applies inside a league.
+      The guide is the draft-kit publication and never states that the
+      league-applied in-game projection is the same series. That gap is closed
+      by observation rather than by the guide: SRC-OBS-LEAGUE-20260901 matched
+      its per-player stat lines against the in-game season projection.
 
   - id: SRC-HC-115003860512
     title: "Moving Players on and off of the Injured Reserve (IR) and Injury List (IL)"
@@ -598,3 +599,49 @@ sources:
     title: "What is a Knockout League?"
     url: https://support.espn.com/hc/en-us/articles/18378552635156-What-is-a-Knockout-League
     publisher_edited: 2026-08-13
+
+  # Empirical observations. The retrieval line names the instrument rather than
+  # a URL, and `accessed` is the observation date.
+  - id: SRC-OBS-LEAGUE-20260901
+    title: "Authenticated read of the project's private ESPN test league"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-09-01
+    revalidate: RM-01
+    retrieval: >-
+      GET on the ESPN Fantasy read host for the league's `mSettings` view and
+      its `kona_player_info` player pool, under an ordinary manager account
+      holding no commissioner rights. Read-only throughout.
+    limitations: >-
+      One league, so it evidences the shape and semantics of the read surface
+      and never the generality of any value it carries. The league is the one
+      `docs/research/espn-read-capability-matrix.md` describes, which records a
+      write history against it, so every settings value taken from it here was
+      corroborated against SRC-OBS-DEFAULTS-20260901 before use.
+
+  - id: SRC-OBS-DEFAULTS-20260901
+    title: "ESPN league format defaults, read for every format served"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-09-01
+    revalidate: RM-01
+    retrieval: >-
+      GET on the ESPN Fantasy read host for `leaguedefaults/{formatId}` under
+      the `mSettings` view, for the six format ids that resolve. The template
+      belongs to no league and nothing writes to it, so what it carries is
+      ESPN's own default rather than a setting somebody chose.
+
+  - id: SRC-OBS-CLIENTSTATS-20260901
+    title: "Stat definition table in the ESPN Fantasy web client bundle"
+    type: espn-client-bundle-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-09-01
+    revalidate: RM-01
+    retrieval: >-
+      The football stat definition array in the fantasy web client's main
+      JavaScript bundle, served as a public asset from ESPN's CDN. It gives
+      each numeric stat id an abbreviation and a description.
+    limitations: >-
+      What ESPN's own client believes, which is weaker than a wire
+      observation. Used here only to name stat ids whose values were read
+      from the wire separately.

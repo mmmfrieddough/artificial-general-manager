@@ -1,12 +1,15 @@
 # Recorded observations
 
-**Recorded:** August 15, 2026 · **Applicability:** 2026 NFL season
+**Recorded:** August 15, 2026 · **Extended:** September 1, 2026 ·
+**Applicability:** 2026 NFL season
 
-Facts about the *sources* rather than about the game. They exist because
-several of them change how much weight a passage deserves, and because the
-maintainer skill (issue #82) needs to know how this corpus was reached.
+How the handbook's claims were reached. O-01 to O-06 describe the published
+corpus and how much weight a passage in it deserves. O-07 onward record what a
+read-only pass over live ESPN state established, and what it could not. The
+maintainer skill (issue #82) needs both.
 
-Nothing here is a mechanic. Mechanics live in the modules.
+Nothing here is a mechanic. Mechanics live in the modules, and a value read
+from one league stays here rather than reaching one.
 
 ---
 
@@ -158,3 +161,189 @@ an article's own applicability line is.
 
 `corpus.yaml` records the disposition of all 144 articles — cited, or excluded
 with a reason — so that this triage is auditable rather than asserted.
+
+---
+
+## O-07: ESPN's own defaults are readable, and no league can spend them
+
+**Related claims:** `SCHD-C04`, `SCHD-C16`, `SCOR-C17`, `TRAD-C26`,
+`FOUND-C13` · **Source:** SRC-OBS-DEFAULTS-20260901
+
+`leaguedefaults/{formatId}`, read under the same views as a league, returns a
+complete settings object for a named format. It belongs to no league, so
+nothing has ever configured it and no history can have moved it. Six format ids
+resolve, and `docs/research/espn-read-capability-matrix.md` §4.6 holds the
+instrument and the ids that do not:
+
+| `formatId` | Format | `size` | `scoringType` | `playoffSeedingRule` | `matchupPeriodCount` | `playoffTeamCount` | `revisionHours` | `vetoVotesRequired` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | FFL Standard Scoring | 10 | `H2H_POINTS` | `TOTAL_POINTS_SCORED` | 14 | 4 | 24 | 4 |
+| 3 | FFL PPR Scoring | 10 | `H2H_POINTS` | `TOTAL_POINTS_SCORED` | 14 | 4 | 24 | 4 |
+| 5 | FFL All Play PPR Scoring | 10 | `WEEKLY_ALL_PLAY_POINTS` | `H2H_RECORD` | 13 | 0 | 24 | 4 |
+| 6 | FFL Knockout | 18 | `WEEKLY_ALL_PLAY_POINTS` | `H2H_RECORD` | 17 | 0 | 24 | 4 |
+| 7 | FFL Gridiron Gauntlet PPR Scoring | 10 | `H2H_POINTS` | `TOTAL_POINTS_SCORED` | 14 | 4 | 24 | 4 |
+| 8 | FFL Half PPR Scoring | 10 | `H2H_POINTS` | `TOTAL_POINTS_SCORED` | 14 | 4 | 24 | 4 |
+
+**Why it matters.** C-06 records why a league could not settle a default: a
+configured value does not say whether anybody changed it. The template has no
+such history, so every "what does ESPN default to" question becomes a read.
+The trade review window's lack of a mode field beside it is
+`docs/research/espn-read-capability-matrix.md` §4.1, established there across
+three payloads and a write rather than from this one read.
+
+**Two things sit against claims elsewhere in the handbook, and neither is
+resolved here.** `MECH-SCHD` says every ESPN football league is head to head
+with a knockout league as an exception; two of the six templates score
+`WEEKLY_ALL_PLAY_POINTS`, so knockout is not the only one. And `TRAD-C06` gives
+the default veto threshold as 50% of the uninvolved teams, which is where the
+"4 out of 10" in O-04 comes from; the 18 team Knockout template also defaults
+to 4, where half its uninvolved teams would be 8, so the default is a flat
+number rather than one derived from size. The field is what the platform
+enforces rather than a percentage computed at review time, which
+`docs/research/espn-read-capability-matrix.md` §7.6 established separately.
+
+---
+
+## O-08: The standard scoring set carries two D/ST band families
+
+**Related claims:** `SCOR-C17`, `SCOR-C02` · **Sources:**
+SRC-OBS-DEFAULTS-20260901, SRC-OBS-LEAGUE-20260901, SRC-OBS-CLIENTSTATS-20260901
+
+The Standard format's enabled categories contain a points allowed family and a
+yards allowed family, and the top band of each is worth 5:
+
+| Points allowed | Value | Total yards allowed | Value |
+| --- | --- | --- | --- |
+| `PA0` 0 | 5 | `YA100` under 100 | 5 |
+| `PA1` 1 to 6 | 4 | `YA199` 100 to 199 | 3 |
+| `PA7` 7 to 13 | 3 | `YA299` 200 to 299 | 2 |
+| `PA14` 14 to 17 | 1 | `YA399` 350 to 399 | -1 |
+| `PA28` 28 to 34 | -1 | `YA449` 400 to 449 | -3 |
+| `PA35` 35 to 45 | -3 | `YA499` 450 to 499 | -5 |
+| `PA46` 46+ | -5 | `YA549` 500 to 549 | -6 |
+| | | `YA550` 550+ | -7 |
+
+**This settles C-04 in favour of the D/ST explainer.** A D/ST that has yet to
+allow a point or a yard holds 5 for `PA0` and 5 for `YA100`, which is the 10
+point start the explainer describes. The Scoring Formats table's standard D/ST
+list is the incomplete statement: it omits the yards allowed family entirely.
+
+**A band worth zero is absent from the enabled set rather than present at
+zero.** ESPN defines nine points allowed bands and nine yards allowed bands.
+The Standard set enables seven and eight of them. The missing ones are `PA18`
+(18 to 21), `PA22` (22 to 27) and `YA349` (300 to 349), each of which the
+published tables value at zero. A reader deciding whether a category is scored
+must therefore treat an absent band as zero rather than as unscored, and a
+band's absence is not evidence that the family is absent.
+
+**Confirmed on the wire, not only from the client's own table.** Each family
+has nine bands, of which the enabled set carries the non-zero ones above.
+Summing a season projection's figures across **all nine** gives 17.0 for both
+families, on each of three D/ST entries: the number of games projected. Each
+family therefore assigns every game to exactly one of its bands, and the raw
+`PTSA` and `YA` season totals beside them land where those distributions
+concentrate.
+
+---
+
+## O-09: The playoff start is derived from the regular season length
+
+**Related claims:** `SCHD-C16` · **Source:** SRC-OBS-DEFAULTS-20260901
+
+`docs/research/espn-read-capability-matrix.md` §4.8 carries the field model:
+the season is a run of matchup periods, `matchupPeriodCount` is how many are
+regular season, `playoffMatchupPeriodLengthByRound` gives each round its own
+length, and `matchupPeriods` maps a matchup period to the weeks it spans. What
+is new here is that these are the *format template's* values, so they are
+ESPN's default rather than one league's choice.
+
+ESPN's Standard default reads `matchupPeriodCount` 14 with rounds of 1 and 2
+weeks, and its `matchupPeriods` map ends `{"15": [15], "16": [16, 17]}`. So the
+regular season ends in week 14, the playoffs begin in week 15, and the final
+runs across weeks 16 and 17.
+
+**Why C-07 has no fixed answer.** Neither published number is a platform
+constant. "Playoffs begin in week 15" is what the default happens to produce,
+and a league that shortens or lengthens its regular season moves the start with
+it. "Each round spans a two week period starting in week 14" is wrong twice
+over against the default, since round lengths differ by round and the first
+round starts in 15. The mechanic is the derivation, and the week is a read.
+
+---
+
+## O-10: The in game season projection is the projection guide's series
+
+**Related claims:** `PROJ-C07`, `PROJ-C03`, `PROJ-C05` · **Sources:**
+SRC-OBS-LEAGUE-20260901, SRC-DOC-CLAY-PROJGUIDE-2026
+
+The guide's per player stat lines were compared against the league applied
+season projection for the same players, read the day after the guide's
+August 31, 2026 update. The comparison is on the projected statistics, which do
+not depend on the reading league's scoring, rather than on fantasy points,
+which do:
+
+| Player | Guide | In game |
+| --- | --- | --- |
+| Bijan Robinson | 17 gm, 287 att, 1372 yd, 8 td, 99 tgt, 76 rec, 708 yd, 3 td | 17.0, 286.51, 1372.36, 8.43, 98.58, 75.78, 707.69, 3.38 |
+| Drake London | 17 gm, 159 tgt, 102 rec, 1250 yd, 7 td | 17.0, 158.82, 102.11, 1249.74, 7.27 |
+| Trey McBride | 17 gm, 149 tgt, 108 rec, 1023 yd, 5 td | 17.0, 148.95, 107.75, 1022.83, 5.33 |
+| Marvin Harrison Jr. | 17 gm, 126 tgt, 69 rec, 954 yd, 5 td | 17.0, 126.04, 68.70, 953.73, 5.03 |
+
+Every figure agrees to the guide's rounding, and the guide's points column
+agrees with the applied total the reading league computes. **They are one
+series**, published to whole numbers in the guide and carried to full precision
+in the game.
+
+**What this licenses.** The guide's methodology statements attach to the value
+ESPN applies inside a league, which `PROJ-C07` had left open. The 17 game
+framing is now visible in the game as well as in the guide: every player above
+projects exactly 17.0 games played, including players whose real availability
+is in question.
+
+**Source drift.** The guide was last recorded here at its August 13, 2026
+edition and now reads August 31, 2026. Its "Understanding the graphics" block
+is unchanged, so `PROJ-C03` and `PROJ-C04` survived the update as written.
+
+---
+
+## O-11: The kicker is an ordinary lineup slot in the read surface
+
+**Related claims:** `ROST-C18` · **Sources:** SRC-OBS-LEAGUE-20260901,
+SRC-OBS-DEFAULTS-20260901, SRC-OBS-CLIENTSTATS-20260901
+
+`rosterSettings.lineupSlotCounts` carries every slot the game defines, and the
+kicker slot sits among them with a starter count set like any other slot's.
+`rosterSettings.positionLimits` carries a roster maximum for the kicker
+position alongside every other position's.
+
+The admissibility rule ESPN's two roster slot articles omit comes off the wire.
+Every kicker in the player pool carries the same `eligibleSlots`, and the only
+starting slot in it is the kicker slot, so that slot admits kickers and kickers
+may start nowhere else. `docs/research/espn-read-capability-matrix.md` §4.10
+reached the same set from a wider pool read. The client's slot table agrees and
+supplies the slot's name.
+
+So the gap `ROST-C18` records is a documentation gap and not a property of the
+product.
+
+**One half of the question stays open, for every slot.** No read exposes a
+maximum number of *starters* for a slot. The per slot maxima the articles list
+have no counterpart in settings, so the kicker's is unstated and unobservable
+here, while the others rest on article text alone.
+
+---
+
+## O-12: What the read-only pass could not settle
+
+**Related claims:** `FOUND-C13`, `LINE-C06`
+
+Recorded so that a later session does not re-attempt these expecting a read to
+work.
+
+C-11 and C-12 carry what this pass could and could not do for them.
+
+**Three more need writes and three need the season.** The re-drop boundary
+(C-02), IR/IL eligibility for an `O` tagged player (C-03) and switching waivers
+off mid season (C-10) each need a transaction or a settings change. Waiver run
+timing (C-01), the stat correction window (C-09) and same run claim sequencing
+need live processing runs and cannot be reached before games are played.
