@@ -94,6 +94,37 @@ Formatting beyond that is the agent's own, and `SOUL.md` carries it as posture.
 The release tells it every turn to ask the owner to enable rich messages, so
 `SOUL.md` has to answer that; no setting suppresses the line.
 
+### What holds the register down
+
+Three things do, and only one of them is `SOUL.md`.
+
+`text.verbosity` appears nowhere in this configuration and reaches the provider
+as `low` anyway. The release applies that default to any model id matching
+`gpt-5`, which `gpt-5.6-sol` does. The accepted values are `low`, `medium` and
+`high`, anything else is warned about and dropped, and
+`agents.defaults.models["openai/gpt-5.6-sol"].params.textVerbosity` is the
+override. On this route the wrapper replaces an existing value rather than
+merging, so setting it takes effect.
+
+`agents.defaults.promptOverlays.gpt5.personality` is narrower than its name.
+`off` suppresses one friendly `interaction_style` layer and nothing else; the
+behavior contract underneath ships either way, and one of its clauses is
+"Default to concise, dense replies". Brevity therefore survives every switch
+here, and turning personality on buys warmth rather than disclosure.
+
+Which leaves `SOUL.md` as the lever that actually moves. Reach for it before
+either setting, and note what neither reaches: the contract already says to
+prefer tool evidence over recall, and an agent that fills a gap from training
+data rather than reporting it is not being terse. It is not seeing the gap.
+
+### The release's own prompt text is not immutable
+
+It is unreachable from configuration, which is a different thing. A provider
+plugin may replace three named sections, `interaction_style`, `tool_call_style`
+and `execution_bias`, and the release documents `before_prompt_build` as the
+plugin hook for prompt mutation beyond those. Nothing here uses either, so the
+price of changing a line the release wrote is a plugin.
+
 The bot's name, descriptions, and photo are not here and not in `openclaw.json`
 at all. They are Telegram account properties that no deploy reaches, and
 `tools/telegram-identity/` holds the copy and the run that applies it.
