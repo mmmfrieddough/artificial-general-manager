@@ -44,6 +44,8 @@ def weekly(
     return WeeklyInjuryReport(
         season=2026,
         week=week,
+        team="MIN",
+        player_name="Justin Jefferson",
         participation=participation,
         designation=designation,
         source=attribution(AvailabilityAuthority.OFFICIAL_WEEKLY, when),
@@ -72,7 +74,7 @@ def player(injury_status: str | None) -> Player:
         eligible_slots=(3, 4, 5, 23, 7, 20, 21),
         pro_team_id=16,
         injury_status=injury_status,
-        # The two tokens ESPN was observed sending this alongside.
+        # ESPN sends `injured` true alongside these two tokens.
         injured=injury_status in {"OUT", "INJURY_RESERVE"},
         pool_status="ONTEAM",
         on_team_id=1,

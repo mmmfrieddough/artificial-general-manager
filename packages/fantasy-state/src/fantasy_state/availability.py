@@ -1,20 +1,11 @@
 """Typed availability records, and which source governs one game.
 
-Health, practice, roster standing, and fantasy eligibility answer different
-questions, so each source's fact keeps its own type, its own scope, and its own
-authority. One status column loses distinctions nothing downstream can recover:
-a practice report becomes an eligibility claim, and a forecast becomes an
-exclusion.
+A verdict here settles real-game participation and nothing else: slot
+eligibility, roster state, locks, transactions and injured-reserve behaviour
+are read from ESPN's own records.
 
-The resolution here settles real-game participation and nothing else. ESPN
-Fantasy stays authoritative for slot eligibility, roster state, locks,
-transactions, and injured-reserve behaviour, and those are read from ESPN's own
-records rather than from a verdict here.
-
-The enums are plain `Enum` rather than `StrEnum`. A `StrEnum` member equals any
-string of the same value, so an official injury report's `out` would compare
-equal to ESPN's and every `unknown` here would land in one bucket: the same
-collapse, arriving through the base class.
+The enums are plain `Enum` because a `StrEnum` member equals any string of the
+same value, which would make one source's `out` or `unknown` equal another's.
 """
 
 from collections.abc import Iterable, Mapping
@@ -29,10 +20,7 @@ from espn_fantasy import Player
 class AvailabilityAuthority(Enum):
     """What kind of source a fact came from, ordered by what it can settle.
 
-    Kept apart from the provider's name so the rules weigh a fact without
-    knowing every provider. The value orders them: a club's game-day list
-    settles participation in that game, a weekly report only forecasts it, and
-    ESPN reports a designation it applied from both.
+    The value is the ranking, so a new member goes where its authority sits.
     """
 
     ESPN_FANTASY = 1
@@ -45,8 +33,7 @@ class SourceAttribution:
     """Who said it, with what standing, and when.
 
     `effective_at` is when the source says the fact took effect, `observed_at`
-    when this project read it. Both are kept because a fact read later is not
-    thereby more authoritative.
+    when this project read it.
     """
 
     provider: str
@@ -111,10 +98,8 @@ class PracticeParticipation(Enum):
 class GameDesignation(Enum):
     """A club's game designation on an official weekly injury report.
 
-    `QUESTIONABLE` and `DOUBTFUL` forecast participation: neither an exclusion
-    nor a fixed probability. `NONE` is a report carrying the player with no
-    designation; `UNKNOWN` is a designation never established. Reading the
-    second as the first turns an unread report into a clean bill of health.
+    `NONE` is a report carrying the player with no designation; `UNKNOWN` is a
+    designation never established.
     """
 
     QUESTIONABLE = "questionable"
@@ -136,20 +121,24 @@ _DESIGNATION_STATEMENT: Mapping[GameDesignation, Participation] = {
 class WeeklyInjuryReport:
     """One player's row on an official weekly injury report.
 
-    The week scopes it, and the join to an ESPN player is evidence-bearing work
-    the source client does, so `espn_player_id` is absent until it is made.
+    The report publishes no player id, so `espn_player_id` is absent until the
+    row is joined on team, name and position.
     """
 
     season: int
     week: int
+    team: str
+    player_name: str
     participation: PracticeParticipation
     designation: GameDesignation
     source: SourceAttribution
     espn_player_id: int | None = None
+    position: str | None = None
     injury: str | None = None
+    """The reason column, which carries a non-injury or personal absence in the
+    same field as a body part."""
 
     def game_statement(self, scope: GameScope) -> Participation | None:
-        """Only the designation speaks to the game; the practice column does not."""
         if (self.season, self.week) != (scope.season, scope.week):
             return None
         return _DESIGNATION_STATEMENT.get(self.designation)
@@ -158,10 +147,8 @@ class WeeklyInjuryReport:
 class InactiveListStatus(Enum):
     """A player's standing on a club's game-day inactive publication.
 
-    `UNKNOWN` is a row whose status did not read, which stays unknown rather
-    than resolving to a false active. A player merely absent from the
-    publication produces no row at all, and that absence is not an `ACTIVE`
-    either.
+    `UNKNOWN` is a row whose status did not read. A player merely absent from
+    the publication produces no row at all, which is not an `ACTIVE` either.
     """
 
     INACTIVE = "inactive"
@@ -178,10 +165,10 @@ _INACTIVE_STATEMENT: Mapping[InactiveListStatus, Participation] = {
 
 @dataclass(frozen=True, slots=True)
 class InactiveListRow:
-    """One row of a game-day inactive publication, scoped to its game.
+    """One row of a game-day inactive publication.
 
-    Rows are kept for players outside the ESPN fantasy universe, so the
-    provider's own identity fields stand alone until a join is made.
+    Rows are kept for players outside the ESPN fantasy universe, so
+    `espn_player_id` is often absent.
     """
 
     season: int
@@ -205,12 +192,10 @@ class InactiveListRow:
 
 
 class EspnPlayerStatus(Enum):
-    """ESPN's operational designation, which ESPN applies and a manager cannot set.
+    """ESPN's designation, which ESPN applies and a manager cannot set.
 
-    `NOT_PUBLISHED` is the field ESPN omits, which a live pool showed is not
-    only the defences. `UNKNOWN` is a token this project does not recognize,
-    kept apart so a token ESPN adds reads as unestablished rather than as any
-    of the meanings above it.
+    `NOT_PUBLISHED` is the field ESPN omits, which is not only the defences.
+    `UNKNOWN` is a token this project does not recognize.
     """
 
     ACTIVE = "active"
@@ -233,9 +218,8 @@ _ESPN_TOKENS: Mapping[str, EspnPlayerStatus] = {
     "INJURY_RESERVE": EspnPlayerStatus.INJURY_RESERVE,
     "SUSPENSION": EspnPlayerStatus.SUSPENSION,
 }
-"""Every token but `DOUBTFUL` has been read off a live pool. That one is mapped
-on the symmetry of the three designations ESPN carries beside it, and a token
-that turns out to differ falls to `UNKNOWN` rather than to a wrong meaning."""
+"""`DOUBTFUL` is the one token here not seen from ESPN itself; it is mapped on
+the symmetry of the designations beside it."""
 
 _ESPN_STATEMENT: Mapping[EspnPlayerStatus, Participation] = {
     EspnPlayerStatus.ACTIVE: Participation.ELIGIBLE,
@@ -246,23 +230,14 @@ _ESPN_STATEMENT: Mapping[EspnPlayerStatus, Participation] = {
     EspnPlayerStatus.INJURY_RESERVE: Participation.EXCLUDED,
     EspnPlayerStatus.SUSPENSION: Participation.EXCLUDED,
 }
-"""`DAY_TO_DAY` is a health note rather than a club's designation, so it leaves
-participation unsettled instead of confirming it. `NOT_PUBLISHED` and `UNKNOWN`
-are absent: a designation ESPN never gave is not a statement that a player
-plays."""
-
-ESPN_FANTASY_PROVIDER = "espn-fantasy"
+"""`DAY_TO_DAY` is a health note rather than a club's designation.
+`NOT_PUBLISHED` and `UNKNOWN` are absent: a designation ESPN never gave says
+nothing about the game."""
 
 
 @dataclass(frozen=True, slots=True)
 class EspnAvailability:
-    """ESPN's designation for one player.
-
-    Kept apart from the official sources because ESPN reports what it applied
-    rather than publishing a club's own fact, and because ESPN goes on
-    governing its own eligibility, roster, lock, transaction, and
-    injured-reserve behaviour whatever an official source says about the game.
-    """
+    """ESPN's designation for one player."""
 
     player_id: int
     status: EspnPlayerStatus
@@ -279,9 +254,8 @@ class EspnAvailability:
 def espn_availability(player: Player, *, observed_at: datetime) -> EspnAvailability:
     """ESPN's designation for a player a read returned.
 
-    ESPN's `injured` and `active` flags are not read: over a live pool
-    `active` was true for every out, injured-reserve and suspended row alike,
-    and `injured` covered only the first two.
+    ESPN's `injured` and `active` flags are not read: `active` is true for out,
+    injured-reserve and suspended rows alike, and `injured` misses suspensions.
     """
     token = player.injury_status
     return EspnAvailability(
@@ -292,7 +266,7 @@ def espn_availability(player: Player, *, observed_at: datetime) -> EspnAvailabil
             else _ESPN_TOKENS.get(token, EspnPlayerStatus.UNKNOWN)
         ),
         source=SourceAttribution(
-            provider=ESPN_FANTASY_PROVIDER,
+            provider="espn-fantasy",
             authority=AvailabilityAuthority.ESPN_FANTASY,
             observed_at=observed_at,
         ),
@@ -302,8 +276,6 @@ def espn_availability(player: Player, *, observed_at: datetime) -> EspnAvailabil
 
 @dataclass(frozen=True, slots=True)
 class ParticipationVerdict:
-    """What governs a player's participation in one game, and what settled it."""
-
     participation: Participation
     governing: AvailabilityFact | None
     """Nothing where no fact spoke to the game, which is what leaves the verdict
@@ -315,18 +287,12 @@ def resolve_game_participation(
 ) -> ParticipationVerdict:
     """Which source governs whether one player plays in one game.
 
-    The facts are that player's; nothing here checks whose they are, because a
-    row is joined to a player before it reaches this and an unjoined one has no
-    id to check against.
+    The facts are all one player's; nothing here checks whose they are.
 
-    The ranking is typed rather than global. A hard exclusion controls whatever
-    published it, so a suspension or an injured-reserve placement is not undone
-    by a more authoritative source that merely forecasts the game. Everywhere
-    else authority decides and time does not: a club's game-day list settles
-    what a weekly report forecast, and ESPN's applied designation yields to
-    both however recently it was read. Time separates only facts of one
-    authority from one provider, where the later supersedes the earlier. A
-    player no fact speaks to is unknown rather than available.
+    A hard exclusion controls whatever published it, so an exclusion is never
+    undone by a source that only forecasts the game. Otherwise authority
+    decides and time does not; time separates only facts of one authority from
+    one provider, where the later supersedes the earlier.
     """
     latest: dict[
         tuple[str, AvailabilityAuthority], tuple[AvailabilityFact, Participation]
@@ -345,9 +311,12 @@ def resolve_game_participation(
     if not latest:
         return ParticipationVerdict(Participation.UNKNOWN, None)
 
-    excluding = [pair for pair in latest.values() if pair[1] is Participation.EXCLUDED]
     governing, participation = max(
-        excluding or latest.values(),
-        key=lambda pair: (pair[0].source.authority.value, pair[1].value),
+        latest.values(),
+        key=lambda pair: (
+            pair[1] is Participation.EXCLUDED,
+            pair[0].source.authority.value,
+            pair[1].value,
+        ),
     )
     return ParticipationVerdict(participation, governing)

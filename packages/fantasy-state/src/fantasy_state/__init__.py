@@ -1,7 +1,6 @@
 """Shared canonical state for the source integrations."""
 
 from .availability import (
-    ESPN_FANTASY_PROVIDER,
     AvailabilityAuthority,
     AvailabilityFact,
     EspnAvailability,
@@ -29,7 +28,6 @@ from .read_cache import (
 
 __all__ = [
     "CACHE_LIFETIME",
-    "ESPN_FANTASY_PROVIDER",
     "REFRESH_LEASE",
     "AvailabilityAuthority",
     "AvailabilityFact",

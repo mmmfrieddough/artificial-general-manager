@@ -399,8 +399,8 @@ def build_server(
         `player.stats` is empty here whatever ESPN attaches to this view: ask
         `espn_get_players` for a projection or a result. A defence carries a
         negative `player_id` and no `player.injury_status`, though the entry
-        beside it still has one; some other players carry none either, and an
-        absent one is unknown rather than available.
+        beside it still has one. Other players carry none either, and an absent
+        one is unknown rather than available.
         """
         installation = read_installation()
         return await read_roster(
