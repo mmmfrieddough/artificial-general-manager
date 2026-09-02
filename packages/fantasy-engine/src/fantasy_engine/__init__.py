@@ -26,6 +26,14 @@ from .draft_recap import (
     rank_rosters,
 )
 from .eligibility import SlotGraph, build_slot_graph
+from .locks import (
+    BindingDeadline,
+    LockState,
+    PlayerGame,
+    PlayerLock,
+    binding_deadline,
+    player_locks,
+)
 from .position import Position
 from .tier_sheet import (
     PickOutlook,
@@ -38,14 +46,18 @@ from .tier_sheet import (
 
 __all__ = [
     "BaselineError",
+    "BindingDeadline",
     "BoardCandidate",
     "BoardEntry",
     "Deviation",
     "DraftedPick",
     "ExpectedPoints",
     "Lineup",
+    "LockState",
     "PickOutlook",
     "PlaceDisagreement",
+    "PlayerGame",
+    "PlayerLock",
     "Position",
     "RankDisagreement",
     "RosterPlayer",
@@ -56,6 +68,7 @@ __all__ = [
     "Tier",
     "TierSheet",
     "ValueBoard",
+    "binding_deadline",
     "build_deviation_log",
     "build_slot_graph",
     "build_tier_sheet",
@@ -63,6 +76,7 @@ __all__ = [
     "calibrate_baselines",
     "convert_preseason_projections",
     "owner_pick_numbers",
+    "player_locks",
     "rank_rosters",
     "refuse_unsupported_board_lineup",
 ]
