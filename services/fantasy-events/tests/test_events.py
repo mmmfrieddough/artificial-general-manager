@@ -61,7 +61,6 @@ def test_a_transaction_that_appeared_since_the_last_poll_is_announced() -> None:
 def test_a_stage_that_is_not_something_happening_is_not_announced() -> None:
     # The history carries every stage a record passed through, so a claim the
     # owner withdrew and an offer nobody has answered are both sitting in it.
-    # Waking someone for those is worse than saying nothing.
     announced = executed_transactions(
         history(
             record(WITHDRAWN, status="CANCELED", execution_type="CANCEL"),
@@ -76,7 +75,7 @@ def test_a_stage_that_is_not_something_happening_is_not_announced() -> None:
 
 def test_detection_leaves_marking_seen_to_whoever_delivers() -> None:
     # An event marked seen before it is delivered is one a failed delivery
-    # loses for good, and the stub standing in for delivery today cannot fail.
+    # loses for good.
     seen: set[str] = set()
 
     executed_transactions(history(record(EXECUTED_CLAIM)), seen)
@@ -88,8 +87,6 @@ def test_detection_leaves_marking_seen_to_whoever_delivers() -> None:
 def test_an_event_says_what_to_go_and_read_rather_than_what_to_conclude(
     carried: str,
 ) -> None:
-    # A thin envelope is the contract: the turn it wakes reloads state, so a
-    # field carrying an opinion here would be one formed from older data.
     (event,) = executed_transactions(history(record(EXECUTED_CLAIM)), set())
 
     assert getattr(event, carried) is not None

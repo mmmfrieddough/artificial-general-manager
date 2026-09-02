@@ -20,8 +20,7 @@ class CacheKey:
 
     dataset: str
     request: str
-    """The address and filter in full, so that a store keeping these can say
-    what was asked for. How it is indexed is the store's own business."""
+    """The address and filter in full, not a digest of them."""
 
 
 @dataclass(frozen=True, slots=True)

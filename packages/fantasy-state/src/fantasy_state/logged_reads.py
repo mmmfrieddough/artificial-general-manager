@@ -1,8 +1,7 @@
 """A read cache that keeps what it replaces.
 
-Every source read already passes through the cache, so this is where a record
-of what a source said costs nothing: no consumer asks for it, no consumer can
-forget to, and what goes unread simply goes unrecorded.
+Every source read passes through the cache, so what goes unread goes
+unrecorded.
 """
 
 import logging

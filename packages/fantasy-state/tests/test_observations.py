@@ -52,8 +52,7 @@ def test_a_kept_document_outlives_the_process_that_kept_it(tmp_path: Path) -> No
 
 
 def test_a_churning_dataset_cannot_evict_a_quiet_one(tmp_path: Path) -> None:
-    # The point of a per-dataset eviction: a source that changes every poll
-    # would otherwise push out the transaction history nothing can rebuild.
+    # A churning source would otherwise push out a history nothing can rebuild.
     observations = open_observations(
         tmp_path / "observations.sqlite3", source=SOURCE, budget=4096
     )
@@ -108,8 +107,7 @@ def test_eviction_never_invents_a_change_that_did_not_happen(tmp_path: Path) -> 
 
 def test_a_backward_clock_does_not_reorder_what_was_recorded(tmp_path: Path) -> None:
     # An NTP correction between two polls would otherwise read the newer
-    # document out first, and the questions this exists for are about which
-    # value came before which.
+    # document out first.
     clock = iter([200.0, 170.0])
     observations = open_observations(
         tmp_path / "observations.sqlite3", source=SOURCE, now=lambda: next(clock)

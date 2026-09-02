@@ -46,8 +46,6 @@ def test_a_document_the_cache_takes_is_recorded_without_being_asked(
 def test_a_record_that_cannot_be_written_does_not_cost_the_read(
     tmp_path: Path,
 ) -> None:
-    # Every source read passes through here, so a full disk under the record
-    # would take out every ESPN read in the installation with it.
     inner = open_read_cache(tmp_path / "state.sqlite3", source=SOURCE)
     cache = LoggingReadCache(inner, FailingObservations())  # type: ignore[arg-type]
 
@@ -82,9 +80,9 @@ async def test_an_ordinary_read_feeds_the_record_without_the_reader_knowing(
         await http.aclose()
 
     assert answer.payload == {"teams": []}
+    # The readable request, not a digest: a reader months later has to be able
+    # to tell which week a stored figure belonged to.
     (kept,) = observations.history(
         dataset="teams", request="https://example.invalid/league?view=mTeam"
     )
-    # The readable request, not a digest: a reader months later has to be able
-    # to tell which week a stored figure belonged to.
     assert kept.document == '{"teams":[]}'

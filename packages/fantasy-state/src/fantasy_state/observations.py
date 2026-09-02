@@ -1,13 +1,8 @@
 """What a source returned, and when it started returning it.
 
-A document is kept where it differs from the one last kept for the same
-request, so this holds the points at which a source changed its mind rather
-than one row per fetch. Nothing here is revised, because the value of a figure
-from week three is that week twelve cannot produce it again.
-
-Nothing depends on it. It is capped, and eviction takes from whichever dataset
-is using the most space, so a request that churns cannot crowd out the quiet
-ones and no amount of churn can fill the disk.
+A document is kept only where it differs from the one last kept for the same
+request, so a row is a point at which the source changed its mind rather than
+a fetch.
 """
 
 import hashlib
@@ -95,7 +90,11 @@ class SqliteObservations:
         self._evict()
 
     def history(self, *, dataset: str, request: str) -> tuple[Observation, ...]:
-        """Every document this request has returned, oldest first."""
+        """Every document this request has returned, oldest first.
+
+        Ordered by rowid rather than `observed_at`, so a clock correction
+        between two polls cannot reorder them.
+        """
         rows = self._connection.execute(
             "SELECT observed_at, body FROM observations"
             " WHERE source = ? AND dataset = ? AND request = ? ORDER BY rowid",
@@ -128,6 +127,9 @@ class SqliteObservations:
             if row is None:
                 return
             source, dataset, average = row
+            # `over` counts pages, indexes and request strings included, while
+            # `average` counts compressed bodies only, so one pass deletes too
+            # few and the loop closes the gap.
             deleted = self._connection.execute(
                 "DELETE FROM observations WHERE rowid IN ("
                 "  SELECT rowid FROM observations"
@@ -145,13 +147,7 @@ class SqliteObservations:
 
     def _stored(self) -> int:
         """What the file is using, counting the indexes and the request strings
-        the rows carry rather than the documents alone.
-
-        Pages rather than a sum over rows: this decides whether to evict on
-        every stored document, and the writers include a process launched for
-        one agent turn, which would never reach a check deferred to keep a scan
-        off the read path.
-        """
+        the rows carry rather than the documents alone."""
         pages, free, size = (
             self._connection.execute(f"PRAGMA {name}").fetchone()[0]
             for name in ("page_count", "freelist_count", "page_size")

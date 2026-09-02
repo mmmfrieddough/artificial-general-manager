@@ -120,8 +120,7 @@ def open_espn_cache() -> LoggingReadCache:
 
     Every process composes it the same way or they stop sharing documents,
     which is the only thing holding their combined traffic to what the
-    transport policy is sized for. The record is composed here rather than by a
-    caller so that it covers every consumer, not the ones that remembered.
+    transport policy is sized for.
     """
     return LoggingReadCache(
         open_read_cache(state_path(), source=CACHE_SOURCE),

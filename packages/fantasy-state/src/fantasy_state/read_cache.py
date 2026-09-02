@@ -151,8 +151,8 @@ class SqliteReadCache:
 
 
 def _indexed(request: str) -> str:
-    """A request is an address and a filter, so what is kept here is a digest of
-    one rather than the kilobyte it can reach."""
+    """The request in full is an address and a filter and can reach a kilobyte,
+    so the key column holds a digest of it."""
     return hashlib.sha256(request.encode()).hexdigest()
 
 

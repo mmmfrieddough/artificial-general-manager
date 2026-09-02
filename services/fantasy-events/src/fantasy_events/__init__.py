@@ -1,9 +1,7 @@
 """The Fantasy Events service.
 
 It polls the league, notices what changed, and hands an event to whatever will
-carry it to the agent. Every read it makes is recorded underneath it by the
-shared cache, so the record of what ESPN said accumulates without this service
-knowing about it.
+carry it to the agent.
 """
 
 import asyncio
@@ -36,15 +34,11 @@ POLL_INTERVAL = 300.0
 has to catch a transition rather than be timed to one."""
 
 FRESH = 0.0
-"""What every read here asks for, since a poll exists to find out whether
-anything moved since the last one."""
 
 OBSERVED = (read_league, read_teams, read_pending_transactions)
-"""Read every poll and not consumed. This is the one place the service reads
-for the record kept beneath the cache rather than for itself, and it is
-deliberate: these carry the league's waiver state across a processing run,
-which is a question whose window is the season. Deleting them as dead calls
-would stop that accumulating and nothing would fail."""
+"""Read every poll and consumed by nothing. Deleting them as dead calls fails
+no test and silently stops the league's waiver state reaching the record kept
+beneath the cache."""
 
 _logger = logging.getLogger(__name__)
 
@@ -66,7 +60,7 @@ async def serve(
     # A restart announces nothing rather than replaying the league's history:
     # the first poll takes what is already there as the starting point.
     seen: set[str] | None = None
-    completed = 0
+    attempts = 0
     try:
         while True:
             try:
@@ -85,12 +79,11 @@ async def serve(
                 UnknownSchema,
                 sqlite3.Error,
             ) as failure:
-                # A poll lost to one of these costs a poll; the process
-                # exiting costs every poll after it, because systemd stops
-                # restarting a unit that keeps failing and nothing says so.
+                # systemd stops restarting a unit that keeps failing, so a
+                # poll lost to one of these must not take the process with it.
                 _logger.warning("poll failed", extra={"detail": str(failure)})
-            completed += 1
-            if polls is not None and completed >= polls:
+            attempts += 1
+            if polls is not None and attempts >= polls:
                 return
             await sleep(POLL_INTERVAL)
     finally:
@@ -103,8 +96,7 @@ async def _poll(
 ) -> set[str]:
     installation = read_installation()
     where = {"season": installation.season, "league_id": installation.league_id}
-    # First, because a failure in one of the observed reads must not cost the
-    # detection, which is the half something depends on.
+    # First: a failure in one of the observed reads must not cost the detection.
     history = await read_transactions(http, **where, max_age=FRESH)
     if seen is None:
         seen = {record.transaction_id for record in history}

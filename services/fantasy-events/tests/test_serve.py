@@ -183,8 +183,6 @@ async def test_a_first_poll_announces_nothing_it_merely_found_there() -> None:
 
 @pytest.mark.usefixtures("configured")
 async def test_a_transaction_that_appeared_between_polls_reaches_delivery() -> None:
-    # The whole output path: a poll finds something the last one did not, and
-    # it arrives at whatever carries it to the agent.
     history = [EXISTING]
     announced: list[Event] = []
 
@@ -203,10 +201,8 @@ async def test_a_transaction_that_appeared_between_polls_reaches_delivery() -> N
 
 @pytest.mark.usefixtures("configured")
 async def test_a_poll_reads_the_surfaces_kept_for_the_record_as_well() -> None:
-    # Three of the four reads feed nothing here; they are the league's waiver
-    # state going into the record under the cache. Nothing consumes their
-    # results, so without this a tidy-up drops them and the season's waiver
-    # window stops accumulating with no failure anywhere.
+    # Nothing consumes three of these four reads, so a tidy-up that drops them
+    # fails no test and stops the record accumulating.
     asked: list[str] = []
 
     await serve(connect=league([EXISTING], asked), polls=1)

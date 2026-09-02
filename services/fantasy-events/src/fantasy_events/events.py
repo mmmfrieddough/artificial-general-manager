@@ -1,8 +1,7 @@
 """What the service noticed, and where it goes.
 
 An event says what to go and look at rather than what to conclude: the turn it
-wakes reloads authoritative state, so anything decided here would be a second
-opinion formed from older data.
+wakes reloads state of its own.
 """
 
 import logging
@@ -12,8 +11,7 @@ from dataclasses import asdict, dataclass
 from espn_fantasy import EXECUTED, Transaction
 
 ENVELOPE_VERSION = 1
-"""Bumped when a delivered event's fields change, so a receiver reading an
-older shape can say so rather than misread it."""
+"""Bumped when a delivered event's fields change."""
 
 TRANSACTION_EXECUTED = "transaction.executed"
 
@@ -35,12 +33,8 @@ type Deliver = Callable[[Event], None]
 
 
 def record_only(event: Event) -> None:
-    """Where events go until the release's delivery semantics are established.
-
-    Waking the agent needs an answer about whether a turn can run without
-    speaking, which nothing here can assume, so this stands in the one place a
-    real delivery would sit.
-    """
+    """Log the event. Stands in for delivery until there is somewhere to
+    deliver to."""
     _logger.info("event detected", extra={"event": asdict(event)})
 
 
