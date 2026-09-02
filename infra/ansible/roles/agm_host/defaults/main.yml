@@ -9,6 +9,7 @@ agm_openclaw_version: >-
 # arguments of every task.
 agm_telegram_bot_token: "{{ lookup('env', 'TELEGRAM_BOT_TOKEN') }}"
 agm_codex_auth_json: "{{ lookup('env', 'CODEX_AUTH_JSON') }}"
+agm_owner_telegram_id: "{{ lookup('env', 'AGM_OWNER_TELEGRAM_ID') }}"
 
 # The gateway's own user, and the state directory it treats as `HOME`.
 agm_user: openclaw

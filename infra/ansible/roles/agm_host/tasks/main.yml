@@ -1,13 +1,16 @@
 ---
-- name: Require the secrets the gateway cannot start without
+- name: Require the values the deployment has to supply
   ansible.builtin.assert:
     that:
       - agm_telegram_bot_token | default("") | length > 0
       - agm_codex_auth_json | default("") | length > 0
+      - agm_owner_telegram_id | default("") is match('[0-9]+\Z')
     fail_msg: >-
-      agm_telegram_bot_token and agm_codex_auth_json are required. Without them
-      the unit starts, fails, and exhausts its restart limit inside the first
-      ten seconds of the boot.
+      The deployment has to supply agm_telegram_bot_token, agm_codex_auth_json,
+      and agm_owner_telegram_id as a bare number. Without a token or a
+      credential the unit starts, fails, and exhausts its restart limit inside
+      the first ten seconds of the boot; without a usable id the gateway runs
+      and answers nobody.
 
 # The provider's image ships `PasswordAuthentication yes`, so this is the line
 # that closes it rather than a restatement.
@@ -110,8 +113,19 @@
   loop:
     # Assembled prompt material, and the agent runs as another user.
     - "{{ agm_artifacts }}"
-    - "{{ agm_config_dir }}"
     - /usr/local/lib/agm
+
+# Traversable, unlike the directories above: the gateway opens its configuration
+# as its own user, and a directory it cannot enter reads to the release as a
+# missing configuration, which it replaces with defaults rather than refusing.
+- name: Create the configuration directory
+  ansible.builtin.file:
+    path: "{{ agm_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart the gateway
 
 - name: Copy the workspace and the packages the adapters come from
   ansible.posix.synchronize:
@@ -146,6 +160,18 @@
     dest: "{{ agm_config_dir }}/openclaw.json"
     remote_src: true
     mode: "0644"
+  notify: Restart the gateway
+
+# The workspace path renders from the same variable the assembly unit is given,
+# so the configuration cannot name a directory nothing assembles.
+- name: Write the installation values the configuration includes
+  ansible.builtin.template:
+    src: installation.json.j2
+    dest: "{{ agm_config_dir }}/installation.json"
+    mode: "0644"
+  # The rendered allowlist carries the owner id, which the deployment holds as
+  # a secret.
+  no_log: true
   notify: Restart the gateway
 
 # systemd reads it as root before the service drops privileges, so nothing
@@ -234,6 +260,16 @@
     enabled: true
     state: started
     daemon_reload: true
+
+# A gateway that failed five times two seconds apart is no longer startable at
+# all, whatever put it there, and a converge is the thing that repairs it.
+- name: Clear a start limit that would refuse the unit below
+  ansible.builtin.command:
+    cmd: systemctl reset-failed openclaw-gateway.service
+  changed_when: false
+  # A fresh host has no loaded unit to clear, which systemctl calls an error.
+  # Anything else it could report is reported again by the task below.
+  failed_when: false
 
 - name: Enable the gateway
   ansible.builtin.systemd_service:

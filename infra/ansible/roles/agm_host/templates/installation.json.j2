@@ -1,0 +1,4 @@
+{
+  "agents": { "defaults": { "workspace": {{ agm_workspace | to_json }} } },
+  "channels": { "telegram": { "allowFrom": [{{ agm_owner_telegram_id | to_json }}] } }
+}
