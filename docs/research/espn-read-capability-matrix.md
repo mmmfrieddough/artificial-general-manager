@@ -60,6 +60,12 @@ The lineup slot id space, §4.10, was read on **August 30, 2026** against the
 same league, through the project's own library read over 250 pool entries. It
 adds one section and retracts nothing.
 
+The waiver-time rows in §4.1 and the zone note in §7.7 were revised on
+**September 1, 2026** from `docs/research/espn-scheduling-inputs.md`, which
+takes up the fixed-offset limit §7.7 named and reads `processorTasks`, which §3
+lists and no section here had opened. That work re-read §4.5 and reproduced its
+counts unchanged; no other section here was re-read.
+
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
 asset. What it yields is what ESPN's own client believes, which is **weaker than
@@ -162,19 +168,21 @@ which the no-view baseline returns, so a league overview naming its teams or
 their owners does need a second read. It also carries `settings.draftSettings`
 and a `draftDetail` reduced to `{drafted, inProgress}`, with no `picks`.
 
-**Untested, and it contradicts the obvious reading:** `waiverProcessHour` read
-`11` while the one observed run of that league landed at `07:00:49 UTC`, a
-Wednesday, which is `03:00` in the league's local zone. Eleven is neither, so
-the field does not yield a moment on its own and the zone it is expressed in is
-unestablished. `waiverLastExecutionDate` is the only observed answer to when
-claims actually processed.
+**Two jobs touch waivers, which is why the hour looked wrong here.**
+`waiverProcessHour` read `11` while the one observed claim processed at
+`07:00:49 UTC`, a Wednesday, which is `03:00` Eastern.
+`docs/research/espn-scheduling-inputs.md` §3 and §4 separate them: the hour is
+Eastern and schedules a real waiver run at `11:00`, while `03:00` Eastern is a
+nightly league task that runs every day and can resolve a claim itself. Which
+one acts on a given claim is unestablished, and `waiverLastExecutionDate` is
+that nightly task finishing.
 
 | Field | View | Present | Populated when | Authoritative for |
 |---|---|---|---|---|
 | `settings.acquisitionSettings.acquisitionType` | `mSettings` | yes | always | **The only field that establishes whether the league has waivers at all.** Three writable values, and the waiver fields below stay populated under all of them: §4.7 |
 | `…waiverOrderReset` | `mSettings` | yes | always | **The waiver order model.** `true` = order regenerated each period; `false` = mover goes to last. Both observed: §7.1 |
 | `…waiverHours` | `mSettings` | yes | always | Waiver period length, `24` observed |
-| `…waiverProcessDays`, `…waiverProcessHour` | `mSettings` | yes | always | When claims process. Day names and an integer hour |
+| `…waiverProcessDays`, `…waiverProcessHour` | `mSettings` | yes | always | When a waiver run is scheduled. Day names and an integer hour; the hour is **derived** to be Eastern in `docs/research/espn-scheduling-inputs.md` §2, under the fixed-offset limit §7.7 names, and §4 there records the nightly task resolving a claim outside it |
 | `…isUsingAcquisitionBudget`, `…acquisitionBudget`, `…minimumBid` | `mSettings` | yes | always | FAAB. `false`/`100`/`1` observed; a budget league was not exercised |
 | `…acquisitionLimit`, `…matchupAcquisitionLimit` | `mSettings` | yes | always | Transaction limits. `-1` observed for no limit |
 | `…transactionLockingEnabled`, `…finalPlaceTransactionEligible` | `mSettings` | yes | always | Absent from the write echo |
@@ -194,8 +202,9 @@ claims actually processed.
 | `settings.scheduleSettings.matchupPeriodCount`, `…playoffTeamCount`, `…divisions` | `mSettings` | yes | always | Schedule and playoff structure |
 | `status.firstScoringPeriod`, `…finalScoringPeriod` | any expanded view | yes | always | Season bounds, `1` and `17` observed |
 | `status.currentMatchupPeriod`, `…latestScoringPeriod` | *(no view)* | yes | always | Current period |
-| `status.waiverLastExecutionDate` | expanded `status` | yes | always | Last waiver run (epoch ms) |
-| `status.waiverProcessStatus` | expanded `status` | yes | **only once a run processes something** | Waiver run history, as `{ISO-8601 run time: count}`. It stayed `{}` through a run with nothing to do and read `{"2026-08-19T07:00:49.760+00:00": 1}` after one that had a claim |
+| `status.waiverLastExecutionDate` | expanded `status` | yes | always | Last waiver run (epoch ms). **Derived** in `docs/research/espn-scheduling-inputs.md` §3 to be ESPN's nightly league task finishing, which advances daily whether or not a claim was resolved |
+| `status.waiverNextExecutionDate` | expanded `status` | yes | **once a waiver run has been scheduled**; the traditional-waiver format defaults omit the key | The waiver run ESPN last **scheduled**, not a maintained next-run time: under traditional waivers it is a completed one-shot's due time and reads in the past. What schedules one is **untested**: `docs/research/espn-scheduling-inputs.md` §4 |
+| `status.waiverProcessStatus` | expanded `status` | yes | **only once a run processes something** | Waiver run history, as `{ISO-8601 run time: count}`. It stayed `{}` through a run with nothing to do and read `{"2026-08-19T07:00:49.760+00:00": 1}` after one that had a claim. That entry is the 03:00 nightly rather than a run at `waiverProcessHour`: `docs/research/espn-scheduling-inputs.md` §4 |
 | `status.isWaiverOrderEdited` | expanded `status` | yes | always | Whether a commissioner has hand-edited the order. Stayed `false` across a model flip |
 | `status.transactionScoringPeriod` | expanded `status` | yes | always | Which period a transaction is filed under |
 | `status.isActive`, `…isFull`, `…isExpired`, `…isViewable`, `…teamsJoined` | expanded `status` | yes | always | League lifecycle |
@@ -853,7 +862,7 @@ the server returns. The server adds one the client has no reason to send:
 | `scoringPeriodId` | all | The period it is filed under |
 | `bidAmount` | all | FAAB bid. `0` throughout here because nothing had bid; §7.7 files one and it is stored and validated |
 | `isLeagueManager`, `isActingAsTeamOwner` | all | Whether a commissioner filed it |
-| `expirationDate` | `TRADE_PROPOSAL`, and inherited by its mirrors | **The offer's** expiry, observed as `proposedDate` plus exactly 48 hours. Not the review deadline. A mirror record carries the original's rather than deriving one from its own `proposedDate` |
+| `expirationDate` | `TRADE_PROPOSAL`, and inherited by its mirrors | **The offer's** expiry, observed as `proposedDate` plus 48 hours, to within 19 ms rather than exactly. Not the review deadline, and **no settings field carries the 48**, so it is readable here and not computable from the league. A mirror record carries the original's rather than deriving one from its own `proposedDate` |
 | `acceptedDate` | trades that reached acceptance | When the counterparty accepted. **The review window is this plus `revisionHours`**, and §7.6 retracts the claim that nothing exposes the sum: `processDate` carries it |
 | `processDate` | records ESPN's own job created, **and pending items ESPN has scheduled** | When a claim was processed. On a pending claim or a trade under review it is the deadline instead, published ahead of time (§7.6, §7.7) |
 | `teamActions` | the trade family | Per-team response, keyed by team id, holding each team's latest action. **It is also the veto tally**, which retracts what this row said: §7.6 records `VETOED` arriving in the same map from a team party to nothing, and from a participant who had accepted. `rating` read `0` throughout and carries nothing |
@@ -1148,7 +1157,9 @@ cancels.
 `waiverProcessHour` is `11`. Eleven o'clock Eastern is the only ordinary
 reading of that, but a single observation inside one offset cannot separate a
 fixed zone from a fixed offset, and nothing here has crossed a daylight-saving
-boundary.
+boundary. `docs/research/espn-scheduling-inputs.md` §2 adds a standard-time
+reading and still cannot separate the two; §3 and §4 there identify the task
+this `processDate` belongs to.
 
 **Untested:** what a claim carrying a bid looks like once it processes, and
 whether `acquisitionBudgetSpent` then advances. The claim was cancelled rather

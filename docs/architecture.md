@@ -330,12 +330,14 @@ current fantasy reference.
 
 #### Waiver processing window
 
-ESPN begins waiver processing nightly within a window rather than at a
-published instant, and the effective time varies between leagues and between
-runs. Events therefore polls transaction and pending-transaction state at a
-raised cadence across the whole window rather than firing at a configured
-time, and the completion of processing — not a clock — is what activates any
-dependent work.
+ESPN runs waiver processing in a nightly window whose completion time varies
+between leagues and between runs, and it schedules a second run at the league's
+configured hour; `docs/research/espn-scheduling-inputs.md` carries both
+schedules and the measured band. The window sized here is the nightly one and
+does not reach the configured hour. Events polls transaction and
+pending-transaction state at a raised cadence across the whole window rather
+than firing at a configured time, and the completion of processing — not a
+clock — is what activates any dependent work.
 
 Covering the full window is affordable and requires no prior observation: at a
 roughly ninety-second cadence it is on the order of eighty additional requests
