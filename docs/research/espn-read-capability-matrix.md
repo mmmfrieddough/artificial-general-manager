@@ -38,10 +38,6 @@ The team and roster surface, §2, §4.2 and §4.3, was read on **August 19,
 project's own library reads rather than a prober. It adds five observations
 and retracts nothing.
 
-The availability surface, §4.3, was re-read on **September 2, 2026** against
-the same league, over 1,036 player-pool entries, with week 1 still unplayed.
-It retracts one August 19 claim and adds §4.3.1.
-
 The league-configuration surface, §4.1, was read on **August 19, 2026** against
 the same league in the same preseason state, through the project's own library
 read. It adds five observations and retracts nothing.
@@ -69,6 +65,10 @@ The waiver-time rows in §4.1 and the zone note in §7.7 were revised on
 takes up the fixed-offset limit §7.7 named and reads `processorTasks`, which §3
 lists and no section here had opened. That work re-read §4.5 and reproduced its
 counts unchanged; no other section here was re-read.
+
+The availability surface, §4.3, was re-read on **September 2, 2026** against
+the same league, over 1,036 player-pool entries, with week 1 still unplayed.
+It retracts one August 19 claim and adds §4.3.1.
 
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
@@ -301,8 +301,8 @@ all, and whether an abandoned team that once had an owner keeps the keys.
 | `player.fullName`, `…firstName`, `…lastName`, `…jersey` | `kona_player_info` | yes | `jersey` absent from `mRoster` | Player identity |
 | `player.proTeamId` | both | yes | always | NFL team. Join key to §5 |
 | `player.defaultPositionId`, `…eligibleSlots[]` | both | yes | always | **Eligibility.** `eligibleSlots` is the authoritative list |
-| `player.injuryStatus` | both | **not always** | absent on defences, and on some players ESPN carries as free agents | Seven tokens observed. Distinct from the entry-level field. §4.3.1 carries the distribution and retracts the August 19 reading of what the absence means |
-| `player.injured`, `…active`, `…droppable` | both | yes | always | `droppable: false` observed on three players, which is the undroppable list. `active` is true on out, injured-reserve and suspended rows alike, so it separates nothing about availability; `injured` is true on only two of the seven tokens (§4.3.1) |
+| `player.injuryStatus` | both | **not always** | absent on defences, and on some players ESPN carries as free agents | Six tokens observed, `DOUBTFUL` not among them. Distinct from the entry-level field. §4.3.1 carries the distribution and retracts the August 19 reading of what the absence means |
+| `player.injured`, `…active`, `…droppable` | both | yes | always | `droppable: false` observed on three players, which is the undroppable list. `active` is true on out, injured-reserve and suspended rows alike, so it separates nothing about availability; `injured` is true on only two of the six tokens (§4.3.1) |
 | `player.ownership.percentOwned`, `…percentStarted`, `…averageDraftPosition`, `…auctionValueAverage` | both | yes | always | Market signal, league-independent |
 | `player.seasonOutlook` | both | yes | always | ESPN prose |
 | `player.lastNewsDate`, `…lastVideoDate` | both | yes | always | Freshness of ESPN's own coverage |
@@ -314,7 +314,7 @@ all, and whether an abandoned team that once had an owner keeps the keys.
 
 **Observed September 2, 2026.** One `kona_player_info` call over the whole
 pool, 1,036 entries, `scoringPeriodId` 1 and no 2026 NFL game played.
-`player.injuryStatus` carries seven tokens:
+`player.injuryStatus` carries six tokens, and its absence is a seventh state:
 
 | Token | Entries | `player.injured` | `player.active` | Positions carrying it |
 |---|---|---|---|---|
@@ -331,7 +331,11 @@ having filed one. `DAY_TO_DAY` is not an NFL game designation, and the one row
 carrying it read `injured: false`.
 
 **Retracted:** the August 19 reading that the field is absent on exactly the
-position-16 rows. It is absent on the 32 defences and on ten other rows: Adam
+position-16 rows. That read counted 63 absences over 705 entries and called
+them all position 16; this one counts 42 over 1,036, of which 32 are position
+16. Neither count is recoverable from the other and the earlier one is not
+reconciled here, so both stand as read. What the absence means is what is
+retracted: it is absent on the 32 defences and on ten other rows: Adam
 Thielen, Derek Carr, Amari Cooper, Mike Williams, C.J. Ham, David Bell, Robert
 Woods, Jordan Travis, Trishton Jackson and Chris Conley. All ten are
 `FREEAGENT` in the pool; six carry a `proTeamId` and four carry `0`.

@@ -72,7 +72,8 @@ def player(injury_status: str | None) -> Player:
         eligible_slots=(3, 4, 5, 23, 7, 20, 21),
         pro_team_id=16,
         injury_status=injury_status,
-        injured=False,
+        # The two tokens ESPN was observed sending this alongside.
+        injured=injury_status in {"OUT", "INJURY_RESERVE"},
         pool_status="ONTEAM",
         on_team_id=1,
         lineup_locked=False,
@@ -116,10 +117,27 @@ def test_a_newer_espn_designation_does_not_outrank_the_official_report() -> None
 
 def test_the_game_day_list_settles_what_the_weekly_report_forecast() -> None:
     verdict = resolve_game_participation(
-        (weekly(GameDesignation.OUT), game_day(InactiveListStatus.ACTIVE)), WEEK
+        (weekly(GameDesignation.QUESTIONABLE), game_day(InactiveListStatus.ACTIVE)),
+        WEEK,
     )
 
     assert verdict.participation is Participation.ELIGIBLE
+
+
+def test_a_hard_exclusion_survives_a_more_authoritative_forecast() -> None:
+    verdict = resolve_game_participation(
+        (espn("INJURY_RESERVE"), weekly(GameDesignation.QUESTIONABLE)), WEEK
+    )
+
+    assert verdict.participation is Participation.EXCLUDED
+
+
+def test_a_hard_exclusion_survives_the_game_day_list_too() -> None:
+    verdict = resolve_game_participation(
+        (espn("SUSPENSION"), game_day(InactiveListStatus.ACTIVE)), WEEK
+    )
+
+    assert verdict.participation is Participation.EXCLUDED
 
 
 def test_an_unreadable_game_day_row_leaves_the_verdict_unknown() -> None:
@@ -128,6 +146,27 @@ def test_an_unreadable_game_day_row_leaves_the_verdict_unknown() -> None:
     )
 
     assert verdict.participation is Participation.UNKNOWN
+
+
+def test_an_unreadable_game_day_row_does_not_undo_a_known_exclusion() -> None:
+    verdict = resolve_game_participation(
+        (weekly(GameDesignation.OUT), game_day(InactiveListStatus.UNKNOWN)), WEEK
+    )
+
+    assert verdict.participation is Participation.EXCLUDED
+
+
+def test_two_facts_stamped_alike_resolve_the_same_way_in_either_order() -> None:
+    pair = (
+        weekly(GameDesignation.OUT, when=FRIDAY),
+        weekly(GameDesignation.QUESTIONABLE, when=FRIDAY),
+    )
+
+    assert (
+        resolve_game_participation(pair, WEEK).participation
+        is resolve_game_participation(tuple(reversed(pair)), WEEK).participation
+        is Participation.EXCLUDED
+    )
 
 
 def test_a_fact_scoped_to_another_game_answers_nothing_here() -> None:

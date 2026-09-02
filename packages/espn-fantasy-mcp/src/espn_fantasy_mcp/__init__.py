@@ -399,7 +399,8 @@ def build_server(
         `player.stats` is empty here whatever ESPN attaches to this view: ask
         `espn_get_players` for a projection or a result. A defence carries a
         negative `player_id` and no `player.injury_status`, though the entry
-        beside it still has one.
+        beside it still has one; some other players carry none either, and an
+        absent one is unknown rather than available.
         """
         installation = read_installation()
         return await read_roster(
@@ -530,7 +531,9 @@ def build_server(
         is a figure ESPN stands behind now, and anything above it was reused
         rather than asked for, which for a projection is not the same thing.
 
-        `injury_status` is absent for a defence and present for everyone else.
+        `injury_status` is ESPN's designation, absent on every defence and on
+        players ESPN publishes none for, which is unknown rather than
+        available.
         `lineup_locked`, `roster_locked` and `trade_locked` are what has already
         closed for this player.
 

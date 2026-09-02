@@ -30,7 +30,7 @@ class AvailabilityAuthority(Enum):
     """What kind of source a fact came from, ordered by what it can settle.
 
     Kept apart from the provider's name so the rules weigh a fact without
-    knowing every provider. The value is the ranking: a club's game-day list
+    knowing every provider. The value orders them: a club's game-day list
     settles participation in that game, a weekly report only forecasts it, and
     ESPN reports a designation it applied from both.
     """
@@ -313,30 +313,41 @@ class ParticipationVerdict:
 def resolve_game_participation(
     facts: Iterable[AvailabilityFact], scope: GameScope
 ) -> ParticipationVerdict:
-    """Which source governs whether a player plays in one game.
+    """Which source governs whether one player plays in one game.
 
-    Authority ranks, never time: a club's game-day list settles what a weekly
-    report forecast, and ESPN's applied designation yields to both however
-    recently it was read. Time decides only between facts of one authority from
-    one provider, where the later supersedes the earlier. A player no fact
-    speaks to is unknown rather than available.
+    The facts are that player's; nothing here checks whose they are, because a
+    row is joined to a player before it reaches this and an unjoined one has no
+    id to check against.
+
+    The ranking is typed rather than global. A hard exclusion controls whatever
+    published it, so a suspension or an injured-reserve placement is not undone
+    by a more authoritative source that merely forecasts the game. Everywhere
+    else authority decides and time does not: a club's game-day list settles
+    what a weekly report forecast, and ESPN's applied designation yields to
+    both however recently it was read. Time separates only facts of one
+    authority from one provider, where the later supersedes the earlier. A
+    player no fact speaks to is unknown rather than available.
     """
-    statements = [
-        (fact, statement)
-        for fact in facts
-        if (statement := fact.game_statement(scope)) is not None
-    ]
-    if not statements:
+    latest: dict[
+        tuple[str, AvailabilityAuthority], tuple[AvailabilityFact, Participation]
+    ] = {}
+    for fact in facts:
+        statement = fact.game_statement(scope)
+        if statement is None:
+            continue
+        key = (fact.source.provider, fact.source.authority)
+        held = latest.get(key)
+        if held is None or (fact.source.when, statement.value) > (
+            held[0].source.when,
+            held[1].value,
+        ):
+            latest[key] = (fact, statement)
+    if not latest:
         return ParticipationVerdict(Participation.UNKNOWN, None)
 
-    top = max(fact.source.authority.value for fact, _ in statements)
-    current: dict[str, tuple[AvailabilityFact, Participation]] = {}
-    for fact, statement in statements:
-        if fact.source.authority.value != top:
-            continue
-        held = current.get(fact.source.provider)
-        if held is None or fact.source.when >= held[0].source.when:
-            current[fact.source.provider] = (fact, statement)
-
-    governing, participation = max(current.values(), key=lambda pair: pair[1].value)
+    excluding = [pair for pair in latest.values() if pair[1] is Participation.EXCLUDED]
+    governing, participation = max(
+        excluding or latest.values(),
+        key=lambda pair: (pair[0].source.authority.value, pair[1].value),
+    )
     return ParticipationVerdict(participation, governing)
