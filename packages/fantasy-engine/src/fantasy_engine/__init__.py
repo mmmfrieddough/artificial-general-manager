@@ -25,6 +25,7 @@ from .draft_recap import (
     calibrate_baselines,
     rank_rosters,
 )
+from .eligibility import SlotGraph, build_slot_graph
 from .position import Position
 from .tier_sheet import (
     PickOutlook,
@@ -50,11 +51,13 @@ __all__ = [
     "RosterPlayer",
     "RosterRanking",
     "SeasonProjection",
+    "SlotGraph",
     "Standing",
     "Tier",
     "TierSheet",
     "ValueBoard",
     "build_deviation_log",
+    "build_slot_graph",
     "build_tier_sheet",
     "build_value_board",
     "calibrate_baselines",
