@@ -21,7 +21,8 @@ from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from fantasy_state import (
     NotConfigured,
     UnknownSchema,
-    open_connection,
+    open_espn_cache,
+    read_credentials,
     read_installation,
 )
 from fantasy_telemetry import configure, log_file
@@ -38,7 +39,18 @@ FRESH = 0.0
 """What every read here asks for, since a poll exists to find out whether
 anything moved since the last one."""
 
+OBSERVED = (read_league, read_teams, read_pending_transactions)
+"""Read every poll and not consumed. This is the one place the service reads
+for the record kept beneath the cache rather than for itself, and it is
+deliberate: these carry the league's waiver state across a processing run,
+which is a question whose window is the season. Deleting them as dead calls
+would stop that accumulating and nothing would fail."""
+
 _logger = logging.getLogger(__name__)
+
+
+def open_connection() -> EspnHttpClient:
+    return EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
 
 
 async def serve(
@@ -90,12 +102,10 @@ async def _poll(
     http: EspnHttpClient, deliver: Deliver, seen: set[str] | None
 ) -> set[str]:
     installation = read_installation()
-    season, league_id = installation.season, installation.league_id
-    # First, because the rest are read so that the record beneath them fills
-    # and a failure in one of those must not cost the detection.
-    history = await read_transactions(
-        http, season=season, league_id=league_id, max_age=FRESH
-    )
+    where = {"season": installation.season, "league_id": installation.league_id}
+    # First, because a failure in one of the observed reads must not cost the
+    # detection, which is the half something depends on.
+    history = await read_transactions(http, **where, max_age=FRESH)
     if seen is None:
         seen = {record.transaction_id for record in history}
     else:
@@ -103,11 +113,8 @@ async def _poll(
             deliver(event)
             seen.add(event.subject)
 
-    await read_league(http, season=season, league_id=league_id, max_age=FRESH)
-    await read_teams(http, season=season, league_id=league_id, max_age=FRESH)
-    await read_pending_transactions(
-        http, season=season, league_id=league_id, max_age=FRESH
-    )
+    for read in OBSERVED:
+        await read(http, **where, max_age=FRESH)
     return seen
 
 

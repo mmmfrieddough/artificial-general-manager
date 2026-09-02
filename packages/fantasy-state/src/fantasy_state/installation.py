@@ -18,7 +18,7 @@ from espn_fantasy import (
     replace_json,
 )
 from espn_fantasy import install_credentials as write_credentials
-from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
+from espn_fantasy.transport import CACHE_SOURCE
 
 from .logged_reads import LoggingReadCache
 from .observations import open_observations
@@ -115,21 +115,17 @@ def install_profile(installation: Installation) -> None:
     )
 
 
-def open_connection() -> EspnHttpClient:
-    """The ESPN client this installation reaches its league with.
+def open_espn_cache() -> LoggingReadCache:
+    """The cache this installation's ESPN reads share, and the record beneath it.
 
-    Every process composes it the same way or they stop sharing the read cache,
+    Every process composes it the same way or they stop sharing documents,
     which is the only thing holding their combined traffic to what the
-    transport policy is sized for. Composing the record here is what makes it
-    cover every consumer rather than the ones that remembered.
+    transport policy is sized for. The record is composed here rather than by a
+    caller so that it covers every consumer, not the ones that remembered.
     """
-    return EspnHttpClient(
-        credentials=read_credentials,
-        cache=LoggingReadCache(
-            open_read_cache(state_path(), source=CACHE_SOURCE),
-            open_observations(observations_path()),
-            source=CACHE_SOURCE,
-        ),
+    return LoggingReadCache(
+        open_read_cache(state_path(), source=CACHE_SOURCE),
+        open_observations(observations_path(), source=CACHE_SOURCE),
     )
 
 

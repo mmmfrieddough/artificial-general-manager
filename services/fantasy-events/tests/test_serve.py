@@ -120,10 +120,14 @@ def teams_body() -> dict[str, Any]:
     }
 
 
-def league(history: list[str]) -> Callable[[], EspnHttpClient]:
+def league(
+    history: list[str], asked: list[str] | None = None
+) -> Callable[[], EspnHttpClient]:
     """A stand-in whose transaction history the caller can grow between polls."""
 
     def handle(request: httpx.Request) -> httpx.Response:
+        if asked is not None:
+            asked.extend(request.url.params.get_list("view"))
         views = request.url.params.get_list("view")
         if "mTeam" in views:
             return httpx.Response(200, json=teams_body())
@@ -195,6 +199,24 @@ async def test_a_transaction_that_appeared_between_polls_reaches_delivery() -> N
     )
 
     assert [event.subject for event in announced] == [NEW]
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_poll_reads_the_surfaces_kept_for_the_record_as_well() -> None:
+    # Three of the four reads feed nothing here; they are the league's waiver
+    # state going into the record under the cache. Nothing consumes their
+    # results, so without this a tidy-up drops them and the season's waiver
+    # window stops accumulating with no failure anywhere.
+    asked: list[str] = []
+
+    await serve(connect=league([EXISTING], asked), polls=1)
+
+    assert set(asked) == {
+        "mTransactions2",
+        "mSettings",
+        "mTeam",
+        "mPendingTransactions",
+    }
 
 
 async def test_a_deployment_with_no_league_yet_waits_instead_of_failing(

@@ -18,12 +18,9 @@ _logger = logging.getLogger(__name__)
 class LoggingReadCache:
     """One cache, writing through to the record beside it."""
 
-    def __init__(
-        self, cache: ReadCache, observations: SqliteObservations, *, source: str
-    ) -> None:
+    def __init__(self, cache: ReadCache, observations: SqliteObservations) -> None:
         self._cache = cache
         self._observations = observations
-        self._source = source
 
     def load(self, key: CacheKey) -> CachedRead | None:
         return self._cache.load(key)
@@ -32,10 +29,7 @@ class LoggingReadCache:
         self._cache.store(key, document=document, etag=etag)
         try:
             self._observations.record(
-                source=self._source,
-                dataset=key.dataset,
-                request=key.request,
-                document=document,
+                dataset=key.dataset, request=key.request, document=document
             )
         except (OSError, sqlite3.Error) as failure:
             # Nothing reads this record to operate, so a caller that came here

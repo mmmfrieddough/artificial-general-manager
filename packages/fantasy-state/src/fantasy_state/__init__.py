@@ -11,14 +11,12 @@ from .installation import (
     install_credentials,
     install_profile,
     is_bound,
-    observations_path,
-    open_connection,
+    open_espn_cache,
     read_credentials,
     read_installation,
-    state_path,
 )
 from .logged_reads import LoggingReadCache
-from .observations import Observation, SqliteObservations, open_observations
+from .observations import open_observations
 from .read_cache import (
     CACHE_LIFETIME,
     REFRESH_LEASE,
@@ -38,8 +36,6 @@ __all__ = [
     "Installation",
     "LoggingReadCache",
     "NotConfigured",
-    "Observation",
-    "SqliteObservations",
     "SqliteReadCache",
     "UnknownSchema",
     "bound_league",
@@ -47,11 +43,9 @@ __all__ = [
     "install_credentials",
     "install_profile",
     "is_bound",
-    "observations_path",
-    "open_connection",
+    "open_espn_cache",
     "open_observations",
     "open_read_cache",
     "read_credentials",
     "read_installation",
-    "state_path",
 ]

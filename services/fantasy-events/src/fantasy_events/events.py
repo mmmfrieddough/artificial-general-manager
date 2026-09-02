@@ -9,18 +9,13 @@ import logging
 from collections.abc import Callable, Container, Iterable
 from dataclasses import asdict, dataclass
 
-from espn_fantasy import Transaction
+from espn_fantasy import EXECUTED, Transaction
 
 ENVELOPE_VERSION = 1
 """Bumped when a delivered event's fields change, so a receiver reading an
 older shape can say so rather than misread it."""
 
 TRANSACTION_EXECUTED = "transaction.executed"
-
-EXECUTED = "EXECUTED"
-"""ESPN's own token for a record that describes something that happened. The
-history carries every stage, so without this a withdrawn claim and an offer
-nobody has answered both read as news."""
 
 _logger = logging.getLogger(__name__)
 

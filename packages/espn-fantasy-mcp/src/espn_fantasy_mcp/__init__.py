@@ -42,7 +42,7 @@ from fantasy_state import (
     install_credentials,
     install_profile,
     is_bound,
-    open_connection,
+    open_espn_cache,
     read_credentials,
     read_installation,
 )
@@ -83,6 +83,10 @@ class LeagueSettings:
     roster: RosterStructure
     acquisition: AcquisitionRules
     trade: TradeRules
+
+
+def open_connection() -> EspnHttpClient:
+    return EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
 
 
 def open_probe(credentials: EspnCredentials) -> EspnHttpClient:
