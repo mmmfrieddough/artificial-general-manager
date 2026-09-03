@@ -230,6 +230,12 @@ def pending(player_id: int) -> tuple[Transaction, ...]:
     )
 
 
+def _entry(slot: int, one: Player) -> RosterEntry:
+    return RosterEntry(
+        lineup_slot_id=slot, status="NORMAL", injury_status=None, player=one
+    )
+
+
 def snapshot() -> Snapshot:
     """A turn where every dataset answered."""
     starter = player(11, "Starting Quarterback")
@@ -251,30 +257,10 @@ def snapshot() -> Snapshot:
         roster=Roster(
             team_id=1,
             entries=(
-                RosterEntry(
-                    lineup_slot_id=BENCH,
-                    status="NORMAL",
-                    injury_status=None,
-                    player=benched,
-                ),
-                RosterEntry(
-                    lineup_slot_id=QB,
-                    status="NORMAL",
-                    injury_status=None,
-                    player=starter,
-                ),
-                RosterEntry(
-                    lineup_slot_id=DEFENCE,
-                    status="NORMAL",
-                    injury_status=None,
-                    player=defence,
-                ),
-                RosterEntry(
-                    lineup_slot_id=BENCH,
-                    status="NORMAL",
-                    injury_status=None,
-                    player=spare,
-                ),
+                _entry(BENCH, benched),
+                _entry(QB, starter),
+                _entry(DEFENCE, defence),
+                _entry(BENCH, spare),
             ),
         ),
         figures=figures(starter, benched, defence, spare),

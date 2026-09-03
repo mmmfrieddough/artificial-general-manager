@@ -5,6 +5,7 @@ for a dataset it has none of, or one older than orientation can use. It calls
 the same application operations the data MCPs call, and calls no MCP.
 """
 
+import sqlite3
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -26,7 +27,11 @@ from espn_fantasy import (
     read_roster,
     read_teams,
 )
-from espn_fantasy.transport import EspnHttpClient, EspnTransportError
+from espn_fantasy.transport import (
+    EspnHttpClient,
+    EspnTransportError,
+    EspnUnreadableError,
+)
 from fantasy_state import CACHE_LIFETIME, Installation
 
 SEASON_STRUCTURE = 21600.0
@@ -44,9 +49,8 @@ from. Short enough that a lineup set a minute ago is not reported as it was."""
 
 
 class DatasetState(Enum):
-    """How well one dataset answered."""
+    """What stood in for a dataset that did not answer."""
 
-    CURRENT = "current"
     STORED = "stored"
     UNAVAILABLE = "unavailable"
 
@@ -93,11 +97,16 @@ async def _dataset[T](
     """
     try:
         return await read(max_age)
-    except EspnTransportError as refused:
+    except EspnUnreadableError as unusable:
+        # The body ESPN sent is what was stored, so reading it again parses the
+        # same bytes into the same failure.
+        notes.append(SourceNote(dataset, DatasetState.UNAVAILABLE, str(unusable)))
+        return None
+    except (EspnTransportError, OSError, sqlite3.Error) as refused:
         detail = str(refused)
     try:
         stored = await read(CACHE_LIFETIME)
-    except EspnTransportError:
+    except (EspnTransportError, OSError, sqlite3.Error):
         notes.append(SourceNote(dataset, DatasetState.UNAVAILABLE, detail))
         return None
     notes.append(SourceNote(dataset, DatasetState.STORED, detail))
@@ -114,12 +123,7 @@ def _named_players(
     return tuple(sorted(wanted))
 
 
-async def assemble(
-    http: EspnHttpClient,
-    installation: Installation,
-    *,
-    now: Callable[[], datetime] = lambda: datetime.now(UTC),
-) -> Snapshot:
+async def assemble(http: EspnHttpClient, installation: Installation) -> Snapshot:
     """Read the league as it stands, without letting one refusal cost the rest."""
     notes: list[SourceNote] = []
     where = {"season": installation.season, "league_id": installation.league_id}
@@ -184,7 +188,7 @@ async def assemble(
         )
 
     return Snapshot(
-        run_at=now(),
+        run_at=datetime.now(UTC),
         installation=installation,
         league=league,
         teams=teams,

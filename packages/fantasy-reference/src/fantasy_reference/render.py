@@ -44,23 +44,21 @@ _STORED_HOURS = int(CACHE_LIFETIME // 3600)
 """How old a dataset shown from what was retrieved earlier can be, which is how
 long the shared cache keeps a document at all."""
 
-_RECENT_RESULTS = 3
-"""Weekly results carried per player. Enough to show a trend without reaching
-back past a change of role."""
+
+def _fenced(body: str) -> str:
+    """The block, with nothing in it that could close the block.
+
+    Applied to the assembled text rather than to each source string, because
+    ESPN's own tokens reach the page without being quoted and a field rendered
+    raw is how this guarantee would otherwise be lost.
+    """
+    return body.replace("<", "").replace(">", "")
 
 
 def _text(value: str) -> str:
-    """One line of source-supplied text, unable to close the block around it.
-
-    The markers are built from angle brackets, so text that arrived from ESPN
-    carries none.
-    """
+    """One line of source-supplied text, marked as the source's own words."""
     single_line = " ".join(value.split())
-    cleaned = "".join(
-        character
-        for character in single_line
-        if character.isprintable() and character not in "<>"
-    )
+    cleaned = "".join(character for character in single_line if character.isprintable())
     return '"{}"'.format(cleaned.replace('"', "'"))
 
 
@@ -103,7 +101,7 @@ def _league_block(league: League) -> list[str]:
     starting = roster.starting_slot_counts
     held = {
         slot: count
-        for slot, count in sorted(roster.lineup_slot_counts.items())
+        for slot, count in roster.lineup_slot_counts.items()
         if count and slot not in starting
     }
     identity = (
@@ -232,7 +230,7 @@ def _figures(player: Player | None, season: int, scoring_period: int | None) -> 
         f"{_result_label(line, season)} {_points(line.points)}"
         for line in player.recent_results()
         if line.points is not None
-    ][:_RECENT_RESULTS]
+    ]
     return f"{projected}, " + (
         "no results yet" if not scored else "recent " + ", ".join(scored)
     )
@@ -267,13 +265,15 @@ def _roster_line(
 
 
 def _roster_block(
-    snapshot: Snapshot, roster: Roster, installation: Installation
+    snapshot: Snapshot,
+    roster: Roster,
+    installation: Installation,
+    figures: Mapping[int, Player],
 ) -> list[str]:
     league = snapshot.league
     # From the league rather than from the figures, so a refused stat read
     # costs the projections and not every player's game, bye and kickoff.
     scoring_period = None if league is None else league.current_scoring_period
-    figures = _by_player(snapshot)
     starting = {} if league is None else league.roster.starting_slot_counts
     scoped = "" if scoring_period is None else f", scoring period {scoring_period}"
     unpublished = (
@@ -331,13 +331,6 @@ def _plays(matchup: Matchup, team_id: int) -> bool:
     }
 
 
-def _opponent(matchup: Matchup, team_id: int) -> MatchupSide | None:
-    """The other side, or nothing where the period leaves this team unpaired."""
-    if matchup.home.team_id == team_id:
-        return matchup.away
-    return matchup.home
-
-
 def _matchup_block(
     schedule: LeagueSchedule, teams: Sequence[Team] | None, installation: Installation
 ) -> list[str]:
@@ -375,7 +368,8 @@ def _matchup_block(
 
 
 def _side_name(matchup: Matchup, team_id: int, teams: Sequence[Team] | None) -> str:
-    opponent = _opponent(matchup, team_id)
+    """Who this team meets, or nobody where the period leaves it unpaired."""
+    opponent = matchup.away if matchup.home.team_id == team_id else matchup.home
     return "nobody" if opponent is None else _team_name(teams, opponent.team_id)
 
 
@@ -446,29 +440,32 @@ def _now_block(snapshot: Snapshot) -> list[str]:
 
 
 def _health_block(notes: Sequence[SourceNote]) -> list[str]:
-    exceptional = [note for note in notes if note.state is not DatasetState.CURRENT]
     lines = ["SOURCE HEALTH"]
-    if not exceptional:
+    if not notes:
         lines.append("Every dataset answered.")
-    for note in exceptional:
-        answered = (
-            f"shown from what was retrieved earlier, at most {_STORED_HOURS} hours ago"
+    for note in notes:
+        stood_in = (
+            f"What appears above was retrieved earlier, at most"
+            f" {_STORED_HOURS} hours ago."
             if note.state is DatasetState.STORED
-            else "not shown at all"
+            else "Nothing from it appears above."
         )
-        lines.append(f"{note.dataset}: {note.detail}, so it is {answered}.")
+        lines.append(f"{note.dataset}: {note.detail}. {stood_in}")
     return lines
 
 
 def render(snapshot: Snapshot) -> str:
     """The whole reference, slowest-changing block first."""
     blocks: list[list[str]] = []
+    figures = _by_player(snapshot)
     if snapshot.league is not None:
         blocks.append(_league_block(snapshot.league))
     if snapshot.teams is not None and snapshot.installation is not None:
         blocks.append(_standings_block(snapshot.teams, snapshot.installation))
     if snapshot.roster is not None and snapshot.installation is not None:
-        blocks.append(_roster_block(snapshot, snapshot.roster, snapshot.installation))
+        blocks.append(
+            _roster_block(snapshot, snapshot.roster, snapshot.installation, figures)
+        )
     if snapshot.schedule is not None and snapshot.installation is not None:
         blocks.append(
             _matchup_block(snapshot.schedule, snapshot.teams, snapshot.installation)
@@ -477,7 +474,7 @@ def render(snapshot: Snapshot) -> str:
         blocks.append(
             _transactions_block(
                 snapshot.pending,
-                _by_player(snapshot),
+                figures,
                 snapshot.teams,
                 bids=snapshot.league is not None
                 and snapshot.league.acquisition.uses_acquisition_budget,
@@ -487,4 +484,4 @@ def render(snapshot: Snapshot) -> str:
     blocks.append(_health_block(snapshot.notes))
 
     body = "\n\n".join("\n".join(block) for block in blocks)
-    return f"{OPENING}\n{_PREAMBLE}\n\n{body}\n{CLOSING}\n"
+    return f"{OPENING}\n{_PREAMBLE}\n\n{_fenced(body)}\n{CLOSING}\n"

@@ -20,25 +20,14 @@ from fantasy_state import (
 )
 from fantasy_telemetry import configure, log_file
 
-from .assembly import (
-    LEAGUE_RULES,
-    LIVE,
-    SEASON_STRUCTURE,
-    DatasetState,
-    Snapshot,
-    SourceNote,
-    assemble,
-)
+from .assembly import DatasetState, Snapshot, SourceNote, assemble
 from .render import CLOSING, OPENING, render
 
 SERVICE = "fantasy-reference"
 
 __all__ = [
     "CLOSING",
-    "LEAGUE_RULES",
-    "LIVE",
     "OPENING",
-    "SEASON_STRUCTURE",
     "SERVICE",
     "DatasetState",
     "Snapshot",
@@ -46,17 +35,15 @@ __all__ = [
     "assemble",
     "build",
     "main",
-    "open_connection",
     "render",
 ]
 
 
-def open_connection() -> EspnHttpClient:
-    return EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
-
-
 async def _assemble(installation: Installation) -> Snapshot:
-    http = open_connection()
+    # Composed the way every process in this installation composes it, or they
+    # stop sharing documents and their combined traffic outgrows the policy the
+    # transport is sized for.
+    http = EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
     try:
         return await assemble(http, installation)
     finally:
