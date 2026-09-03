@@ -69,5 +69,6 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0055](0055-post-turn-compaction-mode.md) | Compaction runs at the post-turn threshold, in the lighter mode that carries one | Accepted; amends ADR 0018; rewrites `FR-COMPACT-001` and `FR-COMPACT-002`, `docs/architecture.md` §3.11 and §12 item 24, `docs/product-spec.md` §8.1 item 18, the `CTX-HISTORY` row in `docs/context-plan.md`, and the compaction bullets in `docs/roadmap.md` |
 | [0056](0056-notification-threshold-and-rate.md) | A changed action is the notification threshold, and a transition is the rate limit | Accepted; extends ADR 0032; resolves `OQ-EVENT-02`; rewrites `FR-EVENT-014` and the notification paragraph in `docs/strategy-spec.md` §8; extends `FR-CONV-013`, `FR-EVENT-011`, and `FR-EVENT-024`; removes the notification item from `docs/architecture.md` §14 and `docs/strategy-spec.md` §11 |
 | [0057](0057-owner-telegram-id-held-as-a-secret.md) | The owner's Telegram id is held as a deployment secret rather than a variable | Accepted; amends ADR 0031's store table |
+| [0058](0058-one-player-one-team-correlation.md) | A move is one player and one team, matched inside a window | Accepted; resolves `OQ-EVENT-03`; adds the correlation subsection to `docs/architecture.md` §3.6 |
 
 Unresolved choices are not ADRs until decided; they remain in `docs/open-questions.md`.

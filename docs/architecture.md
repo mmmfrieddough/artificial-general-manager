@@ -328,6 +328,22 @@ Events monitors only source surfaces required by defined event logic. It does
 not refresh every dataset merely because that dataset may appear in the
 current fantasy reference.
 
+#### Correlating the views
+
+ADR 0058 records the reasoning. The same move reaches Events through as many as
+four views and no two of them share an identifier, so records are matched on the
+move itself: one player, the single team a view commits to, whether the player
+joined that team or left it, and whether the move is filed or done. Both ends of
+a move are not usable as a key, because the activity feed names only where a
+player is going and leaves free agency and the counterparty unsaid.
+
+Observations matching inside a window wide enough to cover the slowest poll
+collapse to the view carrying most, in the order richer transactions, pending
+transactions, activity, snapshot. Filing a claim and its execution stay
+separate changes. Ordering across sources is not reconstructed, and two
+identical moves made inside that window collapse into one, accepted for the
+same reason the delivery path accepts a rare duplicate.
+
 #### Waiver processing window
 
 ESPN runs waiver processing in a nightly window whose completion time varies
