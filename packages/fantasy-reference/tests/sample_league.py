@@ -1,0 +1,276 @@
+"""One small league, written out as the canonical records a turn assembles."""
+
+from dataclasses import replace
+from datetime import UTC, datetime
+
+from espn_fantasy import (
+    AcquisitionRules,
+    League,
+    LeagueSchedule,
+    Matchup,
+    MatchupSide,
+    NflGame,
+    NflSeasonSchedule,
+    Player,
+    PlayerRead,
+    ProTeam,
+    Roster,
+    RosterEntry,
+    RosterStructure,
+    StatHorizon,
+    StatKind,
+    StatLine,
+    StatSurface,
+    Team,
+    TeamRecord,
+    TradeRules,
+    Transaction,
+    TransactionItem,
+)
+from fantasy_reference import Snapshot
+from fantasy_state import Installation
+
+SEASON = 2026
+SCORING_PERIOD = 3
+QB, RB, WR, DEFENCE, BENCH = 0, 2, 4, 16, 20
+BUFFALO, MIAMI, DENVER = 2, 15, 7
+
+SLOT_NAMES = {QB: "QB", RB: "RB", WR: "WR", DEFENCE: "D/ST", BENCH: "Bench"}
+
+RUN_AT = datetime(2026, 9, 24, 13, 30, tzinfo=UTC)
+KICKOFF = datetime(2026, 9, 27, 17, 0, tzinfo=UTC)
+
+
+def installation(team_id: int = 1) -> Installation:
+    return Installation(season=SEASON, league_id=99, team_id=team_id)
+
+
+def league(name: str = "Test League") -> League:
+    return League(
+        league_id=99,
+        name=name,
+        season=SEASON,
+        size=2,
+        scoring_type="H2H_POINTS",
+        current_scoring_period=SCORING_PERIOD,
+        current_matchup_period=3,
+        first_scoring_period=1,
+        final_scoring_period=17,
+        playoff_team_count=2,
+        is_active=True,
+        scoring_rules=(),
+        roster=RosterStructure(
+            lineup_slot_counts={QB: 1, RB: 1, WR: 1, DEFENCE: 1, BENCH: 2},
+            lineup_slot_names=SLOT_NAMES,
+            lineup_lock="INDIVIDUAL_GAME",
+            roster_lock="INDIVIDUAL_GAME",
+            uses_undroppable_list=True,
+        ),
+        acquisition=AcquisitionRules(
+            acquisition_type="WAIVERS",
+            waiver_order_reset=False,
+            waiver_hours=24,
+            waiver_process_days=("WEDNESDAY", "SUNDAY"),
+            waiver_process_hour=11,
+            uses_acquisition_budget=True,
+            acquisition_budget=100,
+            minimum_bid=1,
+            season_acquisition_limit=None,
+            matchup_acquisition_limit=4,
+            matchup_limit_per_scoring_period=True,
+        ),
+        trade=TradeRules(
+            deadline=datetime(2026, 11, 25, 5, 0, tzinfo=UTC),
+            max_trades=None,
+            review_window_hours=24,
+            veto_votes_required=2,
+        ),
+    )
+
+
+def teams(*names: str) -> tuple[Team, ...]:
+    return tuple(
+        Team(
+            team_id=index,
+            name=name,
+            abbrev=f"T{index}",
+            owner_ids=(),
+            record=TeamRecord(
+                wins=index, losses=0, ties=0, points_for=100.5, points_against=90.25
+            ),
+            playoff_seed=index,
+        )
+        for index, name in enumerate(names, start=1)
+    )
+
+
+def player(
+    player_id: int,
+    name: str,
+    *,
+    pro_team_id: int = BUFFALO,
+    eligible_slots: tuple[int, ...] = (QB, BENCH),
+    injury_status: str | None = "ACTIVE",
+    lineup_locked: bool = False,
+) -> Player:
+    return Player(
+        player_id=player_id,
+        name=name,
+        default_position_id=1,
+        eligible_slots=eligible_slots,
+        pro_team_id=pro_team_id,
+        injury_status=injury_status,
+        injured=False,
+        pool_status="ONTEAM",
+        on_team_id=1,
+        lineup_locked=lineup_locked,
+        roster_locked=False,
+        trade_locked=False,
+        stats=(),
+    )
+
+
+def _weekly(kind: StatKind, scoring_period: int, points: float | None) -> StatLine:
+    return StatLine(
+        surface=StatSurface(
+            kind=kind,
+            horizon=StatHorizon.WEEK,
+            season=SEASON,
+            scoring_period=scoring_period,
+        ),
+        points=points,
+        average=None,
+        component_count=0 if points is None else 4,
+        game_id=None if kind is StatKind.PROJECTION else 401,
+    )
+
+
+def figures(*players: Player) -> PlayerRead:
+    """The same players again, carrying the figures a stat read asked for."""
+    stats = (
+        _weekly(StatKind.PROJECTION, SCORING_PERIOD, 18.75),
+        _weekly(StatKind.ACTUAL, SCORING_PERIOD - 1, 21.0),
+        # A week ESPN scored nothing in, which is not a week worth nothing.
+        _weekly(StatKind.ACTUAL, SCORING_PERIOD - 2, None),
+    )
+    return PlayerRead(
+        players=tuple(replace(one, stats=stats) for one in players),
+        scoring_period=SCORING_PERIOD,
+        age_seconds=0.0,
+    )
+
+
+def nfl() -> NflSeasonSchedule:
+    game = NflGame(
+        game_id=401,
+        scoring_period=SCORING_PERIOD,
+        home_team_id=MIAMI,
+        away_team_id=BUFFALO,
+        kickoff=KICKOFF,
+        valid_for_locking=True,
+    )
+    return NflSeasonSchedule(
+        teams={
+            BUFFALO: ProTeam(team_id=BUFFALO, abbrev="BUF", bye_week=9),
+            MIAMI: ProTeam(team_id=MIAMI, abbrev="MIA", bye_week=9),
+            DENVER: ProTeam(team_id=DENVER, abbrev="DEN", bye_week=SCORING_PERIOD),
+        },
+        games={(BUFFALO, SCORING_PERIOD): game, (MIAMI, SCORING_PERIOD): game},
+    )
+
+
+def schedule() -> LeagueSchedule:
+    def matchup(period: int, points: float) -> Matchup:
+        return Matchup(
+            matchup_id=period,
+            matchup_period=period,
+            home=MatchupSide(team_id=1, points=points, projected_points=110.5),
+            away=MatchupSide(team_id=2, points=points + 1, projected_points=None),
+            winner="UNDECIDED",
+        )
+
+    return LeagueSchedule(
+        current_matchup_period=3,
+        regular_season_matchup_periods=14,
+        scoring_periods={3: (3,), 4: (4,)},
+        matchups=(matchup(3, 88.0), matchup(4, 0.0)),
+    )
+
+
+def pending(player_id: int) -> tuple[Transaction, ...]:
+    return (
+        Transaction(
+            transaction_id="abc",
+            team_id=1,
+            member_id="{MEMBER}",
+            filed_by_league_processor=False,
+            stage="WAIVER",
+            status="PENDING",
+            execution_type="EXECUTE",
+            scoring_period=SCORING_PERIOD,
+            bid_amount=12,
+            is_league_manager=False,
+            proposed_at=datetime(2026, 9, 23, 4, 0, tzinfo=UTC),
+            expires_at=None,
+            accepted_at=None,
+            processed_at=None,
+            related_transaction_id=None,
+            team_responses={},
+            items=(
+                TransactionItem(
+                    player_id=player_id,
+                    action="ADD",
+                    from_team_id=-1,
+                    to_team_id=1,
+                    from_lineup_slot_id=-1,
+                    to_lineup_slot_id=BENCH,
+                ),
+            ),
+        ),
+    )
+
+
+def snapshot() -> Snapshot:
+    """A turn where every dataset answered."""
+    starter = player(11, "Starting Quarterback")
+    benched = player(
+        12,
+        "Benched Receiver",
+        pro_team_id=DENVER,
+        eligible_slots=(WR, BENCH),
+        injury_status="QUESTIONABLE",
+    )
+    defence = player(-13, "Bills D/ST", eligible_slots=(DEFENCE,), injury_status=None)
+    return Snapshot(
+        run_at=RUN_AT,
+        installation=installation(),
+        league=league(),
+        teams=teams("Home Team", "Away Team"),
+        nfl=nfl(),
+        roster=Roster(
+            team_id=1,
+            entries=(
+                RosterEntry(
+                    lineup_slot_id=BENCH,
+                    status="NORMAL",
+                    injury_status=None,
+                    player=benched,
+                ),
+                RosterEntry(
+                    lineup_slot_id=QB,
+                    status="NORMAL",
+                    injury_status=None,
+                    player=starter,
+                ),
+                RosterEntry(
+                    lineup_slot_id=DEFENCE,
+                    status="NORMAL",
+                    injury_status=None,
+                    player=defence,
+                ),
+            ),
+        ),
+        figures=figures(starter, benched, defence),
+        schedule=schedule(),
+        pending=pending(12),
+    )

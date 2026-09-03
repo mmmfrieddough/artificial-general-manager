@@ -79,6 +79,7 @@ under the step-1 requirement below.
 |---|---|---:|---:|---:|
 | Headlines, 10 items | Headline, team, tagged athletes, and a 140-character description on a second line | 20 | 2,317 | ~630 |
 | Headlines, 10 items | Headline, team, and tagged athletes only | 10 | 1,088 | ~290 |
+| Every ESPN Fantasy block, 4-team league | League configuration, standings, a 16-player roster carrying each player's game, eligibility, projection and recent results, the matchup period, outstanding transactions, run time, and source health | 51 | 4,819 | ~1,300 |
 
 Measured August 1, 2026 from ESPN's general NFL news endpoint. Mean headline
 length was 58 characters and mean full description length 122, so the
@@ -95,6 +96,14 @@ fewer items degrades the ranking coverage that is the block's whole rationale.
 Both figures are small against any plausible `CTX-CURRENT` total, so headline
 cost is not a reason to decline the block. Its yield is the open question, not
 its size.
+
+Measured September 3, 2026 by rendering the bound test league, which fields
+four teams and a sixteen-player roster. The roster block is most of the
+figure and does not grow with league size; standings and the remaining
+fantasy schedule do, so a ten-team league adds roughly six standings lines.
+What the target reference still lacks is absent from the figure: the
+available-player pool, the official injury and inactive sources, headlines,
+the recent-result surprise block, and the deterministic alerts.
 
 ## 4. Aggregate planning configurations
 

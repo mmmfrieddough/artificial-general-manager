@@ -8,7 +8,11 @@ dependencies = [
     "espn-fantasy",
     "fantasy-data",
     "fantasy-state",
+    "fantasy-telemetry",
 ]
+
+[project.scripts]
+fantasy-reference = "fantasy_reference:main"
 
 [build-system]
 requires = ["hatchling"]
