@@ -117,7 +117,7 @@
 
 # Traversable, unlike the directories above: the gateway opens its configuration
 # as its own user, and a directory it cannot enter reads to the release as a
-# missing configuration, which it replaces with defaults rather than refusing.
+# missing configuration, which it refuses to start on.
 - name: Create the configuration directory
   ansible.builtin.file:
     path: "{{ agm_config_dir }}"
