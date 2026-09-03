@@ -13,12 +13,13 @@ import httpx
 import pytest
 from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import build_server
-from espn_fantasy_mcp.installation import (
+from fantasy_state import (
     CREDENTIALS_PATH_VARIABLE,
     PROFILE_PATH_VARIABLE,
+    SqliteReadCache,
+    connect,
     read_credentials,
 )
-from fantasy_state import SqliteReadCache, connect
 from mcp.server.mcpserver import MCPServer
 from mcp.types import CallToolResult
 

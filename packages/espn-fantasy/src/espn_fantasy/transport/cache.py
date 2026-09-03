@@ -20,6 +20,7 @@ class CacheKey:
 
     dataset: str
     request: str
+    """The address and filter in full, not a digest of them."""
 
 
 @dataclass(frozen=True, slots=True)

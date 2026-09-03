@@ -781,7 +781,7 @@ enforced (ADR 0043).
 ```text
 Persistent systemd services:
   openclaw-gateway.service
-  fantasy-events.service           # added in the event slice
+  fantasy-events.service
 
 OpenClaw-owned stdio children:
   espn-fantasy-mcp
@@ -793,11 +793,12 @@ OpenClaw supervises the lifecycle of each released MCP child within its runtime
 rather than the host running them as independent network services. The first
 conversational vertical slice enables ESPN Fantasy MCP and Fantasy Tools MCP;
 Fantasy Data MCP is packaged and enabled only when its NFL.com weekly-report
-capability is released. The first slice also omits `fantasy-events.service`; before
-connection setup that service remains idle rather than polling without a
-league or credentials. When it is added, its injections name their delivery
-channel and recipient (`FR-EVENT-026`). Shared server scaffolding is encouraged
-so long as the services retain distinct tool namespaces and responsibilities.
+capability is released. `fantasy-events.service` is installed with the host and
+starts with it; before connection setup it remains idle rather than polling
+without a league or credentials. Once it delivers anything, its injections name
+their delivery channel and recipient (`FR-EVENT-026`). Shared server
+scaffolding is encouraged so long as the services retain distinct tool
+namespaces and responsibilities.
 
 ### 4.3 Monorepo shape
 
@@ -1260,16 +1261,23 @@ are not part of mutable state.
 ### 6.3 Shared canonical/data and event SQLite
 
 SQLite stores small shared canonical/cache and operational event state without
-a separate database server. The logical model includes:
+a separate database server. It is more than one file, split by what a rebuild
+may throw away: the cache is regenerable from ESPN, and rows kept to answer a
+question about a week that has passed are not. The logical model includes:
 
 - `state_snapshots`: normalized source fingerprint/payload and update time;
 - `source_cursors`: per-source activity/pending cursor and update time;
 - `source_health`: status, non-secret detail, and check time.
 - cache identity/freshness metadata and short expiring refresh leases for
   eligible shared source reads;
-- optional `projection_observations`: the last full-precision ESPN projection
-  value per player/surface and the nullable time a different value was first
-  observed.
+- `observations`: the document a request returned and when it started
+  returning it, kept where it differs from the one before and never revised.
+  It is written under the read cache rather than by any consumer, so what a
+  component reads is recorded and what nothing reads is not. This is where the
+  `OQ-ESPN-03` projection values and the `OQ-ESPN-05` waiver timestamps
+  accumulate, and it belongs with the durable half. It is capped, and
+  eviction takes from the dataset using the most space, since nothing depends
+  on it and it must not be what fills a disk.
 
 The original names `activity_cursors` and `pending_transaction_cursors` are consolidated into the logical `source_cursors` concept; final table names and migrations are implementation contracts, not an ADR.
 
@@ -1877,7 +1885,7 @@ CI store  -> provisioning secrets, application secrets, installation values
 regenerated -> ESPN credentials via Telegram, canonical cache from ESPN,
                event checkpoints via periodic reconciliation
 lost      -> USER.md and MEMORY.md, prior conversations, unexpired plan
-             artifacts
+             artifacts, recorded observations
 ```
 
 Losing a plan artifact is safe by construction: an unattended turn that finds
@@ -1888,11 +1896,17 @@ A rebuild from Git and externally held secrets alone must produce a
 functioning new assistant. This guarantee is load-bearing rather than
 theoretical, because nothing is required to survive a teardown.
 
-`USER.md` and `MEMORY.md` are the only non-regenerable state, totalling a few
-kilobytes. The owner may copy them off through existing SSH access; that is
-deliberately not integrated into any workflow and needs no tooling. Losing
-them costs a short `owner_setup` conversation, which also refreshes league
-knowledge against current reality.
+`USER.md` and `MEMORY.md` are the only non-regenerable state the assistant
+needs to run, totalling a few kilobytes. The owner may copy them off through
+existing SSH access; that is deliberately not integrated into any workflow and
+needs no tooling. Losing them costs a short `owner_setup` conversation, which
+also refreshes league knowledge against current reality.
+
+The observation file in §6.3 is the other thing with no second source, and it
+is closer to the activity record below than to the memory files: a week that
+went unrecorded cannot be observed again, so what it holds is worth exactly the
+season it has accumulated. Nothing depends on it, which is why its loss costs a
+question rather than a capability.
 
 The `NFR-OBS-014` activity record is copied off the same way and needs no
 tooling either, but it is not cheap to lose in the way the rest of this list

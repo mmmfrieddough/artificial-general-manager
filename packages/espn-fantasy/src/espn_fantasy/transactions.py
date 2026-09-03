@@ -13,6 +13,11 @@ LEAGUE_PROCESSOR_MEMBER = "NightlyLeagueUpdateTaskProcessor"
 """What ESPN's own nightly job writes where a member's SWID goes. It matches no
 member, so joining it against the league's members silently finds nobody."""
 
+EXECUTED = "EXECUTED"
+"""The status of a record describing something that happened, as against one
+describing a stage something passed through. A decline and a draft pick carry
+it; a claim waiting on a run and an offer nobody has answered do not."""
+
 TRADE_OFFER = "TRADE_PROPOSAL"
 """The stage an offer nobody has answered yet is reported at."""
 

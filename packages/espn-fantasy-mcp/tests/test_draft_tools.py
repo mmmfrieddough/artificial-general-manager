@@ -10,12 +10,12 @@ import httpx
 import pytest
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import build_server
-from espn_fantasy_mcp.installation import (
+from espn_fantasy_mcp.writes import WRITE_MODE_VARIABLE
+from fantasy_state import (
     CREDENTIALS_PATH_VARIABLE,
     PROFILE_PATH_VARIABLE,
     read_credentials,
 )
-from espn_fantasy_mcp.writes import WRITE_MODE_VARIABLE
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 
