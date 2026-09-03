@@ -16,11 +16,10 @@ as_agent() {
         openclaw "$@"
 }
 
-# A configuration this user cannot read is one the release replaces with its own
-# defaults here, where the gateway would have refused to start: the turn below
-# then fails on a built-in model route, reporting a credential nobody delivered
-# rather than the configuration nothing loaded. Onto stderr because stdout is
-# the artifact, and this says nothing the artifact is for.
+# A configuration this user cannot read is replaced with the release's own
+# defaults, so the turn below fails at a built-in route's missing credential
+# rather than at the configuration nothing loaded. Stderr, since stdout carries
+# the summary.
 as_agent config validate >&2
 
 # The runtime records what it assembled only while assembling it, so a turn has

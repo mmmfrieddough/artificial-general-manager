@@ -18,8 +18,6 @@ EMIT = (
 
 WORKSPACE = "workspace"
 
-# The shape the deploy's probe builds, which carries no capital for the reason
-# that template gives.
 SESSION_KEY = "agent:main:deploy-20260101-000000"
 SESSION_ID = "00000000-0000-4000-8000-000000000000"
 
@@ -33,10 +31,8 @@ PLATFORM = "You are an assistant.\n# Project Context\n"
 def _compiled(
     system_prompt: str, trigger: str, truncated_field: str | None
 ) -> dict[str, Any]:
-    """The runtime's compiled record, optionally with one field over a limit.
-
-    A string is replaced outright and an array carries the marker last, which is
-    the two forms `limitTrajectoryPayloadValue` produces.
+    """A string is replaced outright and an array carries the marker last, which
+    is the two forms `limitTrajectoryPayloadValue` produces.
     """
     data: dict[str, Any] = {
         "systemPrompt": system_prompt,
@@ -305,9 +301,7 @@ def test_a_report_naming_no_file_stops_rather_than_passing(tmp_path: Path) -> No
     assert "named no injected file" in result.stderr
 
 
-@pytest.mark.parametrize(
-    "field", sorted(["systemPrompt", "prompt", "messages", "tools"])
-)
+@pytest.mark.parametrize("field", ["systemPrompt", "prompt", "messages", "tools"])
 def test_a_field_the_runtime_cut_to_a_limit_stops_rather_than_passing(
     tmp_path: Path, field: str
 ) -> None:
