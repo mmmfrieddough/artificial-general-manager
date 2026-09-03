@@ -1,0 +1,14 @@
+[Unit]
+Description=Fantasy Events
+After=network.target
+
+[Service]
+User={{ agm_user }}
+Group={{ agm_group }}
+WorkingDirectory={{ agm_state_dir }}
+ExecStart={{ agm_source_dir }}/.venv/bin/fantasy-events
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

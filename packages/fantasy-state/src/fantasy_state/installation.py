@@ -1,8 +1,8 @@
 """Where this installation keeps what it was given: the league it is bound to,
-the credentials for it, and the state its source reads are cached in.
+the credentials for it, and the files its source reads and observations sit in.
 
 The profile and the credentials are read per call rather than held. The profile
-can arrive after the server is already running, and the credential pair is
+can arrive after a process is already running, and the credential pair is
 replaced underneath it.
 """
 
@@ -18,18 +18,20 @@ from espn_fantasy import (
     replace_json,
 )
 from espn_fantasy import install_credentials as write_credentials
+from espn_fantasy.transport import CACHE_SOURCE
+
+from .logged_reads import LoggingReadCache
+from .observations import open_observations
+from .read_cache import open_read_cache
 
 PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
 CREDENTIALS_PATH_VARIABLE = "AGM_ESPN_CREDENTIALS"
 STATE_PATH_VARIABLE = "AGM_STATE_DB"
+OBSERVATIONS_PATH_VARIABLE = "AGM_OBSERVATIONS_DB"
 
 
 class NotConfigured(Exception):
-    """The installation has no confirmed league, or no credentials for it.
-
-    The message leads with the `not_configured` state `espn_get_auth_status`
-    reports, so the two name one condition.
-    """
+    """The installation has no confirmed league, or no credentials for it."""
 
     def __init__(self, detail: str) -> None:
         super().__init__(f"not_configured: {detail}")
@@ -55,6 +57,10 @@ def credentials_path() -> Path:
 
 def state_path() -> Path:
     return _state_path(STATE_PATH_VARIABLE, "state.sqlite3")
+
+
+def observations_path() -> Path:
+    return _state_path(OBSERVATIONS_PATH_VARIABLE, "observations.sqlite3")
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +112,19 @@ def install_profile(installation: Installation) -> None:
             "league_id": installation.league_id,
             "team_id": installation.team_id,
         },
+    )
+
+
+def open_espn_cache() -> LoggingReadCache:
+    """The cache this installation's ESPN reads share, and the record beneath it.
+
+    Every process composes it the same way or they stop sharing documents,
+    which is the only thing holding their combined traffic to what the
+    transport policy is sized for.
+    """
+    return LoggingReadCache(
+        open_read_cache(state_path(), source=CACHE_SOURCE),
+        open_observations(observations_path(), source=CACHE_SOURCE),
     )
 
 

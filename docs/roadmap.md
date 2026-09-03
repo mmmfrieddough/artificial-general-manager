@@ -408,6 +408,10 @@ being asked first.
      an overdue-tick failure reason the collector derives or as a second
      external check the tick pings.
 6. **Events**
+   - The service itself, polling the league and detecting an executed
+     transaction, with delivery stubbed until `OQ-TELEGRAM-01` is answered.
+     Its polling is what feeds `OQ-ESPN-05` the waiver timestamps, whose
+     deadline is the season's first week rather than the milestone's.
    - SQLite checkpoints, thin Gateway events, best-effort retry, bounded
      material event tape, and smallest-workflow routing.
    - Prove the suppressed-delivery model before enabling monitoring: an
@@ -462,9 +466,9 @@ being asked first.
      structural facts, so it does not wait on `OQ-ESPN-03`.
    - Raise the Events cadence across the whole nightly waiver processing
      window and activate dependent work on observed completion rather than a
-     clock. The timestamp instrumentation `OQ-ESPN-05` needs already shipped in
-     §2; the season begins before any observation is possible, so the initial
-     design must not depend on the answer.
+     clock. The timestamp instrumentation `OQ-ESPN-05` needs ships with the
+     service in item 6; the season begins before any observation is possible,
+     so the initial design must not depend on the answer.
    - Build the ADR 0034 plan artifact store, its Fantasy Tools write path, the
      predicate and precondition evaluation, and the reconciliation-tick expiry
      sweep. This is what makes `STR-WF-PRIORITY`'s deliberate wait realizable;
@@ -500,14 +504,15 @@ arrives.
   `OQ-ESPN-03` establishing that a past period's stored projected value
   preserves the pregame figure; if it is overwritten retrospectively the
   comparison is meaningless and the block does not ship.
-- **Passive-question instrumentation.** Recorded projection values
-  (`OQ-ESPN-03`) and timestamped waiver-related state transitions
-  (`OQ-ESPN-05`) land with the capabilities that consume them rather than ahead
-  of the season. Neither is relied on: each feeds a question whose negative
-  answer closes a capability rather than breaking one. The cost of that position
-  is that the observation window is not preserved, so either may go unanswered
-  for the current season. Top-ten headline composition (`OQ-DATA-06`) cannot
-  record before its block exists in §4 and its window is the whole season.
+- **Passive-question analysis.** Waiver-related state transitions
+  (`OQ-ESPN-05`) accumulate from the first week the Events service runs, since
+  it polls those surfaces for its own reasons. Projection values
+  (`OQ-ESPN-03`) accumulate only as fast as something reads projections, which
+  before the reference slice is whenever the owner asks about a player.
+  Neither is relied on: each feeds a question whose negative answer closes a
+  capability rather than breaking one. Top-ten headline composition
+  (`OQ-DATA-06`) cannot record before its block exists in §4 and its window is
+  the whole season.
 - **Trade-review voting** (`FR-WRITE-015`, `WF-11`). The conduct classification
   is settled by ADR 0038. Where a league vote is the configured review mode,
   resolve `OQ-ESPN-06` and add the third-party pending-trade read, the vote
