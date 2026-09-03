@@ -14,8 +14,7 @@ identity rather than a label, so creating it again under the same name carries
 the one job to a new time instead of leaving the old one behind. It is also the
 only thing that marks it as yours: the scheduler shows you every job under this
 installation's agent, including ones you did not create, and those are not yours
-to retime or retire. Ask it for the spent jobs alongside the live ones, or a job
-that has already run reads as one that was never created.
+to retime or retire.
 
 Never place a job at a past instant. It fires at once, and again every time it
 is derived.
@@ -39,23 +38,12 @@ the anchors from it rather than from here.
 **Once the draft is running or finished**, nothing is left to prepare. Retire
 those three.
 
-**The recap goes on the calendar before the draft rather than after it**, and no
-run of anything re-derives it, so it is anchored here. `draft-recap` invokes
-`draft_recap`, and the league gets one of them. ESPN publishes when a draft
-starts and never when it ends, so anchor it at the start plus the slot count at
-the seconds per pick, which is the longest the room can run. The settings read
-above carries both figures before the draft begins.
+**The recap is anchored here**, since nothing else derives it. The one-shot
+`draft-recap` runs `draft_recap` when it fires. ESPN publishes when a draft
+starts and never when it ends, so its anchor is the start plus the slot count at
+the seconds per pick, the longest the room can run, and the settings read above
+carries both figures.
 
-Create it so that running it does not remove it. A one-shot is deleted once it
-has run unless the job says otherwise, and here the job on the calendar is what
-tells a later wake that the recap is already arranged.
-
-- One that has already run stays as it is. It records that the recap ran and
-  never that it finished: a run that could not finish says so loudly, and asking
-  for another is the owner's.
-- Otherwise create it at the anchor you just derived, which is what moves it
-  when the owner moves the draft, or due now where the draft is already
-  finished.
-- Where that anchor is behind you and the draft is unfinished, the room is
-  running past its own clock. Leave the calendar empty; the wake that finds the
-  draft finished is what creates the job.
+Create it at that anchor while the draft is still ahead, which is what carries
+it when the owner moves the draft. Once the draft is running or finished, leave
+it alone: an anchor derived then can already be behind you.
