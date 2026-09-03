@@ -66,9 +66,10 @@ material a delivered conversation adds is not in it.
 ## Running it
 
 `infra/host/README.md` covers the host that wraps the whole sequence as
-`agm-context-probe`, which is what the deploy runs over SSH: it asks the installed runtime for one
-turn as the user the Gateway runs as, sources the host's own secrets, and emits
-the artifact under `/var/lib/agm/assembled-context/`.
+`agm-context-probe`, which is what the deploy runs over SSH: it checks that the
+installed configuration loads, asks the installed runtime for one turn as the
+user the Gateway runs as, sources the host's own secrets, and emits the
+artifact under `/var/lib/agm/assembled-context/`.
 
 Any session the runtime has recorded can be rendered instead, so a conversation
 that already happened is readable after the fact:

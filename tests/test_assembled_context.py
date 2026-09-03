@@ -16,11 +16,9 @@ EMIT = (
 
 WORKSPACE = "workspace"
 
-# The shape the deploy's probe builds, capitals and all. The runtime indexes an
-# agent-scoped key by its canonical form, which is folded, so what is asked for
-# and what is stored are never the same string here.
-SESSION_KEY = "agent:main:deploy-20260101T000000Z"
-STORED_SESSION_KEY = SESSION_KEY.lower()
+# The shape the deploy's probe builds, which carries no capital for the reason
+# that template gives.
+SESSION_KEY = "agent:main:deploy-20260101-000000"
 SESSION_ID = "00000000-0000-4000-8000-000000000000"
 
 # Long enough to be searched in fragments, and built from repeated groups so
@@ -121,7 +119,7 @@ def _state(
     (sessions / "sessions.json").write_text(
         json.dumps(
             {
-                STORED_SESSION_KEY: {
+                SESSION_KEY: {
                     "sessionId": SESSION_ID,
                     "sessionFile": str(sessions / f"{SESSION_ID}.jsonl"),
                     "contextBudgetStatus": {
@@ -290,5 +288,5 @@ def test_a_prompt_the_runtime_did_not_record_stops_rather_than_passing(
     result = _emit(_state(tmp_path, prompt_recorded=False), tmp_path / "artifact.md")
 
     assert result.returncode == 2
-    assert "recorded a marker where the system prompt goes" in result.stderr
-    assert "against its own 32768 limit" in result.stderr
+    assert "recorded this where the system prompt goes" in result.stderr
+    assert '"limitChars": 32768' in result.stderr
