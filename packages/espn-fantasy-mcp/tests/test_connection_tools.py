@@ -11,7 +11,7 @@ import pytest
 from espn_fantasy import EspnCredentials
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import build_server
-from espn_fantasy_mcp.installation import (
+from fantasy_state import (
     CREDENTIALS_PATH_VARIABLE,
     PROFILE_PATH_VARIABLE,
     read_credentials,

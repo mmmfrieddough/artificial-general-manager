@@ -6,8 +6,12 @@ the list it was watching for went up.
 from datetime import UTC, datetime, timedelta
 
 from espn_fantasy import NflGame, NflSeasonSchedule
-from fantasy_events import MonitoredSource, ScheduledCheck, scheduled_checks
-from fantasy_events.cadence import PUBLICATION_ZONE
+from fantasy_events.cadence import (
+    PUBLICATION_ZONE,
+    MonitoredSource,
+    ScheduledCheck,
+    scheduled_checks,
+)
 
 SUNDAY_EARLY = datetime(2026, 9, 13, 17, 0, tzinfo=UTC)
 """1:00 p.m. Eastern, the slot most of a Sunday's games share."""

@@ -55,6 +55,7 @@ from .reads import (
 from .rosters import Roster, RosterEntry
 from .teams import Team, TeamRecord
 from .transactions import (
+    EXECUTED,
     TradeInbox,
     Transaction,
     TransactionItem,
@@ -64,6 +65,7 @@ from .transactions import (
 from .writes import BoardWriteRefusal, classify_board_write_refusal, write_draft_board
 
 __all__ = [
+    "EXECUTED",
     "LAST_PROJECTED_WEEK",
     "AcquisitionRules",
     "ActivityMessage",

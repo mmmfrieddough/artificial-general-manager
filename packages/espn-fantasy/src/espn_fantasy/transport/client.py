@@ -1,7 +1,6 @@
 """The shared ESPN HTTP adapter."""
 
 import asyncio
-import hashlib
 import json
 import logging
 import random
@@ -159,9 +158,7 @@ def _cache_key(
     request = str(httpx.URL(url, params=params))
     if fantasy_filter is not None:
         request = f"{request}\n{fantasy_filter}"
-    return CacheKey(
-        dataset=operation, request=hashlib.sha256(request.encode()).hexdigest()
-    )
+    return CacheKey(dataset=operation, request=request)
 
 
 class _RequestBudget:

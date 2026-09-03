@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, auto
 
-from espn_fantasy import ActivityTopic, Transaction, resolutions
+from espn_fantasy import EXECUTED, ActivityTopic, Transaction, resolutions
 from espn_fantasy.transactions import TRADE_ACCEPTED, TRADE_OFFER
 
 from .cadence import POLL_INTERVALS, MonitoredSource
@@ -21,6 +21,10 @@ from .cadence import POLL_INTERVALS, MonitoredSource
 FREE_AGENCY = 0
 """What ESPN puts where a team id goes when the player is on no team. League
 team ids start at one, so this never collides with a real side."""
+
+PENDING = "PENDING"
+"""The status of a record still waiting on the run or the answer that resolves
+it."""
 
 LEAGUE_PROCESSED = "PROCESS"
 """The execution type ESPN's own nightly job writes, and the only mark it
@@ -177,9 +181,9 @@ def _stage(record: Transaction) -> MoveStage | None:
     """
     if record.stage not in MOVING_STAGES or record.execution_type == WITHDRAWN:
         return None
-    if record.status == "EXECUTED":
+    if record.status == EXECUTED:
         return MoveStage.EXECUTED
-    if record.status == "PENDING":
+    if record.status == PENDING:
         return MoveStage.PROPOSED
     if record.status is None:
         return (

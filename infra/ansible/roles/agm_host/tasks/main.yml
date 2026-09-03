@@ -144,6 +144,7 @@
       - "--exclude=captures"
       - "--exclude=.envrc.local"
       - "--exclude=installation.json"
+  notify: Restart Fantasy Events
 
 - name: Build the adapters' environment from the lockfile
   ansible.builtin.command:
@@ -153,6 +154,9 @@
     UV_PROJECT_ENVIRONMENT: "{{ agm_source_dir }}/.venv"
   register: agm_uv_sync
   changed_when: "'Installed' in agm_uv_sync.stderr or 'Prepared' in agm_uv_sync.stderr"
+  # A long-lived service holds the modules it started with, so a converge that
+  # ships new ones and restarts nothing leaves the old code polling.
+  notify: Restart Fantasy Events
 
 - name: Install the portable agent configuration
   ansible.builtin.copy:
@@ -249,9 +253,11 @@
     mode: "0644"
   loop:
     - agm-workspace.service
+    - fantasy-events.service
     - openclaw-gateway.service
   notify:
     - Reassemble the workspace
+    - Restart Fantasy Events
     - Restart the gateway
 
 - name: Enable the workspace assembly
@@ -274,6 +280,13 @@
 - name: Enable the gateway
   ansible.builtin.systemd_service:
     name: openclaw-gateway.service
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Enable Fantasy Events
+  ansible.builtin.systemd_service:
+    name: fantasy-events.service
     enabled: true
     state: started
     daemon_reload: true

@@ -38,8 +38,9 @@ POLL_INTERVALS: Mapping[MonitoredSource, timedelta] = {
 """Activity is the feed an executed transaction and a trade offer both reach
 first, so its interval bounds how late any of them can be seen. The roster
 snapshot is several times the size of the others and catches only what the
-feeds missed, so it runs slowest. A poll takes a shared-cache answer up to its
-own interval old rather than fetching."""
+feeds missed, so it runs slowest. An interval is also the oldest shared-cache
+answer a monitoring read of that source can accept and still see the change it
+is watching for."""
 
 WEEKLY_REPORT_CHECKS: tuple[time, ...] = (time(16, 15), time(17, 30), time(19, 0))
 """Eastern times bracketing the afternoon the report has been seen to publish

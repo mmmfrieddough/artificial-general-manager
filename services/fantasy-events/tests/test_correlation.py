@@ -9,8 +9,9 @@ from datetime import UTC, datetime, timedelta
 
 from espn_fantasy import ActivityMessage, ActivityTopic, Transaction, TransactionItem
 from espn_fantasy.activity import EVENT_NAMES
-from fantasy_events import (
-    MonitoredSource,
+from fantasy_events.cadence import MonitoredSource
+from fantasy_events.correlation import (
+    ACTIVITY_STAGES,
     Move,
     MoveSide,
     MoveStage,
@@ -19,7 +20,6 @@ from fantasy_events import (
     correlate,
     transaction_moves,
 )
-from fantasy_events.correlation import ACTIVITY_STAGES
 
 FILED = datetime(2026, 9, 15, 21, 0, tzinfo=UTC)
 PROCESSED = datetime(2026, 9, 16, 7, 3, tzinfo=UTC)

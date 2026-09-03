@@ -34,23 +34,22 @@ from espn_fantasy import (
     read_teams,
     staged_credentials,
 )
-from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
-from fantasy_state import open_read_cache
-from fantasy_telemetry import configure, log_file
-from mcp.server.mcpserver import MCPServer
-from pydantic import Field
-
-from .installation import (
+from espn_fantasy.transport import EspnHttpClient
+from fantasy_state import (
     Installation,
     NotConfigured,
     bound_league,
     install_credentials,
     install_profile,
     is_bound,
+    open_espn_cache,
     read_credentials,
     read_installation,
-    state_path,
 )
+from fantasy_telemetry import configure, log_file
+from mcp.server.mcpserver import MCPServer
+from pydantic import Field
+
 from .writes import BoardWrite, configured_write_mode, submit_draft_board
 
 SERVICE = "espn-fantasy-mcp"
@@ -87,10 +86,7 @@ class LeagueSettings:
 
 
 def open_connection() -> EspnHttpClient:
-    return EspnHttpClient(
-        credentials=read_credentials,
-        cache=open_read_cache(state_path(), source=CACHE_SOURCE),
-    )
+    return EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
 
 
 def open_probe(credentials: EspnCredentials) -> EspnHttpClient:
