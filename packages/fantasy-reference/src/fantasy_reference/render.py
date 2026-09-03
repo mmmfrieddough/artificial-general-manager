@@ -49,8 +49,7 @@ def _fenced(body: str) -> str:
     """The block, with nothing in it that could close the block.
 
     Applied to the assembled text rather than to each source string, because
-    ESPN's own tokens reach the page without being quoted and a field rendered
-    raw is how this guarantee would otherwise be lost.
+    ESPN's own tokens reach the page without being quoted.
     """
     return body.replace("<", "").replace(">", "")
 
@@ -70,8 +69,8 @@ def _points(value: float) -> str:
     return f"{value:.1f}"
 
 
-def _count(value: int | None, plural: str) -> str:
-    return f"no limit on {plural}" if value is None else f"{value} {plural}"
+def _limit(value: int | None) -> str:
+    return "no limit" if value is None else str(value)
 
 
 def _team_name(teams: Sequence[Team] | None, team_id: int) -> str:
@@ -130,9 +129,8 @@ def _league_block(league: League) -> list[str]:
     span = "scoring" if acquisition.matchup_limit_per_scoring_period else "matchup"
     acquisitions = (
         f"Acquisitions run as {acquisition.acquisition_type} with {budget}."
-        f" Per season: {_count(acquisition.season_acquisition_limit, 'acquisitions')}."
-        f" Per {span} period:"
-        f" {_count(acquisition.matchup_acquisition_limit, 'acquisitions')}."
+        f" Per season: {_limit(acquisition.season_acquisition_limit)}."
+        f" Per {span} period: {_limit(acquisition.matchup_acquisition_limit)}."
     )
     order = (
         "resets each period"
@@ -145,11 +143,12 @@ def _league_block(league: League) -> list[str]:
         f" {acquisition.waiver_process_hour}, in a zone ESPN does not state."
         f" The order {order}."
     )
+    votes = "vote" if trade.veto_votes_required == 1 else "votes"
     trades = (
         f"Trades close {_when(trade.deadline)}."
-        f" {_count(trade.max_trades, 'trades per team')}."
-        f" An accepted trade waits {trade.review_window_hours} hours, and it takes"
-        f" {trade.veto_votes_required} veto votes to overturn one."
+        f" Trades per team: {_limit(trade.max_trades)}."
+        f" An accepted trade waits {trade.review_window_hours} hours for review,"
+        f" and it takes {trade.veto_votes_required} veto {votes} to overturn one."
     )
     return ["LEAGUE", identity, lineup, locks, acquisitions, waivers, trades]
 

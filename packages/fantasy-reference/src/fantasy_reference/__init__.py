@@ -1,8 +1,7 @@
 """The current fantasy reference: the league as one outer turn finds it.
 
 Assembled and rendered when a turn is being prepared, from the canonical state
-the source integrations already share. It reaches no MCP, and it keeps no
-rendered file up to date between turns.
+the source integrations already share.
 """
 
 import asyncio

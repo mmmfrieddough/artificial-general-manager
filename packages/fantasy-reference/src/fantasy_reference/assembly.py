@@ -91,9 +91,7 @@ async def _dataset[T](
 ) -> T | None:
     """One dataset at the age orientation wants it, or the last one stored.
 
-    A refusal does not blank the turn: what was retrieved earlier still orients
-    better than nothing, and the note beside it is what stops it reading as
-    current.
+    The note beside a stored one is what stops it reading as current.
     """
     try:
         return await read(max_age)

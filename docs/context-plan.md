@@ -79,7 +79,7 @@ under the step-1 requirement below.
 |---|---|---:|---:|---:|
 | Headlines, 10 items | Headline, team, tagged athletes, and a 140-character description on a second line | 20 | 2,317 | ~630 |
 | Headlines, 10 items | Headline, team, and tagged athletes only | 10 | 1,088 | ~290 |
-| Every ESPN Fantasy block, 4-team league | League configuration, standings, a 16-player roster carrying each player's game, eligibility, projection and recent results, the matchup period, outstanding transactions, run time, and source health | 51 | 4,970 | ~1,340 |
+| Every ESPN Fantasy block, 4-team league | League configuration, standings, a 16-player roster carrying each player's game, eligibility, projection and recent results, the matchup period, outstanding transactions, run time, and source health | 51 | 4,946 | ~1,340 |
 
 Measured August 1, 2026 from ESPN's general NFL news endpoint. Mean headline
 length was 58 characters and mean full description length 122, so the

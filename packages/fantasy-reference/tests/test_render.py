@@ -35,7 +35,6 @@ def test_the_same_state_renders_the_same_text() -> None:
 
 
 def test_blocks_run_from_the_season_to_this_turn() -> None:
-    """A block that moves breaks the prefix every turn is meant to reuse."""
     text = render(snapshot())
     positions = _positions(text, BLOCKS)
     assert positions == sorted(positions)
@@ -55,7 +54,6 @@ def test_source_text_cannot_close_the_block() -> None:
 
 
 def test_an_espn_token_rendered_unquoted_cannot_close_the_block() -> None:
-    """ESPN's own tokens reach the page without quoting, and cannot close it."""
     turn = snapshot()
     schedule = turn.schedule
     roster = turn.roster

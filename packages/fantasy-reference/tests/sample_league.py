@@ -246,6 +246,7 @@ def snapshot() -> Snapshot:
         eligible_slots=(WR, BENCH),
         injury_status="QUESTIONABLE",
     )
+    # A defence carries a negative id and no injury status at all.
     defence = player(-13, "Bills D/ST", eligible_slots=(DEFENCE,), injury_status=None)
     spare = player(14, "Spare Runner", eligible_slots=(RB, BENCH))
     return Snapshot(
