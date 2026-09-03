@@ -241,6 +241,7 @@ def snapshot() -> Snapshot:
         injury_status="QUESTIONABLE",
     )
     defence = player(-13, "Bills D/ST", eligible_slots=(DEFENCE,), injury_status=None)
+    spare = player(14, "Spare Runner", eligible_slots=(RB, BENCH))
     return Snapshot(
         run_at=RUN_AT,
         installation=installation(),
@@ -268,9 +269,15 @@ def snapshot() -> Snapshot:
                     injury_status=None,
                     player=defence,
                 ),
+                RosterEntry(
+                    lineup_slot_id=BENCH,
+                    status="NORMAL",
+                    injury_status=None,
+                    player=spare,
+                ),
             ),
         ),
-        figures=figures(starter, benched, defence),
+        figures=figures(starter, benched, defence, spare),
         schedule=schedule(),
         pending=pending(12),
     )

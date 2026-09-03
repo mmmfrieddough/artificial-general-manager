@@ -1,7 +1,7 @@
 # Context Plan
 
 **Status:** Living cross-cutting context inventory
-**Last updated:** September 2, 2026
+**Last updated:** September 3, 2026
 **Related:** `docs/product-spec.md` §§5.4–5.5 and §7, `docs/strategy-spec.md`,
 `docs/architecture.md` §§3.7–3.11, ADR 0012, ADR 0013, ADR 0014, ADR 0015,
 ADR 0016, ADR 0017, ADR 0018, ADR 0019, ADR 0020, and ADR 0024
@@ -102,8 +102,10 @@ four teams and a sixteen-player roster. The roster block is most of the
 figure and does not grow with league size; standings and the remaining
 fantasy schedule do, so a ten-team league adds roughly six standings lines.
 What the target reference still lacks is absent from the figure: the
-available-player pool, the official injury and inactive sources, headlines,
-the recent-result surprise block, and the deterministic alerts.
+available-player pool, the league-wide waiver order and FAAB state, the
+official injury and inactive sources, headlines, the computed weekly team
+scores and their season summaries, the recent-result surprise block, the
+material event tape, and the deterministic alerts.
 
 ## 4. Aggregate planning configurations
 
