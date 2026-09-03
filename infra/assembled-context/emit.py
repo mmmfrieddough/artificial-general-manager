@@ -56,6 +56,16 @@ def _session_entry(state_dir: Path, agent: str, key: str) -> dict[str, Any]:
     sessions: dict[str, Any] = json.loads(index.read_text(encoding="utf-8"))
     entry = sessions.get(key)
     if entry is None:
+        # The runtime indexes an agent-scoped key by a canonical form that folds
+        # case, so a key carrying any capital is stored as something else.
+        # Matched without case rather than lowered, since that canonical form
+        # preserves an opaque peer id as it came.
+        folded = key.casefold()
+        entry = next(
+            (value for name, value in sessions.items() if name.casefold() == folded),
+            None,
+        )
+    if entry is None:
         _fail(f"{index} carries no session {key}")
     return entry
 
@@ -371,11 +381,19 @@ def main() -> int:
         _fail(f"the runtime's records are not the shape this reads: {error}")
     if "input" not in usage:
         _fail("the session's last run reported no input usage")
+    prompt = compiled["systemPrompt"]
+    if not isinstance(prompt, str):
+        _fail(
+            "the runtime recorded a marker where the system prompt goes: "
+            f"{prompt.get('originalChars')} chars against its own "
+            f"{prompt.get('limitChars')} limit ({prompt.get('reason')}). "
+            "Everything below reads that text, and it is not in the records"
+        )
     if not report.get("injectedWorkspaceFiles"):
         _fail("the runtime named no injected file, so nothing would be compared")
 
     measured = usage["input"]
-    files = _injected_files(compiled["systemPrompt"], report)
+    files = _injected_files(prompt, report)
     assembled = _assembled_text(compiled)
     assertions = [
         _workspace_assertion(report["workspaceDir"], arguments.workspace),

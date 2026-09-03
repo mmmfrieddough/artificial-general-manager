@@ -3,16 +3,27 @@ set -eu
 
 session="agent:main:deploy-$(date -u +%Y%m%dT%H%M%SZ)"
 
+as_agent() {
+    runuser -u {{ agm_user }} -- env \
+        OPENCLAW_CONFIG_PATH={{ agm_config_dir }}/openclaw.json \
+        OPENCLAW_NIX_MODE=1 \
+        OPENCLAW_STATE_DIR={{ agm_state_dir }} \
+        CODEX_HOME={{ agm_state_dir }}/codex \
+        PATH={{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin \
+        openclaw "$@"
+}
+
+# A configuration this user cannot read is one the release replaces with its own
+# defaults here, where the gateway would have refused to start: the turn below
+# then fails on a built-in model route, reporting a credential nobody delivered
+# rather than the configuration nothing loaded. Only the success line is
+# dropped; a failure is on stderr, which the deploy does not capture.
+as_agent config validate > /dev/null
+
 # The runtime records what it assembled only while assembling it, so a turn has
 # to run. `--local` because the gateway's websocket wants credentials this
 # installation does not hold, and a reply reaches nobody without `--deliver`.
-runuser -u {{ agm_user }} -- env \
-    OPENCLAW_CONFIG_PATH={{ agm_config_dir }}/openclaw.json \
-    OPENCLAW_NIX_MODE=1 \
-    OPENCLAW_STATE_DIR={{ agm_state_dir }} \
-    CODEX_HOME={{ agm_state_dir }}/codex \
-    PATH={{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin \
-    openclaw agent --local --agent main \
+as_agent agent --local --agent main \
     --session-key "$session" \
     --message 'Deploy context probe. Nothing is expected of you.' > /dev/null
 

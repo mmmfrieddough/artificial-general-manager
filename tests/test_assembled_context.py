@@ -16,7 +16,11 @@ EMIT = (
 
 WORKSPACE = "workspace"
 
-SESSION_KEY = "agent:main:deploy-probe"
+# The shape the deploy's probe builds, capitals and all. The runtime indexes an
+# agent-scoped key by its canonical form, which is folded, so what is asked for
+# and what is stored are never the same string here.
+SESSION_KEY = "agent:main:deploy-20260101T000000Z"
+STORED_SESSION_KEY = SESSION_KEY.lower()
 SESSION_ID = "00000000-0000-4000-8000-000000000000"
 
 # Long enough to be searched in fragments, and built from repeated groups so
@@ -32,6 +36,7 @@ def _state(
     contract: str = "# Operating contract\nEverything the owner settled.",
     injected: str | None = None,
     truncated: bool = False,
+    prompt_recorded: bool = True,
     trigger: str = "Deploy context probe.",
     measured: int = 6_000,
     injected_files: bool = True,
@@ -95,7 +100,14 @@ def _state(
         {
             "type": "context.compiled",
             "data": {
-                "systemPrompt": system_prompt,
+                "systemPrompt": system_prompt
+                if prompt_recorded
+                else {
+                    "truncated": True,
+                    "reason": "trajectory-field-size-limit",
+                    "originalChars": len(system_prompt),
+                    "limitChars": 32_768,
+                },
                 "prompt": trigger,
                 "messages": [],
                 "tools": [{"name": "message"}],
@@ -109,7 +121,7 @@ def _state(
     (sessions / "sessions.json").write_text(
         json.dumps(
             {
-                SESSION_KEY: {
+                STORED_SESSION_KEY: {
                     "sessionId": SESSION_ID,
                     "sessionFile": str(sessions / f"{SESSION_ID}.jsonl"),
                     "contextBudgetStatus": {
@@ -267,3 +279,16 @@ def test_a_report_naming_no_file_stops_rather_than_passing(tmp_path: Path) -> No
 
     assert result.returncode == 2
     assert "named no injected file" in result.stderr
+
+
+def test_a_prompt_the_runtime_did_not_record_stops_rather_than_passing(
+    tmp_path: Path,
+) -> None:
+    """Over its own field-size limit the runtime writes a marker in place of the
+    text, and every measurement here reads that text.
+    """
+    result = _emit(_state(tmp_path, prompt_recorded=False), tmp_path / "artifact.md")
+
+    assert result.returncode == 2
+    assert "recorded a marker where the system prompt goes" in result.stderr
+    assert "against its own 32768 limit" in result.stderr
