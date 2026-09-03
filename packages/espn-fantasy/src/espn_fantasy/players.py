@@ -99,7 +99,8 @@ class Player:
     eligible_slots: tuple[int, ...]
     pro_team_id: int
     injury_status: str | None
-    """ESPN sends none for a defence, which is the whole of position 16."""
+    """ESPN sends none for a defence, and none for a player it publishes no
+    designation for, so an absent one is unknown rather than healthy."""
 
     injured: bool
     pool_status: str
