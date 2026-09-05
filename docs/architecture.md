@@ -418,10 +418,10 @@ recognized bootstrap set composes into every run, so a separate policy file
 would depend on the unresolved stable-context mechanism that carries strategy
 and mechanics, and safety and authorization rules that might not be present are
 worse than none. `USER.md` is the writable directive memory layer described in
-§3.11. `HEARTBEAT.md` carries the reconciliation tick from the scheduling
-slice (ADR 0047). `TOOLS.md` is unused initially, and `BOOTSTRAP.md`
-is absent. Blank read-only placeholders may be packaged only if the pinned
-release otherwise emits missing-file markers.
+§3.11. `HEARTBEAT.md` points a wake at the skill carrying the
+reconciliation tick from the scheduling slice (ADR 0047). `TOOLS.md` is unused
+initially, and `BOOTSTRAP.md` is absent. Blank read-only placeholders may be
+packaged only if the pinned release otherwise emits missing-file markers.
 
 Total bootstrap injection is capped, and files exceeding budget are truncated
 silently in the injected copy. `agents.defaults.bootstrapMaxChars` and

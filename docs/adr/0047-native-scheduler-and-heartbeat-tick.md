@@ -1,6 +1,7 @@
 # ADR 0047: Use the native scheduler, with the heartbeat as the declared tick
 
-**Status:** Accepted
+**Status:** Accepted; where the reconciliation procedure is carried amended by
+ADR 0059, which moves it out of the workspace file and into a skill
 **Date:** August 19, 2026
 **Amends:** ADR 0016 (settles its direct-native-or-adapter question, and accepts
 two authority classes it ruled instructions insufficient for)

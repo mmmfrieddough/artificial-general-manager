@@ -31,7 +31,7 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0017](0017-openai-gpt-openclaw-embedded-runtime.md) | OpenAI flagship GPT through the embedded OpenClaw runtime | Accepted |
 | [0018](0018-early-boundary-compaction.md) | Completed-turn compaction with generous next-task headroom | Accepted; verification obligations narrowed by ADR 0040; memory flush disabled by ADR 0049 |
 | [0019](0019-purpose-built-openclaw-workspace-and-curated-memory.md) | Purpose-built immutable OpenClaw workspace with one curated open-memory file | Accepted; memory layering amended by ADR 0027; the heartbeat and `HEARTBEAT.md` amended by ADR 0047; write path, workspace enforcement, and memory flush amended by ADR 0049 |
-| [0020](0020-minimize-model-visible-capability-surface.md) | Minimal positive-allowlisted model-visible tools, skills, and plugins | Accepted; amended by ADR 0049 for the workspace-scoped memory write path |
+| [0020](0020-minimize-model-visible-capability-surface.md) | Minimal positive-allowlisted model-visible tools, skills, and plugins | Accepted; amended by ADR 0049 for the workspace-scoped memory write path; skill allowlist extended and the memory retrieval tools removed by ADR 0059 |
 | [0021](0021-single-league-stdio-mcp.md) | Two single-league stdio MCP adapters over shared semantic libraries | Superseded by ADR 0024 |
 | [0022](0022-telegram-espn-credential-rotation.md) | Owner-only Telegram ESPN setup and credential rotation | Accepted; setup flow extended by ADR 0028 |
 | [0023](0023-conservative-browser-compatible-espn-client.md) | Conservative browser-compatible ESPN HTTP client; cache coordination amended by ADR 0024 | Accepted |
@@ -58,7 +58,7 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0044](0044-hand-written-fixtures.md) | Fixtures are written by hand from a capture that stays local | Accepted; amends ADR 0004 and ADR 0040, rewrites `docs/testing-strategy.md` §3.1 |
 | [0045](0045-write-path-validation-ownership.md) | Write-path validation is input schema and upstream classification, with legality carried by candidate generation | Accepted; resolves `OQ-ARCH-01`, removes `FR-WRITE-009`; extended to runtime judgment by ADR 0048 |
 | [0046](0046-eu-location-and-current-generation-tier.md) | Host runs in the EU on a current-generation shared tier | Accepted; amends ADR 0030; what fills the disk restated by ADR 0053 |
-| [0047](0047-native-scheduler-and-heartbeat-tick.md) | Native scheduler used directly, with the heartbeat as the declared tick | Accepted; amends ADR 0016, ADR 0019, and ADR 0029, resolves `OQ-SCHED-02` |
+| [0047](0047-native-scheduler-and-heartbeat-tick.md) | Native scheduler used directly, with the heartbeat as the declared tick | Accepted; amends ADR 0016, ADR 0019, and ADR 0029, resolves `OQ-SCHED-02`; where the reconciliation procedure is carried amended by ADR 0059 |
 | [0048](0048-agent-owns-runtime-write-judgment.md) | Runtime write judgment belongs to the agent, not the write path | Accepted; extends ADR 0045, narrows ADR 0040's write-path safety list, rewrites `NFR-REL-003`, narrows `FR-WRITE-008` and `FR-CONTEXT-016` |
 | [0049](0049-workspace-scoped-edit-for-memory.md) | Agent memory files written with workspace-scoped `read` and `edit` | Accepted; amends ADR 0018, ADR 0019, ADR 0020, and ADR 0034; adds `FR-MEM-012` and `FR-MEM-013`; narrows `NFR-SEC-013`, `NFR-SEC-015`, `NFR-SEC-012`, `NFR-SEC-014`, `FR-MEM-009`, `FR-COMPACT-009`, and `FR-COMPACT-010`; supersedes the tool policy recorded under `OQ-OPENCLAW-03`; constrains `OQ-STATE-02` |
 | [0050](0050-session-and-journal-retention.md) | Session and journal retention pinned as one disk budget | Accepted; rewrites `docs/architecture.md` §10.5's retention paragraph |
@@ -70,5 +70,7 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0056](0056-notification-threshold-and-rate.md) | A changed action is the notification threshold, and a transition is the rate limit | Accepted; extends ADR 0032; resolves `OQ-EVENT-02`; rewrites `FR-EVENT-014` and the notification paragraph in `docs/strategy-spec.md` §8; extends `FR-CONV-013`, `FR-EVENT-011`, and `FR-EVENT-024`; removes the notification item from `docs/architecture.md` §14 and `docs/strategy-spec.md` §11 |
 | [0057](0057-owner-telegram-id-held-as-a-secret.md) | The owner's Telegram id is held as a deployment secret rather than a variable | Accepted; amends ADR 0031's store table |
 | [0058](0058-one-player-one-team-correlation.md) | A move is one player and one team, matched inside a window | Accepted; resolves `OQ-EVENT-03`; adds the correlation subsection to `docs/architecture.md` §3.6 |
+
+| [0059](0059-wake-procedure-in-a-skill.md) | The wake's procedure is a skill, and the wake file leaves ordinary turns | Accepted; amends ADR 0047's placement of the reconciliation procedure; extends ADR 0020's skill allowlist and removes the two memory retrieval tools under it |
 
 Unresolved choices are not ADRs until decided; they remain in `docs/open-questions.md`.
