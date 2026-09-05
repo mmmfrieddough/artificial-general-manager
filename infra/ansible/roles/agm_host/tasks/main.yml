@@ -103,6 +103,18 @@
     - "{{ agm_state_dir }}/logs"
     - "{{ agm_state_dir }}/codex"
 
+# Traversable, unlike the directories in it: the gateway reaches its workspace
+# as its own user, and a parent it cannot enter reads to the release as a
+# workspace that is not there. Traverse without list, since the artifacts
+# beside it are prompt material.
+- name: Create the directory the workspace sits in
+  ansible.builtin.file:
+    path: "{{ agm_workspace | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0711"
+
 - name: Create the directories root owns
   ansible.builtin.file:
     path: "{{ item }}"
