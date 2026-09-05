@@ -190,7 +190,13 @@ suppresses work only after the bytes have arrived. The three-checks-a-day
 window is sized correctly for this, and a tighter cadence would buy nothing a
 `304` would have made cheap.
 
-**Untested:** every observation here was taken from a US residential address,
+A datacenter address is served the same content. From the Azure runner in §4.7,
+`/injuries/league/2026/REG1` returned `200` at 326,327 bytes, the same byte
+count this address received, and `/inactives/` returned `200` at 416,777 bytes
+against 416,695 here. So NFL.com does not refuse or degrade for a
+non-residential caller, at least a US one.
+
+**Untested:** the deploy region. Both addresses above are in the United States,
 and `vary: X-NFL-Geo` with `x-nfl-geo: country_code=US` shows the response is
 geo-varied. ADR 0046 puts the host in Nuremberg.
 `docs/research/espn-from-a-european-egress-ip.md` exists because
@@ -495,10 +501,20 @@ without the rule applying, which today's allowed response and its
 `cache-control: max-age=82` would permit. The two cannot be separated after the
 fact, and no probe taken now distinguishes them.
 
-**Untested:** whether the allowlist is stable, and whether it varies by address.
-This is one address on two dates. Establishing the second needs the same
-throwaway host that `docs/research/espn-from-a-european-egress-ip.md` used, and
-that run is owed anyway for the deploy region.
+**It does not vary by address.** The same probe was run from a GitHub Actions
+runner at `52.176.19.193`, an Azure address in `centralus` with no history of
+requests here, and the mapping is identical string for string: `curl`,
+`Python-urllib`, `okhttp`, and `python-requests` answer `200`; `Wget/1.21.4`,
+`MyApp/2.0`, Chrome 139, Firefox 128, and a bare `Mozilla/5.0` answer `403`.
+`lm-api-reads.fantasy.espn.com` and `sports.core.api.espn.com` answered `200`
+and `www.espn.com` `202` from there too.
+
+Two unrelated addresses, one residential and one in a datacenter, agreeing
+string for string is what closes this: the rule is a property of the request,
+not of the caller, and nothing about this address is special.
+
+**Untested:** whether the allowlist is stable over time. Both readings are from
+September 5.
 
 ## 5. Inactive publication (`OQ-DATA-05`)
 
