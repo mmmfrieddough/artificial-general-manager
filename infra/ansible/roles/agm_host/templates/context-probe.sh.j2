@@ -1,18 +1,30 @@
 #!/bin/sh
 set -eu
 
-session="agent:main:deploy-$(date -u +%Y%m%dT%H%M%SZ)"
+# The runtime folds case when it indexes an agent-scoped key, and the emitter
+# below looks this one up verbatim, so the stamp carries no capital.
+session="agent:main:deploy-$(date -u +%Y%m%d-%H%M%S)"
+
+as_agent() {
+    runuser -u {{ agm_user }} -- env \
+        OPENCLAW_CONFIG_PATH={{ agm_config_dir }}/openclaw.json \
+        OPENCLAW_NIX_MODE=1 \
+        OPENCLAW_STATE_DIR={{ agm_state_dir }} \
+        CODEX_HOME={{ agm_state_dir }}/codex \
+        PATH={{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin \
+        openclaw "$@"
+}
+
+# A configuration this user cannot read is replaced with the release's own
+# defaults, so the turn below fails at a built-in route's missing credential
+# rather than at the configuration nothing loaded. Stderr, since stdout carries
+# the summary.
+as_agent config validate >&2
 
 # The runtime records what it assembled only while assembling it, so a turn has
 # to run. `--local` because the gateway's websocket wants credentials this
 # installation does not hold, and a reply reaches nobody without `--deliver`.
-runuser -u {{ agm_user }} -- env \
-    OPENCLAW_CONFIG_PATH={{ agm_config_dir }}/openclaw.json \
-    OPENCLAW_NIX_MODE=1 \
-    OPENCLAW_STATE_DIR={{ agm_state_dir }} \
-    CODEX_HOME={{ agm_state_dir }}/codex \
-    PATH={{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin \
-    openclaw agent --local --agent main \
+as_agent agent --local --agent main \
     --session-key "$session" \
     --message 'Deploy context probe. Nothing is expected of you.' > /dev/null
 

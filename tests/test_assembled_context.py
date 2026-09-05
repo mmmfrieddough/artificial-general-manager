@@ -10,6 +10,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 EMIT = (
     Path(__file__).resolve().parent.parent / "infra" / "assembled-context" / "emit.py"
 )
@@ -26,12 +28,47 @@ TOKEN = "0000000000:TESTTESTTESTTESTTESTTESTTESTTEST"
 PLATFORM = "You are an assistant.\n# Project Context\n"
 
 
+def _compiled(
+    system_prompt: str, trigger: str, cut_field: str | None
+) -> dict[str, Any]:
+    """A string is replaced outright and an array carries the marker last, which
+    is the two forms `limitTrajectoryPayloadValue` produces.
+    """
+    data: dict[str, Any] = {
+        "systemPrompt": system_prompt,
+        "prompt": trigger,
+        "messages": [{"role": "user", "content": trigger}],
+        "tools": [{"name": "message"}],
+    }
+    if cut_field is None:
+        return data
+    value = data[cut_field]
+    if isinstance(value, str):
+        data[cut_field] = {
+            "truncated": True,
+            "reason": "trajectory-field-size-limit",
+            "originalChars": len(value),
+            "limitChars": 32_768,
+        }
+    else:
+        value.append(
+            {
+                "truncated": True,
+                "reason": "trajectory-array-size-limit",
+                "originalLength": 300,
+                "limitItems": 64,
+            }
+        )
+    return data
+
+
 def _state(
     tmp_path: Path,
     *,
     contract: str = "# Operating contract\nEverything the owner settled.",
     injected: str | None = None,
     truncated: bool = False,
+    cut_field: str | None = None,
     trigger: str = "Deploy context probe.",
     measured: int = 6_000,
     injected_files: bool = True,
@@ -94,12 +131,7 @@ def _state(
         },
         {
             "type": "context.compiled",
-            "data": {
-                "systemPrompt": system_prompt,
-                "prompt": trigger,
-                "messages": [],
-                "tools": [{"name": "message"}],
-            },
+            "data": _compiled(system_prompt, trigger, cut_field),
         },
         {"type": "model.completed", "data": {"usage": {"input": measured}}},
     ]
@@ -267,3 +299,18 @@ def test_a_report_naming_no_file_stops_rather_than_passing(tmp_path: Path) -> No
 
     assert result.returncode == 2
     assert "named no injected file" in result.stderr
+
+
+@pytest.mark.parametrize("field", ["systemPrompt", "prompt", "messages", "tools"])
+def test_a_field_the_runtime_cut_to_a_limit_stops_rather_than_passing(
+    tmp_path: Path, field: str
+) -> None:
+    """Past a size or depth cap the runtime leaves a marker where the value was,
+    and the measurements here read the value. Two of these otherwise report a
+    whole artifact whose every number is wrong.
+    """
+    result = _emit(_state(tmp_path, cut_field=field), tmp_path / "artifact.md")
+
+    assert result.returncode == 2
+    assert f"did not record {field} as this reads it" in result.stderr
+    assert '"truncated": true' in result.stderr

@@ -35,9 +35,13 @@ bot that does not answer.
 Both files are 0644 in a directory that is 0755, which is load-bearing rather
 than incidental. The Gateway opens its configuration as its own user, and a
 directory it cannot enter reads to the release as a configuration that is not
-there: it starts on its own defaults, on a model nothing here chose, and says
-so nowhere. The bot token beside them keeps its own 0600, since systemd is what
-reads that one.
+there. The Gateway refuses to start on that and names it, which is the loud
+half. `openclaw agent --local`, which the context probe runs, is the quiet one:
+it proceeds on the release's own defaults, on a model nothing here chose, and
+fails at that model's missing credential rather than at the configuration
+nothing loaded. The probe validates the configuration before it spends a turn
+for that reason. The bot token beside them keeps its own 0600, since systemd is
+what reads that one.
 
 ## The agent's workspace
 

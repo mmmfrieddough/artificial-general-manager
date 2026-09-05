@@ -51,6 +51,27 @@ class InjectedFile:
     complaint: str | None
 
 
+COMPILED_FIELDS = {
+    "systemPrompt": str,
+    "prompt": str,
+    "messages": list,
+    "tools": list,
+}
+
+
+def _truncation(value: Any) -> dict[str, Any] | None:
+    """The one shape every trajectory limit leaves behind, whatever it replaced.
+
+    A value over the runtime's size or depth cap becomes this outright; an array
+    over its item cap is sliced and carries it as a final element.
+    """
+    if isinstance(value, dict) and value.get("truncated"):
+        return value
+    if isinstance(value, list) and value:
+        return _truncation(value[-1])
+    return None
+
+
 def _session_entry(state_dir: Path, agent: str, key: str) -> dict[str, Any]:
     index = state_dir / "agents" / agent / "sessions" / "sessions.json"
     sessions: dict[str, Any] = json.loads(index.read_text(encoding="utf-8"))
@@ -367,6 +388,18 @@ def main() -> int:
         report = metadata["prompting"]["systemPromptReport"]
         budget = entry["contextBudgetStatus"]
         usage = _last(records, "model.completed").get("usage") or {}
+        for field, kind in COMPILED_FIELDS.items():
+            value = compiled[field]
+            marker = _truncation(value)
+            if marker is None and isinstance(value, kind):
+                continue
+            # The marker is the runtime's own and holds no prompt material. The
+            # value may, and this text reaches a run log.
+            found = json.dumps(marker) if marker else f"a {type(value).__name__}"
+            _fail(
+                f"the runtime did not record {field} as this reads it, and "
+                f"every measurement below does: {found}"
+            )
     except (OSError, KeyError, ValueError) as error:
         _fail(f"the runtime's records are not the shape this reads: {error}")
     if "input" not in usage:
