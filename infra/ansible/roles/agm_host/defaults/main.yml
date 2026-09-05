@@ -11,6 +11,10 @@ agm_telegram_bot_token: "{{ lookup('env', 'TELEGRAM_BOT_TOKEN') }}"
 agm_codex_auth_json: "{{ lookup('env', 'CODEX_AUTH_JSON') }}"
 agm_owner_telegram_id: "{{ lookup('env', 'AGM_OWNER_TELEGRAM_ID') }}"
 
+# How far an ESPN write may get. The adapter reads it from its own environment
+# rather than the gateway's, so it is declared on the server that runs it.
+agm_espn_write_mode: "{{ lookup('env', 'AGM_ESPN_WRITE_MODE') | default('disabled', true) }}"
+
 # The gateway's own user, and the state directory it treats as `HOME`.
 agm_user: openclaw
 agm_group: openclaw
