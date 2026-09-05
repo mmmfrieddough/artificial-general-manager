@@ -139,6 +139,11 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   `tools/` is outside this — a tool is neither imported nor shipped, and names
   the record it supplies evidence for. `check-doc-references` enforces it.
 
+- **Files under `openclaw/workspace/` and `openclaw/memory-seed/` are one line
+  per paragraph and per list item.** The deployed agent is their only reader,
+  and wrapping turns a one-word edit into a repainted paragraph. Do not reflow
+  them to 80 columns to match the rest of the repository.
+
 ## Working here
 
 - **GitHub issues are the implementation task tracker.** Milestone work uses
