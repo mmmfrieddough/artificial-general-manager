@@ -185,6 +185,26 @@ Revisit this policy when:
 - a second independent high-volume caller is introduced; or
 - the project expands beyond one owner and one league.
 
+## A later observation: the Site host refuses this policy's User-Agent
+
+September 5, 2026. `site.api.espn.com` returns `403` to the pinned mainstream
+browser `User-Agent` this policy mandates, and `200` to an honest tool string
+such as `Python-urllib/3.12` or `curl/8.7.1`, from the same address and client
+within the same minute. The refusal is uniform across `teams`, `scoreboard`,
+`teams/{team}/roster`, and `injuries`, and the body is an Akamai `Access Denied`
+page. `lm-api-reads.fantasy.espn.com`, `sports.core.api.espn.com`,
+`site.web.api.espn.com`, and `www.espn.com` all answer normally from that
+address, so nothing is blocked and the discriminator is the string alone.
+
+The Fantasy read path this policy governs is unaffected. What the observation
+reaches is the `FR-DATA-008` general NFL enrichments, which are all on the
+refused host and would inherit the browser string from the shared adapter.
+Whether the browser `User-Agent` should vary per host is a policy change rather
+than an implementation default, and it is not decided here.
+
+Full evidence, including the one-variable-at-a-time table:
+`docs/research/nfl-com-source-review.md` §4.7.
+
 ## Sources
 
 - [Disney U.S. Terms of Use](https://disneytermsofuse.com/)
