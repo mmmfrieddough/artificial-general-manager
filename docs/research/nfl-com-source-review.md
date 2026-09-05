@@ -424,19 +424,37 @@ reading was that ESPN wanted a browser string. Two days later every request to
 that host was refused under the browser string, and the initial diagnosis was a
 block earned by roughly 35 roster reads in about 15 seconds.
 
-**That diagnosis was wrong.** Varying one thing at a time on September 5, same
-address, same client, within the same minute:
+**That diagnosis was wrong.** Varying only the `User-Agent`, same address, same
+client, within one minute on September 5:
 
-| Client | `User-Agent` | Status |
+| `User-Agent` | Sent from here before? | Status |
 |---|---|---|
-| python `urllib` | `Python-urllib/3.12` (its default) | `200` |
-| python `urllib` | `curl/8.7.1` | `200` |
-| python `urllib` | `Mozilla/5.0 ... Chrome/139.0.0.0 ...` | `403` |
-| python `urllib` | `agm-research/1.0` | `403` |
-| `curl` | its own default | `200` |
-| `curl` | Chrome | `403` |
-| `curl` | Safari | `403` |
-| `curl` | header suppressed entirely | `403` |
+| `curl/8.7.1` | yes | `200` |
+| `Python-urllib/3.12` | yes | `200` |
+| `okhttp/4.12.0` | no | `200` |
+| `python-requests/2.32.3` | no | `200` |
+| `Wget/1.21.4` | no | `403` |
+| `MyApp/2.0` | no | `403` |
+| `agm-research/1.0` | yes, once, refused first time | `403` |
+| `Mozilla/5.0 ... Chrome/139 ...` | yes, heavily | `403` |
+| `Mozilla/5.0 ... Chrome/91 ...` | no | `403` |
+| `Mozilla/5.0 ... Firefox/128` | no | `403` |
+| `Mozilla/5.0 ... Edg/120` | no | `403` |
+| `Mozilla/5.0 ... Safari/605` | no | `403` |
+| `Mozilla/5.0` bare | no | `403` |
+| header suppressed | no | `403` |
+
+The "sent from here before" column is what settles it. Three browser strings
+that had never made a request from this address are refused exactly like the one
+that made hundreds, and two tool strings that had never made a request are
+allowed. A rate limit or a ban keyed on the address, the string, or the pair
+cannot refuse a string that has never been used, and `agm-research/1.0` was
+refused on its first request before any volume at all.
+
+The rule is a static allowlist of particular client strings applied at the edge:
+`403` responses come from `AkamaiGHost`, while allowed ones pass through to a
+cacheable origin response. It is not "browser versus tool" either, since
+`Wget/1.21.4` is refused and `okhttp` is not.
 
 Uniform across `teams`, `scoreboard`, `teams/{team}/roster`, and `injuries`, and
 the same on an NBA path.
@@ -468,11 +486,19 @@ as it stands, every one of them returns `403` deterministically rather than
 occasionally. The Fantasy read host the product depends on today is unaffected
 and wants the browser string it is given.
 
-**Untested:** whether this is stable. It is one address at two moments, and the
-browser string did work against `teams` on September 3, so either the rule
-changed between the two dates or those early responses were edge-cached. A
-per-host `User-Agent` is a change to an approved policy and needs its own
-decision; this record only shows the current behaviour.
+**One observation does not fit, and it is left standing rather than explained
+away.** On September 3 the Chrome string did work from this address: a
+`teams` read returned a parsed body listing all 32 abbreviations, and the
+roster paths then returned `404` and shortly after `403`. Either the rule
+tightened between the two dates, or `teams` was served from the edge cache
+without the rule applying, which today's allowed response and its
+`cache-control: max-age=82` would permit. The two cannot be separated after the
+fact, and no probe taken now distinguishes them.
+
+**Untested:** whether the allowlist is stable, and whether it varies by address.
+This is one address on two dates. Establishing the second needs the same
+throwaway host that `docs/research/espn-from-a-european-egress-ip.md` used, and
+that run is owed anyway for the deploy region.
 
 ## 5. Inactive publication (`OQ-DATA-05`)
 
