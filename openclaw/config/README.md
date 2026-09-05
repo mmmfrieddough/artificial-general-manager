@@ -69,8 +69,8 @@ heartbeat. A wake is classed as one, so it still receives the file whole.
 What that flag cannot do is reach a turn that needs the wake's procedure without
 being a wake, and `owner_setup` is one: it connects an installation and then
 works the wake through in the same turn, because the next one may be hours away.
-So the procedure is the `draft_jobs` skill, which any turn can read, rather than
-prose in a file only some turns carry.
+So the procedure is the `scheduled_jobs` skill, which any turn can read, rather
+than prose in a file only some turns carry.
 
 `agents.defaults.heartbeat.prompt` replaces the release's prompt body outright
 rather than adding to it, and it names that skill so the wake arrives as an

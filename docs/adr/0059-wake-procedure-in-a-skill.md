@@ -38,6 +38,10 @@ a wake.
 **Set the flag, and move the wake's procedure into a skill.** A skill is
 readable from any turn, which is what the wake, an event-woken run, and owner
 setup have in common and what a bootstrap file classed by run kind does not.
+The skill is named for what the tick reconciles rather than for the draft, which
+is the only purpose scheduled today: the ownership rule, the connection gate and
+the derivation discipline are already common to the baseline purpose catalog,
+and the draft is one section under them.
 
 **Two short surfaces name that skill**, because neither reaches every wake. The
 configured heartbeat prompt is replaced by an event's own body on a run woken by

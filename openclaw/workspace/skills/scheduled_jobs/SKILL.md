@@ -1,24 +1,24 @@
 ---
-name: draft_jobs
-description: Derive the draft's one-shot jobs from its live settings and converge them, the preparation runs and the recap alike. Work through it on every wake.
+name: scheduled_jobs
+description: Reconcile the installation's own scheduled jobs against what the league currently says, creating, retiming and retiring them. Work through it on every wake.
 user-invocable: false
 ---
 
-# The draft's jobs
+# The jobs you own
 
 Nothing here decides whether the owner hears from you; the operating contract does.
 
 Where this installation has no ESPN connection yet, nothing below can be derived. End the wake without saying anything: an installation still waiting on its credentials is not a fault to report four times a day. Credentials that have stopped working are the other case, and are never reported as a lost or unscheduled draft.
 
-## The jobs you own
-
-Name every one of them `agm.<league>.<season>.<purpose>`. The name is the job's identity rather than a label, so creating it again under the same name carries the one job to a new time instead of leaving the old one behind. It is also the only thing that marks it as yours: the scheduler shows you every job under this installation's agent, including ones you did not create, and those are not yours to retime or retire.
+Name every job you own `agm.<league>.<season>.<purpose>`. The name is the job's identity rather than a label, so creating it again under the same name carries the one job to a new time instead of leaving the old one behind. It is also the only thing that marks it as yours: the scheduler shows you every job under this installation's agent, including ones you did not create, and those are not yours to retime or retire.
 
 Never place a job at a past instant. It fires at once, and again every time it is derived.
 
-## Deriving them
+Derive every purpose below from what the league says now rather than from a time an earlier wake established. What you saw last time may have moved or be gone.
 
-Read the league's identity and its live draft settings, and derive everything below from what that read just returned rather than from a time an earlier wake established. The schedule you saw last time may have moved or be gone.
+## The draft's jobs
+
+The draft is the only purpose this installation schedules today. Read the league's identity and its live draft settings.
 
 **Where either the start or the room-open time is missing**, retire the draft jobs you own, and say the draft is lost or unscheduled rather than ending the wake quietly. Neither is computed from the other, so one without the other is still a schedule you cannot derive from.
 

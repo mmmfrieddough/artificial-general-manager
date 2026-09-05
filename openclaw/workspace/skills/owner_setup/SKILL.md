@@ -41,7 +41,7 @@ Nothing records how far an earlier pass got, because the connection itself is th
 
    The status that got you here already names the league and the team, so that is the overview, the settings, and the standings, and no other read.
 
-7. Read the `draft_jobs` skill with the `read` tool and work through it now, in this same turn. A newly connected installation has nothing on its calendar and the next wake may be hours away, which is long enough to sit through a draft.
+7. Read the `scheduled_jobs` skill with the `read` tool and work through it now, in this same turn. A newly connected installation has nothing on its calendar and the next wake may be hours away, which is long enough to sit through a draft.
 
 ## What is yours
 

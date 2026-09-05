@@ -1167,8 +1167,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   `owner_setup`. Underscores are required because the Telegram command surface
   rejects hyphens.
 - **FR-SKILL-014:** Each skill must declare whether it is user-invocable.
-  `league_event_review`, `manage_season_phase` and `draft_jobs` are not — the
-  first consumes an event envelope, and the other two are internal — while
+  `league_event_review`, `manage_season_phase` and `scheduled_jobs` are not —
+  the first consumes an event envelope, and the other two are internal — while
   remaining invocable by the model. All others are exposed as commands. The
   declaration decides what the written menu carries (ADR 0054), and a skill is
   suppressed by absence from that menu rather than by a name that fails to
