@@ -384,29 +384,26 @@ def main() -> int:
         trajectory = Path(entry["sessionFile"]).with_suffix(".trajectory.jsonl")
         records = _records(trajectory)
         compiled = _last(records, "context.compiled")
-        # Inside the try: a field the record lacks is a shape failure, not a
-        # traceback out of the loop below.
-        read = {field: compiled[field] for field in COMPILED_FIELDS}
         metadata = _last(records, "trace.metadata")
         report = metadata["prompting"]["systemPromptReport"]
         budget = entry["contextBudgetStatus"]
         usage = _last(records, "model.completed").get("usage") or {}
+        for field, kind in COMPILED_FIELDS.items():
+            value = compiled[field]
+            marker = _truncation(value)
+            if marker is None and isinstance(value, kind):
+                continue
+            # The marker is the runtime's own and holds no prompt material. The
+            # value may, and this text reaches a run log.
+            found = json.dumps(marker) if marker else f"a {type(value).__name__}"
+            _fail(
+                f"the runtime did not record {field} as this reads it, and "
+                f"every measurement below does: {found}"
+            )
     except (OSError, KeyError, ValueError) as error:
         _fail(f"the runtime's records are not the shape this reads: {error}")
     if "input" not in usage:
         _fail("the session's last run reported no input usage")
-    for field, kind in COMPILED_FIELDS.items():
-        value = read[field]
-        marker = _truncation(value)
-        if marker is None and isinstance(value, kind):
-            continue
-        # The marker is the runtime's own and holds no prompt material. The
-        # value may, and this text reaches a run log.
-        found = json.dumps(marker) if marker else f"a {type(value).__name__}"
-        _fail(
-            f"the runtime did not record {field} as this reads it, and every "
-            f"measurement below does: {found}"
-        )
     if not report.get("injectedWorkspaceFiles"):
         _fail("the runtime named no injected file, so nothing would be compared")
 

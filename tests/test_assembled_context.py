@@ -18,7 +18,7 @@ EMIT = (
 
 WORKSPACE = "workspace"
 
-SESSION_KEY = "agent:main:deploy-20260101-000000"
+SESSION_KEY = "agent:main:deploy-probe"
 SESSION_ID = "00000000-0000-4000-8000-000000000000"
 
 # Long enough to be searched in fragments, and built from repeated groups so
@@ -29,7 +29,7 @@ PLATFORM = "You are an assistant.\n# Project Context\n"
 
 
 def _compiled(
-    system_prompt: str, trigger: str, truncated_field: str | None
+    system_prompt: str, trigger: str, cut_field: str | None
 ) -> dict[str, Any]:
     """A string is replaced outright and an array carries the marker last, which
     is the two forms `limitTrajectoryPayloadValue` produces.
@@ -40,11 +40,11 @@ def _compiled(
         "messages": [{"role": "user", "content": trigger}],
         "tools": [{"name": "message"}],
     }
-    if truncated_field is None:
+    if cut_field is None:
         return data
-    value = data[truncated_field]
+    value = data[cut_field]
     if isinstance(value, str):
-        data[truncated_field] = {
+        data[cut_field] = {
             "truncated": True,
             "reason": "trajectory-field-size-limit",
             "originalChars": len(value),
@@ -68,7 +68,7 @@ def _state(
     contract: str = "# Operating contract\nEverything the owner settled.",
     injected: str | None = None,
     truncated: bool = False,
-    truncated_field: str | None = None,
+    cut_field: str | None = None,
     trigger: str = "Deploy context probe.",
     measured: int = 6_000,
     injected_files: bool = True,
@@ -131,7 +131,7 @@ def _state(
         },
         {
             "type": "context.compiled",
-            "data": _compiled(system_prompt, trigger, truncated_field),
+            "data": _compiled(system_prompt, trigger, cut_field),
         },
         {"type": "model.completed", "data": {"usage": {"input": measured}}},
     ]
@@ -309,7 +309,7 @@ def test_a_field_the_runtime_cut_to_a_limit_stops_rather_than_passing(
     and the measurements here read the value. Two of these otherwise report a
     whole artifact whose every number is wrong.
     """
-    result = _emit(_state(tmp_path, truncated_field=field), tmp_path / "artifact.md")
+    result = _emit(_state(tmp_path, cut_field=field), tmp_path / "artifact.md")
 
     assert result.returncode == 2
     assert f"did not record {field} as this reads it" in result.stderr

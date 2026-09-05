@@ -1,9 +1,8 @@
 #!/bin/sh
 set -eu
 
-# The runtime indexes an agent-scoped key by a canonical form that folds case,
-# and the emitter below looks the session up by the key given here, so a stamp
-# carrying `T` and `Z` would be stored as something this can never ask for.
+# The runtime folds case when it indexes an agent-scoped key, and the emitter
+# below looks this one up verbatim, so the stamp carries no capital.
 session="agent:main:deploy-$(date -u +%Y%m%d-%H%M%S)"
 
 as_agent() {
