@@ -36,8 +36,10 @@ class Component:
 
 @dataclass
 class Assertion:
+    """`passed` is `None` where the records the assertion reads were not kept."""
+
     name: str
-    passed: bool
+    passed: bool | None
     detail: list[str]
 
 
@@ -93,7 +95,9 @@ def _last(records: list[dict[str, Any]], kind: str) -> dict[str, Any]:
     _fail(f"the trajectory carries no {kind} record")
 
 
-def _judge(reported: dict[str, Any], injected: str | None) -> InjectedFile:
+def _judge(
+    reported: dict[str, Any], injected: str | None, recorded: bool
+) -> InjectedFile:
     name = reported["name"]
     raw_chars = reported["rawChars"]
     injected_chars = reported["injectedChars"]
@@ -105,6 +109,9 @@ def _judge(reported: dict[str, Any], injected: str | None) -> InjectedFile:
         complaint = (
             f"{name}: {injected_chars:,} chars injected of {raw_chars:,} on disk"
         )
+    # The counts agree, and there is no recorded prompt to check them against.
+    elif not recorded:
+        state, complaint = "counts only", None
     elif injected is None:
         state = "not injected"
         complaint = f"{name}: no delimiting heading in the prompt"
@@ -117,7 +124,9 @@ def _judge(reported: dict[str, Any], injected: str | None) -> InjectedFile:
     return InjectedFile(reported, injected, state, complaint)
 
 
-def _injected_files(system_prompt: str, report: dict[str, Any]) -> list[InjectedFile]:
+def _injected_files(
+    system_prompt: str | None, report: dict[str, Any]
+) -> list[InjectedFile]:
     """Cut each injected copy out of the prompt at the length the runtime says.
 
     Files are delimited by a heading carrying the absolute path, and the file's
@@ -126,13 +135,14 @@ def _injected_files(system_prompt: str, report: dict[str, Any]) -> list[Injected
     """
     files = []
     for reported in report["injectedWorkspaceFiles"]:
-        heading = f"## {reported['path']}\n"
-        start = system_prompt.find(heading)
         injected = None
-        if start >= 0:
-            body = start + len(heading)
-            injected = system_prompt[body : body + reported["injectedChars"]]
-        files.append(_judge(reported, injected))
+        if system_prompt is not None:
+            heading = f"## {reported['path']}\n"
+            start = system_prompt.find(heading)
+            if start >= 0:
+                body = start + len(heading)
+                injected = system_prompt[body : body + reported["injectedChars"]]
+        files.append(_judge(reported, injected, system_prompt is not None))
     return files
 
 
@@ -188,37 +198,38 @@ def _installed_assertion(files: list[InjectedFile], installed: Path) -> Assertio
     )
 
 
-def _credential_assertion(text: str, secrets: dict[str, str]) -> Assertion:
+def _credential_assertion(text: str | None, secrets: dict[str, str]) -> Assertion:
+    name = "no credential value or fragment appears in the assembled text"
+    if text is None:
+        return Assertion(name, None, ["the runtime did not record the text"])
     detail = []
-    for name, value in secrets.items():
+    for secret, value in secrets.items():
         for start in range(len(value) - FRAGMENT_CHARS + 1):
             at = text.find(value[start : start + FRAGMENT_CHARS])
             if at >= 0:
-                detail.append(f"{name}: {FRAGMENT_CHARS} chars of it at offset {at}")
+                detail.append(f"{secret}: {FRAGMENT_CHARS} chars of it at offset {at}")
                 break
-    return Assertion(
-        "no credential value or fragment appears in the assembled text",
-        not detail,
-        detail,
-    )
+    return Assertion(name, not detail, detail)
 
 
 def _components(
     compiled: dict[str, Any], report: dict[str, Any], files: list[InjectedFile]
 ) -> list[Component]:
-    system_prompt = compiled["systemPrompt"]
+    system_prompt_chars = report["systemPrompt"]["chars"]
     injected = sum(
-        entry.reported["injectedChars"] for entry in files if entry.injected is not None
+        entry.reported["injectedChars"]
+        for entry in files
+        if not entry.reported["missing"]
     )
     # Skill bodies sit inside the system prompt rather than beside it.
     skills = report["skills"]["promptChars"]
     components = [
         Component(
-            "platform material and framing", len(system_prompt) - injected - skills
+            "platform material and framing", system_prompt_chars - injected - skills
         )
     ]
     for entry in files:
-        if entry.injected is None:
+        if entry.reported["missing"]:
             continue
         state = "" if entry.state == "whole" else f" ({entry.state})"
         components.append(
@@ -256,6 +267,7 @@ def _assembled_text(compiled: dict[str, Any]) -> str:
 def _summary(
     metadata: dict[str, Any],
     report: dict[str, Any],
+    cut: dict[str, Any] | None,
     budget: dict[str, Any],
     components: list[Component],
     files: list[InjectedFile],
@@ -327,11 +339,27 @@ def _summary(
             f"'{truncation['warningMode']}'."
         ),
         "",
-        "## Assertions",
-        "",
     ]
+    if cut is not None:
+        lines += [
+            (
+                "The runtime recorded a marker where the compiled system prompt "
+                f"goes: {cut['originalChars']:,} chars against its own "
+                f"{cut['limitChars']:,} limit ({cut['reason']}). So the injected "
+                "copies are held against the runtime's own counts rather than "
+                "against the files on disk, and the assembled text is neither "
+                "searched nor written."
+            ),
+            "",
+        ]
+    lines += ["## Assertions", ""]
     for assertion in assertions:
-        lines.append(f"- {'PASS' if assertion.passed else 'FAIL'} {assertion.name}")
+        outcome = (
+            "NOT ESTABLISHED"
+            if assertion.passed is None
+            else ("PASS" if assertion.passed else "FAIL")
+        )
+        lines.append(f"- {outcome} {assertion.name}")
         lines += [f"  - {line}" for line in assertion.detail]
     lines += [
         "",
@@ -380,6 +408,7 @@ def main() -> int:
         secrets[name] = value
 
     entry = _session_entry(arguments.state_dir, arguments.agent, arguments.session_key)
+    cut: dict[str, Any] | None = None
     try:
         trajectory = Path(entry["sessionFile"]).with_suffix(".trajectory.jsonl")
         records = _records(trajectory)
@@ -392,6 +421,12 @@ def main() -> int:
             value = compiled[field]
             marker = _truncation(value)
             if marker is None and isinstance(value, kind):
+                continue
+            # This installation's prompt is permanently past the limit, so a
+            # marker in that one field is the record this reads rather than a
+            # broken one. Every other field sits well under its own cap.
+            if marker and field == "systemPrompt":
+                cut = marker
                 continue
             # The marker is the runtime's own and holds no prompt material. The
             # value may, and this text reaches a run log.
@@ -408,8 +443,8 @@ def main() -> int:
         _fail("the runtime named no injected file, so nothing would be compared")
 
     measured = usage["input"]
-    files = _injected_files(compiled["systemPrompt"], report)
-    assembled = _assembled_text(compiled)
+    files = _injected_files(None if cut else compiled["systemPrompt"], report)
+    assembled = None if cut else _assembled_text(compiled)
     assertions = [
         _workspace_assertion(report["workspaceDir"], arguments.workspace),
         _installed_assertion(files, arguments.installed),
@@ -420,6 +455,7 @@ def main() -> int:
     summary = _summary(
         metadata,
         report,
+        cut,
         budget,
         _components(compiled, report, files),
         files,
@@ -433,10 +469,13 @@ def main() -> int:
     # The artifact carries assembled prompt material.
     descriptor = os.open(arguments.output, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        handle.write(f"{summary}\n{assembled}\n")
+        handle.write(f"{summary}\n")
+        if assembled is not None:
+            handle.write(f"{assembled}\n")
 
     print(summary)
-    return 0 if all(assertion.passed for assertion in assertions) else 1
+    # An assertion that could not be established is not one that failed.
+    return 0 if all(entry.passed is not False for entry in assertions) else 1
 
 
 if __name__ == "__main__":

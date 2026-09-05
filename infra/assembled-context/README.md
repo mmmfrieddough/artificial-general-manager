@@ -36,16 +36,30 @@ a file's own headings are indistinguishable from the one delimiting it.
   contract rather than part of one: a path the runtime cannot use is replaced by
   a stock workspace it seeds itself, and a file it did not find is reported
   rather than complained about. Both leave everything below passing.
-- **Injected size equals raw size for every bootstrap file**, and the injected
-  copy is compared against the file on disk rather than only against the
-  runtime's accounting of it. A file rewritten between the turn and the
-  comparison reads as a mismatch, which is why the deploy runs the two together.
+- **Injected size equals raw size for every bootstrap file.** Those counts are
+  the runtime's own and are recorded whatever the prompt does. Where the prompt
+  text is recorded too, the injected copy is also compared against the file on
+  disk rather than only against that accounting, and a file rewritten between
+  the turn and the comparison reads as a mismatch, which is why the deploy runs
+  the two together.
 - **The measured total sits within the route's prompt budget**, which is the
   budget minus the reserve the runtime applies before compaction.
-- **No credential value or fragment appears in the assembled text.** Values
-  come from environment variables named on the command line, and only the names
-  are ever printed or written. A value shorter than twelve characters is
-  refused rather than searched for, because a short one matches ordinary prose.
+- **No credential value or fragment appears in the assembled text**, where
+  there is assembled text to search. Values come from environment variables
+  named on the command line, and only the names are ever printed or written. A
+  value shorter than twelve characters is refused rather than searched for,
+  because a short one matches ordinary prose.
+
+The runtime stops recording a string past a size cap of its own and leaves a
+marker in its place. This installation's system prompt is past that cap and
+stays there as the workspace grows, so two of the readings above lose the text
+they compare against. The bootstrap reading holds on the runtime's counts
+alone, without the comparison against the files on disk. The credential search
+has nothing left to search, and reports as not established rather than as
+passing. The artifact carries no assembled text, and the summary names the
+marker and both sizes. Recovering either reading needs a source the runtime has
+not truncated, which is a capture of the request itself
+(`docs/archive/openclaw-assembled-context-and-route-budget.md` §2.1).
 
 Whether the context is coherent is not asserted, and is the reading the
 artifact exists to make possible.

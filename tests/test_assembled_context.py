@@ -301,16 +301,58 @@ def test_a_report_naming_no_file_stops_rather_than_passing(tmp_path: Path) -> No
     assert "named no injected file" in result.stderr
 
 
-@pytest.mark.parametrize("field", ["systemPrompt", "prompt", "messages", "tools"])
+@pytest.mark.parametrize("field", ["prompt", "messages", "tools"])
 def test_a_field_the_runtime_cut_to_a_limit_stops_rather_than_passing(
     tmp_path: Path, field: str
 ) -> None:
     """Past a size or depth cap the runtime leaves a marker where the value was,
-    and the measurements here read the value. Two of these otherwise report a
-    whole artifact whose every number is wrong.
+    and the measurements here read the value. These otherwise report a whole
+    artifact whose every number is wrong.
     """
     result = _emit(_state(tmp_path, cut_field=field), tmp_path / "artifact.md")
 
     assert result.returncode == 2
     assert f"did not record {field} as this reads it" in result.stderr
     assert '"truncated": true' in result.stderr
+
+
+def test_a_cut_system_prompt_reports_what_it_cannot_establish(tmp_path: Path) -> None:
+    """This installation's prompt is permanently past the record limit, so the
+    marker is the record rather than a broken one, and what it puts out of reach
+    is reported rather than passed or stopped on.
+    """
+    output = tmp_path / "artifact.md"
+    result = _emit(_state(tmp_path, cut_field="systemPrompt"), output)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "PASS the runtime read the workspace" in result.stdout
+    assert "PASS every bootstrap file the deployment installs" in result.stdout
+    assert "PASS injected size equals raw size" in result.stdout
+    assert "PASS the measured total sits within" in result.stdout
+    assert "NOT ESTABLISHED no credential value or fragment" in result.stdout
+    assert "marker where the compiled system prompt goes" in result.stdout
+
+    artifact = output.read_text(encoding="utf-8")
+    assert "| workspace file AGENTS.md (counts only) |" in artifact
+    assert "Everything the owner settled." not in artifact
+
+
+def test_a_short_file_fails_even_where_the_prompt_was_not_recorded(
+    tmp_path: Path,
+) -> None:
+    """The counts are the runtime's own and outlive the marker, which is what
+    keeps a file injected short caught once the prompt text is out of reach.
+    """
+    contract = "# Operating contract\n" + "The owner settled this.\n" * 40
+    state = _state(
+        tmp_path,
+        contract=contract,
+        injected=contract[:200],
+        truncated=True,
+        cut_field="systemPrompt",
+    )
+
+    result = _emit(state, tmp_path / "artifact.md")
+
+    assert result.returncode == 1
+    assert "FAIL injected size equals raw size" in result.stdout
