@@ -91,7 +91,10 @@ agent:
     cat >openclaw/config/installation.json <<EOF
     {
       "agents": { "defaults": { "workspace": "{{ agm_workspace }}" } },
-      "channels": { "telegram": { "allowFrom": ["$AGM_OWNER_TELEGRAM_ID"] } }
+      "channels": { "telegram": { "allowFrom": ["$AGM_OWNER_TELEGRAM_ID"] } },
+      "mcp": { "servers": { "espn-fantasy": { "env": {
+        "AGM_ESPN_WRITE_MODE": "${AGM_ESPN_WRITE_MODE:-disabled}"
+      } } } }
     }
     EOF
     export OPENCLAW_CONFIG_PATH="{{ justfile_directory() }}/openclaw/config/openclaw.json"

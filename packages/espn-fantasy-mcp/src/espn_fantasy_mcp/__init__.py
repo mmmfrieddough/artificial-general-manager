@@ -1,11 +1,12 @@
 """Agent-facing stdio MCP adapter for ESPN Fantasy."""
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from importlib.metadata import version
 from typing import Annotated, Literal
 
 from espn_fantasy import (
+    DEFAULT_POOL_LIMIT,
     LAST_PROJECTED_WEEK,
     AcquisitionRules,
     ConnectionCheck,
@@ -19,6 +20,8 @@ from espn_fantasy import (
     Roster,
     RosterStructure,
     ScoringRule,
+    StatHorizon,
+    StatKind,
     Team,
     TradeRules,
     check_connection,
@@ -35,6 +38,12 @@ from espn_fantasy import (
     staged_credentials,
 )
 from espn_fantasy.transport import EspnHttpClient
+from fantasy_engine import (
+    BoardCandidate,
+    Position,
+    build_value_board,
+    refuse_unsupported_board_lineup,
+)
 from fantasy_state import (
     Installation,
     NotConfigured,
@@ -93,6 +102,45 @@ def open_probe(credentials: EspnCredentials) -> EspnHttpClient:
     """A client for one pair, reaching no shared cache: a check has to be
     answered by ESPN under the pair being checked."""
     return EspnHttpClient(credentials=lambda: credentials)
+
+
+BOARD_POSITIONS = {
+    1: Position.QB,
+    2: Position.RB,
+    3: Position.WR,
+    4: Position.TE,
+    5: Position.K,
+    16: Position.DST,
+}
+"""ESPN's `defaultPositionId`, which is a different space from the lineup slot
+ids beside it. A position outside this is one the board does not rank."""
+
+QUARTERBACK_SLOT = 0
+SUPERFLEX_SLOT = 7
+RECEPTION_STAT = 53
+
+
+@dataclass(frozen=True)
+class DraftBoardBuild:
+    player_ids: tuple[int, ...]
+    """The board, in the order it would be written."""
+
+    baselines: Mapping[str, float]
+    draft_depth: int
+    rank_type: str
+    pool_size: int
+    ranked: int
+    """How many of the pool became candidates. A player ESPN publishes no
+    season projection for has no expected value and is not one."""
+
+    unranked_by_espn: int
+    """Candidates ESPN publishes no draft rank for, which the board reads as
+    players the draft is expected to leave rather than as missing data."""
+
+
+SURFACE_NAMES = frozenset(
+    f"{kind.value}:{horizon.value}" for kind in StatKind for horizon in StatHorizon
+)
 
 
 def build_server(
@@ -483,19 +531,53 @@ def build_server(
 
     @server.tool()
     async def espn_get_players(
-        player_ids: Annotated[Sequence[int], Field(min_length=1)],
+        player_ids: Annotated[Sequence[int] | None, Field(min_length=1)] = None,
+        pool_statuses: Sequence[str] | None = None,
+        limit: Annotated[int, Field(ge=1)] = DEFAULT_POOL_LIMIT,
+        surfaces: Sequence[str] | None = None,
         scoring_period: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = (
             None
         ),
     ) -> PlayerRead:
-        """What ESPN publishes for the named players, under this league's scoring.
+        """What ESPN publishes for these players, under this league's scoring.
 
-        `player_ids` names a set, and a defence is addressed by the negative id
-        it carries everywhere else. An id ESPN does not know comes back absent
-        rather than as a failure, so compare what arrived against what you
-        asked for. `scoring_period` is the week to project, and defaults to the
+        `player_ids` names an exact set, and a defence is addressed by the
+        negative id it carries everywhere else. An id ESPN does not know comes
+        back absent rather than as a failure, so compare what arrived against
+        what you asked for.
+
+        Without `player_ids` this reads a pool you have not named, ordered by
+        how widely a player is owned and cut off at `limit`, which is how a
+        first read finds who exists. `pool_statuses` narrows it to players in
+        those states, and omitting it takes them all. A pool read is a slice
+        rather than the whole league: what falls past `limit` is absent for
+        that reason and not because ESPN holds nothing, so raise the bound or
+        narrow the statuses rather than concluding a player is unavailable.
+
+        **A result too large for one reply is cut, and what is missing is not
+        marked.** The runtime caps a tool result well below the size of this
+        league's pool, so ask for tens of players at a time rather than
+        hundreds: roughly fifty with one surface named, fewer with more. Read
+        the pool in successive bounded calls and carry what each returned,
+        rather than raising `limit` until a reply arrives short.
+
+        `scoring_period` is the week to project, and defaults to the
         week the league is on; ESPN publishes no weekly figure past the last
         week this accepts.
+
+        `surfaces` keeps only the figures named, and taking them all is the
+        default. The four names are `projection:season`, `projection:week`,
+        `actual:season` and `actual:week`; anything else is refused rather than
+        matched against nothing. ESPN sends six surfaces per player and a
+        season-long ranking reads one of them, so naming the one you want is
+        what makes a whole-pool read fit where the full record would not. It
+        selects among what arrived; it cannot ask ESPN for less.
+
+        `draft_ranks` on each player is ESPN's own pre-draft ordering, keyed by
+        the scoring it was drawn for. `PPR` and `STANDARD` are the two to
+        choose between, and the league's own scoring rules decide which: a
+        league scoring receptions reads `PPR`. It orders who goes when and
+        forecasts nothing.
 
         Every figure arrives with the surface it belongs to, and the four are
         different questions that must not be answered with one another. A
@@ -545,12 +627,130 @@ def build_server(
                 espn, season=installation.season, league_id=installation.league_id
             )
             scoring_period = league.current_scoring_period
-        return await read_players(
+        read = await read_players(
             espn,
             season=installation.season,
             league_id=installation.league_id,
             scoring_period=scoring_period,
             player_ids=player_ids,
+            pool_statuses=pool_statuses,
+            limit=limit,
+        )
+        if surfaces is None:
+            return read
+        if not surfaces:
+            raise ValueError(
+                "surfaces names which figures to keep and an empty list names "
+                f"none; omit it to take them all, or name any of "
+                f"{', '.join(sorted(SURFACE_NAMES))}"
+            )
+        wanted = {name.strip().lower() for name in surfaces}
+        # Silently keeping nothing would read as a player ESPN publishes no
+        # figure for, which is the one answer this must never invent.
+        unknown = sorted(wanted - SURFACE_NAMES)
+        if unknown:
+            raise ValueError(
+                f"no surface named {', '.join(unknown)}; "
+                f"the names are {', '.join(sorted(SURFACE_NAMES))}"
+            )
+        return replace(
+            read,
+            players=tuple(
+                replace(
+                    player,
+                    stats=tuple(
+                        line
+                        for line in player.stats
+                        if f"{line.surface.kind.value}:{line.surface.horizon.value}"
+                        in wanted
+                    ),
+                )
+                for player in read.players
+            ),
+        )
+
+    @server.tool()
+    async def espn_build_draft_board() -> DraftBoardBuild:
+        """Order every projected player by what he is worth above replacement.
+
+        The pool, the projections and the arithmetic stay here: what comes back
+        is the board itself, as the ordered ids `espn_submit_draft_board`
+        writes. Nothing is sampled and nothing is paged, so the replacement
+        each position is priced against is the best player the whole pool
+        expects the draft to leave, rather than the best one a slice happened
+        to carry.
+
+        `draft_depth` is the picks the draft is assumed to run, read from the
+        league's own size and slot count. `rank_type` is the market ordering
+        used, chosen from whether this league scores receptions. A lineup that
+        can start a second quarterback is refused rather than ranked badly.
+
+        `ranked` against `pool_size` says how much of the pool became
+        candidates. A player ESPN publishes no season projection for has no
+        expected value and is not one, so a gap between them is ordinary rather
+        than a short read.
+        """
+        installation = read_installation()
+        season, league_id = installation.season, installation.league_id
+        league = await read_league(espn, season=season, league_id=league_id)
+        schedule = await read_draft_schedule(espn, season=season, league_id=league_id)
+
+        slots = league.roster.lineup_slot_counts
+        refuse_unsupported_board_lineup(
+            quarterback_slots=slots.get(QUARTERBACK_SLOT, 0),
+            superflex_slots=slots.get(SUPERFLEX_SLOT, 0),
+        )
+        # A league scoring receptions is ordered by ESPN's PPR ranking, and the
+        # two orderings disagree most exactly where the board is decided.
+        scores_receptions = any(
+            rule.stat_id == RECEPTION_STAT and rule.points
+            for rule in league.scoring_rules
+        )
+        rank_type = "PPR" if scores_receptions else "STANDARD"
+
+        pool = await read_players(
+            espn,
+            season=season,
+            league_id=league_id,
+            scoring_period=league.current_scoring_period or 1,
+            limit=None,
+        )
+        candidates = []
+        unranked = 0
+        for player in pool.players:
+            position = BOARD_POSITIONS.get(player.default_position_id)
+            projection = player.season_projection(season=season)
+            if position is None or projection is None or projection.points is None:
+                continue
+            rank = player.draft_ranks.get(rank_type)
+            unranked += rank is None
+            candidates.append(
+                BoardCandidate(
+                    player_id=player.player_id,
+                    position=position,
+                    expected_points=projection.points,
+                    draft_rank=rank,
+                )
+            )
+
+        if schedule.slot_count is None:
+            raise ValueError(
+                "the draft carries no slot count, so the depth every baseline "
+                "is priced against is unknown; ESPN reports none for a draft "
+                "it is not holding to a schedule"
+            )
+        rounds = schedule.slot_count // league.size
+        board = build_value_board(candidates, teams=league.size, rounds=rounds)
+        return DraftBoardBuild(
+            player_ids=tuple(entry.candidate.player_id for entry in board.entries),
+            baselines={
+                position.value: points for position, points in board.baselines.items()
+            },
+            draft_depth=board.draft_depth,
+            rank_type=rank_type,
+            pool_size=len(pool.players),
+            ranked=len(candidates),
+            unranked_by_espn=unranked,
         )
 
     @server.tool()

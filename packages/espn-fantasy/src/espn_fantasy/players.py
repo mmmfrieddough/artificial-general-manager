@@ -110,6 +110,14 @@ class Player:
     lineup_locked: bool
     roster_locked: bool
     trade_locked: bool
+    draft_ranks: Mapping[str, int]
+    """ESPN's own pre-draft ordering, keyed by the scoring it was drawn for.
+    `PPR` and `STANDARD` are the two a one-quarterback league chooses between,
+    and which one applies is a question about the league's scoring rules rather
+    than about the player. It is the market's ordering of who goes when and
+    never a forecast; a player ESPN publishes no rank for is one it expects the
+    draft to leave."""
+
     stats: tuple[StatLine, ...]
 
     def line(self, surface: StatSurface) -> StatLine | None:
@@ -210,6 +218,13 @@ def parse_player(entry: Mapping[str, Any], *, stats: bool = True) -> Player:
         lineup_locked=entry["lineupLocked"],
         roster_locked=entry["rosterLocked"],
         trade_locked=entry["tradeLocked"],
+        draft_ranks={
+            rank_type: entry_for["rank"]
+            for rank_type, entry_for in (
+                player.get("draftRanksByRankType") or {}
+            ).items()
+            if entry_for.get("rank") is not None
+        },
         stats=(
             tuple(_stat_line(stat) for stat in player.get("stats") or ())
             if stats

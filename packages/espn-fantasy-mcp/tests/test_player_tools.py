@@ -21,6 +21,7 @@ from fantasy_state import (
     read_credentials,
 )
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 
 type MockHandler = Callable[[httpx.Request], httpx.Response]
@@ -62,6 +63,16 @@ WEEK_PROJECTION = {
     "appliedTotal": 21.56760796,
     "appliedAverage": None,
     "stats": {"24": 14.2},
+}
+
+SEASON_PROJECTION = {
+    "id": "1020265",
+    "statSourceId": 1,
+    "statSplitTypeId": 0,
+    "seasonId": SEASON,
+    "appliedTotal": 365.66727684,
+    "appliedAverage": None,
+    "stats": {"24": 240.0},
 }
 
 LEAGUE_BODY: dict[str, Any] = {
@@ -126,6 +137,10 @@ def players_body(*stats: dict[str, Any]) -> dict[str, Any]:
                     "proTeamId": 8,
                     "injuryStatus": "ACTIVE",
                     "injured": False,
+                    "draftRanksByRankType": {
+                        "STANDARD": {"rank": 3, "rankType": "STANDARD"},
+                        "PPR": {"rank": 1, "rankType": "PPR"},
+                    },
                     "stats": list(stats),
                 },
             }
@@ -241,6 +256,78 @@ def test_the_week_projected_is_the_one_the_league_is_on() -> None:
         request for request in asked if request.url.params["view"] != "mSettings"
     ]
     assert players_request.url.params["scoringPeriodId"] == str(CURRENT_WEEK)
+
+
+def test_a_pool_read_names_nobody_and_still_comes_back_bounded() -> None:
+    # Without this the agent has no first read: every other player tool needs
+    # ids it can only get by having already read the pool.
+    asked, record = recorded(league_or_players(WEEK_PROJECTION))
+
+    read = read_players_tool(record, {"pool_statuses": ["FREEAGENT"], "limit": 3})
+
+    assert read["scoring_period"] == CURRENT_WEEK
+    (players_request,) = [
+        request for request in asked if request.url.params["view"] != "mSettings"
+    ]
+    sent = json.loads(players_request.headers["X-Fantasy-Filter"])["players"]
+    assert sent["filterStatus"] == {"value": ["FREEAGENT"]}
+    assert "filterIds" not in sent
+
+
+def test_a_pool_read_is_bounded_by_the_limit_it_was_given() -> None:
+    asked, record = recorded(league_or_players(WEEK_PROJECTION))
+
+    read_players_tool(record, {"limit": 7})
+
+    (players_request,) = [
+        request for request in asked if request.url.params["view"] != "mSettings"
+    ]
+    sent = json.loads(players_request.headers["X-Fantasy-Filter"])["players"]
+    assert sent["limit"] == 7
+
+
+def test_the_market_ordering_the_board_prices_against_reaches_the_agent() -> None:
+    # A board reads an absent rank as a player the draft will leave, so a rank
+    # ESPN published and this dropped would price every position against nobody.
+    _, record = recorded(league_or_players(WEEK_PROJECTION))
+
+    read = read_players_tool(record)
+
+    (player,) = read["players"]
+    assert player["draft_ranks"] == {"STANDARD": 3, "PPR": 1}
+
+
+def test_naming_one_surface_leaves_the_others_behind() -> None:
+    # Six surfaces arrive per player and a season board reads one of them.
+    _, record = recorded(league_or_players(WEEK_PROJECTION, SEASON_PROJECTION))
+
+    both = read_players_tool(record)
+    (player,) = both["players"]
+    assert len(player["stats"]) == 2
+
+    _, record = recorded(league_or_players(WEEK_PROJECTION, SEASON_PROJECTION))
+    season = read_players_tool(record, {"surfaces": ["projection:season"]})
+
+    (player,) = season["players"]
+    (line,) = player["stats"]
+    assert line["surface"]["horizon"] == "season"
+    assert line["surface"]["kind"] == "projection"
+
+
+def test_a_surface_nobody_publishes_is_refused_rather_than_matched() -> None:
+    # Keeping nothing reads exactly like a player ESPN publishes no figure for,
+    # and a name the caller invented would arrive as that silently.
+    _, record = recorded(league_or_players(WEEK_PROJECTION, SEASON_PROJECTION))
+
+    with pytest.raises(ToolError) as refusal:
+        anyio.run(
+            server(record).call_tool,
+            "espn_get_players",
+            {"surfaces": ["ranking:season"]},
+        )
+
+    assert "ranking:season" in str(refusal.value)
+    assert "projection:season" in str(refusal.value)
 
 
 class Clock:
