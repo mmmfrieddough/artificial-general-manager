@@ -4,6 +4,14 @@
 > inactive publication after separating the required current-game contract
 > from the historical inactive coverage this experiment did not prove. See
 > `docs/research/nfl-injury-information.md`.
+>
+> **Corrected in part:** `docs/research/nfl-com-source-review.md` measured the
+> NFL.com weekly page over a full season and revises two claims in §4 below.
+> The page is 376 KB to 424 KB, not about 75 KB. The player slug is unique per
+> player and self-disambiguating, so it is a sound provider-native key; what it
+> is not is an ESPN or GSIS identifier. That record also places the
+> "non-injury/rest" and "personal" values in the Injuries column rather than
+> among the practice or game-status designations.
 
 **Status:** Focused source-selection evidence
 

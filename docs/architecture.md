@@ -667,7 +667,8 @@ It must not become a generic web-search, arbitrary URL, article-retrieval, or
 provider-request facility. ADRs 0025–0026 select the initial source set. Exact
 canonical records, identity confidence/fallback behavior, and first
 source-neutral MCP schemas remain blocked by `OQ-DATA-02` and `OQ-DATA-03`;
-the dated public-access/terms and fixture-use release check is `OQ-DATA-04`.
+the dated public-access/terms and fixture-use release check is recorded for
+NFL.com and remains open for ESPN under `OQ-DATA-04`.
 Official and provisional attributed records remain distinct; there is no
 initial social-reporting adapter.
 

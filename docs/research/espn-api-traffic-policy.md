@@ -185,6 +185,17 @@ Revisit this policy when:
 - a second independent high-volume caller is introduced; or
 - the project expands beyond one owner and one league.
 
+## A later observation on the Site host
+
+September 5, 2026: `site.api.espn.com` refused every request from one address
+with an Akamai `Access Denied` page after roughly 35 roster reads in about 15
+seconds, and still refused two days later, while `lm-api-reads.fantasy.espn.com`
+answered normally throughout. The cause is unestablished and was deliberately
+not probed further. It is recorded in
+`docs/research/nfl-com-source-review.md` §4.7, where it was seen, and it bears
+on the general NFL enrichment surface rather than on the Fantasy read path this
+policy governs.
+
 ## Sources
 
 - [Disney U.S. Terms of Use](https://disneytermsofuse.com/)
