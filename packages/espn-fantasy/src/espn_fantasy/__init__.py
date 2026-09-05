@@ -36,6 +36,7 @@ from .players import (
     StatSurface,
 )
 from .reads import (
+    DEFAULT_POOL_LIMIT,
     LAST_PROJECTED_WEEK,
     PlayerRead,
     read_draft_board,
@@ -65,6 +66,7 @@ from .transactions import (
 from .writes import BoardWriteRefusal, classify_board_write_refusal, write_draft_board
 
 __all__ = [
+    "DEFAULT_POOL_LIMIT",
     "EXECUTED",
     "LAST_PROJECTED_WEEK",
     "AcquisitionRules",

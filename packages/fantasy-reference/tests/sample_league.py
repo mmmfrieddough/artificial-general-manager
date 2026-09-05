@@ -125,6 +125,7 @@ def player(
         on_team_id=1,
         lineup_locked=lineup_locked,
         roster_locked=False,
+        draft_ranks={},
         trade_locked=False,
         stats=(),
     )

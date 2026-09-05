@@ -1,11 +1,12 @@
 """Agent-facing stdio MCP adapter for ESPN Fantasy."""
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from importlib.metadata import version
 from typing import Annotated, Literal
 
 from espn_fantasy import (
+    DEFAULT_POOL_LIMIT,
     LAST_PROJECTED_WEEK,
     AcquisitionRules,
     ConnectionCheck,
@@ -483,19 +484,45 @@ def build_server(
 
     @server.tool()
     async def espn_get_players(
-        player_ids: Annotated[Sequence[int], Field(min_length=1)],
+        player_ids: Annotated[Sequence[int] | None, Field(min_length=1)] = None,
+        pool_statuses: Sequence[str] | None = None,
+        limit: Annotated[int, Field(ge=1)] = DEFAULT_POOL_LIMIT,
+        surfaces: Sequence[str] | None = None,
         scoring_period: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = (
             None
         ),
     ) -> PlayerRead:
-        """What ESPN publishes for the named players, under this league's scoring.
+        """What ESPN publishes for these players, under this league's scoring.
 
-        `player_ids` names a set, and a defence is addressed by the negative id
-        it carries everywhere else. An id ESPN does not know comes back absent
-        rather than as a failure, so compare what arrived against what you
-        asked for. `scoring_period` is the week to project, and defaults to the
+        `player_ids` names an exact set, and a defence is addressed by the
+        negative id it carries everywhere else. An id ESPN does not know comes
+        back absent rather than as a failure, so compare what arrived against
+        what you asked for.
+
+        Without `player_ids` this reads a pool you have not named, ordered by
+        how widely a player is owned and cut off at `limit`, which is how a
+        first read finds who exists. `pool_statuses` narrows it to players in
+        those states, and omitting it takes them all. A pool read is a slice
+        rather than the whole league: what falls past `limit` is absent for
+        that reason and not because ESPN holds nothing, so raise the bound or
+        narrow the statuses rather than concluding a player is unavailable.
+
+        `scoring_period` is the week to project, and defaults to the
         week the league is on; ESPN publishes no weekly figure past the last
         week this accepts.
+
+        `surfaces` keeps only the figures named, as `kind:horizon` pairs such
+        as `projection:season`, and taking them all is the default. ESPN sends
+        six surfaces per player and a season-long ranking reads one of them, so
+        naming the one you want is what makes a whole-pool read fit where the
+        full record would not. It selects among what arrived; it cannot ask
+        ESPN for less.
+
+        `draft_ranks` on each player is ESPN's own pre-draft ordering, keyed by
+        the scoring it was drawn for. `PPR` and `STANDARD` are the two to
+        choose between, and the league's own scoring rules decide which: a
+        league scoring receptions reads `PPR`. It orders who goes when and
+        forecasts nothing.
 
         Every figure arrives with the surface it belongs to, and the four are
         different questions that must not be answered with one another. A
@@ -545,12 +572,32 @@ def build_server(
                 espn, season=installation.season, league_id=installation.league_id
             )
             scoring_period = league.current_scoring_period
-        return await read_players(
+        read = await read_players(
             espn,
             season=installation.season,
             league_id=installation.league_id,
             scoring_period=scoring_period,
             player_ids=player_ids,
+            pool_statuses=pool_statuses,
+            limit=limit,
+        )
+        if surfaces is None:
+            return read
+        wanted = {name.strip().lower() for name in surfaces}
+        return replace(
+            read,
+            players=tuple(
+                replace(
+                    player,
+                    stats=tuple(
+                        line
+                        for line in player.stats
+                        if f"{line.surface.kind.value}:{line.surface.horizon.value}"
+                        in wanted
+                    ),
+                )
+                for player in read.players
+            ),
         )
 
     @server.tool()
