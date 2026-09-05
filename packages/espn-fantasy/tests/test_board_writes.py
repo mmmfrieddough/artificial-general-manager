@@ -215,6 +215,24 @@ async def test_a_board_read_as_another_account_is_empty_rather_than_missing() ->
     assert request.url.params.get("view") == "mTeam"
 
 
+async def test_a_board_read_before_one_exists_is_empty_rather_than_unreadable() -> None:
+    """ESPN omits `draftStrategy` outright until a board has been written, so
+    this is the shape every installation's first draft reads.
+    """
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"id": 4, "isActive": True})
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        assert (
+            await read_draft_board(http, season=2026, league_id=9998887, team_id=4)
+            == ()
+        )
+    finally:
+        await http.aclose()
+
+
 async def test_a_write_drops_a_board_it_may_have_replaced() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.host == "lm-api-writes.fantasy.espn.com":
