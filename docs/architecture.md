@@ -1186,8 +1186,9 @@ Four properties of this derivation are load-bearing:
   earlier bound is treated as operative and the flag is checked immediately
   before writing (`FR-WRITE-014`).
 - **The recap is anchored ahead of the draft rather than triggered by its
-  end**, since nothing watches for an end ESPN does not publish. It survives its
-  own run, so the tick reads its presence rather than recalling whether it ran.
+  end**, since nothing watches for an end ESPN does not publish. It is arranged
+  only while the draft is still ahead, where creating it again under the same
+  name carries it to a moved draft rather than duplicating it.
 
 The board write is idempotent and team-scoped, so running it three times costs
 three projection reads and nothing else. That is what allows the late run to be
