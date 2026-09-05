@@ -20,6 +20,8 @@ from espn_fantasy import (
     Roster,
     RosterStructure,
     ScoringRule,
+    StatHorizon,
+    StatKind,
     Team,
     TradeRules,
     check_connection,
@@ -94,6 +96,11 @@ def open_probe(credentials: EspnCredentials) -> EspnHttpClient:
     """A client for one pair, reaching no shared cache: a check has to be
     answered by ESPN under the pair being checked."""
     return EspnHttpClient(credentials=lambda: credentials)
+
+
+SURFACE_NAMES = frozenset(
+    f"{kind.value}:{horizon.value}" for kind in StatKind for horizon in StatHorizon
+)
 
 
 def build_server(
@@ -511,12 +518,13 @@ def build_server(
         week the league is on; ESPN publishes no weekly figure past the last
         week this accepts.
 
-        `surfaces` keeps only the figures named, as `kind:horizon` pairs such
-        as `projection:season`, and taking them all is the default. ESPN sends
-        six surfaces per player and a season-long ranking reads one of them, so
-        naming the one you want is what makes a whole-pool read fit where the
-        full record would not. It selects among what arrived; it cannot ask
-        ESPN for less.
+        `surfaces` keeps only the figures named, and taking them all is the
+        default. The four names are `projection:season`, `projection:week`,
+        `actual:season` and `actual:week`; anything else is refused rather than
+        matched against nothing. ESPN sends six surfaces per player and a
+        season-long ranking reads one of them, so naming the one you want is
+        what makes a whole-pool read fit where the full record would not. It
+        selects among what arrived; it cannot ask ESPN for less.
 
         `draft_ranks` on each player is ESPN's own pre-draft ordering, keyed by
         the scoring it was drawn for. `PPR` and `STANDARD` are the two to
@@ -584,6 +592,14 @@ def build_server(
         if surfaces is None:
             return read
         wanted = {name.strip().lower() for name in surfaces}
+        # Silently keeping nothing would read as a player ESPN publishes no
+        # figure for, which is the one answer this must never invent.
+        unknown = sorted(wanted - SURFACE_NAMES)
+        if unknown:
+            raise ValueError(
+                f"no surface named {', '.join(unknown)}; "
+                f"the names are {', '.join(sorted(SURFACE_NAMES))}"
+            )
         return replace(
             read,
             players=tuple(

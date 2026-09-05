@@ -21,6 +21,7 @@ from fantasy_state import (
     read_credentials,
 )
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 
 type MockHandler = Callable[[httpx.Request], httpx.Response]
@@ -311,6 +312,22 @@ def test_naming_one_surface_leaves_the_others_behind() -> None:
     (line,) = player["stats"]
     assert line["surface"]["horizon"] == "season"
     assert line["surface"]["kind"] == "projection"
+
+
+def test_a_surface_nobody_publishes_is_refused_rather_than_matched() -> None:
+    # Keeping nothing reads exactly like a player ESPN publishes no figure for,
+    # and a name the caller invented would arrive as that silently.
+    _, record = recorded(league_or_players(WEEK_PROJECTION, SEASON_PROJECTION))
+
+    with pytest.raises(ToolError) as refusal:
+        anyio.run(
+            server(record).call_tool,
+            "espn_get_players",
+            {"surfaces": ["ranking:season"]},
+        )
+
+    assert "ranking:season" in str(refusal.value)
+    assert "projection:season" in str(refusal.value)
 
 
 class Clock:
