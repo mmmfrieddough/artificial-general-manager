@@ -1167,11 +1167,12 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   `owner_setup`. Underscores are required because the Telegram command surface
   rejects hyphens.
 - **FR-SKILL-014:** Each skill must declare whether it is user-invocable.
-  `league_event_review` and `manage_season_phase` are not — the first consumes
-  an event envelope and the second is internal — while remaining invocable by
-  the model. All others are exposed as commands. The declaration decides what
-  the written menu carries (ADR 0054), and a skill is suppressed by absence
-  from that menu rather than by a name that fails to register.
+  `league_event_review`, `manage_season_phase` and `draft_jobs` are not — the
+  first consumes an event envelope, and the other two are internal — while
+  remaining invocable by the model. All others are exposed as commands. The
+  declaration decides what the written menu carries (ADR 0054), and a skill is
+  suppressed by absence from that menu rather than by a name that fails to
+  register.
 - **FR-SKILL-015:** Output formatting must be deliberate and consistent, since
   Telegram is the only interface. General posture belongs in `SOUL.md` and must
   stay brief: prefer structure over prose, use the supported Telegram markup
@@ -1218,7 +1219,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   contract and standing authority, plus a short immutable `SOUL.md` for
   conversational posture. `IDENTITY.md` is optional. `USER.md` is the writable
   directive memory layer defined in §5.4.4. `HEARTBEAT.md` is immutable too and
-  carries what a wake works through, since ADR 0047 made the heartbeat the
+  names what a wake works through, since ADR 0047 made the heartbeat the
   `FR-SCHED-007` tick; it must not read as empty to the release, which skips
   the wake outright when the file carries only headings, comments, or bare list
   stubs. `TOOLS.md` and `BOOTSTRAP.md` are unused initially; detailed

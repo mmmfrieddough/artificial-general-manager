@@ -54,8 +54,6 @@
     "alsoAllow": [
       "bundle-mcp",
       "message",
-      "memory_search",
-      "memory_get",
       "read",
       "edit",
       "cron"
@@ -118,7 +116,7 @@
     "defaults": {
       "model": "openai/gpt-5.6-sol",
       "thinkingDefault": "medium",
-      "skills": ["draft_prep", "draft_recap", "owner_setup"],
+      "skills": ["draft_jobs", "draft_prep", "draft_recap", "owner_setup"],
       "skipBootstrap": true,
       "bootstrapMaxChars": 20000,
       "bootstrapTotalMaxChars": 60000,
@@ -131,7 +129,9 @@
         }
       },
       "heartbeat": {
-        "every": "6h"
+        "every": "6h",
+        "includeSystemPromptSection": false,
+        "prompt": "This is a reconciliation wake. Read the `draft_jobs` skill first, with the `read` tool, and work through it. Create, retime, or retire nothing before you have read it: a job derived from memory is worse than no job at all. If the read itself fails, say so rather than ending the wake quietly."
       },
       "memorySearch": {
         "provider": "none"

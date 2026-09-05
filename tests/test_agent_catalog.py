@@ -78,4 +78,5 @@ def test_the_sandbox_gate_is_checked_only_when_sandboxing_is_on(tmp_path: Path) 
 
     assert result.returncode == 1, result.stdout
     assert "tools.sandbox.tools.alsoAllow is missing read" in result.stdout
-    assert "7 violation(s) found." in result.stdout
+    # One per entry in tools.alsoAllow, which the sandbox gate does not repeat.
+    assert "5 violation(s) found." in result.stdout

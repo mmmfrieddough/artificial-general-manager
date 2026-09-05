@@ -61,6 +61,11 @@ marker and both sizes. Recovering either reading needs a source the runtime has
 not truncated, which is a capture of the request itself
 (`docs/archive/openclaw-assembled-context-and-route-budget.md` §2.1).
 
+`HEARTBEAT.md` is outside all of that. It is deliberately kept off an ordinary
+turn, which is what this runs, so the runtime never names it and every assertion
+above skips it rather than failing; `openclaw/config/README.md` carries the
+setting and why. A wake is what would cover it.
+
 Whether the context is coherent is not asserted, and is the reading the
 artifact exists to make possible.
 

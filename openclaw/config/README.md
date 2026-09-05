@@ -55,6 +55,35 @@ a reply goes. A heartbeat here is a reconciliation tick rather than something
 with an audience, so it wants no destination at all, and the agent's own
 messaging tool is what speaks when a turn has something to say.
 
+`agents.defaults.heartbeat.includeSystemPromptSection` is what keeps
+`HEARTBEAT.md` off an ordinary turn. Left at its default the file is injected
+into the system prompt of every conversational turn rather than only heartbeat
+ones, and the three adjacent levers do not reach it: `contextInjection` is all
+or nothing, `heartbeat.lightContext` narrows what a heartbeat run carries rather
+than what an ordinary turn carries, and `skipBootstrap` above drops the
+release's starter files rather than the workspace's own. This one does, because
+the same flag that suppresses the release's `## Heartbeats` section also
+excludes the file from bootstrap for every run the release does not class as a
+heartbeat. A wake is classed as one, so it still receives the file whole.
+
+What that flag cannot do is reach a turn that needs the wake's procedure without
+being a wake, and `owner_setup` is one: it connects an installation and then
+works the wake through in the same turn, because the next one may be hours away.
+So the procedure is the `draft_jobs` skill, which any turn can read, rather than
+prose in a file only some turns carry.
+
+`agents.defaults.heartbeat.prompt` replaces the release's prompt body outright
+rather than adding to it, and it names that skill so the wake arrives as an
+instruction rather than as context to notice. It is short deliberately. The
+release resolves a different body for a run woken by an event, so anything only
+this value carries is missing from exactly the wakes the draft's own jobs
+trigger.
+
+`HEARTBEAT.md` keeps one line, which names the same skill. It cannot be emptied
+instead: the release skips the poll outright, and silently, once the file reads
+as empty to it. That line is also the one thing every wake receives whatever
+body it resolved.
+
 `commands.ownerAllowFrom` is a wildcard in `openclaw.json` and names no
 installation, so it is portable rather than an installation value. It is not a
 second access control: `channels.telegram.allowFrom` above is what decides who
@@ -282,15 +311,13 @@ value is returned before any of that runs, and `params.thinking` under
 
 ## Changing the capability surface
 
-`tools`, `plugins`, and `mcp.servers` decide what the model can call. Five
+`tools`, `plugins`, and `mcp.servers` decide what the model can call. Four
 edits to them look harmless and are not:
 
 - removing `bundle-mcp` from `tools.alsoAllow` drops every MCP tool, and the
   warning printed for it reads as though the entry were inert;
 - denying `group:plugins` takes the MCP tools with it, because configured
   servers surface as plugin-owned tools;
-- turning plugin loading off wholesale removes both memory tools even though
-  they are allowlisted by name, because a bundled plugin owns them;
 - adding `group:fs` back to `tools.deny` removes `read` and `edit`, leaving the
   agent unable to write either memory file. Deny beats allow, so the allowlist
   does not save them, and the edit reads as a correction restoring a denial that
@@ -301,9 +328,19 @@ edits to them look harmless and are not:
   `heartbeat_respond` back into the entry they were named out of.
 
 The last two of those are enforced. `tools/check-agent-catalog` covers the
-edits whose damage is silent, and the first three announce themselves on the
+edits whose damage is silent, and the first two announce themselves on the
 first request by removing every fantasy operation the agent has, so they live
 here as prose instead. Its README carries the rules.
+
+`memory_search` and `memory_get` are deliberately not in `tools.alsoAllow`,
+which is a correction rather than a tightening. They answer `disabled` in this
+installation, and both describe themselves in terms a model acts on anyway:
+`memory_get` as an excerpt read that takes a path, and `memory_search` as a
+mandatory recall step whose own description tells the model to surface the
+failure to the user. A wake looking for a skill file reached for `memory_get`,
+took the refusal as the file being unreadable, and told the owner so instead of
+reconciling anything. The memory layer the agent actually writes is `read` and
+`edit` over its two files, which are allowlisted above.
 
 `plugins.allow` names only what would not load otherwise. The memory plugin
 loads because it owns the memory slot, and the Telegram plugin because its
