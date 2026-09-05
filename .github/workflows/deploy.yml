@@ -80,6 +80,9 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
           AGM_OWNER_TELEGRAM_ID: ${{ secrets.AGM_OWNER_TELEGRAM_ID }}
+          # Not a secret: it says how far a write may get, not how to make one.
+          # Unset renders `disabled`, which is what the role defaults to.
+          AGM_ESPN_WRITE_MODE: ${{ vars.AGM_ESPN_WRITE_MODE }}
           # A rebuild yields a new address and the provider installs a fresh
           # host key with it, so there is nothing stable to pin.
           ANSIBLE_HOST_KEY_CHECKING: "false"
