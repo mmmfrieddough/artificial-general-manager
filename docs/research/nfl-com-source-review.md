@@ -412,39 +412,67 @@ reported here.
 The first honest measurement is Week 1 of 2026, when both sides describe the
 same week.
 
-### 4.7 An ESPN block observed on the way
+### 4.7 The ESPN general NFL host refuses a browser User-Agent
 
-**Observed:** two `403` responses from ESPN, recorded because they were
-surprising rather than because they bear on NFL.com.
+**Observed**, September 3 and 5, 2026, recorded because it contradicts the
+client policy the project already approved.
 
-A first request carrying `User-Agent: agm-research/1.0` was refused
-immediately, consistent with the mainstream-browser `User-Agent` that
-`espn-api-traffic-policy.md` requires. With a browser `User-Agent` the same
-reads succeeded, and after roughly 35 roster requests in about 15 seconds every
-subsequent request to `site.api.espn.com` returned `403`, including paths that
-had just answered. Two days later it still did. One discriminating probe:
+A first request to `site.api.espn.com` carrying `User-Agent: agm-research/1.0`
+was refused with `403`. Switching to the mainstream browser `User-Agent` that
+`espn-api-traffic-policy.md` mandates made the same reads work, so the first
+reading was that ESPN wanted a browser string. Two days later every request to
+that host was refused under the browser string, and the initial diagnosis was a
+block earned by roughly 35 roster reads in about 15 seconds.
+
+**That diagnosis was wrong.** Varying one thing at a time on September 5, same
+address, same client, within the same minute:
+
+| Client | `User-Agent` | Status |
+|---|---|---|
+| python `urllib` | `Python-urllib/3.12` (its default) | `200` |
+| python `urllib` | `curl/8.7.1` | `200` |
+| python `urllib` | `Mozilla/5.0 ... Chrome/139.0.0.0 ...` | `403` |
+| python `urllib` | `agm-research/1.0` | `403` |
+| `curl` | its own default | `200` |
+| `curl` | Chrome | `403` |
+| `curl` | Safari | `403` |
+| `curl` | header suppressed entirely | `403` |
+
+Uniform across `teams`, `scoreboard`, `teams/{team}/roster`, and `injuries`, and
+the same on an NBA path.
+
+Other ESPN hosts from the same address at the same time:
 
 | Host | Status |
 |---|---|
 | `lm-api-reads.fantasy.espn.com` | `200` |
-| `site.api.espn.com`, roster and scoreboard | `403` |
+| `sports.core.api.espn.com` | `200` |
+| `site.web.api.espn.com` | `200` |
+| `www.espn.com` | `202` |
+| `site.api.espn.com` | `403` under a browser string only |
 
-The `403` body is an Akamai `Access Denied` page citing `errors.edgesuite.net`,
-not a CloudFront or WAF response.
+**Derived:** nothing is banned. The address reaches every ESPN host including
+the refused one, and the discriminator is the `User-Agent` string alone, not the
+address, the client, the TLS or HTTP version, or the request rate. The refusal
+body is an Akamai `Access Denied` page citing `errors.edgesuite.net`. The burst
+was a coincidence of timing, and "still refused two days later" recorded nothing
+but the same browser string being sent again.
 
-**Derived:** the refusal is scoped to the general NFL surface that
-`FR-DATA-008` treats as optional enrichment, and the Fantasy read host the
-product depends on is unaffected.
+**This inverts the policy for one host.** `espn-api-traffic-policy.md` requires
+one pinned mainstream browser `User-Agent` for all ESPN callers through the
+shared adapter. Against `site.api.espn.com` that is precisely the string being
+refused, and `FR-DATA-008`'s general NFL enrichments are all on that host:
+`injuries`, `transactions`, `teams/{team}/roster`, `teams/{team}/depthcharts`,
+`scoreboard`, and `teams/{team}/schedule`. Released through the shared adapter
+as it stands, every one of them returns `403` deterministically rather than
+occasionally. The Fantasy read host the product depends on today is unaffected
+and wants the browser string it is given.
 
-**Untested:** the cause. One burst from one address, no control, and no attempt
-to re-establish a healthy path or find a threshold, because
-`espn-api-traffic-policy.md` forbids probing for one and requires a cooldown
-instead. Persistence over two days rules out a brief cooldown and rules out
-nothing else.
-
-This is ESPN behaviour sitting in an NFL.com record because that is where it
-was seen. `docs/research/espn-api-traffic-policy.md` owns the subject and
-points here.
+**Untested:** whether this is stable. It is one address at two moments, and the
+browser string did work against `teams` on September 3, so either the rule
+changed between the two dates or those early responses were edge-cached. A
+per-host `User-Agent` is a change to an approved policy and needs its own
+decision; this record only shows the current behaviour.
 
 ## 5. Inactive publication (`OQ-DATA-05`)
 
