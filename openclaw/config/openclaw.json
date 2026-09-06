@@ -38,6 +38,8 @@
             "fantasy_calibrate_baselines",
             "fantasy_build_deviation_log",
             "fantasy_rank_rosters",
+            "fantasy_optimize_current_lineup",
+            "fantasy_compare_lineup_scenarios",
             "fantasy_validate_lineup_change"
           ],
           "exclude": ["prompts_*", "resources_*"]
