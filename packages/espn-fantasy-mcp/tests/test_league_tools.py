@@ -29,7 +29,8 @@ LEAGUE_BODY = league_body(
     final_period=FINAL_WEEK,
     playoff_teams=PLAYOFF_TEAMS,
     size=SIZE,
-    lineup_slot_counts={"0": 1, "2": 2, "16": 1, "20": 7},
+    # Slot 17 is one ESPN defines and this league does not field.
+    lineup_slot_counts={"0": 1, "2": 2, "16": 1, "17": 0, "20": 7},
     scoring_items=[
         {"statId": 42, "points": 0.1, "pointsOverrides": {}, "isReverseItem": False},
         {
@@ -66,7 +67,7 @@ def structured(tool: str) -> Any:
 
 
 RENAMED = {"scoring_rules": "scoring", "roster": "lineup"}
-"""Fields the settings tool renames on the way out, each an edit made here."""
+"""Fields the settings tool renames on the way out."""
 
 
 @pytest.mark.usefixtures("configured")
@@ -104,9 +105,7 @@ def test_the_overview_counts_and_periods_are_not_each_other() -> None:
 @pytest.mark.usefixtures("configured")
 def test_a_scoring_rule_names_its_category_rather_than_its_id() -> None:
     # ESPN names a category by id alone and publishes no table with it, so an
-    # unnamed rule is one the agent cannot report or reason about. Stat 42 is
-    # receiving yards and 89 is a defensive shutout, whose value ESPN carries
-    # in the override with `points` left at zero.
+    # unnamed rule is one the agent cannot report or reason about.
     settings = structured("espn_get_league_settings")
 
     by_category = {line["category"]: line for line in settings["scoring"]}

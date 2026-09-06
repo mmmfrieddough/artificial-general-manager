@@ -142,9 +142,9 @@ def _lineup_rules(roster: RosterStructure) -> LineupRules:
 
 
 PRO_TEAM_MAX_AGE = 21600.0
-"""What the season document is read at for the pro-team abbreviations alone,
-which do not change inside a season. Long, because it carries the whole NFL
-schedule for the three characters a roster row uses."""
+"""Six hours, in the seconds `max_age` takes. The season document is read for
+the pro-team abbreviations alone, which do not change inside a season, and it
+carries the whole NFL schedule for the three characters a roster row uses."""
 
 
 @dataclass(frozen=True)
@@ -202,15 +202,12 @@ class TeamRoster:
 
 
 UNROSTERED = ("FREEAGENT", "WAIVERS")
-"""The two states a player nobody holds is in."""
 
 STATUS_NAMES = {
     "ONTEAM": "rostered",
     "FREEAGENT": "free agent",
     "WAIVERS": "waivers",
 }
-"""ESPN's pool status. A token outside this reaches the agent as ESPN sent it
-rather than as one of these."""
 
 
 @dataclass(frozen=True)
@@ -314,6 +311,7 @@ def _team_roster(
     team = names.teams[roster.team_id]
     entries = sorted(
         roster.entries,
+        # Bench before IR falls out of ESPN's own numbering, 20 then 21.
         key=lambda entry: (
             entry.lineup_slot_id not in set(names.startable.values()),
             entry.lineup_slot_id,
@@ -879,8 +877,9 @@ def build_server(
         period really worth nothing arrives as a real zero, and a period's
         total can be negative.
 
-        `points` is ESPN's central estimate and nothing more: not a mean, a
-        median, a floor, or a ceiling, and no spread is published beside it.
+        Every points figure here is ESPN's central estimate and nothing more:
+        not a mean, a median, a floor, or a ceiling, and no spread is published
+        beside it.
 
         `injury` is ESPN's designation, absent on every defence and on players
         it publishes none for, which is unknown rather than available.

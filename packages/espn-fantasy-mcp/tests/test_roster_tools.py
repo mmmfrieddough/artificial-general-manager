@@ -30,7 +30,7 @@ SEEDS = {1: 1, TEAM_ID: 3, 7: 2}
 PROJECTED_PERIOD = 5
 UNNAMED_PRO_TEAM = 99
 
-# Fields slots 0, 2 and 16 and benches on 20, which is what `eligible` is cut to.
+# The slots this league starts are what `eligible` is cut to.
 LEAGUE_BODY = league_body(
     scoring_period=PROJECTED_PERIOD,
     lineup_slot_counts={"0": 1, "2": 2, "16": 1, "20": 7},
@@ -239,8 +239,7 @@ def test_another_team_s_roster_is_read_by_the_id_on_its_standings_row() -> None:
 @pytest.mark.usefixtures("configured")
 def test_a_roster_is_named_rather_than_numbered_and_starters_come_first() -> None:
     # Every id here has a name ESPN publishes somewhere else, and a lineup slot
-    # read as a number is what an illegal recommendation is built from. The
-    # bench player is listed first in the body to make the ordering visible.
+    # read as a number is what an illegal recommendation is built from.
     roster = structured(answer, "espn_get_roster")
 
     starter, benched = roster["players"]
@@ -278,8 +277,8 @@ def test_every_roster_arrives_under_the_team_it_belongs_to() -> None:
 
     rosters = structured(recording(seen), "espn_get_all_rosters")["result"]
 
-    # A team's own sub-resource answers with that team alone, so the league
-    # document is the only read that reaches another team's roster.
+    # One read for every roster: the league document, not a sub-resource call
+    # per team.
     assert not [request for request in seen if "/teams/" in request.url.path]
     assert [
         (roster["team_id"], roster["players"][0]["player_id"]) for roster in rosters

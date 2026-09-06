@@ -233,4 +233,3 @@ STAT_NAMES: Mapping[int, str] = {
     233: "Every 50 FG Attempt yards",
     234: "Every 100 FG Attempt yards",
 }
-"""What ESPN calls each category, in the words its own scoring page uses."""

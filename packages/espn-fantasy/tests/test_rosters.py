@@ -5,11 +5,11 @@ import pytest
 from conftest import FakeClock, build_client
 from espn_fantasy import read_roster, read_rosters
 from espn_fantasy.rosters import parse_roster, parse_rosters
-
-SEASON = 2026
 from espn_fantasy.transport import EspnUnavailableError
 
 pytestmark = pytest.mark.anyio
+
+SEASON = 2026
 
 
 def entry_body(
