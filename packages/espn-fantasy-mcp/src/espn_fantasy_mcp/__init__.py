@@ -799,9 +799,7 @@ def build_server(
     @server.tool()
     async def espn_get_players(
         player_ids: Annotated[Sequence[int], Field(min_length=1)],
-        scoring_period: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = (
-            None
-        ),
+        week: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = None,
     ) -> PlayerReport:
         """What ESPN publishes for these exact players, under this league's scoring.
 
@@ -838,6 +836,11 @@ def build_server(
         `eligible` is where this league's lineup could start him, and `locks`
         what has already closed.
 
+        `week` is the week to project, and defaults to the one the league is
+        on. ESPN publishes no weekly figure past the last week this accepts,
+        and asking for another week moves `projected_points` alone: the season
+        figures and the games already played are what they are.
+
         `age_seconds` is how long ago ESPN last confirmed these figures. Zero
         is a figure ESPN stands behind now, and anything above it was reused,
         which for a projection is not the same thing.
@@ -847,7 +850,7 @@ def build_server(
         return await player_report(
             names,
             installation,
-            scoring_period=scoring_period or names.current_scoring_period,
+            scoring_period=week or names.current_scoring_period,
             player_ids=player_ids,
         )
 
@@ -855,9 +858,7 @@ def build_server(
     async def espn_get_available_players(
         slots: Sequence[str] | None = None,
         limit: Annotated[int, Field(ge=1)] = DEFAULT_POOL_LIMIT,
-        scoring_period: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = (
-            None
-        ),
+        week: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = None,
     ) -> PlayerReport:
         """Everyone nobody has rostered, most widely owned first.
 
@@ -876,6 +877,10 @@ def build_server(
         who the market rates rather than who is worth the most here, and
         `limit` cuts it. What falls past the bound is absent for that reason
         and not because ESPN holds nothing.
+
+        `week` is the week to project, and defaults to the one the league is
+        on. It moves what each player is projected for and never who is in the
+        pool.
         """
         installation = read_installation()
         names = await league_names(installation)
@@ -896,7 +901,7 @@ def build_server(
         return await player_report(
             names,
             installation,
-            scoring_period=scoring_period or names.current_scoring_period,
+            scoring_period=week or names.current_scoring_period,
             pool_statuses=["FREEAGENT", "WAIVERS"],
             slot_ids=slot_ids,
             limit=limit,
