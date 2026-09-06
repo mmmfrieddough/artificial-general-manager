@@ -91,7 +91,7 @@ removing it, because it makes the release gates unfalsifiable.
 The strongest alternative, and the one most likely to be revisited. ESPN is
 undocumented and drifts between seasons, and a replay suite would catch a
 changed field before it reached production. Rejected because ESPN drift is
-loud under the governing rule, `docs/repository-maintenance.md` RM-02 already
+loud under the governing rule, the RM-02 seasonal audit already
 schedules a seasonal re-validation against the live surface, and a fixture
 corpus captured in August proves only what August looked like. The cost of
 being wrong here is a visible parse failure during a week the owner is using
@@ -125,7 +125,7 @@ the highest-friction, lowest-yield category.
   useful authoring discipline; nothing detects a block that belongs to neither
   category, and the failure that produces — strategy prose with no runtime
   destination — is accepted as reviewable by reading.
-- `docs/repository-maintenance.md` RM-02 can no longer cite passing contract
+- The RM-02 seasonal audit can no longer cite passing contract
   tests as completion evidence, and rests on current-season captures and a
   live re-check of the fields released capabilities depend on.
 - Capabilities that cannot be exercised before the season — waiver processing

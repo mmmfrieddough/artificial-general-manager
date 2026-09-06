@@ -1,10 +1,9 @@
 # Fantasy Strategy and Procedure Specification
 
-**Status:** Authoritative implementation-facing strategy source  
-**Last updated:** September 1, 2026  
-**Related:** `docs/product-spec.md`, `docs/architecture.md`,
-`docs/testing-strategy.md`, `docs/context-plan.md`, `docs/roadmap.md`, and
-`docs/open-questions.md`
+**Status:** Design intent, frozen on September 6, 2026. Not updated when
+something here is built, changed, or dropped: what is built is what the code and
+the deployed workspace say, and a decision taken since the freeze is an ADR
+under `docs/adr/`.
 
 ## 1. Purpose and authority
 

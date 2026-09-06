@@ -1,10 +1,8 @@
 # Context Plan
 
-**Status:** Living cross-cutting context inventory
-**Last updated:** September 3, 2026
-**Related:** `docs/product-spec.md` §§5.4–5.5 and §7, `docs/strategy-spec.md`,
-`docs/architecture.md` §§3.7–3.11, ADR 0012, ADR 0013, ADR 0014, ADR 0015,
-ADR 0016, ADR 0017, ADR 0018, ADR 0019, ADR 0020, and ADR 0024
+**Status:** Context inventory, frozen on September 6, 2026. Not updated as the
+context changes; the measured composition comes from the assembled-context
+artifact that `infra/assembled-context/README.md` describes.
 
 ## 1. Purpose
 

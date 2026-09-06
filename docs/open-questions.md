@@ -1,7 +1,8 @@
 # Open Questions and Assumptions
 
-**Status:** Authoritative unresolved-item register  
-**Last updated:** September 5, 2026
+**Status:** The questions that were open on September 6, 2026, frozen with the
+assumption each proceeded under. Not updated: a question raised or answered since
+is an issue, and the answer is in the pull request or ADR that settled it.
 
 This file contains only unresolved questions and assumptions. Resolved
 decisions belong in `docs/adr/`; requirements belong in
@@ -10,11 +11,9 @@ decisions belong in `docs/adr/`; requirements belong in
 `docs/strategy-spec.md`.
 
 **An open question does not stop work.** Every row carries a current
-assumption. Proceed under it, name the assumption you relied on in the pull
-request, and correct the row when running the system proves it wrong. Most of
-these resolve by running the thing, and they resolve that way faster than by a
-record written in advance. §6 states the same rule for a question found while
-building.
+assumption. Proceed under it and name the assumption you relied on in the pull
+request. Most of these resolve by running the thing, and the answer belongs in
+the pull request or ADR that settled it, not here.
 
 Blocking is the exception. It is reserved for the case where proceeding under a
 wrong assumption is expensive and cannot be undone: a live write whose failure
@@ -37,7 +36,7 @@ looks," it is marked:
   the observation window opens.
 - **Active** — a deliberate act is required at a particular time or occasion.
 
-§6 covers what to do when work uncovers a new one.
+A question found while building is an issue, not a row here.
 
 ## 1. Questions that block implementation
 
@@ -126,47 +125,3 @@ These assumptions are unresolved because the design says they were verified prev
 | AS-AGENT-01 | The configured model follows explicit approval, tool-use, and autonomous-policy instructions reliably enough for the owner's accepted risk. | **Blocks implementation:** enabling live writes, proven through evaluations and controlled rollout. |
 | AS-FIXTURE-01 | ~~ESPN fixtures can be sanitized sufficiently for repository storage without destroying tested behavior.~~ **Superseded by ADR 0044.** A capture is not committed as a fixture: the fixture is written by hand from the verbatim transcription in `docs/research/` and carries only the fields the parser reads. What remains assumed is smaller, that a written fixture exercises a parser as well as a reduced capture would. | **Blocks nothing.** A written fixture that misses the shape under test fails the test that needed it, when it is written rather than later. |
 | AS-MECH-01 | Current ESPN state and deterministic legality can operationally resolve actual feasibility when the curated handbook is missing, ambiguous, or stale, while the agent reliably distinguishes minor authorized adaptation from a material change. | **Blocks implementation:** automated mechanics-dependent actions; prove with deterministic discrepancy fixtures and controlled manual behavior exercises. |
-
-## 5. Resolution procedure
-
-When resolving an item:
-
-1. Add the supporting evidence or experiment.
-2. Update the affected product, architecture, testing, or operational contract.
-3. Create an ADR only if the answer is a significant durable choice with alternatives and consequences.
-4. Remove the item from this file rather than retaining resolved history here.
-5. Link the implementing test/release gate where applicable.
-
-Do not mark an assumption verified merely because it was discussed previously. Use **previously verified; evidence pending** until the versioned evidence is present.
-
-## 6. When work uncovers something only the live league can answer
-
-These are not enumerated in advance. They are found while building, when a
-question turns out to need a real league, a real counterparty, or a week that
-has not happened yet. When that occurs:
-
-1. **Add the row here** with its blocking scope and the assumption the project
-   proceeds under meanwhile. An unknown with no stated assumption stops work;
-   one with an assumption does not.
-2. **Ask whether recording makes it passive.** This is the important step and
-   the default answer is yes. If the evidence can accumulate in the
-   `NFR-OBS-014` activity record as a byproduct of ordinary operation, the
-   question needs no occasion and no reminder — only instrumentation, whose
-   deadline is the start of the observation window. Prefer this over a probe
-   even when a probe looks simpler, because a probe has to be remembered and a
-   log does not.
-3. **File an issue** carrying `execution: in-season` or `execution: live-espn`
-   per `AGENTS.md`. For a passive item the issue is the instrumentation, and it
-   is ordinary work with an ordinary deadline. For an active item the issue is
-   the deliberate act, and the label is what keeps it out of the available
-   queue until its gate opens.
-4. **Do not schedule a reminder**, and do not give the agent the job of
-   noticing. Nothing schedules a reminder and the first missed round is silent;
-   the labelled issue is already waiting at the moment work is chosen, which is
-   the only moment that reliably recurs. The agent produces the evidence by
-   operating and is never told it is doing so.
-
-The asymmetry worth remembering: for a passive item, analysis has no deadline
-and instrumentation has a hard one. Data not recorded during week 3 cannot be
-recovered in week 12, while data that was recorded can be read at any time. Get
-the recording in place and the tracking problem mostly disappears.

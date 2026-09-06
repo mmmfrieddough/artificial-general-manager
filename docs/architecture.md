@@ -1,16 +1,9 @@
 # System Architecture
 
-**Status:** Durable architecture source of truth  
-**Last updated:** September 1, 2026
-**Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
-`docs/context-plan.md`, `docs/strategy-spec.md`, `docs/open-questions.md`, and
-`docs/adr/`; supporting research is in
-`docs/research/mcp-authoring-and-transport.md`,
-`docs/research/espn-credential-lifecycle.md`,
-`docs/research/espn-api-traffic-policy.md`,
-`docs/research/football-status-source-experiment.md`,
-`docs/research/nfl-injury-information.md`, and
-`docs/archive/openclaw-telegram-delivery-and-interaction.md`
+**Status:** Design intent, frozen on September 6, 2026. Not updated when
+something here is built, changed, or dropped: what is built is what the code and
+the deployed workspace say, and a decision taken since the freeze is an ADR
+under `docs/adr/`.
 
 ## 1. Architectural drivers
 
@@ -877,10 +870,9 @@ revision-pinned commit hooks, so one install step yields the environment the
 checks run in. Root task automation is `just`, chosen
 over `make` because the repository has no compile dependency graph and every
 root task is a named command; a single aggregate target is the canonical entry
-point for the check suite that `docs/testing-strategy.md` §6 tells agents to
-run narrowly. Ordinary hygiene files — editor and attribute configuration, and
-a blame-ignore list created before the first mass-format commit — sit at the
-root alongside these.
+point for the check suite. Ordinary hygiene files, meaning editor and attribute
+configuration and a blame-ignore list created before the first mass-format
+commit, sit at the root alongside these.
 
 ## 5. Data flows
 

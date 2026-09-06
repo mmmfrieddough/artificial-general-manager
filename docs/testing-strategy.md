@@ -1,7 +1,6 @@
 # Testing Strategy
 
 **Status:** Durable verification source of truth  
-**Last updated:** August 18, 2026
 **Related:** ADR 0040, ADR 0044, `docs/product-spec.md`, `docs/architecture.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, and
 `docs/open-questions.md`
@@ -111,7 +110,7 @@ in.
 
 Nothing in development or research connects to the owner's own league. Only
 the deployed installation reads it, and what the owner judges from watching it
-there is listed with the other manual checks in §7.
+there is listed with the other manual checks in §6.
 
 An observation that reveals a genuine behavioral gap is fixed where behavior
 is determined — `docs/strategy-spec.md`, the skill's procedure text,
@@ -157,7 +156,7 @@ otherwise pass unnoticed:
 - **no credential value or fragment appears anywhere in the assembled text.**
 
 These are mechanical. Whether the context is *coherent* — everything a use
-case needs, nothing contradictory, nothing extraneous — is judgment, and §7
+case needs, nothing contradictory, nothing extraneous — is judgment, and §6
 records it as a manual check. Automating it would rebuild the prose validators
 ADR 0040 removed.
 
@@ -292,9 +291,8 @@ as its own outcome; reconciling one is a move the agent makes when it sees it.
 
 ## 5. What a change carries
 
-A change carries the tests for the behavior it adds, the three standing
-checks, and — where it touches an external surface — a dated note recording
-what was observed and against which version or season.
+A change carries the tests for the behavior it adds and the three standing
+checks.
 
 Enabling a write additionally follows §4.
 
@@ -302,32 +300,7 @@ That is the whole obligation. There is no change-type matrix; a matrix that
 enumerates required checks per change type is the mechanism ADR 0040 removed,
 because it grows without bound and nothing detects when it stops being true.
 
-## 6. How agents must verify their work
-
-1. Read the product requirement, architecture section, ADRs, and open
-   questions relevant to the capability before editing.
-2. State any assumption needed to proceed; do not convert an open question
-   into an answer silently.
-3. Keep the change within one capability where practical.
-4. Add tests for behavior worth being wrong about, and write a fixture only
-   when a test needs one.
-5. Run the narrowest relevant checks first, then whatever suite the touched
-   package has.
-6. For external behavior, cite the pinned version/season and the evidence
-   used, and record it under `docs/research/` when it is new.
-7. Inspect logs, tool outputs, and fixtures for secrets before commit.
-8. Never execute a live ESPN write solely to see what happens. Use captured
-   behavior, dry-run, and the §3.2 procedure.
-9. Never claim a write succeeded without response classification and
-   verification evidence.
-10. Do not enable a write or an autonomous action merely because code
-    compiles.
-11. Report exactly which checks ran, their results, and any checks not run.
-12. Update durable documentation and open-question status when research
-    resolves or changes behavior.
-13. Preserve unrelated user changes in the worktree.
-
-## 7. Checks that stay manual
+## 6. Checks that stay manual
 
 Some things are judged rather than asserted, and no automation is planned for
 them:
@@ -349,15 +322,3 @@ them:
 
 Record the date, environment or version, observed result, and limitations when
 the result is worth keeping.
-
-## 8. Exit reporting template
-
-```text
-Requirements addressed:
-Files changed:
-Checks run:
-Manual/live checks run:
-Results:
-Assumptions/evidence:
-Open questions or deferred checks:
-```

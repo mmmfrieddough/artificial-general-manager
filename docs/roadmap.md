@@ -1,11 +1,7 @@
 # Product Roadmap
 
-**Status:** Durable delivery plan  
-**Last updated:** August 24, 2026
-**Related:** `docs/product-spec.md`, `docs/architecture.md`,
-`docs/testing-strategy.md`, `docs/context-plan.md`,
-`docs/strategy-spec.md`, and
-`docs/open-questions.md`
+**Status:** Delivery plan, frozen on September 6, 2026. Not updated as work
+lands; current delivery order is the GitHub milestones and their tracker issues.
 
 This roadmap orders capabilities against two fixed external dates, and within
 each phase by dependency and then by expected edge. It does not imply that
@@ -99,7 +95,7 @@ authorized Telegram message
   the OpenClaw pin is not a routine merge, so its pull request carries the note
   that dated observations are revalidated first.
   Neither dependency nor toolchain currency becomes a recurring human
-  obligation under `docs/repository-maintenance.md`.
+  obligation.
 - Secret scanning and the `NFR-SEC-020` workflow controls belong here
   regardless of publication, because they protect the owner's league data in a
   private repository too. Workflow linting is the exception on timing: it
