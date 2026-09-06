@@ -122,11 +122,34 @@ model, after this review's edits.
 
 | | Characters | Tokens |
 | --- | ---: | ---: |
-| Modules as authored | 125,808 | 32,669 |
-| Full handbook, frontmatter and evidence sections dropped | 74,612 | 17,818 |
-| `Core mechanics` sections, each under its module's title | 25,408 | 6,171 |
+| Modules as authored | 126,189 | 32,752 |
+| Full handbook, frontmatter and evidence sections dropped | 74,993 | 17,901 |
+| `Core mechanics` sections, each under its module's title | 25,409 | 6,172 |
 
-## 6. Limitations a reader should carry
+## 6. How a marked claim reaches the agent
+
+The stripped artifact was assembled and read back, because a claim's marker is
+only useful if the reader can act on it. Thirty markers survive the strip. In
+every case but one the sentence carrying the marker also states the
+disagreement, so the marker qualifies a rule the reader has just been given.
+
+The exception was `WAIV-C32`. Its only appearance in the artifact was a table
+cell reading "But see", followed by the marker. Its substance lived in the
+`Evidence and unknowns` section, which the strip drops, so the agent was told a
+rule was disputed and never told how. That is the same defect as a pointer into
+`evidence/`, arriving by a different route, and the caveat is now stated in
+shipped prose.
+
+**The claim ids themselves are not resolvable by the agent**, and they are not
+free. 337 references cost 1,638 tokens, 9.2% of the artifact, and the tables
+that would define them are stripped by design. What the reasoning requirement
+needs is the state word, which is a fifth of that. Dropping the ids while
+keeping the states is a change to the build rather than to the modules, so it
+belongs with whoever owns the build; the argument against is that an id quoted
+back by the agent, or found in a transcript, leads a maintainer straight to the
+claim.
+
+## 7. Limitations a reader should carry
 
 - **This review read documents, not a platform.** It establishes that the
   handbook says what its sources say. It cannot establish that ESPN behaves the
@@ -143,7 +166,7 @@ model, after this review's edits.
   projection guide is a PDF, and only its methodology block was re-read. That
   block is unchanged; the guide's own date moved to September 2, 2026.
 
-## 7. Outcome
+## 8. Outcome
 
 The modules are accepted as corrected. `manifest.yaml` carries `reviewed: true`
 and the handbook README no longer disclaims authority.
