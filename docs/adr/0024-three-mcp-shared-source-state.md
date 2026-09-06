@@ -5,6 +5,8 @@
 **Supersedes:** [ADR 0021](0021-single-league-stdio-mcp.md)  
 **Amends:** The cross-process cache/coalescing decision in
 [ADR 0023](0023-conservative-browser-compatible-espn-client.md)  
+**Amended by:** [ADR 0062](0062-composed-tools-read-their-own-sources.md), for
+which layer performs source reads on the agent's behalf  
 **Source selection:** [ADR 0025](0025-zero-cost-football-status-sources.md)
 
 ## Context
