@@ -16,17 +16,6 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Refuse before anything is destroyed
-        env:
-          # Compared in the shell rather than in an expression, which ignores
-          # case and would accept a name the owner did not type.
-          CONFIRM: ${{ inputs.confirm }}
-          HETZNER_HOST_NAME: ${{ vars.HETZNER_HOST_NAME }}
-        run: |
-          if [ "$CONFIRM" != "$HETZNER_HOST_NAME" ]; then
-            echo "The confirmation did not match the configured host name."
-            exit 1
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -37,8 +26,13 @@ jobs:
       - name: Delete the server, the firewall, and the external liveness check
         env:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
-          HETZNER_HOST_NAME: ${{ vars.HETZNER_HOST_NAME }}
           HEALTHCHECKS_API_KEY: ${{ secrets.HEALTHCHECKS_API_KEY }}
+          # Checked in the playbook, which is where the name it has to match is
+          # resolved.
+          AGM_TEARDOWN_CONFIRM: ${{ inputs.confirm }}
+          # Through the environment rather than an expression in the script:
+          # an installation value substituted into it would run as part of it.
+          DEPLOY_OVERRIDES: ${{ vars.DEPLOY_OVERRIDES || '{}' }}
         run: |
           uv run ansible-playbook infra/ansible/teardown.yml \
-            -e hetzner_host_name="$HETZNER_HOST_NAME"
+            -e "$DEPLOY_OVERRIDES"

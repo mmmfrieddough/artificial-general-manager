@@ -1,0 +1,7 @@
+---
+# Arbitrary, and stable rather than chosen: the server, its firewall, and the
+# external liveness check are each found or created by this name, which is how
+# a converge recognises what the last run made.
+hetzner_host_name: agm
+
+agm_check_name: "{{ hetzner_host_name }}"
