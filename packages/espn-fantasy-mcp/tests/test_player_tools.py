@@ -269,8 +269,8 @@ def test_a_week_nobody_played_reaches_the_agent_as_unknown_rather_than_zero() ->
 
     (player,) = read["players"]
     scoreless, unplayed = player["recent"]
-    assert (scoreless["week"], scoreless["points"]) == (13, 0.0)
-    assert (unplayed["week"], unplayed["points"]) == (7, None)
+    assert (scoreless["scoring_period"], scoreless["points"]) == (13, 0.0)
+    assert (unplayed["scoring_period"], unplayed["points"]) == (7, None)
 
 
 @pytest.mark.usefixtures("configured")
@@ -280,7 +280,7 @@ def test_the_four_figures_stay_apart_rather_than_answering_for_each_other() -> N
     read = call(league_or_players(WEEK_PROJECTION, SEASON_PROJECTION, SEASON_RESULT))
 
     (player,) = read["players"]
-    assert read["projected_week"] == CURRENT_WEEK
+    assert read["scoring_period"] == CURRENT_WEEK
     assert player["projected_points"] == 21.56760796
     assert player["season_projected_points"] == 365.66727684
     assert player["season_points"] == 88.4
@@ -310,7 +310,7 @@ def test_the_week_projected_is_the_one_the_league_is_on() -> None:
 
     read = call(record)
 
-    assert read["projected_week"] == CURRENT_WEEK
+    assert read["scoring_period"] == CURRENT_WEEK
     (request,) = [one for one in asked if one.url.params["view"] == "kona_player_info"]
     assert request.url.params["scoringPeriodId"] == str(CURRENT_WEEK)
 

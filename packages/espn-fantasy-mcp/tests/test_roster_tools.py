@@ -28,7 +28,7 @@ SEASON = 2026
 LEAGUE_ID = 9998887
 TEAM_ID = 4
 SEEDS = {1: 1, TEAM_ID: 3, 7: 2}
-PROJECTED_WEEK = 5
+PROJECTED_PERIOD = 5
 KANSAS_CITY = 12
 UNNAMED_PRO_TEAM = 99
 
@@ -64,8 +64,8 @@ def stat(*, components: dict[str, float], split: int, total: float) -> dict[str,
         "statSourceId": 1,
         "statSplitTypeId": split,
         "seasonId": SEASON,
-        "scoringPeriodId": PROJECTED_WEEK,
-        "externalId": f"{SEASON}{PROJECTED_WEEK}",
+        "scoringPeriodId": PROJECTED_PERIOD,
+        "externalId": f"{SEASON}{PROJECTED_PERIOD}",
         "appliedTotal": total,
         "stats": components,
     }
@@ -273,7 +273,7 @@ def test_a_projection_espn_published_nothing_for_is_unknown_rather_than_zero() -
     roster = structured(answer, "espn_get_roster")
 
     starter, benched = roster["players"]
-    assert roster["projected_week"] == PROJECTED_WEEK
+    assert roster["scoring_period"] == PROJECTED_PERIOD
     assert starter["projected_points"] == 12.5
     assert benched["projected_points"] is None
 

@@ -108,7 +108,7 @@ the three characters a roster row uses."""
 @dataclass(frozen=True)
 class RecentGame:
     season: int
-    week: int
+    scoring_period: int
     points: float | None
 
 
@@ -131,7 +131,7 @@ class PlayerRow:
 
 @dataclass(frozen=True)
 class PlayerReport:
-    projected_week: int
+    scoring_period: int
     age_seconds: float
     players: tuple[PlayerRow, ...]
 
@@ -155,7 +155,7 @@ class TeamRoster:
     team_name: str
     owners: tuple[str, ...]
     is_yours: bool
-    projected_week: int | None
+    scoring_period: int | None
     players: tuple[RosterSlot, ...]
 
 
@@ -235,7 +235,7 @@ def _player_row(
     player: Player, names: _LeagueNames, *, season: int, scoring_period: int
 ) -> PlayerRow:
     team = names.teams.get(player.on_team_id)
-    week = player.pregame_projection(season=season, scoring_period=scoring_period)
+    weekly = player.pregame_projection(season=season, scoring_period=scoring_period)
     projected = player.season_projection(season=season)
     scored = player.season_result(season=season)
     return PlayerRow(
@@ -248,13 +248,15 @@ def _player_row(
         injury=player.injury_status,
         eligible=_eligible(player, names),
         locks=_locks(player),
-        projected_points=None if week is None else week.points,
+        projected_points=None if weekly is None else weekly.points,
         season_projected_points=None if projected is None else projected.points,
         season_points=None if scored is None else scored.points,
         recent=tuple(
-            RecentGame(season=line.surface.season, week=week_number, points=line.points)
+            RecentGame(
+                season=line.surface.season, scoring_period=period, points=line.points
+            )
             for line in player.recent_results()
-            if (week_number := line.surface.scoring_period) is not None
+            if (period := line.surface.scoring_period) is not None
         ),
     )
 
@@ -275,7 +277,7 @@ def _team_roster(
         team_name=team.name,
         owners=team.owners,
         is_yours=roster.team_id == your_team_id,
-        projected_week=next(
+        scoring_period=next(
             (
                 entry.projection.surface.scoring_period
                 for entry in entries
@@ -666,9 +668,9 @@ def build_server(
         while nothing has.
 
         `projected_points` is the projection ESPN attaches to a roster
-        unasked, for the week `projected_week` names. It is null where ESPN
-        published no figure, which is never the same as zero. Any other week,
-        and every other figure, comes from `espn_get_players`.
+        unasked, for the scoring period `scoring_period` names. It is null
+        where ESPN published no figure, which is never the same as zero. Any
+        other period, and every other figure, comes from `espn_get_players`.
         """
         installation = read_installation()
         names = await league_names(installation)
@@ -783,7 +785,7 @@ def build_server(
             limit=limit,
         )
         return PlayerReport(
-            projected_week=read.scoring_period,
+            scoring_period=read.scoring_period,
             age_seconds=read.age_seconds,
             players=tuple(
                 _player_row(
@@ -799,7 +801,9 @@ def build_server(
     @server.tool()
     async def espn_get_players(
         player_ids: Annotated[Sequence[int], Field(min_length=1)],
-        week: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = None,
+        scoring_period: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = (
+            None
+        ),
     ) -> PlayerReport:
         """What ESPN publishes for these exact players, under this league's scoring.
 
@@ -814,19 +818,19 @@ def build_server(
         holding him where one does.
 
         Four figures come back and they answer different questions.
-        `projected_points` is ESPN's pregame forecast for the week
-        `projected_week` names, applied to this league's scoring, and it is the
+        `projected_points` is ESPN's pregame forecast for the scoring period
+        `scoring_period` names, applied to this league's scoring, and it is the
         only forecast there is: where it is absent nothing may stand in for it.
         `season_projected_points` is a full-season total carrying no injury
         discount. `season_points` is what the player has actually scored this
-        season. `recent` is the most recent weeks ESPN has scored, newest
+        season. `recent` is the most recent periods ESPN has scored, newest
         first, reaching into last season to fill the window, which is why each
         one names its season.
 
         **A figure of null is unknown, never zero.** ESPN sends a total of zero
         for a figure it holds no data for, and this reports that as null. A
-        week really worth nothing arrives as a real zero, and a weekly total
-        can be negative.
+        period really worth nothing arrives as a real zero, and a period's
+        total can be negative.
 
         `points` is ESPN's central estimate and nothing more: not a mean, a
         median, a floor, or a ceiling, and no spread is published beside it.
@@ -836,10 +840,11 @@ def build_server(
         `eligible` is where this league's lineup could start him, and `locks`
         what has already closed.
 
-        `week` is the week to project, and defaults to the one the league is
-        on. ESPN publishes no weekly figure past the last week this accepts,
-        and asking for another week moves `projected_points` alone: the season
-        figures and the games already played are what they are.
+        `scoring_period` is the period to project, one NFL week, and it
+        defaults to the one the league is on. ESPN publishes no figure past the
+        last period this accepts, and asking for another moves
+        `projected_points` alone: the season figures and the games already
+        played are what they are.
 
         `age_seconds` is how long ago ESPN last confirmed these figures. Zero
         is a figure ESPN stands behind now, and anything above it was reused,
@@ -850,7 +855,7 @@ def build_server(
         return await player_report(
             names,
             installation,
-            scoring_period=week or names.current_scoring_period,
+            scoring_period=scoring_period or names.current_scoring_period,
             player_ids=player_ids,
         )
 
@@ -858,7 +863,9 @@ def build_server(
     async def espn_get_available_players(
         slots: Sequence[str] | None = None,
         limit: Annotated[int, Field(ge=1)] = DEFAULT_POOL_LIMIT,
-        week: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = None,
+        scoring_period: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = (
+            None
+        ),
     ) -> PlayerReport:
         """Everyone nobody has rostered, most widely owned first.
 
@@ -878,9 +885,9 @@ def build_server(
         `limit` cuts it. What falls past the bound is absent for that reason
         and not because ESPN holds nothing.
 
-        `week` is the week to project, and defaults to the one the league is
-        on. It moves what each player is projected for and never who is in the
-        pool.
+        `scoring_period` is the period to project, and defaults to the one the
+        league is on. It moves what each player is projected for and never who
+        is in the pool.
         """
         installation = read_installation()
         names = await league_names(installation)
@@ -901,7 +908,7 @@ def build_server(
         return await player_report(
             names,
             installation,
-            scoring_period=week or names.current_scoring_period,
+            scoring_period=scoring_period or names.current_scoring_period,
             pool_statuses=["FREEAGENT", "WAIVERS"],
             slot_ids=slot_ids,
             limit=limit,
