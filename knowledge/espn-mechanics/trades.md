@@ -4,7 +4,7 @@ title: Trades, review, veto, and deadlines
 topics: [trades, trade-review, veto, trade-deadline, trade-limit, pending-trades]
 applicability: ESPN Fantasy Football; review and veto settings are LM-configurable
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-115003850331
   - SRC-HC-115003850351
@@ -96,7 +96,10 @@ grandfathered to the settings in force when it was accepted [TRAD-C14].
 Around the deadline, ESPN states the rule as: trades must be **accepted**
 before the deadline, voting must be **finished** before it, and LM vetoes and
 upholds must be **executed** before it — while a trade accepted in time still
-**processes** normally afterwards [TRAD-C16].
+**processes** normally afterwards [TRAD-C16]. Where the review period would run
+past the deadline, the deadline is what ends the voting. ESPN's worked example
+takes a trade accepted under a two-day review, closes voting at the next day's
+deadline, and processes the trade on schedule the day after [TRAD-C27].
 
 ## Legality and enforcement
 
@@ -147,12 +150,6 @@ so the menu of days is the interface rather than the field. What stays open is
 whether 48 hours binds underneath a shorter configured value. See
 `evidence/contradictions.md` C-05 and `evidence/observations.md` O-07.
 
-A second gap follows from the deadline rules. Where a trade is accepted shortly
-before the deadline under a review period longer than the time remaining, ESPN
-requires voting to finish before the deadline while its own worked examples
-show processing occurring after it. What happens to the votes that cannot be
-cast in time is not stated [TRAD-C27 · unresolved].
-
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | TRAD-C01 | documented | SRC-HC-360000036731, SRC-HC-115003850391 | Trade states from proposal to processing. |
@@ -181,4 +178,4 @@ cast in time is not stated [TRAD-C27 · unresolved].
 | TRAD-C24 | documented | SRC-HC-115003850331 | Extending the deadline is irreversible. |
 | TRAD-C25 | documented | SRC-HC-115003850351, SRC-HC-360012530592 | LM final authority and visibility of the tally. |
 | TRAD-C26 | contradictory | SRC-HC-360000036731, SRC-OBS-DEFAULTS-20260901 | The setting is an hours count; whether the stated fixed 48 hours binds under it is unresolved. |
-| TRAD-C27 | unresolved | SRC-HC-115003850331 | Outcome when the review window outruns the deadline. |
+| TRAD-C27 | documented | SRC-HC-115003850331 | A review window outrunning the deadline is cut short by it; processing still follows on schedule. |

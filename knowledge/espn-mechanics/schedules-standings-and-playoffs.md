@@ -4,7 +4,7 @@ title: Schedules, standings, tiebreakers, and playoffs
 topics: [schedule, matchups, standings, tiebreakers, playoffs, byes, seeding]
 applicability: ESPN Fantasy Football; schedule shape is LM-configurable
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-115003850751
   - SRC-HC-115003870091
@@ -29,15 +29,19 @@ evidence:
 
 ## Core mechanics
 
-**Every ESPN Fantasy Football league uses the head-to-head points format**;
-ESPN states this explicitly [SCHD-C26]. Each scoring period a team faces one
-opponent, and the higher total wins [SCHD-C01]. Category-based formats exist on
-ESPN's platform but not in football.
+ESPN states that **every ESPN Fantasy Football league uses the head-to-head
+points format** [SCHD-C26]. That is the ordinary case: each scoring period a
+team faces one opponent, and the higher total wins [SCHD-C01]. Category-based
+formats exist on ESPN's platform but not in football.
 
-The one football exception is a knockout league, which drops the opponent and
-cuts the lowest total-points team each week (`MECH-FOUND`). Results accumulate
-into a record, and standings order teams by **winning percentage**, so 9-5-0
-and 8-4-2 are tied [SCHD-C02].
+It is not quite every league. Two of the six football formats ESPN serves score
+weekly all-play points, so the scoring type is read from the league rather than
+assumed from that sentence [SCHD-C29 · observed]. The all-play formats include
+the knockout league, which drops the opponent and cuts the lowest total-points
+team each week (`MECH-FOUND`).
+
+Results accumulate into a record, and standings order teams by **winning
+percentage**, so 9-5-0 and 8-4-2 are tied [SCHD-C02].
 
 Playoff seeding uses two primary factors in order: **division winners take the
 top seeds**, then **winning percentage** among the rest [SCHD-C03].
@@ -157,6 +161,12 @@ public leagues.
 
 See `evidence/contradictions.md` C-06.
 
+ESPN's statement that every football league scores head to head on points
+[SCHD-C26] is not contradicted by another article; it is simply narrower than
+its own product, which serves two all-play football formats
+[SCHD-C29 · observed]. Nothing turns on the sentence, because the scoring type
+is read per league. See `evidence/observations.md` O-07.
+
 Beyond that, ESPN does not publish how a bye week is scored in standings — as a
 non-result, a win, or otherwise — for LM leagues that assign byes
 [SCHD-C25 · unresolved].
@@ -191,3 +201,4 @@ non-result, a win, or otherwise — for LM leagues that assign byes
 | SCHD-C26 | documented | SRC-HC-47190901074708 | ESPN states that all ESPN Fantasy Football leagues use the H2H Points format. |
 | SCHD-C27 | observed | SRC-OBS-DEFAULTS-20260901, SRC-OBS-LEAGUE-20260901 | The primary seeding criterion is a league setting, read rather than assumed. |
 | SCHD-C28 | observed | SRC-OBS-DEFAULTS-20260901, SRC-OBS-LEAGUE-20260901 | Playoff round length is carried per round, not once for the bracket. |
+| SCHD-C29 | observed | SRC-OBS-DEFAULTS-20260901 | Two of ESPN's six football format templates score weekly all-play, so the scoring type is read rather than assumed. |

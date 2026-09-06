@@ -11,11 +11,11 @@
 schema: espn-mechanics/corpus@1
 category: 360000094171   # ESPN Fantasy Football
 retrieved: 2026-08-15
-verified: 2026-08-16      # re-fetched; 144 live ids matched 144 held
-reconciled: 2026-09-06    # 105 cited in sources.yaml + 39 excluded = 144, no overlap
+verified: 2026-09-06      # re-fetched; still 144, one retired and one new since
+reconciled: 2026-09-06    # 104 cited + 40 excluded = 144 live, no overlap
 article_count: 144
-cited: 105
-excluded: 39
+cited: 104
+excluded: 40
 
 # Cited articles are the SRC-HC-* records in sources.yaml.
 exclusions:
@@ -86,6 +86,12 @@ exclusions:
       - 360000139532   # Mock Draft
       - 38507824929300   # ESPN Gridiron Gauntlet
       - 51039536539924   # FAQs for the NFL Fantasy Football League Migration to ESPN Fantasy Football
+
+  app-feature:
+    reason: >-
+      An ESPN Fantasy app feature with no bearing on play.
+    articles:
+      - 52725210055700   # Achievements (ESPN Fantasy App)
 
   privacy:
     reason: >-

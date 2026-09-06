@@ -47,7 +47,7 @@ sources:
   - id: SRC-HC-360000042712
     title: "Autopick Draft"
     url: https://support.espn.com/hc/en-us/articles/360000042712-Autopick-Draft
-    publisher_edited: 2026-07-21
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-360000038151
     title: "Autopick Draft: Post Draft"
@@ -84,22 +84,18 @@ sources:
   - id: SRC-HC-115003914992
     title: "Create a League"
     url: https://support.espn.com/hc/en-us/articles/115003914992-Create-a-League
-    publisher_edited: 2026-03-12
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-15713607159060
     title: "Custom Keeper Draft Rounds (LM Leagues)"
     url: https://support.espn.com/hc/en-us/articles/15713607159060-Custom-Keeper-Draft-Rounds-LM-Leagues
     publisher_edited: 2026-08-14
 
-  - id: SRC-HC-360035254612
-    title: "Defense and Special Team (D/ST) SCORING: The Difference between Fumble Recovered and Fumble Lost."
-    url: https://support.espn.com/hc/en-us/articles/360035254612-Defense-and-Special-Team-D-ST-SCORING-The-Difference-between-Fumble-Recovered-and-Fumble-Lost
-    publisher_edited: 2020-08-18
 
   - id: SRC-HC-115003847231
     title: "Defense and Special Teams (D/ST) Scoring"
     url: https://support.espn.com/hc/en-us/articles/115003847231-Defense-and-Special-Teams-D-ST-Scoring
-    publisher_edited: 2026-07-16
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-47147268858900
     title: "Delete Your League (LM Only)"
@@ -119,7 +115,7 @@ sources:
   - id: SRC-HC-360003780852
     title: "Draft Methods"
     url: https://support.espn.com/hc/en-us/articles/360003780852-Draft-Methods
-    publisher_edited: 2026-06-05
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-360000141091
     title: "Draft Pick Trades"
@@ -134,7 +130,7 @@ sources:
   - id: SRC-HC-360000137872
     title: "Editing Autopick Draft Strategy"
     url: https://support.espn.com/hc/en-us/articles/360000137872-Editing-Autopick-Draft-Strategy
-    publisher_edited: 2026-06-05
+    publisher_edited: 2026-08-18
     limitations: >-
       Worked examples are ESPN Fantasy Baseball (1B, RBIs); the article states they apply to all fantasy sports.
 
@@ -280,7 +276,7 @@ sources:
   - id: SRC-HC-360000070552
     title: "Keeper Leagues"
     url: https://support.espn.com/hc/en-us/articles/360000070552-Keeper-Leagues
-    publisher_edited: 2026-08-11
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-360000140711
     title: "League Manager In-Draft Abilities - Website"
@@ -290,7 +286,7 @@ sources:
   - id: SRC-HC-360012530592
     title: "League Manager Powers"
     url: https://support.espn.com/hc/en-us/articles/360012530592-League-Manager-Powers
-    publisher_edited: 2026-06-05
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-360031085331
     title: "League Scoring Types: Standard and Non-PPR"
@@ -315,7 +311,7 @@ sources:
   - id: SRC-HC-360000071172
     title: "Leave a League or Remove a Team Manager"
     url: https://support.espn.com/hc/en-us/articles/360000071172-Leave-a-League-or-Remove-a-Team-Manager
-    publisher_edited: 2026-08-11
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-115003883312
     title: "Length of Fantasy Football Season"
@@ -357,8 +353,8 @@ sources:
     url: https://g.espncdn.com/s/ffldraftkit/26/NFLDK2026_CS_ClayProjections2026.pdf
     type: espn-published-projection-guide
     authority: tier-2-espn-product-author
-    accessed: 2026-09-01
-    publisher_edited: 2026-08-31
+    accessed: 2026-09-06
+    publisher_edited: 2026-09-02
     retrieval: >-
       Direct PDF fetch from ESPN's CDN; the "Understanding the graphics"
       note block on page 1 carries the methodology statements.
@@ -372,7 +368,7 @@ sources:
   - id: SRC-HC-115003860512
     title: "Moving Players on and off of the Injured Reserve (IR) and Injury List (IL)"
     url: https://support.espn.com/hc/en-us/articles/115003860512-Moving-Players-on-and-off-of-the-Injured-Reserve-IR-and-Injury-List-IL
-    publisher_edited: 2026-08-11
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-115003927711
     title: "Offensive Content and Team Managers"
@@ -397,7 +393,7 @@ sources:
   - id: SRC-HC-115003849911
     title: "Players on Injured Reserve (IR)"
     url: https://support.espn.com/hc/en-us/articles/115003849911-Players-on-Injured-Reserve-IR
-    publisher_edited: 2026-08-11
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-115003883552
     title: "Playoff Schedule"
@@ -417,7 +413,7 @@ sources:
   - id: SRC-HC-360036952471
     title: "Playoff Seeding: How Regular Season Standings Tiebreakers Work"
     url: https://support.espn.com/hc/en-us/articles/360036952471-Playoff-Seeding-How-Regular-Season-Standings-Tiebreakers-Work
-    publisher_edited: 2026-08-11
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-360029212752
     title: "Inviting People to Join Your League Manager League"
@@ -437,7 +433,7 @@ sources:
   - id: SRC-HC-115003850391
     title: "Proposing and Accepting Trade Offers"
     url: https://support.espn.com/hc/en-us/articles/115003850391-Proposing-and-Accepting-Trade-Offers
-    publisher_edited: 2026-07-15
+    publisher_edited: 2026-08-18
     limitations: >-
       Worked example is ESPN Fantasy Baseball (1B/3B).
 
@@ -469,7 +465,7 @@ sources:
   - id: SRC-HC-115003902651
     title: "Roster Settings"
     url: https://support.espn.com/hc/en-us/articles/115003902651-Roster-Settings
-    publisher_edited: 2020-10-07
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-115003939192
     title: "Roster Slots (Defense)"
@@ -506,7 +502,7 @@ sources:
   - id: SRC-HC-360000099732
     title: "Scoring & Stat Corrections"
     url: https://support.espn.com/hc/en-us/articles/360000099732-Scoring-Stat-Corrections
-    publisher_edited: 2025-02-21
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-360020013252
     title: "Scoring - Faked Field Goals"
@@ -516,12 +512,12 @@ sources:
   - id: SRC-HC-360003914032
     title: "Scoring Formats"
     url: https://support.espn.com/hc/en-us/articles/360003914032-Scoring-Formats
-    publisher_edited: 2026-08-11
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-115003873831
     title: "Scoring Settings"
     url: https://support.espn.com/hc/en-us/articles/115003873831-Scoring-Settings
-    publisher_edited: 2026-07-15
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-115003847311
     title: "Setting Your Lineup"
@@ -551,7 +547,7 @@ sources:
   - id: SRC-HC-360000036731
     title: "Trade Review"
     url: https://support.espn.com/hc/en-us/articles/360000036731-Trade-Review
-    publisher_edited: 2026-08-11
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-47186990340372
     title: "Transaction Counter"
@@ -571,7 +567,7 @@ sources:
   - id: SRC-HC-115003850351
     title: "Veto or Protest a Trade"
     url: https://support.espn.com/hc/en-us/articles/115003850351-Veto-or-Protest-a-Trade
-    publisher_edited: 2026-08-11
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-4407164936980
     title: "Waiver Order Overview and  Free Agent Budget Tiebreaker"
@@ -583,7 +579,7 @@ sources:
   - id: SRC-HC-360012531592
     title: "Waiver Period"
     url: https://support.espn.com/hc/en-us/articles/360012531592-Waiver-Period
-    publisher_edited: 2026-08-11
+    publisher_edited: 2026-08-18
 
   - id: SRC-HC-360000041152
     title: "Waivers Overview"

@@ -4,7 +4,7 @@ title: Fantasy-football foundations and ESPN league types
 topics: [foundations, league-types, standard-leagues, lm-leagues, season-shape, player-universe]
 applicability: ESPN Fantasy Football, all league types
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-115003845711
   - SRC-HC-115003857552

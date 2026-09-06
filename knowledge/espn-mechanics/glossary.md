@@ -4,7 +4,7 @@ title: Glossary and on-screen abbreviations
 topics: [glossary, terminology, abbreviations, player-status]
 applicability: ESPN Fantasy Football, all league types
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-115003862972
   - SRC-HC-360000036711
@@ -44,7 +44,8 @@ Terms used throughout this handbook, defined where ESPN's own usage is settled:
 - **Team manager** — the person controlling one team.
 - **Scoring period** — the span whose statistics a matchup counts.
 - **Matchup period** — the span of a single head-to-head matchup; one week in
-  the regular season by default and two in Standard-league playoffs.
+  the regular season by default, and a playoff length carried per round rather
+  than once for the bracket.
 - **Waivers** — the queue an unrostered player sits in before anyone may claim
   them; **free agency** is the state in which anyone may add them immediately.
 - **Waiver order** / **Free Agent Budget tiebreaker** — the ranked list

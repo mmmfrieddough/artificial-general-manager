@@ -6,8 +6,8 @@
 schema: espn-mechanics/manifest@1
 season: 2026
 surfaces: [espn-fantasy-web, espn-fantasy-app]
-last_verified: 2026-08-15
-reviewed: false
+last_verified: 2026-09-06
+reviewed: true
 
 evidence:
   sources: evidence/sources.yaml
