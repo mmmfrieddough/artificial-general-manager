@@ -26,6 +26,15 @@ from .draft_recap import (
     rank_rosters,
 )
 from .eligibility import SlotGraph, build_slot_graph
+from .lineups import (
+    LineupFault,
+    LineupPlayer,
+    LineupProblem,
+    LineupValidation,
+    Move,
+    Placement,
+    validate_lineup_change,
+)
 from .locks import (
     BindingDeadline,
     LockState,
@@ -53,9 +62,15 @@ __all__ = [
     "DraftedPick",
     "ExpectedPoints",
     "Lineup",
+    "LineupFault",
+    "LineupPlayer",
+    "LineupProblem",
+    "LineupValidation",
     "LockState",
+    "Move",
     "PickOutlook",
     "PlaceDisagreement",
+    "Placement",
     "PlayerGame",
     "PlayerLock",
     "Position",
@@ -79,4 +94,5 @@ __all__ = [
     "player_locks",
     "rank_rosters",
     "refuse_unsupported_board_lineup",
+    "validate_lineup_change",
 ]

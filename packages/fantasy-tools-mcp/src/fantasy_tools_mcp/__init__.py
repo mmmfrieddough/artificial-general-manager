@@ -1,6 +1,7 @@
 """Agent-facing stdio MCP adapter for deterministic fantasy calculations."""
 
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from importlib.metadata import version
 
 from fantasy_engine import (
@@ -8,6 +9,9 @@ from fantasy_engine import (
     BoardCandidate,
     Deviation,
     DraftedPick,
+    LineupPlayer,
+    LineupValidation,
+    Placement,
     RosterPlayer,
     RosterRanking,
     ValueBoard,
@@ -16,9 +20,11 @@ from fantasy_engine import (
     calibrate_baselines,
     rank_rosters,
     refuse_unsupported_board_lineup,
+    validate_lineup_change,
 )
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
+from pydantic import AwareDatetime
 
 SERVICE = "fantasy-tools-mcp"
 
@@ -126,6 +132,65 @@ def build_server() -> MCPServer:
         that starts nobody, is refused rather than ranked on the bench alone.
         """
         return rank_rosters(rosters, starting_slots=starting_slots)
+
+    @server.tool()
+    def fantasy_validate_lineup_change(
+        players: Sequence[LineupPlayer],
+        placements: Sequence[Placement],
+        starting_slots: Mapping[int, int],
+        now: AwareDatetime | None = None,
+    ) -> LineupValidation:
+        """Whether this roster can be set to `placements` from where it stands.
+
+        `players` is everyone a lineup change may place: the starters and the
+        bench, each with ESPN's own `eligible_slots`, the `slot` he holds now,
+        and `game`. A player held on injured reserve is activated by a roster
+        move rather than placed by a lineup change, so leave him out.
+
+        `game` is what his lock is read from: his team's scheduled kickoff in
+        the period and the platform's lineup lock flag for him. Pass null
+        where his team does not play, a bye being the ordinary reason. A game
+        whose start time is unpublished is not that case: pass it with
+        `kickoff` null, and he reads as movable now, the lock being real and
+        its hour unknown. Either a passed kickoff or the flag locks him.
+
+        `now` is the instant the kickoffs are read against, carrying a
+        timezone, and is this moment when left out.
+
+        `starting_slots` maps the league's own slot ids to how many of each the
+        lineup starts, with `Bench` and `IR` left out. A slot carrying a zero
+        is fine to pass through.
+
+        `placements` is the whole proposed lineup, every started player with
+        his slot; a rostered player it leaves out is benched, so a lineup
+        passed in part benches everyone it omits.
+
+        `legal` is false where any problem is named: a player not on the
+        roster, one placed twice, a slot that seats nobody, more players in a
+        slot than it seats, a player moved into a slot ESPN does not list him
+        for, or a locked player moved. A player kept in the starting slot he
+        holds is not moved, so neither his eligibility for it nor his lock is
+        checked.
+
+        `moves` is what the proposal changes, and `deadline` is when those
+        moves have to be made by: the earliest lock still ahead among the
+        players moved, with the ones already locked named beside it. While
+        any moved player's kickoff is unpublished the instant is an upper
+        bound and he is named under `unscheduled`. A proposal that moves
+        nobody has no moves and no deadline.
+
+        `vacant` names each seat the proposal leaves empty. The platform
+        accepts that, so it is a fact about the lineup rather than a problem.
+
+        A roster with nobody on it, a player on it twice, or a lineup with no
+        starting slot is refused rather than answered.
+        """
+        return validate_lineup_change(
+            players,
+            placements,
+            starting_slots=starting_slots,
+            now=now or datetime.now(UTC),
+        )
 
     return server
 

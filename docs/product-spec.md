@@ -700,7 +700,6 @@ The planned agent-facing Fantasy Tools surface is:
 
 ```text
 fantasy_optimize_current_lineup
-fantasy_enumerate_legal_lineups
 fantasy_compare_lineup_scenarios
 fantasy_validate_lineup_change
 fantasy_rank_available_players

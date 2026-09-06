@@ -521,6 +521,7 @@ dependencies = [
     { name = "fantasy-engine" },
     { name = "fantasy-telemetry" },
     { name = "mcp" },
+    { name = "pydantic" },
 ]
 
 [package.metadata]
@@ -528,6 +529,7 @@ requires-dist = [
     { name = "fantasy-engine", editable = "packages/fantasy-engine" },
     { name = "fantasy-telemetry", editable = "packages/fantasy-telemetry" },
     { name = "mcp", specifier = ">=2.0.0" },
+    { name = "pydantic", specifier = ">=2" },
 ]
 
 [[package]]
