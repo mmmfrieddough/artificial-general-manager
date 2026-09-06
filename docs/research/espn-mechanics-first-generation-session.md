@@ -140,25 +140,28 @@ consistent with variation but does not establish it.
 
 ## 7. Size
 
-Character counts of the authored source, with tokens estimated at 3.7
-characters per token. **These are estimates, not measurements**; issue #81 owns
-tokenizer measurement against the pinned model, and `docs/context-plan.md` §4
-requires measurements rather than estimates before a mode is selected.
+Measured on September 6, 2026 with `o200k_base`, the encoding `tiktoken`
+assigns to every GPT-5 model. The session itself had estimated 3.7 characters
+per token; the measured ratio is about 4.1, so every figure came in under its
+estimate. `docs/context-plan.md` §4 requires measurements rather than estimates
+before a mode is selected, and these are the measurements.
 
-| | Characters | Estimated tokens | Planning range |
+Frontmatter and each module's `## Evidence and unknowns` section are maintainer
+apparatus with no reader in the agent, so the stripped row is the one to plan
+against.
+
+| | Characters | Tokens | Planning range |
 | --- | ---: | ---: | --- |
-| All 15 module files | 121,982 | ~33,000 | 25,000–50,000 (`CTX-MECH-FULL`) |
-| `Core mechanics` sections | 23,533 | ~6,400 | 8,000–15,000 (`CTX-MECH-CORE`) |
+| All 15 module files as authored | 124,230 | 32,294 | 25,000 to 50,000 (`CTX-MECH-FULL`) |
+| Full handbook, frontmatter and evidence sections dropped | 73,550 | 17,583 | 25,000 to 50,000 (`CTX-MECH-FULL`) |
+| `Core mechanics` sections, each under its module's title | 24,961 | 6,078 | 8,000 to 15,000 (`CTX-MECH-CORE`) |
 
-Whether the build strips frontmatter is #80's to decide; the two module rows
-bracket the answer.
+**The full handbook lands below its planning range** once stripped, and inside
+it only as authored. Nothing here argues against the full inclusion
+`FR-MECH-004` and ADR 0013 already prefer; it is cheaper than planned.
 
-The full handbook lands **inside** its planning range, in the lower half.
-Nothing here argues against the full inclusion `FR-MECH-004` and ADR 0013
-already prefer.
-
-**The core lands below its floor**, which is the finding worth carrying to #66
-and #80: either the core is thinner than the plan assumed, or the plan's floor
+**The core lands below its floor**, which is the finding worth carrying to #66:
+either the core is thinner than the plan assumed, or the plan's floor
 was set against a differently scoped extraction. The second reading matters
 more than it sounds, because a fallback that is too thin to answer a question
 alone is not a fallback. Neither figure decides anything on its own — #66
@@ -203,7 +206,6 @@ is only what §10 could not have known:
 
 For other issues:
 
-- **#81** — replace the estimates in §7 with tokenizer measurements.
 - **#66** — the core-size finding in §7 is an input to the mode decision.
 - **#82** — the maintainer skill should use the API path in O-03; article ids
   are already this handbook's source ids, so a revalidation can re-fetch exactly
