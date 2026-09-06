@@ -75,6 +75,11 @@ deployed installation's read cache rather than through a live call, against
 the production league and the September 5 test capture. It adds one section
 and one row to §4.2 and corrects that table's reading of `displayName`.
 
+The player filter grammar, §5, gained two rows on **September 6, 2026**, read
+against the same league through the project's own transport adapter:
+`filterSlotIds` narrows the pool by lineup eligibility, and a key ESPN does not
+recognize is dropped rather than refused.
+
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
 asset. What it yields is what ESPN's own client believes, which is **weaker than
@@ -779,6 +784,14 @@ only through the `/teams/{teamId}` sub-resource in §2. Filtering of
 `transactions` exists but was not exercised. `schedule` was, and §4.8 records
 its grammar and the trap in it.
 
+#### 5.1 A filter ESPN does not recognize is not refused
+
+Two of the rows below were read on **September 6, 2026** against the same test
+league, through the project's own transport adapter. They are what a pool read
+narrowed to one position rests on, and the second is why the adapter validates
+a slot before sending it: the wire cannot be relied on to reject a filter it
+does not implement.
+
 **Observed.** `players.filterIds` selects an exact set and is the one player
 filter that needs neither a `limit` nor a sort: `{"filterIds":{"value":
 [4429795,-16033]}}` returned those two rows and no others. Negative ids work,
@@ -803,6 +816,8 @@ X-Fantasy-Filter: {"players":{"filterStatus":{"value":["FREEAGENT","WAIVERS"]},
 | Total count | **Not exposed anywhere.** The response carries only `players` and `positionAgainstOpponent`, so a short page is the only completeness signal |
 | No filter header at all | A default page of **50 rows**, 190 KB. Not the whole pool |
 | A filter with no `limit` | **The whole matching set, unbounded.** `FREEAGENT` plus `WAIVERS` was 963 rows and 3.2 MB; every status was 1027 rows and 3.7 MB. Sending a filter is what removes the default page |
+| `filterSlotIds` | Narrows to players **eligible at** any of those lineup slots, which is wider than the position a player is listed at. `[2]` returned 8 rows all eligible at slot 2 where the same request without it returned 2 of 8; `[2,6]` returned a mix of both. Observed September 6, 2026 alongside `filterStatus`, `limit` and `sortPercOwned`; whether it stands alone without a sort is untested. The name is ESPN's own client's rather than anything published (§5.1) |
+| A key inside `players` that ESPN does not recognize | **Dropped in silence.** `filterNonsenseXyz` returned the same 8 rows as no filter at all, `200` and no warning. Unlike an unrecognized *collection*, which `400`s and names the four it knows, so a misspelled player filter reads as one that matched everything |
 
 Status distribution over the full pool: `FREEAGENT` 962, `ONTEAM` 64,
 `WAIVERS` 1, summing to the 1027 an all-status read returns.

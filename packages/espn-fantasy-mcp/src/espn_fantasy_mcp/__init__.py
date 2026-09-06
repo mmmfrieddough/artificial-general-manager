@@ -1,7 +1,7 @@
 """Agent-facing stdio MCP adapter for ESPN Fantasy."""
 
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from importlib.metadata import version
 from typing import Annotated, Literal
 
@@ -17,7 +17,7 @@ from espn_fantasy import (
     DraftSchedule,
     EspnCredentials,
     FantasyLeague,
-    PlayerRead,
+    Player,
     ProTeam,
     Roster,
     RosterEntry,
@@ -106,6 +106,37 @@ the three characters a roster row uses."""
 
 
 @dataclass(frozen=True)
+class RecentGame:
+    season: int
+    week: int
+    points: float | None
+
+
+@dataclass(frozen=True)
+class PlayerRow:
+    player_id: int
+    name: str
+    position: str
+    pro_team: str
+    status: str
+    fantasy_team: str | None
+    injury: str | None
+    eligible: tuple[str, ...]
+    locks: tuple[str, ...]
+    projected_points: float | None
+    season_projected_points: float | None
+    season_points: float | None
+    recent: tuple[RecentGame, ...]
+
+
+@dataclass(frozen=True)
+class PlayerReport:
+    projected_week: int
+    age_seconds: float
+    players: tuple[PlayerRow, ...]
+
+
+@dataclass(frozen=True)
 class RosterSlot:
     slot: str
     player_id: int
@@ -128,52 +159,108 @@ class TeamRoster:
     players: tuple[RosterSlot, ...]
 
 
+STATUS_NAMES = {
+    "ONTEAM": "rostered",
+    "FREEAGENT": "free agent",
+    "WAIVERS": "waivers",
+}
+"""ESPN's pool status. A token outside this reaches the agent as ESPN sent it
+rather than as one of these."""
+
+
 @dataclass(frozen=True)
-class _RosterNames:
-    """What one roster read is written in terms of, from three other reads."""
+class _LeagueNames:
+    """What a row is written against, from the three reads that carry it."""
 
     teams: Mapping[int, Team]
     slots: Mapping[int, str]
     starting_slots: Collection[int]
     pro_teams: Mapping[int, ProTeam]
+    current_scoring_period: int
+
+
+def _position(player: Player) -> str:
+    return POSITION_NAMES.get(
+        player.default_position_id, f"position {player.default_position_id}"
+    )
+
+
+def _pro_team(player: Player, names: _LeagueNames) -> str:
+    pro_team = names.pro_teams.get(player.pro_team_id)
+    return f"team {player.pro_team_id}" if pro_team is None else pro_team.abbrev
+
+
+def _eligible(player: Player, names: _LeagueNames) -> tuple[str, ...]:
+    """Where this league's lineup could start him, which `position` does not
+    settle: the flex slots admit different sets."""
+    return tuple(
+        _slot_name(names.slots, slot)
+        for slot in sorted(player.eligible_slots)
+        if slot in names.starting_slots
+    )
+
+
+def _locks(player: Player) -> tuple[str, ...]:
+    return tuple(
+        lock
+        for lock, closed in (
+            ("lineup", player.lineup_locked),
+            ("roster", player.roster_locked),
+            ("trade", player.trade_locked),
+        )
+        if closed
+    )
 
 
 def _slot_name(names: Mapping[int, str], slot_id: int) -> str:
     return names.get(slot_id, f"slot {slot_id}")
 
 
-def _roster_slot(entry: RosterEntry, names: _RosterNames) -> RosterSlot:
+def _roster_slot(entry: RosterEntry, names: _LeagueNames) -> RosterSlot:
     player = entry.player
-    pro_team = names.pro_teams.get(player.pro_team_id)
     return RosterSlot(
         slot=_slot_name(names.slots, entry.lineup_slot_id),
         player_id=player.player_id,
         name=player.name,
-        position=POSITION_NAMES.get(
-            player.default_position_id, f"position {player.default_position_id}"
-        ),
-        pro_team=f"team {player.pro_team_id}" if pro_team is None else pro_team.abbrev,
+        position=_position(player),
+        pro_team=_pro_team(player, names),
         injury=player.injury_status,
-        eligible=tuple(
-            _slot_name(names.slots, slot)
-            for slot in sorted(player.eligible_slots)
-            if slot in names.starting_slots
-        ),
-        locks=tuple(
-            lock
-            for lock, closed in (
-                ("lineup", player.lineup_locked),
-                ("roster", player.roster_locked),
-                ("trade", player.trade_locked),
-            )
-            if closed
-        ),
+        eligible=_eligible(player, names),
+        locks=_locks(player),
         projected_points=None if entry.projection is None else entry.projection.points,
     )
 
 
+def _player_row(
+    player: Player, names: _LeagueNames, *, season: int, scoring_period: int
+) -> PlayerRow:
+    team = names.teams.get(player.on_team_id)
+    week = player.pregame_projection(season=season, scoring_period=scoring_period)
+    projected = player.season_projection(season=season)
+    scored = player.season_result(season=season)
+    return PlayerRow(
+        player_id=player.player_id,
+        name=player.name,
+        position=_position(player),
+        pro_team=_pro_team(player, names),
+        status=STATUS_NAMES.get(player.pool_status, player.pool_status),
+        fantasy_team=None if team is None else team.name,
+        injury=player.injury_status,
+        eligible=_eligible(player, names),
+        locks=_locks(player),
+        projected_points=None if week is None else week.points,
+        season_projected_points=None if projected is None else projected.points,
+        season_points=None if scored is None else scored.points,
+        recent=tuple(
+            RecentGame(season=line.surface.season, week=week_number, points=line.points)
+            for line in player.recent_results()
+            if (week_number := line.surface.scoring_period) is not None
+        ),
+    )
+
+
 def _team_roster(
-    roster: Roster, names: _RosterNames, *, your_team_id: int
+    roster: Roster, names: _LeagueNames, *, your_team_id: int
 ) -> TeamRoster:
     team = names.teams[roster.team_id]
     entries = sorted(
@@ -544,18 +631,19 @@ def build_server(
             for team in sorted(teams, key=lambda team: team.playoff_seed)
         )
 
-    async def roster_names(installation: Installation) -> _RosterNames:
+    async def league_names(installation: Installation) -> _LeagueNames:
         season, league_id = installation.season, installation.league_id
         league = await read_league(espn, season=season, league_id=league_id)
         teams = await read_teams(espn, season=season, league_id=league_id)
         schedule = await read_nfl_season_schedule(
             espn, season=season, max_age=PRO_TEAM_MAX_AGE
         )
-        return _RosterNames(
+        return _LeagueNames(
             teams={team.team_id: team for team in teams},
             slots=league.roster.lineup_slot_names,
             starting_slots=frozenset(league.roster.starting_slot_counts),
             pro_teams=schedule.teams,
+            current_scoring_period=league.current_scoring_period,
         )
 
     @server.tool()
@@ -583,7 +671,7 @@ def build_server(
         and every other figure, comes from `espn_get_players`.
         """
         installation = read_installation()
-        names = await roster_names(installation)
+        names = await league_names(installation)
         wanted = installation.team_id if team_id is None else team_id
         if wanted not in names.teams:
             raise ValueError(f"ESPN lists no team {wanted} in this league")
@@ -604,7 +692,7 @@ def build_server(
         whole league: who holds a player, or what every team has.
         """
         installation = read_installation()
-        names = await roster_names(installation)
+        names = await league_names(installation)
         rosters = await read_rosters(
             espn, season=installation.season, league_id=installation.league_id
         )
@@ -674,104 +762,16 @@ def build_server(
             espn, season=installation.season, league_id=installation.league_id
         )
 
-    @server.tool()
-    async def espn_get_players(
-        player_ids: Annotated[Sequence[int] | None, Field(min_length=1)] = None,
+    async def player_report(
+        names: _LeagueNames,
+        installation: Installation,
+        *,
+        scoring_period: int,
+        player_ids: Sequence[int] | None = None,
         pool_statuses: Sequence[str] | None = None,
-        limit: Annotated[int, Field(ge=1)] = DEFAULT_POOL_LIMIT,
-        surfaces: Sequence[str] | None = None,
-        scoring_period: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = (
-            None
-        ),
-    ) -> PlayerRead:
-        """What ESPN publishes for these players, under this league's scoring.
-
-        `player_ids` names an exact set, and a defence is addressed by the
-        negative id it carries everywhere else. An id ESPN does not know comes
-        back absent rather than as a failure, so compare what arrived against
-        what you asked for.
-
-        Without `player_ids` this reads a pool you have not named, ordered by
-        how widely a player is owned and cut off at `limit`, which is how a
-        first read finds who exists. `pool_statuses` narrows it to players in
-        those states, and omitting it takes them all. A pool read is a slice
-        rather than the whole league: what falls past `limit` is absent for
-        that reason and not because ESPN holds nothing, so raise the bound or
-        narrow the statuses rather than concluding a player is unavailable.
-
-        **A result too large for one reply is cut, and what is missing is not
-        marked.** The runtime caps a tool result well below the size of this
-        league's pool, so ask for tens of players at a time rather than
-        hundreds: roughly fifty with one surface named, fewer with more. Read
-        the pool in successive bounded calls and carry what each returned,
-        rather than raising `limit` until a reply arrives short.
-
-        `scoring_period` is the week to project, and defaults to the
-        week the league is on; ESPN publishes no weekly figure past the last
-        week this accepts.
-
-        `surfaces` keeps only the figures named, and taking them all is the
-        default. The four names are `projection:season`, `projection:week`,
-        `actual:season` and `actual:week`; anything else is refused rather than
-        matched against nothing. ESPN sends six surfaces per player and a
-        season-long ranking reads one of them, so naming the one you want is
-        what makes a whole-pool read fit where the full record would not. It
-        selects among what arrived; it cannot ask ESPN for less.
-
-        `draft_ranks` on each player is ESPN's own pre-draft ordering, keyed by
-        the scoring it was drawn for. `PPR` and `STANDARD` are the two to
-        choose between, and the league's own scoring rules decide which: a
-        league scoring receptions reads `PPR`. It orders who goes when and
-        forecasts nothing.
-
-        Every figure arrives with the surface it belongs to, and the four are
-        different questions that must not be answered with one another. A
-        `projection` over a `week` whose `scoring_period` is the one asked for
-        is ESPN's pregame forecast, applied to this league's scoring rules; it
-        is the only forecast there is, and where it is absent nothing may stand
-        in for it. A `projection` over a `season` is a full-season total
-        carrying no injury discount. An `actual` over a `week` is a game ESPN
-        has scored, identified by the NFL `game_id` it was scored in; nothing
-        published says whether that game has finished, so a week now being
-        played is a total still moving. The most recent of those come back,
-        reaching into last season to fill the window. An `actual` over a
-        `season` is the running total for the season being read, and no other
-        season's arrives.
-
-        `points` is ESPN's central estimate and nothing more: not a mean, a
-        median, a floor, or a ceiling, and no spread is published beside it.
-        `average` is per-game and populated on season surfaces alone.
-
-        **`points` of null is unknown, never zero.** ESPN sends a total of zero
-        for a figure it holds no data for, so the number alone cannot be
-        trusted: `component_count` is how many raw stats back it, and zero of
-        them is what makes the total meaningless. A played game really worth
-        nothing arrives with components and a real zero, and a weekly total can
-        also be genuinely negative, so a total that is merely falsy says
-        nothing on its own.
-
-        `age_seconds` is how long ago ESPN last confirmed these figures. Zero
-        is a figure ESPN stands behind now, and anything above it was reused
-        rather than asked for, which for a projection is not the same thing.
-
-        `injury_status` is ESPN's designation, absent on every defence and on
-        players ESPN publishes none for, which is unknown rather than
-        available.
-        `lineup_locked`, `roster_locked` and `trade_locked` are what has already
-        closed for this player.
-
-        `eligible_slots` is the authoritative statement of where a player may
-        be placed, starting slots and holding ones alike, in the lineup slot
-        ids `espn_get_league_settings` names. It carries slots this league
-        does not field, and ids nothing here has decoded. The remaining ids
-        and tokens are ESPN's own, and nothing else here translates them.
-        """
-        installation = read_installation()
-        if scoring_period is None:
-            league = await read_league(
-                espn, season=installation.season, league_id=installation.league_id
-            )
-            scoring_period = league.current_scoring_period
+        slot_ids: Sequence[int] | None = None,
+        limit: int | None = None,
+    ) -> PlayerReport:
         read = await read_players(
             espn,
             season=installation.season,
@@ -779,39 +779,127 @@ def build_server(
             scoring_period=scoring_period,
             player_ids=player_ids,
             pool_statuses=pool_statuses,
+            slot_ids=slot_ids,
             limit=limit,
         )
-        if surfaces is None:
-            return read
-        if not surfaces:
-            raise ValueError(
-                "surfaces names which figures to keep and an empty list names "
-                f"none; omit it to take them all, or name any of "
-                f"{', '.join(sorted(SURFACE_NAMES))}"
-            )
-        wanted = {name.strip().lower() for name in surfaces}
-        # Silently keeping nothing would read as a player ESPN publishes no
-        # figure for, which is the one answer this must never invent.
-        unknown = sorted(wanted - SURFACE_NAMES)
-        if unknown:
-            raise ValueError(
-                f"no surface named {', '.join(unknown)}; "
-                f"the names are {', '.join(sorted(SURFACE_NAMES))}"
-            )
-        return replace(
-            read,
+        return PlayerReport(
+            projected_week=read.scoring_period,
+            age_seconds=read.age_seconds,
             players=tuple(
-                replace(
+                _player_row(
                     player,
-                    stats=tuple(
-                        line
-                        for line in player.stats
-                        if f"{line.surface.kind.value}:{line.surface.horizon.value}"
-                        in wanted
-                    ),
+                    names,
+                    season=installation.season,
+                    scoring_period=read.scoring_period,
                 )
                 for player in read.players
             ),
+        )
+
+    @server.tool()
+    async def espn_get_players(
+        player_ids: Annotated[Sequence[int], Field(min_length=1)],
+        scoring_period: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = (
+            None
+        ),
+    ) -> PlayerReport:
+        """What ESPN publishes for these exact players, under this league's scoring.
+
+        `player_ids` come from a roster, the draft record, or
+        `espn_get_available_players`. A defence is addressed by the negative id
+        it carries everywhere else. An id ESPN does not know comes back absent
+        rather than as a failure, so compare what arrived against what you
+        asked for. Ask for tens at a time rather than hundreds: a result too
+        large for one reply is cut, and what is missing is not marked.
+
+        `status` is where the player is, and `fantasy_team` names the team
+        holding him where one does.
+
+        Four figures come back and they answer different questions.
+        `projected_points` is ESPN's pregame forecast for the week
+        `projected_week` names, applied to this league's scoring, and it is the
+        only forecast there is: where it is absent nothing may stand in for it.
+        `season_projected_points` is a full-season total carrying no injury
+        discount. `season_points` is what the player has actually scored this
+        season. `recent` is the most recent weeks ESPN has scored, newest
+        first, reaching into last season to fill the window, which is why each
+        one names its season.
+
+        **A figure of null is unknown, never zero.** ESPN sends a total of zero
+        for a figure it holds no data for, and this reports that as null. A
+        week really worth nothing arrives as a real zero, and a weekly total
+        can be negative.
+
+        `points` is ESPN's central estimate and nothing more: not a mean, a
+        median, a floor, or a ceiling, and no spread is published beside it.
+
+        `injury` is ESPN's designation, absent on every defence and on players
+        it publishes none for, which is unknown rather than available.
+        `eligible` is where this league's lineup could start him, and `locks`
+        what has already closed.
+
+        `age_seconds` is how long ago ESPN last confirmed these figures. Zero
+        is a figure ESPN stands behind now, and anything above it was reused,
+        which for a projection is not the same thing.
+        """
+        installation = read_installation()
+        names = await league_names(installation)
+        return await player_report(
+            names,
+            installation,
+            scoring_period=scoring_period or names.current_scoring_period,
+            player_ids=player_ids,
+        )
+
+    @server.tool()
+    async def espn_get_available_players(
+        slots: Sequence[str] | None = None,
+        limit: Annotated[int, Field(ge=1)] = DEFAULT_POOL_LIMIT,
+        scoring_period: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = (
+            None
+        ),
+    ) -> PlayerReport:
+        """Everyone nobody has rostered, most widely owned first.
+
+        Free agents and players sitting on waivers together, in the shape
+        `espn_get_players` describes and with the same reading of every figure.
+        `status` is what separates the two, and it decides whether adding one
+        is a claim or an immediate add.
+
+        `slots` narrows the pool to players this league could start in those
+        slots, named as `espn_get_league_settings` names them. It asks a wider
+        question than the position a player is listed at: `FLEX` returns
+        everyone the flex admits, and a player eligible at two slots answers
+        for both. Omitting it takes every position.
+
+        Most widely owned first is the order the pool comes back in, so this is
+        who the market rates rather than who is worth the most here, and
+        `limit` cuts it. What falls past the bound is absent for that reason
+        and not because ESPN holds nothing.
+        """
+        installation = read_installation()
+        names = await league_names(installation)
+        slot_ids = None
+        if slots is not None:
+            startable = {
+                name: slot_id
+                for slot_id, name in names.slots.items()
+                if slot_id in names.starting_slots
+            }
+            unknown = sorted(set(slots) - set(startable))
+            if unknown or not slots:
+                raise ValueError(
+                    f"this league starts no {', '.join(unknown) or 'slot at all'}; "
+                    f"it fields {', '.join(sorted(startable))}"
+                )
+            slot_ids = [startable[name] for name in slots]
+        return await player_report(
+            names,
+            installation,
+            scoring_period=scoring_period or names.current_scoring_period,
+            pool_statuses=["FREEAGENT", "WAIVERS"],
+            slot_ids=slot_ids,
+            limit=limit,
         )
 
     @server.tool()

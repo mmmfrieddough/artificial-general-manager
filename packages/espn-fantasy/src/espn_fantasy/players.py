@@ -280,6 +280,7 @@ def player_stat_filter(
     recent_results: int,
     player_ids: Sequence[int] | None,
     pool_statuses: Sequence[str] | None,
+    slot_ids: Sequence[int] | None,
     limit: int | None,
 ) -> dict[str, Any]:
     """The `X-Fantasy-Filter` body selecting players and the surfaces wanted.
@@ -287,6 +288,9 @@ def player_stat_filter(
     Asking for recent results replaces the stat set rather than adding to it,
     so every other surface has to be named by id alongside or it is dropped
     from the response without any sign that it was.
+
+    `slot_ids` selects players eligible at any of those lineup slots, which is
+    a wider question than the position a player is listed at.
     """
     surfaces = [
         StatSurface(
@@ -316,6 +320,11 @@ def player_stat_filter(
     }
     if pool_statuses is not None:
         players["filterStatus"] = {"value": list(pool_statuses)}
+    if slot_ids is not None:
+        # A key ESPN does not recognize is dropped rather than refused, so a
+        # filter that silently did nothing looks like one that matched
+        # everything. The name is observed rather than published.
+        players["filterSlotIds"] = {"value": list(slot_ids)}
     if player_ids is not None:
         players["filterIds"] = {"value": list(player_ids)}
     elif limit is not None:

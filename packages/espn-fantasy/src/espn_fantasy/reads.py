@@ -223,6 +223,7 @@ async def read_players(
     scoring_period: int,
     player_ids: Sequence[int] | None = None,
     pool_statuses: Sequence[str] | None = None,
+    slot_ids: Sequence[int] | None = None,
     limit: int | None = DEFAULT_POOL_LIMIT,
     recent_results: int = DEFAULT_RECENT_RESULTS,
     max_age: float = DEFAULT_MAX_AGE,
@@ -232,7 +233,8 @@ async def read_players(
     `scoring_period` selects the projected week: ESPN returns that one and no
     other, and nothing past `LAST_PROJECTED_WEEK`. `player_ids` names an exact
     set and supersedes `limit`; without it the read is bounded, and ordered by
-    how widely a player is owned.
+    how widely a player is owned. `slot_ids` narrows the pool to players
+    eligible at those lineup slots.
     """
     answer = await http.get_json(
         operation=PLAYERS,
@@ -245,6 +247,7 @@ async def read_players(
                 recent_results=recent_results,
                 player_ids=player_ids,
                 pool_statuses=pool_statuses,
+                slot_ids=slot_ids,
                 limit=limit,
             )
         ),

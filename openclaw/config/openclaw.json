@@ -23,6 +23,7 @@
             "espn_get_draft_board",
             "espn_get_draft_results",
             "espn_get_players",
+            "espn_get_available_players",
             "espn_build_draft_board",
             "espn_submit_draft_board"
           ],
