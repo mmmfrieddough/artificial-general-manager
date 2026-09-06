@@ -5,12 +5,52 @@
       - agm_telegram_bot_token | default("") | length > 0
       - agm_codex_auth_json | default("") | length > 0
       - agm_owner_telegram_id | default("") is match('[0-9]+\Z')
+      - agm_healthchecks_api_key | default("") | length > 0
+      - agm_check_name | default("") | length > 0
     fail_msg: >-
       The deployment has to supply agm_telegram_bot_token, agm_codex_auth_json,
-      and agm_owner_telegram_id as a bare number. Without a token or a
-      credential the unit starts, fails, and exhausts its restart limit inside
-      the first ten seconds of the boot; without a usable id the gateway runs
-      and answers nobody.
+      agm_owner_telegram_id as a bare number, agm_healthchecks_api_key, and
+      agm_check_name. Without a token or a credential the unit starts, fails,
+      and exhausts its restart limit inside the first ten seconds of the boot;
+      without a usable id the gateway runs and answers nobody; without the key
+      and a name there is no external check for the host to ping, and it runs
+      unmonitored.
+
+# First, and from here rather than from the host, so that a key the service
+# refuses stops the run before anything on the host has changed. The check is
+# matched by name and converged like the provider's resources: a rerun finds
+# it, resets its period and grace, and attaches every integration the project
+# holds, so one added later reaches the check on the next deploy.
+- name: Register the external liveness check
+  ansible.builtin.uri:
+    url: "{{ agm_healthchecks_api }}/checks/"
+    method: POST
+    headers:
+      X-Api-Key: "{{ agm_healthchecks_api_key }}"
+    body_format: json
+    body:
+      name: "{{ agm_check_name }}"
+      timeout: "{{ agm_health_period | int }}"
+      grace: "{{ agm_health_grace | int }}"
+      channels: "*"
+      unique: ["name"]
+    status_code: [200, 201]
+    return_content: true
+  delegate_to: localhost
+  register: agm_check
+  # The answer carries the ping URL, which is a bearer token.
+  no_log: true
+  failed_when: false
+  changed_when: agm_check.status == 201
+
+# Apart from the task above, whose every word is hidden with the answer.
+- name: Stop when the check was not registered
+  ansible.builtin.assert:
+    that: agm_check.status in [200, 201]
+    fail_msg: >-
+      Registering the external liveness check answered
+      {{ agm_check.status }}, where -1 is no answer at all. The host was left
+      as it was.
 
 # The provider's image ships `PasswordAuthentication yes`, so this is the line
 # that closes it rather than a restatement.
@@ -205,6 +245,15 @@
   no_log: true
   notify: Restart the gateway
 
+# Its own file rather than a line in the gateway's, so that the ping URL is in
+# the environment of the collector alone.
+- name: Deliver the check's ping URL
+  ansible.builtin.copy:
+    dest: "{{ agm_config_dir }}/health.env"
+    mode: "0600"
+    content: "HEALTHCHECKS_PING_URL={{ agm_check.json.ping_url }}\n"
+  no_log: true
+
 # The release reads this file rather than persisting what it holds, so a
 # replacement is picked up on the next read. `force: false` is what makes
 # rotation deleting the copy the way to replace it.
@@ -237,6 +286,13 @@
   ansible.builtin.template:
     src: context-probe.sh.j2
     dest: /usr/local/bin/agm-context-probe
+    mode: "0755"
+
+- name: Install the health collector
+  ansible.builtin.copy:
+    src: "{{ agm_source_dir }}/infra/health/collect.py"
+    dest: /usr/local/lib/agm/collect-health.py
+    remote_src: true
     mode: "0755"
 
 # The image ships no drop-in directory for it.
@@ -277,6 +333,18 @@
     - Restart Fantasy Events
     - Restart the gateway
 
+# Its own task rather than an entry in the loop above: those units restart the
+# gateway when they change, and this pair restarts only the timer.
+- name: Install the liveness units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    mode: "0644"
+  loop:
+    - agm-health.service
+    - agm-health.timer
+  notify: Restart the health timer
+
 - name: Enable the workspace assembly
   ansible.builtin.systemd_service:
     name: agm-workspace.service
@@ -304,6 +372,15 @@
 - name: Enable Fantasy Events
   ansible.builtin.systemd_service:
     name: fantasy-events.service
+    enabled: true
+    state: started
+    daemon_reload: true
+
+# Last, once the units it reports on are up, so the first push does not page
+# the owner about a gateway this run had not started yet.
+- name: Enable the health timer
+  ansible.builtin.systemd_service:
+    name: agm-health.timer
     enabled: true
     state: started
     daemon_reload: true

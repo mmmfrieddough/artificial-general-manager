@@ -8,12 +8,14 @@ that file includes, which is the division `docs/architecture.md` §9.3 draws.
 
 The server keeps the distribution image it was created from. Nothing repartitions
 it, and the keys the provider installed at creation are what reach it, so the
-only things delivered from outside the repository are the three the agent needs:
-the bot token, which reaches the Gateway through `/etc/openclaw/secrets.env`;
-the owner's numeric Telegram id, which the role renders into the
-`/etc/openclaw/installation.json` the configuration includes; and the Codex
-credential the model route authenticates with. The deploy writes all three on
-every run.
+only things delivered from outside the repository are the three the agent needs
+and one the host needs for itself. The agent's three: the bot token, which
+reaches the Gateway through `/etc/openclaw/secrets.env`; the owner's numeric
+Telegram id, which the role renders into the `/etc/openclaw/installation.json`
+the configuration includes; and the Codex credential the model route
+authenticates with. The host's one is the ping URL of the external liveness
+check, in `/etc/openclaw/health.env`, which only the collector below reads. The
+deploy writes all four on every run.
 
 The Codex credential is delivered rather than installed. `secrets.env` is read
 by systemd as root before the service drops privileges, so root may keep it; the
@@ -92,3 +94,30 @@ tracked lockfile, so the console scripts `openclaw.json` names as bare commands
 resolve on the unit's `PATH`. That puts a package index on the path of a
 rebuild, which a closure did not: a deploy needs the index reachable and the
 locked versions still published.
+
+## The liveness signal
+
+`agm-health.timer` runs `agm-health.service` every five minutes, and from two
+minutes after a boot. The service is a oneshot that runs the collector at
+`/usr/local/lib/agm/collect-health.py` as the Gateway's user, with the ping
+URL in its environment from `/etc/openclaw/health.env`, which systemd reads as
+root before the service drops privileges. `infra/health/README.md` covers what
+the collector reads, what it alarms on, and what the body it pushes carries.
+
+The check it pushes to is registered by the deploy, from the runner, before
+anything on the host changes: matched by the server's name and converged on
+every run, with its period set to the timer's cadence and a grace of twenty
+minutes past that. Both values come from the role's defaults, so the timer and
+the check cannot disagree. The grace is what stops a reboot or a deploy onto a
+bare server from paging the owner; a host that stays silent past it is what
+does. Teardown retires the check by the same name after the host is gone.
+
+The service is deliberately not supervised into a retry loop and the timer is
+not persistent: a push that never arrives is the signal, and the check is what
+notices. The timer is enabled last, once the units it reports on are up, so the
+first push after a deploy does not report a gateway the run had not started
+yet.
+
+Nothing about this reaches the agent. No unit, file, or tool here is in its
+workspace or its catalog, and a failing agent is never asked to report on
+itself.

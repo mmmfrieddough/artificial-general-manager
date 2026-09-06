@@ -1,0 +1,12 @@
+[Unit]
+Description=Push the deployment's health every {{ agm_health_period }} seconds
+
+[Timer]
+# Long enough after a boot for the gateway to be up, and well inside the
+# check's grace. A timer started later than that fires once straight away.
+OnBootSec=2min
+OnUnitActiveSec={{ agm_health_period }}s
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

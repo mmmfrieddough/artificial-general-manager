@@ -37,15 +37,21 @@ The last task prints the public IPv4 address, and writes it to
 address, so nothing may record one.
 
 Configuring the host is the separate step, against the address that came back.
-`TELEGRAM_BOT_TOKEN`, `CODEX_AUTH_JSON`, and `AGM_OWNER_TELEGRAM_ID` are read
-from the environment rather than passed with `-e`, which would put them in each
-task's process arguments:
+`TELEGRAM_BOT_TOKEN`, `CODEX_AUTH_JSON`, `AGM_OWNER_TELEGRAM_ID`, and
+`HEALTHCHECKS_API_KEY` are read from the environment rather than passed with
+`-e`, which would put them in each task's process arguments. The name is what
+the external liveness check is matched by, and the server's name is the one to
+give it:
 
 ```console
 TELEGRAM_BOT_TOKEN=... CODEX_AUTH_JSON="$(cat auth.json)" AGM_OWNER_TELEGRAM_ID=... \
+  HEALTHCHECKS_API_KEY=... \
   uv run ansible-playbook infra/ansible/host.yml -i "1.2.3.4," \
-  --private-key ~/.ssh/deploy
+  --private-key ~/.ssh/deploy -e agm_check_name=agm
 ```
+
+The play's first act is registering that check from the machine running it,
+so a key the service refuses stops the run before the host has changed.
 
 ## Tearing it down
 
@@ -56,12 +62,14 @@ one starts. The registered SSH keys are left alone, so the next provisioning run
 starts from the keys it already has.
 
 ```console
-HCLOUD_TOKEN=... uv run ansible-playbook infra/ansible/teardown.yml -e hetzner_host_name=agm
+HCLOUD_TOKEN=... HEALTHCHECKS_API_KEY=... \
+  uv run ansible-playbook infra/ansible/teardown.yml -e hetzner_host_name=agm
 ```
 
-That is the provider's half. Retiring the external liveness check is a step in
-the teardown workflow rather than a task here, so a run of this playbook alone
-leaves the check alerting over a host that is gone (`infra/README.md`).
+Its last task retires the external liveness check matched by the same name,
+after the host is gone, since a check that outlives its host alerts forever
+(`infra/README.md`). It refuses to start without the key rather than destroy
+the host and leave the check.
 
 ## Variables
 
@@ -76,7 +84,17 @@ leaves the check alerting over a host that is gone (`infra/README.md`).
 | `hetzner_host_firewall_rules` | inbound SSH | Rules as the collection's `firewall` module takes them. No outbound rule means all egress is allowed |
 | `hetzner_host_address_file` | unset | Where to write the server's public IPv4. Nothing is written when it is unset |
 
-Neither required variable has a default. An empty or absent one stops the run
+`host.yml` takes one more, and the two below it are defaults it renders into
+both the timer and the check, so the two cannot disagree:
+
+| Variable | Default | What it is |
+| --- | --- | --- |
+| `agm_check_name` | required | Names the external liveness check, and is therefore the key it is matched by. Give it the server's name |
+| `agm_health_period` | `300` | Seconds between pushes, and the period the check expects one in |
+| `agm_health_grace` | `1200` | Seconds the check waits past the period before it alerts. Longer than a reboot and than a deploy onto a bare server |
+| `agm_healthchecks_api` | `https://healthchecks.io/api/v3` | The management API the check is registered with. The self-hosted build answers the same API at its own address |
+
+Neither required provisioning variable has a default. An empty or absent one stops the run
 with the variable named, and before the server is created, which is the point: a
 server created with no SSH key is unreachable and still billed.
 

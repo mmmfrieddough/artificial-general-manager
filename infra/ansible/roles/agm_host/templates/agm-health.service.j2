@@ -1,0 +1,20 @@
+[Unit]
+Description=Push the deployment's health to the external check
+# After the units it reports on, so that a boot does not report the gateway
+# down before it has been started.
+After=openclaw-gateway.service fantasy-events.service
+
+[Service]
+Type=oneshot
+User={{ agm_user }}
+Group={{ agm_group }}
+# The ping URL is a bearer token. systemd reads the file as root before the
+# service drops privileges, so the collector's user never has to.
+EnvironmentFile={{ agm_config_dir }}/health.env
+ExecStart=/usr/bin/python3 /usr/local/lib/agm/collect-health.py \
+    --state-dir {{ agm_state_dir }} \
+    --agm-state {{ agm_state_dir }}/.local/state/agm \
+    --agent main \
+    --unit agm-workspace.service \
+    --unit openclaw-gateway.service \
+    --unit fantasy-events.service

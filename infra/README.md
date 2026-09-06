@@ -17,7 +17,16 @@ image it was created from, so a first run and a converge are the same playbook
 against a host that either already has what it asks for or does not. Converging
 an existing host replaces no data.
 
-`infra/host/README.md` covers the configuration that playbook applies.
+Configuring starts by registering the external liveness check the host will
+ping, from the runner rather than the host. The check is matched by the same
+name as the server and converged the same way: a run finds it or creates it,
+sets its period and grace, and attaches every integration the Healthchecks.io
+project holds, so the alert channels are configured once on the project and
+reach the check on the next deploy. Only the ping URL the registration answers
+with is delivered to the host.
+
+`infra/host/README.md` covers the configuration that playbook applies, and the
+collector that pushes to the check.
 
 Then the deploy checks that the installed configuration loads as the user the
 assistant runs as, asks that assistant for one turn, and reads what the runtime
@@ -52,14 +61,11 @@ then destroys rather than archives. `USER.md` and `MEMORY.md`, which sit in the
 workspace under `/var/lib/agm/`, and the activity record are the owner's to copy
 off over SSH first; nothing here does it for them.
 
-Its last step retires the external liveness check, which the playbook does not
-touch. A dead man's switch that outlives what it watches alerts forever, and an
-owner trained to dismiss it will dismiss the real one. Until a ping URL is
-configured there is no check to retire, and the run says so in its summary.
-
-Retiring it leaves `HEALTHCHECKS_PING_URL` naming a check that no longer exists,
-so a later deploy needs a fresh check and that secret replaced. Left as it is,
-the host pings a URL nothing answers and the deployment runs unmonitored.
+Its last task retires the external liveness check matched by the same name,
+after the host is gone. A dead man's switch that outlives what it watches
+alerts forever, and an owner trained to dismiss it will dismiss the real one.
+Where no check by that name exists there is nothing to retire, and the run
+says so. The next deploy registers a fresh one.
 
 ## Secrets and variables
 
@@ -74,11 +80,8 @@ in run logs.
 | `TELEGRAM_BOT_TOKEN` | Secret | The bot the assistant answers as. Written to the host, and a second installation must never share one | BotFather's `/newbot`, which answers with the token |
 | `AGM_OWNER_TELEGRAM_ID` | Secret | The owner's numeric Telegram user id, which is the only account the assistant answers. Written into the host's `installation.json` on every run | Message the bot once and read the sender back from the Bot API, which `openclaw/config/README.md` covers. Held as a secret rather than a variable so that a run log on a public repository does not carry it (ADR 0057) |
 | `CODEX_AUTH_JSON` | Secret | Contents of the Codex CLI's `auth.json`, which is what the model route authenticates with. Delivered on every run, installed once | `codex login` on a machine with a browser, then the contents of `~/.codex/auth.json`. That file is rewritten whenever the CLI refreshes, so a copy taken here goes stale on its own schedule |
-| `HEALTHCHECKS_API_KEY` | Secret | Management key for the external liveness check. Teardown deletes the check with it | The project's API key on Healthchecks.io |
-| `HEALTHCHECKS_PING_URL` | Secret | The check's ping URL, which is the bearer token that identifies it. Unset means no check exists yet | The check's own ping URL on Healthchecks.io, once a check exists |
+| `HEALTHCHECKS_API_KEY` | Secret | Read-write key for the Healthchecks.io project. Deploy registers the check with it and teardown retires it; the host never holds it | The project's API key under its settings on Healthchecks.io. The project's own integrations are what the check alerts through, so Telegram and email are added there before the first deploy |
 | `HETZNER_HOST_NAME` | Variable | Names the server and its firewall, and is what teardown asks to have typed back | Chosen here. Nothing outside the deployment cares what it is |
 | `HETZNER_HOST_SSH_KEYS` | Variable | JSON list of `{"name": ..., "public_key": ...}`, passed to the playbook as it stands | Written by hand, pairing a name with each public key that should reach the host |
 
-Everything but the two Healthchecks values has to be set before the first deploy
-is dispatched. Those two belong to teardown, which retires the check the host
-pings, and stay unset until a check exists.
+Everything has to be set before the first deploy is dispatched.

@@ -1848,9 +1848,12 @@ DNS, static IP reservation, object storage, and provider IAM are not used. A
 rebuild yields a new IPv4, which must never be hardcoded.
 
 The ADR 0039 external check is deliberately not a provider resource and not
-per-server console configuration. It is identified by its ping URL, which lives
-in the deploy secret set under `NFR-SEC-005`, so a rebuild inherits the existing
-check without reconfiguration and the disposable-host model is preserved.
+per-server console configuration. It is matched by the installation's name and
+converged by the deploy, like the three resources above, with the management
+key that lives in the deploy secret set under `NFR-SEC-005`; the ping URL it
+answers with is delivered to the host as a secret. A rebuild therefore inherits
+the existing check without reconfiguration and the disposable-host model is
+preserved.
 
 ### 9.3 Configuration and host ownership
 
@@ -1882,8 +1885,9 @@ Configuration management owns what is host-level:
 - child-process lifecycle expectations for the stdio MCP adapters;
 - journal and log-file retention, which is the §10.5 activity record's second
   half only; the session store's own retention is portable configuration;
-- the ADR 0039 health-collector timer, its cadence, and its ping URL from the
-  deploy secret set;
+- the ADR 0039 health-collector timer, its cadence, and the ping URL the deploy
+  obtains by registering the check with the management key in the deploy
+  secret set;
 - health/readiness behavior appropriate to the first release.
 
 Backups are provider-native and need no timer on the host.
