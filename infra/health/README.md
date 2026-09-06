@@ -26,7 +26,9 @@ that layout.
 | state file sizes | the read cache and the observations file, each with its write-ahead log |
 | whether a league is bound with a credential pair | the ESPN profile names a league and the credential file is there. The pair is never opened; its presence is the only fact needed |
 | last successful ESPN read per dataset | `cached_reads.retrieved_at` in the read cache, opened read-only. Both a new document and one ESPN confirmed still stands stamp the row |
-| last agent turn | the newest `lastActivityAt` in the runtime's session index under `--state-dir`, which is the last completed run that counted as activity |
+| last owner or channel turn | the newest `lastActivityAt` in the runtime's session index, which the runtime counts as activity worth reading. The reconciliation wake is documented not to move it, so this answers what the owner last saw rather than whether the system works |
+| the reconciliation wake's last run | the newest `updatedAt` across that same index, which a completed turn writes. The runtime keeps no last-run time for the wake itself, and the wake promises one turn per cadence, so the newest write is the evidence it is still running |
+| the wake's cadence | `agents.defaults.heartbeat.every` in the configuration named by `--config`, so the alarm is not measured against a second copy of the value |
 
 ## What it alarms on
 
@@ -40,6 +42,7 @@ quiet: quiet is normal on a bye and in February.
 | disk above threshold | 90 percent used | free space, or resize the host |
 | no ESPN read has succeeded | six of the events service's polls since the newest read, or since the league was bound where nothing has been read yet. Only while a league is bound with a pair | check the events service; if ESPN refuses the pair, rotate the cookies through `owner_setup` |
 | the read cache cannot be read | any error opening or querying it | read the collector's journal, then redeploy |
+| the reconciliation wake is overdue | an hour past its configured cadence, measured from the later of its last run and the gateway's own start | read the gateway's journal, then restart it or redeploy |
 
 The two transitions are not failures because they are what a restart looks
 like for a few seconds, and a deploy restarts the gateway. A crash loop is
@@ -48,8 +51,19 @@ more than a moment before dying stays under the start limit, and reads as
 active or restarting on every sample. Restarting the unit resets the count,
 so the owner action clears the alarm.
 
-Last agent turn is carried but never alarmed: turns follow the owner and the
-schedule and have no promised cadence, so any window wide enough to avoid a
+The wake is the deepest signal the collector has. Unit state says a process is
+up; only a completed turn says the runtime can still assemble a prompt, reach
+the model, and finish. A gateway wedged after startup stays `active` and shows
+nothing else, so without this alarm it is invisible until the owner asks.
+
+Its floor is the later of the wake's last run and the gateway's start, because
+a restart pushes the next wake a full interval out. Without that, every deploy
+and every reboot would page an hour after the cadence elapsed. Nothing here
+raises the cadence to shorten detection: the wake does real work, and what it
+costs is a scheduling decision rather than a monitoring one.
+
+The owner-or-channel turn line is carried but never alarmed: those turns follow
+the owner and have no promised cadence, so any window wide enough to avoid a
 false alarm would prove nothing.
 
 ## What the body carries
@@ -66,7 +80,8 @@ unit agm-workspace.service: active (exited), 0 restarts
 unit openclaw-gateway.service: active (running), 0 restarts
 unit fantasy-events.service: active (running), 0 restarts
 espn: bound, last read 2m ago; league 2m, teams 2m, transactions 2m
-agent: last turn 3h 12m ago
+tick: last completed turn 1h 47m ago, cadence 6h 0m
+agent: last owner or channel turn 3h 12m ago
 collected: 2026-09-06T14:00:00Z
 ```
 
@@ -82,9 +97,9 @@ when the components that write them do.
 
 ## Running it
 
-The timer runs it with the runtime's state directory and one `--unit` for
-each unit the role installs; `systemctl cat agm-health.service` on the host
-shows the line. It prints the body, which the journal keeps, and pushes it
+The timer runs it with the runtime's state directory, the installed
+configuration, the gateway's unit name, and one `--unit` for each unit the role
+installs; `systemctl cat agm-health.service` on the host shows the line. It prints the body, which the journal keeps, and pushes it
 once: to the check's own URL when nothing is failing, to its `/fail`
 otherwise. It exits 1 when the push did not arrive and 2 when no ping URL was
 in the environment. A lost push is what the check's grace is for, so nothing
@@ -94,7 +109,10 @@ here retries.
 by hand or run it from a checkout against a local run's state:
 
 ```console
-$ uv run python infra/health/collect.py --state-dir ~/.openclaw --no-ping
+$ uv run python infra/health/collect.py --state-dir ~/.openclaw \
+    --config openclaw/config/openclaw.json --no-ping
 ```
 
-With no `--unit` it asks systemd nothing, so that runs anywhere.
+With no `--unit` it asks systemd nothing, so that runs anywhere. With no
+`--config` no wake is configured as far as it knows, and the wake is neither
+reported nor alarmed on.

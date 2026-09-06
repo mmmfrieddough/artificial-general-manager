@@ -16,6 +16,8 @@ EnvironmentFile={{ agm_config_dir }}/health.env
 Environment=PYTHONPYCACHEPREFIX={{ agm_state_dir }}/pycache
 ExecStart={{ agm_source_dir }}/.venv/bin/python3 {{ agm_source_dir }}/infra/health/collect.py \
     --state-dir {{ agm_state_dir }} \
+    --config {{ agm_config_dir }}/openclaw.json \
+    --gateway-unit {{ agm_gateway_unit }} \
 {% for unit in agm_units %}
     --unit {{ unit }}{{ ' \\' if not loop.last }}
 {% endfor %}

@@ -17,6 +17,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from espn_fantasy.transport import CACHE_SOURCE
 from fantasy_events import POLL_INTERVAL
@@ -37,6 +38,11 @@ DISK_ALARM = 0.90
 STALE_AFTER = 6 * POLL_INTERVAL
 """Seconds without a successful ESPN read past which a bound installation is
 failing to work: six polls lost in a row rather than one slow one."""
+
+TICK_GRACE = 3600.0
+"""Seconds past the reconciliation cadence before the tick counts as overdue.
+A tick's own turn takes minutes, and the floor below already absorbs a gateway
+restart pushing the next one a full interval out."""
 
 LOOPING_RESTARTS = 3
 RECENT_RESTART = 600.0
@@ -85,6 +91,21 @@ class Espn:
 
 
 @dataclass(frozen=True)
+class Tick:
+    """The reconciliation wake: how often it is configured to run, and when a
+    turn last wrote to one of this agent's sessions.
+
+    That write is the evidence a turn completed end to end, which is the
+    deepest liveness signal available. The runtime records no last-run time
+    for the wake itself, and the field that names completed activity is
+    documented not to move on one.
+    """
+
+    interval: float | None
+    last_run: float | None
+
+
+@dataclass(frozen=True)
 class Facts:
     collected_at: float
     uptime: float
@@ -92,7 +113,9 @@ class Facts:
     files: dict[str, int | None]
     units: tuple[Unit, ...]
     espn: Espn
-    last_turn: float | None
+    last_activity: float | None
+    tick: Tick
+    gateway_unit: str | None
 
 
 class PingFailed(Exception):
@@ -186,24 +209,75 @@ def read_last_reads() -> dict[str, float]:
         cache.close()
 
 
-def read_last_turn(state_dir: Path) -> float | None:
-    """The last completed run that counted as activity, from the index the
-    runtime keeps of its sessions."""
+def _sessions(state_dir: Path) -> list[dict[str, Any]]:
     index = state_dir / "agents" / AGENT / "sessions" / "sessions.json"
     try:
         sessions = json.loads(index.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return None
+        return []
+    return [entry for entry in sessions.values() if isinstance(entry, dict)]
+
+
+def _newest(sessions: list[dict[str, Any]], field: str) -> float | None:
     stamps = [
-        entry["lastActivityAt"]
-        for entry in sessions.values()
-        if isinstance(entry, dict)
-        and isinstance(entry.get("lastActivityAt"), int | float)
+        entry[field] for entry in sessions if isinstance(entry.get(field), int | float)
     ]
     return max(stamps) / 1000.0 if stamps else None
 
 
-def collect(*, state_dir: Path, units: Sequence[str]) -> Facts:
+def read_last_activity(state_dir: Path) -> float | None:
+    """The last completed run the runtime counts as activity worth reading.
+
+    Owner and channel turns only: the wake is documented not to move this, so
+    it answers what the owner last saw rather than whether the system is
+    working.
+    """
+    return _newest(_sessions(state_dir), "lastActivityAt")
+
+
+def read_tick(state_dir: Path, config: Path | None) -> Tick:
+    return Tick(
+        interval=read_tick_interval(config),
+        last_run=_newest(_sessions(state_dir), "updatedAt"),
+    )
+
+
+def read_tick_interval(config: Path | None) -> float | None:
+    """The configured wake cadence, from the file that configures it, so the
+    alarm cannot be measuring against a second copy of the value."""
+    if config is None:
+        return None
+    try:
+        payload = json.loads(config.read_text(encoding="utf-8"))
+        every = payload["agents"]["defaults"]["heartbeat"]["every"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return _seconds(every)
+
+
+def _seconds(value: object) -> float | None:
+    """A duration as the runtime takes it, where a bare number means minutes."""
+    if isinstance(value, int | float):
+        return float(value) * 60
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip().lower()
+    units = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+    scale = units.get(text[-1], 60)
+    number = text[:-1] if text[-1] in units else text
+    try:
+        return float(number) * scale
+    except ValueError:
+        return None
+
+
+def collect(
+    *,
+    state_dir: Path,
+    units: Sequence[str],
+    config: Path | None,
+    gateway_unit: str | None,
+) -> Facts:
     return Facts(
         collected_at=time.time(),
         uptime=time.clock_gettime(
@@ -213,7 +287,9 @@ def collect(*, state_dir: Path, units: Sequence[str]) -> Facts:
         files=read_file_sizes(),
         units=read_units(units),
         espn=read_espn(),
-        last_turn=read_last_turn(state_dir),
+        last_activity=read_last_activity(state_dir),
+        tick=read_tick(state_dir, config),
+        gateway_unit=gateway_unit,
     )
 
 
@@ -243,6 +319,13 @@ def failures(facts: Facts) -> list[str]:
             f"disk is {_percent(facts.disk.fraction)} used, past"
             f" {_percent(DISK_ALARM)}: free space on the host, or resize it"
         )
+    overdue = tick_overdue(facts)
+    if overdue is not None:
+        reasons.append(
+            f"no reconciliation wake has run in {_duration(overdue)}: read the"
+            " gateway's journal on the host with journalctl -u"
+            f" {facts.gateway_unit}, then restart it or redeploy"
+        )
     espn = facts.espn
     if espn.unreadable is not None:
         reasons.append(
@@ -259,6 +342,32 @@ def failures(facts: Facts) -> list[str]:
                 " pair, hand the assistant fresh cookies through owner_setup"
             )
     return reasons
+
+
+def tick_overdue(facts: Facts) -> float | None:
+    """How long the wake has been overdue, or `None` where it is not.
+
+    Measured from the later of the last run and the gateway's own start: a
+    gateway that has just come up owes nothing for a full interval, so a
+    reboot and a deploy pass without paging the owner.
+    """
+    interval = facts.tick.interval
+    if interval is None:
+        return None
+    candidates = [
+        stamp for stamp in (facts.tick.last_run, _gateway_started(facts)) if stamp
+    ]
+    if not candidates:
+        return None
+    age = facts.collected_at - max(candidates)
+    return age if age > interval + TICK_GRACE else None
+
+
+def _gateway_started(facts: Facts) -> float | None:
+    for unit in facts.units:
+        if unit.name == facts.gateway_unit and unit.active_for is not None:
+            return facts.collected_at - unit.active_for
+    return None
 
 
 def render(facts: Facts, reasons: Sequence[str]) -> str:
@@ -283,15 +392,26 @@ def render(facts: Facts, reasons: Sequence[str]) -> str:
             f"unit {unit.name}: {unit.active} ({unit.sub}), {unit.restarts} restarts"
         )
     lines.append(_espn_line(facts))
-    if facts.last_turn is None:
-        lines.append("agent: no turn recorded")
+    lines.append(_tick_line(facts))
+    if facts.last_activity is None:
+        lines.append("agent: nothing the owner has not seen")
     else:
-        lines.append(
-            f"agent: last turn {_duration(facts.collected_at - facts.last_turn)} ago"
-        )
+        since = _duration(facts.collected_at - facts.last_activity)
+        lines.append(f"agent: last owner or channel turn {since} ago")
     stamp = datetime.fromtimestamp(facts.collected_at, UTC)
     lines.append(f"collected: {stamp.strftime('%Y-%m-%dT%H:%M:%SZ')}")
     return "\n".join(lines) + "\n"
+
+
+def _tick_line(facts: Facts) -> str:
+    tick = facts.tick
+    if tick.interval is None:
+        return "tick: no wake configured"
+    cadence = _duration(tick.interval)
+    if tick.last_run is None:
+        return f"tick: no turn recorded, cadence {cadence}"
+    since = _duration(facts.collected_at - tick.last_run)
+    return f"tick: last completed turn {since} ago, cadence {cadence}"
 
 
 def _espn_line(facts: Facts) -> str:
@@ -384,11 +504,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="a systemd unit that must be running; may be repeated",
     )
     parser.add_argument(
+        "--config",
+        type=Path,
+        help="the agent's configuration, which the wake's cadence is read from",
+    )
+    parser.add_argument(
+        "--gateway-unit",
+        help="the unit whose start the wake is given an interval from",
+    )
+    parser.add_argument(
         "--no-ping", action="store_true", help="print the status and push nothing"
     )
     args = parser.parse_args(argv)
 
-    facts = collect(state_dir=args.state_dir, units=args.unit)
+    facts = collect(
+        state_dir=args.state_dir,
+        units=args.unit,
+        config=args.config,
+        gateway_unit=args.gateway_unit,
+    )
     reasons = failures(facts)
     body = render(facts, reasons)
     print(body, end="")

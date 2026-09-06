@@ -38,12 +38,16 @@ agm_state_dir: /var/lib/openclaw
 
 agm_source_dir: /opt/agm
 
+# The wake runs inside this one, so its start is what the wake is given an
+# interval from rather than paged over a deploy that restarted it.
+agm_gateway_unit: openclaw-gateway.service
+
 # Each is reported on by the liveness signal, so each has to read as active
 # while healthy.
 agm_units:
   - agm-workspace.service
   - fantasy-events.service
-  - openclaw-gateway.service
+  - "{{ agm_gateway_unit }}"
 agm_workspace: /var/lib/agm/workspace
 agm_artifacts: /var/lib/agm/assembled-context
 agm_config_dir: /etc/openclaw

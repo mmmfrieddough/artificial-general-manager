@@ -103,7 +103,10 @@ name, and from two minutes after a boot. The service is a oneshot that runs
 the Gateway's user, over the units the role installs, with the ping URL in its
 environment from `/etc/openclaw/health.env`, which systemd reads as root before
 the service drops privileges. `infra/health/README.md` covers what the
-collector reads, what it alarms on, and what the body it pushes carries.
+collector reads, what it alarms on, and what the body it pushes carries. The
+cadence it holds the reconciliation wake to comes from the installed
+configuration rather than from anything here, so the wake and the alarm that
+watches it cannot disagree.
 
 The check it pushes to is registered by the deploy, from the runner, before
 anything on the host changes: matched by the server's name and converged on

@@ -96,6 +96,7 @@ both the timer and the check, so the two cannot disagree:
 | `agm_health_period` | `300` | Seconds between pushes, and the period the check expects one in |
 | `agm_health_grace` | `1200` | Seconds the check waits past the period before it alerts. Longer than a reboot and than a deploy onto a bare server |
 | `agm_healthchecks_api` | `https://healthchecks.io/api/v3` | The management API the check is registered with. The self-hosted build answers the same API at its own address |
+| `agm_gateway_unit` | `openclaw-gateway.service` | The unit the reconciliation wake runs inside. Its start is what the wake is given an interval from, so a deploy that restarts it does not page |
 
 Neither required provisioning variable has a default. An empty or absent one stops the run
 with the variable named, and before the server is created, which is the point: a

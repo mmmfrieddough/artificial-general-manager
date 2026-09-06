@@ -4,6 +4,7 @@ already reached where it must not. None of these leaves another trace.
 """
 
 import importlib.util
+import json
 import os
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -71,17 +72,21 @@ def _bind(*, read_at: float | None) -> None:
     cache.close()
 
 
+GATEWAY = "openclaw-gateway.service"
+SIX_HOURS = 6 * 3600.0
+
+
 def _facts(collect: ModuleType, **overrides: Any) -> Any:
     facts = {
         "collected_at": NOW,
         "uptime": 86400.0,
         "disk": collect.Disk(used=10, available=90),
         "files": collect.read_file_sizes(),
-        "units": (
-            collect.Unit("openclaw-gateway.service", "active", "running", 0, 86000.0),
-        ),
+        "units": (collect.Unit(GATEWAY, "active", "running", 0, 86000.0),),
         "espn": collect.read_espn(),
-        "last_turn": NOW - 600,
+        "last_activity": NOW - 600,
+        "tick": collect.Tick(interval=SIX_HOURS, last_run=NOW - 600),
+        "gateway_unit": GATEWAY,
     }
     facts.update(overrides)
     return collect.Facts(**facts)
@@ -95,7 +100,7 @@ def test_every_alarm_fires_and_a_healthy_deployment_raises_none(
         collect,
         disk=collect.Disk(used=95, available=5),
         units=(
-            collect.Unit("openclaw-gateway.service", "failed", "failed", 3, None),
+            collect.Unit(GATEWAY, "failed", "failed", 3, None),
             collect.Unit(
                 "fantasy-events.service", "activating", "auto-restart", 412, 3.0
             ),
@@ -105,8 +110,8 @@ def test_every_alarm_fires_and_a_healthy_deployment_raises_none(
     reasons = collect.failures(facts)
 
     assert len(reasons) == 4, reasons
-    assert reasons[0].startswith("openclaw-gateway.service is failed (failed)")
-    assert "journalctl -u openclaw-gateway.service" in reasons[0]
+    assert reasons[0].startswith(f"{GATEWAY} is failed (failed)")
+    assert f"journalctl -u {GATEWAY}" in reasons[0]
     assert reasons[1].startswith(
         "fantasy-events.service has restarted 412 times, the last 3s ago"
     )
@@ -116,6 +121,71 @@ def test_every_alarm_fires_and_a_healthy_deployment_raises_none(
 
     _bind(read_at=NOW - 120)
     assert collect.failures(_facts(collect)) == []
+
+
+def test_a_wake_that_stopped_running_is_alarmed_on(
+    collect: ModuleType, home: None
+) -> None:
+    """The deepest signal there is: a gateway that is up but can no longer
+    complete a turn shows nothing else, because its unit stays active."""
+    overdue = _facts(
+        collect, tick=collect.Tick(interval=SIX_HOURS, last_run=NOW - 8 * 3600)
+    )
+
+    reasons = collect.failures(overdue)
+
+    assert len(reasons) == 1
+    assert reasons[0].startswith("no reconciliation wake has run in 8h 0m")
+    assert f"journalctl -u {GATEWAY}" in reasons[0]
+    assert "tick: last completed turn 8h 0m ago, cadence 6h 0m" in collect.render(
+        overdue, reasons
+    )
+
+    late = _facts(
+        collect, tick=collect.Tick(interval=SIX_HOURS, last_run=NOW - 6.5 * 3600)
+    )
+    assert collect.failures(late) == [], "an hour of grace absorbs a slow wake"
+
+
+def test_a_gateway_that_just_started_owes_no_wake_yet(
+    collect: ModuleType, home: None
+) -> None:
+    """Otherwise every deploy and every reboot pages the owner, since a restart
+    pushes the next wake a full interval out."""
+    restarted = _facts(
+        collect,
+        units=(collect.Unit(GATEWAY, "active", "running", 0, 120.0),),
+        tick=collect.Tick(interval=SIX_HOURS, last_run=NOW - 3 * 86400),
+    )
+
+    assert collect.failures(restarted) == []
+
+
+def test_no_configured_wake_is_never_overdue(collect: ModuleType, home: None) -> None:
+    unconfigured = _facts(collect, tick=collect.Tick(interval=None, last_run=None))
+
+    assert collect.failures(unconfigured) == []
+    assert "tick: no wake configured" in collect.render(unconfigured, [])
+
+
+def test_the_cadence_is_read_from_the_configuration_that_sets_it(
+    collect: ModuleType, tmp_path: Path
+) -> None:
+    """A second copy of the interval would be measured against a value nothing
+    keeps in step with the wake it describes."""
+    config = tmp_path / "openclaw.json"
+    config.write_text(
+        json.dumps({"agents": {"defaults": {"heartbeat": {"every": "6h"}}}}),
+        encoding="utf-8",
+    )
+
+    assert collect.read_tick_interval(config) == SIX_HOURS
+    assert collect.read_tick_interval(tmp_path / "absent.json") is None
+    # A bare number is minutes, which is the runtime's own default unit.
+    assert collect._seconds("90") == 5400
+    assert collect._seconds("30m") == 1800
+    assert collect._seconds("1d") == 86400
+    assert collect._seconds("later") is None
 
 
 def test_a_restart_that_is_old_or_alone_is_not_a_loop(
