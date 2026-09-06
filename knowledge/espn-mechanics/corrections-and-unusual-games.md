@@ -4,7 +4,7 @@ title: Stat corrections, unusual games, and platform availability
 topics: [stat-corrections, suspended-games, maintenance, live-scoring, retroactivity]
 applicability: ESPN Fantasy Football, all league types
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-360000095931
   - SRC-HC-360000099732
@@ -34,8 +34,10 @@ moves with the correction, automatically and in both box score and standings
 
 ESPN also states a hard system deadline: **all weekly scoring or stat
 corrections made by the system during the season stop at the Saturday following
-the week of the game** [CORR-C03]. That statement and the seven-day windows do
-not fit together for every game in a week; see the unknowns below.
+the week of the game** [CORR-C03]. The same article gives both that deadline and
+a seven-day window, and for a late-week game the seventh day falls after that
+Saturday, so the outer bound on a settled score is uncertain by several days
+[CORR-C13 · contradictory].
 
 **Suspended games** have a clean documented rule [CORR-C04]:
 

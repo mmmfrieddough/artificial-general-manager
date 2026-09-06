@@ -4,7 +4,7 @@ title: Projection surface semantics
 topics: [projections, methodology, weekly, season, rest-of-season, games-missed]
 applicability: ESPN Fantasy Football, 2026 NFL season
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-DOC-CLAY-PROJGUIDE-2026
   - SRC-HC-115003862972
@@ -61,7 +61,7 @@ underlying forecast [PROJ-C02 · inferred].
 ## Lifecycle and timing
 
 The projection guide is republished through the preseason and carries its own
-"Updated" date; the version this module cites is dated August 31, 2026
+"Updated" date; the version this module cites is dated September 2, 2026
 [PROJ-C05]. In-game projections update on ESPN's own cadence, which no source
 found describes.
 

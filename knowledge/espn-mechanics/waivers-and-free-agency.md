@@ -4,7 +4,7 @@ title: Waivers and free agency
 topics: [acquisitions, waivers, free-agency, faab, waiver-order, claims, drops]
 applicability: ESPN Fantasy Football, all league types
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-115003862932
   - SRC-HC-115003863672

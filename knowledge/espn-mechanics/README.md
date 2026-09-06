@@ -1,10 +1,12 @@
 # ESPN Mechanics Handbook — canonical source
 
-**Status:** First-generation authored draft. **Not reviewed, and therefore not
-authority.** Nothing here may be promoted into the runtime context path until a
-separate review session accepts it (`docs/espn-mechanics-authoring-brief.md`
-§10).
-**Last updated:** September 1, 2026
+**Status:** Reviewed and accepted on September 6, 2026 by a session that did
+not author it, which re-read every claim against the live text of every source
+it cites and corrected nine. `docs/research/espn-mechanics-acceptance-review.md`
+carries what was checked, what changed, and what the review could not establish.
+Acceptance is not installation: what reaches the agent's context is decided
+separately.
+**Last updated:** September 6, 2026
 **Related:** `docs/espn-mechanics-authoring-brief.md`, ADR 0013,
 `docs/product-spec.md` §5.4.2, `docs/architecture.md` §3.9,
 `docs/research/espn-mechanics-first-generation-session.md`

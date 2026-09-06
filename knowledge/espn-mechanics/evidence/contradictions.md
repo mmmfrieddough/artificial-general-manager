@@ -1,6 +1,7 @@
 # Recorded contradictions
 
-**Recorded:** August 15, 2026 · **Extended:** September 1, 2026 ·
+**Recorded:** August 15, 2026 ·
+**Extended:** September 1 and September 6, 2026 ·
 **Applicability:** 2026 NFL season
 
 Places where ESPN's own current documentation disagrees with itself. Each is
@@ -14,8 +15,9 @@ uncertain.
 A contradiction is resolved only by an observation of actual platform behavior
 or by ESPN republishing consistently. A read-only pass over live ESPN state on
 September 1, 2026 resolved C-04, C-06 and C-07, narrowed C-05 and C-11, and
-established that C-12 cannot be answered without a write. The rest are still
-open and untouched.
+established that C-12 cannot be answered without a write. The acceptance review
+of September 6, 2026 added C-13 and C-14 by re-reading every cited article
+against the claim it backs.
 
 ---
 
@@ -316,3 +318,44 @@ but not evidence for it. Both agree the setting is fixed once the draft starts.
 changed at a moment, not what it holds. Settling it needs a settings write
 attempted inside the final hour before a draft, against an undrafted league,
 under commissioner credentials.
+
+---
+
+## C-13: Whether a player's primary position can change in season
+
+**Claim:** `ROST-C07` · **Source:** SRC-HC-115003849751 (a single article,
+contradicting itself)
+
+- "Once the season has begun, ESPN cannot change the primary position. However,
+  a player can gain additional eligibility for other positions during the
+  season if circumstances warrant it."
+- Four lines later: "Under certain circumstances, ESPN reserves the right to
+  change a player's primary position."
+
+**Consequence:** roster position limits count the primary position only, so a
+primary position that can move in season is a limit that can move with it. The
+narrower reading is safe for planning and the broader one is what ESPN reserves,
+and no source separates the circumstances. The player's current primary position
+is readable, so the agent never has to guess which reading holds; what it cannot
+do is assume the value it read in September still holds in November.
+
+---
+
+## C-14: Whether every ESPN football league scores head to head
+
+**Claim:** `SCHD-C26` · **Sources:** SRC-HC-47190901074708,
+SRC-OBS-DEFAULTS-20260901
+
+The H2H Points playoff-seeding article states its scope as "H2H Points leagues
+with playoff settings, and all ESPN Fantasy Football leagues (which use the H2H
+Points format)". Read straight, every ESPN football league scores head to head
+on points.
+
+ESPN's own format templates disagree. Of the six football formats that resolve,
+two score `WEEKLY_ALL_PLAY_POINTS`: All Play PPR and Knockout. O-07 carries the
+table.
+
+**Consequence:** none for what the agent does, and that is the point. The
+scoring type is exposed per league and read live, so a league's format is never
+inferred from this sentence. It matters only where a reader would otherwise
+carry "always head to head" into an inference about an unread league.

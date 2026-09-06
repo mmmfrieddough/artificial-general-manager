@@ -4,7 +4,7 @@ title: Drafts, draft order, and keepers
 topics: [draft, snake, salary-cap, autopick, offline, keepers, pick-trading]
 applicability: ESPN Fantasy Football; several draft methods are LM-only
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-15713607159060
   - SRC-HC-15715036634004

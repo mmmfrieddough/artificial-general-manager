@@ -4,7 +4,7 @@ title: Conduct guidance and enforcement boundaries
 topics: [conduct, fair-play, collusion, tanking, roster-dumping, enforcement]
 applicability: ESPN Fantasy Football, all league types
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-115003845711
   - SRC-HC-115003850351
