@@ -84,11 +84,12 @@ ROSTER = (
     player(K, K_SLOTS, K_SLOT),
     player(DST, DST_SLOTS, DST_SLOT),
 )
+"""Three runners and three receivers for two seats each and one flex: eighteen
+ways to fill every seat."""
+
 CURRENT = tuple(
     Placement(slot=p.slot, player_id=p.player_id) for p in ROSTER if p.slot != BENCH
 )
-"""Three runners and three receivers for two seats each and one flex: eighteen
-ways to fill every seat."""
 
 
 def without(*player_ids: int) -> tuple[Placement, ...]:

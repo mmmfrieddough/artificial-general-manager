@@ -206,8 +206,9 @@ def build_server() -> MCPServer:
         `legal` is false where any problem is named: a player not on the
         roster, one placed twice, a slot that seats nobody, more players in a
         slot than it seats, a player moved into a slot ESPN does not list him
-        for, or a locked player moved. A player kept in the slot he holds is
-        not moved and is not checked.
+        for, or a locked player moved. A player kept in the starting slot he
+        holds is not moved, so neither his eligibility for it nor his lock is
+        checked.
 
         `moves` is what the proposal changes, and `deadline` is when those
         moves have to be made by: the earliest lock still ahead among the

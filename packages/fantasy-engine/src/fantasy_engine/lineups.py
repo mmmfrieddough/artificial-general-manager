@@ -33,8 +33,7 @@ class LineupPlayer:
 
     player_id: int
     eligible_slots: frozenset[int]
-    """ESPN's own slot ids, matched against the league's and never
-    interpreted."""
+    """ESPN's own slot ids for him."""
 
     slot: int
     """The slot he holds now. He is started where it is one the league seats
@@ -73,8 +72,8 @@ class LegalLineups:
     nothing."""
 
     locked: tuple[int, ...]
-    """Players every lineup leaves where he is: started in his slot, or not
-    started at all."""
+    """Players every lineup leaves where they are: started in their slots,
+    or not started at all."""
 
 
 class LineupFault(StrEnum):
@@ -127,10 +126,7 @@ class LineupValidation:
     """What the change does to the current lineup, by player."""
 
     deadline: BindingDeadline
-    """What the moves have to be made by: the earliest lock among the players
-    moved, with the ones already locked named. While any moved player's
-    kickoff is unpublished the instant is an upper bound and he is named
-    beside it."""
+    """Read over the players moved rather than the whole roster."""
 
     vacant: tuple[int, ...]
     """One slot id per seat the proposal leaves empty. The platform accepts an
@@ -283,6 +279,9 @@ def validate_lineup_change(
     slot. A rostered player it leaves out is not started. The moves are what
     it changes, and their deadline is the earliest lock among the players
     moved rather than among the whole roster.
+
+    `now` is compared against the kickoffs directly, so all of them are aware
+    or all are naive.
     """
     roster, graph, locks = _roster(players, starting_slots, now)
 
