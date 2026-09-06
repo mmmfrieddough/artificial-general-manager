@@ -4,7 +4,6 @@
 authority.** Nothing here may be promoted into the runtime context path until a
 separate review session accepts it (`docs/espn-mechanics-authoring-brief.md`
 §10).
-**Last updated:** September 1, 2026
 **Related:** `docs/espn-mechanics-authoring-brief.md`, ADR 0013,
 `docs/product-spec.md` §5.4.2, `docs/architecture.md` §3.9,
 `docs/research/espn-mechanics-first-generation-session.md`

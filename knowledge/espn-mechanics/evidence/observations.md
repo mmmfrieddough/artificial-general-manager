@@ -62,7 +62,8 @@ of the ninety-seven:
 
 **Why it matters.** Lineup lock behavior, the correction deadline, and the
 D/ST fumble rule are all load-bearing and all rest on text five or more years
-old. Work this list top-down under RM-01.
+old. Work this list top-down under RM-01, the seasonal handbook audit, which is
+issue #351.
 
 It is complete rather than illustrative on purpose: a partial list read as a
 priority order sends a maintainer to a 2025 source while a 2020 one under a

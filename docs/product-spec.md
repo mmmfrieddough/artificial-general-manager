@@ -1,8 +1,12 @@
 # Product Specification
 
-**Status:** Durable product source of truth  
+**Status:** Design intent, frozen on September 6, 2026. Not updated when
+something here is built, changed, or dropped: what is built is what the code and
+the deployed workspace say, and a decision taken since the freeze is an ADR
+under `docs/adr/`. Instructions in the body about keeping this or another document
+current, and claims that it controls over implementation, are frozen text and
+no longer apply.  
 **Audience:** Product owner, implementers, reviewers, and operating agents  
-**Last updated:** September 1, 2026
 **Strategy contract:** `docs/strategy-spec.md`
 **Conduct contract:** `docs/conduct-policy.md`
 

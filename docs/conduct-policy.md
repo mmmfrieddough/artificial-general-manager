@@ -1,7 +1,6 @@
 # Conduct Policy
 
 **Status:** Authoritative conduct classification  
-**Last updated:** August 15, 2026  
 **Related:** `docs/product-spec.md` §5.6, `docs/architecture.md` §5.3,
 ADR 0038  
 **Research and rationale:** `docs/research/fantasy-dirty-tactics.md`

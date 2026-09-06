@@ -34,11 +34,11 @@ directory. Each tool's README carries its worked invocation.
 
 ## Where to look
 
-`docs/adr/` holds why a choice was made, not what the rule is; the rule lives in
-the durable document that states it. Open a record when the reasoning behind a
-constraint matters — before changing or re-litigating one — rather than as
-background reading. There are dozens; reading them as a set is not the intended
-entry point.
+`docs/adr/` holds why a choice was made, and for a decision taken since the
+specifications were frozen it is also where the decision is stated. Open a
+record when the reasoning behind a constraint matters, before changing or
+re-litigating one, rather than as background reading. There are dozens; reading
+them as a set is not the intended entry point.
 
 | Open when | File |
 | --- | --- |
@@ -46,13 +46,12 @@ entry point.
 | the change touches system structure, components, or constraints | `docs/architecture.md` (find by section; don't read whole) |
 | the change touches verification, release gates, or live-write rollout | `docs/testing-strategy.md` — §1 is the rule that decides whether a test is worth writing, §4 is the write-enablement order |
 | the change touches fantasy strategy or procedure — anything with a `STR-` id | `docs/strategy-spec.md` (find by id; don't read whole) |
-| you hit something undecided, or need the current assumption for an `OQ-` id | `docs/open-questions.md` |
+| you need the assumption an `OQ-` id proceeded under; a question that is open now is an issue, not a row there | `docs/open-questions.md` |
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
-| you need delivery order, a phase deadline, or what is in the first vertical slice | `docs/roadmap.md` — §1 carries the two fixed dates and the ordering rules |
+| you need the sequencing the plan set or a release gate it named; current delivery order is the GitHub milestones | `docs/roadmap.md` |
 | you are working in `tools/` | that tool's own README, and the research document it cites |
-| you are touching ESPN wire behaviour, football data, or draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts. `docs/research/README.md` carries how to investigate and record one |
+| you are touching ESPN wire behaviour, football data, or draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts. `docs/research/README.md` carries how to investigate and record one, and a wire fact you learn while implementing is appended to the document that owns it |
 | the change touches the mechanics handbook, its modules, or its evidence | `knowledge/espn-mechanics/README.md` — canonical source; generated artifacts belong in `openclaw/workspace/mechanics/` |
-| a seasonal audit may be due | `docs/repository-maintenance.md` |
 | you are running the agent from a checkout | `README.md` |
 | an outside issue or pull request needs placing, or setup instructions change | `CONTRIBUTING.md` |
 
@@ -69,11 +68,11 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   this one. Neither may absorb the mechanics handbook (`OQ-CONTEXT-03`).
 
 - **A document's authority is declared in its own status line.** Read it before
-  trusting the contents; several documents here disclaim authority they would
-  otherwise appear to have. Where a non-durable document conflicts with a
-  durable source of truth or a later ADR, the durable document wins. A design
-  that has not been applied is not current structure, however finished it
-  reads.
+  trusting the contents. A frozen specification is design intent: where one
+  conflicts with the code, the deployed workspace, or a later ADR, the code and
+  the ADR win. A design that has not been applied is not current structure,
+  however finished it reads. `docs/testing-strategy.md` and
+  `docs/conduct-policy.md` are not frozen: they state rules that still apply.
 
 - **`docs/archive/` is history and is not extended.** It holds what was
   observed about the OpenClaw release the project runs on. Read a record there
@@ -93,9 +92,8 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   more than one step deep. Citing a superseded ADR is worse than citing none.
 
 - **Do not argue for a change in the document the routing table sent you to.**
-  That document states the current position. The reasoning behind it belongs in
-  an ADR, in `docs/open-questions.md` if it is genuinely unresolved, or in the
-  pull request when it has no lasting value.
+  The reasoning belongs in an ADR, in an issue if it is genuinely unresolved, or
+  in the pull request when it has no lasting value.
 
 - **Controls are sized for a personal project.** Enterprise-grade suggestions
   were deliberately reduced to controls proportionate to a personal game
@@ -157,7 +155,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   | Namespace | Values | Meaning |
   | --- | --- | --- |
   | `area:` | `espn`, `engine`, `data`, `state`, `reference`, `agent`, `events`, `infra`, `tools`, `docs` | which area of `docs/architecture.md` §4.3 the work lands in |
-  | `type:` | `task`, `decision`, `research` | `decision` resolves into an ADR; `research` produces dated evidence under `docs/research/` or answers an `OQ-` |
+  | `type:` | `task`, `decision`, `research` | `decision` resolves into an ADR; `research` produces dated evidence under `docs/research/` |
   | `execution:` | `live-espn`, `in-season` | needs a live ESPN league, or a particular season phase. Absent means fixtures suffice |
   | `verification:` | `live-espn` | buildable and testable against fixtures, but needs a controlled live check before the capability is enabled |
 
@@ -169,9 +167,8 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   and reviewed without it, leaving the live check to be routed separately.
 
 - **Evidence comes before the pull request is ready.** A change carries tests
-  for the behavior it adds, the three standing checks, and a dated
-  `docs/research/` note where it touched an external surface
-  (`docs/testing-strategy.md` §5). Enabling a write follows the §4 rollout — a
+  for the behavior it adds and the three standing checks
+  (`docs/testing-strategy.md` §5). Enabling a write follows the §4 rollout: a
   later stage does not become available merely because an earlier one
   succeeded.
 
@@ -184,19 +181,27 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   ends in a dated evidence record, not in a capability. Turning that evidence
   into behaviour is a separate `type: task` or `type: decision` issue.
 
-- **Requirement ids have one owning file.** `FR-`/`NFR-` in
-  `docs/product-spec.md`, `STR-` in `docs/strategy-spec.md`, `OQ-` in
-  `docs/open-questions.md`, `RM-` in `docs/repository-maintenance.md`. **In a
-  document**, cite the id rather than copying the text — a copied requirement
-  is a future wrong one. Code and agent-facing prose do neither; see the trap
-  above.
+- **The specifications are frozen; the code and the deployed workspace are
+  what is built.** `docs/product-spec.md`, `docs/architecture.md`,
+  `docs/strategy-spec.md`, `docs/roadmap.md`, `docs/context-plan.md`, and
+  `docs/open-questions.md` are not edited when something they describe is
+  built, changed, or dropped. A decision that departs from one is an ADR, and
+  the specification is left as it was. An observation about an external system
+  is a dated record under `docs/research/`: a `type: research` issue produces
+  one, and a wire fact learned while implementing is appended to the document
+  that owns it. Beyond those two a change writes nothing into `docs/`, except to
+  `docs/testing-strategy.md` and `docs/conduct-policy.md`, which state rules
+  rather than design and are edited when a rule changes.
 
-- **Unresolved choices are not ADRs.** They stay in `docs/open-questions.md`
-  until decided, classified by blocking scope: blocks implementation, blocks
-  later feature, or nonblocking.
+- **An unresolved choice is an issue, not an ADR and not a document.** File it
+  `type: decision` or `type: research`. One only the live league can answer
+  carries the `execution:` label that gates it and states the assumption the
+  work proceeds under meanwhile; prefer instrumentation that records the answer
+  as a byproduct of operating over a probe someone has to remember to run.
 
 - **Adding an ADR means adding its row** to the table in `docs/adr/README.md`,
-  including any supersession it causes.
+  and a record it supersedes or amends gains the pointer back in its own status
+  line.
 
 - **ADRs record decisions and rationale, not implementation detail** — no
   filenames, table names, helper libraries, or formatting tools
