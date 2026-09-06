@@ -1,0 +1,312 @@
+"""A degraded deployment that pings success is indistinguishable from a healthy
+one, and a credential in a ping body or a bearer token in the journal has
+already reached where it must not. None of these leaves another trace.
+"""
+
+import importlib.util
+import json
+import os
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from types import ModuleType
+from typing import Any, ClassVar
+
+import pytest
+from espn_fantasy import EspnCredentials
+from espn_fantasy.transport import CacheKey
+from fantasy_state import (
+    Installation,
+    install_credentials,
+    install_profile,
+    open_read_cache,
+    profile_path,
+    state_path,
+)
+
+COLLECT = Path(__file__).resolve().parent.parent / "infra" / "health" / "collect.py"
+
+SWID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}"
+ESPN_S2 = "SECRETESPNS2VALUESECRETESPNS2VALUE"
+LEAGUE_ID = 9998887
+CHECK_PATH = "/00000000-0000-4000-8000-000000000000"
+PING_URL = f"https://hc-ping.com{CHECK_PATH}"
+
+NOW = 1_800_000_000.0
+
+
+@pytest.fixture(scope="module")
+def collect() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("collect", COLLECT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The state files resolve under the collector's own home, as they do for
+    every process on the host."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+
+def _bind(*, read_at: float | None) -> None:
+    """A bound installation with a credential pair, whose last real read was
+    at `read_at`, or that has never read at all."""
+    install_profile(Installation(season=2026, league_id=LEAGUE_ID, team_id=4))
+    install_credentials(EspnCredentials(swid=SWID, espn_s2=ESPN_S2))
+    # The profile's own time is the floor staleness is measured from.
+    bound_at = NOW - 3 * 3600
+    os.utime(profile_path(), (bound_at, bound_at))
+    if read_at is None:
+        return
+    cache = open_read_cache(state_path(), source="espn-fantasy")
+    cache._now = lambda: read_at
+    for dataset in ("league", "teams", "transactions"):
+        cache.store(
+            CacheKey(dataset=dataset, request=f"https://example.invalid/{dataset}"),
+            document="{}",
+            etag=None,
+        )
+    cache.close()
+
+
+GATEWAY = "openclaw-gateway.service"
+SIX_HOURS = 6 * 3600.0
+
+
+def _facts(collect: ModuleType, **overrides: Any) -> Any:
+    facts = {
+        "collected_at": NOW,
+        "uptime": 86400.0,
+        "disk": collect.Disk(used=10, available=90),
+        "files": collect.read_file_sizes(),
+        "units": (collect.Unit(GATEWAY, "active", "running", 0, 86000.0),),
+        "espn": collect.read_espn(),
+        "last_activity": NOW - 600,
+        "tick": collect.Tick(interval=SIX_HOURS, last_run=NOW - 600),
+        "gateway_unit": GATEWAY,
+    }
+    facts.update(overrides)
+    return collect.Facts(**facts)
+
+
+def test_every_alarm_fires_and_a_healthy_deployment_raises_none(
+    collect: ModuleType, home: None
+) -> None:
+    _bind(read_at=NOW - 2 * 3600)
+    facts = _facts(
+        collect,
+        disk=collect.Disk(used=95, available=5),
+        units=(
+            collect.Unit(GATEWAY, "failed", "failed", 3, None),
+            collect.Unit(
+                "fantasy-events.service", "activating", "auto-restart", 412, 3.0
+            ),
+        ),
+    )
+
+    reasons = collect.failures(facts)
+
+    assert len(reasons) == 4, reasons
+    assert reasons[0].startswith(f"{GATEWAY} is failed (failed)")
+    assert f"journalctl -u {GATEWAY}" in reasons[0]
+    assert reasons[1].startswith(
+        "fantasy-events.service has restarted 412 times, the last 3s ago"
+    )
+    assert reasons[2].startswith("disk is 95% used, past 90%")
+    assert reasons[3].startswith("no ESPN read has succeeded in 2h 0m")
+    assert "owner_setup" in reasons[3]
+
+    _bind(read_at=NOW - 120)
+    assert collect.failures(_facts(collect)) == []
+
+
+def test_a_wake_that_stopped_running_is_alarmed_on(
+    collect: ModuleType, home: None
+) -> None:
+    """The deepest signal there is: a gateway that is up but can no longer
+    complete a turn shows nothing else, because its unit stays active."""
+    overdue = _facts(
+        collect, tick=collect.Tick(interval=SIX_HOURS, last_run=NOW - 8 * 3600)
+    )
+
+    reasons = collect.failures(overdue)
+
+    assert len(reasons) == 1
+    assert reasons[0].startswith("no reconciliation wake has run in 8h 0m")
+    assert f"journalctl -u {GATEWAY}" in reasons[0]
+    assert "tick: last completed turn 8h 0m ago, cadence 6h 0m" in collect.render(
+        overdue, reasons
+    )
+
+    late = _facts(
+        collect, tick=collect.Tick(interval=SIX_HOURS, last_run=NOW - 6.5 * 3600)
+    )
+    assert collect.failures(late) == [], "an hour of grace absorbs a slow wake"
+
+
+def test_a_gateway_that_just_started_owes_no_wake_yet(
+    collect: ModuleType, home: None
+) -> None:
+    """Otherwise every deploy and every reboot pages the owner, since a restart
+    pushes the next wake a full interval out."""
+    restarted = _facts(
+        collect,
+        units=(collect.Unit(GATEWAY, "active", "running", 0, 120.0),),
+        tick=collect.Tick(interval=SIX_HOURS, last_run=NOW - 3 * 86400),
+    )
+
+    assert collect.failures(restarted) == []
+
+
+def test_no_configured_wake_is_never_overdue(collect: ModuleType, home: None) -> None:
+    unconfigured = _facts(collect, tick=collect.Tick(interval=None, last_run=None))
+
+    assert collect.failures(unconfigured) == []
+    assert "tick: no wake configured" in collect.render(unconfigured, [])
+
+
+def test_the_cadence_is_read_from_the_configuration_that_sets_it(
+    collect: ModuleType, tmp_path: Path
+) -> None:
+    """A second copy of the interval would be measured against a value nothing
+    keeps in step with the wake it describes."""
+    config = tmp_path / "openclaw.json"
+    config.write_text(
+        json.dumps({"agents": {"defaults": {"heartbeat": {"every": "6h"}}}}),
+        encoding="utf-8",
+    )
+
+    assert collect.read_tick_interval(config) == SIX_HOURS
+    assert collect.read_tick_interval(tmp_path / "absent.json") is None
+    # A bare number is minutes, which is the runtime's own default unit.
+    assert collect._seconds("90") == 5400
+    assert collect._seconds("30m") == 1800
+    assert collect._seconds("1d") == 86400
+    assert collect._seconds("later") is None
+
+
+def test_a_restart_that_is_old_or_alone_is_not_a_loop(
+    collect: ModuleType, home: None
+) -> None:
+    """A deploy restarts the gateway, and one crash a week ago is not a loop;
+    both would otherwise page on every push for the rest of the deployment."""
+    facts = _facts(
+        collect,
+        units=(
+            collect.Unit(
+                "openclaw-gateway.service", "deactivating", "stop-sigterm", 0, 90.0
+            ),
+            collect.Unit("fantasy-events.service", "active", "running", 1, 4.0),
+            collect.Unit("agm-workspace.service", "active", "exited", 5, 7 * 86400.0),
+        ),
+    )
+
+    assert collect.failures(facts) == []
+
+
+def test_an_unbound_installation_is_quiet_rather_than_stale(
+    collect: ModuleType, home: None
+) -> None:
+    facts = _facts(collect)
+
+    assert collect.failures(facts) == []
+    assert "espn: not configured (no league bound)" in collect.render(facts, [])
+
+
+def test_a_bound_installation_that_never_read_goes_stale_from_when_it_was_bound(
+    collect: ModuleType, home: None
+) -> None:
+    _bind(read_at=None)
+
+    reasons = collect.failures(_facts(collect))
+
+    assert len(reasons) == 1
+    assert reasons[0].startswith("no ESPN read has succeeded in 3h 0m")
+
+
+def test_a_state_file_the_collector_cannot_read_is_its_own_failure(
+    collect: ModuleType, home: None
+) -> None:
+    """Otherwise it reads as stale ESPN reads, and the owner is sent to rotate
+    cookies the events service is using successfully."""
+    _bind(read_at=NOW - 60)
+    state_path().write_bytes(b"not a database")
+
+    facts = _facts(collect)
+    reasons = collect.failures(facts)
+
+    assert len(reasons) == 1
+    assert reasons[0].startswith("the collector could not read state.sqlite3 (")
+    assert "journalctl -u agm-health.service" in reasons[0]
+    assert "espn: bound, reads unreadable" in collect.render(facts, reasons)
+
+
+def test_the_body_carries_no_secret_and_nothing_that_names_the_league(
+    collect: ModuleType, home: None
+) -> None:
+    _bind(read_at=NOW - 60)
+    facts = _facts(collect)
+
+    body = collect.render(facts, collect.failures(facts))
+
+    for value in (SWID, ESPN_S2, str(LEAGUE_ID)):
+        assert value not in body
+    assert "espn: bound, last read 1m ago; league 1m, teams 1m, transactions 1m" in body
+
+
+class _Recorder(BaseHTTPRequestHandler):
+    received: ClassVar[list[tuple[str, str, str]]] = []
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length).decode("utf-8")
+        self.received.append((self.command, self.path, body))
+        known = self.path in (CHECK_PATH, f"{CHECK_PATH}/fail")
+        self.send_response(200 if known else 404)
+        self.end_headers()
+        self.wfile.write(b"OK" if known else b"not found")
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass
+
+
+@pytest.fixture
+def check() -> Any:
+    _Recorder.received = []
+    server = HTTPServer(("127.0.0.1", 0), _Recorder)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}{CHECK_PATH}"
+    finally:
+        server.shutdown()
+
+
+def test_a_failing_status_reaches_the_failure_endpoint_with_its_reason(
+    collect: ModuleType, check: str
+) -> None:
+    body = "status: failing\n- disk is 95% used, past 90%: free space on the host\n"
+
+    collect.push(check, ok=False, body=body)
+    collect.push(check, ok=True, body="status: ok\n")
+
+    assert _Recorder.received == [
+        ("POST", f"{CHECK_PATH}/fail", body),
+        ("POST", CHECK_PATH, "status: ok\n"),
+    ]
+
+
+def test_a_push_that_did_not_arrive_reports_why_and_never_the_url(
+    collect: ModuleType, check: str
+) -> None:
+    """The URL is a bearer token and the collector's errors reach the journal."""
+    with pytest.raises(collect.PingFailed) as refused:
+        collect.push(check + "/no-such-route", ok=True, body="status: ok\n")
+    assert str(refused.value) == "the check answered 404 Not Found"
+
+    with pytest.raises(collect.PingFailed) as malformed:
+        collect.push(PING_URL.removeprefix("https://"), ok=True, body="status: ok\n")
+    assert CHECK_PATH[1:] not in str(malformed.value)

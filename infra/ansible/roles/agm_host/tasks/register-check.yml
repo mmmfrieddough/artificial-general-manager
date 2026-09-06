@@ -1,0 +1,34 @@
+---
+- name: Register the external liveness check
+  ansible.builtin.uri:
+    url: "{{ agm_healthchecks_api }}/checks/"
+    method: POST
+    headers:
+      X-Api-Key: "{{ agm_healthchecks_api_key }}"
+    body_format: json
+    body:
+      name: "{{ agm_check_name }}"
+      timeout: "{{ agm_health_period | int }}"
+      grace: "{{ agm_health_grace | int }}"
+      # Every integration the project holds, so one added later reaches the
+      # check on the next deploy.
+      channels: "*"
+      unique: ["name"]
+    return_content: true
+  delegate_to: localhost
+  register: agm_check
+  # The answer carries the ping URL, which is a bearer token.
+  no_log: true
+  failed_when: false
+  changed_when: agm_check.status == 201
+
+# Asserted separately: the task above is no_log, so a failure there would be
+# censored rather than named.
+- name: Stop when the check was not registered
+  ansible.builtin.assert:
+    that: agm_check.status in [200, 201]
+    fail_msg: >-
+      Registering the external liveness check answered
+      {{ agm_check.status }}, where -1 is no answer at all
+      {{- ': ' ~ agm_check.json.error if agm_check.json.error is defined else '' }}.
+      The host was left as it was.
