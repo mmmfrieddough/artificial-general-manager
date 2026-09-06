@@ -1,6 +1,6 @@
 """Agent-facing stdio MCP adapter for ESPN Fantasy."""
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from importlib.metadata import version
 from typing import Annotated, Literal
@@ -121,7 +121,7 @@ def _scoring_line(rule: ScoringRule) -> ScoringLine:
         by_position={
             # ESPN keys these 16 for a defence, which is the same id in the
             # position and lineup slot spaces, so no read distinguishes them.
-            POSITION_NAMES.get(position, f"position {position}"): points
+            _position(position): points
             for position, points in rule.points_overrides.items()
         },
         is_reverse=rule.is_reverse,
@@ -131,7 +131,7 @@ def _scoring_line(rule: ScoringRule) -> ScoringLine:
 def _lineup_rules(roster: RosterStructure) -> LineupRules:
     return LineupRules(
         slots={
-            roster.lineup_slot_names.get(slot, f"slot {slot}"): count
+            _slot_name(roster.lineup_slot_names, slot): count
             for slot, count in roster.lineup_slot_counts.items()
             if count
         },
@@ -141,10 +141,10 @@ def _lineup_rules(roster: RosterStructure) -> LineupRules:
     )
 
 
-PRO_TEAM_MAX_AGE = 3600.0
-"""What the season document is read at for the pro-team abbreviations alone.
-They do not change inside a season, and it carries the whole NFL schedule for
-the three characters a roster row uses."""
+PRO_TEAM_MAX_AGE = 21600.0
+"""What the season document is read at for the pro-team abbreviations alone,
+which do not change inside a season. Long, because it carries the whole NFL
+schedule for the three characters a roster row uses."""
 
 
 @dataclass(frozen=True)
@@ -201,6 +201,9 @@ class TeamRoster:
     players: tuple[RosterSlot, ...]
 
 
+UNROSTERED = ("FREEAGENT", "WAIVERS")
+"""The two states a player nobody holds is in."""
+
 STATUS_NAMES = {
     "ONTEAM": "rostered",
     "FREEAGENT": "free agent",
@@ -216,29 +219,31 @@ class _LeagueNames:
 
     teams: Mapping[int, Team]
     slots: Mapping[int, str]
-    starting_slots: Collection[int]
+    startable: Mapping[str, int]
+    """The slots this league starts, by the name it starts them under, which is
+    both what `eligible` is cut to and what names one to ask for."""
+
     pro_teams: Mapping[int, ProTeam]
     current_scoring_period: int
 
 
-def _position(player: Player) -> str:
-    return POSITION_NAMES.get(
-        player.default_position_id, f"position {player.default_position_id}"
-    )
+def _position(position_id: int) -> str:
+    return POSITION_NAMES.get(position_id, f"position {position_id}")
 
 
 def _pro_team(player: Player, names: _LeagueNames) -> str:
     pro_team = names.pro_teams.get(player.pro_team_id)
-    return f"team {player.pro_team_id}" if pro_team is None else pro_team.abbrev
+    return f"NFL team {player.pro_team_id}" if pro_team is None else pro_team.abbrev
 
 
 def _eligible(player: Player, names: _LeagueNames) -> tuple[str, ...]:
     """Where this league's lineup could start him, which `position` does not
     settle: the flex slots admit different sets."""
+    startable = set(names.startable.values())
     return tuple(
         _slot_name(names.slots, slot)
         for slot in sorted(player.eligible_slots)
-        if slot in names.starting_slots
+        if slot in startable
     )
 
 
@@ -264,7 +269,7 @@ def _roster_slot(entry: RosterEntry, names: _LeagueNames) -> RosterSlot:
         slot=_slot_name(names.slots, entry.lineup_slot_id),
         player_id=player.player_id,
         name=player.name,
-        position=_position(player),
+        position=_position(player.default_position_id),
         pro_team=_pro_team(player, names),
         injury=player.injury_status,
         eligible=_eligible(player, names),
@@ -283,7 +288,7 @@ def _player_row(
     return PlayerRow(
         player_id=player.player_id,
         name=player.name,
-        position=_position(player),
+        position=_position(player.default_position_id),
         pro_team=_pro_team(player, names),
         status=STATUS_NAMES.get(player.pool_status, player.pool_status),
         fantasy_team=None if team is None else team.name,
@@ -310,8 +315,9 @@ def _team_roster(
     entries = sorted(
         roster.entries,
         key=lambda entry: (
-            entry.lineup_slot_id not in names.starting_slots,
+            entry.lineup_slot_id not in set(names.startable.values()),
             entry.lineup_slot_id,
+            entry.player.player_id,
         ),
     )
     return TeamRoster(
@@ -658,17 +664,29 @@ def build_server(
             for team in sorted(teams, key=lambda team: team.playoff_seed)
         )
 
-    async def league_names(installation: Installation) -> _LeagueNames:
+    async def league_names(
+        installation: Installation, *, holders: bool = True
+    ) -> _LeagueNames:
+        """`holders` is off where every row is a player nobody holds, since the
+        teams read exists to name the one that does."""
         season, league_id = installation.season, installation.league_id
         league = await read_league(espn, season=season, league_id=league_id)
-        teams = await read_teams(espn, season=season, league_id=league_id)
+        teams = (
+            await read_teams(espn, season=season, league_id=league_id)
+            if holders
+            else ()
+        )
         schedule = await read_nfl_season_schedule(
             espn, season=season, max_age=PRO_TEAM_MAX_AGE
         )
+        slots = league.roster.lineup_slot_names
         return _LeagueNames(
             teams={team.team_id: team for team in teams},
-            slots=league.roster.lineup_slot_names,
-            starting_slots=frozenset(league.roster.starting_slot_counts),
+            slots=slots,
+            startable={
+                _slot_name(slots, slot): slot
+                for slot in sorted(league.roster.starting_slot_counts)
+            },
             pro_teams=schedule.teams,
             current_scoring_period=league.current_scoring_period,
         )
@@ -797,7 +815,7 @@ def build_server(
         names: _LeagueNames,
         installation: Installation,
         *,
-        scoring_period: int,
+        scoring_period: int | None,
         player_ids: Sequence[int] | None = None,
         pool_statuses: Sequence[str] | None = None,
         slot_ids: Sequence[int] | None = None,
@@ -807,7 +825,7 @@ def build_server(
             espn,
             season=installation.season,
             league_id=installation.league_id,
-            scoring_period=scoring_period,
+            scoring_period=scoring_period or names.current_scoring_period,
             player_ids=player_ids,
             pool_statuses=pool_statuses,
             slot_ids=slot_ids,
@@ -884,13 +902,13 @@ def build_server(
         return await player_report(
             names,
             installation,
-            scoring_period=scoring_period or names.current_scoring_period,
+            scoring_period=scoring_period,
             player_ids=player_ids,
         )
 
     @server.tool()
     async def espn_get_available_players(
-        slots: Sequence[str] | None = None,
+        slots: Annotated[Sequence[str] | None, Field(min_length=1)] = None,
         limit: Annotated[int, Field(ge=1)] = DEFAULT_POOL_LIMIT,
         scoring_period: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = (
             None
@@ -923,26 +941,21 @@ def build_server(
         is in the pool.
         """
         installation = read_installation()
-        names = await league_names(installation)
+        names = await league_names(installation, holders=False)
         slot_ids = None
         if slots is not None:
-            startable = {
-                name: slot_id
-                for slot_id, name in names.slots.items()
-                if slot_id in names.starting_slots
-            }
-            unknown = sorted(set(slots) - set(startable))
-            if unknown or not slots:
+            unknown = sorted(set(slots) - set(names.startable))
+            if unknown:
                 raise ValueError(
-                    f"this league starts no {', '.join(unknown) or 'slot at all'}; "
-                    f"it fields {', '.join(sorted(startable))}"
+                    f"this league starts no {', '.join(unknown)}; "
+                    f"it fields {', '.join(sorted(names.startable))}"
                 )
-            slot_ids = [startable[name] for name in slots]
+            slot_ids = [names.startable[name] for name in slots]
         return await player_report(
             names,
             installation,
-            scoring_period=scoring_period or names.current_scoring_period,
-            pool_statuses=["FREEAGENT", "WAIVERS"],
+            scoring_period=scoring_period,
+            pool_statuses=UNROSTERED,
             slot_ids=slot_ids,
             limit=limit,
         )

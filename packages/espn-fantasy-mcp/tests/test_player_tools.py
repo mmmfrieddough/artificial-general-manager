@@ -14,26 +14,33 @@ import httpx
 import pytest
 from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import build_server
-from fantasy_state import (
-    CREDENTIALS_PATH_VARIABLE,
-    PROFILE_PATH_VARIABLE,
-    SqliteReadCache,
-    connect,
-    read_credentials,
-)
+from fantasy_state import SqliteReadCache, connect, read_credentials
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
+from synthetic import (
+    DETROIT,
+    MEMBERS,
+    NFL_BODY,
+    SEASON,
+    SWID,
+    install,
+    league_body,
+)
 
 type MockHandler = Callable[[httpx.Request], httpx.Response]
 
-SEASON = 2026
-LEAGUE_ID = 9998887
-TEAM_ID = 4
 CURRENT_WEEK = 5
 HOLDING_TEAM = 1
-DETROIT = 8
 RUNNING_BACK_SLOT = 2
+
+LEAGUE_BODY = league_body(
+    scoring_period=CURRENT_WEEK,
+    current_matchup=CURRENT_WEEK,
+    first_period=1,
+    final_period=17,
+    lineup_slot_counts={"0": 1, "2": 2, "23": 1, "20": 6},
+)
 
 UNPLAYED_WEEK = {
     "id": "01401772825",
@@ -87,56 +94,13 @@ SEASON_RESULT = {
     "stats": {"24": 60.0},
 }
 
-LEAGUE_BODY: dict[str, Any] = {
-    "id": LEAGUE_ID,
-    "seasonId": SEASON,
-    "scoringPeriodId": CURRENT_WEEK,
-    "status": {
-        "currentMatchupPeriod": CURRENT_WEEK,
-        "firstScoringPeriod": 1,
-        "finalScoringPeriod": 17,
-        "isActive": True,
-    },
-    "settings": {
-        "name": "Synthetic",
-        "size": 10,
-        "scoringSettings": {"scoringType": "H2H_POINTS", "scoringItems": []},
-        "scheduleSettings": {"playoffTeamCount": 4},
-        "rosterSettings": {
-            "lineupSlotCounts": {"0": 1, "2": 2, "23": 1, "20": 6},
-            "lineupLocktimeType": "INDIVIDUAL_GAME",
-            "rosterLocktimeType": "INDIVIDUAL_GAME",
-            "isUsingUndroppableList": True,
-        },
-        "acquisitionSettings": {
-            "acquisitionType": "WAIVERS_TRADITIONAL",
-            "waiverOrderReset": True,
-            "waiverHours": 24,
-            "waiverProcessDays": ["WEDNESDAY"],
-            "waiverProcessHour": 9,
-            "isUsingAcquisitionBudget": False,
-            "acquisitionBudget": 100,
-            "minimumBid": 0,
-            "acquisitionLimit": -1,
-            "matchupAcquisitionLimit": -1,
-            "matchupLimitPerScoringPeriod": False,
-        },
-        "tradeSettings": {
-            "deadlineDate": 1788224400000,
-            "max": -1,
-            "revisionHours": 24,
-            "vetoVotesRequired": 4,
-        },
-    },
-}
-
 TEAMS_BODY: dict[str, Any] = {
     "teams": [
         {
             "id": HOLDING_TEAM,
             "abbrev": "HLD",
             "name": "The Holding Team",
-            "owners": ["{SWID}"],
+            "owners": [SWID],
             "playoffSeed": 1,
             "waiverRank": 1,
             "record": {
@@ -150,11 +114,7 @@ TEAMS_BODY: dict[str, Any] = {
             },
         }
     ],
-    "members": [{"id": "{SWID}", "firstName": "Sam", "lastName": "Owner"}],
-}
-
-NFL_BODY: dict[str, Any] = {
-    "settings": {"proTeams": [{"id": DETROIT, "abbrev": "DET", "byeWeek": 8}]}
+    "members": MEMBERS,
 }
 
 
@@ -223,14 +183,7 @@ def pool_request(asked: list[httpx.Request]) -> dict[str, Any]:
 
 @pytest.fixture
 def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    profile = tmp_path / "espn-profile.json"
-    profile.write_text(
-        json.dumps({"season": SEASON, "league_id": LEAGUE_ID, "team_id": TEAM_ID})
-    )
-    credentials = tmp_path / "espn-credentials.json"
-    credentials.write_text(json.dumps({"swid": "{SWID}", "espn_s2": "SYNTHETIC"}))
-    monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(profile))
-    monkeypatch.setenv(CREDENTIALS_PATH_VARIABLE, str(credentials))
+    install(tmp_path, monkeypatch)
 
 
 def server(handler: MockHandler, cache: SqliteReadCache | None = None) -> MCPServer:

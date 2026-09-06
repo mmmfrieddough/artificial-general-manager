@@ -1,6 +1,5 @@
 """What the roster and standings tools could mislabel on the way to the agent."""
 
-import json
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -11,32 +10,31 @@ import httpx
 import pytest
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import build_server
-from fantasy_state import (
-    CREDENTIALS_PATH_VARIABLE,
-    PROFILE_PATH_VARIABLE,
-    read_credentials,
-)
+from fantasy_state import read_credentials
 from mcp.types import CallToolResult
-
-# The one synthetic league these tools are read against. Its lineup fields
-# slots 0, 2 and 16 and benches on 20, which is what `eligible` is cut to.
-from test_league_tools import LEAGUE_BODY
+from synthetic import (
+    KANSAS_CITY,
+    LEAGUE_ID,
+    MEMBERS,
+    NFL_BODY,
+    SEASON,
+    SWID,
+    TEAM_ID,
+    install,
+    league_body,
+)
 
 type MockHandler = Callable[[httpx.Request], httpx.Response]
 
-SEASON = 2026
-LEAGUE_ID = 9998887
-TEAM_ID = 4
 SEEDS = {1: 1, TEAM_ID: 3, 7: 2}
 PROJECTED_PERIOD = 5
-KANSAS_CITY = 12
 UNNAMED_PRO_TEAM = 99
 
-NFL_BODY: dict[str, Any] = {
-    "settings": {"proTeams": [{"id": KANSAS_CITY, "abbrev": "KC", "byeWeek": 6}]}
-}
-
-MEMBERS = [{"id": "{SWID}", "firstName": "Sam", "lastName": "Owner"}]
+# Fields slots 0, 2 and 16 and benches on 20, which is what `eligible` is cut to.
+LEAGUE_BODY = league_body(
+    scoring_period=PROJECTED_PERIOD,
+    lineup_slot_counts={"0": 1, "2": 2, "16": 1, "20": 7},
+)
 
 
 def team_body(team_id: int) -> dict[str, Any]:
@@ -44,7 +42,7 @@ def team_body(team_id: int) -> dict[str, Any]:
         "id": team_id,
         "abbrev": "JST",
         "name": f"Team {team_id}",
-        "owners": ["{SWID}"],
+        "owners": [SWID],
         "playoffSeed": SEEDS[team_id],
         "waiverRank": SEEDS[team_id],
         "record": {
@@ -60,7 +58,10 @@ def team_body(team_id: int) -> dict[str, Any]:
 
 
 def stat(*, components: dict[str, float], split: int, total: float) -> dict[str, Any]:
+    """One projection record, keyed by the id ESPN builds from its surface."""
+    external = f"{SEASON}{PROJECTED_PERIOD}" if split else f"{SEASON}"
     return {
+        "id": f"1{split}{external}",
         "statSourceId": 1,
         "statSplitTypeId": split,
         "seasonId": SEASON,
@@ -138,14 +139,7 @@ def roster_body(team_id: int) -> dict[str, Any]:
 
 @pytest.fixture
 def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    profile = tmp_path / "espn-profile.json"
-    profile.write_text(
-        json.dumps({"season": SEASON, "league_id": LEAGUE_ID, "team_id": TEAM_ID})
-    )
-    credentials = tmp_path / "espn-credentials.json"
-    credentials.write_text(json.dumps({"swid": "{SWID}", "espn_s2": "SYNTHETIC"}))
-    monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(profile))
-    monkeypatch.setenv(CREDENTIALS_PATH_VARIABLE, str(credentials))
+    install(tmp_path, monkeypatch)
 
 
 def answer(request: httpx.Request) -> httpx.Response:
@@ -263,7 +257,7 @@ def test_a_roster_is_named_rather_than_numbered_and_starters_come_first() -> Non
     assert starter["locks"] == ["trade"]
     assert starter["injury"] == "QUESTIONABLE"
     # An id ESPN defines and the library has not decoded stays legible as one.
-    assert benched["pro_team"] == f"team {UNNAMED_PRO_TEAM}"
+    assert benched["pro_team"] == f"NFL team {UNNAMED_PRO_TEAM}"
 
 
 @pytest.mark.usefixtures("configured")

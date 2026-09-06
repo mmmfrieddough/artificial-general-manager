@@ -250,17 +250,19 @@ def weekly_projection(
     """The projection ESPN attached to a pool entry for one week.
 
     A view taking no `X-Fantasy-Filter` carries whichever surfaces ESPN
-    chooses, so the week is matched rather than assumed: another week's
-    figure, and a record shaped in a way this does not recognize, are both
-    passed over rather than answering for the week that was asked about.
+    chooses, so the one wanted is picked out by the id ESPN keys it under
+    rather than by a shape this would have to recognize: another week's
+    figure, and a record built on ids nothing here decodes, are both passed
+    over instead of answering for the week that was asked about.
     """
+    wanted = StatSurface(
+        kind=StatKind.PROJECTION,
+        horizon=StatHorizon.WEEK,
+        season=season,
+        scoring_period=scoring_period,
+    ).stat_id()
     for stat in entry["player"].get("stats") or ():
-        if (
-            stat.get("statSourceId") == _SOURCE_IDS[StatKind.PROJECTION]
-            and stat.get("statSplitTypeId") == _SPLIT_IDS[StatHorizon.WEEK]
-            and stat.get("seasonId") == season
-            and stat.get("scoringPeriodId") == scoring_period
-        ):
+        if stat.get("id") == wanted:
             return _stat_line(stat)
     return None
 
