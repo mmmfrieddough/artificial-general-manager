@@ -121,8 +121,9 @@ _DESIGNATION_STATEMENT: Mapping[GameDesignation, Participation] = {
 class WeeklyInjuryReport:
     """One player's row on an official weekly injury report.
 
-    The report publishes no player id, so `espn_player_id` is absent until the
-    row is joined on team, name and position.
+    The report carries the provider's own key but no ESPN one, so
+    `espn_player_id` is absent until the row is joined on team, name and
+    position.
     """
 
     season: int
@@ -137,6 +138,9 @@ class WeeklyInjuryReport:
     injury: str | None = None
     """The reason column, which carries a non-injury or personal absence in the
     same field as a body part."""
+    source_key: str | None = None
+    """The provider's own key for the player, which stays the same across the
+    republications of a report that is replaced rather than amended."""
 
     def game_statement(self, scope: GameScope) -> Participation | None:
         if (self.season, self.week) != (scope.season, scope.week):
