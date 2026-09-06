@@ -57,14 +57,14 @@ live, with no overlap.
 
 ## 3. What the review changed
 
-Nine corrections. Every one is a claim that overstated what its source says, or
-a marker missing where a reader meets the claim.
+Eight corrections. Every one is a claim that overstated what its source says, a
+statement its source does not carry, or a marker missing where a reader meets
+the claim.
 
 | Claim | Was | Now |
 | --- | --- | --- |
-| `SCHD-C26` | documented: every ESPN football league is head to head on points | contradictory: ESPN says so, and two of its six football format templates score weekly all-play. C-14 |
-| `ROST-C07` | documented: the in-season primary position is fixed | contradictory: one article says ESPN cannot change it and, four lines later, reserves the right to. C-13 |
-| `LINE-C04` | documented: game start limits cap players whose games have begun | unresolved: the settings table names the setting and its lock point, and no article says what it caps |
+| `LINE-C04`, `LINE-C11` | game start limits cap players whose games have already begun | the setting exists and never locks, and what it caps is never defined. No article carries the old definition |
+| `SCHD-C26`, `SCHD-C29` | every football league scores head to head, the knockout league being the one exception | ESPN does state that, and two of its six football formats score weekly all-play, so the scoring type is read rather than assumed |
 | `ROST-C16` | without IDP scoring, defensive statistics count toward the total | without IDP scoring, only defensive statistics falling into the league's Miscellaneous categories count |
 | `ROST-C15` | a rule for every two-position player | stated for the one two-way player ESPN works through |
 | `TRAD-C27` | unresolved: what happens to votes that cannot be cast before the deadline | documented: the deadline ends the voting and the trade processes on schedule. The article's third worked example says so |
@@ -76,12 +76,30 @@ Two prose pointers to `evidence/` files were restated in place. The agent will
 have the modules and not the evidence directory, so a sentence that defers to a
 file it cannot open is a dead end at the point of use.
 
-`ROST-C07` is the correction worth a second look. Roster position limits count
-the primary position only, so a primary position that can move in season is a
-limit that can move with it. The agent reads the current value and never guesses
-it, but it cannot assume the value it read in September still holds in November.
+`SCHD-C26` is the one worth a second look. The old sentence named the knockout
+league as the single football exception to head-to-head play, and ESPN serves
+two all-play football formats. A module that enumerates exceptions is asserting
+that the list is closed, which is a stronger claim than it looks.
 
 ## 4. What the review did not change, and why
+
+**Two candidates were raised and rejected, and both are worth recording so the
+next maintainer does not raise them again.**
+
+ESPN's position-eligibility article says the primary position cannot change once
+the season begins and, four lines later, that ESPN reserves the right to change
+it. That reads like a contradiction and is not: the same article reserves the
+same right two sentences earlier, before it states the in-season rule, so the
+reservation is a standing one and the in-season rule is the specific case under
+it. Platforms reserve rights they rarely exercise, and marking every such
+reservation as a disputed mechanic would spend the `contradictory` marker on
+boilerplate and blunt it where rules really are in dispute. `ROST-C07` stays
+documented.
+
+The head-to-head statement is the other. ESPN's article is narrower than ESPN's
+product, but no second article disagrees with it, so this file's subject, ESPN's
+documentation disagreeing with itself, is not what happened. It is an
+observation that qualifies a documented sentence, and `SCHD-C29` carries it.
 
 **The two-of-three vote on `IRIL-C15`.** Two articles admit an `O`-tagged player
 to the IR slot and one does not, and the module says so rather than counting
@@ -104,9 +122,9 @@ model, after this review's edits.
 
 | | Characters | Tokens |
 | --- | ---: | ---: |
-| Modules as authored | 126,028 | 32,713 |
-| Full handbook, frontmatter and evidence sections dropped | 74,890 | 17,873 |
-| `Core mechanics` sections, each under its module's title | 25,629 | 6,217 |
+| Modules as authored | 125,808 | 32,669 |
+| Full handbook, frontmatter and evidence sections dropped | 74,612 | 17,818 |
+| `Core mechanics` sections, each under its module's title | 25,408 | 6,171 |
 
 ## 6. Limitations a reader should carry
 

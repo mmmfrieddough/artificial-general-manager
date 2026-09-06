@@ -2,8 +2,9 @@
 
 **Status:** Reviewed and accepted on September 6, 2026 by a session that did
 not author it, which re-read every claim against the live text of every source
-it cites and corrected nine. `docs/research/espn-mechanics-acceptance-review.md`
-carries what was checked, what changed, and what the review could not establish.
+it cites and corrected eight.
+`docs/research/espn-mechanics-acceptance-review.md` carries what was checked,
+what changed, and what the review could not establish.
 Acceptance is not installation: what reaches the agent's context is decided
 separately.
 **Last updated:** September 6, 2026

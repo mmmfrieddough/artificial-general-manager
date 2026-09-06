@@ -197,9 +197,9 @@ three payloads and a write rather than from this one read.
 **Two things sit against claims elsewhere in the handbook.** `MECH-SCHD` said
 every ESPN football league is head to head with a knockout league as the
 exception; two of the six templates score `WEEKLY_ALL_PLAY_POINTS`, so knockout
-is not the only one. The September 6 review carried that into `SCHD-C26` as a
-contradiction and into C-14, where it is resolved by the scoring type being a
-per-league read. And `TRAD-C06` gives
+is not the only one. The September 6 review carried that into `SCHD-C29`, which
+states the departure and sends the reader to the league's own scoring type.
+And `TRAD-C06` gives
 the default veto threshold as 50% of the uninvolved teams, which is where the
 "4 out of 10" in O-04 comes from; the 18 team Knockout template also defaults
 to 4, where half its uninvolved teams would be 8, so the default is a flat

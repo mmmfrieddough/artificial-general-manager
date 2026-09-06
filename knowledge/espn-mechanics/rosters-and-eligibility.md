@@ -67,11 +67,9 @@ occupy the TQB slot and never the OP utility slot, while individual
 quarterbacks may fill both QB and OP [ROST-C05].
 
 Position eligibility comes from the NFL, ESPN may override it, and the
-**League Manager cannot change it** [ROST-C06]. ESPN may grant a player
-additional eligibility during the season. Whether the *primary* position can
-move once the season starts is stated both ways in the same article, which says
-ESPN cannot change it and, four lines later, reserves the right to
-[ROST-C07 · contradictory].
+**League Manager cannot change it** [ROST-C06]. Once the season begins a
+player's primary position is fixed, but ESPN may grant additional eligibility
+during the season [ROST-C07].
 
 ## Concepts and terminology
 
@@ -158,7 +156,7 @@ except the kicker's, which it publishes nowhere [ROST-C20 · unresolved].
 | ROST-C04 | documented | SRC-HC-115003939192 | Defensive and team slots and maximum starters. |
 | ROST-C05 | documented | SRC-HC-115003939432 | TQB excludes individual QB; TQB barred from OP. |
 | ROST-C06 | documented | SRC-HC-115003849751 | Eligibility comes from the NFL; ESPN may override; the LM cannot. |
-| ROST-C07 | contradictory | SRC-HC-115003849751 | One article states the in-season primary position is fixed and also reserves the right to change it. See `evidence/contradictions.md` C-13. |
+| ROST-C07 | documented | SRC-HC-115003849751 | Primary position fixed in season; additional eligibility may be granted. |
 | ROST-C08 | documented | SRC-HC-115003902651 | LM sets slots, starters, and roster maximums. |
 | ROST-C09 | documented | SRC-HC-360012409752 | Slot composition locks at draft; limits never lock and act retroactively. |
 | ROST-C10 | documented | SRC-HC-360012409752 | Bench and IR counts may increase, never decrease. |

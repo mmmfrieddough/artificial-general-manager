@@ -46,9 +46,9 @@ is stated against the time the player's team is *scheduled* to begin its game
 else that is not in an IR or IL slot. A **roster move** here means changing
 which slot a rostered player occupies, distinct from an acquisition or a drop.
 
-**Game start limits** is a roster setting listed beside positional limits. It
-never locks, and changing it affects previous scoring accordingly. No article
-states what it caps, so the name is all ESPN publishes [LINE-C04 · unresolved].
+**Game start limits** is a roster setting listed beside positional limits, and
+it never locks [LINE-C04]. What it caps is never defined: no article states the
+rule behind the name [LINE-C11 · unresolved].
 
 ## Controlling settings
 
@@ -56,7 +56,7 @@ states what it caps, so the name is all ESPN publishes [LINE-C04 · unresolved].
 | --- | --- | --- |
 | Roster Locktime | Individually at gametime, or at the week's first game | Locks at the draft [LINE-C05] |
 | Lineup Changes | Governs when lineup changes are permitted | Locks at the draft [LINE-C05] |
-| Game Start Limits | Unstated; only the name is published [LINE-C04 · unresolved] | Never locks [LINE-C04 · unresolved] |
+| Game Start Limits | Named but never defined [LINE-C11 · unresolved] | Never locks [LINE-C04] |
 
 When the lock time stops being editable is documented two ways: the
 settings-lock table puts Roster Locktime at the draft, and the lock-times
@@ -127,10 +127,11 @@ scoring rather than about locking.
 | LINE-C01 | documented | SRC-HC-115003847311 | Moves allowed until the player's team is scheduled to begin its game. |
 | LINE-C02 | documented | SRC-HC-115003938712 | Two lock-time options and their effects. |
 | LINE-C03 | documented | SRC-HC-115003847311 | Swap requirement and slot-eligibility error. |
-| LINE-C04 | unresolved | SRC-HC-360012409752 | The setting is listed and never locks; what it caps is unstated. |
+| LINE-C04 | documented | SRC-HC-360012409752 | Game start limits exist and never lock. |
 | LINE-C05 | documented | SRC-HC-360012409752 | Roster locktime and lineup changes lock at the draft. |
 | LINE-C06 | contradictory | SRC-HC-115003938712, SRC-HC-360012409752 | One hour before the draft, versus a settings-lock table row placing Roster Locktime at the draft. See C-12. |
 | LINE-C07 | documented | SRC-HC-4409019593108 | LM drop-and-re-add path for a locked IR player; private leagues, web only. |
 | LINE-C08 | documented | SRC-HC-115003847311 | Quick Lineup is app-only and ranking-driven. |
 | LINE-C09 | documented | SRC-HC-115003847311 | Empty-slot moves vacate rather than swap; changes save automatically. |
 | LINE-C10 | unresolved | — | Lock behavior for delayed or rescheduled kickoffs is not published. |
+| LINE-C11 | unresolved | SRC-HC-360012409752 | The settings table names Game Start Limits; no article says what it caps. |
