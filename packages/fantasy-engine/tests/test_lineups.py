@@ -10,12 +10,12 @@ import pytest
 from fantasy_engine import (
     LegalLineups,
     LineupFault,
+    LineupPlayer,
     LineupProblem,
     LineupValidation,
     Move,
     Placement,
     PlayerGame,
-    RosteredPlayer,
     binding_deadline,
     enumerate_legal_lineups,
     validate_lineup_change,
@@ -61,8 +61,8 @@ DST_SLOTS = frozenset({16, 20, 21})
 
 def player(
     player_id: int, eligible: frozenset[int], slot: int, kickoff: datetime = SUNDAY
-) -> RosteredPlayer:
-    return RosteredPlayer(
+) -> LineupPlayer:
+    return LineupPlayer(
         player_id=player_id,
         eligible_slots=eligible,
         slot=slot,
@@ -94,7 +94,7 @@ def without(*player_ids: int) -> tuple[Placement, ...]:
 
 
 def enumerated(
-    *, now: datetime, limit: int, roster: tuple[RosteredPlayer, ...] = ROSTER
+    *, now: datetime, limit: int, roster: tuple[LineupPlayer, ...] = ROSTER
 ) -> LegalLineups:
     return enumerate_legal_lineups(
         roster, starting_slots=STARTING, now=now, limit=limit
@@ -186,11 +186,29 @@ def test_the_deadline_is_the_earliest_lock_among_the_players_moved() -> None:
 
     assert checked.legal
     assert checked.moves == (
-        Move(player_id=RB3, from_slot=BENCH, to_slot=FLEX),
+        Move(player_id=RB3, from_slot=None, to_slot=FLEX),
         Move(player_id=WR3, from_slot=FLEX, to_slot=None),
     )
     assert checked.deadline.at == SUNDAY
     assert checked.deadline.players == (WR3,)
+
+
+def test_a_player_kept_where_he_is_is_not_checked_for_eligibility() -> None:
+    # ESPN revised the quarterback's slots after he kicked off, so the slot
+    # he is locked into is no longer one it lists. He cannot leave it, and a
+    # verdict that he may not stay either leaves no lineup legal.
+    roster = (
+        LineupPlayer(QB, frozenset({7, 20, 21}), QB_SLOT, PlayerGame(kickoff=THURSDAY)),
+        *ROSTER[1:],
+    )
+
+    checked = validate_lineup_change(
+        roster, CURRENT, starting_slots=STARTING, now=FRIDAY
+    )
+    found = enumerated(now=FRIDAY, limit=1, roster=roster)
+
+    assert checked.legal
+    assert Placement(slot=QB_SLOT, player_id=QB) in found.lineups[0].placements
 
 
 def test_a_locked_player_moved_makes_the_change_illegal() -> None:

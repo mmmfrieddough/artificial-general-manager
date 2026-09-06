@@ -1,12 +1,14 @@
 """Which lineups a roster can legally be set to from where it stands, and
 whether one proposed change is among them.
 
-A lineup is legal when every started player sits in a slot ESPN lists him as
-eligible for, no slot holds more players than the league seats there, and
-nobody who has locked is moved. Each of those is a fact the caller supplies,
-and a slot id is matched against the league's and never read as anything else.
+A lineup change is legal when every player it moves lands in a slot ESPN
+lists him as eligible for, no slot holds more players than the league seats
+there, and nobody who has locked is moved. Each of those is a fact the caller
+supplies, and a slot id is matched against the league's and never read as
+anything else.
 """
 
+from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -26,7 +28,7 @@ from .locks import (
 
 
 @dataclass(frozen=True, slots=True)
-class RosteredPlayer:
+class LineupPlayer:
     """One player as a lineup change finds him."""
 
     player_id: int
@@ -62,7 +64,8 @@ class LegalLineup:
 @dataclass(frozen=True)
 class LegalLineups:
     total: int
-    """How many legal lineups the roster admits, however many are listed."""
+    """How many lineups fill as many seats as the roster can, however many
+    are listed."""
 
     lineups: tuple[LegalLineup, ...]
     """The first of them up to the limit asked for, in an order that means
@@ -86,6 +89,9 @@ class LineupFault(StrEnum):
 
     OVER_SEATS = auto()
     INELIGIBLE = auto()
+    """Moved into a slot ESPN does not list him for. A player kept where he
+    is moves nowhere, so nothing is checked."""
+
     LOCKED = auto()
     """Moved after locking, out of his slot or into one."""
 
@@ -97,16 +103,20 @@ class LineupProblem:
     """Nothing where the fault is a slot's rather than a player's."""
 
     slot: int | None
-    """The slot the placement named, and nothing where a locked starter was
-    left out of the lineup."""
+    """The slot the placement named. For a locked player it is the starting
+    slot the proposal puts him in, and nothing where it leaves him out of
+    the started slots."""
 
 
 @dataclass(frozen=True, slots=True)
 class Move:
     player_id: int
-    from_slot: int
+    from_slot: int | None
+    """The started slot he leaves, and nothing where he was not started."""
+
     to_slot: int | None
-    """Nothing where the change takes him out of the started slots."""
+    """The started slot he lands in, and nothing where the change takes him
+    out of the started slots."""
 
 
 @dataclass(frozen=True)
@@ -118,90 +128,82 @@ class LineupValidation:
 
     deadline: BindingDeadline
     """What the moves have to be made by: the earliest lock among the players
-    moved, with the ones already locked named."""
+    moved, with the ones already locked named. While any moved player's
+    kickoff is unpublished the instant is an upper bound and he is named
+    beside it."""
 
     vacant: tuple[int, ...]
     """One slot id per seat the proposal leaves empty. The platform accepts an
     empty seat, so this is a fact about the lineup rather than a fault."""
 
 
-def _by_id(players: Sequence[RosteredPlayer]) -> dict[int, RosteredPlayer]:
-    roster: dict[int, RosteredPlayer] = {}
+def _roster(
+    players: Sequence[LineupPlayer],
+    starting_slots: Mapping[int, int],
+    now: datetime,
+) -> tuple[dict[int, LineupPlayer], SlotGraph, dict[int, PlayerLock]]:
+    if not players:
+        raise ValueError("a roster with nobody on it")
+    roster: dict[int, LineupPlayer] = {}
     for player in players:
         if player.player_id in roster:
             raise ValueError(f"player {player.player_id} is on the roster twice")
         roster[player.player_id] = player
-    return roster
-
-
-def _graph(
-    roster: Mapping[int, RosteredPlayer], starting_slots: Mapping[int, int]
-) -> SlotGraph:
-    return build_slot_graph(
+    graph = build_slot_graph(
         {player_id: player.eligible_slots for player_id, player in roster.items()},
         starting_slots=starting_slots,
     )
-
-
-def _locks(
-    roster: Mapping[int, RosteredPlayer], now: datetime
-) -> dict[int, PlayerLock]:
-    return player_locks(
+    locks = player_locks(
         {player_id: player.game for player_id, player in roster.items()}, now=now
     )
+    return roster, graph, locks
 
 
-def _vacant(
-    seats: Mapping[int, int], placements: Sequence[Placement]
-) -> tuple[int, ...]:
-    filled = {slot: 0 for slot in seats}
-    for placement in placements:
-        filled[placement.slot] += 1
+def _vacant(seats: Mapping[int, int], filled: Mapping[int, int]) -> tuple[int, ...]:
     return tuple(
         slot for slot, count in seats.items() for _ in range(count - filled[slot])
     )
 
 
-def _ordered(placements: Sequence[Placement]) -> tuple[Placement, ...]:
-    return tuple(sorted(placements, key=lambda p: (p.slot, p.player_id)))
-
-
 def enumerate_legal_lineups(
-    players: Sequence[RosteredPlayer],
+    players: Sequence[LineupPlayer],
     *,
     starting_slots: Mapping[int, int],
     now: datetime,
     limit: int,
 ) -> LegalLineups:
-    """Every lineup the roster can be set to from where it stands.
+    """The lineups the roster can be set to from where it stands.
 
     A locked player stays where he is and, where he is started, keeps his
-    seat. Each lineup fills as many seats as the roster can. One that leaves a
-    fillable seat empty is legal too, since the platform accepts it, and is
-    not listed because the lineup here with that seat vacated is it.
+    seat. Each lineup fills as many seats as the roster can, and `total`
+    counts those. A lineup leaving a fillable seat empty is legal too, since
+    the platform accepts it, and is neither counted nor listed.
 
     `now` is compared against the kickoffs directly, so all of them are aware
     or all are naive.
     """
-    roster = _by_id(players)
-    graph = _graph(roster, starting_slots)
-    locks = _locks(roster, now)
+    if limit < 1:
+        raise ValueError("a page of fewer than one lineup lists nothing")
+    roster, graph, locks = _roster(players, starting_slots, now)
     slots = tuple(graph.seats)
-    remaining = list(graph.seats.values())
+    remaining = dict(graph.seats)
     fixed: list[Placement] = []
-    movable: list[RosteredPlayer] = []
-    for player_id, player in sorted(roster.items()):
+    locked: list[int] = []
+    movable: list[int] = []
+    # Players eligible for the same slots share the memo's states, so like
+    # players are kept together.
+    for player_id in sorted(roster, key=lambda p: (graph.slots_by_player[p], p)):
         if locks[player_id].state is not LockState.LOCKED:
-            movable.append(player)
-        elif player.slot in graph.seats:
-            seat = slots.index(player.slot)
-            if not remaining[seat]:
-                raise ValueError(
-                    f"more locked players hold slot {player.slot} than it seats"
-                )
-            remaining[seat] -= 1
-            fixed.append(Placement(slot=player.slot, player_id=player_id))
-    eligible = tuple(graph.slots_by_player[player.player_id] for player in movable)
+            movable.append(player_id)
+            continue
+        locked.append(player_id)
+        slot = roster[player_id].slot
+        if slot in remaining:
+            if not remaining[slot]:
+                raise ValueError(f"more locked players hold slot {slot} than it seats")
+            remaining[slot] -= 1
+            fixed.append(Placement(slot=slot, player_id=player_id))
+    eligible = tuple(graph.slots_by_player[player_id] for player_id in movable)
 
     @cache
     def filled(index: int, remaining: tuple[int, ...]) -> tuple[int, int]:
@@ -228,37 +230,34 @@ def enumerate_legal_lineups(
             yield ()
             return
         best, _ = filled(index, remaining)
-        player_id = movable[index].player_id
         for seat, slot in enumerate(slots):
             if remaining[seat] and slot in eligible[index]:
                 after = (*remaining[:seat], remaining[seat] - 1, *remaining[seat + 1 :])
                 if filled(index + 1, after)[0] + 1 == best:
                     for rest in lineups(index + 1, after):
-                        yield (Placement(slot=slot, player_id=player_id), *rest)
+                        yield (Placement(slot=slot, player_id=movable[index]), *rest)
         if filled(index + 1, remaining)[0] == best:
             yield from lineups(index + 1, remaining)
 
-    open_seats = tuple(remaining)
+    open_seats = tuple(remaining.values())
     _, total = filled(0, open_seats)
     return LegalLineups(
         total=total,
         lineups=tuple(
             LegalLineup(
-                placements=_ordered((*fixed, *chosen)),
-                vacant=_vacant(graph.seats, (*fixed, *chosen)),
+                placements=tuple(
+                    sorted((*fixed, *chosen), key=lambda p: (p.slot, p.player_id))
+                ),
+                vacant=_vacant(graph.seats, Counter(p.slot for p in (*fixed, *chosen))),
             )
             for chosen in islice(lineups(0, open_seats), limit)
         ),
-        locked=tuple(
-            player_id
-            for player_id in sorted(roster)
-            if locks[player_id].state is LockState.LOCKED
-        ),
+        locked=tuple(sorted(locked)),
     )
 
 
 def validate_lineup_change(
-    players: Sequence[RosteredPlayer],
+    players: Sequence[LineupPlayer],
     placements: Sequence[Placement],
     *,
     starting_slots: Mapping[int, int],
@@ -269,46 +268,49 @@ def validate_lineup_change(
     `placements` is the whole proposed lineup: every started player and his
     slot. A rostered player it leaves out is not started. The moves are what
     it changes, and their deadline is the earliest lock among the players
-    moved rather than among the whole roster.
+    moved rather than among the whole roster. Eligibility is a property of a
+    move, so a player kept in the slot he holds is not checked against it.
     """
-    roster = _by_id(players)
-    graph = _graph(roster, starting_slots)
-    locks = _locks(roster, now)
+    roster, graph, locks = _roster(players, starting_slots, now)
+
+    def started(slot: int | None) -> int | None:
+        return slot if slot in graph.seats else None
+
     problems: list[LineupProblem] = []
-    seen: set[int] = set()
     proposed: dict[int, int] = {}
-    held: dict[int, list[Placement]] = {slot: [] for slot in graph.seats}
+    held = Counter[int]()
     for placement in placements:
         player_id, slot = placement.player_id, placement.slot
         if player_id not in roster:
             problems.append(LineupProblem(LineupFault.NOT_ROSTERED, player_id, slot))
-        elif player_id in seen:
+            continue
+        if player_id in proposed:
             problems.append(LineupProblem(LineupFault.PLACED_TWICE, player_id, slot))
-        elif slot not in graph.seats:
-            seen.add(player_id)
+            continue
+        proposed[player_id] = slot
+        if slot not in graph.seats:
             problems.append(
                 LineupProblem(LineupFault.NOT_A_STARTING_SLOT, player_id, slot)
             )
-        else:
-            seen.add(player_id)
-            proposed[player_id] = slot
-            held[slot].append(placement)
-            if slot not in graph.slots_by_player[player_id]:
-                problems.append(LineupProblem(LineupFault.INELIGIBLE, player_id, slot))
-    for slot, seated in held.items():
-        if len(seated) > graph.seats[slot]:
+            continue
+        held[slot] += 1
+        if (
+            slot != roster[player_id].slot
+            and slot not in graph.slots_by_player[player_id]
+        ):
+            problems.append(LineupProblem(LineupFault.INELIGIBLE, player_id, slot))
+    for slot, count in held.items():
+        if count > graph.seats[slot]:
             problems.append(LineupProblem(LineupFault.OVER_SEATS, None, slot))
     moves = tuple(
-        Move(
-            player_id=player_id, from_slot=player.slot, to_slot=proposed.get(player_id)
-        )
+        Move(player_id=player_id, from_slot=before, to_slot=after)
         for player_id, player in sorted(roster.items())
-        if proposed.get(player_id)
-        != (player.slot if player.slot in graph.seats else None)
+        if (before := started(player.slot))
+        != (after := started(proposed.get(player_id)))
     )
     deadline = binding_deadline(locks[move.player_id] for move in moves)
     problems.extend(
-        LineupProblem(LineupFault.LOCKED, player_id, proposed.get(player_id))
+        LineupProblem(LineupFault.LOCKED, player_id, started(proposed.get(player_id)))
         for player_id in deadline.locked
     )
     return LineupValidation(
@@ -316,5 +318,5 @@ def validate_lineup_change(
         problems=tuple(problems),
         moves=moves,
         deadline=deadline,
-        vacant=_vacant(graph.seats, [p for seated in held.values() for p in seated]),
+        vacant=_vacant(graph.seats, held),
     )

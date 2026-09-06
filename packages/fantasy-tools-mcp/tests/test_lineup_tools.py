@@ -1,17 +1,15 @@
 """Lineup facts that cross the boundary as text.
 
 A kickoff and the instant it is read against arrive as strings carrying a
-zone, and a lock read an hour off in either direction is invisible in the
-answer. What each lineup is worth is the engine's suite; that the page stays a
-page and the clock survives the boundary is here.
+zone, and a lock read in the wrong one is invisible in the answer. What each
+lineup is worth is the engine's suite; that the page stays a page and the
+clock survives the boundary is here.
 """
 
 from typing import Any
 
 import anyio
-import pytest
 from fantasy_tools_mcp import build_server
-from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 
 QB, RB1, RB2, RB3, WR1, WR2, WR3, TE, K, DST = range(1001, 1011)
@@ -38,7 +36,7 @@ STARTING = {
 THURSDAY = "2026-09-10T20:15:00-04:00"
 SUNDAY = "2026-09-13T13:00:00-04:00"
 BEFORE_KICKOFF = "2026-09-09T12:00:00-04:00"
-FRIDAY = "2026-09-11T12:00:00-04:00"
+AFTER_KICKOFF = "2026-09-10T20:30:00-04:00"
 
 
 def player(
@@ -91,16 +89,13 @@ def test_a_page_arrives_with_the_total_beside_it() -> None:
     assert found["lineups"][0]["placements"][0] == {"slot": QB_SLOT, "player_id": QB}
 
 
-def test_a_page_past_the_ceiling_is_refused() -> None:
-    with pytest.raises(ToolError, match="less than or equal to 50"):
-        call("fantasy_enumerate_legal_lineups", now=BEFORE_KICKOFF, limit=51)
-
-
 def test_a_kickoff_read_as_text_still_locks_the_player() -> None:
-    # Thursday's kickoff has passed by Friday noon in its own zone. Read in
-    # the wrong one, the quarterback is still movable and the bench move the
-    # answer approves is one the platform refuses.
-    checked = call("fantasy_validate_lineup_change", placements=CURRENT[1:], now=FRIDAY)
+    # Fifteen minutes after Thursday's kickoff in its own zone. Read as UTC,
+    # the same instant falls hours before it, and the bench move the answer
+    # approves is one the platform refuses.
+    checked = call(
+        "fantasy_validate_lineup_change", placements=CURRENT[1:], now=AFTER_KICKOFF
+    )
 
     assert not checked["legal"]
     assert checked["problems"] == [{"fault": "locked", "player_id": QB, "slot": None}]

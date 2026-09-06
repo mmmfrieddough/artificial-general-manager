@@ -1,7 +1,7 @@
 """Agent-facing stdio MCP adapter for deterministic fantasy calculations."""
 
 from collections.abc import Mapping, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from importlib.metadata import version
 from typing import Annotated
 
@@ -11,9 +11,9 @@ from fantasy_engine import (
     Deviation,
     DraftedPick,
     LegalLineups,
+    LineupPlayer,
     LineupValidation,
     Placement,
-    RosteredPlayer,
     RosterPlayer,
     RosterRanking,
     ValueBoard,
@@ -27,7 +27,7 @@ from fantasy_engine import (
 )
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
-from pydantic import Field
+from pydantic import AwareDatetime, Field
 
 SERVICE = "fantasy-tools-mcp"
 
@@ -143,12 +143,12 @@ def build_server() -> MCPServer:
 
     @server.tool()
     def fantasy_enumerate_legal_lineups(
-        players: Sequence[RosteredPlayer],
+        players: Sequence[LineupPlayer],
         starting_slots: Mapping[int, int],
-        now: datetime,
+        now: AwareDatetime | None = None,
         limit: Annotated[int, Field(ge=1, le=LINEUP_PAGE_CEILING)] = LINEUP_PAGE,
     ) -> LegalLineups:
-        """Every lineup this roster can be set to from where it stands.
+        """The lineups this roster can be set to from where it stands.
 
         `players` is everyone a lineup change may place: the starters and the
         bench, each with ESPN's own `eligible_slots`, the `slot` he holds now,
@@ -159,52 +159,74 @@ def build_server() -> MCPServer:
         the period and the platform's lineup lock flag for him. Pass null
         where his team does not play, a bye being the ordinary reason. A game
         whose start time is unpublished is not that case: pass it with
-        `kickoff` null, the lock being real and its hour unknown. Either
-        signal locks him, and `now` is the instant the kickoffs are read
-        against, so carry a timezone on all of them.
+        `kickoff` null, and he reads as movable now, the lock being real and
+        its hour unknown. Either a passed kickoff or the flag locks him.
+
+        `now` is the instant the kickoffs are read against, carrying a
+        timezone, and is this moment when left out. Pass it to read the same
+        roster at another hour.
 
         `starting_slots` maps the league's own slot ids to how many of each the
         lineup starts, with `Bench` and `IR` left out. A slot carrying a zero
         is fine to pass through.
 
         A locked player stays where he is: started in his slot in every lineup,
-        or in none. Each lineup fills as many seats as the roster can. One that
-        leaves a fillable seat empty is legal too and is not listed, since the
-        lineup here with that seat vacated is it. `total` is how many lineups
-        there are whatever `limit` let through, and the listed ones come in an
-        order that means nothing.
+        or in none. Each lineup fills as many seats as the roster can, and
+        `total` is how many do, whatever `limit` let through; the listed ones
+        come in an order that means nothing. A lineup leaving a fillable seat
+        empty is legal too, since ESPN accepts it, and is neither counted nor
+        listed.
+
+        A roster with nobody on it, a player on it twice, a lineup with no
+        starting slot, or more locked players in a slot than it seats is
+        refused rather than answered.
         """
         return enumerate_legal_lineups(
-            players, starting_slots=starting_slots, now=now, limit=limit
+            players,
+            starting_slots=starting_slots,
+            now=now or datetime.now(UTC),
+            limit=limit,
         )
 
     @server.tool()
     def fantasy_validate_lineup_change(
-        players: Sequence[RosteredPlayer],
+        players: Sequence[LineupPlayer],
         placements: Sequence[Placement],
         starting_slots: Mapping[int, int],
-        now: datetime,
+        now: AwareDatetime | None = None,
     ) -> LineupValidation:
         """Whether this roster can be set to `placements` from where it stands.
 
         `players`, `starting_slots` and `now` are what
         `fantasy_enumerate_legal_lineups` takes. `placements` is the whole
         proposed lineup, every started player with his slot; a rostered player
-        it leaves out is benched.
+        it leaves out is benched, so a lineup passed in part benches everyone
+        it omits.
 
         `legal` is false where any problem is named: a player not on the
         roster, one placed twice, a slot that seats nobody, more players in a
-        slot than it seats, a player in a slot ESPN does not list him for, or
-        a locked player moved. `moves` is what the proposal changes, and
-        `deadline` is when those moves have to be made by: the earliest lock
-        among the players moved, with the ones already locked named beside
-        it. A proposal that moves nobody has no moves and no deadline.
+        slot than it seats, a player moved into a slot ESPN does not list him
+        for, or a locked player moved. A player kept in the slot he holds is
+        not moved and is not checked.
+
+        `moves` is what the proposal changes, and `deadline` is when those
+        moves have to be made by: the earliest lock still ahead among the
+        players moved, with the ones already locked named beside it. While
+        any moved player's kickoff is unpublished the instant is an upper
+        bound and he is named under `unscheduled`. A proposal that moves
+        nobody has no moves and no deadline.
 
         `vacant` names each seat the proposal leaves empty. The platform
         accepts that, so it is a fact about the lineup rather than a problem.
+
+        A roster with nobody on it, a player on it twice, or a lineup with no
+        starting slot is refused rather than answered.
         """
         return validate_lineup_change(
-            players, placements, starting_slots=starting_slots, now=now
+            players,
+            placements,
+            starting_slots=starting_slots,
+            now=now or datetime.now(UTC),
         )
 
     return server
