@@ -6,7 +6,6 @@ Description=Push the deployment's health every {{ agm_health_period }} seconds
 # check's grace. A timer started later than that fires once straight away.
 OnBootSec=2min
 OnUnitActiveSec={{ agm_health_period }}s
-AccuracySec=30s
 
 [Install]
 WantedBy=timers.target

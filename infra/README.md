@@ -18,12 +18,11 @@ against a host that either already has what it asks for or does not. Converging
 an existing host replaces no data.
 
 Configuring starts by registering the external liveness check the host will
-ping, from the runner rather than the host. The check is matched by the same
-name as the server and converged the same way: a run finds it or creates it,
-sets its period and grace, and attaches every integration the Healthchecks.io
-project holds, so the alert channels are configured once on the project and
-reach the check on the next deploy. Only the ping URL the registration answers
-with is delivered to the host.
+ping, from the runner rather than the host, matched by the same name as the
+server and converged the same way. Every integration the Healthchecks.io
+project holds is attached, so the alert channels are configured once on the
+project and reach the check on the next deploy. Only the ping URL the
+registration answers with is delivered to the host.
 
 `infra/host/README.md` covers the configuration that playbook applies, and the
 collector that pushes to the check.
@@ -64,8 +63,9 @@ off over SSH first; nothing here does it for them.
 Its last task retires the external liveness check matched by the same name,
 after the host is gone. A dead man's switch that outlives what it watches
 alerts forever, and an owner trained to dismiss it will dismiss the real one.
-Where no check by that name exists there is nothing to retire, and the run
-says so. The next deploy registers a fresh one.
+The check is found before anything is destroyed, so a key that could not
+retire it stops the run with the host still there. Where no check by that
+name exists there is nothing to retire, and the run says so.
 
 ## Secrets and variables
 

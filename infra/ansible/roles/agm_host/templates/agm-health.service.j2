@@ -11,9 +11,10 @@ Group={{ agm_group }}
 # The ping URL is a bearer token. systemd reads the file as root before the
 # service drops privileges, so the collector's user never has to.
 EnvironmentFile={{ agm_config_dir }}/health.env
-ExecStart=/usr/bin/python3 /usr/local/lib/agm/collect-health.py \
+# From the copied repository and its environment, where the packages that own
+# the state layout it reads are.
+ExecStart={{ agm_source_dir }}/.venv/bin/python3 {{ agm_source_dir }}/infra/health/collect.py \
     --state-dir {{ agm_state_dir }} \
-    --agm-state {{ agm_state_dir }}/.local/state/agm \
     --agent main \
     --unit agm-workspace.service \
     --unit openclaw-gateway.service \

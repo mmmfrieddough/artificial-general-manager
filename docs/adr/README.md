@@ -50,7 +50,7 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0036](0036-pre-draft-board-drafted-manually.md) | Draft support is a pre-draft board on a VORP baseline; the owner drafts manually; live-draft agency deferred | Accepted; extended by ADR 0037 |
 | [0037](0037-draft-day-schedule-and-post-draft-record.md) | Draft jobs derived live from a mutable schedule; tier sheet accepted; post-draft record with lineup-scored roster ranking and no grade | Accepted; extends ADR 0036 |
 | [0038](0038-tiered-conduct-classification.md) | Tiered conduct classification with default permit and an unenumerated tier 1 | Accepted; amends ADR 0008, corrects `FR-AUTO-016` |
-| [0039](0039-external-liveness-monitoring.md) | External dead-man's-switch liveness monitoring with an agent-unaware host collector | Accepted; narrows `FR-CONV-012`, amends ADR 0029's cadence default |
+| [0039](0039-external-liveness-monitoring.md) | External dead-man's-switch liveness monitoring with an agent-unaware host collector | Accepted; narrows `FR-CONV-012`, amends ADR 0029's cadence default; the check's custody and identity amended by ADR 0060 |
 | [0040](0040-verification-scoped-to-silent-failures.md) | Verification scoped to failures that are silent and expensive | Accepted; rewrites `docs/testing-strategy.md`, retires the `STR-EX-*` namespace; fixture form amended by ADR 0044, write-path safety list narrowed by ADR 0048 |
 | [0041](0041-python-dependencies-in-the-nix-closure.md) | Python dependencies enter the Nix closure from the lockfile rather than being installed at deploy | Superseded by ADR 0053 |
 | [0042](0042-portable-openclaw-configuration.md) | One portable OpenClaw configuration consumed by NixOS and by an unsupported local run | Accepted; extends ADR 0002, constrains ADR 0041, rewrites `NFR-OPS-002` and `NFR-OPS-008`, adds `NFR-OPS-011`; local run's support status amended by ADR 0052; the development shell and the closure it names replaced by ADR 0053 |
@@ -72,5 +72,6 @@ Cross-references are two-way, and the backward edge is the load-bearing one. A r
 | [0058](0058-one-player-one-team-correlation.md) | A move is one player and one team, matched inside a window | Accepted; resolves `OQ-EVENT-03`; adds the correlation subsection to `docs/architecture.md` §3.6 |
 
 | [0059](0059-wake-procedure-in-a-skill.md) | The wake's procedure is a skill, and the wake file leaves ordinary turns | Accepted; amends ADR 0047's placement of the reconciliation procedure; extends ADR 0020's skill allowlist and removes the two memory retrieval tools under it |
+| [0060](0060-liveness-check-registered-by-the-deploy.md) | The liveness check is registered by the deploy, matched by the installation's name | Accepted; amends ADR 0039's custody of the ping URL and the check's identity |
 
 Unresolved choices are not ADRs until decided; they remain in `docs/open-questions.md`.

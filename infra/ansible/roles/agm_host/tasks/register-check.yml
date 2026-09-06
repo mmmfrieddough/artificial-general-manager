@@ -1,0 +1,36 @@
+---
+# From the machine running the play, and before anything on the host changes,
+# so that a key the service refuses stops the run with the host as it was.
+# Matched by name and converged like the provider's resources.
+- name: Register the external liveness check
+  ansible.builtin.uri:
+    url: "{{ agm_healthchecks_api }}/checks/"
+    method: POST
+    headers:
+      X-Api-Key: "{{ agm_healthchecks_api_key }}"
+    body_format: json
+    body:
+      name: "{{ agm_check_name }}"
+      timeout: "{{ agm_health_period | int }}"
+      grace: "{{ agm_health_grace | int }}"
+      # Every integration the project holds, so one added later reaches the
+      # check on the next deploy.
+      channels: "*"
+      unique: ["name"]
+    return_content: true
+  delegate_to: localhost
+  register: agm_check
+  # The answer carries the ping URL, which is a bearer token.
+  no_log: true
+  failed_when: false
+  changed_when: agm_check.status == 201
+
+# Apart from the task above, whose every word is hidden with the answer.
+- name: Stop when the check was not registered
+  ansible.builtin.assert:
+    that: agm_check.status in [200, 201]
+    fail_msg: >-
+      Registering the external liveness check answered
+      {{ agm_check.status }}, where -1 is no answer at all
+      {{- ': ' ~ agm_check.json.error if agm_check.json.error is defined else '' }}.
+      The host was left as it was.

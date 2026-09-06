@@ -2,7 +2,7 @@
 
 `collect.py` composes the deployment's health from facts the system left
 behind by operating, and pushes the result to the external check. The host
-role installs it and a systemd timer runs it every five minutes as the
+role's timer runs it from the copied repository under its environment, as the
 gateway's own user; `infra/host/README.md` covers the units, the ping URL,
 and what the deploy registers.
 
@@ -15,16 +15,18 @@ arrives, or at once when one reports failure.
 
 Nothing is asked and nothing is probed. A failing service cannot be asked, and
 a synthetic ESPN read would spend the request budget on a question the last
-real read already answered.
+real read already answered. The state files are found the way every other
+process finds them, through `fantasy_state`, so the collector holds no copy of
+that layout.
 
 | Fact | Where it comes from |
 | --- | --- |
-| unit state and restart counts | one `systemctl show` over the units named on the command line |
+| unit state, restart count, and how long each has been active | one `systemctl show` over the units named on the command line |
 | disk | `statvfs` on the filesystem named by `--disk`, root by default |
-| state file sizes | `state.sqlite3` and `observations.sqlite3` under `--agm-state`, each with its write-ahead log |
-| whether a league is bound with a credential pair | the ESPN profile parses and names a league, and the credential file is there. The pair is never opened; its presence is the only fact needed |
-| last successful ESPN read per dataset | `cached_reads.retrieved_at` in `state.sqlite3`, opened read-only. Both a new document and one ESPN confirmed still stands stamp the row |
-| last agent turn | the newest `updatedAt` in the runtime's session index under `--state-dir` |
+| state file sizes | the read cache and the observations file, each with its write-ahead log |
+| whether a league is bound with a credential pair | the ESPN profile names a league and the credential file is there. The pair is never opened; its presence is the only fact needed |
+| last successful ESPN read per dataset | `cached_reads.retrieved_at` in the read cache, opened read-only. Both a new document and one ESPN confirmed still stands stamp the row |
+| last agent turn | the newest `lastActivityAt` in the runtime's session index under `--state-dir`, which is the last completed run that counted as activity |
 
 ## What it alarms on
 
@@ -33,13 +35,18 @@ quiet: quiet is normal on a bye and in February.
 
 | Reason | Threshold | Owner action |
 | --- | --- | --- |
-| a named unit is not running | `ActiveState` outside active, activating, reloading | read its journal on the host, then restart it or redeploy |
+| a named unit is not running | `ActiveState` outside active, activating, reloading, deactivating | read its journal on the host, then restart it or redeploy |
+| a named unit is crash-looping | three or more automatic restarts, the latest under ten minutes ago | read its journal on the host, then redeploy |
 | disk above threshold | 90 percent used | free space, or resize the host |
-| no ESPN read has succeeded | 30 minutes since the newest read, or since the league was bound where nothing has been read yet. Only while a league is bound with a pair | check the events service; if ESPN refuses the pair, rotate the cookies through `owner_setup` |
+| no ESPN read has succeeded | six of the events service's polls since the newest read, or since the league was bound where nothing has been read yet. Only while a league is bound with a pair | check the events service; if ESPN refuses the pair, rotate the cookies through `owner_setup` |
+| the read cache cannot be read | any error opening or querying it | read the collector's journal, then redeploy |
 
-`activating` is not a failure because it is what a restart looks like for a few
-seconds, and a deploy restarts the gateway. The events service reads the league
-every five minutes, so thirty minutes is six polls lost in a row.
+The two transitions are not failures because they are what a restart looks
+like for a few seconds, and a deploy restarts the gateway. A crash loop is
+alarmed separately because it never reaches `failed`: a process that runs for
+more than a moment before dying stays under the start limit, and reads as
+active or restarting on every sample. Restarting the unit resets the count,
+so the owner action clears the alarm.
 
 Last agent turn is carried but never alarmed: turns follow the owner and the
 schedule and have no promised cadence, so any window wide enough to avoid a
@@ -78,27 +85,24 @@ when the components that write them do.
 The timer runs it as:
 
 ```console
-$ HEALTHCHECKS_PING_URL=... python3 /usr/local/lib/agm/collect-health.py \
+$ HEALTHCHECKS_PING_URL=... /opt/agm/.venv/bin/python3 /opt/agm/infra/health/collect.py \
     --state-dir /var/lib/openclaw \
-    --agm-state /var/lib/openclaw/.local/state/agm \
     --agent main \
     --unit agm-workspace.service \
     --unit openclaw-gateway.service \
     --unit fantasy-events.service
 ```
 
-It prints the body, which the journal keeps, and pushes it: to the check's own
-URL when nothing is failing, to its `/fail` otherwise. It exits 1 when three
-attempts to reach the check all failed and 2 when no ping URL was in the
-environment. It is deliberately not supervised into a retry loop; a push that
-never arrives is the signal.
+It prints the body, which the journal keeps, and pushes it once: to the check's
+own URL when nothing is failing, to its `/fail` otherwise. It exits 1 when the
+push did not arrive and 2 when no ping URL was in the environment. A lost push
+is what the check's grace is for, so nothing here retries.
 
 `--no-ping` prints the body and pushes nothing, which is how to read the status
-by hand or run it from a checkout:
+by hand or run it from a checkout against a local run's state:
 
 ```console
-$ python3 infra/health/collect.py --state-dir ~/.openclaw \
-    --agm-state ~/.local/state/agm --no-ping
+$ uv run python infra/health/collect.py --state-dir ~/.openclaw --no-ping
 ```
 
 With no `--unit` it asks systemd nothing, so that runs anywhere.

@@ -51,7 +51,9 @@ TELEGRAM_BOT_TOKEN=... CODEX_AUTH_JSON="$(cat auth.json)" AGM_OWNER_TELEGRAM_ID=
 ```
 
 The play's first act is registering that check from the machine running it,
-so a key the service refuses stops the run before the host has changed.
+so a key the service refuses stops the run before the host has changed. The
+tasks that register, find, and retire it are files of the `agm_host` role, so
+both playbooks share the role's defaults for the check.
 
 ## Tearing it down
 
@@ -66,10 +68,9 @@ HCLOUD_TOKEN=... HEALTHCHECKS_API_KEY=... \
   uv run ansible-playbook infra/ansible/teardown.yml -e hetzner_host_name=agm
 ```
 
-Its last task retires the external liveness check matched by the same name,
-after the host is gone, since a check that outlives its host alerts forever
-(`infra/README.md`). It refuses to start without the key rather than destroy
-the host and leave the check.
+It finds the external liveness check matched by the same name before it
+destroys anything, which is what proves the key can retire one, and retires
+it last, after the host is gone (`infra/README.md`).
 
 ## Variables
 

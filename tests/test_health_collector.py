@@ -1,6 +1,6 @@
 """A degraded deployment that pings success is indistinguishable from a healthy
-one, and a credential in a ping body has already reached a third party. Both
-leave no other trace.
+one, and a credential in a ping body or a bearer token in the journal has
+already reached where it must not. None of these leaves another trace.
 """
 
 import importlib.util
@@ -36,23 +36,33 @@ def collect() -> ModuleType:
     return module
 
 
-def _bound_state(agm_state: Path, *, read_at: float | None) -> None:
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The state files resolve under the collector's own home, as they do for
+    every process on the host."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    state = tmp_path / ".local" / "state" / "agm"
+    state.mkdir(parents=True)
+    return state
+
+
+def _bind(state: Path, *, read_at: float | None) -> None:
     """A bound installation with a credential pair, whose last real read was
     at `read_at`, or that has never read at all."""
-    agm_state.mkdir(parents=True)
-    (agm_state / "espn-profile.json").write_text(
+    profile = state / "espn-profile.json"
+    profile.write_text(
         json.dumps({"season": 2026, "league_id": LEAGUE_ID, "team_id": 4}),
         encoding="utf-8",
     )
-    (agm_state / "espn-credentials.json").write_text(
+    (state / "espn-credentials.json").write_text(
         json.dumps({"swid": SWID, "espn_s2": ESPN_S2}), encoding="utf-8"
     )
     # The profile's own time is the floor staleness is measured from.
     bound_at = NOW - 3 * 3600
-    os.utime(agm_state / "espn-profile.json", (bound_at, bound_at))
+    os.utime(profile, (bound_at, bound_at))
     if read_at is None:
         return
-    cache = open_read_cache(agm_state / "state.sqlite3", source="espn-fantasy")
+    cache = open_read_cache(state / "state.sqlite3", source="espn-fantasy")
     cache._now = lambda: read_at
     for dataset in ("league", "teams", "transactions"):
         cache.store(
@@ -63,16 +73,16 @@ def _bound_state(agm_state: Path, *, read_at: float | None) -> None:
     cache.close()
 
 
-def _facts(collect: ModuleType, agm_state: Path, **overrides: Any) -> Any:
+def _facts(collect: ModuleType, **overrides: Any) -> Any:
     facts = {
         "collected_at": NOW,
         "uptime": 86400.0,
         "disk": collect.Disk(used=10, available=90),
-        "files": collect.read_file_sizes(agm_state),
+        "files": collect.read_file_sizes(),
         "units": (
-            collect.Unit("openclaw-gateway.service", "loaded", "active", "running", 0),
+            collect.Unit("openclaw-gateway.service", "active", "running", 0, 86000.0),
         ),
-        "espn": collect.read_espn(agm_state),
+        "espn": collect.read_espn(),
         "last_turn": NOW - 600,
     }
     facts.update(overrides)
@@ -80,67 +90,101 @@ def _facts(collect: ModuleType, agm_state: Path, **overrides: Any) -> Any:
 
 
 def test_every_alarm_fires_and_a_healthy_deployment_raises_none(
-    collect: ModuleType, tmp_path: Path
+    collect: ModuleType, home: Path
 ) -> None:
-    _bound_state(tmp_path / "agm", read_at=NOW - 2 * 3600)
+    _bind(home, read_at=NOW - 2 * 3600)
     facts = _facts(
         collect,
-        tmp_path / "agm",
         disk=collect.Disk(used=95, available=5),
         units=(
-            collect.Unit("openclaw-gateway.service", "loaded", "failed", "failed", 3),
+            collect.Unit("openclaw-gateway.service", "failed", "failed", 3, None),
             collect.Unit(
-                "fantasy-events.service", "loaded", "activating", "auto-restart", 1
+                "fantasy-events.service", "activating", "auto-restart", 412, 3.0
             ),
         ),
     )
 
     reasons = collect.failures(facts)
 
-    assert len(reasons) == 3, reasons
+    assert len(reasons) == 4, reasons
     assert reasons[0].startswith("openclaw-gateway.service is failed (failed)")
     assert "journalctl -u openclaw-gateway.service" in reasons[0]
-    assert reasons[1].startswith("disk is 95% used, past 90%")
-    assert reasons[2].startswith("no ESPN read has succeeded in 2h 0m")
-    assert "owner_setup" in reasons[2]
+    assert reasons[1].startswith(
+        "fantasy-events.service has restarted 412 times, the last 3s ago"
+    )
+    assert reasons[2].startswith("disk is 95% used, past 90%")
+    assert reasons[3].startswith("no ESPN read has succeeded in 2h 0m")
+    assert "owner_setup" in reasons[3]
 
-    _bound_state(tmp_path / "fresh", read_at=NOW - 120)
-    assert collect.failures(_facts(collect, tmp_path / "fresh")) == []
+    _bind(home, read_at=NOW - 120)
+    assert collect.failures(_facts(collect)) == []
+
+
+def test_a_restart_that_is_old_or_alone_is_not_a_loop(
+    collect: ModuleType, home: Path
+) -> None:
+    """A deploy restarts the gateway, and one crash a week ago is not a loop;
+    both would otherwise page on every push for the rest of the deployment."""
+    facts = _facts(
+        collect,
+        units=(
+            collect.Unit(
+                "openclaw-gateway.service", "deactivating", "stop-sigterm", 0, 90.0
+            ),
+            collect.Unit("fantasy-events.service", "active", "running", 1, 4.0),
+            collect.Unit("agm-workspace.service", "active", "exited", 5, 7 * 86400.0),
+        ),
+    )
+
+    assert collect.failures(facts) == []
 
 
 def test_an_unbound_installation_is_quiet_rather_than_stale(
-    collect: ModuleType, tmp_path: Path
+    collect: ModuleType, home: Path
 ) -> None:
-    agm_state = tmp_path / "agm"
-    agm_state.mkdir()
-
-    facts = _facts(collect, agm_state)
+    facts = _facts(collect)
 
     assert collect.failures(facts) == []
     assert "espn: not configured (no league bound)" in collect.render(facts, [])
 
 
 def test_a_bound_installation_that_never_read_goes_stale_from_when_it_was_bound(
-    collect: ModuleType, tmp_path: Path
+    collect: ModuleType, home: Path
 ) -> None:
-    _bound_state(tmp_path / "agm", read_at=None)
+    _bind(home, read_at=None)
 
-    reasons = collect.failures(_facts(collect, tmp_path / "agm"))
+    reasons = collect.failures(_facts(collect))
 
     assert len(reasons) == 1
     assert reasons[0].startswith("no ESPN read has succeeded in 3h 0m")
 
 
-def test_the_body_carries_no_secret_and_nothing_that_names_the_league(
-    collect: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_a_state_file_the_collector_cannot_read_is_its_own_failure(
+    collect: ModuleType, home: Path
 ) -> None:
-    monkeypatch.setenv(collect.PING_URL_VARIABLE, PING_URL)
-    _bound_state(tmp_path / "agm", read_at=NOW - 60)
-    facts = _facts(collect, tmp_path / "agm")
+    """Otherwise it reads as stale ESPN reads, and the owner is sent to rotate
+    cookies the events service is using successfully."""
+    _bind(home, read_at=NOW - 60)
+    (home / "state.sqlite3").write_bytes(b"not a database")
+
+    facts = _facts(collect)
+    reasons = collect.failures(facts)
+
+    assert len(reasons) == 1
+    assert reasons[0].startswith("the collector could not read state.sqlite3 (")
+    assert "journalctl -u agm-health.service" in reasons[0]
+    assert "espn: bound, reads unreadable" in collect.render(facts, reasons)
+
+
+def test_the_body_carries_no_secret_and_nothing_that_names_the_league(
+    collect: ModuleType, home: Path
+) -> None:
+    _bind(home, read_at=NOW - 60)
+    facts = _facts(collect)
 
     body = collect.render(facts, collect.failures(facts))
 
-    for value in (SWID, ESPN_S2, str(LEAGUE_ID), PING_URL, PING_URL.rsplit("/", 1)[1]):
+    for value in (SWID, ESPN_S2, str(LEAGUE_ID)):
         assert value not in body
     assert "espn: bound, last read 1m ago; league 1m, teams 1m, transactions 1m" in body
 
@@ -187,12 +231,14 @@ def test_a_failing_status_reaches_the_failure_endpoint_with_its_reason(
     ]
 
 
-def test_a_refused_push_reports_the_status_and_not_the_url(
-    collect: ModuleType, check: str, monkeypatch: pytest.MonkeyPatch
+def test_a_push_that_did_not_arrive_reports_why_and_never_the_url(
+    collect: ModuleType, check: str
 ) -> None:
-    monkeypatch.setattr(collect, "PING_ATTEMPTS", 1)
-
+    """The URL is a bearer token and the collector's errors reach the journal."""
     with pytest.raises(collect.PingFailed) as refused:
-        collect.push(check + "/no-such-route/deeper", ok=True, body="status: ok\n")
+        collect.push(check + "/no-such-route", ok=True, body="status: ok\n")
+    assert str(refused.value) == "the check answered 404 Not Found"
 
-    assert "00000000" not in str(refused.value)
+    with pytest.raises(collect.PingFailed) as malformed:
+        collect.push(PING_URL.removeprefix("https://"), ok=True, body="status: ok\n")
+    assert CHECK_PATH[1:] not in str(malformed.value)

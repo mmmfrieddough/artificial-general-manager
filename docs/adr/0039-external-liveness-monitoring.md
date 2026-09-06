@@ -1,7 +1,8 @@
 # ADR 0039: External dead-man's-switch liveness monitoring
 
 **Status:** Accepted; narrows `FR-CONV-012`; amends ADR 0029's tick cadence
-default  
+default; the check's custody and identity amended by ADR 0060, which registers
+it from the deploy by name rather than holding its ping URL as a secret  
 **Date:** August 15, 2026
 
 ## Context

@@ -1,0 +1,32 @@
+---
+- name: Retire the check matched by the same name
+  ansible.builtin.uri:
+    url: "{{ agm_healthchecks_api }}/checks/{{ item.uuid }}"
+    method: DELETE
+    headers:
+      X-Api-Key: "{{ agm_healthchecks_api_key }}"
+  loop: >-
+    {{ agm_checks.json.checks
+       | selectattr('name', 'equalto', agm_check_name) | list }}
+  delegate_to: localhost
+  register: agm_retired
+  no_log: true
+  failed_when: false
+  changed_when: true
+
+- name: Stop when a check was not retired
+  ansible.builtin.assert:
+    that: agm_retired.results | map(attribute='status') | reject('equalto', 200) | list | length == 0
+    fail_msg: >-
+      Retiring the check named {{ agm_check_name }} answered
+      {{ agm_retired.results | map(attribute='status') | list }}. It may still
+      be alerting.
+
+- name: Report whether a check was retired
+  ansible.builtin.debug:
+    msg: >-
+      {% if agm_retired.results | length == 0 -%}
+      No check named {{ agm_check_name }} existed, so none was retired.
+      {%- else -%}
+      Retired the check named {{ agm_check_name }}.
+      {%- endif %}

@@ -1,0 +1,33 @@
+---
+- name: Require the key the check is retired with
+  ansible.builtin.assert:
+    that:
+      - agm_healthchecks_api_key | default("") | length > 0
+      - agm_check_name | default("") | length > 0
+    fail_msg: >-
+      HEALTHCHECKS_API_KEY and agm_check_name are needed to retire the external
+      check, and without them the host would be destroyed and the check left
+      alerting over it. Nothing was destroyed.
+
+- name: List the project's checks
+  ansible.builtin.uri:
+    url: "{{ agm_healthchecks_api }}/checks/"
+    headers:
+      X-Api-Key: "{{ agm_healthchecks_api_key }}"
+    return_content: true
+  delegate_to: localhost
+  register: agm_checks
+  # The listing carries every check's ping URL.
+  no_log: true
+  failed_when: false
+
+# A read-only key lists the checks without their ids, and would fail the
+# retirement after the host is gone.
+- name: Stop when the key cannot retire a check
+  ansible.builtin.assert:
+    that:
+      - agm_checks.status == 200
+      - agm_checks.json.checks | rejectattr('uuid', 'defined') | list | length == 0
+    fail_msg: >-
+      Listing the project's checks answered {{ agm_checks.status }}, where -1
+      is no answer at all, or the key is read-only. Nothing was destroyed.
