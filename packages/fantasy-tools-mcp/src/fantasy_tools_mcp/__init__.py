@@ -1,26 +1,40 @@
 """Agent-facing stdio MCP adapter for deterministic fantasy calculations."""
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from importlib.metadata import version
+from typing import Annotated
 
 from fantasy_engine import (
     BaselineError,
     BoardCandidate,
     Deviation,
     DraftedPick,
+    LegalLineups,
+    LineupValidation,
+    Placement,
+    RosteredPlayer,
     RosterPlayer,
     RosterRanking,
     ValueBoard,
     build_deviation_log,
     build_value_board,
     calibrate_baselines,
+    enumerate_legal_lineups,
     rank_rosters,
     refuse_unsupported_board_lineup,
+    validate_lineup_change,
 )
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
+from pydantic import Field
 
 SERVICE = "fantasy-tools-mcp"
+
+LINEUP_PAGE = 10
+LINEUP_PAGE_CEILING = 50
+"""A roster admits thousands of legal lineups, and each listed one is a dozen
+placements. The total comes back whatever the page holds."""
 
 
 def build_server() -> MCPServer:
@@ -126,6 +140,72 @@ def build_server() -> MCPServer:
         that starts nobody, is refused rather than ranked on the bench alone.
         """
         return rank_rosters(rosters, starting_slots=starting_slots)
+
+    @server.tool()
+    def fantasy_enumerate_legal_lineups(
+        players: Sequence[RosteredPlayer],
+        starting_slots: Mapping[int, int],
+        now: datetime,
+        limit: Annotated[int, Field(ge=1, le=LINEUP_PAGE_CEILING)] = LINEUP_PAGE,
+    ) -> LegalLineups:
+        """Every lineup this roster can be set to from where it stands.
+
+        `players` is everyone a lineup change may place: the starters and the
+        bench, each with ESPN's own `eligible_slots`, the `slot` he holds now,
+        and `game`. A player held on injured reserve is activated by a roster
+        move rather than placed by a lineup change, so leave him out.
+
+        `game` is what his lock is read from: his team's scheduled kickoff in
+        the period and the platform's lineup lock flag for him. Pass null
+        where his team does not play, a bye being the ordinary reason. A game
+        whose start time is unpublished is not that case: pass it with
+        `kickoff` null, the lock being real and its hour unknown. Either
+        signal locks him, and `now` is the instant the kickoffs are read
+        against, so carry a timezone on all of them.
+
+        `starting_slots` maps the league's own slot ids to how many of each the
+        lineup starts, with `Bench` and `IR` left out. A slot carrying a zero
+        is fine to pass through.
+
+        A locked player stays where he is: started in his slot in every lineup,
+        or in none. Each lineup fills as many seats as the roster can. One that
+        leaves a fillable seat empty is legal too and is not listed, since the
+        lineup here with that seat vacated is it. `total` is how many lineups
+        there are whatever `limit` let through, and the listed ones come in an
+        order that means nothing.
+        """
+        return enumerate_legal_lineups(
+            players, starting_slots=starting_slots, now=now, limit=limit
+        )
+
+    @server.tool()
+    def fantasy_validate_lineup_change(
+        players: Sequence[RosteredPlayer],
+        placements: Sequence[Placement],
+        starting_slots: Mapping[int, int],
+        now: datetime,
+    ) -> LineupValidation:
+        """Whether this roster can be set to `placements` from where it stands.
+
+        `players`, `starting_slots` and `now` are what
+        `fantasy_enumerate_legal_lineups` takes. `placements` is the whole
+        proposed lineup, every started player with his slot; a rostered player
+        it leaves out is benched.
+
+        `legal` is false where any problem is named: a player not on the
+        roster, one placed twice, a slot that seats nobody, more players in a
+        slot than it seats, a player in a slot ESPN does not list him for, or
+        a locked player moved. `moves` is what the proposal changes, and
+        `deadline` is when those moves have to be made by: the earliest lock
+        among the players moved, with the ones already locked named beside
+        it. A proposal that moves nobody has no moves and no deadline.
+
+        `vacant` names each seat the proposal leaves empty. The platform
+        accepts that, so it is a fact about the lineup rather than a problem.
+        """
+        return validate_lineup_change(
+            players, placements, starting_slots=starting_slots, now=now
+        )
 
     return server
 
