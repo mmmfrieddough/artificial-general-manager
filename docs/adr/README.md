@@ -73,6 +73,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0059](0059-wake-procedure-in-a-skill.md) | The wake's procedure is a skill, and the wake file leaves ordinary turns | Accepted |
 | [0060](0060-frozen-specifications.md) | The specifications are frozen and the queue carries the obligations they held | Accepted |
 | [0061](0061-liveness-check-registered-by-the-deploy.md) | The liveness check is registered by the deploy, matched by the installation's name | Accepted |
-| [0062](0062-composed-tools-read-their-own-sources.md) | Composed manager tools read their own sources; the platform adapter keeps reads and writes | Accepted |
+| [0062](0062-fantasy-data-tool-surface.md) | The Fantasy Data surface is domain-named, scope-bound, and admitted one consumer at a time | Accepted |
+| [0063](0063-composed-tools-read-their-own-sources.md) | Composed manager tools read their own sources; the platform adapter keeps reads and writes | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

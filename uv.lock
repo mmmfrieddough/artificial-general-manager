@@ -432,6 +432,18 @@ requires-dist = [
 name = "fantasy-data"
 version = "0.1.0"
 source = { editable = "packages/fantasy-data" }
+dependencies = [
+    { name = "espn-fantasy" },
+    { name = "fantasy-state" },
+    { name = "httpx" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "espn-fantasy", editable = "packages/espn-fantasy" },
+    { name = "fantasy-state", editable = "packages/fantasy-state" },
+    { name = "httpx", specifier = ">=0.28" },
+]
 
 [[package]]
 name = "fantasy-data-mcp"

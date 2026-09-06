@@ -3,16 +3,18 @@
   hosts: localhost
   gather_facts: false
   vars:
-    # The check is matched by the same name as the server and the firewall.
-    agm_check_name: "{{ hetzner_host_name }}"
+    # The name the operator types back. From the environment, since
+    # `-e key=value` splits on whitespace and this one is typed.
+    agm_teardown_confirm: "{{ lookup('env', 'AGM_TEARDOWN_CONFIRM') }}"
   tasks:
-    - name: Require the value the resources are matched by
+    - name: Refuse unless the confirmation matches the host name
       ansible.builtin.assert:
         that:
           - hetzner_host_name | default("") | length > 0
+          - agm_teardown_confirm == hetzner_host_name
         fail_msg: >-
-          hetzner_host_name is required. Nothing is matched without it, so the
-          run would delete nothing and still report success.
+          The confirmation did not match the host name this run resolved, or
+          that name is empty. Nothing has been deleted.
 
     # Before the host is destroyed, so that a key the service refuses stops
     # the run with the host still there rather than leaving its check alerting.

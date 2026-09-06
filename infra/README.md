@@ -72,12 +72,21 @@ in run logs.
 | Name | Kind | What it is | Where it comes from |
 | --- | --- | --- | --- |
 | `HCLOUD_TOKEN` | Secret | Hetzner Cloud API token. Creates the resources and deletes them | A read and write API token for the project, from the Hetzner Cloud console |
-| `DEPLOY_SSH_PRIVATE_KEY` | Secret | Private half of a key registered in `HETZNER_HOST_SSH_KEYS`. Deploy installs and converges the host as root over it | `ssh-keygen -t ed25519`, kept out of the working tree. Its public half goes in `HETZNER_HOST_SSH_KEYS` |
+| `DEPLOY_SSH_PRIVATE_KEY` | Secret | The key deploy installs and converges the host as root over. Its public half is derived from this on every run and registered with the provider, so there is no second copy to drift from it | `ssh-keygen -t ed25519`, kept out of the working tree |
 | `TELEGRAM_BOT_TOKEN` | Secret | The bot the assistant answers as. Written to the host, and a second installation must never share one | BotFather's `/newbot`, which answers with the token |
 | `AGM_OWNER_TELEGRAM_ID` | Secret | The owner's numeric Telegram user id, which is the only account the assistant answers. Written into the host's `installation.json` on every run | Message the bot once and read the sender back from the Bot API, which `openclaw/config/README.md` covers. Held as a secret rather than a variable so that a run log on a public repository does not carry it (ADR 0057) |
 | `CODEX_AUTH_JSON` | Secret | Contents of the Codex CLI's `auth.json`, which is what the model route authenticates with. Delivered on every run, installed once | `codex login` on a machine with a browser, then the contents of `~/.codex/auth.json`. That file is rewritten whenever the CLI refreshes, so a copy taken here goes stale on its own schedule |
 | `HEALTHCHECKS_API_KEY` | Secret | Read-write key for the Healthchecks.io project. Deploy registers the check with it and teardown retires it; the host never holds it | The project's API key under its settings on Healthchecks.io. The project's own integrations are what the check alerts through, so Telegram and email are added there before the first deploy |
-| `HETZNER_HOST_NAME` | Variable | Names the server and its firewall, and is what teardown asks to have typed back | Chosen here. Nothing outside the deployment cares what it is |
-| `HETZNER_HOST_SSH_KEYS` | Variable | JSON list of `{"name": ..., "public_key": ...}`, passed to the playbook as it stands | Written by hand, pairing a name with each public key that should reach the host |
+| `DEPLOY_OVERRIDES` | Variable, optional | JSON object of Ansible variables, passed to every playbook as extra vars, which outrank the defaults `infra/ansible/README.md` documents | Written by hand where an installation wants something other than what ships. Unset means the defaults |
 
-Everything has to be set before the first deploy is dispatched.
+Every secret has to be set before the first deploy is dispatched.
+
+The owner's own key is the usual reason to set the overrides, since the deploy
+key is the only one the defaults put on the host:
+
+```json
+{"hetzner_host_extra_ssh_keys": [{"name": "owner", "public_key": "ssh-ed25519 AAAA..."}]}
+```
+
+Keys reach a server only when it is created, so adding one here converges
+nothing on a host that already exists; it takes effect on the next rebuild.

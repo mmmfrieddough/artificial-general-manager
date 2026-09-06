@@ -1,4 +1,4 @@
-# ADR 0062: Composed manager tools read their own sources
+# ADR 0063: Composed manager tools read their own sources
 
 **Status:** Accepted  
 **Date:** September 6, 2026  
