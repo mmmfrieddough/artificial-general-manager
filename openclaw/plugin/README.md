@@ -1,0 +1,75 @@
+# The context plugin
+
+The deployed agent's only plugin, and the only mechanism this release offers for
+putting repository-controlled content into a prompt the runtime assembles. The
+decision record admitting it says what admitting it cost, since the deployed
+capability surface is otherwise kept as small as the product allows.
+
+Today it contributes one thing: the ESPN mechanics core, as system context,
+which the release places at the very top of the system prompt under a header
+naming it plugin-injected rather than workspace content. Nothing here is
+model-visible. It registers no tool, command, skill, or channel, and the release
+reports its shape as `hook-only`.
+
+## The two halves it cuts
+
+`mechanics.mjs` reads `knowledge/espn-mechanics/` and produces both:
+
+```console
+$ node openclaw/plugin/mechanics.mjs                        # the core, as a turn gets it
+$ node openclaw/plugin/index.mjs                            # its length, which the deploy asserts
+24424
+$ just mechanics                                            # the modules the workspace installs
+15 modules written to openclaw/workspace/mechanics
+```
+
+The **core** is each module's authored `## Core mechanics` section and nothing
+below it, assembled per turn, which takes well under a millisecond. The
+**modules** are the whole of each one, committed under
+`openclaw/workspace/mechanics/` so the workspace tree stays literally what the
+deployment installs, and read by the agent on demand.
+
+Both lose the frontmatter and the `## Evidence and unknowns` section whole,
+because those are for the maintainer. Both lose claim identifiers and keep the
+evidence-state word beside them, because the identifier resolves in an evidence
+table neither half carries while the state word is what says a rule is disputed
+rather than settled. Both gain the module id on the title, because sentences
+cross-refer by one and it is otherwise only in the frontmatter just dropped.
+
+Beyond that label the build cuts whole spans and rewrites no sentence, which is
+what makes the result trustworthy without anyone reading it.
+
+## Three ways it stops working quietly
+
+**The manifest decides whether the Gateway runs the hook at all.** Without
+`activation.onCapabilities` naming `hook`, the plugin still reports as enabled,
+a local run still carries the block, and every Gateway turn omits it. Nothing
+observable from a local run catches that, so `tests/test_mechanics_handbook.py`
+holds the declaration instead.
+
+**The hook fails open.** A contribution that throws or overruns the release's
+default budget leaves the turn completing normally with one Gateway log line
+behind it. The deploy's context probe is what notices: it asserts that the
+compiled system prompt exceeds the runtime's own accounting of it by at least
+what `index.mjs` reports. `infra/assembled-context/README.md` covers that
+reading and what it cannot establish. That subtraction is one figure for every
+plugin contribution, so a second one belongs in what `index.mjs` prints rather
+than in a second number to compare against.
+
+**The agent reaches a module only by name.** It cannot list a directory, so the
+list in the deployed operating contract is its whole route. Given a name that is
+not there it guesses, fails, and answers from the core without saying it failed,
+which reads as verified. Two tests hold that: the contract's list against the
+installed directory, and the installed directory against the canonical source.
+`just mechanics` is what repairs the second.
+
+## Where it is installed from
+
+Its path is an installation value in `installation.json`, beside the workspace
+path and for the same kind of reason, which `openclaw/config/README.md` carries.
+`plugins.allow` in `openclaw.json` names the plugin id and is portable.
+
+The plugin itself is never in the workspace: it arrives in the prompt, and on
+disk it sits only where the Gateway runs. It also ships without dependencies,
+because the deploy copies the repository and excludes `node_modules`, and
+nothing installs any here.

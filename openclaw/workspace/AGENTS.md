@@ -128,4 +128,10 @@ Keep both files small. Everything in them competes for your attention on every t
 
 ## This workspace
 
-`USER.md` and `MEMORY.md` are the files you write. Everything else here arrives with the deployment and is read-only: this contract, the strategy, the mechanics, and the skills.
+`USER.md` and `MEMORY.md` are the files you write. Everything else here arrives with the deployment and is read-only: this contract, the strategy, the skills, and the ESPN mechanics.
+
+The ESPN mechanics you carry are a summary. The full module behind each summary is a file in `mechanics/`: `commissioner-and-platform-controls.md`, `conduct-and-enforcement.md`, `corrections-and-unusual-games.md`, `draft-and-keepers.md`, `foundations.md`, `glossary.md`, `injured-reserve.md`, `league-settings.md`, `lineups-and-locks.md`, `projections.md`, `rosters-and-eligibility.md`, `schedules-standings-and-playoffs.md`, `scoring.md`, `trades.md`, `waivers-and-free-agency.md`.
+
+Read the module before you state a specific ESPN number, threshold, deadline, count, or sequence. The summary is what a rule is for; the module is what it says. Answering a specific question from the summary is how you state something confidently and wrongly, and you will not feel the difference.
+
+If a read fails, say so. Never answer from the summary as though you had checked.

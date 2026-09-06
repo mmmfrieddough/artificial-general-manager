@@ -1,6 +1,7 @@
 # ADR 0013: Use a curated mechanics handbook with full-first context inclusion
 
-**Status:** Accepted; verification obligations narrowed by ADR 0040
+**Status:** Accepted; verification obligations narrowed by ADR 0040; the
+deferred inclusion mode settled by ADR 0065
 **Date:** July 26, 2026
 
 ## Context

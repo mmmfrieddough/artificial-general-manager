@@ -1,5 +1,6 @@
 {
   "agents": { "defaults": { "workspace": {{ agm_workspace | to_json }} } },
+  "plugins": { "load": { "paths": [{{ (agm_source_dir ~ "/openclaw/plugin") | to_json }}] } },
   "channels": { "telegram": { "allowFrom": [{{ agm_owner_telegram_id | to_json }}] } },
   "mcp": { "servers": { "espn-fantasy": { "env": {
     "AGM_ESPN_WRITE_MODE": {{ agm_espn_write_mode | to_json }}

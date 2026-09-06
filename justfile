@@ -62,6 +62,11 @@ secrets:
 secret-rules:
     uv run pre-commit run --all-files --hook-stage manual gitleaks-rules
 
+# Rewrite the mechanics modules the workspace installs, from the canonical
+# source. The test suite fails when they are stale, so this is what fixes it.
+mechanics:
+    node openclaw/plugin/mechanics.mjs openclaw/workspace/mechanics
+
 # The Python test suite, across every workspace member.
 test:
     uv run pytest
@@ -91,6 +96,7 @@ agent:
     cat >openclaw/config/installation.json <<EOF
     {
       "agents": { "defaults": { "workspace": "{{ agm_workspace }}" } },
+      "plugins": { "load": { "paths": ["{{ justfile_directory() }}/openclaw/plugin"] } },
       "channels": { "telegram": { "allowFrom": ["$AGM_OWNER_TELEGRAM_ID"] } },
       "mcp": { "servers": { "espn-fantasy": { "env": {
         "AGM_ESPN_WRITE_MODE": "${AGM_ESPN_WRITE_MODE:-disabled}"
