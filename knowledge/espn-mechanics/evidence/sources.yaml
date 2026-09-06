@@ -7,8 +7,8 @@
 # `docs/espn-mechanics-authoring-brief.md` §5: tier 1 is current official ESPN
 # product support, tier 2 an ESPN product author, tier 3 a sanitized empirical
 # observation of ESPN state. Tiers 4 and 5 were not used.
-# `revalidate` names the recurring task that re-checks the source, from
-# `docs/repository-maintenance.md`.
+# `revalidate` names the seasonal audit that re-checks the source: RM-01 is the
+# handbook audit, issue #351, and RM-02 the ESPN contract re-check, issue #352.
 
 schema: espn-mechanics/sources@1
 

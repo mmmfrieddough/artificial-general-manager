@@ -7,7 +7,6 @@ it cites and corrected eight.
 what changed, and what the review could not establish.
 Acceptance is not installation: what reaches the agent's context is decided
 separately.
-**Last updated:** September 6, 2026
 **Related:** `docs/espn-mechanics-authoring-brief.md`, ADR 0013,
 `docs/product-spec.md` §5.4.2, `docs/architecture.md` §3.9,
 `docs/research/espn-mechanics-first-generation-session.md`

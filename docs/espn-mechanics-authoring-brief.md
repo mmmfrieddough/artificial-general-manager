@@ -1,7 +1,8 @@
 # ESPN Mechanics Handbook: First-Generation Authoring Brief
 
-**Status:** Approved handoff for a dedicated future authoring session
-**Last updated:** August 1, 2026
+**Status:** The brief the first-generation handbook was authored against, frozen
+on September 6, 2026. Kept because `knowledge/espn-mechanics/` cites its scope
+and source tiers; not maintained.
 **Authority:** The authoring session must follow the living requirements and
 ADRs. This brief supplies the task contract; it is not itself mechanics
 authority.
@@ -31,7 +32,6 @@ Read before research:
 - `docs/architecture.md` §§3.7–3.9 and §§6–8;
 - `docs/testing-strategy.md`;
 - `docs/context-plan.md`;
-- `docs/repository-maintenance.md`;
 - ADR 0013, ADR 0014, and ADR 0015, which carry the rationale for the handbook
   design this brief implements.
 

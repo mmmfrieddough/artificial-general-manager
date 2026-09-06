@@ -1,6 +1,6 @@
 # ADR 0027: Two-layer agent-editable memory split by directive versus observation
 
-**Status:** Accepted  
+**Status:** Accepted; amended by ADR 0034  
 **Date:** July 30, 2026  
 **Amends:** ADR 0014 and ADR 0019
 

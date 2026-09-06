@@ -60,7 +60,7 @@ the ninety-six, as re-read on September 6, 2026:
 
 **Why it matters.** Lineup lock behavior and the D/ST slot catalog are
 load-bearing and rest on text five or more years old. Work this list top-down
-under RM-01.
+under RM-01, the seasonal handbook audit, which is issue #351.
 
 **Three rows left it on September 6, 2026, and the reason differs.** Roster
 Settings and Scoring & Stat Corrections were republished on August 18 with
