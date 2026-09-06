@@ -39,7 +39,6 @@
             "fantasy_calibrate_baselines",
             "fantasy_build_deviation_log",
             "fantasy_rank_rosters",
-            "fantasy_enumerate_legal_lineups",
             "fantasy_validate_lineup_change"
           ],
           "exclude": ["prompts_*", "resources_*"]

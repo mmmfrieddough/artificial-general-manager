@@ -1,6 +1,5 @@
-"""A lineup the platform refuses and a page of lineups read as the whole set
-both come back looking ordinary: the write is spent and fails, or the agent
-reasons over a fraction of what it was told was everything.
+"""A lineup the platform refuses comes back looking ordinary: the write is
+spent, and the change the owner was told to expect never lands.
 """
 
 from dataclasses import replace
@@ -10,7 +9,6 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from fantasy_engine import (
-    LegalLineups,
     LineupFault,
     LineupPlayer,
     LineupProblem,
@@ -19,7 +17,6 @@ from fantasy_engine import (
     Placement,
     PlayerGame,
     binding_deadline,
-    enumerate_legal_lineups,
     validate_lineup_change,
 )
 
@@ -84,9 +81,6 @@ ROSTER = (
     player(K, K_SLOTS, K_SLOT),
     player(DST, DST_SLOTS, DST_SLOT),
 )
-"""Three runners and three receivers for two seats each and one flex: eighteen
-ways to fill every seat."""
-
 CURRENT = tuple(
     Placement(slot=p.slot, player_id=p.player_id) for p in ROSTER if p.slot != BENCH
 )
@@ -102,53 +96,10 @@ def revised(player_id: int, **changes: Any) -> tuple[LineupPlayer, ...]:
     )
 
 
-def enumerated(
-    *, now: datetime, limit: int, roster: tuple[LineupPlayer, ...] = ROSTER
-) -> LegalLineups:
-    return enumerate_legal_lineups(
-        roster, starting_slots=STARTING, now=now, limit=limit
-    )
-
-
 def validate(
     *placements: Placement, now: datetime = BEFORE_KICKOFF
 ) -> LineupValidation:
     return validate_lineup_change(ROSTER, placements, starting_slots=STARTING, now=now)
-
-
-def test_the_total_counts_lineups_the_page_leaves_out() -> None:
-    page = enumerated(now=BEFORE_KICKOFF, limit=2)
-    everything = enumerated(now=BEFORE_KICKOFF, limit=18)
-
-    assert page.total == 18
-    assert page.lineups == everything.lineups[:2]
-    assert len(set(everything.lineups)) == 18
-    assert all(not lineup.vacant for lineup in everything.lineups)
-
-
-def test_a_locked_player_stays_where_he_is_in_every_lineup() -> None:
-    # The quarterback kicked off Thursday and the benched runner did too, so
-    # one holds his slot and the other never appears.
-    roster = revised(RB3, game=PlayerGame(kickoff=THURSDAY))
-
-    found = enumerated(now=FRIDAY, limit=50, roster=roster)
-
-    assert found.locked == (QB, RB3)
-    assert found.total == len(found.lineups) == 3
-    for lineup in found.lineups:
-        assert Placement(slot=QB_SLOT, player_id=QB) in lineup.placements
-        assert RB3 not in {p.player_id for p in lineup.placements}
-
-
-def test_a_seat_the_roster_cannot_fill_stays_vacant_and_the_rest_are_listed() -> None:
-    # A roster carrying no kicker still has legal lineups, and every one of
-    # them starts nobody at kicker rather than counting as zero lineups.
-    roster = tuple(p for p in ROSTER if p.player_id != K)
-
-    found = enumerated(now=BEFORE_KICKOFF, limit=50, roster=roster)
-
-    assert found.total == 18
-    assert all(lineup.vacant == (K_SLOT,) for lineup in found.lineups)
 
 
 @pytest.mark.parametrize(
@@ -204,18 +155,16 @@ def test_the_deadline_is_the_earliest_lock_among_the_players_moved() -> None:
 
 def test_the_slot_a_player_holds_is_one_he_may_keep() -> None:
     # ESPN revised the quarterback's slots after he was placed, so the one he
-    # holds is no longer listed. Staying moves nobody, and a verdict that he
-    # may neither stay nor leave leaves no lineup legal.
+    # holds is no longer listed. Staying moves nobody, and refusing it leaves
+    # a locked starter with no legal lineup at all.
     roster = revised(QB, eligible_slots=frozenset({7, 20, 21}))
 
     for now in (BEFORE_KICKOFF, FRIDAY):
         checked = validate_lineup_change(
             roster, CURRENT, starting_slots=STARTING, now=now
         )
-        found = enumerated(now=now, limit=1, roster=roster)
 
         assert checked.legal
-        assert Placement(slot=QB_SLOT, player_id=QB) in found.lineups[0].placements
 
 
 def test_a_locked_player_moved_makes_the_change_illegal() -> None:

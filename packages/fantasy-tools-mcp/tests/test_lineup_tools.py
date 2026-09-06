@@ -1,9 +1,9 @@
 """Lineup facts that cross the boundary as text.
 
 A kickoff and the instant it is read against arrive as strings carrying a
-zone, and a lock read in the wrong one is invisible in the answer. What each
-lineup is worth is the engine's suite; that the page stays a page and the
-clock survives the boundary is here.
+zone, and a lock read in the wrong one is invisible in the answer. What makes
+a lineup illegal is the engine's suite; that the clock survives the boundary
+is here.
 """
 
 from typing import Any
@@ -54,14 +54,6 @@ def call(tool: str, **arguments: Any) -> Any:
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content
-
-
-def test_a_page_arrives_with_the_total_beside_it() -> None:
-    found = call("fantasy_enumerate_legal_lineups", now=BEFORE_KICKOFF, limit=1)
-
-    assert found["total"] == 2
-    assert len(found["lineups"]) == 1
-    assert found["lineups"][0]["placements"][0] == {"slot": QB_SLOT, "player_id": QB}
 
 
 def test_a_kickoff_read_as_text_still_locks_the_player() -> None:

@@ -3,14 +3,12 @@
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from importlib.metadata import version
-from typing import Annotated
 
 from fantasy_engine import (
     BaselineError,
     BoardCandidate,
     Deviation,
     DraftedPick,
-    LegalLineups,
     LineupPlayer,
     LineupValidation,
     Placement,
@@ -20,21 +18,15 @@ from fantasy_engine import (
     build_deviation_log,
     build_value_board,
     calibrate_baselines,
-    enumerate_legal_lineups,
     rank_rosters,
     refuse_unsupported_board_lineup,
     validate_lineup_change,
 )
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime
 
 SERVICE = "fantasy-tools-mcp"
-
-LINEUP_PAGE = 10
-LINEUP_PAGE_CEILING = 50
-"""A roster admits thousands of legal lineups, and each listed one is a dozen
-placements. The total comes back whatever the page holds."""
 
 
 def build_server() -> MCPServer:
@@ -142,13 +134,13 @@ def build_server() -> MCPServer:
         return rank_rosters(rosters, starting_slots=starting_slots)
 
     @server.tool()
-    def fantasy_enumerate_legal_lineups(
+    def fantasy_validate_lineup_change(
         players: Sequence[LineupPlayer],
+        placements: Sequence[Placement],
         starting_slots: Mapping[int, int],
         now: AwareDatetime | None = None,
-        limit: Annotated[int, Field(ge=1, le=LINEUP_PAGE_CEILING)] = LINEUP_PAGE,
-    ) -> LegalLineups:
-        """The lineups this roster can be set to from where it stands.
+    ) -> LineupValidation:
+        """Whether this roster can be set to `placements` from where it stands.
 
         `players` is everyone a lineup change may place: the starters and the
         bench, each with ESPN's own `eligible_slots`, the `slot` he holds now,
@@ -163,45 +155,15 @@ def build_server() -> MCPServer:
         its hour unknown. Either a passed kickoff or the flag locks him.
 
         `now` is the instant the kickoffs are read against, carrying a
-        timezone, and is this moment when left out. Pass it to read the same
-        roster at another hour.
+        timezone, and is this moment when left out.
 
         `starting_slots` maps the league's own slot ids to how many of each the
         lineup starts, with `Bench` and `IR` left out. A slot carrying a zero
         is fine to pass through.
 
-        A locked player stays where he is: started in his slot in every lineup,
-        or in none. Each lineup fills as many seats as the roster can, and
-        `total` is how many do, whatever `limit` let through; the listed ones
-        come in an order that means nothing. A lineup leaving a fillable seat
-        empty is legal too, since ESPN accepts it, and is neither counted nor
-        listed.
-
-        A roster with nobody on it, a player on it twice, a lineup with no
-        starting slot, or more locked players in a slot than it seats is
-        refused rather than answered.
-        """
-        return enumerate_legal_lineups(
-            players,
-            starting_slots=starting_slots,
-            now=now or datetime.now(UTC),
-            limit=limit,
-        )
-
-    @server.tool()
-    def fantasy_validate_lineup_change(
-        players: Sequence[LineupPlayer],
-        placements: Sequence[Placement],
-        starting_slots: Mapping[int, int],
-        now: AwareDatetime | None = None,
-    ) -> LineupValidation:
-        """Whether this roster can be set to `placements` from where it stands.
-
-        `players`, `starting_slots` and `now` are what
-        `fantasy_enumerate_legal_lineups` takes. `placements` is the whole
-        proposed lineup, every started player with his slot; a rostered player
-        it leaves out is benched, so a lineup passed in part benches everyone
-        it omits.
+        `placements` is the whole proposed lineup, every started player with
+        his slot; a rostered player it leaves out is benched, so a lineup
+        passed in part benches everyone it omits.
 
         `legal` is false where any problem is named: a player not on the
         roster, one placed twice, a slot that seats nobody, more players in a
