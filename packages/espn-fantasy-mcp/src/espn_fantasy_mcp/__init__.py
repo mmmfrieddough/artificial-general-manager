@@ -39,15 +39,10 @@ from espn_fantasy import (
     read_roster,
     read_rosters,
     read_teams,
+    slot_name,
     staged_credentials,
 )
 from espn_fantasy.transport import EspnHttpClient
-from fantasy_engine import (
-    BoardCandidate,
-    Position,
-    build_value_board,
-    refuse_unsupported_board_lineup,
-)
 from fantasy_state import (
     Installation,
     NotConfigured,
@@ -131,7 +126,7 @@ def _scoring_line(rule: ScoringRule) -> ScoringLine:
 def _lineup_rules(roster: RosterStructure) -> LineupRules:
     return LineupRules(
         slots={
-            _slot_name(roster.lineup_slot_names, slot): count
+            slot_name(roster.lineup_slot_names, slot): count
             for slot, count in roster.lineup_slot_counts.items()
             if count
         },
@@ -238,7 +233,7 @@ def _eligible(player: Player, names: _LeagueNames) -> tuple[str, ...]:
     settle: the flex slots admit different sets."""
     startable = set(names.startable.values())
     return tuple(
-        _slot_name(names.slots, slot)
+        slot_name(names.slots, slot)
         for slot in sorted(player.eligible_slots)
         if slot in startable
     )
@@ -256,14 +251,10 @@ def _locks(player: Player) -> tuple[str, ...]:
     )
 
 
-def _slot_name(names: Mapping[int, str], slot_id: int) -> str:
-    return names.get(slot_id, f"slot {slot_id}")
-
-
 def _roster_slot(entry: RosterEntry, names: _LeagueNames) -> RosterSlot:
     player = entry.player
     return RosterSlot(
-        slot=_slot_name(names.slots, entry.lineup_slot_id),
+        slot=slot_name(names.slots, entry.lineup_slot_id),
         player_id=player.player_id,
         name=player.name,
         position=_position(player.default_position_id),
@@ -348,40 +339,6 @@ def open_probe(credentials: EspnCredentials) -> EspnHttpClient:
     """A client for one pair, reaching no shared cache: a check has to be
     answered by ESPN under the pair being checked."""
     return EspnHttpClient(credentials=lambda: credentials)
-
-
-BOARD_POSITIONS = {
-    1: Position.QB,
-    2: Position.RB,
-    3: Position.WR,
-    4: Position.TE,
-    5: Position.K,
-    16: Position.DST,
-}
-"""ESPN's `defaultPositionId`, which is a different space from the lineup slot
-ids beside it. A position outside this is one the board does not rank."""
-
-QUARTERBACK_SLOT = 0
-SUPERFLEX_SLOT = 7
-RECEPTION_STAT = 53
-
-
-@dataclass(frozen=True)
-class DraftBoardBuild:
-    player_ids: tuple[int, ...]
-    """The board, in the order it would be written."""
-
-    baselines: Mapping[str, float]
-    draft_depth: int
-    rank_type: str
-    pool_size: int
-    ranked: int
-    """How many of the pool became candidates. A player ESPN publishes no
-    season projection for has no expected value and is not one."""
-
-    unranked_by_espn: int
-    """Candidates ESPN publishes no draft rank for, which the board reads as
-    players the draft is expected to leave rather than as missing data."""
 
 
 def build_server(
@@ -682,7 +639,7 @@ def build_server(
             teams={team.team_id: team for team in teams},
             slots=slots,
             startable={
-                _slot_name(slots, slot): slot
+                slot_name(slots, slot): slot
                 for slot in sorted(league.roster.starting_slot_counts)
             },
             pro_teams=schedule.teams,
@@ -957,90 +914,6 @@ def build_server(
             pool_statuses=UNROSTERED,
             slot_ids=slot_ids,
             limit=limit,
-        )
-
-    @server.tool()
-    async def espn_build_draft_board() -> DraftBoardBuild:
-        """Order every projected player by what he is worth above replacement.
-
-        The pool, the projections and the arithmetic stay here: what comes back
-        is the board itself, as the ordered ids `espn_submit_draft_board`
-        writes. Nothing is sampled and nothing is paged, so the replacement
-        each position is priced against is the best player the whole pool
-        expects the draft to leave, rather than the best one a slice happened
-        to carry.
-
-        `draft_depth` is the picks the draft is assumed to run, read from the
-        league's own size and slot count. `rank_type` is the market ordering
-        used, chosen from whether this league scores receptions. A lineup that
-        can start a second quarterback is refused rather than ranked badly.
-
-        `ranked` against `pool_size` says how much of the pool became
-        candidates. A player ESPN publishes no season projection for has no
-        expected value and is not one, so a gap between them is ordinary rather
-        than a short read.
-        """
-        installation = read_installation()
-        season, league_id = installation.season, installation.league_id
-        league = await read_league(espn, season=season, league_id=league_id)
-        schedule = await read_draft_schedule(espn, season=season, league_id=league_id)
-
-        slots = league.roster.lineup_slot_counts
-        refuse_unsupported_board_lineup(
-            quarterback_slots=slots.get(QUARTERBACK_SLOT, 0),
-            superflex_slots=slots.get(SUPERFLEX_SLOT, 0),
-        )
-        # A league scoring receptions is ordered by ESPN's PPR ranking, and the
-        # two orderings disagree most exactly where the board is decided.
-        scores_receptions = any(
-            rule.stat_id == RECEPTION_STAT and rule.points
-            for rule in league.scoring_rules
-        )
-        rank_type = "PPR" if scores_receptions else "STANDARD"
-
-        pool = await read_players(
-            espn,
-            season=season,
-            league_id=league_id,
-            scoring_period=league.current_scoring_period or 1,
-            limit=None,
-        )
-        candidates = []
-        unranked = 0
-        for player in pool.players:
-            position = BOARD_POSITIONS.get(player.default_position_id)
-            projection = player.season_projection(season=season)
-            if position is None or projection is None or projection.points is None:
-                continue
-            rank = player.draft_ranks.get(rank_type)
-            unranked += rank is None
-            candidates.append(
-                BoardCandidate(
-                    player_id=player.player_id,
-                    position=position,
-                    expected_points=projection.points,
-                    draft_rank=rank,
-                )
-            )
-
-        if schedule.slot_count is None:
-            raise ValueError(
-                "the draft carries no slot count, so the depth every baseline "
-                "is priced against is unknown; ESPN reports none for a draft "
-                "it is not holding to a schedule"
-            )
-        rounds = schedule.slot_count // league.size
-        board = build_value_board(candidates, teams=league.size, rounds=rounds)
-        return DraftBoardBuild(
-            player_ids=tuple(entry.candidate.player_id for entry in board.entries),
-            baselines={
-                position.value: points for position, points in board.baselines.items()
-            },
-            draft_depth=board.draft_depth,
-            rank_type=rank_type,
-            pool_size=len(pool.players),
-            ranked=len(candidates),
-            unranked_by_espn=unranked,
         )
 
     @server.tool()

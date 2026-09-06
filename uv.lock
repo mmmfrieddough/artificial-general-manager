@@ -413,7 +413,6 @@ version = "0.1.0"
 source = { editable = "packages/espn-fantasy-mcp" }
 dependencies = [
     { name = "espn-fantasy" },
-    { name = "fantasy-engine" },
     { name = "fantasy-state" },
     { name = "fantasy-telemetry" },
     { name = "mcp" },
@@ -423,7 +422,6 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "espn-fantasy", editable = "packages/espn-fantasy" },
-    { name = "fantasy-engine", editable = "packages/fantasy-engine" },
     { name = "fantasy-state", editable = "packages/fantasy-state" },
     { name = "fantasy-telemetry", editable = "packages/fantasy-telemetry" },
     { name = "mcp", specifier = ">=2.0.0" },
@@ -518,7 +516,9 @@ name = "fantasy-tools-mcp"
 version = "0.1.0"
 source = { editable = "packages/fantasy-tools-mcp" }
 dependencies = [
+    { name = "espn-fantasy" },
     { name = "fantasy-engine" },
+    { name = "fantasy-state" },
     { name = "fantasy-telemetry" },
     { name = "mcp" },
     { name = "pydantic" },
@@ -526,7 +526,9 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "espn-fantasy", editable = "packages/espn-fantasy" },
     { name = "fantasy-engine", editable = "packages/fantasy-engine" },
+    { name = "fantasy-state", editable = "packages/fantasy-state" },
     { name = "fantasy-telemetry", editable = "packages/fantasy-telemetry" },
     { name = "mcp", specifier = ">=2.0.0" },
     { name = "pydantic", specifier = ">=2" },

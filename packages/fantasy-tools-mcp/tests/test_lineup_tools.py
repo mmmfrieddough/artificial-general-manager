@@ -1,69 +1,120 @@
-"""Lineup facts that cross the boundary as text.
+"""What the lineup check would approve if it read the league wrongly.
 
-A kickoff and the instant it is read against arrive as strings carrying a
-zone, and a lock read in the wrong one is invisible in the answer. What makes
-a lineup illegal is the engine's suite; that the clock survives the boundary
-is here.
+Each failure here is one the platform refuses afterwards while the answer that
+produced it looks well formed: a bench place counted as a seat, a locked
+player moved, a slot this league does not field taken for one it does.
 """
 
+from pathlib import Path
 from typing import Any
 
 import anyio
+import pytest
 from fantasy_tools_mcp import build_server
+from league_fixture import connection, install, league_body
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 
-QB, RB1, RB2 = 1001, 1002, 1003
-QB_SLOT, RB_SLOT, BENCH = 0, 2, 20
-STARTING = {QB_SLOT: 1, RB_SLOT: 1}
-
-THURSDAY = "2026-09-10T20:15:00-04:00"
-SUNDAY = "2026-09-13T13:00:00-04:00"
-BEFORE_KICKOFF = "2026-09-09T12:00:00-04:00"
-AFTER_KICKOFF = "2026-09-10T20:30:00-04:00"
-
-
-def player(
-    player_id: int, eligible: list[int], slot: int, kickoff: str
-) -> dict[str, Any]:
-    return {
-        "player_id": player_id,
-        "eligible_slots": eligible,
-        "slot": slot,
-        "game": {"kickoff": kickoff},
-    }
-
-
-ROSTER = [
-    player(QB, [QB_SLOT, BENCH], QB_SLOT, THURSDAY),
-    player(RB1, [RB_SLOT, BENCH], RB_SLOT, SUNDAY),
-    player(RB2, [RB_SLOT, BENCH], BENCH, SUNDAY),
-]
 CURRENT = [
-    {"slot": QB_SLOT, "player_id": QB},
-    {"slot": RB_SLOT, "player_id": RB1},
+    {"slot": "QB", "player_id": 101},
+    {"slot": "RB", "player_id": 102},
+    {"slot": "FLEX", "player_id": 103},
 ]
 
 
-def call(tool: str, **arguments: Any) -> Any:
-    server = build_server()
+@pytest.fixture
+def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    install(tmp_path, monkeypatch)
+
+
+def check(
+    placements: list[dict[str, Any]], league: dict[str, Any] | None = None
+) -> Any:
     result = anyio.run(
-        server.call_tool,
-        tool,
-        {"players": ROSTER, "starting_slots": STARTING} | arguments,
+        build_server(connection(league)).call_tool,
+        "fantasy_validate_lineup_change",
+        {"placements": placements},
     )
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content
 
 
-def test_a_kickoff_read_as_text_still_locks_the_player() -> None:
-    # Fifteen minutes after Thursday's kickoff in its own zone. Read as UTC,
-    # the same instant falls hours before it, and the bench move the answer
-    # approves is one the platform refuses.
-    checked = call(
-        "fantasy_validate_lineup_change", placements=CURRENT[1:], now=AFTER_KICKOFF
+@pytest.mark.usefixtures("configured")
+def test_the_bench_is_not_a_seat_the_lineup_can_be_placed_into() -> None:
+    # The league's slot counts carry Bench and IR with real counts. Counted as
+    # starting slots, this proposal is legal, the roster reads as eighteen
+    # seats rather than three, and nothing in the answer shows it.
+    checked = check([*CURRENT, {"slot": "Bench", "player_id": 104}])
+
+    assert not checked["legal"]
+    assert checked["problems"] == [
+        {"fault": "not_a_starting_slot", "player_id": 104, "slot": "Bench"}
+    ]
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_empty_seats_are_the_ones_that_score() -> None:
+    # A lineup naming one starter leaves the other two scoring seats empty.
+    # With the bench among them the count would be five, and a report of the
+    # seats an owner still has to fill would be wrong by the bench's size.
+    checked = check(CURRENT[:1])
+
+    assert sorted(checked["vacant"]) == ["FLEX", "RB"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_player_whose_game_has_started_cannot_be_moved() -> None:
+    # The kickoff comes from the NFL schedule this tool reads; no agent-facing
+    # read publishes one, so a check fed from the agent's own reads could only
+    # assume he was still movable.
+    checked = check(
+        [{"slot": "RB", "player_id": 102}, {"slot": "FLEX", "player_id": 103}]
     )
 
     assert not checked["legal"]
-    assert checked["problems"] == [{"fault": "locked", "player_id": QB, "slot": None}]
-    assert checked["deadline"]["locked"] == [QB]
+    assert checked["problems"] == [{"fault": "locked", "player_id": 101, "slot": None}]
+    assert checked["deadline"]["locked"] == [101]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_legal_swap_carries_the_deadline_of_the_players_it_moves() -> None:
+    swapped = [*CURRENT[:2], {"slot": "FLEX", "player_id": 104}]
+
+    checked = check(swapped)
+
+    assert checked["legal"]
+    assert {move["player_id"] for move in checked["moves"]} == {103, 104}
+    assert checked["deadline"]["at"] is not None
+    assert checked["deadline"]["locked"] == []
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_slot_this_league_does_not_field_is_refused() -> None:
+    # `TE` is a slot ESPN defines and this league zeroes. Silently treating it
+    # as unknown would report a lineup as illegal for the wrong reason.
+    with pytest.raises(ToolError, match="fields no slot named 'TE'"):
+        check([{"slot": "TE", "player_id": 102}])
+
+
+@pytest.mark.usefixtures("configured")
+def test_injured_reserve_is_not_part_of_a_lineup_change() -> None:
+    # A player on injured reserve is activated by a roster move. Left in the
+    # roster the check reads, benching him would read as a legal lineup.
+    checked = check(CURRENT)
+
+    assert checked["legal"]
+    assert 106 not in {move["player_id"] for move in checked["moves"]}
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_superflex_league_is_refused_by_the_board_rather_than_ranked() -> None:
+    superflex = league_body(
+        lineup_slot_counts={"0": 1, "7": 1, "2": 1, "20": 2, "21": 1}
+    )
+    with pytest.raises(ToolError):
+        anyio.run(
+            build_server(connection(superflex)).call_tool,
+            "fantasy_build_draft_board",
+            {},
+        )

@@ -8,9 +8,10 @@ from typing import Any
 NO_LIMIT = -1
 """ESPN's sentinel for an unbounded count, which reads as a real cap if kept."""
 
-NON_STARTING_SLOTS = frozenset({20, 21})
-"""The lineup slots that hold a player without starting one: bench and injured
-reserve."""
+BENCH_SLOT = 20
+INJURED_RESERVE_SLOT = 21
+NON_STARTING_SLOTS = frozenset({BENCH_SLOT, INJURED_RESERVE_SLOT})
+"""The lineup slots that hold a player without starting one."""
 
 LINEUP_SLOT_NAMES: Mapping[int, str] = {
     0: "QB",
@@ -29,6 +30,15 @@ LINEUP_SLOT_NAMES: Mapping[int, str] = {
 """ESPN's abbreviation for each slot whose admitted positions have been decoded,
 so a slot ESPN defines and this does not name is unknown rather than unused.
 `OP` admits a quarterback and `FLEX` does not."""
+
+
+def slot_name(names: Mapping[int, str], slot_id: int) -> str:
+    """The league's name for a slot, or the id spelled out where it has none.
+
+    Every surface that shows a slot spells an undecoded one the same way, so a
+    reader meeting `slot 22` anywhere learns the same thing about it.
+    """
+    return names.get(slot_id, f"slot {slot_id}")
 
 
 @dataclass(frozen=True, slots=True)

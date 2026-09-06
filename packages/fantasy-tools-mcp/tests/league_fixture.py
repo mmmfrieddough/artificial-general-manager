@@ -1,0 +1,463 @@
+"""The installation these tools read against, and the ESPN bodies behind it.
+
+Kickoffs are placed either side of the moment a test runs, because the tools
+read the clock themselves: what locks a player is the real comparison the
+deployed adapter makes rather than an instant a caller supplied.
+"""
+
+import json
+import re
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from espn_fantasy.transport import EspnHttpClient, TransportPolicy
+from fantasy_state import (
+    CREDENTIALS_PATH_VARIABLE,
+    PROFILE_PATH_VARIABLE,
+    read_credentials,
+)
+
+SEASON = 2026
+LEAGUE_ID = 5551234
+TEAM_ID = 1
+OTHER_TEAM_ID = 2
+PERIOD = 4
+SWID = "{SWID}"
+
+QB_SLOT, RB_SLOT, WR_SLOT, FLEX, BENCH, IR = 0, 2, 4, 23, 20, 21
+SUPERFLEX = 7
+
+PLAYED = datetime.now(UTC) - timedelta(hours=1)
+"""A kickoff already past, so the players in it are locked."""
+
+AHEAD = datetime.now(UTC) + timedelta(days=2)
+
+EARLY_TEAM, LATE_TEAM = 12, 8
+
+
+def _epoch_millis(moment: datetime) -> int:
+    return int(moment.timestamp() * 1000)
+
+
+def nfl_body() -> dict[str, Any]:
+    def game(game_id: int, team_id: int, kickoff: datetime) -> dict[str, Any]:
+        return {
+            "id": game_id,
+            "scoringPeriodId": PERIOD,
+            "homeProTeamId": team_id,
+            "awayProTeamId": 99,
+            "date": _epoch_millis(kickoff),
+            "startTimeTBD": False,
+            "validForLocking": True,
+        }
+
+    return {
+        "settings": {
+            "proTeams": [
+                {
+                    "id": EARLY_TEAM,
+                    "abbrev": "KC",
+                    "byeWeek": 6,
+                    "proGamesByScoringPeriod": {
+                        str(PERIOD): [game(1, EARLY_TEAM, PLAYED)]
+                    },
+                },
+                {
+                    "id": LATE_TEAM,
+                    "abbrev": "DET",
+                    "byeWeek": 8,
+                    "proGamesByScoringPeriod": {
+                        str(PERIOD): [game(2, LATE_TEAM, AHEAD)]
+                    },
+                },
+                {"id": 99, "abbrev": "OPP", "byeWeek": 0},
+            ]
+        }
+    }
+
+
+def league_body(
+    *, lineup_slot_counts: dict[str, int] | None = None, size: int = 2
+) -> dict[str, Any]:
+    return {
+        "id": LEAGUE_ID,
+        "seasonId": SEASON,
+        "scoringPeriodId": PERIOD,
+        "status": {
+            "currentMatchupPeriod": PERIOD,
+            "firstScoringPeriod": 1,
+            "finalScoringPeriod": 17,
+            "isActive": True,
+        },
+        "settings": {
+            "name": "Composed",
+            "size": size,
+            "scoringSettings": {"scoringType": "H2H_POINTS", "scoringItems": []},
+            "scheduleSettings": {"playoffTeamCount": 2},
+            "draftSettings": {
+                "type": "SNAKE",
+                "orderType": "MANUAL",
+                "timePerSelection": 90,
+                "date": 1788224400000,
+                "availableDate": 1788220800000,
+            },
+            "rosterSettings": {
+                "lineupSlotCounts": lineup_slot_counts
+                or {"0": 1, "2": 1, "23": 1, "20": 2, "21": 1},
+                "lineupLocktimeType": "INDIVIDUAL_GAME",
+                "rosterLocktimeType": "INDIVIDUAL_GAME",
+                "isUsingUndroppableList": True,
+            },
+            "acquisitionSettings": {
+                "acquisitionType": "WAIVERS_TRADITIONAL",
+                "waiverOrderReset": True,
+                "waiverHours": 24,
+                "waiverProcessDays": ["WEDNESDAY"],
+                "waiverProcessHour": 9,
+                "isUsingAcquisitionBudget": False,
+                "acquisitionBudget": 100,
+                "minimumBid": 0,
+                "acquisitionLimit": -1,
+                "matchupAcquisitionLimit": -1,
+                "matchupLimitPerScoringPeriod": False,
+            },
+            "tradeSettings": {
+                "deadlineDate": 1788224400000,
+                "max": -1,
+                "revisionHours": 24,
+                "vetoVotesRequired": 1,
+            },
+        },
+    }
+
+
+def stat(*, split: int, total: float) -> dict[str, Any]:
+    external = f"{SEASON}{PERIOD}" if split else f"{SEASON}"
+    return {
+        "id": f"1{split}{external}",
+        "statSourceId": 1,
+        "statSplitTypeId": split,
+        "seasonId": SEASON,
+        "scoringPeriodId": PERIOD,
+        "externalId": external,
+        "appliedTotal": total,
+        "stats": {"24": 1.0},
+    }
+
+
+def pool_entry(
+    player_id: int,
+    *,
+    team_id: int,
+    position_id: int,
+    eligible_slots: list[int],
+    pro_team_id: int,
+    season_points: float,
+    draft_rank: int | None = None,
+) -> dict[str, Any]:
+    ranks = {} if draft_rank is None else {"STANDARD": {"rank": draft_rank}}
+    return {
+        "id": player_id,
+        "status": "ONTEAM",
+        "onTeamId": team_id,
+        "lineupLocked": False,
+        "rosterLocked": False,
+        "tradeLocked": False,
+        "player": {
+            "id": player_id,
+            "fullName": f"Player {player_id}",
+            "defaultPositionId": position_id,
+            "eligibleSlots": eligible_slots,
+            "proTeamId": pro_team_id,
+            "injured": False,
+            "injuryStatus": None,
+            "draftRanksByRankType": ranks,
+            "stats": [
+                stat(split=0, total=season_points),
+                stat(split=1, total=season_points / 17),
+            ],
+        },
+    }
+
+
+POSITIONS: dict[str, tuple[int, list[int]]] = {
+    "QB": (1, [QB_SLOT, BENCH]),
+    "RB": (2, [RB_SLOT, FLEX, BENCH]),
+    "WR": (3, [WR_SLOT, FLEX, BENCH]),
+}
+
+
+def player(
+    player_id: int,
+    position: str,
+    *,
+    team_id: int,
+    pro_team_id: int,
+    season_points: float,
+    draft_rank: int | None = None,
+) -> dict[str, Any]:
+    position_id, eligible_slots = POSITIONS[position]
+    return pool_entry(
+        player_id,
+        team_id=team_id,
+        position_id=position_id,
+        eligible_slots=eligible_slots,
+        pro_team_id=pro_team_id,
+        season_points=season_points,
+        draft_rank=draft_rank,
+    )
+
+
+Held = list[tuple[int, dict[str, Any]]]
+
+ROSTERS: dict[int, Held] = {
+    TEAM_ID: [
+        # A quarterback whose game has already started, so he cannot be moved.
+        (
+            QB_SLOT,
+            player(
+                101,
+                "QB",
+                team_id=TEAM_ID,
+                pro_team_id=EARLY_TEAM,
+                season_points=300.0,
+                draft_rank=2,
+            ),
+        ),
+        (
+            RB_SLOT,
+            player(
+                102,
+                "RB",
+                team_id=TEAM_ID,
+                pro_team_id=LATE_TEAM,
+                season_points=200.0,
+                draft_rank=1,
+            ),
+        ),
+        (
+            FLEX,
+            player(
+                103,
+                "RB",
+                team_id=TEAM_ID,
+                pro_team_id=LATE_TEAM,
+                season_points=150.0,
+                draft_rank=4,
+            ),
+        ),
+        (
+            BENCH,
+            player(
+                104,
+                "RB",
+                team_id=TEAM_ID,
+                pro_team_id=LATE_TEAM,
+                season_points=100.0,
+                draft_rank=6,
+            ),
+        ),
+        (
+            BENCH,
+            player(
+                105,
+                "WR",
+                team_id=TEAM_ID,
+                pro_team_id=LATE_TEAM,
+                season_points=90.0,
+                draft_rank=8,
+            ),
+        ),
+        (
+            IR,
+            player(
+                106,
+                "RB",
+                team_id=TEAM_ID,
+                pro_team_id=LATE_TEAM,
+                season_points=80.0,
+                draft_rank=10,
+            ),
+        ),
+    ],
+    OTHER_TEAM_ID: [
+        (
+            QB_SLOT,
+            player(
+                201,
+                "QB",
+                team_id=OTHER_TEAM_ID,
+                pro_team_id=LATE_TEAM,
+                season_points=290.0,
+                draft_rank=3,
+            ),
+        ),
+        (
+            RB_SLOT,
+            player(
+                202,
+                "RB",
+                team_id=OTHER_TEAM_ID,
+                pro_team_id=LATE_TEAM,
+                season_points=195.0,
+                draft_rank=5,
+            ),
+        ),
+        (
+            FLEX,
+            player(
+                203,
+                "WR",
+                team_id=OTHER_TEAM_ID,
+                pro_team_id=LATE_TEAM,
+                season_points=185.0,
+                draft_rank=7,
+            ),
+        ),
+        (
+            BENCH,
+            player(
+                204,
+                "WR",
+                team_id=OTHER_TEAM_ID,
+                pro_team_id=LATE_TEAM,
+                season_points=20.0,
+                draft_rank=9,
+            ),
+        ),
+        (
+            BENCH,
+            player(
+                205,
+                "WR",
+                team_id=OTHER_TEAM_ID,
+                pro_team_id=LATE_TEAM,
+                season_points=10.0,
+            ),
+        ),
+    ],
+}
+
+DRAFTED: list[dict[str, Any]] = [
+    entry for roster in ROSTERS.values() for _, entry in roster
+]
+
+FREE_AGENTS: list[dict[str, Any]] = [
+    player(
+        300 + offset, position, team_id=0, pro_team_id=LATE_TEAM, season_points=points
+    )
+    for offset, (position, points) in enumerate(
+        [
+            ("QB", 60.0),
+            ("QB", 40.0),
+            ("RB", 55.0),
+            ("RB", 35.0),
+            ("WR", 50.0),
+            ("WR", 30.0),
+        ]
+    )
+]
+"""Players nobody holds, so every position has someone left to price
+replacement against once the draft has taken its ten."""
+
+EVERY_ENTRY: list[dict[str, Any]] = DRAFTED + FREE_AGENTS
+
+
+def _roster_of(team_id: int) -> dict[str, Any]:
+    return {
+        "entries": [
+            {
+                "playerId": entry["id"],
+                "lineupSlotId": slot,
+                "status": "NORMAL",
+                "injuryStatus": "NORMAL",
+                "playerPoolEntry": entry,
+            }
+            for slot, entry in ROSTERS[team_id]
+        ]
+    }
+
+
+def roster_body(team_id: int | None = None) -> dict[str, Any]:
+    """ESPN answers the league url with every team and a team url with one."""
+    if team_id is not None:
+        return {"id": team_id, "roster": _roster_of(team_id)}
+    return {"teams": [{"id": team, "roster": _roster_of(team)} for team in ROSTERS]}
+
+
+def draft_body() -> dict[str, Any]:
+    """A finished draft whose picks are the rosters above, in board order."""
+
+    def rank(entry: dict[str, Any]) -> int:
+        listed = entry["player"]["draftRanksByRankType"].get("STANDARD")
+        return 99 if listed is None else int(listed["rank"])
+
+    ordered = sorted(DRAFTED, key=rank)
+    return {
+        "draftDetail": {
+            "drafted": True,
+            "inProgress": False,
+            "picks": [
+                {
+                    "overallPickNumber": number,
+                    "roundId": (number - 1) // len(ROSTERS) + 1,
+                    "roundPickNumber": (number - 1) % len(ROSTERS) + 1,
+                    "teamId": entry["onTeamId"],
+                    "playerId": entry["id"],
+                    "lineupSlotId": BENCH,
+                    "autoDraftTypeId": 0,
+                }
+                for number, entry in enumerate(ordered, start=1)
+            ],
+        }
+    }
+
+
+def handler(league: dict[str, Any] | None = None) -> Any:
+    body = league or league_body()
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        views = request.url.params.get_list("view")
+        if "proTeamSchedules_wl" in views:
+            return httpx.Response(200, json=nfl_body())
+        if "kona_player_info" in views:
+            return httpx.Response(200, json={"players": EVERY_ENTRY})
+        if "mRoster" in views:
+            own = re.search(r"/teams/(\d+)$", request.url.path)
+            return httpx.Response(
+                200,
+                json=roster_body(None if own is None else int(own.group(1))),
+            )
+        if "mDraftDetail" in views:
+            return httpx.Response(200, json=body | draft_body())
+        if "mSettings" in views:
+            return httpx.Response(200, json=body)
+        raise AssertionError(f"unexpected read: {request.url}")
+
+    return answer
+
+
+def connection(league: dict[str, Any] | None = None) -> Any:
+    def connect() -> EspnHttpClient:
+        return EspnHttpClient(
+            credentials=read_credentials,
+            policy=TransportPolicy(max_attempts=1),
+            transport=httpx.MockTransport(handler(league)),
+            telemetry=lambda record: None,
+        )
+
+    return connect
+
+
+def install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    profile = tmp_path / "espn-profile.json"
+    profile.write_text(
+        json.dumps({"season": SEASON, "league_id": LEAGUE_ID, "team_id": TEAM_ID})
+    )
+    credentials = tmp_path / "espn-credentials.json"
+    credentials.write_text(json.dumps({"swid": SWID, "espn_s2": "SYNTHETIC"}))
+    monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(profile))
+    monkeypatch.setenv(CREDENTIALS_PATH_VARIABLE, str(credentials))

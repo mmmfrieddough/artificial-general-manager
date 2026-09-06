@@ -20,11 +20,13 @@ from .credentials import (
 from .draft import DraftPick, DraftRecord, DraftSchedule
 from .files import replace_json
 from .league import (
+    INJURED_RESERVE_SLOT,
     AcquisitionRules,
     League,
     RosterStructure,
     ScoringRule,
     TradeRules,
+    slot_name,
 )
 from .matchups import LeagueSchedule, Matchup, MatchupSide
 from .nfl_games import NflGame, NflSeasonSchedule, ProTeam, TeamWeek, TeamWeekKind
@@ -70,6 +72,7 @@ from .writes import BoardWriteRefusal, classify_board_write_refusal, write_draft
 __all__ = [
     "DEFAULT_POOL_LIMIT",
     "EXECUTED",
+    "INJURED_RESERVE_SLOT",
     "LAST_PROJECTED_WEEK",
     "POSITION_NAMES",
     "STAT_NAMES",
@@ -132,6 +135,7 @@ __all__ = [
     "read_transactions",
     "replace_json",
     "resolutions",
+    "slot_name",
     "staged_credentials",
     "trade_inbox",
     "write_draft_board",
