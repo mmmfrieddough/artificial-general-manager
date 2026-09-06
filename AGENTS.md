@@ -50,7 +50,7 @@ them as a set is not the intended entry point.
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
 | you need the sequencing the plan set or a release gate it named; current delivery order is the GitHub milestones | `docs/roadmap.md` |
 | you are working in `tools/` | that tool's own README, and the research document it cites |
-| you are touching ESPN wire behaviour, football data, or draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts. `docs/research/README.md` carries how to investigate and record one |
+| you are touching ESPN wire behaviour, football data, or draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts. `docs/research/README.md` carries how to investigate and record one, and a wire fact you learn while implementing is appended to the document that owns it |
 | the change touches the mechanics handbook, its modules, or its evidence | `knowledge/espn-mechanics/README.md` — canonical source; generated artifacts belong in `openclaw/workspace/mechanics/` |
 | you are running the agent from a checkout | `README.md` |
 | an outside issue or pull request needs placing, or setup instructions change | `CONTRIBUTING.md` |
@@ -187,8 +187,9 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   `docs/open-questions.md` are not edited when something they describe is
   built, changed, or dropped. A decision that departs from one is an ADR, and
   the specification is left as it was. An observation about an external system
-  is a dated record under `docs/research/`, produced by a `type: research`
-  issue. Beyond those two a change writes nothing into `docs/`, except to
+  is a dated record under `docs/research/`: a `type: research` issue produces
+  one, and a wire fact learned while implementing is appended to the document
+  that owns it. Beyond those two a change writes nothing into `docs/`, except to
   `docs/testing-strategy.md` and `docs/conduct-policy.md`, which state rules
   rather than design and are edited when a rule changes.
 

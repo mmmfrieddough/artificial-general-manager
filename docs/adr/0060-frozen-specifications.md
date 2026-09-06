@@ -46,7 +46,9 @@ record wins.
 **A change writes two things into `docs/` and nothing else.** A decision is a
 record under `docs/adr/`. An observation of a system this project does not
 control is a dated record under `docs/research/`, produced by a research issue
-rather than required of every change that touches an external surface. The
+rather than required of every change that touches an external surface. A wire
+fact learned while implementing is appended to the document that owns it, which
+fires on discovering something rather than on touching something. The
 testing strategy and the conduct policy are outside the freeze, because they
 state rules that are still applied rather than design that was planned.
 
