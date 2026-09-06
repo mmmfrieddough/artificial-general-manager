@@ -1,7 +1,6 @@
-# ADR 0060: The liveness check is registered by the deploy
+# ADR 0061: The liveness check is registered by the deploy
 
-**Status:** Accepted; amends ADR 0039's custody of the ping URL and the
-check's identity  
+**Status:** Accepted; amends ADR 0039  
 **Date:** September 6, 2026
 **Relates to:** ADR 0030 (name-matched provisioning), ADR 0031 (externally
 held secrets)

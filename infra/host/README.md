@@ -111,7 +111,7 @@ every run, with its period set to the timer's cadence and its grace from the
 same defaults, so the two cannot disagree. The grace is what stops a reboot or
 a deploy onto a bare server from paging the owner; a host that stays silent
 past it is what does.
-`docs/adr/0060-liveness-check-registered-by-the-deploy.md` is why the deploy
+`docs/adr/0061-liveness-check-registered-by-the-deploy.md` is why the deploy
 does this rather than the owner.
 
 The service is deliberately not supervised into a retry loop and the timer is

@@ -8,6 +8,7 @@
 > deliberately and says why.
 **Date:** August 15, 2026
 **Relates to:** ADR 0002 (monorepo), ADR 0030 (provisioning), ADR 0031 (deploy)
+**Amended by:** ADR 0042, which constrained this while it stood
 
 ## Context
 

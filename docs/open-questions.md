@@ -1,7 +1,10 @@
 # Open Questions and Assumptions
 
-**Status:** Authoritative unresolved-item register  
-**Last updated:** September 5, 2026
+**Status:** The questions that were open on September 6, 2026, frozen with the
+assumption each proceeded under. Not updated: a question raised or answered since
+is an issue, and the answer is in the pull request or ADR that settled it. Instructions in the body about keeping this or another document
+current, and claims that it controls over implementation, are frozen text and
+no longer apply.
 
 This file contains only unresolved questions and assumptions. Resolved
 decisions belong in `docs/adr/`; requirements belong in
@@ -10,11 +13,9 @@ decisions belong in `docs/adr/`; requirements belong in
 `docs/strategy-spec.md`.
 
 **An open question does not stop work.** Every row carries a current
-assumption. Proceed under it, name the assumption you relied on in the pull
-request, and correct the row when running the system proves it wrong. Most of
-these resolve by running the thing, and they resolve that way faster than by a
-record written in advance. §6 states the same rule for a question found while
-building.
+assumption. Proceed under it and name the assumption you relied on in the pull
+request. Most of these resolve by running the thing, and the answer belongs in
+the pull request or ADR that settled it, not here.
 
 Blocking is the exception. It is reserved for the case where proceeding under a
 wrong assumption is expensive and cannot be undone: a live write whose failure
@@ -37,7 +38,7 @@ looks," it is marked:
   the observation window opens.
 - **Active** — a deliberate act is required at a particular time or occasion.
 
-§6 covers what to do when work uncovers a new one.
+A question found while building is an issue, not a row here.
 
 ## 1. Questions that block implementation
 
@@ -88,7 +89,7 @@ looks," it is marked:
 | OQ-DRAFT-D | Does the local-window gap rule for tier breaks travel across league sizes and seasons, and is a ±10 window right? | The rule is chosen, implemented in `tools/draft-board/build.py`, and its threshold was shown insensitive: on the committed 8-team fixture, k of 3.0, 4.0, and 6.0 give 5, 5, and 4 breaks in the top 16. Each break also prints its own gap in points, so a poor cut is visible rather than authoritative. Nothing waits on the answer. | Break where a gap exceeds k times the median gap in a ±W neighbourhood **within position**, k=4.0 and W=10. Normalizing against the whole position is wrong and was measured wrong — positional tails are nearly flat, which drags the median toward zero and puts 8 breaks in the top 12. The window is now the sensitive parameter and has not been swept, and the evidence is one league configuration against one season snapshot. |
 | OQ-PUBLISH-01 | Should `espn-fantasy` or its MCP adapter additionally be extracted as separately published packages, and is the committed license still the intended one at publication? | Extraction waits on an external consumer that does not exist, and ADR 0031 already keeps secrets and installation values out of the repository so publication requires no disentangling. | **Timing is the owner's, and is not scheduled.** Publication is expected after the first fixtures are committed rather than before, so the cost it once avoided is now owed: committed fixtures must be reviewed for residual identifying content before the repository goes public, and `NFR-SEC-020` must hold at that point. Secret scanning is not deferred with it: it protects the owner's league data in a private repository too, and it gates the first real-league capture. `SECURITY.md`, a code of conduct, and a pull-request template travel with publication. No capability depends on publication having happened, though publication is what gives ADR 0042's local-run path an audience. The root `LICENSE` is MIT. |
 | OQ-OPS-01 | Which Unix users/groups and file permissions should separate persistent OpenClaw and Fantasy Events while allowing the OpenClaw-launched ESPN stdio child and Events to read the shared credential bundle and only the narrow replacement path to write it? | Stdio children inherit OpenClaw's execution identity; the remaining choice is bounded host permission design rather than separate MCP service users. | **The bundle's own protection is settled** and stated in `docs/architecture.md` §8.3; the shared library holds the mechanism. What stays open is the identity split, and only once `fantasy-events.service` runs: the same user as the Gateway, or a separate one with a shared group on the bundle and the directory holding it. Fantasy Tools and generic model-facing filesystem access must not reach the bundle, and no mode can express that while a stdio child inherits the Gateway's identity, so it rests on tool absence instead. Avoid adding a privileged helper unless ordinary ownership cannot express the required boundary. Application secrets arrive by deploy-time write under ADR 0031, so ownership and mode are set at delivery rather than by an activation mechanism. |
-| OQ-OPS-06 | What exact collector cadence, check periods, grace windows, and alarm thresholds should ADR 0039 monitoring use? | Conservative starting values are workable and tunable without changing the accepted design; only their calibration waits on observed behavior. | Roughly five minutes for the collector and six hours plus grace for the tick signal. Grace must exceed a normal reboot and a full deploy, or every deployment flaps. Thresholds must key on the system failing to work — stale data, overdue tick, inactive unit, full disk, invalid credentials — and never on league activity, which would false-alarm every quiet week and smuggle in the calendar assumption `NFR-OPS-010` forbids. An alarm the owner learns to dismiss is worse than no alarm; delete rather than tune twice. **The starting values are installed**: `infra/health/README.md` lists the alarms and their thresholds, and `infra/ansible/README.md` the cadence and the grace. The tick signal is not among them, since nothing writes a last-run time the collector can read yet (`OQ-OPS-05`). | **Passive.** Observed deploy and reboot durations and false-alarm counts accumulate over a representative period of ordinary operation; the recorded owner action for each retained alarm is the deliberate half. |
+| OQ-OPS-06 | What exact collector cadence, check periods, grace windows, and alarm thresholds should ADR 0039 monitoring use? | Conservative starting values are workable and tunable without changing the accepted design; only their calibration waits on observed behavior. | Roughly five minutes for the collector and six hours plus grace for the tick signal. Grace must exceed a normal reboot and a full deploy, or every deployment flaps. Thresholds must key on the system failing to work — stale data, overdue tick, inactive unit, full disk, invalid credentials — and never on league activity, which would false-alarm every quiet week and smuggle in the calendar assumption `NFR-OPS-010` forbids. An alarm the owner learns to dismiss is worse than no alarm; delete rather than tune twice. | **Passive.** Observed deploy and reboot durations and false-alarm counts accumulate over a representative period of ordinary operation; the recorded owner action for each retained alarm is the deliberate half. |
 | OQ-OPS-04 | How should the deploy workflow handle an infrastructure-shape change that name matching cannot detect, such as a server resize or location move? | Changes inside the host configuration need only a redeploy, and teardown-and-redeploy is always available because nothing on the host is irreplaceable. | Handle case by case at owner discretion; do not reintroduce a state file or drift detection to solve it. Teardown discards `USER.md` and `MEMORY.md` unless copied off first. |
 | OQ-STATE-01 | Which owner- and league-specific items are agent-editable memory versus installation configuration or state? | ADR 0027 resolves the memory structure itself; this residual affects only items a deterministic component might read, and no released workflow currently depends on one. | ADR 0027's test governs: if a deterministic component reads it, it is configuration or state, not memory. Protected players, targets, and avoidances are removed from the product entirely. Current projections/status, phase, jobs, weekly plan, pending decisions, exact approvals, and live league facts remain operational context. Settings ESPN enforces are authoritative state and must never be restated in memory. |
 | OQ-STATE-04 | What measured budgets should `USER.md` and `MEMORY.md` use, and what provenance marker distinguishes owner-stated from agent-inferred entries? | Provisional budgets are workable; the real values depend on seed output that does not exist until the ADR 0028 setup skill first runs. | ADR 0027 requires budgets set from measurement rather than estimate, governed by attention hygiene. Both must stay far below the pinned per-file and total bootstrap caps, since exceeding them truncates the injected copy silently. The setup pass produces a batch seed of owner-stated entries, making provenance and granularity guidance necessary before it first runs. |
@@ -122,51 +123,7 @@ These assumptions are unresolved because the design says they were verified prev
 | AS-ESPN-04 | **Partly verified** in `docs/research/espn-draft-strategy-writes.md` §5. The board write is gated on team **ownership**, not on league role: an ordinary manager writing a team it does not own is refused `401 AUTH_UNAUTHORIZED_FOR_TEAM`, while the same account writing its own team passes that layer and reaches the draft-state check, and all three accounts — commissioner and two ordinary managers — are indistinguishable on their own teams. The account demonstrably trips `AUTH_NOT_LEAGUE_MANAGER` where a role gate does exist (`espn-read-capability-matrix.md` §7.1) and tripped nothing here. Recorded alongside it: a commissioner clears the ownership gate on a team it does not own, which is wider authority than ADR 0036 uses, though whether the write is then accepted is inferred on the same footing. One clause stays open and is **inferred rather than observed** — no `200` from an ordinary manager was seen, because the only league where one holds a team has a completed draft and the board is closed there. | **Blocks nothing.** A role-gated write fails with an error at setup, long before a draft, so this is a self-revealing setup-time failure mode rather than a design unknown. What closes the remaining clause is an ordinary manager account holding a team in an **undrafted** league, which is a league-join in ESPN's own interface rather than an API step; neither undrafted test league currently has one. |
 | AS-NIX-01 | ~~The lockfile-derived Nix closure selected by ADR 0041 handles this workspace shape.~~ **Dissolved by ADR 0053.** There is no closure: the host installs the workspace's environment from the same lockfile a developer syncs, so entry-point shapes are exercised on every check run rather than only at deploy. What replaced the risk is a different one, and it is stated rather than assumed: a rebuild now needs the package indexes reachable and the locked versions still published. | Resolved; no longer blocking. |
 | AS-INFRA-01 | ~~A CPX21-class host in Ashburn~~ clears the constraints in `NFR-PERF-001` for idle runtime, peak analysis, and any on-host building. **The pricing and availability clause is answered.** The catalog read on August 19, 2026 put the US locations on the previous generation at three to four times the European price, and ADR 0046 moved the host to a cx23 in Nuremberg: 2 vCPU, 4 GB, 40 GB. What stays assumed is that this tier clears the constraint. Disk still binds and 40 GB is the narrowest margin chosen so far; CPU and RAM are not expected to bind. | **Nonblocking:** measure and resize if needed. |
-| AS-MONITOR-01 | Healthchecks.io still offers a free tier adequate for the ADR 0039 check set, with working Telegram and email integrations, a ping body large enough for the status block, and terms permitting this personal-project use. The service selection is tentative and no free-tier limit is treated as a settled fact until confirmed at implementation. **Confirmed against a free account on September 6, 2026** (`docs/research/healthchecks-management-api.md`): the shipped tasks registered a check, converged it twice without duplicating it, reset its period and grace, stored and returned the collector's own status body, recorded the up and down transitions a notification fires on, and retired it. Telegram and email are both attachable on a free project. What stays assumed is that a notification arrives, which no API reports, and that the plan's limits are ample, which nothing here approached. | **Nonblocking:** the collector and its ping are service-independent, and an equivalent competitor or the open-source self-hosted build substitutes without design change — provided the substitute does not run on the monitored host. |
+| AS-MONITOR-01 | Healthchecks.io still offers a free tier adequate for the ADR 0039 check set, with working Telegram and email integrations, a ping body large enough for the status block, and terms permitting this personal-project use. The service selection is tentative and no free-tier limit is treated as a settled fact until confirmed at implementation. | **Nonblocking:** the collector and its ping are service-independent, and an equivalent competitor or the open-source self-hosted build substitutes without design change — provided the substitute does not run on the monitored host. |
 | AS-AGENT-01 | The configured model follows explicit approval, tool-use, and autonomous-policy instructions reliably enough for the owner's accepted risk. | **Blocks implementation:** enabling live writes, proven through evaluations and controlled rollout. |
 | AS-FIXTURE-01 | ~~ESPN fixtures can be sanitized sufficiently for repository storage without destroying tested behavior.~~ **Superseded by ADR 0044.** A capture is not committed as a fixture: the fixture is written by hand from the verbatim transcription in `docs/research/` and carries only the fields the parser reads. What remains assumed is smaller, that a written fixture exercises a parser as well as a reduced capture would. | **Blocks nothing.** A written fixture that misses the shape under test fails the test that needed it, when it is written rather than later. |
 | AS-MECH-01 | Current ESPN state and deterministic legality can operationally resolve actual feasibility when the curated handbook is missing, ambiguous, or stale, while the agent reliably distinguishes minor authorized adaptation from a material change. | **Blocks implementation:** automated mechanics-dependent actions; prove with deterministic discrepancy fixtures and controlled manual behavior exercises. |
-
-## 5. Resolution procedure
-
-When resolving an item:
-
-1. Add the supporting evidence or experiment.
-2. Update the affected product, architecture, testing, or operational contract.
-3. Create an ADR only if the answer is a significant durable choice with alternatives and consequences.
-4. Remove the item from this file rather than retaining resolved history here.
-5. Link the implementing test/release gate where applicable.
-
-Do not mark an assumption verified merely because it was discussed previously. Use **previously verified; evidence pending** until the versioned evidence is present.
-
-## 6. When work uncovers something only the live league can answer
-
-These are not enumerated in advance. They are found while building, when a
-question turns out to need a real league, a real counterparty, or a week that
-has not happened yet. When that occurs:
-
-1. **Add the row here** with its blocking scope and the assumption the project
-   proceeds under meanwhile. An unknown with no stated assumption stops work;
-   one with an assumption does not.
-2. **Ask whether recording makes it passive.** This is the important step and
-   the default answer is yes. If the evidence can accumulate in the
-   `NFR-OBS-014` activity record as a byproduct of ordinary operation, the
-   question needs no occasion and no reminder — only instrumentation, whose
-   deadline is the start of the observation window. Prefer this over a probe
-   even when a probe looks simpler, because a probe has to be remembered and a
-   log does not.
-3. **File an issue** carrying `execution: in-season` or `execution: live-espn`
-   per `AGENTS.md`. For a passive item the issue is the instrumentation, and it
-   is ordinary work with an ordinary deadline. For an active item the issue is
-   the deliberate act, and the label is what keeps it out of the available
-   queue until its gate opens.
-4. **Do not schedule a reminder**, and do not give the agent the job of
-   noticing. Nothing schedules a reminder and the first missed round is silent;
-   the labelled issue is already waiting at the moment work is chosen, which is
-   the only moment that reliably recurs. The agent produces the evidence by
-   operating and is never told it is doing so.
-
-The asymmetry worth remembering: for a passive item, analysis has no deadline
-and instrumentation has a hard one. Data not recorded during week 3 cannot be
-recovered in week 12, while data that was recorded can be read at any time. Get
-the recording in place and the tracking problem mostly disappears.

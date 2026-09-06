@@ -1,16 +1,11 @@
 # System Architecture
 
-**Status:** Durable architecture source of truth  
-**Last updated:** September 1, 2026
-**Related:** `docs/product-spec.md`, `docs/testing-strategy.md`,
-`docs/context-plan.md`, `docs/strategy-spec.md`, `docs/open-questions.md`, and
-`docs/adr/`; supporting research is in
-`docs/research/mcp-authoring-and-transport.md`,
-`docs/research/espn-credential-lifecycle.md`,
-`docs/research/espn-api-traffic-policy.md`,
-`docs/research/football-status-source-experiment.md`,
-`docs/research/nfl-injury-information.md`, and
-`docs/archive/openclaw-telegram-delivery-and-interaction.md`
+**Status:** Design intent, frozen on September 6, 2026. Not updated when
+something here is built, changed, or dropped: what is built is what the code and
+the deployed workspace say, and a decision taken since the freeze is an ADR
+under `docs/adr/`. Instructions in the body about keeping this or another document
+current, and claims that it controls over implementation, are frozen text and
+no longer apply.
 
 ## 1. Architectural drivers
 
@@ -877,10 +872,9 @@ revision-pinned commit hooks, so one install step yields the environment the
 checks run in. Root task automation is `just`, chosen
 over `make` because the repository has no compile dependency graph and every
 root task is a named command; a single aggregate target is the canonical entry
-point for the check suite that `docs/testing-strategy.md` §6 tells agents to
-run narrowly. Ordinary hygiene files — editor and attribute configuration, and
-a blame-ignore list created before the first mass-format commit — sit at the
-root alongside these.
+point for the check suite. Ordinary hygiene files, meaning editor and attribute
+configuration and a blame-ignore list created before the first mass-format
+commit, sit at the root alongside these.
 
 ## 5. Data flows
 
@@ -1848,12 +1842,9 @@ DNS, static IP reservation, object storage, and provider IAM are not used. A
 rebuild yields a new IPv4, which must never be hardcoded.
 
 The ADR 0039 external check is deliberately not a provider resource and not
-per-server console configuration. It is matched by the installation's name and
-converged by the deploy, like the three resources above, with the management
-key that lives in the deploy secret set under `NFR-SEC-005`; the ping URL it
-answers with is delivered to the host as a secret. A rebuild therefore inherits
-the existing check without reconfiguration and the disposable-host model is
-preserved.
+per-server console configuration. It is identified by its ping URL, which lives
+in the deploy secret set under `NFR-SEC-005`, so a rebuild inherits the existing
+check without reconfiguration and the disposable-host model is preserved.
 
 ### 9.3 Configuration and host ownership
 
@@ -1885,9 +1876,8 @@ Configuration management owns what is host-level:
 - child-process lifecycle expectations for the stdio MCP adapters;
 - journal and log-file retention, which is the §10.5 activity record's second
   half only; the session store's own retention is portable configuration;
-- the ADR 0039 health-collector timer, its cadence, and the ping URL the deploy
-  obtains by registering the check with the management key in the deploy
-  secret set;
+- the ADR 0039 health-collector timer, its cadence, and its ping URL from the
+  deploy secret set;
 - health/readiness behavior appropriate to the first release.
 
 Backups are provider-native and need no timer on the host.

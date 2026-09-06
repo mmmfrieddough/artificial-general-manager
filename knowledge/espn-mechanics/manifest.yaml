@@ -51,7 +51,7 @@ modules:
 
 evidence_states: [documented, observed, inferred, contradictory, unresolved]
 
-# Required of every module, checked by issue #81.
+# Required of every module.
 module_schema:
   frontmatter: [id, title, topics, applicability, season, last_verified, evidence]
   # Frontmatter `evidence` must equal the sorted set of source ids appearing in

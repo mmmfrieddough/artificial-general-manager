@@ -258,6 +258,7 @@ def test_the_week_projected_is_the_one_the_league_is_on() -> None:
     assert players_request.url.params["scoringPeriodId"] == str(CURRENT_WEEK)
 
 
+@pytest.mark.usefixtures("configured")
 def test_a_pool_read_names_nobody_and_still_comes_back_bounded() -> None:
     # Without this the agent has no first read: every other player tool needs
     # ids it can only get by having already read the pool.
@@ -274,6 +275,7 @@ def test_a_pool_read_names_nobody_and_still_comes_back_bounded() -> None:
     assert "filterIds" not in sent
 
 
+@pytest.mark.usefixtures("configured")
 def test_a_pool_read_is_bounded_by_the_limit_it_was_given() -> None:
     asked, record = recorded(league_or_players(WEEK_PROJECTION))
 
@@ -286,6 +288,7 @@ def test_a_pool_read_is_bounded_by_the_limit_it_was_given() -> None:
     assert sent["limit"] == 7
 
 
+@pytest.mark.usefixtures("configured")
 def test_the_market_ordering_the_board_prices_against_reaches_the_agent() -> None:
     # A board reads an absent rank as a player the draft will leave, so a rank
     # ESPN published and this dropped would price every position against nobody.
@@ -297,6 +300,7 @@ def test_the_market_ordering_the_board_prices_against_reaches_the_agent() -> Non
     assert player["draft_ranks"] == {"STANDARD": 3, "PPR": 1}
 
 
+@pytest.mark.usefixtures("configured")
 def test_naming_one_surface_leaves_the_others_behind() -> None:
     # Six surfaces arrive per player and a season board reads one of them.
     _, record = recorded(league_or_players(WEEK_PROJECTION, SEASON_PROJECTION))
@@ -314,6 +318,7 @@ def test_naming_one_surface_leaves_the_others_behind() -> None:
     assert line["surface"]["kind"] == "projection"
 
 
+@pytest.mark.usefixtures("configured")
 def test_a_surface_nobody_publishes_is_refused_rather_than_matched() -> None:
     # Keeping nothing reads exactly like a player ESPN publishes no figure for,
     # and a name the caller invented would arrive as that silently.
