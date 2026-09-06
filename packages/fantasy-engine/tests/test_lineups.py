@@ -3,7 +3,9 @@ both come back looking ordinary: the write is spent and fails, or the agent
 reasons over a fraction of what it was told was everything.
 """
 
+from dataclasses import replace
 from datetime import datetime
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -93,6 +95,12 @@ def without(*player_ids: int) -> tuple[Placement, ...]:
     return tuple(p for p in CURRENT if p.player_id not in player_ids)
 
 
+def revised(player_id: int, **changes: Any) -> tuple[LineupPlayer, ...]:
+    return tuple(
+        replace(p, **changes) if p.player_id == player_id else p for p in ROSTER
+    )
+
+
 def enumerated(
     *, now: datetime, limit: int, roster: tuple[LineupPlayer, ...] = ROSTER
 ) -> LegalLineups:
@@ -120,7 +128,7 @@ def test_the_total_counts_lineups_the_page_leaves_out() -> None:
 def test_a_locked_player_stays_where_he_is_in_every_lineup() -> None:
     # The quarterback kicked off Thursday and the benched runner did too, so
     # one holds his slot and the other never appears.
-    roster = (*ROSTER[:3], player(RB3, RB_SLOTS, BENCH, THURSDAY), *ROSTER[4:])
+    roster = revised(RB3, game=PlayerGame(kickoff=THURSDAY))
 
     found = enumerated(now=FRIDAY, limit=50, roster=roster)
 
@@ -193,22 +201,20 @@ def test_the_deadline_is_the_earliest_lock_among_the_players_moved() -> None:
     assert checked.deadline.players == (WR3,)
 
 
-def test_a_player_kept_where_he_is_is_not_checked_for_eligibility() -> None:
-    # ESPN revised the quarterback's slots after he kicked off, so the slot
-    # he is locked into is no longer one it lists. He cannot leave it, and a
-    # verdict that he may not stay either leaves no lineup legal.
-    roster = (
-        LineupPlayer(QB, frozenset({7, 20, 21}), QB_SLOT, PlayerGame(kickoff=THURSDAY)),
-        *ROSTER[1:],
-    )
+def test_the_slot_a_player_holds_is_one_he_may_keep() -> None:
+    # ESPN revised the quarterback's slots after he was placed, so the one he
+    # holds is no longer listed. Staying moves nobody, and a verdict that he
+    # may neither stay nor leave leaves no lineup legal.
+    roster = revised(QB, eligible_slots=frozenset({7, 20, 21}))
 
-    checked = validate_lineup_change(
-        roster, CURRENT, starting_slots=STARTING, now=FRIDAY
-    )
-    found = enumerated(now=FRIDAY, limit=1, roster=roster)
+    for now in (BEFORE_KICKOFF, FRIDAY):
+        checked = validate_lineup_change(
+            roster, CURRENT, starting_slots=STARTING, now=now
+        )
+        found = enumerated(now=now, limit=1, roster=roster)
 
-    assert checked.legal
-    assert Placement(slot=QB_SLOT, player_id=QB) in found.lineups[0].placements
+        assert checked.legal
+        assert Placement(slot=QB_SLOT, player_id=QB) in found.lineups[0].placements
 
 
 def test_a_locked_player_moved_makes_the_change_illegal() -> None:

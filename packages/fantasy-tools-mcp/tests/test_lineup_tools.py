@@ -12,26 +12,9 @@ import anyio
 from fantasy_tools_mcp import build_server
 from mcp.types import CallToolResult
 
-QB, RB1, RB2, RB3, WR1, WR2, WR3, TE, K, DST = range(1001, 1011)
-QB_SLOT, RB_SLOT, WR_SLOT, TE_SLOT, DST_SLOT, K_SLOT, FLEX, BENCH = (
-    0,
-    2,
-    4,
-    6,
-    16,
-    17,
-    23,
-    20,
-)
-STARTING = {
-    QB_SLOT: 1,
-    RB_SLOT: 2,
-    WR_SLOT: 2,
-    TE_SLOT: 1,
-    DST_SLOT: 1,
-    K_SLOT: 1,
-    FLEX: 1,
-}
+QB, RB1, RB2 = 1001, 1002, 1003
+QB_SLOT, RB_SLOT, BENCH = 0, 2, 20
+STARTING = {QB_SLOT: 1, RB_SLOT: 1}
 
 THURSDAY = "2026-09-10T20:15:00-04:00"
 SUNDAY = "2026-09-13T13:00:00-04:00"
@@ -40,7 +23,7 @@ AFTER_KICKOFF = "2026-09-10T20:30:00-04:00"
 
 
 def player(
-    player_id: int, eligible: list[int], slot: int, kickoff: str = SUNDAY
+    player_id: int, eligible: list[int], slot: int, kickoff: str
 ) -> dict[str, Any]:
     return {
         "player_id": player_id,
@@ -51,21 +34,13 @@ def player(
 
 
 ROSTER = [
-    player(QB, [0, 7, 20, 21], QB_SLOT, THURSDAY),
-    player(RB1, [2, 3, 7, 23, 20, 21], RB_SLOT),
-    player(RB2, [2, 3, 7, 23, 20, 21], RB_SLOT),
-    player(RB3, [2, 3, 7, 23, 20, 21], BENCH),
-    player(WR1, [3, 4, 5, 7, 23, 20, 21], WR_SLOT),
-    player(WR2, [3, 4, 5, 7, 23, 20, 21], WR_SLOT),
-    player(WR3, [3, 4, 5, 7, 23, 20, 21], FLEX),
-    player(TE, [5, 6, 7, 23, 20, 21], TE_SLOT),
-    player(K, [17, 20, 21], K_SLOT),
-    player(DST, [16, 20, 21], DST_SLOT),
+    player(QB, [QB_SLOT, BENCH], QB_SLOT, THURSDAY),
+    player(RB1, [RB_SLOT, BENCH], RB_SLOT, SUNDAY),
+    player(RB2, [RB_SLOT, BENCH], BENCH, SUNDAY),
 ]
 CURRENT = [
-    {"slot": entry["slot"], "player_id": entry["player_id"]}
-    for entry in ROSTER
-    if entry["slot"] != BENCH
+    {"slot": QB_SLOT, "player_id": QB},
+    {"slot": RB_SLOT, "player_id": RB1},
 ]
 
 
@@ -82,10 +57,10 @@ def call(tool: str, **arguments: Any) -> Any:
 
 
 def test_a_page_arrives_with_the_total_beside_it() -> None:
-    found = call("fantasy_enumerate_legal_lineups", now=BEFORE_KICKOFF, limit=2)
+    found = call("fantasy_enumerate_legal_lineups", now=BEFORE_KICKOFF, limit=1)
 
-    assert found["total"] == 18
-    assert len(found["lineups"]) == 2
+    assert found["total"] == 2
+    assert len(found["lineups"]) == 1
     assert found["lineups"][0]["placements"][0] == {"slot": QB_SLOT, "player_id": QB}
 
 
