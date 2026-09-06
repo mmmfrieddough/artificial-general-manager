@@ -1,0 +1,388 @@
+"""A lineup two points short of the best one reads exactly like the best one.
+
+Nothing downstream catches it: the owner is shown a plausible lineup, the
+platform accepts it, and the matchup is lost by less than the roster held. So
+the total is checked against a search that shares none of the optimizer's
+structure, and the rules that decide between assignments worth the same are
+checked one at a time.
+"""
+
+import random
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import replace
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import pytest
+from fantasy_engine import (
+    LineupCandidate,
+    LockState,
+    OptimalLineup,
+    Placement,
+    PlayerGame,
+    Scenario,
+    compare_lineup_scenarios,
+    optimize_current_lineup,
+    player_locks,
+)
+
+EASTERN = ZoneInfo("America/New_York")
+THURSDAY = datetime(2026, 9, 10, 20, 15, tzinfo=EASTERN)
+SUNDAY = datetime(2026, 9, 13, 13, 0, tzinfo=EASTERN)
+MONDAY = datetime(2026, 9, 14, 20, 15, tzinfo=EASTERN)
+BEFORE_KICKOFF = datetime(2026, 9, 9, 12, 0, tzinfo=EASTERN)
+FRIDAY = datetime(2026, 9, 11, 12, 0, tzinfo=EASTERN)
+
+QB, RB1, RB2, RB3, WR1, WR2, WR3, TE, K, DST = range(1001, 1011)
+"""Player ids, in a range no slot id reaches, so neither can pass for the other."""
+
+QB_SLOT, RB_SLOT, WR_SLOT, TE_SLOT, DST_SLOT, K_SLOT, FLEX, BENCH = (
+    0,
+    2,
+    4,
+    6,
+    16,
+    17,
+    23,
+    20,
+)
+STARTING = {
+    QB_SLOT: 1,
+    RB_SLOT: 2,
+    WR_SLOT: 2,
+    TE_SLOT: 1,
+    DST_SLOT: 1,
+    K_SLOT: 1,
+    FLEX: 1,
+}
+
+QB_SLOTS = frozenset({0, 7, 20, 21})
+RB_SLOTS = frozenset({2, 3, 7, 23, 20, 21})
+WR_SLOTS = frozenset({3, 4, 5, 7, 23, 20, 21})
+TE_SLOTS = frozenset({5, 6, 7, 23, 20, 21})
+K_SLOTS = frozenset({17, 20, 21})
+DST_SLOTS = frozenset({16, 20, 21})
+
+
+def candidate(
+    player_id: int,
+    eligible: frozenset[int],
+    slot: int,
+    projection: float | None,
+    kickoff: datetime | None = SUNDAY,
+) -> LineupCandidate:
+    return LineupCandidate(
+        player_id=player_id,
+        eligible_slots=eligible,
+        slot=slot,
+        game=PlayerGame(kickoff=kickoff),
+        projection=projection,
+    )
+
+
+ROSTER = (
+    candidate(QB, QB_SLOTS, QB_SLOT, 18.0, THURSDAY),
+    candidate(RB1, RB_SLOTS, RB_SLOT, 15.0),
+    candidate(RB2, RB_SLOTS, RB_SLOT, 12.0),
+    candidate(RB3, RB_SLOTS, BENCH, 13.0, MONDAY),
+    candidate(WR1, WR_SLOTS, WR_SLOT, 14.0),
+    candidate(WR2, WR_SLOTS, WR_SLOT, 9.0),
+    candidate(WR3, WR_SLOTS, FLEX, 11.0, THURSDAY),
+    candidate(TE, TE_SLOTS, TE_SLOT, 8.0),
+    candidate(K, K_SLOTS, K_SLOT, 7.0),
+    candidate(DST, DST_SLOTS, DST_SLOT, 6.0),
+)
+
+
+def revised(
+    projections: Mapping[int, float | None],
+) -> tuple[LineupCandidate, ...]:
+    """The same roster with the named players' projections replaced."""
+    return tuple(
+        replace(player, projection=projections[player.player_id])
+        if player.player_id in projections
+        else player
+        for player in ROSTER
+    )
+
+
+def held(placements: Sequence[Placement], slot: int) -> set[int]:
+    return {p.player_id for p in placements if p.slot == slot}
+
+
+def applied(
+    players: Sequence[LineupCandidate], lineup: OptimalLineup
+) -> tuple[LineupCandidate, ...]:
+    """The same roster with a recommendation carried out."""
+    started = {p.player_id: p.slot for p in lineup.placements}
+    return tuple(
+        replace(player, slot=started.get(player.player_id, BENCH)) for player in players
+    )
+
+
+def highest_legal_total(
+    players: Sequence[LineupCandidate],
+    *,
+    starting_slots: Mapping[int, int],
+    now: datetime,
+) -> float:
+    """The best total any legal assignment reaches, searched seat by seat.
+
+    The optimizer searches player by player and prunes nothing, so a search
+    over the other axis agrees with it only if both are right. A seat whose
+    holder has locked, or whom ESPN publishes no projection for, is not one of
+    the seats being searched.
+    """
+    locks = player_locks({p.player_id: p.game for p in players}, now=now)
+    seats = [
+        slot for slot, count in sorted(starting_slots.items()) for _ in range(count)
+    ]
+    for player in players:
+        held = (
+            locks[player.player_id].state is LockState.LOCKED
+            or player.projection is None
+        )
+        if held and player.slot in seats:
+            seats.remove(player.slot)
+    pool = [
+        player
+        for player in players
+        if locks[player.player_id].state is not LockState.LOCKED
+        and player.projection is not None
+    ]
+
+    def search(index: int, used: frozenset[int]) -> float:
+        if index == len(seats):
+            return 0.0
+        best = search(index + 1, used)
+        for player in pool:
+            eligible = player.eligible_slots | {player.slot}
+            if player.player_id in used or seats[index] not in eligible:
+                continue
+            assert player.projection is not None
+            best = max(
+                best,
+                player.projection + search(index + 1, used | {player.player_id}),
+            )
+        return best
+
+    return search(0, frozenset())
+
+
+def rosters(count: int) -> Iterator[tuple[LineupCandidate, ...]]:
+    """Small rosters drawn to hit the cases a fixture is chosen to avoid."""
+    positions = (QB_SLOTS, RB_SLOTS, WR_SLOTS, TE_SLOTS, K_SLOTS, DST_SLOTS)
+    slots = {QB_SLOT: 1, RB_SLOT: 1, WR_SLOT: 1, FLEX: 1}
+    draw = random.Random(20260906)
+    for _ in range(count):
+        players: list[LineupCandidate] = []
+        seats = [slot for slot, held_count in slots.items() for _ in range(held_count)]
+        for player_id in range(1001, 1009):
+            eligible = draw.choice(positions)
+            fits = [slot for slot in seats if slot in eligible]
+            slot = draw.choice(fits) if fits and draw.random() < 0.7 else BENCH
+            if slot != BENCH:
+                seats.remove(slot)
+            players.append(
+                candidate(
+                    player_id,
+                    eligible,
+                    slot,
+                    draw.choice([None, -1.5, 0.0, 4.0, 9.0, 13.5, 21.0]),
+                    draw.choice([THURSDAY, SUNDAY, MONDAY, None]),
+                )
+            )
+        yield tuple(players)
+
+
+@pytest.mark.parametrize("now", [BEFORE_KICKOFF, FRIDAY], ids=["open", "thursday_gone"])
+def test_the_total_matches_an_exhaustive_search_over_the_other_axis(
+    now: datetime,
+) -> None:
+    slots = {QB_SLOT: 1, RB_SLOT: 1, WR_SLOT: 1, FLEX: 1}
+
+    for players in rosters(40):
+        best = optimize_current_lineup(players, starting_slots=slots, now=now)
+
+        assert best.recommended_points == pytest.approx(
+            highest_legal_total(players, starting_slots=slots, now=now)
+        )
+
+
+def test_a_locked_seat_is_kept_and_priced_apart_from_the_decision() -> None:
+    # Thursday has kicked off, so the quarterback and the flex receiver are
+    # where they will play whatever the bench is worth.
+    best = optimize_current_lineup(ROSTER, starting_slots=STARTING, now=FRIDAY)
+
+    assert Placement(slot=QB_SLOT, player_id=QB) in best.placements
+    assert Placement(slot=FLEX, player_id=WR3) in best.placements
+    assert best.locked_points == 29.0
+    assert best.recommended_points == 72.0
+    assert all(move.player_id not in (QB, WR3) for move in best.changes)
+
+
+def test_a_locked_bench_player_is_never_started() -> None:
+    # The bench runner who would take a starting seat kicks off Thursday, so
+    # his thirteen points are unreachable from Friday on.
+    bench_beats_a_starter = tuple(
+        replace(player, game=PlayerGame(kickoff=THURSDAY))
+        if player.player_id == RB3
+        else player
+        for player in revised({RB2: 9.0})
+    )
+
+    best = optimize_current_lineup(
+        bench_beats_a_starter, starting_slots=STARTING, now=FRIDAY
+    )
+
+    assert all(placement.player_id != RB3 for placement in best.placements)
+
+
+def test_a_seat_stays_swappable_where_the_points_are_the_same() -> None:
+    # Two receivers projected alike, one gone on Thursday and one playable
+    # until Sunday afternoon. Both lineups are worth the same, and only one of
+    # them still has a flex to fill on Sunday morning.
+    tied = revised({WR2: 11.0, RB3: 5.0})
+
+    best = optimize_current_lineup(tied, starting_slots=STARTING, now=BEFORE_KICKOFF)
+
+    assert held(best.placements, FLEX) == {WR2}
+    assert held(best.placements, WR_SLOT) == {WR1, WR3}
+    assert best.gain == 0.0
+    assert best.deadline.at == THURSDAY
+
+
+def test_the_recommendation_is_where_the_optimizer_stops() -> None:
+    # A lineup that is asked to churn every time it is audited is one the
+    # owner learns to stop reading.
+    once = optimize_current_lineup(ROSTER, starting_slots=STARTING, now=BEFORE_KICKOFF)
+
+    again = optimize_current_lineup(
+        applied(ROSTER, once), starting_slots=STARTING, now=BEFORE_KICKOFF
+    )
+
+    assert once.changes != ()
+    assert again.changes == ()
+    assert again.gain == 0.0
+    assert again.recommended_points == once.recommended_points
+
+
+def test_an_empty_seat_beats_a_player_projected_below_zero() -> None:
+    # A defense can lose a league points outright, and a seat nobody worth
+    # starting is left for is better held open than filled.
+    costly = revised({RB3: -2.0, WR2: -1.0, WR3: -4.0})
+
+    best = optimize_current_lineup(costly, starting_slots=STARTING, now=BEFORE_KICKOFF)
+
+    assert best.vacant == (WR_SLOT, FLEX)
+    assert best.recommended_points == 80.0
+
+
+def test_two_seats_closing_together_are_not_swapped_for_nothing() -> None:
+    # Most of a week's games start at once. Ranked apart, every pair of equal
+    # runners looks like a flexibility gain, and the audit asks the owner to
+    # churn the lineup each time it runs.
+    together = (
+        candidate(RB1, RB_SLOTS, FLEX, 12.0),
+        candidate(RB2, RB_SLOTS, RB_SLOT, 12.0),
+        candidate(WR1, WR_SLOTS, BENCH, 5.0),
+    )
+
+    best = optimize_current_lineup(
+        together, starting_slots={RB_SLOT: 1, FLEX: 1}, now=BEFORE_KICKOFF
+    )
+
+    assert best.changes == ()
+    assert best.gain == 0.0
+
+
+def test_a_starter_nobody_published_a_number_for_keeps_his_seat() -> None:
+    # Benching him is an act, and the only thing supporting it is a comparison
+    # against a figure nobody published. Dropping him from the search instead
+    # hands the seat to a worse player and reports the difference as a gain.
+    unknown_starter = revised({WR3: None})
+
+    best = optimize_current_lineup(
+        unknown_starter, starting_slots=STARTING, now=BEFORE_KICKOFF
+    )
+
+    assert Placement(slot=FLEX, player_id=WR3) in best.placements
+    assert all(move.player_id != WR3 for move in best.changes)
+    assert best.unprojected == (WR3,)
+    assert best.gain == 1.0
+
+
+def test_an_unprojected_player_is_named_rather_than_started_or_valued() -> None:
+    unknown = revised({RB3: None})
+
+    best = optimize_current_lineup(unknown, starting_slots=STARTING, now=BEFORE_KICKOFF)
+
+    assert best.unprojected == (RB3,)
+    assert all(placement.player_id != RB3 for placement in best.placements)
+
+
+def test_holding_a_player_out_prices_the_fallback() -> None:
+    compared = compare_lineup_scenarios(
+        ROSTER,
+        [Scenario(name="the flex receiver is out", without=frozenset({RB3}))],
+        starting_slots=STARTING,
+        now=BEFORE_KICKOFF,
+    )
+    fallback = compared.scenarios[0]
+
+    assert fallback.lineup is not None
+    assert all(p.player_id != RB3 for p in fallback.lineup.placements)
+    assert fallback.cost == 4.0
+
+
+def test_a_required_player_starts_and_the_departure_is_priced() -> None:
+    # Nothing here says the owner is wrong to want him: it says what wanting
+    # him costs, and that the unprojected runner can be started at all.
+    compared = compare_lineup_scenarios(
+        revised({RB3: None}),
+        [Scenario(name="start him anyway", require=frozenset({RB3}))],
+        starting_slots=STARTING,
+        now=BEFORE_KICKOFF,
+    )
+    forced = compared.scenarios[0]
+
+    assert forced.lineup is not None
+    assert held(forced.lineup.placements, FLEX) == {RB3}
+    assert forced.cost == 9.0
+    assert forced.lineup.unprojected == (RB3,)
+
+
+def test_a_scenario_no_legal_lineup_meets_comes_back_empty() -> None:
+    compared = compare_lineup_scenarios(
+        ROSTER,
+        [Scenario(name="the quarterback is out", without=frozenset({QB}))],
+        starting_slots=STARTING,
+        now=FRIDAY,
+    )
+
+    assert compared.scenarios[0].lineup is None
+    assert compared.scenarios[0].cost is None
+
+
+def test_a_scenario_that_cannot_seat_everyone_it_requires_comes_back_empty() -> None:
+    # One runner slot and no flex, so the two of them do not both start. The
+    # search reports that as no lineup at all rather than as a total.
+    compared = compare_lineup_scenarios(
+        ROSTER,
+        [Scenario(name="start both runners", require=frozenset({RB1, RB2}))],
+        starting_slots={QB_SLOT: 1, RB_SLOT: 1},
+        now=BEFORE_KICKOFF,
+    )
+
+    assert compared.scenarios[0].lineup is None
+    assert compared.scenarios[0].cost is None
+
+
+def test_a_scenario_naming_somebody_else_is_refused() -> None:
+    with pytest.raises(ValueError, match="not on this roster"):
+        compare_lineup_scenarios(
+            ROSTER,
+            [Scenario(name="typo", without=frozenset({9999}))],
+            starting_slots=STARTING,
+            now=BEFORE_KICKOFF,
+        )
