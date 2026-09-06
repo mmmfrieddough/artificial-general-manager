@@ -95,10 +95,12 @@ def teams(*names: str) -> tuple[Team, ...]:
             name=name,
             abbrev=f"T{index}",
             owner_ids=(),
+            owners=(),
             record=TeamRecord(
                 wins=index, losses=0, ties=0, points_for=100.5, points_against=90.25
             ),
             playoff_seed=index,
+            waiver_rank=index,
         )
         for index, name in enumerate(names, start=1)
     )

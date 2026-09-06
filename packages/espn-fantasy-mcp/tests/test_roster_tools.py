@@ -32,6 +32,7 @@ def team_body(team_id: int) -> dict[str, Any]:
         "name": f"Team {team_id}",
         "owners": ["{SWID}"],
         "playoffSeed": SEEDS[team_id],
+        "waiverRank": SEEDS[team_id],
         "record": {
             "overall": {
                 "wins": 3,
@@ -99,7 +100,11 @@ def answer(request: httpx.Request) -> httpx.Response:
             },
         )
     return httpx.Response(
-        200, json={"teams": [team_body(team_id) for team_id in SEEDS]}
+        200,
+        json={
+            "teams": [team_body(team_id) for team_id in SEEDS],
+            "members": [{"id": "{SWID}", "firstName": "Sam", "lastName": "Owner"}],
+        },
     )
 
 
@@ -129,9 +134,12 @@ def structured(handler: MockHandler, tool: str) -> Any:
 @pytest.mark.usefixtures("configured")
 def test_the_owner_s_team_is_the_one_the_profile_names() -> None:
     # Every team in the read carries the same owner and the same abbreviation,
-    # so picking by anything but the profile's id lands on a team the owner
+    # so marking by anything but the profile's id lands on a team the owner
     # does not manage and reports it as theirs.
-    assert structured(answer, "espn_get_team")["team_id"] == TEAM_ID
+    standings = structured(answer, "espn_get_standings")["result"]
+
+    assert [team["team_id"] for team in standings if team["is_yours"]] == [TEAM_ID]
+    assert {tuple(team["owners"]) for team in standings} == {("Sam Owner",)}
 
 
 @pytest.mark.usefixtures("configured")

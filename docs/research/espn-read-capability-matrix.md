@@ -70,6 +70,11 @@ The availability surface, §4.3, was re-read on **September 2, 2026** against
 the same league, over 1,036 player-pool entries, with week 1 still unplayed.
 It retracts one August 19 claim and adds §4.3.1.
 
+The member surface, §4.2.2, was read on **September 6, 2026** from the
+deployed installation's read cache rather than through a live call, against
+the production league and the September 5 test capture. It adds one section
+and one row to §4.2 and corrects that table's reading of `displayName`.
+
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
 asset. What it yields is what ESPN's own client believes, which is **weaker than
@@ -248,7 +253,8 @@ does not answer it.
 | `teams[].playoffSeed`, `…currentProjectedRank`, `…draftDayProjectedRank` | `mTeam` | yes | always | Seeding and ESPN's own projection of finish. `playoffSeed` is distinct per team and ran `1` through `4` across four teams in preseason, so it orders the standings before a game has been played |
 | `teams[].tradeBlock` | `mTeam` | yes | `{}` here | Players offered for trade. Never populated |
 | `teams[].currentSimulationResults` | `mStandings` | yes | always | Playoff odds |
-| `members[].id`, `…displayName` | *(no view)* | yes | always | Member identity. `displayName` is an `ESPNFAN…` handle |
+| `members[].id`, `…displayName` | *(no view)* | yes | always | Member identity. `displayName` is a generated handle on every account seen (§4.2.2) |
+| `members[].firstName`, `…lastName` | `mTeam` | **absent from the view-less body** | always | The member's name as typed (§4.2.2) |
 | `members[].isLeagueCreator` | `mNav` | **absent from `mTeam`** | always | Which member is the commissioner |
 
 **Observed, and not understood.** After one executed free-agent add and drop,
@@ -281,6 +287,27 @@ all three, claimed or not. An unclaimed team carries ESPN's default name,
 
 **Untested:** whether a league in which no team is claimed returns `teams` at
 all, and whether an abandoned team that once had an owner keeps the keys.
+
+#### 4.2.2 A member's name arrives with `mTeam`, and no handle is a chosen one
+
+**Observed September 6, 2026**, from the deployed installation's read cache
+rather than a live call: the `mTeam` document of the production league
+(`2000722017`, eight members), two minutes old, beside the September 5
+capture of a completed-draft test league (four members). `mTeam` carries
+`members[].firstName` and `members[].lastName` on every member. The view-less
+body carries `members[].displayName` and `members[].isLeagueManager` and no
+name at all.
+
+Every `displayName` across the twelve accounts is generated: `ESPNFAN` and
+ten digits, once in lower case, or `espn` and eight digits on the two oldest
+accounts. None was chosen by its holder, so nothing here identifies a person
+the way the name does.
+
+Both are stored as typed. One `lastName` is a lone `*`, and one `teams[].name`
+carries four leading spaces.
+
+**Untested:** whether an account that has set its own display name reports it
+here, and whether a member can lack `firstName` and `lastName` in `mTeam`.
 
 ### 4.3 Roster entries and players
 

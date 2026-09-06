@@ -22,7 +22,7 @@ from espn_fantasy import (
     ScoringRule,
     StatHorizon,
     StatKind,
-    Team,
+    TeamRecord,
     TradeRules,
     check_connection,
     check_credentials,
@@ -92,6 +92,18 @@ class LeagueSettings:
     roster: RosterStructure
     acquisition: AcquisitionRules
     trade: TradeRules
+
+
+@dataclass(frozen=True)
+class StandingsRow:
+    team_id: int
+    name: str
+    abbrev: str
+    owners: tuple[str, ...]
+    record: TeamRecord
+    playoff_seed: int
+    waiver_rank: int
+    is_yours: bool
 
 
 def open_connection() -> EspnHttpClient:
@@ -392,7 +404,7 @@ def build_server(
         )
 
     @server.tool()
-    async def espn_get_standings() -> tuple[Team, ...]:
+    async def espn_get_standings() -> tuple[StandingsRow, ...]:
         """Every team in the league, ordered by the standing ESPN publishes.
 
         The order is `playoff_seed`, which ESPN publishes before a game has
@@ -401,33 +413,30 @@ def build_server(
         ranking. A record of all zeroes is a season that has not started
         rather than a read that came back empty.
 
-        `abbrev` is not unique: two teams in one league may carry the same
-        one, so `team_id` alone identifies a team, and it is what a roster is
-        keyed by. `owner_ids` are ESPN member ids, empty where ESPN reports no
-        owner.
+        `is_yours` marks the team this installation manages. `team_id` is
+        what matches a row to its roster in `espn_get_all_rosters`; `abbrev`
+        is not unique, so two teams may carry the same one. `owners` are the
+        names ESPN holds for the team's owners, as typed, so one can be a
+        placeholder; it is empty where ESPN reports no owner. `waiver_rank`
+        is the team's place in the waiver order, `1` at the front.
         """
         installation = read_installation()
         teams = await read_teams(
             espn, season=installation.season, league_id=installation.league_id
         )
-        return tuple(sorted(teams, key=lambda team: team.playoff_seed))
-
-    @server.tool()
-    async def espn_get_team() -> Team:
-        """The team this installation manages, and where it stands.
-
-        The fields are the ones `espn_get_standings` describes for every
-        team, and `team_id` is what matches this team to its roster in
-        `espn_get_all_rosters`.
-        """
-        installation = read_installation()
-        teams = await read_teams(
-            espn, season=installation.season, league_id=installation.league_id
+        return tuple(
+            StandingsRow(
+                team_id=team.team_id,
+                name=team.name,
+                abbrev=team.abbrev,
+                owners=team.owners,
+                record=team.record,
+                playoff_seed=team.playoff_seed,
+                waiver_rank=team.waiver_rank,
+                is_yours=team.team_id == installation.team_id,
+            )
+            for team in sorted(teams, key=lambda team: team.playoff_seed)
         )
-        for team in teams:
-            if team.team_id == installation.team_id:
-                return team
-        raise ValueError(f"ESPN lists no team {installation.team_id} in this league")
 
     @server.tool()
     async def espn_get_roster() -> Roster:

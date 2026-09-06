@@ -9,14 +9,36 @@ from espn_fantasy.transport import EspnUnavailableError
 
 pytestmark = pytest.mark.anyio
 
+OTHER_SWID = "{11111111-2222-3333-4444-555555555555}"
+NAMELESS_SWID = "{66666666-7777-8888-9999-000000000000}"
 
-def team_body(team_id: int, *, seed: int) -> dict[str, object]:
+MEMBERS = [
+    {
+        "id": SWID,
+        "displayName": "ESPNFAN4873166464",
+        "firstName": "John",
+        "lastName": "Smith",
+    },
+    {
+        "id": OTHER_SWID,
+        "displayName": "espn42740142",
+        "firstName": "Karen",
+        "lastName": "*",
+    },
+    {"id": NAMELESS_SWID, "displayName": "ESPNFAN7990198060"},
+]
+
+
+def team_body(
+    team_id: int, *, seed: int, owners: list[str] | None = None
+) -> dict[str, object]:
     return {
         "id": team_id,
         "abbrev": "JST",
         "name": "John's Supreme Team",
-        "owners": [SWID],
+        "owners": [SWID] if owners is None else owners,
         "playoffSeed": seed,
+        "waiverRank": seed,
         "record": {
             "overall": {
                 "wins": 3,
@@ -36,18 +58,37 @@ def test_a_team_nobody_has_claimed_still_parses() -> None:
     unclaimed = team_body(2, seed=2)
     del unclaimed["owners"]
 
-    claimed, empty = parse_teams({"teams": [team_body(4, seed=1), unclaimed]})
+    claimed, empty = parse_teams(
+        {"teams": [team_body(4, seed=1), unclaimed], "members": MEMBERS}
+    )
 
     assert claimed.owner_ids == (SWID,)
+    assert claimed.owners == ("John Smith",)
     assert empty.owner_ids == ()
+    assert empty.owners == ()
+
+
+def test_owner_names_are_what_espn_holds_rather_than_what_it_generates() -> None:
+    # The handle is generated on every account seen, so it stands in only
+    # where ESPN holds no name at all, and a name is passed through as typed:
+    # a placeholder surname and a padded team name are ESPN's, not ours to fix
+    # into something a member never entered.
+    shared = team_body(4, seed=1, owners=[SWID, OTHER_SWID, NAMELESS_SWID])
+    shared["name"] = "    Aqua Mafia"
+
+    (team,) = parse_teams({"teams": [shared], "members": MEMBERS})
+
+    assert team.owners == ("John Smith", "Karen *", "ESPNFAN7990198060")
+    assert team.name == "Aqua Mafia"
 
 
 def test_a_record_keeps_points_scored_apart_from_points_allowed() -> None:
-    (team,) = parse_teams({"teams": [team_body(4, seed=1)]})
+    (team,) = parse_teams({"teams": [team_body(4, seed=1)], "members": MEMBERS})
 
     assert team.record.points_for == 418.6
     assert team.record.points_against == 377.2
     assert team.playoff_seed == 1
+    assert team.waiver_rank == 1
     assert team.owner_ids == (SWID,)
 
 

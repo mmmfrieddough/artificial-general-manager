@@ -26,10 +26,18 @@ class Team:
     installation's own credential names the team it owns. Empty where ESPN
     reports no owner."""
 
+    owners: tuple[str, ...]
+    """The owners' names as ESPN holds them, in `owner_ids` order. ESPN does
+    not check them, so one can be a placeholder such as a lone `*`."""
+
     record: TeamRecord
     playoff_seed: int
     """The team's place in the standings, which ESPN publishes before a game
     has been played."""
+
+    waiver_rank: int
+    """The team's place in the league-wide waiver order. ESPN publishes the
+    rank alone; that `1` claims first is inferred rather than observed."""
 
 
 def _record(payload: Mapping[str, Any]) -> TeamRecord:
@@ -42,15 +50,33 @@ def _record(payload: Mapping[str, Any]) -> TeamRecord:
     )
 
 
-def _team(payload: Mapping[str, Any]) -> Team:
+def _member_names(payload: Mapping[str, Any]) -> dict[str, str]:
+    """Each member's name by id.
+
+    `mTeam` carries a first and last name; the view-less body carries only a
+    generated `ESPNFAN` handle, which stands in where no name arrives.
+    """
+    names: dict[str, str] = {}
+    for member in payload.get("members") or ():
+        parts = (member.get("firstName"), member.get("lastName"))
+        name = " ".join(part for part in parts if part)
+        names[member["id"]] = name or member.get("displayName") or ""
+    return names
+
+
+def _team(payload: Mapping[str, Any], names: Mapping[str, str]) -> Team:
+    # Absent, not merely null, on a team nobody has claimed.
+    owner_ids = tuple(payload.get("owners") or ())
     return Team(
         team_id=payload["id"],
-        name=payload["name"],
+        # Stored as typed, leading spaces included.
+        name=payload["name"].strip(),
         abbrev=payload["abbrev"],
-        # Absent, not merely null, on a team nobody has claimed.
-        owner_ids=tuple(payload.get("owners") or ()),
+        owner_ids=owner_ids,
+        owners=tuple(names[owner] for owner in owner_ids if owner in names),
         record=_record(payload["record"]["overall"]),
         playoff_seed=payload["playoffSeed"],
+        waiver_rank=payload["waiverRank"],
     )
 
 
@@ -64,4 +90,5 @@ def parse_teams(payload: Any) -> tuple[Team, ...]:
     entries = (payload or {}).get("teams")
     if entries is None:
         raise ValueError("no teams")
-    return tuple(_team(entry) for entry in entries)
+    names = _member_names(payload)
+    return tuple(_team(entry, names) for entry in entries)
