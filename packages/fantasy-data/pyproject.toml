@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Current football data from outside the ESPN Fantasy league API."
 requires-python = ">=3.14"
 license = "MIT"
-dependencies = []
+dependencies = ["espn-fantasy", "fantasy-state", "httpx>=0.28"]
 
 [build-system]
 requires = ["hatchling"]

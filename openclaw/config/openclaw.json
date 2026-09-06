@@ -45,9 +45,12 @@
         }
       },
       "fantasy-data": {
-        "enabled": false,
+        "enabled": true,
         "command": "fantasy-data-mcp",
-        "toolFilter": { "exclude": ["prompts_*", "resources_*"] }
+        "toolFilter": {
+          "include": ["football_get_injury_report"],
+          "exclude": ["prompts_*", "resources_*"]
+        }
       }
     }
   },
