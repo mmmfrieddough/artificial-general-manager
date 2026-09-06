@@ -389,11 +389,12 @@ The planned semantic read surface is:
 espn_get_league_overview
 espn_get_league_settings
 espn_get_standings
+espn_get_team
 espn_get_roster
 espn_get_all_rosters
 espn_get_matchups
 espn_get_schedule
-espn_get_available_players
+espn_get_free_agents
 espn_get_players
 espn_get_recent_activity
 espn_get_transactions
