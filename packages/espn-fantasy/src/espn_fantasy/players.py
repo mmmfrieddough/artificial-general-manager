@@ -34,6 +34,17 @@ _SPLIT_IDS = {StatHorizon.SEASON: 0, StatHorizon.WEEK: 1}
 _KIND_BY_SOURCE_ID = {source: kind for kind, source in _SOURCE_IDS.items()}
 _HORIZON_BY_SPLIT_ID = {split: horizon for horizon, split in _SPLIT_IDS.items()}
 
+POSITION_NAMES: Mapping[int, str] = {
+    1: "QB",
+    2: "RB",
+    3: "WR",
+    4: "TE",
+    5: "K",
+    16: "D/ST",
+}
+"""ESPN's `defaultPositionId` for the positions a football league fields, which
+is a different id space from the lineup slots a player may occupy."""
+
 
 @dataclass(frozen=True, slots=True)
 class StatSurface:
@@ -233,6 +244,29 @@ def parse_player(entry: Mapping[str, Any], *, stats: bool = True) -> Player:
     )
 
 
+def weekly_projection(
+    entry: Mapping[str, Any], *, season: int, scoring_period: int
+) -> StatLine | None:
+    """The projection ESPN attached to a pool entry for one week.
+
+    A view taking no `X-Fantasy-Filter` carries whichever surfaces ESPN
+    chooses, so the one wanted is picked out by the id ESPN keys it under
+    rather than by a shape this would have to recognize: another week's
+    figure, and a record built on ids nothing here decodes, are both passed
+    over instead of answering for the week that was asked about.
+    """
+    wanted = StatSurface(
+        kind=StatKind.PROJECTION,
+        horizon=StatHorizon.WEEK,
+        season=season,
+        scoring_period=scoring_period,
+    ).stat_id()
+    for stat in entry["player"].get("stats") or ():
+        if stat.get("id") == wanted:
+            return _stat_line(stat)
+    return None
+
+
 def parse_players(payload: Any) -> tuple[Player, ...]:
     """Build player records from `kona_player_info`.
 
@@ -253,6 +287,7 @@ def player_stat_filter(
     recent_results: int,
     player_ids: Sequence[int] | None,
     pool_statuses: Sequence[str] | None,
+    slot_ids: Sequence[int] | None,
     limit: int | None,
 ) -> dict[str, Any]:
     """The `X-Fantasy-Filter` body selecting players and the surfaces wanted.
@@ -260,6 +295,9 @@ def player_stat_filter(
     Asking for recent results replaces the stat set rather than adding to it,
     so every other surface has to be named by id alongside or it is dropped
     from the response without any sign that it was.
+
+    `slot_ids` selects players eligible at any of those lineup slots, which is
+    a wider question than the position a player is listed at.
     """
     surfaces = [
         StatSurface(
@@ -289,6 +327,11 @@ def player_stat_filter(
     }
     if pool_statuses is not None:
         players["filterStatus"] = {"value": list(pool_statuses)}
+    if slot_ids is not None:
+        # A key ESPN does not recognize is dropped rather than refused, so a
+        # filter that silently did nothing looks like one that matched
+        # everything. The name is observed rather than published.
+        players["filterSlotIds"] = {"value": list(slot_ids)}
     if player_ids is not None:
         players["filterIds"] = {"value": list(player_ids)}
     elif limit is not None:

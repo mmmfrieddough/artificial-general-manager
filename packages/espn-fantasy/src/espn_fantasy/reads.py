@@ -223,6 +223,7 @@ async def read_players(
     scoring_period: int,
     player_ids: Sequence[int] | None = None,
     pool_statuses: Sequence[str] | None = None,
+    slot_ids: Sequence[int] | None = None,
     limit: int | None = DEFAULT_POOL_LIMIT,
     recent_results: int = DEFAULT_RECENT_RESULTS,
     max_age: float = DEFAULT_MAX_AGE,
@@ -232,7 +233,8 @@ async def read_players(
     `scoring_period` selects the projected week: ESPN returns that one and no
     other, and nothing past `LAST_PROJECTED_WEEK`. `player_ids` names an exact
     set and supersedes `limit`; without it the read is bounded, and ordered by
-    how widely a player is owned.
+    how widely a player is owned. `slot_ids` narrows the pool to players
+    eligible at those lineup slots.
     """
     answer = await http.get_json(
         operation=PLAYERS,
@@ -245,6 +247,7 @@ async def read_players(
                 recent_results=recent_results,
                 player_ids=player_ids,
                 pool_statuses=pool_statuses,
+                slot_ids=slot_ids,
                 limit=limit,
             )
         ),
@@ -280,12 +283,15 @@ async def read_roster(
     season: int,
     league_id: int,
     team_id: int,
+    scoring_period: int | None = None,
     max_age: float = DEFAULT_MAX_AGE,
 ) -> Roster:
     """One team's roster, as it currently stands.
 
     `X-Fantasy-Filter` has no teams collection, so this sub-resource is the
     only way to ask for a single roster rather than every roster in the league.
+    It answers for any team in the league rather than the reading account's
+    own. `scoring_period` is the week whose attached projection is kept.
     """
     answer = await http.get_json(
         operation=ROSTER,
@@ -293,7 +299,13 @@ async def read_roster(
         params={"view": "mRoster"},
         max_age=max_age,
     )
-    return _parsed(ROSTER, answer.payload, parse_roster)
+    return _parsed(
+        ROSTER,
+        answer.payload,
+        lambda payload: parse_roster(
+            payload, season=season, scoring_period=scoring_period
+        ),
+    )
 
 
 async def read_rosters(
@@ -301,6 +313,7 @@ async def read_rosters(
     *,
     season: int,
     league_id: int,
+    scoring_period: int | None = None,
     max_age: float = DEFAULT_MAX_AGE,
 ) -> tuple[Roster, ...]:
     """Every team's roster, several times the size of a single one."""
@@ -310,7 +323,13 @@ async def read_rosters(
         params={"view": "mRoster"},
         max_age=max_age,
     )
-    return _parsed(ROSTERS, answer.payload, parse_rosters)
+    return _parsed(
+        ROSTERS,
+        answer.payload,
+        lambda payload: parse_rosters(
+            payload, season=season, scoring_period=scoring_period
+        ),
+    )
 
 
 async def read_recent_activity(

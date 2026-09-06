@@ -1,6 +1,7 @@
 """Player figures the agent would act on as facts they are not: a week nobody
-played reported as a scoreless one, a surface read for another surface, and a
-cached projection read as the one ESPN holds now.
+played reported as a scoreless one, one figure read for another, a pool filter
+that silently matched everyone, and a cached projection read as the one ESPN
+holds now.
 """
 
 import json
@@ -13,23 +14,33 @@ import httpx
 import pytest
 from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import build_server
-from fantasy_state import (
-    CREDENTIALS_PATH_VARIABLE,
-    PROFILE_PATH_VARIABLE,
-    SqliteReadCache,
-    connect,
-    read_credentials,
-)
+from fantasy_state import SqliteReadCache, connect, read_credentials
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
+from synthetic import (
+    DETROIT,
+    MEMBERS,
+    NFL_BODY,
+    SEASON,
+    SWID,
+    install,
+    league_body,
+)
 
 type MockHandler = Callable[[httpx.Request], httpx.Response]
 
-SEASON = 2026
-LEAGUE_ID = 9998887
-TEAM_ID = 4
 CURRENT_WEEK = 5
+HOLDING_TEAM = 1
+RUNNING_BACK_SLOT = 2
+
+LEAGUE_BODY = league_body(
+    scoring_period=CURRENT_WEEK,
+    current_matchup=CURRENT_WEEK,
+    first_period=1,
+    final_period=17,
+    lineup_slot_counts={"0": 1, "2": 2, "23": 1, "20": 6},
+)
 
 UNPLAYED_WEEK = {
     "id": "01401772825",
@@ -64,7 +75,6 @@ WEEK_PROJECTION = {
     "appliedAverage": None,
     "stats": {"24": 14.2},
 }
-
 SEASON_PROJECTION = {
     "id": "1020265",
     "statSourceId": 1,
@@ -74,67 +84,56 @@ SEASON_PROJECTION = {
     "appliedAverage": None,
     "stats": {"24": 240.0},
 }
-
-LEAGUE_BODY: dict[str, Any] = {
-    "id": LEAGUE_ID,
+SEASON_RESULT = {
+    "id": "0020265",
+    "statSourceId": 0,
+    "statSplitTypeId": 0,
     "seasonId": SEASON,
-    "scoringPeriodId": CURRENT_WEEK,
-    "status": {
-        "currentMatchupPeriod": CURRENT_WEEK,
-        "firstScoringPeriod": 1,
-        "finalScoringPeriod": 17,
-        "isActive": True,
-    },
-    "settings": {
-        "name": "Synthetic",
-        "size": 10,
-        "scoringSettings": {"scoringType": "H2H_POINTS", "scoringItems": []},
-        "scheduleSettings": {"playoffTeamCount": 4},
-        "rosterSettings": {
-            "lineupSlotCounts": {"0": 1, "20": 6},
-            "lineupLocktimeType": "INDIVIDUAL_GAME",
-            "rosterLocktimeType": "INDIVIDUAL_GAME",
-            "isUsingUndroppableList": True,
-        },
-        "acquisitionSettings": {
-            "acquisitionType": "WAIVERS_TRADITIONAL",
-            "waiverOrderReset": True,
-            "waiverHours": 24,
-            "waiverProcessDays": ["WEDNESDAY"],
-            "waiverProcessHour": 9,
-            "isUsingAcquisitionBudget": False,
-            "acquisitionBudget": 100,
-            "minimumBid": 0,
-            "acquisitionLimit": -1,
-            "matchupAcquisitionLimit": -1,
-            "matchupLimitPerScoringPeriod": False,
-        },
-        "tradeSettings": {
-            "deadlineDate": 1788224400000,
-            "max": -1,
-            "revisionHours": 24,
-            "vetoVotesRequired": 4,
-        },
-    },
+    "appliedTotal": 88.4,
+    "appliedAverage": 17.68,
+    "stats": {"24": 60.0},
+}
+
+TEAMS_BODY: dict[str, Any] = {
+    "teams": [
+        {
+            "id": HOLDING_TEAM,
+            "abbrev": "HLD",
+            "name": "The Holding Team",
+            "owners": [SWID],
+            "playoffSeed": 1,
+            "waiverRank": 1,
+            "record": {
+                "overall": {
+                    "wins": 1,
+                    "losses": 1,
+                    "ties": 0,
+                    "pointsFor": 1.0,
+                    "pointsAgainst": 1.0,
+                }
+            },
+        }
+    ],
+    "members": MEMBERS,
 }
 
 
-def players_body(*stats: dict[str, Any]) -> dict[str, Any]:
+def players_body(*stats: dict[str, Any], status: str = "ONTEAM") -> dict[str, Any]:
     return {
         "players": [
             {
                 "id": 4429795,
-                "status": "ONTEAM",
-                "onTeamId": 1,
+                "status": status,
+                "onTeamId": HOLDING_TEAM if status == "ONTEAM" else 0,
                 "lineupLocked": False,
                 "rosterLocked": False,
-                "tradeLocked": False,
+                "tradeLocked": True,
                 "player": {
                     "id": 4429795,
                     "fullName": "Jahmyr Gibbs",
-                    "defaultPositionId": 2,
+                    "defaultPositionId": RUNNING_BACK_SLOT,
                     "eligibleSlots": [2, 3, 23, 7, 20, 21],
-                    "proTeamId": 8,
+                    "proTeamId": DETROIT,
                     "injuryStatus": "ACTIVE",
                     "injured": False,
                     "draftRanksByRankType": {
@@ -159,27 +158,32 @@ def recorded(handler: MockHandler) -> tuple[list[httpx.Request], MockHandler]:
     return asked, record
 
 
-def league_or_players(*stats: dict[str, Any]) -> MockHandler:
-    """Answer whichever of the two reads the tool makes."""
+def league_or_players(*stats: dict[str, Any], status: str = "ONTEAM") -> MockHandler:
+    """Answer whichever of the four reads a player tool makes."""
 
     def handler(request: httpx.Request) -> httpx.Response:
         view = request.url.params["view"]
-        body = LEAGUE_BODY if view == "mSettings" else players_body(*stats)
-        return httpx.Response(200, json=body)
+        if view == "mSettings":
+            return httpx.Response(200, json=LEAGUE_BODY)
+        if view == "mTeam":
+            return httpx.Response(200, json=TEAMS_BODY)
+        if view == "proTeamSchedules_wl":
+            return httpx.Response(200, json=NFL_BODY)
+        return httpx.Response(200, json=players_body(*stats, status=status))
 
     return handler
 
 
+def pool_request(asked: list[httpx.Request]) -> dict[str, Any]:
+    """The one request that asked for players, and the filter it carried."""
+    (request,) = [one for one in asked if one.url.params["view"] == "kona_player_info"]
+    sent: dict[str, Any] = json.loads(request.headers["X-Fantasy-Filter"])["players"]
+    return sent
+
+
 @pytest.fixture
 def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    profile = tmp_path / "espn-profile.json"
-    profile.write_text(
-        json.dumps({"season": SEASON, "league_id": LEAGUE_ID, "team_id": TEAM_ID})
-    )
-    credentials = tmp_path / "espn-credentials.json"
-    credentials.write_text(json.dumps({"swid": "{SWID}", "espn_s2": "SYNTHETIC"}))
-    monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(profile))
-    monkeypatch.setenv(CREDENTIALS_PATH_VARIABLE, str(credentials))
+    install(tmp_path, monkeypatch)
 
 
 def server(handler: MockHandler, cache: SqliteReadCache | None = None) -> MCPServer:
@@ -195,16 +199,15 @@ def server(handler: MockHandler, cache: SqliteReadCache | None = None) -> MCPSer
     return build_server(connect_espn)
 
 
-def read_players_tool(
+def call(
     handler: MockHandler,
+    tool: str = "espn_get_players",
     arguments: Any = None,
     cache: SqliteReadCache | None = None,
 ) -> Any:
-    result = anyio.run(
-        server(handler, cache).call_tool,
-        "espn_get_players",
-        arguments or {"player_ids": [4429795]},
-    )
+    if arguments is None:
+        arguments = {"player_ids": [4429795]} if tool == "espn_get_players" else {}
+    result = anyio.run(server(handler, cache).call_tool, tool, arguments)
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content
@@ -213,34 +216,43 @@ def read_players_tool(
 @pytest.mark.usefixtures("configured")
 def test_a_week_nobody_played_reaches_the_agent_as_unknown_rather_than_zero() -> None:
     # ESPN sends a total of zero for both, and only the component count
-    # separates them, so a null that flattened here would be acted on as a
-    # scoreless game.
-    read = read_players_tool(league_or_players(UNPLAYED_WEEK, SCORELESS_GAME))
+    # separates them, so a zero that flattened here would be acted on as a
+    # scoreless game the player was fit for.
+    read = call(league_or_players(UNPLAYED_WEEK, SCORELESS_GAME))
 
     (player,) = read["players"]
-    unplayed, scoreless = (
-        line for line in player["stats"] if line["surface"]["horizon"] == "week"
-    )
-    assert (unplayed["points"], unplayed["component_count"]) == (None, 0)
-    assert (scoreless["points"], scoreless["component_count"]) == (0.0, 3)
+    scoreless, unplayed = player["recent"]
+    assert (scoreless["scoring_period"], scoreless["points"]) == (13, 0.0)
+    assert (unplayed["scoring_period"], unplayed["points"]) == (7, None)
 
 
 @pytest.mark.usefixtures("configured")
-def test_each_surface_names_itself_rather_than_arriving_as_espn_own_numbers() -> None:
-    # ESPN separates the four surfaces by two numeric fields, and a number the
-    # agent has no decoder for is a projection and a result read as each other.
-    read = read_players_tool(league_or_players(WEEK_PROJECTION, SCORELESS_GAME))
+def test_the_four_figures_stay_apart_rather_than_answering_for_each_other() -> None:
+    # ESPN separates them by two numeric fields nobody reading the row can see,
+    # and a season total read as a week is what a lineup is set on.
+    read = call(league_or_players(WEEK_PROJECTION, SEASON_PROJECTION, SEASON_RESULT))
 
     (player,) = read["players"]
-    projection, result = player["stats"]
-    assert projection["surface"] == {
-        "kind": "projection",
-        "horizon": "week",
-        "season": SEASON,
-        "scoring_period": CURRENT_WEEK,
-    }
-    assert result["surface"]["kind"] == "actual"
-    assert result["game_id"] == 401772909
+    assert read["scoring_period"] == CURRENT_WEEK
+    assert player["projected_points"] == 21.56760796
+    assert player["season_projected_points"] == 365.66727684
+    assert player["season_points"] == 88.4
+    assert player["recent"] == []
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_player_is_named_rather_than_numbered_and_says_who_holds_him() -> None:
+    read = call(league_or_players(WEEK_PROJECTION))
+
+    (player,) = read["players"]
+    assert (player["position"], player["pro_team"]) == ("RB", "DET")
+    assert (player["status"], player["fantasy_team"]) == (
+        "rostered",
+        TEAMS_BODY["teams"][0]["name"],
+    )
+    # Slots 3, 7, 20 and 21 are ones this league does not start.
+    assert player["eligible"] == ["RB", "FLEX"]
+    assert player["locks"] == ["trade"]
 
 
 @pytest.mark.usefixtures("configured")
@@ -249,90 +261,54 @@ def test_the_week_projected_is_the_one_the_league_is_on() -> None:
     # another one answers the question it asked without saying so.
     asked, record = recorded(league_or_players(WEEK_PROJECTION))
 
-    read = read_players_tool(record)
+    read = call(record)
 
     assert read["scoring_period"] == CURRENT_WEEK
-    (players_request,) = [
-        request for request in asked if request.url.params["view"] != "mSettings"
-    ]
-    assert players_request.url.params["scoringPeriodId"] == str(CURRENT_WEEK)
+    (request,) = [one for one in asked if one.url.params["view"] == "kona_player_info"]
+    assert request.url.params["scoringPeriodId"] == str(CURRENT_WEEK)
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_pool_read_names_nobody_and_still_comes_back_bounded() -> None:
-    # Without this the agent has no first read: every other player tool needs
-    # ids it can only get by having already read the pool.
-    asked, record = recorded(league_or_players(WEEK_PROJECTION))
+def test_available_players_asks_for_both_pools_nobody_holds() -> None:
+    # A free agent is added outright and a player on waivers is claimed, so a
+    # read that took only one of the two hides half of what can be had.
+    asked, record = recorded(league_or_players(WEEK_PROJECTION, status="WAIVERS"))
 
-    read = read_players_tool(record, {"pool_statuses": ["FREEAGENT"], "limit": 3})
+    read = call(record, "espn_get_available_players", {"limit": 3})
 
-    assert read["scoring_period"] == CURRENT_WEEK
-    (players_request,) = [
-        request for request in asked if request.url.params["view"] != "mSettings"
-    ]
-    sent = json.loads(players_request.headers["X-Fantasy-Filter"])["players"]
-    assert sent["filterStatus"] == {"value": ["FREEAGENT"]}
+    sent = pool_request(asked)
+    assert sent["filterStatus"] == {"value": ["FREEAGENT", "WAIVERS"]}
+    assert sent["limit"] == 3
     assert "filterIds" not in sent
-
-
-@pytest.mark.usefixtures("configured")
-def test_a_pool_read_is_bounded_by_the_limit_it_was_given() -> None:
-    asked, record = recorded(league_or_players(WEEK_PROJECTION))
-
-    read_players_tool(record, {"limit": 7})
-
-    (players_request,) = [
-        request for request in asked if request.url.params["view"] != "mSettings"
-    ]
-    sent = json.loads(players_request.headers["X-Fantasy-Filter"])["players"]
-    assert sent["limit"] == 7
-
-
-@pytest.mark.usefixtures("configured")
-def test_the_market_ordering_the_board_prices_against_reaches_the_agent() -> None:
-    # A board reads an absent rank as a player the draft will leave, so a rank
-    # ESPN published and this dropped would price every position against nobody.
-    _, record = recorded(league_or_players(WEEK_PROJECTION))
-
-    read = read_players_tool(record)
-
     (player,) = read["players"]
-    assert player["draft_ranks"] == {"STANDARD": 3, "PPR": 1}
+    assert (player["status"], player["fantasy_team"]) == ("waivers", None)
 
 
 @pytest.mark.usefixtures("configured")
-def test_naming_one_surface_leaves_the_others_behind() -> None:
-    # Six surfaces arrive per player and a season board reads one of them.
-    _, record = recorded(league_or_players(WEEK_PROJECTION, SEASON_PROJECTION))
+def test_a_slot_narrows_the_pool_to_players_who_could_start_there() -> None:
+    asked, record = recorded(league_or_players(WEEK_PROJECTION, status="FREEAGENT"))
 
-    both = read_players_tool(record)
-    (player,) = both["players"]
-    assert len(player["stats"]) == 2
+    call(record, "espn_get_available_players", {"slots": ["RB"]})
 
-    _, record = recorded(league_or_players(WEEK_PROJECTION, SEASON_PROJECTION))
-    season = read_players_tool(record, {"surfaces": ["projection:season"]})
-
-    (player,) = season["players"]
-    (line,) = player["stats"]
-    assert line["surface"]["horizon"] == "season"
-    assert line["surface"]["kind"] == "projection"
+    assert pool_request(asked)["filterSlotIds"] == {"value": [RUNNING_BACK_SLOT]}
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_surface_nobody_publishes_is_refused_rather_than_matched() -> None:
-    # Keeping nothing reads exactly like a player ESPN publishes no figure for,
-    # and a name the caller invented would arrive as that silently.
-    _, record = recorded(league_or_players(WEEK_PROJECTION, SEASON_PROJECTION))
+def test_a_slot_this_league_does_not_start_is_refused_rather_than_ignored() -> None:
+    # ESPN drops a filter key it does not recognize instead of refusing it, so
+    # a slot that reached the wire unchecked would read as a pool with no
+    # filter at all: every position, presented as the one that was asked for.
+    _, record = recorded(league_or_players(WEEK_PROJECTION))
 
     with pytest.raises(ToolError) as refusal:
         anyio.run(
             server(record).call_tool,
-            "espn_get_players",
-            {"surfaces": ["ranking:season"]},
+            "espn_get_available_players",
+            {"slots": ["Bench"]},
         )
 
-    assert "ranking:season" in str(refusal.value)
-    assert "projection:season" in str(refusal.value)
+    assert "Bench" in str(refusal.value)
+    assert "FLEX" in str(refusal.value)
 
 
 class Clock:
@@ -356,14 +332,14 @@ def test_a_figure_served_from_the_cache_says_how_old_it_is(tmp_path: Path) -> No
     asked, record = recorded(league_or_players(WEEK_PROJECTION))
 
     try:
-        fresh = read_players_tool(record, cache=cache)
+        fresh = call(record, cache=cache)
         clock.now = 30.0
-        later = read_players_tool(record, cache=cache)
+        later = call(record, cache=cache)
     finally:
         cache.close()
 
     assert fresh["age_seconds"] == 0.0
     assert later["age_seconds"] == 30.0
-    # The second turn is a separate child sharing the file: the pair the first
-    # one asked for is all ESPN was asked at all.
-    assert len(asked) == 2
+    # The second turn is a separate child sharing the file, so every read it
+    # made was answered from what the first one stored.
+    assert len(asked) == 4

@@ -70,6 +70,24 @@ The availability surface, §4.3, was re-read on **September 2, 2026** against
 the same league, over 1,036 player-pool entries, with week 1 still unplayed.
 It retracts one August 19 claim and adds §4.3.1.
 
+The member surface, §4.2.2, was read on **September 6, 2026** from the
+deployed installation's read cache rather than through a live call, against
+the production league and the September 5 test capture. It adds one section
+and one row to §4.2 and corrects that table's reading of `displayName`.
+
+The roster sub-resource in §2 was read for every team in the league on
+**September 6, 2026**, which settles that it is not scoped to the reading
+account the way the draft board on the neighbouring view is.
+
+The player filter grammar, §5, gained two rows on **September 6, 2026**, read
+against the same league through the project's own transport adapter:
+`filterSlotIds` narrows the pool by lineup eligibility, and a key ESPN does not
+recognize is dropped rather than refused.
+
+The scoring-category names, §4.1.1, were read from the client bundle on
+**September 6, 2026**, because no league read carries them and a rule reaches a
+reader as a bare id without them.
+
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
 asset. What it yields is what ESPN's own client believes, which is **weaker than
@@ -98,7 +116,7 @@ repeating it.
 | Address | Returns | Notes |
 |---|---|---|
 | `GET {READS}/seasons/{season}/segments/0/leagues/{id}?view=…` | One league document per view | The whole surface below except the two rows after it |
-| `GET {READS}/seasons/{season}/segments/0/leagues/{id}/teams/{teamId}?view=mRoster` | `{id, roster}` only | 110 KB against 486 KB for the whole-league `mRoster`. The only way to read one roster without the other three, since the filter grammar has no `teams` key: see §5. The roster it returns is identical to that team's entry in the whole-league read |
+| `GET {READS}/seasons/{season}/segments/0/leagues/{id}/teams/{teamId}?view=mRoster` | `{id, roster}` only | 110 KB against 486 KB for the whole-league `mRoster`. The only way to read one roster without the other three, since the filter grammar has no `teams` key: see §5. The roster it returns is identical to that team's entry in the whole-league read. **It answers for any team in the league**, not the reading account's own alone: all four teams read on September 6, 2026, each with its own 16 entries, and an id the league does not hold returns `404`. That is unlike `?view=mTeam`, whose `draftStrategy` is scoped to the reading session's own team (§7) |
 | `GET {READS}/seasons/{season}/segments/0/leagues/{id}/transactions/?view=mTransactions2` | A **bare JSON array**, not `{"transactions": […]}` | Same records as the league-level view |
 | `GET {READS}/seasons/{season}/segments/0/leagues/{id}/transactions/?view=mPendingTransactions` | `200` with a **zero-byte body** | Pending items are not served here even when they exist; use the league-level view |
 | `GET {READS}/seasons/{season}/segments/0/leagues/{id}/communication/?view=kona_league_communication` | `{topics}` | Accepts a `topics` filter; see §8 |
@@ -200,6 +218,7 @@ that nightly task finishing.
 | `…isUsingUndroppableList` | `mSettings` | yes | always | Whether `player.droppable` can be false |
 | `…allowHealthyIRPlayer`, `…autoPilotEnabledForInactivity` | `allon` only | **absent from `mSettings`** | always | IR legality, auto-pilot |
 | `settings.scoringSettings.scoringItems` | `mSettings` | yes | always | League-applied scoring (`docs/research/espn-draft-api.md` §8.1) |
+| `…scoringItems[].statId` | `mSettings` | yes | always | The category, by id. **No read of ESPN's carries the names**, and the client bundle is where they were taken from (§4.1.1) |
 | `…scoringItems[].pointsOverrides` | `mSettings` | yes | **populated on most rules** | **Per-position scoring, and it carries the figure rather than qualifying it.** 27 of 46 rules here, every one keyed `16`, and 20 of those read `points: 0.0` with the real value only in the override. A scorer reading `points` alone gives a defence nothing on those 20. **Untested:** `16` is a defence in the position and lineup-slot id spaces alike, so which one keys this map is not distinguished by any league read so far |
 | `…scoringSettings.scoringType` | `mSettings` | yes | always | How a matchup is decided. `H2H_POINTS` observed |
 | `settings.scoringSettings.usingFractionalScoring`, `…maxDecimalsUsed` | `allon` only | **absent from `mSettings`** | always | How a point value should be read |
@@ -235,6 +254,27 @@ write echo carry no mode field either, so this is not an artifact of picking the
 wrong view. What should establish the mode instead is `OQ-ESPN-07`; this record
 does not answer it.
 
+#### 4.1.1 The scoring categories are named only in the client bundle
+
+**Client bundle, September 6, 2026.** A league's scoring names each category by
+`statId` alone, and nothing in `mSettings`, the player views, or any other read
+here carries a name for one. The fantasy client holds the table:
+`cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, 222 football
+entries each with an `abbrev`, a `description`, and the `id` the wire uses.
+`espn_fantasy.stats` is that table, and 46 of 46 of the test league's rules are
+covered by it.
+
+**The bundle carries one table per sport over a shared id space**, so a naive
+extraction returns another sport's names rather than missing: taking the first
+match for each id gave `3` as `Assists` and `53` as `Team Offensive Rebounds`,
+where football has `Passing Yards` and `Each reception`. Anchor on the football
+array, which is the one holding the passing categories, or the result is
+plausible and wrong throughout.
+
+Spot-checked against this league's own values: `3` `Passing Yards` at `0.04` is
+a point per 25 yards, `53` `Each reception` at `1.0` is full PPR, and `89`
+`0 points allowed` carries five points to a defence in its override.
+
 ### 4.2 Teams and the waiver order
 
 | Field | View | Present | Populated when | Authoritative for |
@@ -248,7 +288,8 @@ does not answer it.
 | `teams[].playoffSeed`, `…currentProjectedRank`, `…draftDayProjectedRank` | `mTeam` | yes | always | Seeding and ESPN's own projection of finish. `playoffSeed` is distinct per team and ran `1` through `4` across four teams in preseason, so it orders the standings before a game has been played |
 | `teams[].tradeBlock` | `mTeam` | yes | `{}` here | Players offered for trade. Never populated |
 | `teams[].currentSimulationResults` | `mStandings` | yes | always | Playoff odds |
-| `members[].id`, `…displayName` | *(no view)* | yes | always | Member identity. `displayName` is an `ESPNFAN…` handle |
+| `members[].id`, `…displayName` | *(no view)* | yes | always | Member identity. `displayName` is a generated handle on every account seen (§4.2.2) |
+| `members[].firstName`, `…lastName` | `mTeam` | **absent from the view-less body** | always | The member's name as typed (§4.2.2) |
 | `members[].isLeagueCreator` | `mNav` | **absent from `mTeam`** | always | Which member is the commissioner |
 
 **Observed, and not understood.** After one executed free-agent add and drop,
@@ -281,6 +322,27 @@ all three, claimed or not. An unclaimed team carries ESPN's default name,
 
 **Untested:** whether a league in which no team is claimed returns `teams` at
 all, and whether an abandoned team that once had an owner keeps the keys.
+
+#### 4.2.2 A member's name arrives with `mTeam`, and no handle is a chosen one
+
+**Observed September 6, 2026**, from the deployed installation's read cache
+rather than a live call: the `mTeam` document of the production league
+(`2000722017`, eight members), two minutes old, beside the September 5
+capture of a completed-draft test league (four members). `mTeam` carries
+`members[].firstName` and `members[].lastName` on every member. The view-less
+body carries `members[].displayName` and `members[].isLeagueManager` and no
+name at all.
+
+Every `displayName` across the twelve accounts is generated: `ESPNFAN` and
+ten digits, once in lower case, or `espn` and eight digits on the two oldest
+accounts. None was chosen by its holder, so nothing here identifies a person
+the way the name does.
+
+Both are stored as typed. One `lastName` is a lone `*`, and one `teams[].name`
+carries four leading spaces.
+
+**Untested:** whether an account that has set its own display name reports it
+here, and whether a member can lack `firstName` and `lastName` in `mTeam`.
 
 ### 4.3 Roster entries and players
 
@@ -752,6 +814,14 @@ only through the `/teams/{teamId}` sub-resource in §2. Filtering of
 `transactions` exists but was not exercised. `schedule` was, and §4.8 records
 its grammar and the trap in it.
 
+#### 5.1 A filter ESPN does not recognize is not refused
+
+Two of the rows below were read on **September 6, 2026** against the same test
+league, through the project's own transport adapter. They are what a pool read
+narrowed to one position rests on, and the second is why the adapter validates
+a slot before sending it: the wire cannot be relied on to reject a filter it
+does not implement.
+
 **Observed.** `players.filterIds` selects an exact set and is the one player
 filter that needs neither a `limit` nor a sort: `{"filterIds":{"value":
 [4429795,-16033]}}` returned those two rows and no others. Negative ids work,
@@ -776,6 +846,8 @@ X-Fantasy-Filter: {"players":{"filterStatus":{"value":["FREEAGENT","WAIVERS"]},
 | Total count | **Not exposed anywhere.** The response carries only `players` and `positionAgainstOpponent`, so a short page is the only completeness signal |
 | No filter header at all | A default page of **50 rows**, 190 KB. Not the whole pool |
 | A filter with no `limit` | **The whole matching set, unbounded.** `FREEAGENT` plus `WAIVERS` was 963 rows and 3.2 MB; every status was 1027 rows and 3.7 MB. Sending a filter is what removes the default page |
+| `filterSlotIds` | Narrows to players **eligible at** any of those lineup slots, which is wider than the position a player is listed at. `[2]` returned 8 rows all eligible at slot 2 where the same request without it returned 2 of 8; `[2,6]` returned a mix of both. Observed September 6, 2026 alongside `filterStatus`, `limit` and `sortPercOwned`; whether it stands alone without a sort is untested. The name is ESPN's own client's rather than anything published (§5.1) |
+| A key inside `players` that ESPN does not recognize | **Dropped in silence.** `filterNonsenseXyz` returned the same 8 rows as no filter at all, `200` and no warning. Unlike an unrecognized *collection*, which `400`s and names the four it knows, so a misspelled player filter reads as one that matched everything |
 
 Status distribution over the full pool: `FREEAGENT` 962, `ONTEAM` 64,
 `WAIVERS` 1, summing to the 1027 an all-status read returns.
