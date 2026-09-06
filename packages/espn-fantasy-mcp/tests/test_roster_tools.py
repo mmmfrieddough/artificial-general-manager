@@ -226,9 +226,9 @@ def test_one_roster_is_this_team_s_and_is_read_through_its_own_sub_resource() ->
 
     roster = structured(recording(seen), "espn_get_roster")
 
+    own = f"/apis/v3/games/ffl/seasons/{SEASON}/segments/0/leagues/{LEAGUE_ID}"
     assert [request.url.path for request in seen if "/teams/" in request.url.path] == [
-        f"/apis/v3/games/ffl/seasons/{SEASON}/segments/0"
-        f"/leagues/{LEAGUE_ID}/teams/{TEAM_ID}"
+        f"{own}/teams/{TEAM_ID}"
     ]
     assert roster["team_id"] == TEAM_ID
     assert roster["is_yours"]
