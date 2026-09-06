@@ -29,6 +29,7 @@ from .league import (
 from .matchups import LeagueSchedule, Matchup, MatchupSide
 from .nfl_games import NflGame, NflSeasonSchedule, ProTeam, TeamWeek, TeamWeekKind
 from .players import (
+    POSITION_NAMES,
     Player,
     StatHorizon,
     StatKind,
@@ -69,6 +70,7 @@ __all__ = [
     "DEFAULT_POOL_LIMIT",
     "EXECUTED",
     "LAST_PROJECTED_WEEK",
+    "POSITION_NAMES",
     "AcquisitionRules",
     "ActivityMessage",
     "ActivityTopic",

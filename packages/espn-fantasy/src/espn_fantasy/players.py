@@ -34,6 +34,17 @@ _SPLIT_IDS = {StatHorizon.SEASON: 0, StatHorizon.WEEK: 1}
 _KIND_BY_SOURCE_ID = {source: kind for kind, source in _SOURCE_IDS.items()}
 _HORIZON_BY_SPLIT_ID = {split: horizon for horizon, split in _SPLIT_IDS.items()}
 
+POSITION_NAMES: Mapping[int, str] = {
+    1: "QB",
+    2: "RB",
+    3: "WR",
+    4: "TE",
+    5: "K",
+    16: "D/ST",
+}
+"""ESPN's `defaultPositionId` for the positions a football league fields, which
+is a different id space from the lineup slots a player may occupy."""
+
 
 @dataclass(frozen=True, slots=True)
 class StatSurface:
@@ -231,6 +242,22 @@ def parse_player(entry: Mapping[str, Any], *, stats: bool = True) -> Player:
             else ()
         ),
     )
+
+
+def weekly_projection(entry: Mapping[str, Any]) -> StatLine | None:
+    """The weekly projection ESPN attached to a pool entry, where it sent one.
+
+    A view taking no `X-Fantasy-Filter` carries whichever surfaces ESPN
+    chooses, so a record this does not recognize is passed over rather than
+    failing the read it arrived in.
+    """
+    for stat in entry["player"].get("stats") or ():
+        if (
+            stat.get("statSourceId") == _SOURCE_IDS[StatKind.PROJECTION]
+            and stat.get("statSplitTypeId") == _SPLIT_IDS[StatHorizon.WEEK]
+        ):
+            return _stat_line(stat)
+    return None
 
 
 def parse_players(payload: Any) -> tuple[Player, ...]:

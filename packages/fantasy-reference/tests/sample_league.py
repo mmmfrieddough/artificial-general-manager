@@ -235,7 +235,11 @@ def pending(player_id: int) -> tuple[Transaction, ...]:
 
 def _entry(slot: int, one: Player) -> RosterEntry:
     return RosterEntry(
-        lineup_slot_id=slot, status="NORMAL", injury_status=None, player=one
+        lineup_slot_id=slot,
+        status="NORMAL",
+        injury_status=None,
+        player=one,
+        projection=None,
     )
 
 

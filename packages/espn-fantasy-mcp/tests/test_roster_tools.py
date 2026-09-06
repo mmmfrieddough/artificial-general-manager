@@ -1,6 +1,7 @@
-"""Which team the roster and standings tools answer about, and in what order."""
+"""What the roster and standings tools could mislabel on the way to the agent."""
 
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -17,12 +18,25 @@ from fantasy_state import (
 )
 from mcp.types import CallToolResult
 
+# The one synthetic league these tools are read against. Its lineup fields
+# slots 0, 2 and 16 and benches on 20, which is what `eligible` is cut to.
+from test_league_tools import LEAGUE_BODY
+
 type MockHandler = Callable[[httpx.Request], httpx.Response]
 
 SEASON = 2026
 LEAGUE_ID = 9998887
 TEAM_ID = 4
 SEEDS = {1: 1, TEAM_ID: 3, 7: 2}
+PROJECTED_WEEK = 5
+KANSAS_CITY = 12
+UNNAMED_PRO_TEAM = 99
+
+NFL_BODY: dict[str, Any] = {
+    "settings": {"proTeams": [{"id": KANSAS_CITY, "abbrev": "KC", "byeWeek": 6}]}
+}
+
+MEMBERS = [{"id": "{SWID}", "firstName": "Sam", "lastName": "Owner"}]
 
 
 def team_body(team_id: int) -> dict[str, Any]:
@@ -45,32 +59,79 @@ def team_body(team_id: int) -> dict[str, Any]:
     }
 
 
+def stat(*, components: dict[str, float], split: int, total: float) -> dict[str, Any]:
+    return {
+        "statSourceId": 1,
+        "statSplitTypeId": split,
+        "seasonId": SEASON,
+        "scoringPeriodId": PROJECTED_WEEK,
+        "externalId": f"{SEASON}{PROJECTED_WEEK}",
+        "appliedTotal": total,
+        "stats": components,
+    }
+
+
+def pool_entry(
+    player_id: int,
+    *,
+    pro_team_id: int,
+    eligible_slots: list[int],
+    stats: list[dict[str, Any]],
+    trade_locked: bool = False,
+) -> dict[str, Any]:
+    return {
+        "id": player_id,
+        "status": "ONTEAM",
+        "onTeamId": player_id // 100,
+        "lineupLocked": False,
+        "rosterLocked": False,
+        "tradeLocked": trade_locked,
+        "player": {
+            "id": player_id,
+            "fullName": f"Player {player_id}",
+            "defaultPositionId": 2,
+            "eligibleSlots": eligible_slots,
+            "proTeamId": pro_team_id,
+            "injured": False,
+            "injuryStatus": "QUESTIONABLE",
+            "stats": stats,
+        },
+    }
+
+
 def roster_body(team_id: int) -> dict[str, Any]:
+    """One bench player and one starter, listed bench first as ESPN may."""
     return {
         "entries": [
+            {
+                "playerId": team_id * 100 + 1,
+                "lineupSlotId": 20,
+                "status": "NORMAL",
+                "injuryStatus": "NORMAL",
+                "playerPoolEntry": pool_entry(
+                    team_id * 100 + 1,
+                    pro_team_id=UNNAMED_PRO_TEAM,
+                    eligible_slots=[0, 20],
+                    # A figure ESPN holds nothing for still carries a total.
+                    stats=[stat(components={}, split=1, total=0.0)],
+                ),
+            },
             {
                 "playerId": team_id * 100,
                 "lineupSlotId": 2,
                 "status": "NORMAL",
                 "injuryStatus": "NORMAL",
-                "playerPoolEntry": {
-                    "id": team_id * 100,
-                    "status": "ONTEAM",
-                    "onTeamId": team_id,
-                    "lineupLocked": False,
-                    "rosterLocked": False,
-                    "tradeLocked": False,
-                    "player": {
-                        "id": team_id * 100,
-                        "fullName": f"Player {team_id * 100}",
-                        "defaultPositionId": 2,
-                        "eligibleSlots": [2, 20],
-                        "proTeamId": 12,
-                        "injured": False,
-                        "injuryStatus": "ACTIVE",
-                    },
-                },
-            }
+                "playerPoolEntry": pool_entry(
+                    team_id * 100,
+                    pro_team_id=KANSAS_CITY,
+                    eligible_slots=[2, 3, 20],
+                    stats=[
+                        stat(components={"24": 1.0}, split=1, total=12.5),
+                        stat(components={"24": 9.0}, split=0, total=210.0),
+                    ],
+                    trade_locked=True,
+                ),
+            },
         ]
     }
 
@@ -88,23 +149,28 @@ def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def answer(request: httpx.Request) -> httpx.Response:
-    if request.url.path.endswith(f"/teams/{TEAM_ID}"):
-        return httpx.Response(200, json={"id": TEAM_ID, "roster": roster_body(TEAM_ID)})
-    if request.url.params.get("view") == "mRoster":
-        return httpx.Response(
-            200,
-            json={
-                "teams": [
-                    {"id": team_id, "roster": roster_body(team_id)} for team_id in SEEDS
-                ]
-            },
-        )
+    view = request.url.params.get("view")
+    if view == "proTeamSchedules_wl":
+        return httpx.Response(200, json=NFL_BODY)
+    if view == "mSettings":
+        return httpx.Response(200, json=LEAGUE_BODY)
+    if view == "mRoster":
+        own = re.search(r"/teams/(\d+)$", request.url.path)
+        if own is None:
+            return httpx.Response(
+                200,
+                json={
+                    "teams": [
+                        {"id": team_id, "roster": roster_body(team_id)}
+                        for team_id in SEEDS
+                    ]
+                },
+            )
+        team_id = int(own.group(1))
+        return httpx.Response(200, json={"id": team_id, "roster": roster_body(team_id)})
     return httpx.Response(
         200,
-        json={
-            "teams": [team_body(team_id) for team_id in SEEDS],
-            "members": [{"id": "{SWID}", "firstName": "Sam", "lastName": "Owner"}],
-        },
+        json={"teams": [team_body(team_id) for team_id in SEEDS], "members": MEMBERS},
     )
 
 
@@ -116,7 +182,7 @@ def recording(seen: list[httpx.Request]) -> MockHandler:
     return handler
 
 
-def structured(handler: MockHandler, tool: str) -> Any:
+def structured(handler: MockHandler, tool: str, **arguments: Any) -> Any:
     def connect() -> EspnHttpClient:
         return EspnHttpClient(
             credentials=read_credentials,
@@ -125,7 +191,7 @@ def structured(handler: MockHandler, tool: str) -> Any:
             telemetry=lambda record: None,
         )
 
-    result = anyio.run(build_server(connect).call_tool, tool, {})
+    result = anyio.run(build_server(connect).call_tool, tool, arguments)
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content
@@ -160,9 +226,56 @@ def test_one_roster_is_this_team_s_and_is_read_through_its_own_sub_resource() ->
 
     roster = structured(recording(seen), "espn_get_roster")
 
-    (request,) = seen
-    assert request.url.path.endswith(f"/leagues/{LEAGUE_ID}/teams/{TEAM_ID}")
+    assert [request.url.path for request in seen if "/teams/" in request.url.path] == [
+        f"/apis/v3/games/ffl/seasons/{SEASON}/segments/0"
+        f"/leagues/{LEAGUE_ID}/teams/{TEAM_ID}"
+    ]
     assert roster["team_id"] == TEAM_ID
+    assert roster["is_yours"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_another_team_s_roster_is_read_by_the_id_on_its_standings_row() -> None:
+    roster = structured(answer, "espn_get_roster", team_id=7)
+
+    assert roster["team_id"] == 7
+    assert not roster["is_yours"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_roster_is_named_rather_than_numbered_and_starters_come_first() -> None:
+    # Every id here has a name ESPN publishes somewhere else, and a lineup slot
+    # read as a number is what an illegal recommendation is built from. The
+    # bench player is listed first in the body to make the ordering visible.
+    roster = structured(answer, "espn_get_roster")
+
+    starter, benched = roster["players"]
+    assert roster["team_name"] == f"Team {TEAM_ID}"
+    assert (starter["slot"], starter["position"], starter["pro_team"]) == (
+        "RB",
+        "RB",
+        "KC",
+    )
+    assert benched["slot"] == "Bench"
+    # Slot 3 is a slot this league does not field and 20 does not start, so
+    # neither is somewhere this player may be started.
+    assert starter["eligible"] == ["RB"]
+    assert starter["locks"] == ["trade"]
+    assert starter["injury"] == "QUESTIONABLE"
+    # An id ESPN defines and the library has not decoded stays legible as one.
+    assert benched["pro_team"] == f"team {UNNAMED_PRO_TEAM}"
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_projection_espn_published_nothing_for_is_unknown_rather_than_zero() -> None:
+    # ESPN sends a total of zero for a figure it holds no data for, so reading
+    # the number alone benches a player over a projection that does not exist.
+    roster = structured(answer, "espn_get_roster")
+
+    starter, benched = roster["players"]
+    assert roster["projected_week"] == PROJECTED_WEEK
+    assert starter["projected_points"] == 12.5
+    assert benched["projected_points"] is None
 
 
 @pytest.mark.usefixtures("configured")
@@ -173,9 +286,7 @@ def test_every_roster_arrives_under_the_team_it_belongs_to() -> None:
 
     # A team's own sub-resource answers with that team alone, so the league
     # document is the only read that reaches another team's roster.
-    (request,) = seen
-    assert request.url.path.endswith(f"/leagues/{LEAGUE_ID}")
+    assert not [request for request in seen if "/teams/" in request.url.path]
     assert [
-        (roster["team_id"], roster["entries"][0]["player"]["player_id"])
-        for roster in rosters
+        (roster["team_id"], roster["players"][0]["player_id"]) for roster in rosters
     ] == [(team_id, team_id * 100) for team_id in SEEDS]

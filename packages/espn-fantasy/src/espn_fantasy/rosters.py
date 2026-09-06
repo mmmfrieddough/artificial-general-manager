@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .players import Player, parse_player
+from .players import Player, StatLine, parse_player, weekly_projection
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,6 +19,10 @@ class RosterEntry:
     than the player-level one beside it."""
 
     player: Player
+    projection: StatLine | None
+    """The weekly projection ESPN attaches to a roster unasked, for whichever
+    week it chooses; the surface names that week. Nothing where it sent none.
+    """
 
 
 @dataclass(frozen=True)
@@ -28,11 +32,13 @@ class Roster:
 
 
 def _entry(payload: Mapping[str, Any]) -> RosterEntry:
+    entry = payload["playerPoolEntry"]
     return RosterEntry(
         lineup_slot_id=payload["lineupSlotId"],
         status=payload["status"],
         injury_status=payload.get("injuryStatus"),
-        player=parse_player(payload["playerPoolEntry"], stats=False),
+        player=parse_player(entry, stats=False),
+        projection=weekly_projection(entry),
     )
 
 

@@ -1,6 +1,6 @@
 """Agent-facing stdio MCP adapter for ESPN Fantasy."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from importlib.metadata import version
 from typing import Annotated, Literal
@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from espn_fantasy import (
     DEFAULT_POOL_LIMIT,
     LAST_PROJECTED_WEEK,
+    POSITION_NAMES,
     AcquisitionRules,
     ConnectionCheck,
     ConnectionHealth,
@@ -17,11 +18,14 @@ from espn_fantasy import (
     EspnCredentials,
     FantasyLeague,
     PlayerRead,
+    ProTeam,
     Roster,
+    RosterEntry,
     RosterStructure,
     ScoringRule,
     StatHorizon,
     StatKind,
+    Team,
     TeamRecord,
     TradeRules,
     check_connection,
@@ -31,6 +35,7 @@ from espn_fantasy import (
     read_draft_schedule,
     read_fan_leagues,
     read_league,
+    read_nfl_season_schedule,
     read_players,
     read_roster,
     read_rosters,
@@ -92,6 +97,107 @@ class LeagueSettings:
     roster: RosterStructure
     acquisition: AcquisitionRules
     trade: TradeRules
+
+
+PRO_TEAM_MAX_AGE = 3600.0
+"""What the season document is read at for the pro-team abbreviations alone.
+They do not change inside a season, and it carries the whole NFL schedule for
+the three characters a roster row uses."""
+
+
+@dataclass(frozen=True)
+class RosterSlot:
+    slot: str
+    player_id: int
+    name: str
+    position: str
+    pro_team: str
+    injury: str | None
+    eligible: tuple[str, ...]
+    locks: tuple[str, ...]
+    projected_points: float | None
+
+
+@dataclass(frozen=True)
+class TeamRoster:
+    team_id: int
+    team_name: str
+    owners: tuple[str, ...]
+    is_yours: bool
+    projected_week: int | None
+    players: tuple[RosterSlot, ...]
+
+
+@dataclass(frozen=True)
+class _RosterNames:
+    """What one roster read is written in terms of, from three other reads."""
+
+    teams: Mapping[int, Team]
+    slots: Mapping[int, str]
+    starting_slots: Collection[int]
+    pro_teams: Mapping[int, ProTeam]
+
+
+def _slot_name(names: Mapping[int, str], slot_id: int) -> str:
+    return names.get(slot_id, f"slot {slot_id}")
+
+
+def _roster_slot(entry: RosterEntry, names: _RosterNames) -> RosterSlot:
+    player = entry.player
+    pro_team = names.pro_teams.get(player.pro_team_id)
+    return RosterSlot(
+        slot=_slot_name(names.slots, entry.lineup_slot_id),
+        player_id=player.player_id,
+        name=player.name,
+        position=POSITION_NAMES.get(
+            player.default_position_id, f"position {player.default_position_id}"
+        ),
+        pro_team=f"team {player.pro_team_id}" if pro_team is None else pro_team.abbrev,
+        injury=player.injury_status,
+        eligible=tuple(
+            _slot_name(names.slots, slot)
+            for slot in sorted(player.eligible_slots)
+            if slot in names.starting_slots
+        ),
+        locks=tuple(
+            lock
+            for lock, closed in (
+                ("lineup", player.lineup_locked),
+                ("roster", player.roster_locked),
+                ("trade", player.trade_locked),
+            )
+            if closed
+        ),
+        projected_points=None if entry.projection is None else entry.projection.points,
+    )
+
+
+def _team_roster(
+    roster: Roster, names: _RosterNames, *, your_team_id: int
+) -> TeamRoster:
+    team = names.teams[roster.team_id]
+    entries = sorted(
+        roster.entries,
+        key=lambda entry: (
+            entry.lineup_slot_id not in names.starting_slots,
+            entry.lineup_slot_id,
+        ),
+    )
+    return TeamRoster(
+        team_id=roster.team_id,
+        team_name=team.name,
+        owners=team.owners,
+        is_yours=roster.team_id == your_team_id,
+        projected_week=next(
+            (
+                entry.projection.surface.scoring_period
+                for entry in entries
+                if entry.projection is not None
+            ),
+            None,
+        ),
+        players=tuple(_roster_slot(entry, names) for entry in entries),
+    )
 
 
 @dataclass(frozen=True)
@@ -438,43 +544,73 @@ def build_server(
             for team in sorted(teams, key=lambda team: team.playoff_seed)
         )
 
-    @server.tool()
-    async def espn_get_roster() -> Roster:
-        """This team's roster as it currently stands, bench and all.
-
-        `lineup_slot_id` is where a player sits now, in the ids
-        `espn_get_league_settings` names and counts. `20` is `Bench` and `21`
-        is `IR`; every other slot starts and scores. `status` is ESPN's own
-        token for how the slot is held, which is where an injured reserve
-        placement shows, and the `injury_status` beside it is drawn from a
-        different set of tokens than the one on the player.
-
-        `player.stats` is empty here whatever ESPN attaches to this view: ask
-        `espn_get_players` for a projection or a result. A defence carries a
-        negative `player_id` and no `player.injury_status`, though the entry
-        beside it still has one. Other players carry none either, and an absent
-        one is unknown rather than available.
-        """
-        installation = read_installation()
-        return await read_roster(
-            espn,
-            season=installation.season,
-            league_id=installation.league_id,
-            team_id=installation.team_id,
+    async def roster_names(installation: Installation) -> _RosterNames:
+        season, league_id = installation.season, installation.league_id
+        league = await read_league(espn, season=season, league_id=league_id)
+        teams = await read_teams(espn, season=season, league_id=league_id)
+        schedule = await read_nfl_season_schedule(
+            espn, season=season, max_age=PRO_TEAM_MAX_AGE
+        )
+        return _RosterNames(
+            teams={team.team_id: team for team in teams},
+            slots=league.roster.lineup_slot_names,
+            starting_slots=frozenset(league.roster.starting_slot_counts),
+            pro_teams=schedule.teams,
         )
 
     @server.tool()
-    async def espn_get_all_rosters() -> tuple[Roster, ...]:
-        """Every team's roster, in the shape `espn_get_roster` describes.
+    async def espn_get_roster(team_id: int | None = None) -> TeamRoster:
+        """One team's roster as it currently stands, bench and all.
 
-        Several times the size of one roster, and the only read that reaches
-        another team's roster: ESPN's filter grammar has no way to name two
-        teams and leave out the rest. Each roster carries the `team_id` it
-        belongs to, which is what matches it to a standings row.
+        Yours where no `team_id` is given, and any other team by the `team_id`
+        on its standings row.
+
+        `slot` is where the player sits now, and the order runs starters,
+        then bench, then injured reserve. `eligible` is where else this
+        league's lineup could start him, which `position` does not settle: the
+        flex slots admit different sets, and a player can be eligible at more
+        than one position. A slot ESPN defines and this does not name arrives
+        as `slot 22`.
+
+        `injury` is ESPN's own designation, absent on every defence and on a
+        player it publishes none for, which is unknown rather than available.
+        `locks` names what has already closed for this player, and is empty
+        while nothing has.
+
+        `projected_points` is the projection ESPN attaches to a roster
+        unasked, for the week `projected_week` names. It is null where ESPN
+        published no figure, which is never the same as zero. Any other week,
+        and every other figure, comes from `espn_get_players`.
         """
         installation = read_installation()
-        return await read_rosters(
+        names = await roster_names(installation)
+        wanted = installation.team_id if team_id is None else team_id
+        if wanted not in names.teams:
+            raise ValueError(f"ESPN lists no team {wanted} in this league")
+        roster = await read_roster(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            team_id=wanted,
+        )
+        return _team_roster(roster, names, your_team_id=installation.team_id)
+
+    @server.tool()
+    async def espn_get_all_rosters() -> tuple[TeamRoster, ...]:
+        """Every team's roster at once, in the shape `espn_get_roster` describes.
+
+        Several times the size of one roster, so ask `espn_get_roster` where a
+        single team is the question. This is what answers one asked of the
+        whole league: who holds a player, or what every team has.
+        """
+        installation = read_installation()
+        names = await roster_names(installation)
+        rosters = await read_rosters(
             espn, season=installation.season, league_id=installation.league_id
+        )
+        return tuple(
+            _team_roster(roster, names, your_team_id=installation.team_id)
+            for roster in rosters
         )
 
     @server.tool()
