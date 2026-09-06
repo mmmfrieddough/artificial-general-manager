@@ -2,9 +2,8 @@
 
 A seat is searched only where a decision can still reach it: its holder has not
 kicked off, and ESPN publishes a projection to weigh him against. What the
-answer is worth is what those seats are worth. Every assignment is scored on
-that projection and nothing else, so a player ESPN publishes none for is
-unknown rather than zero, and is named rather than moved.
+answer is worth is what those seats are worth, and every assignment is scored
+on that projection and nothing else.
 """
 
 from collections.abc import Mapping, Sequence
@@ -63,7 +62,8 @@ class OptimalLineup:
     """What the movable seats are projected for once the changes are made."""
 
     current_points: float
-    """What the same seats are projected for as the lineup stands."""
+    """What the same seats are projected for as the lineup stands, counting a
+    seat whose player a scenario holds out as already empty."""
 
     gain: float
     locked_points: float
@@ -75,12 +75,9 @@ class OptimalLineup:
     projected above zero and where nobody eligible is left at all."""
 
     unprojected: tuple[int, ...]
-    """Players with no projection who could hold a starting slot. One already
-    in a seat keeps it, since benching him would be an act taken on a number
-    nobody published, and one on the bench is not started for the same reason.
-    While any is named this is the best lineup the published figures support
-    rather than a complete optimum, and a total covering one of them is
-    partial."""
+    """Players with no projection who could hold a starting slot. While any is
+    named this is the best lineup the published figures support rather than a
+    complete optimum, and a total covering one of them is partial."""
 
     deadline: BindingDeadline
     """Read over the players the changes move."""
@@ -96,9 +93,10 @@ class ScenarioOutcome:
 
     cost: float | None
     """Points the constraint gives up against the unconstrained answer, and
-    nothing for the same reason `lineup` is. It is partial where the scenario
-    requires somebody the lineup names under `unprojected`, whose contribution
-    is unknown rather than the nothing the arithmetic gives him."""
+    nothing for the same reason `lineup` is. Also nothing where the scenario
+    names a player ESPN publishes no projection for, since neither answer can
+    price what he was worth and the difference between them would be a figure
+    made out of that gap."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,6 +171,7 @@ def compare_lineup_scenarios(
     if not scenarios:
         raise ValueError("no scenarios to compare against the lineup as it stands")
     baseline = _solve(players, _UNCONSTRAINED, starting_slots=starting_slots, now=now)
+    unpriced = {player.player_id for player in players if player.projection is None}
     outcomes: list[ScenarioOutcome] = []
     for scenario in scenarios:
         try:
@@ -180,11 +179,16 @@ def compare_lineup_scenarios(
         except _Unfillable:
             outcomes.append(ScenarioOutcome(scenario.name, lineup=None, cost=None))
             continue
+        priced = not (scenario.without | scenario.require) & unpriced
         outcomes.append(
             ScenarioOutcome(
                 scenario.name,
                 lineup=lineup,
-                cost=baseline.recommended_points - lineup.recommended_points,
+                cost=(
+                    baseline.recommended_points - lineup.recommended_points
+                    if priced
+                    else None
+                ),
             )
         )
     return ScenarioComparison(baseline=baseline, scenarios=tuple(outcomes))
@@ -308,8 +312,7 @@ def _solve(
         """What this placement costs in later swaps, and whether it stays put.
 
         A seat stops being swappable when whoever holds it kicks off, so a
-        placement costs how much of the roster it shuts out and how early. An
-        empty seat costs nothing, being swappable until the period ends.
+        placement costs how much of the roster it shuts out and how early.
         """
         return (
             (lateness[player.player_id] - settled) * admits[slot],

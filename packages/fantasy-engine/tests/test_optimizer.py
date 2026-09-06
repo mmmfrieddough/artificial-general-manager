@@ -336,20 +336,45 @@ def test_holding_a_player_out_prices_the_fallback() -> None:
 
 
 def test_a_required_player_starts_and_the_departure_is_priced() -> None:
-    # Nothing here says the owner is wrong to want him: it says what wanting
-    # him costs, and that the unprojected runner can be started at all.
+    # Nothing here says the owner is wrong to want him. It says what wanting
+    # him costs, against the lineup he is being kept out of.
     compared = compare_lineup_scenarios(
-        revised({RB3: None}),
-        [Scenario(name="start him anyway", require=frozenset({RB3}))],
+        ROSTER,
+        [Scenario(name="start the second receiver", require=frozenset({WR2}))],
         starting_slots=STARTING,
         now=BEFORE_KICKOFF,
     )
     forced = compared.scenarios[0]
 
     assert forced.lineup is not None
-    assert held(forced.lineup.placements, FLEX) == {RB3}
-    assert forced.cost == 9.0
-    assert forced.lineup.unprojected == (RB3,)
+    assert WR2 in {p.player_id for p in forced.lineup.placements}
+    assert forced.cost == 2.0
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        Scenario(name="he is out", without=frozenset({WR3})),
+        Scenario(name="start him anyway", require=frozenset({WR3})),
+    ],
+    ids=["without", "require"],
+)
+def test_a_scenario_turning_on_an_unpriced_player_carries_no_price(
+    scenario: Scenario,
+) -> None:
+    # His seat is outside the baseline's total, since nothing supports pricing
+    # it. Subtracting an answer that fills it reports the gap as a gain, and
+    # holding a starter out comes back reading as points won by losing him.
+    compared = compare_lineup_scenarios(
+        revised({WR3: None}),
+        [scenario],
+        starting_slots=STARTING,
+        now=BEFORE_KICKOFF,
+    )
+    turned = compared.scenarios[0]
+
+    assert turned.lineup is not None
+    assert turned.cost is None
 
 
 def test_a_scenario_no_legal_lineup_meets_comes_back_empty() -> None:

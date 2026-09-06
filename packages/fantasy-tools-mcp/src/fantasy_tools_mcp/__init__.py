@@ -659,8 +659,8 @@ def build_server(
         nothing supports comparing him to a figure nobody published, and while
         any is named this is the best lineup the published figures support
         rather than a complete optimum. `fantasy_compare_lineup_scenarios`
-        prices starting one anyway, and prices replacing one who holds a
-        seat.
+        starts one anyway, or holds out one who holds a seat, but reports no
+        cost for either: neither answer can price what he was worth.
         """
         reads = await lineup_of(read_installation())
         return _optimum_row(
@@ -686,8 +686,16 @@ def build_server(
         and the players it must `require`, which is how the owner's own choice
         is priced and how a player ESPN publishes no projection for is started
         at all. A required player is placed wherever he fits best rather than
-        in a named slot, and one with no projection is started without being
-        valued, so a total covering him is partial.
+        in a named slot.
+
+        A scenario naming anybody ESPN publishes no projection for carries no
+        `cost`, since neither answer can price what he was worth. Its lineup
+        still comes back.
+
+        Inside a scenario, `current_points` and `gain` count the seat of a
+        player it holds `without` as already empty, so the gain is what filling
+        that seat is worth rather than what losing him costs. `cost` is the
+        second of those.
 
         Nothing here is ranked, since a scenario is a contingency as often as a
         choice: they come back in the order they were asked.
@@ -696,7 +704,7 @@ def build_server(
         is an answer rather than a failure, and it means a player held out or
         required has already kicked off where he sits, or the required players
         cannot all be seated at once. A scenario naming somebody who is not on
-        the roster is refused, and so is an empty list of them.
+        the roster is refused, and so is a call carrying no scenarios.
         """
         reads = await lineup_of(read_installation())
         compared = compare_lineup_scenarios(

@@ -107,12 +107,8 @@ class LineupValidation:
 def placeable_slots(
     players: Iterable[LineupPlayer], *, starting_slots: Mapping[int, int]
 ) -> SlotGraph:
-    """Where a lineup change may put each of these players.
-
-    ESPN's eligibility for him, and the slot he already holds: staying moves
-    nobody and the platform refuses nothing, so a starter whose slots ESPN
-    revised after he was placed may keep the one he is in.
-    """
+    """Where a lineup change may put each of these players: ESPN's eligibility
+    for him, and the slot he already holds."""
     return build_slot_graph(
         {player.player_id: player.eligible_slots | {player.slot} for player in players},
         starting_slots=starting_slots,
