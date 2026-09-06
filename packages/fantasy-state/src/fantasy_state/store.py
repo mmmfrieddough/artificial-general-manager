@@ -27,8 +27,18 @@ class UnknownSchema(Exception):
     """The file was written by a version this one does not know how to read."""
 
 
-def open_database(path: Path, migrations: Migrations) -> sqlite3.Connection:
-    """Open one state file, creating it and migrating it where behind."""
+def open_database(
+    path: Path, migrations: Migrations, *, readonly: bool = False
+) -> sqlite3.Connection:
+    """Open one state file, creating it and migrating it where behind.
+
+    Read-only opens the file as it is: nothing is created, switched, or
+    migrated, and a file that is not there is an error rather than a new one.
+    """
+    if readonly:
+        connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        connection.execute(f"PRAGMA busy_timeout = {_BUSY_TIMEOUT_MS}")
+        return connection
     path.parent.mkdir(parents=True, exist_ok=True)
     # Autocommit: a document one process stores is of no use to the next until
     # its transaction ends, and every statement here is complete on its own.

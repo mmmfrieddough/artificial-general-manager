@@ -100,19 +100,19 @@ locked versions still published.
 `agm-health.timer` runs `agm-health.service` on the period the role's defaults
 name, and from two minutes after a boot. The service is a oneshot that runs
 `infra/health/collect.py` from the copied repository under its environment, as
-the Gateway's user, with the ping URL in its environment from
-`/etc/openclaw/health.env`, which systemd reads as root before the service
-drops privileges. `infra/health/README.md` covers what the collector reads,
-what it alarms on, and what the body it pushes carries.
+the Gateway's user, over the units the role installs, with the ping URL in its
+environment from `/etc/openclaw/health.env`, which systemd reads as root before
+the service drops privileges. `infra/health/README.md` covers what the
+collector reads, what it alarms on, and what the body it pushes carries.
 
 The check it pushes to is registered by the deploy, from the runner, before
 anything on the host changes: matched by the server's name and converged on
 every run, with its period set to the timer's cadence and its grace from the
 same defaults, so the two cannot disagree. The grace is what stops a reboot or
 a deploy onto a bare server from paging the owner; a host that stays silent
-past it is what does. Teardown retires the check by the same name after the
-host is gone. `docs/adr/0060-liveness-check-registered-by-the-deploy.md` is
-why the deploy does this rather than the owner.
+past it is what does.
+`docs/adr/0060-liveness-check-registered-by-the-deploy.md` is why the deploy
+does this rather than the owner.
 
 The service is deliberately not supervised into a retry loop and the timer is
 not persistent: a push that never arrives is the signal, and the check is what

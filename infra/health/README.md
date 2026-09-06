@@ -22,7 +22,7 @@ that layout.
 | Fact | Where it comes from |
 | --- | --- |
 | unit state, restart count, and how long each has been active | one `systemctl show` over the units named on the command line |
-| disk | `statvfs` on the filesystem named by `--disk`, root by default |
+| disk | `statvfs` on the root filesystem |
 | state file sizes | the read cache and the observations file, each with its write-ahead log |
 | whether a league is bound with a credential pair | the ESPN profile names a league and the credential file is there. The pair is never opened; its presence is the only fact needed |
 | last successful ESPN read per dataset | `cached_reads.retrieved_at` in the read cache, opened read-only. Both a new document and one ESPN confirmed still stands stamp the row |
@@ -82,21 +82,13 @@ when the components that write them do.
 
 ## Running it
 
-The timer runs it as:
-
-```console
-$ HEALTHCHECKS_PING_URL=... /opt/agm/.venv/bin/python3 /opt/agm/infra/health/collect.py \
-    --state-dir /var/lib/openclaw \
-    --agent main \
-    --unit agm-workspace.service \
-    --unit openclaw-gateway.service \
-    --unit fantasy-events.service
-```
-
-It prints the body, which the journal keeps, and pushes it once: to the check's
-own URL when nothing is failing, to its `/fail` otherwise. It exits 1 when the
-push did not arrive and 2 when no ping URL was in the environment. A lost push
-is what the check's grace is for, so nothing here retries.
+The timer runs it with the runtime's state directory and one `--unit` for
+each unit the role installs; `systemctl cat agm-health.service` on the host
+shows the line. It prints the body, which the journal keeps, and pushes it
+once: to the check's own URL when nothing is failing, to its `/fail`
+otherwise. It exits 1 when the push did not arrive and 2 when no ping URL was
+in the environment. A lost push is what the check's grace is for, so nothing
+here retries.
 
 `--no-ping` prints the body and pushes nothing, which is how to read the status
 by hand or run it from a checkout against a local run's state:

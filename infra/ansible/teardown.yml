@@ -2,6 +2,9 @@
 - name: Tear the Hetzner host down
   hosts: localhost
   gather_facts: false
+  vars:
+    # The check is matched by the same name as the server and the firewall.
+    agm_check_name: "{{ hetzner_host_name }}"
   tasks:
     - name: Require the value the resources are matched by
       ansible.builtin.assert:
@@ -17,8 +20,6 @@
       ansible.builtin.include_role:
         name: agm_host
         tasks_from: find-check
-      vars:
-        agm_check_name: "{{ hetzner_host_name }}"
 
     - name: Delete the server
       hetzner.hcloud.server:
@@ -38,5 +39,3 @@
       ansible.builtin.include_role:
         name: agm_host
         tasks_from: retire-check
-      vars:
-        agm_check_name: "{{ hetzner_host_name }}"

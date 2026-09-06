@@ -39,6 +39,13 @@ agm_group: openclaw
 agm_state_dir: /var/lib/openclaw
 
 agm_source_dir: /opt/agm
+
+# The units the host runs, which are also the ones its liveness signal reports
+# on.
+agm_units:
+  - agm-workspace.service
+  - fantasy-events.service
+  - openclaw-gateway.service
 agm_workspace: /var/lib/agm/workspace
 agm_artifacts: /var/lib/agm/assembled-context
 agm_config_dir: /etc/openclaw

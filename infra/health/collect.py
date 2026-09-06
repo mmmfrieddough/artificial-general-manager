@@ -18,14 +18,18 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+from espn_fantasy.transport import CACHE_SOURCE
 from fantasy_events import POLL_INTERVAL
 from fantasy_state import (
     bound_league,
     credentials_path,
     observations_path,
+    open_read_cache,
     profile_path,
     state_path,
 )
+
+AGENT = "main"
 
 DISK_ALARM = 0.90
 """Fraction of the filesystem in use past which the owner is paged."""
@@ -71,13 +75,13 @@ class Disk:
 @dataclass(frozen=True)
 class Espn:
     """`bound_at` is when the league was bound with a credential pair, and
-    `None` where it is not. The pair itself is never opened: its presence is
-    the only fact needed here. `unreadable` is why the reads could not be
+    `unbound` says why it is not. The pair itself is never opened: its presence
+    is the only fact needed here. `unreadable` is why the reads could not be
     read, which is the collector's failure rather than ESPN's."""
 
-    detail: str
     bound_at: float | None
     reads: dict[str, float]
+    unbound: str | None = None
     unreadable: str | None = None
 
 
@@ -160,42 +164,34 @@ def read_file_sizes() -> dict[str, int | None]:
 
 def read_espn() -> Espn:
     if bound_league() is None:
-        return Espn("no league bound", None, {})
-    try:
-        if credentials_path().stat().st_size == 0:
-            raise OSError
-    except OSError:
-        return Espn("no credential pair", None, {})
+        return Espn(None, {}, unbound="no league bound")
+    credentials = credentials_path()
+    if not credentials.is_file() or credentials.stat().st_size == 0:
+        return Espn(None, {}, unbound="no credential pair")
     # The profile's own modification time is when the league was bound, so a
     # freshly bound installation is not stale before its first poll is due.
     bound_at = profile_path().stat().st_mtime
     try:
-        return Espn("bound", bound_at, read_last_reads(state_path()))
+        return Espn(bound_at, read_last_reads())
     except sqlite3.Error as failure:
-        return Espn("bound", bound_at, {}, unreadable=str(failure))
+        return Espn(bound_at, {}, unreadable=str(failure))
 
 
-def read_last_reads(path: Path) -> dict[str, float]:
-    """When each dataset was last read from ESPN and accepted, whether as a new
-    document or as one ESPN confirmed still stands. Both stamp the row."""
-    if not path.is_file():
+def read_last_reads() -> dict[str, float]:
+    if not state_path().is_file():
         return {}
-    connection = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    cache = open_read_cache(state_path(), source=CACHE_SOURCE, readonly=True)
     try:
-        connection.execute("PRAGMA busy_timeout = 5000")
-        rows = connection.execute(
-            "SELECT dataset, MAX(retrieved_at) FROM cached_reads GROUP BY dataset"
-        ).fetchall()
+        return cache.last_retrieved()
     finally:
-        connection.close()
-    return {str(dataset): float(at) for dataset, at in rows}
+        cache.close()
 
 
-def read_last_turn(state_dir: Path, agent: str) -> float | None:
+def read_last_turn(state_dir: Path) -> float | None:
     """The last completed run that counted as activity, from the index the
     runtime keeps of its sessions. Dashboard information only: turns have no
     promised cadence, so this never becomes an alarm."""
-    index = state_dir / "agents" / agent / "sessions" / "sessions.json"
+    index = state_dir / "agents" / AGENT / "sessions" / "sessions.json"
     try:
         sessions = json.loads(index.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -209,17 +205,17 @@ def read_last_turn(state_dir: Path, agent: str) -> float | None:
     return max(stamps) / 1000.0 if stamps else None
 
 
-def collect(*, state_dir: Path, agent: str, units: Sequence[str], disk: Path) -> Facts:
+def collect(*, state_dir: Path, units: Sequence[str]) -> Facts:
     return Facts(
         collected_at=time.time(),
         uptime=time.clock_gettime(
             getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)
         ),
-        disk=read_disk(disk),
+        disk=read_disk(Path("/")),
         files=read_file_sizes(),
         units=read_units(units),
         espn=read_espn(),
-        last_turn=read_last_turn(state_dir, agent),
+        last_turn=read_last_turn(state_dir),
     )
 
 
@@ -303,7 +299,7 @@ def render(facts: Facts, reasons: Sequence[str]) -> str:
 def _espn_line(facts: Facts) -> str:
     espn = facts.espn
     if espn.bound_at is None:
-        return f"espn: not configured ({espn.detail})"
+        return f"espn: not configured ({espn.unbound})"
     if espn.unreadable is not None:
         return "espn: bound, reads unreadable"
     if not espn.reads:
@@ -339,12 +335,7 @@ def push(url: str, *, ok: bool, body: str) -> None:
         raise PingFailed(
             f"the check answered {refused.code} {refused.reason}"
         ) from None
-    except (
-        urllib.error.URLError,
-        OSError,
-        ValueError,
-        http.client.HTTPException,
-    ) as bad:
+    except (OSError, ValueError, http.client.HTTPException) as bad:
         # The reason where there is one, never the exception's own text, which
         # can repeat the URL.
         reason = getattr(bad, "reason", type(bad).__name__)
@@ -388,22 +379,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         required=True,
         help="the runtime's state directory, where its session index sits",
     )
-    parser.add_argument("--agent", default="main")
     parser.add_argument(
         "--unit",
         action="append",
         default=[],
         help="a systemd unit that must be running; may be repeated",
     )
-    parser.add_argument("--disk", type=Path, default=Path("/"))
     parser.add_argument(
         "--no-ping", action="store_true", help="print the status and push nothing"
     )
     args = parser.parse_args(argv)
 
-    facts = collect(
-        state_dir=args.state_dir, agent=args.agent, units=args.unit, disk=args.disk
-    )
+    facts = collect(state_dir=args.state_dir, units=args.unit)
     reasons = failures(facts)
     body = render(facts, reasons)
     print(body, end="")

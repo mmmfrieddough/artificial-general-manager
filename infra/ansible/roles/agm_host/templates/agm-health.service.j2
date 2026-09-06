@@ -2,7 +2,7 @@
 Description=Push the deployment's health to the external check
 # After the units it reports on, so that a boot does not report the gateway
 # down before it has been started.
-After=openclaw-gateway.service fantasy-events.service
+After={{ agm_units | join(' ') }}
 
 [Service]
 Type=oneshot
@@ -11,11 +11,13 @@ Group={{ agm_group }}
 # The ping URL is a bearer token. systemd reads the file as root before the
 # service drops privileges, so the collector's user never has to.
 EnvironmentFile={{ agm_config_dir }}/health.env
+# The copied repository is root's, so its bytecode cache is not writable from
+# here and every run would compile the packages again.
+Environment=PYTHONPYCACHEPREFIX={{ agm_state_dir }}/pycache
 # From the copied repository and its environment, where the packages that own
 # the state layout it reads are.
 ExecStart={{ agm_source_dir }}/.venv/bin/python3 {{ agm_source_dir }}/infra/health/collect.py \
     --state-dir {{ agm_state_dir }} \
-    --agent main \
-    --unit agm-workspace.service \
-    --unit openclaw-gateway.service \
-    --unit fantasy-events.service
+{% for unit in agm_units %}
+    --unit {{ unit }}{{ ' \\' if not loop.last }}
+{% endfor %}

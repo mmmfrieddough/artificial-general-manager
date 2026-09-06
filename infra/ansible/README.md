@@ -69,8 +69,10 @@ HCLOUD_TOKEN=... HEALTHCHECKS_API_KEY=... \
 ```
 
 It finds the external liveness check matched by the same name before it
-destroys anything, which is what proves the key can retire one, and retires
-it last, after the host is gone (`infra/README.md`).
+destroys anything, which is what proves the key can retire one, and retires it
+last, after the host is gone, so that a failure there leaves an alerting check
+over a dead deployment rather than a live one with no monitoring. Where no
+check by that name exists there is nothing to retire, and the run says so.
 
 ## Variables
 

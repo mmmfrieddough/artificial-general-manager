@@ -4,7 +4,6 @@ already reached where it must not. None of these leaves another trace.
 """
 
 import importlib.util
-import json
 import os
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -13,8 +12,16 @@ from types import ModuleType
 from typing import Any, ClassVar
 
 import pytest
+from espn_fantasy import EspnCredentials
 from espn_fantasy.transport import CacheKey
-from fantasy_state import open_read_cache
+from fantasy_state import (
+    Installation,
+    install_credentials,
+    install_profile,
+    open_read_cache,
+    profile_path,
+    state_path,
+)
 
 COLLECT = Path(__file__).resolve().parent.parent / "infra" / "health" / "collect.py"
 
@@ -37,32 +44,23 @@ def collect() -> ModuleType:
 
 
 @pytest.fixture
-def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The state files resolve under the collector's own home, as they do for
     every process on the host."""
     monkeypatch.setenv("HOME", str(tmp_path))
-    state = tmp_path / ".local" / "state" / "agm"
-    state.mkdir(parents=True)
-    return state
 
 
-def _bind(state: Path, *, read_at: float | None) -> None:
+def _bind(*, read_at: float | None) -> None:
     """A bound installation with a credential pair, whose last real read was
     at `read_at`, or that has never read at all."""
-    profile = state / "espn-profile.json"
-    profile.write_text(
-        json.dumps({"season": 2026, "league_id": LEAGUE_ID, "team_id": 4}),
-        encoding="utf-8",
-    )
-    (state / "espn-credentials.json").write_text(
-        json.dumps({"swid": SWID, "espn_s2": ESPN_S2}), encoding="utf-8"
-    )
+    install_profile(Installation(season=2026, league_id=LEAGUE_ID, team_id=4))
+    install_credentials(EspnCredentials(swid=SWID, espn_s2=ESPN_S2))
     # The profile's own time is the floor staleness is measured from.
     bound_at = NOW - 3 * 3600
-    os.utime(profile, (bound_at, bound_at))
+    os.utime(profile_path(), (bound_at, bound_at))
     if read_at is None:
         return
-    cache = open_read_cache(state / "state.sqlite3", source="espn-fantasy")
+    cache = open_read_cache(state_path(), source="espn-fantasy")
     cache._now = lambda: read_at
     for dataset in ("league", "teams", "transactions"):
         cache.store(
@@ -90,9 +88,9 @@ def _facts(collect: ModuleType, **overrides: Any) -> Any:
 
 
 def test_every_alarm_fires_and_a_healthy_deployment_raises_none(
-    collect: ModuleType, home: Path
+    collect: ModuleType, home: None
 ) -> None:
-    _bind(home, read_at=NOW - 2 * 3600)
+    _bind(read_at=NOW - 2 * 3600)
     facts = _facts(
         collect,
         disk=collect.Disk(used=95, available=5),
@@ -116,12 +114,12 @@ def test_every_alarm_fires_and_a_healthy_deployment_raises_none(
     assert reasons[3].startswith("no ESPN read has succeeded in 2h 0m")
     assert "owner_setup" in reasons[3]
 
-    _bind(home, read_at=NOW - 120)
+    _bind(read_at=NOW - 120)
     assert collect.failures(_facts(collect)) == []
 
 
 def test_a_restart_that_is_old_or_alone_is_not_a_loop(
-    collect: ModuleType, home: Path
+    collect: ModuleType, home: None
 ) -> None:
     """A deploy restarts the gateway, and one crash a week ago is not a loop;
     both would otherwise page on every push for the rest of the deployment."""
@@ -140,7 +138,7 @@ def test_a_restart_that_is_old_or_alone_is_not_a_loop(
 
 
 def test_an_unbound_installation_is_quiet_rather_than_stale(
-    collect: ModuleType, home: Path
+    collect: ModuleType, home: None
 ) -> None:
     facts = _facts(collect)
 
@@ -149,9 +147,9 @@ def test_an_unbound_installation_is_quiet_rather_than_stale(
 
 
 def test_a_bound_installation_that_never_read_goes_stale_from_when_it_was_bound(
-    collect: ModuleType, home: Path
+    collect: ModuleType, home: None
 ) -> None:
-    _bind(home, read_at=None)
+    _bind(read_at=None)
 
     reasons = collect.failures(_facts(collect))
 
@@ -160,12 +158,12 @@ def test_a_bound_installation_that_never_read_goes_stale_from_when_it_was_bound(
 
 
 def test_a_state_file_the_collector_cannot_read_is_its_own_failure(
-    collect: ModuleType, home: Path
+    collect: ModuleType, home: None
 ) -> None:
     """Otherwise it reads as stale ESPN reads, and the owner is sent to rotate
     cookies the events service is using successfully."""
-    _bind(home, read_at=NOW - 60)
-    (home / "state.sqlite3").write_bytes(b"not a database")
+    _bind(read_at=NOW - 60)
+    state_path().write_bytes(b"not a database")
 
     facts = _facts(collect)
     reasons = collect.failures(facts)
@@ -177,9 +175,9 @@ def test_a_state_file_the_collector_cannot_read_is_its_own_failure(
 
 
 def test_the_body_carries_no_secret_and_nothing_that_names_the_league(
-    collect: ModuleType, home: Path
+    collect: ModuleType, home: None
 ) -> None:
-    _bind(home, read_at=NOW - 60)
+    _bind(read_at=NOW - 60)
     facts = _facts(collect)
 
     body = collect.render(facts, collect.failures(facts))
