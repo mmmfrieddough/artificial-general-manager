@@ -35,12 +35,47 @@ which `docs/research/espn-draft-api.md` §3 owns.
 | | when an unanswered offer lapses | the transaction's own `expirationDate` | Observed, §5 |
 | | the trade deadline | `tradeSettings.deadlineDate`, epoch ms | Observed, §2 |
 | `draft-board-rehearsal`, `…-primary`, `…-final`, `draft-recap` | draft open and start | `settings.draftSettings.availableDate` and `…date`, epoch ms | Observed, `espn-draft-api.md` §3 |
-| `phase-discovery`, `phase-transition` | season bounds and playoff structure | `status.firstScoringPeriod`, `…finalScoringPeriod`, `…latestScoringPeriod`, `status.isActive`, `scheduleSettings.matchupPeriods` | Observed, `espn-read-capability-matrix.md` §4.1 and §4.8 |
+| `phase-discovery`, `phase-transition` | season bounds and playoff structure | `status.firstScoringPeriod`, `…finalScoringPeriod`, `…latestScoringPeriod`, `status.isActive`, `scheduleSettings.matchupPeriods` | Observed, `espn-read-capability-matrix.md` §4.1 and §4.8; the period fields lead play rather than report it, Derived below |
 | `post-transaction-impact` | none; it follows an event | | |
 
 `waiverProcessHour` and the day names beside it are the exception to the epoch
 values above: an hour and a set of weekday names mean nothing until a zone is
 supplied, and no view supplies one.
+
+**Observed, September 6, 2026**, and it bears on the phase row above.
+`view=mSettings` on each league:
+
+```json
+{"league": 2078126874, "scoringPeriodId": 1,
+ "status": {"currentMatchupPeriod": 1, "latestScoringPeriod": 1,
+            "firstScoringPeriod": 1, "finalScoringPeriod": 17,
+            "isActive": true, "isFull": true, "isExpired": false,
+            "teamsJoined": 4},
+ "draftSettings": {"date": 1788656400000, "availableDate": 1788652800000},
+ "draftDetail": {"drafted": true, "inProgress": false}}
+
+{"league": 1612301858, "scoringPeriodId": 0,
+ "status": {"currentMatchupPeriod": 1, "latestScoringPeriod": 0,
+            "firstScoringPeriod": 1, "finalScoringPeriod": 17,
+            "isActive": true, "isFull": false, "isExpired": false,
+            "teamsJoined": 1},
+ "draftSettings": {"date": null, "availableDate": null},
+ "draftDetail": {"drafted": false, "inProgress": false}}
+```
+
+**Derived: `scoringPeriodId` names a period before any game in it is played.**
+The Method line above records `2078126874` at `scoringPeriodId` 1 on September
+1 and it still reads 1 here, while the earliest period-1 kickoff §6 derives for
+that league is Thursday September 10, so the field led the first game of the
+period it names by at least nine days. `latestScoringPeriod` tracks
+`scoringPeriodId` in each league rather than adding anything, and
+`currentMatchupPeriod` reads 1 even in the league whose `scoringPeriodId` is 0.
+So no period field distinguishes a season under way from one about to start,
+and a purpose needing that takes the period's kickoffs from §6 instead.
+
+**Untested: what moves the field off zero.** These two leagues differ in
+fullness as well as in their drafts, `isFull` and `teamsJoined` above, so the
+pair separates the two in neither direction.
 
 ## 2. The platform clock runs on Eastern wall time
 
@@ -276,6 +311,7 @@ window is polled is `docs/architecture.md` §3.6.
 | Any lock actually taking effect | Preseason: no 2026 game has started, and `espn-read-capability-matrix.md` §9 records the same gap in the lock flags |
 | A `processorTasks` row before it ran | Every dated row in both leagues has completed, though `dateScheduled` precedes `dateToProcess` on the waiver and trade rows, so those existed while pending |
 | What schedules a waiver task, and which job resolves a claim | §4 |
+| What moves `scoringPeriodId` off zero | §1, and the opener does not answer it: it had already moved in preseason |
 | Any alternative to `INDIVIDUAL_GAME` | `FIRST_GAME_OF_DAY`, `FIRST_GAME_OF_WEEK`, `NONE` and `GAMEDAY` were each written and refused `400 Invalid Input.`, identically to a value invented as the control, so the refusal names nothing |
 | Whether the day list filters the derived next run | §4 |
 | Any time derived from `waiverProcessHour` for a date in standard time | §2, which is where the remaining hour of uncertainty lives |
