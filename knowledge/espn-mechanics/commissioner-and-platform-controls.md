@@ -4,7 +4,7 @@ title: League-manager powers and the ESPN boundary
 topics: [league-manager, commissioner, lm-tools, platform-controls, authority]
 applicability: ESPN Fantasy Football; most powers exist only in LM leagues
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-115003845711
   - SRC-HC-115003849751

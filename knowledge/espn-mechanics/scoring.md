@@ -4,7 +4,7 @@ title: Scoring formats and stat categories
 topics: [scoring, ppr, categories, dst, idp, stat-semantics]
 applicability: ESPN Fantasy Football; custom categories apply to LM leagues
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-115003847231
   - SRC-HC-115003873831
@@ -12,7 +12,6 @@ evidence:
   - SRC-HC-360003914032
   - SRC-HC-360020013252
   - SRC-HC-360031085331
-  - SRC-HC-360035254612
   - SRC-HC-47160137571988
   - SRC-HC-7669711607828
   - SRC-OBS-CLIENTSTATS-20260901
@@ -47,8 +46,9 @@ The default point values in ESPN's Standard game [SCOR-C04]:
 The Standard game also enables a **D/ST yards allowed** group, which the table
 above and the article behind it both omit [SCOR-C17 · observed]. Its top band
 is worth 5, as the points-allowed group's is, so a Standard D/ST that has
-allowed nothing starts a game on 10 rather than 5. The bands are in
-`evidence/observations.md` O-08.
+allowed nothing starts a game on 10 rather than 5. Both groups run nine bands;
+the ones ESPN values at zero are simply absent from the enabled set, so an
+absent band is not evidence its group is missing.
 
 Punters, individual defensive players, and head coaches score nothing in the
 Standard game and exist only as custom categories [SCOR-C05].
@@ -151,7 +151,7 @@ group is absent. See `evidence/observations.md` O-08 and
 | SCOR-C10 | documented | SRC-HC-360000099732 | Live scoring is provisional until final. |
 | SCOR-C11 | documented | SRC-HC-360000099732 | Double-credit hazard from a manual adjustment plus an automatic correction. |
 | SCOR-C12 | documented | SRC-HC-115003847231 | Pick sixes excluded from D/ST points allowed since 2019. |
-| SCOR-C13 | documented | SRC-HC-360035254612 | D/ST scores on fumble recovered, not fumble lost. |
+| SCOR-C13 | documented | SRC-HC-115003847231 | D/ST scores on fumble recovered, not fumble lost. |
 | SCOR-C14 | documented | SRC-HC-115003847231 | Definition of a stuff, effective November 12, 2021. |
 | SCOR-C15 | documented | SRC-HC-360020013252 | Faked field goals score as ordinary passing or rushing TDs. |
 | SCOR-C16 | documented | SRC-HC-115003847231 | D/ST safety and return scoring on a point-after attempt. |

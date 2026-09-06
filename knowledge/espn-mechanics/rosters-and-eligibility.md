@@ -4,7 +4,7 @@ title: Rosters, slots, position eligibility, and limits
 topics: [rosters, slots, eligibility, position-limits, flex, idp]
 applicability: ESPN Fantasy Football; custom slots apply to LM leagues
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-115003847311
   - SRC-HC-115003849751
@@ -122,11 +122,14 @@ consequences the platform permits rather than prevents.
 
 ## Edge cases
 
-- A player with two positions is always placed in his primary slot first and
-  only elsewhere once those slots are full [ROST-C15].
-- A two-way player accrues statistics on both sides of the ball. Where a league
-  has no IDP scoring, defensive statistics still contribute to the total in an
-  offensive slot but do not appear in the box score's itemized breakdown
+- ESPN's only worked case of a two-way player, a wide receiver who is also a
+  cornerback, is placed in his primary slot when drafted and elsewhere only once
+  those slots are full [ROST-C15].
+- That same player accrues statistics on both sides of the ball. With IDP
+  scoring he scores from both whatever slot he occupies. Without it he scores
+  from offensive plays only, **except** where a defensive or special-teams
+  statistic falls into the league's Miscellaneous categories, which counts
+  toward his total without appearing in the box score's itemized breakdown
   [ROST-C16].
 - Fullbacks are running backs for slot purposes [ROST-C03].
 
@@ -161,8 +164,8 @@ except the kicker's, which it publishes nowhere [ROST-C20 · unresolved].
 | ROST-C12 | documented | SRC-HC-115003847311 | Ineligible slot moves return an error. |
 | ROST-C13 | documented | SRC-HC-115003850391 | Position limits apply to trades. |
 | ROST-C14 | documented | SRC-HC-115003902651 | Player-supply and hoarding consequences of roster settings. |
-| ROST-C15 | documented | SRC-HC-115003849751 | Multi-position players fill the primary slot first. |
-| ROST-C16 | documented | SRC-HC-115003849751 | Two-way scoring without IDP: counted in total, absent from breakdown. |
+| ROST-C15 | documented | SRC-HC-115003849751 | Stated for the one two-way player ESPN works through, not as a general rule. |
+| ROST-C16 | documented | SRC-HC-115003849751 | Without IDP only Miscellaneous-category defensive stats carry; counted in total, absent from breakdown. |
 | ROST-C17 | unresolved | SRC-HC-115003849751 | No published threshold for gaining in-season eligibility. |
 | ROST-C19 | unresolved | SRC-HC-115003849751 | Whether ESPN can narrow a player's eligibility mid-season is unaddressed; only widening is documented. |
 | ROST-C18 | observed | SRC-HC-115003939432, SRC-HC-115003939192, SRC-HC-115003862972, SRC-OBS-CLIENTSTATS-20260901, SRC-OBS-DEFAULTS-20260901, SRC-OBS-LEAGUE-20260901 | The kicker slot admits kickers, takes a starter count, and its position takes a roster limit; only the articles omit it. |

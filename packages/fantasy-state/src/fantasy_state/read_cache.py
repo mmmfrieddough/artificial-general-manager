@@ -117,6 +117,16 @@ class SqliteReadCache:
             (self._source, dataset),
         )
 
+    def last_retrieved(self) -> dict[str, float]:
+        """When each dataset was last read from the source and accepted, as a
+        new document or as one the source confirmed still stands."""
+        rows = self._connection.execute(
+            "SELECT dataset, MAX(retrieved_at) FROM cached_reads"
+            " WHERE source = ? GROUP BY dataset",
+            (self._source,),
+        ).fetchall()
+        return {str(dataset): float(at) for dataset, at in rows}
+
     def claim_refresh(self, key: CacheKey) -> str | None:
         holder = uuid.uuid4().hex
         now = self._now()
@@ -156,10 +166,12 @@ def _indexed(request: str) -> str:
     return hashlib.sha256(request.encode()).hexdigest()
 
 
-def connect(path: Path) -> sqlite3.Connection:
+def connect(path: Path, *, readonly: bool = False) -> sqlite3.Connection:
     """Open the shared read-cache file, creating it where absent."""
-    return open_database(path, _MIGRATIONS)
+    return open_database(path, _MIGRATIONS, readonly=readonly)
 
 
-def open_read_cache(path: Path, *, source: str) -> SqliteReadCache:
-    return SqliteReadCache(connect(path), source=source)
+def open_read_cache(
+    path: Path, *, source: str, readonly: bool = False
+) -> SqliteReadCache:
+    return SqliteReadCache(connect(path, readonly=readonly), source=source)

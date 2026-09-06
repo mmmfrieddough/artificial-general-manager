@@ -1,6 +1,7 @@
 # Recorded contradictions
 
-**Recorded:** August 15, 2026 · **Extended:** September 1, 2026 ·
+**Recorded:** August 15, 2026 ·
+**Extended:** September 1 and September 6, 2026 ·
 **Applicability:** 2026 NFL season
 
 Places where ESPN's own current documentation disagrees with itself. Each is
@@ -14,8 +15,11 @@ uncertain.
 A contradiction is resolved only by an observation of actual platform behavior
 or by ESPN republishing consistently. A read-only pass over live ESPN state on
 September 1, 2026 resolved C-04, C-06 and C-07, narrowed C-05 and C-11, and
-established that C-12 cannot be answered without a write. The rest are still
-open and untouched.
+established that C-12 cannot be answered without a write. The acceptance review
+of September 6, 2026 re-read every cited article against the claim it backs and
+added none: the two candidates it raised were a standing reservation of rights
+and an observation narrower than a published sentence, and neither is this
+file's subject.
 
 ---
 

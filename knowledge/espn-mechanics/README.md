@@ -1,10 +1,12 @@
 # ESPN Mechanics Handbook — canonical source
 
-**Status:** First-generation authored draft. **Not reviewed, and therefore not
-authority.** Nothing here may be promoted into the runtime context path until a
-separate review session accepts it (`docs/espn-mechanics-authoring-brief.md`
-§10).
-**Last updated:** September 1, 2026
+**Status:** Reviewed and accepted on September 6, 2026 by a session that did
+not author it, which re-read every claim against the live text of every source
+it cites and corrected eight.
+`docs/research/espn-mechanics-acceptance-review.md` carries what was checked,
+what changed, and what the review could not establish.
+Acceptance is not installation: what reaches the agent's context is decided
+separately.
 **Related:** `docs/espn-mechanics-authoring-brief.md`, ADR 0013,
 `docs/product-spec.md` §5.4.2, `docs/architecture.md` §3.9,
 `docs/research/espn-mechanics-first-generation-session.md`
@@ -72,7 +74,7 @@ nothing supports an inference, the claim is `unresolved` and says so.
 
 ## Build contract
 
-Consumed by the deterministic build (issue #80) and its validation (issue #81):
+Consumed by the assembly that puts the handbook in the agent's context (issue #66):
 
 - Each module is Markdown with a YAML frontmatter block carrying `id`, `title`,
   `topics`, `applicability`, `season`, `last_verified`, and `evidence`.

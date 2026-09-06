@@ -30,15 +30,15 @@ Keep each pull request cohesive and reviewable. In the description:
 - link the relevant issue, using `Closes #123` when merging should close it;
 - list the commands you ran and their results, rather than asserting that they
   passed;
-- call out documentation changes, limitations, and follow-up work.
+- call out limitations and follow-up work.
 
-**Keep the durable documents true.** A specification here may describe
-behaviour before it is built, so a change has to move the documents in both
-directions: implementing part of a specification must not leave that document
-describing the behaviour as planned, and no document may describe unbuilt
-behaviour as though it already exists. `AGENTS.md` explains how each document's
-status line declares its authority, and which documents are historical rather
-than current.
+**The specifications are frozen.** The product specification, architecture,
+strategy specification, roadmap, context plan, and open questions record the
+design as it stood when they were frozen and are not edited when something they
+describe is built, changed, or dropped. `AGENTS.md` says what a change writes
+instead: a decision is an ADR, an observation of an external system is a dated
+research record, and nothing else. The testing strategy and the conduct policy
+are not frozen, because they state rules rather than design.
 
 ## Working locally
 
@@ -154,8 +154,9 @@ no gitignore, so the same care applies when quoting output.
 
 ## Where things live
 
-`AGENTS.md` is the entry point: it routes to the durable documents by the kind
+`AGENTS.md` is the entry point: it routes to the documents by the kind
 of change you are making, and records the traps worth knowing before you start.
 
-`docs/` holds the specifications, `docs/adr/` the decisions and their reasoning,
-and `docs/open-questions.md` the questions that are deliberately still open.
+`docs/` holds the frozen specifications, `docs/adr/` the decisions and their
+reasoning, and `docs/research/` dated observations of the systems this project
+does not control. Unresolved questions are issues.

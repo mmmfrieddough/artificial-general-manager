@@ -2,6 +2,9 @@
 - name: Tear the Hetzner host down
   hosts: localhost
   gather_facts: false
+  vars:
+    # The check is matched by the same name as the server and the firewall.
+    agm_check_name: "{{ hetzner_host_name }}"
   tasks:
     - name: Require the value the resources are matched by
       ansible.builtin.assert:
@@ -10,6 +13,13 @@
         fail_msg: >-
           hetzner_host_name is required. Nothing is matched without it, so the
           run would delete nothing and still report success.
+
+    # Before the host is destroyed, so that a key the service refuses stops
+    # the run with the host still there rather than leaving its check alerting.
+    - name: Find the external liveness check
+      ansible.builtin.include_role:
+        name: agm_host
+        tasks_from: find-check
 
     - name: Delete the server
       hetzner.hcloud.server:
@@ -22,3 +32,10 @@
       hetzner.hcloud.firewall:
         name: "{{ hetzner_host_name }}"
         state: absent
+
+    # After the host is gone, so that a failure here leaves an alerting check
+    # over a dead deployment rather than a live one with no monitoring.
+    - name: Retire the external liveness check
+      ansible.builtin.include_role:
+        name: agm_host
+        tasks_from: retire-check

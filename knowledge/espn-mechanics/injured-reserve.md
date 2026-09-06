@@ -4,7 +4,7 @@ title: Player availability states and injured-reserve mechanics
 topics: [availability, injury-status, ir, il, suspended, roster-validity]
 applicability: ESPN Fantasy Football; IR/IL slots require league configuration
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-115003849911
   - SRC-HC-115003860512
@@ -105,9 +105,9 @@ attempted, and a claim already pending fails at processing.
 - A locked player cannot be activated by the manager. The LM has a documented
   drop-and-re-add path in private leagues on the web, which exposes the player
   to acquisition in between [IRIL-C14].
-- The `O`-eligibility dispute above is C-03 in `evidence/contradictions.md`.
-  Under the stricter reading an `O`-tagged occupant is ineligible, and an
-  ineligible occupant blocks every acquisition [IRIL-C04].
+- Under the stricter reading of the `O`-eligibility dispute above, an
+  `O`-tagged occupant is ineligible, and an ineligible occupant blocks every
+  acquisition [IRIL-C04], [IRIL-C15 · contradictory].
 
 ## Evidence and unknowns
 

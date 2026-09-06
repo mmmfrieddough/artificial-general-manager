@@ -4,7 +4,7 @@ title: Lineups, lock times, and roster moves
 topics: [lineups, locks, kickoff, roster-moves, game-start-limits]
 applicability: ESPN Fantasy Football; the lock setting is LM-configurable
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-115003847311
   - SRC-HC-115003938712
@@ -46,8 +46,9 @@ is stated against the time the player's team is *scheduled* to begin its game
 else that is not in an IR or IL slot. A **roster move** here means changing
 which slot a rostered player occupies, distinct from an acquisition or a drop.
 
-**Game start limits** cap how many players a team may start whose games have
-already begun; the setting exists and never locks [LINE-C04].
+**Game start limits** is a roster setting listed beside positional limits, and
+it never locks [LINE-C04]. What it caps is never defined: no article states the
+rule behind the name [LINE-C11 · unresolved].
 
 ## Controlling settings
 
@@ -55,7 +56,7 @@ already begun; the setting exists and never locks [LINE-C04].
 | --- | --- | --- |
 | Roster Locktime | Individually at gametime, or at the week's first game | Locks at the draft [LINE-C05] |
 | Lineup Changes | Governs when lineup changes are permitted | Locks at the draft [LINE-C05] |
-| Game Start Limits | Cap on started players whose games have begun | Never locks [LINE-C04] |
+| Game Start Limits | Named but never defined [LINE-C11 · unresolved] | Never locks [LINE-C04] |
 
 When the lock time stops being editable is documented two ways: the
 settings-lock table puts Roster Locktime at the draft, and the lock-times
@@ -133,3 +134,4 @@ scoring rather than about locking.
 | LINE-C08 | documented | SRC-HC-115003847311 | Quick Lineup is app-only and ranking-driven. |
 | LINE-C09 | documented | SRC-HC-115003847311 | Empty-slot moves vacate rather than swap; changes save automatically. |
 | LINE-C10 | unresolved | — | Lock behavior for delayed or rescheduled kickoffs is not published. |
+| LINE-C11 | unresolved | SRC-HC-360012409752 | The settings table names Game Start Limits; no article says what it caps. |

@@ -1,6 +1,7 @@
 # Recorded observations
 
-**Recorded:** August 15, 2026 · **Extended:** September 1, 2026 ·
+**Recorded:** August 15, 2026 ·
+**Extended:** September 1 and September 6, 2026 ·
 **Applicability:** 2026 NFL season
 
 How the handbook's claims were reached. O-01 to O-06 describe the published
@@ -41,38 +42,40 @@ are cited normally but should be first in line for empirical confirmation.
 ## O-02 — A substantial part of the corpus is years old
 
 Articles are presented uniformly as current; only the API exposes an edit date.
-**Every** source that backs a claim and was last edited before 2026 — thirteen
-of the ninety-seven:
+**Every** source that backs a claim and was last edited before 2026. Ten of
+the ninety-six, as re-read on September 6, 2026:
 
 | Last edited | Source | Subject |
 | --- | --- | --- |
 | 2020-08-18 | SRC-HC-115003938712 | Lineup Lock Times |
 | 2020-08-18 | SRC-HC-115003939052 | Roster Dumping |
-| 2020-08-18 | SRC-HC-360035254612 | D/ST scoring: fumble recovered versus fumble lost |
 | 2020-08-20 | SRC-HC-115003903131 | Fair Play/Conduct (Multiple Teams) |
 | 2020-08-20 | SRC-HC-115003915372 | Impeding Other Team Managers |
 | 2020-08-20 | SRC-HC-360000139352 | Salary Cap Draft Auto-Offers |
 | 2020-08-20 | SRC-HC-360000140911 | Online Draft Player Queue |
-| 2020-10-07 | SRC-HC-115003902651 | Roster Settings |
 | 2021-07-26 | SRC-HC-360012409372 | Fantasy Football Glossary and Terms |
 | 2021-08-05 | SRC-HC-115003927611 | League Types |
 | 2025-02-21 | SRC-HC-115003939192 | Roster Slots (Defense) |
-| 2025-02-21 | SRC-HC-360000099732 | Scoring & Stat Corrections |
 | 2025-12-11 | SRC-HC-115003883612 | Playoff Scoring |
 
-**Why it matters.** Lineup lock behavior, the correction deadline, and the
-D/ST fumble rule are all load-bearing and all rest on text five or more years
-old. Work this list top-down under RM-01.
+**Why it matters.** Lineup lock behavior and the D/ST slot catalog are
+load-bearing and rest on text five or more years old. Work this list top-down
+under RM-01, the seasonal handbook audit, which is issue #351.
+
+**Three rows left it on September 6, 2026, and the reason differs.** Roster
+Settings and Scoring & Stat Corrections were republished on August 18 with
+their text intact, so the claims resting on them are unchanged and merely
+better dated. The D/ST fumble article was retired outright, its text folded
+into the D/ST Scoring article, and `SCOR-C13` now cites that one.
 
 It is complete rather than illustrative on purpose: a partial list read as a
 priority order sends a maintainer to a 2025 source while a 2020 one under a
 live scoring claim goes unvisited.
 
 It is also a query over `publisher_edited` in `sources.yaml` frozen into prose,
-so it is only true until a source is added or re-verified. Nothing here can
-keep it true — issue #81 should assert it against `sources.yaml` and fail when
-they disagree, which is the only version of this that survives being
-forgotten.
+so it is only true until a source is added or re-verified. Nothing keeps it
+true automatically; a revalidation re-runs the query and rewrites the table,
+which is what the September 6 pass did.
 
 ---
 
@@ -191,10 +194,12 @@ The trade review window's lack of a mode field beside it is
 `docs/research/espn-read-capability-matrix.md` §4.1, established there across
 three payloads and a write rather than from this one read.
 
-**Two things sit against claims elsewhere in the handbook, and neither is
-resolved here.** `MECH-SCHD` says every ESPN football league is head to head
-with a knockout league as an exception; two of the six templates score
-`WEEKLY_ALL_PLAY_POINTS`, so knockout is not the only one. And `TRAD-C06` gives
+**Two things sit against claims elsewhere in the handbook.** `MECH-SCHD` said
+every ESPN football league is head to head with a knockout league as the
+exception; two of the six templates score `WEEKLY_ALL_PLAY_POINTS`, so knockout
+is not the only one. The September 6 review carried that into `SCHD-C29`, which
+states the departure and sends the reader to the league's own scoring type.
+And `TRAD-C06` gives
 the default veto threshold as 50% of the uninvolved teams, which is where the
 "4 out of 10" in O-04 comes from; the 18 team Knockout template also defaults
 to 4, where half its uninvolved teams would be 8, so the default is a flat

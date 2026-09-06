@@ -4,11 +4,12 @@ title: League settings and their lock schedule
 topics: [settings, lock-times, lm-tools, configuration, retroactivity]
 applicability: ESPN Fantasy Football; the lock schedule applies to LM leagues
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-115003862932
   - SRC-HC-115003873831
   - SRC-HC-115003914792
+  - SRC-HC-115003914992
   - SRC-HC-360000041232
   - SRC-HC-360000072252
   - SRC-HC-360000140951
@@ -80,7 +81,8 @@ may be **increased** during the season but never **decreased** [LSET-C06].
 ## Lifecycle and timing
 
 1. **Creation** — basic settings are chosen; in a Standard league they are
-   final, and a later change requires a league referendum.
+   final once submitted, and a later change takes a league vote through League
+   Referenda [LSET-C13].
 2. **Preseason** — everything in the LM's control is editable, and edits to
    draft settings email every manager in the league [LSET-C10].
 3. **Draft start** — the largest group of settings locks permanently.
@@ -139,3 +141,4 @@ point here, since ESPN's legend defines only one draft-related value.
 | LSET-C10 | documented | SRC-HC-360000140951 | Draft-setting edits notify every manager by email. |
 | LSET-C11 | documented | SRC-HC-360000072252 | Player-universe change resets draft lists. |
 | LSET-C12 | documented | SRC-HC-115003862932 | Temporary undroppable-list toggle is documented. |
+| LSET-C13 | documented | SRC-HC-115003914992 | Settings submitted at creation change only by league vote through League Referenda. |

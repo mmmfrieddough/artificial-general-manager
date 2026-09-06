@@ -4,7 +4,7 @@ title: Waivers and free agency
 topics: [acquisitions, waivers, free-agency, faab, waiver-order, claims, drops]
 applicability: ESPN Fantasy Football, all league types
 season: 2026
-last_verified: 2026-08-15
+last_verified: 2026-09-06
 evidence:
   - SRC-HC-115003862932
   - SRC-HC-115003863672
@@ -82,13 +82,20 @@ different articles; both name the same acquisition mechanism [WAIV-C22].
 | Setting | What it decides | Who may change it, and when |
 | --- | --- | --- |
 | Player Acquisition System | Which of the four systems above | LM, until the draft starts [WAIV-C01] |
-| Waiver Period | Days a player stays on waivers. LM options are No Waivers, 1 Day (default), and 2 Days | LM, any time in season [WAIV-C05]. But see [WAIV-C32 · contradictory] |
+| Waiver Period | Days a player stays on waivers. LM options are No Waivers, 1 Day (default), and 2 Days | LM, any time in season [WAIV-C05], with a caveat below |
 | Waiver Order | Whether the order resets weekly on inverse standings or only moves a successful claimant to last | LM, any time in season [WAIV-C12] |
 | Season Signing Limit | Cap on acquisitions across the season | LM, any time in season [WAIV-C19] |
 | Matchup Signing Limit | Cap on acquisitions within one matchup period | LM, any time in season [WAIV-C19] |
 | Observe ESPN's Undroppable Player List | Whether ESPN's undroppable list is enforced | LM, any time in season [WAIV-C18] |
 
 Players acquired by trade do not count against signing limits [WAIV-C20].
+
+**Whether waivers can be switched off mid-season is documented both ways.**
+"No Waivers" is named as one of the four acquisition systems, which lock at the
+start of the draft, and as a value of the Waiver Period setting, which ESPN says
+the LM may change at any time during the season
+[WAIV-C32 · contradictory]. Read the league's current acquisition system rather
+than assuming either answer.
 
 ## Lifecycle and timing
 
