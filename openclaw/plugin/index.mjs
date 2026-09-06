@@ -1,0 +1,29 @@
+#!/usr/bin/env node
+// Run it to print the length of what this contributes to a turn, which is what
+// the deploy's context probe holds the assembled prompt against.
+
+import { fileURLToPath } from "node:url";
+
+import { assembleCore } from "./mechanics.mjs";
+
+// The runtime prepends this under a header of its own, so it is bound by no
+// bootstrap file cap and keeps no filename.
+function systemContext() {
+  return assembleCore();
+}
+
+export default {
+  id: "agm-context",
+  name: "AGM context",
+  description: "Puts the ESPN mechanics core in front of every turn.",
+  register(api) {
+    // Assembled per turn rather than once: it takes under a millisecond against
+    // a 15,000 ms budget, and reading from disk each time means a corrected
+    // module reaches the next turn rather than the next restart.
+    api.on("before_prompt_build", () => ({ prependSystemContext: systemContext() }));
+  },
+};
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.stdout.write(`${systemContext().length}\n`);
+}

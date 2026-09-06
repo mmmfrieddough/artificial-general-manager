@@ -7,6 +7,7 @@ belong to one installation:
 ```json
 {
   "agents": { "defaults": { "workspace": "<absolute path to the assembled workspace>" } },
+  "plugins": { "load": { "paths": ["<absolute path to openclaw/plugin>"] } },
   "channels": { "telegram": { "allowFrom": ["<owner telegram user id>"] } }
 }
 ```
@@ -20,6 +21,12 @@ just assembled. Each writes the whole file, so an installation value added by
 hand does not survive the next run. The repository's `README.md` covers where
 the two values come from for a local run, and `infra/README.md` covers how the
 deployment holds them.
+
+The plugin path is here for a plainer reason: `plugins.load.paths` resolves a
+relative entry against the working directory, so the entry has to be absolute
+and a checkout and the host do not agree on it. `openclaw/plugin/README.md`
+covers what the plugin contributes. Getting this one wrong is loud, since
+`plugins.allow` then names a plugin nothing found and the run says so.
 
 The workspace path is here rather than in `openclaw.json` because getting it
 wrong is otherwise silent: the runtime falls back to a stock personal-assistant
@@ -342,9 +349,17 @@ took the refusal as the file being unreadable, and told the owner so instead of
 reconciling anything. The memory layer the agent actually writes is `read` and
 `edit` over its two files, which are allowlisted above.
 
-`plugins.allow` names only what would not load otherwise. The memory plugin
+`plugins.allow` is a positive allowlist and names two things. `openai` is the
+provider plugin the route needs. `agm-context` is this repository's own, which
+puts the mechanics core at the head of the system prompt and is the only plugin
+here that a `plugins.load.paths` entry has to find. The memory plugin
 loads because it owns the memory slot, and the Telegram plugin because its
 channel is enabled, so neither appears there and neither is optional.
+
+Widening that list is a reviewed capability change rather than a configuration
+edit, and admitting this one was recorded as a decision.
+`openclaw/plugin/README.md` carries what it contributes and the two ways it
+stops working quietly.
 
 `tools.deny` matches nothing today, since the `minimal` profile admits far less
 than the denials exclude. It is there for the edit that widens the profile or

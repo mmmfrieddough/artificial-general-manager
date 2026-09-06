@@ -8,12 +8,12 @@ anything else.
 """
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum, auto
 
-from .eligibility import SlotGraph, build_slot_graph
+from .eligibility import build_slot_graph
 from .locks import (
     BindingDeadline,
     LockState,
@@ -104,17 +104,6 @@ class LineupValidation:
     empty seat, so this is a fact about the lineup rather than a fault."""
 
 
-def placeable_slots(
-    players: Iterable[LineupPlayer], *, starting_slots: Mapping[int, int]
-) -> SlotGraph:
-    """Where a lineup change may put each of these players: ESPN's eligibility
-    for him, and the slot he already holds."""
-    return build_slot_graph(
-        {player.player_id: player.eligible_slots | {player.slot} for player in players},
-        starting_slots=starting_slots,
-    )
-
-
 def validate_lineup_change(
     players: Sequence[LineupPlayer],
     placements: Sequence[Placement],
@@ -140,7 +129,13 @@ def validate_lineup_change(
         if player.player_id in roster:
             raise ValueError(f"player {player.player_id} is on the roster twice")
         roster[player.player_id] = player
-    graph = placeable_slots(roster.values(), starting_slots=starting_slots)
+    graph = build_slot_graph(
+        {
+            player_id: player.eligible_slots | {player.slot}
+            for player_id, player in roster.items()
+        },
+        starting_slots=starting_slots,
+    )
     locks = player_locks(
         {player_id: player.game for player_id, player in roster.items()}, now=now
     )

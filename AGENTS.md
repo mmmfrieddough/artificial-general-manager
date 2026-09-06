@@ -51,7 +51,7 @@ them as a set is not the intended entry point.
 | you need the sequencing the plan set or a release gate it named; current delivery order is the GitHub milestones | `docs/roadmap.md` |
 | you are working in `tools/` | that tool's own README, and the research document it cites |
 | you are touching ESPN wire behaviour, football data, or draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts. `docs/research/README.md` carries how to investigate and record one, and a wire fact you learn while implementing is appended to the document that owns it |
-| the change touches the mechanics handbook, its modules, or its evidence | `knowledge/espn-mechanics/README.md` — canonical source; generated artifacts belong in `openclaw/workspace/mechanics/` |
+| the change touches the mechanics handbook, its modules, or its evidence | `knowledge/espn-mechanics/README.md` — canonical source; `openclaw/plugin/README.md` covers the core it puts in every prompt and the modules the workspace installs, and `just mechanics` rewrites the second |
 | you are running the agent from a checkout | `README.md` |
 | an outside issue or pull request needs placing, or setup instructions change | `CONTRIBUTING.md` |
 

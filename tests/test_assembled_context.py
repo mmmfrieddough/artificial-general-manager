@@ -73,6 +73,7 @@ def _state(
     measured: int = 6_000,
     injected_files: bool = True,
     missing: bool = False,
+    prepended: str = "",
 ) -> Path:
     """A workspace and the records one turn leaves behind it."""
     workspace = tmp_path / WORKSPACE
@@ -131,7 +132,8 @@ def _state(
         },
         {
             "type": "context.compiled",
-            "data": _compiled(system_prompt, trigger, cut_field),
+            # The runtime reports its own prompt before a plugin prepends to it.
+            "data": _compiled(prepended + system_prompt, trigger, cut_field),
         },
         {"type": "model.completed", "data": {"usage": {"input": measured}}},
     ]
@@ -159,7 +161,11 @@ def _state(
 
 
 def _emit(
-    state: Path, output: Path, token: str = TOKEN, workspace: Path | None = None
+    state: Path,
+    output: Path,
+    token: str = TOKEN,
+    workspace: Path | None = None,
+    plugin_system: int = 0,
 ) -> subprocess.CompletedProcess[str]:
     installed = state.parent / WORKSPACE
     return subprocess.run(
@@ -180,6 +186,8 @@ def _emit(
             str(output),
             "--secret-env",
             "TELEGRAM_BOT_TOKEN",
+            "--plugin-system-chars",
+            str(plugin_system),
         ],
         check=False,
         capture_output=True,
@@ -356,3 +364,35 @@ def test_a_short_file_fails_even_where_the_prompt_was_not_recorded(
 
     assert result.returncode == 1
     assert "FAIL injected size equals raw size" in result.stdout
+
+
+def test_a_handbook_the_hook_failed_to_prepend_fails(tmp_path: Path) -> None:
+    """`before_prompt_build` fails open on its own budget, so a turn that lost
+    the handbook completes normally and leaves one log line behind it.
+    """
+    state = _state(tmp_path)
+
+    result = _emit(state, tmp_path / "artifact.md", plugin_system=71_406)
+
+    assert result.returncode == 1
+    assert "FAIL the plugin's system context reached the prompt" in result.stdout
+    assert "against an expected 71,406" in result.stdout
+
+
+@pytest.mark.parametrize("cut_field", [None, "systemPrompt"])
+def test_a_prepended_handbook_passes_and_is_measured(
+    tmp_path: Path, cut_field: str | None
+) -> None:
+    """The handbook puts this installation's prompt permanently past the record
+    limit, so the marker's own count is what the deployed path reads.
+    """
+    handbook = "# ESPN mechanics\n" + "Rules the agent needs.\n" * 200
+    state = _state(
+        tmp_path, prepended=f"---\n\n{handbook}\n\n---\n\n", cut_field=cut_field
+    )
+
+    result = _emit(state, tmp_path / "artifact.md", plugin_system=len(handbook))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "PASS the plugin's system context reached the prompt" in result.stdout
+    assert "| plugin system context |" in result.stdout
