@@ -69,16 +69,17 @@ def test_a_team_nobody_has_claimed_still_parses() -> None:
 
 
 def test_owner_names_are_what_espn_holds_rather_than_what_it_generates() -> None:
-    # The handle is generated on every account seen, so it stands in only
-    # where ESPN holds no name at all, and a name is passed through as typed:
-    # a placeholder surname and a padded team name are ESPN's, not ours to fix
-    # into something a member never entered.
+    # A name is passed through as typed: the placeholder surname is ESPN's and
+    # not ours to fix into something the member never entered. The padding on
+    # the team name is ESPN's too, and that one is stripped.
     shared = team_body(4, seed=1, owners=[SWID, OTHER_SWID, NAMELESS_SWID])
     shared["name"] = "    Aqua Mafia"
 
     (team,) = parse_teams({"teams": [shared], "members": MEMBERS})
 
-    assert team.owners == ("John Smith", "Karen *", "ESPNFAN7990198060")
+    # The third owner is a member ESPN names nothing for, and its generated
+    # handle identifies nobody, so it is left out rather than standing in.
+    assert team.owners == ("John Smith", "Karen *")
     assert team.name == "Aqua Mafia"
 
 

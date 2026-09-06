@@ -27,8 +27,10 @@ class Team:
     reports no owner."""
 
     owners: tuple[str, ...]
-    """The owners' names as ESPN holds them, in `owner_ids` order. ESPN does
-    not check them, so one can be a placeholder such as a lone `*`."""
+    """The owners' names as ESPN holds them. ESPN does not check them, so one
+    can be a placeholder such as a lone `*`, and a member it names nothing for
+    is left out, which makes this shorter than `owner_ids` rather than
+    padded."""
 
     record: TeamRecord
     playoff_seed: int
@@ -51,16 +53,18 @@ def _record(payload: Mapping[str, Any]) -> TeamRecord:
 
 
 def _member_names(payload: Mapping[str, Any]) -> dict[str, str]:
-    """Each member's name by id.
+    """Each member ESPN names, by id.
 
-    `mTeam` carries a first and last name; the view-less body carries only a
-    generated `ESPNFAN` handle, which stands in where no name arrives.
+    `mTeam` is what carries a first and last name. A member with neither is
+    absent here rather than present under an empty one, since the handle ESPN
+    would otherwise be named by is generated and identifies nobody.
     """
-    names: dict[str, str] = {}
+    names = {}
     for member in payload.get("members") or ():
         parts = (member.get("firstName"), member.get("lastName"))
         name = " ".join(part for part in parts if part)
-        names[member["id"]] = name or member.get("displayName") or ""
+        if name:
+            names[member["id"]] = name
     return names
 
 
@@ -69,7 +73,7 @@ def _team(payload: Mapping[str, Any], names: Mapping[str, str]) -> Team:
     owner_ids = tuple(payload.get("owners") or ())
     return Team(
         team_id=payload["id"],
-        # Stored as typed, leading spaces included.
+        # ESPN stores a team name as typed, padding included.
         name=payload["name"].strip(),
         abbrev=payload["abbrev"],
         owner_ids=owner_ids,

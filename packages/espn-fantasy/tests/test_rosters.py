@@ -5,6 +5,8 @@ import pytest
 from conftest import FakeClock, build_client
 from espn_fantasy import read_roster, read_rosters
 from espn_fantasy.rosters import parse_roster, parse_rosters
+
+SEASON = 2026
 from espn_fantasy.transport import EspnUnavailableError
 
 pytestmark = pytest.mark.anyio
@@ -80,7 +82,7 @@ def roster_body(team_id: int) -> dict[str, object]:
 
 
 def test_each_slot_carries_the_player_assigned_to_it() -> None:
-    roster = parse_roster({"id": 4, "roster": roster_body(4)})
+    roster = parse_roster({"id": 4, "roster": roster_body(4)}, season=SEASON)
 
     assert roster.team_id == 4
     assert [
@@ -103,7 +105,8 @@ def test_every_team_keeps_its_own_roster() -> None:
                 {"id": 1, "roster": roster_body(1)},
                 {"id": 4, "roster": roster_body(4)},
             ]
-        }
+        },
+        season=SEASON,
     )
 
     assert [roster.team_id for roster in rosters] == [1, 4]

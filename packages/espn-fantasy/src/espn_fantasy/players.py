@@ -244,17 +244,22 @@ def parse_player(entry: Mapping[str, Any], *, stats: bool = True) -> Player:
     )
 
 
-def weekly_projection(entry: Mapping[str, Any]) -> StatLine | None:
-    """The weekly projection ESPN attached to a pool entry, where it sent one.
+def weekly_projection(
+    entry: Mapping[str, Any], *, season: int, scoring_period: int
+) -> StatLine | None:
+    """The projection ESPN attached to a pool entry for one week.
 
     A view taking no `X-Fantasy-Filter` carries whichever surfaces ESPN
-    chooses, so a record this does not recognize is passed over rather than
-    failing the read it arrived in.
+    chooses, so the week is matched rather than assumed: another week's
+    figure, and a record shaped in a way this does not recognize, are both
+    passed over rather than answering for the week that was asked about.
     """
     for stat in entry["player"].get("stats") or ():
         if (
             stat.get("statSourceId") == _SOURCE_IDS[StatKind.PROJECTION]
             and stat.get("statSplitTypeId") == _SPLIT_IDS[StatHorizon.WEEK]
+            and stat.get("seasonId") == season
+            and stat.get("scoringPeriodId") == scoring_period
         ):
             return _stat_line(stat)
     return None

@@ -24,8 +24,6 @@ from espn_fantasy import (
     RosterEntry,
     RosterStructure,
     ScoringRule,
-    StatHorizon,
-    StatKind,
     Team,
     TeamRecord,
     TradeRules,
@@ -199,7 +197,7 @@ class TeamRoster:
     team_name: str
     owners: tuple[str, ...]
     is_yours: bool
-    scoring_period: int | None
+    scoring_period: int
     players: tuple[RosterSlot, ...]
 
 
@@ -321,14 +319,7 @@ def _team_roster(
         team_name=team.name,
         owners=team.owners,
         is_yours=roster.team_id == your_team_id,
-        scoring_period=next(
-            (
-                entry.projection.surface.scoring_period
-                for entry in entries
-                if entry.projection is not None
-            ),
-            None,
-        ),
+        scoring_period=names.current_scoring_period,
         players=tuple(_roster_slot(entry, names) for entry in entries),
     )
 
@@ -387,11 +378,6 @@ class DraftBoardBuild:
     unranked_by_espn: int
     """Candidates ESPN publishes no draft rank for, which the board reads as
     players the draft is expected to leave rather than as missing data."""
-
-
-SURFACE_NAMES = frozenset(
-    f"{kind.value}:{horizon.value}" for kind in StatKind for horizon in StatHorizon
-)
 
 
 def build_server(
@@ -591,7 +577,7 @@ def build_server(
         ranking rather than by the stat, where `points` is not points per
         unit. A category this does not name arrives as `stat 240`.
 
-        `lineup.slots` is how many of each slot a team starts, and a slot the
+        `lineup.slots` is how many of each slot a team carries, and a slot the
         league does not field is absent rather than present at zero. `Bench`
         and `IR` hold a player without starting one, and every other slot
         scores. `OP` is the only starting slot besides `QB` that a
@@ -721,6 +707,7 @@ def build_server(
             season=installation.season,
             league_id=installation.league_id,
             team_id=wanted,
+            scoring_period=names.current_scoring_period,
         )
         return _team_roster(roster, names, your_team_id=installation.team_id)
 
@@ -735,7 +722,10 @@ def build_server(
         installation = read_installation()
         names = await league_names(installation)
         rosters = await read_rosters(
-            espn, season=installation.season, league_id=installation.league_id
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            scoring_period=names.current_scoring_period,
         )
         return tuple(
             _team_roster(roster, names, your_team_id=installation.team_id)
@@ -811,7 +801,7 @@ def build_server(
         player_ids: Sequence[int] | None = None,
         pool_statuses: Sequence[str] | None = None,
         slot_ids: Sequence[int] | None = None,
-        limit: int | None = None,
+        limit: int | None = DEFAULT_POOL_LIMIT,
     ) -> PlayerReport:
         read = await read_players(
             espn,
@@ -923,6 +913,10 @@ def build_server(
         who the market rates rather than who is worth the most here, and
         `limit` cuts it. What falls past the bound is absent for that reason
         and not because ESPN holds nothing.
+
+        **A result too large for one reply is cut, and what is missing is not
+        marked**, so raise `limit` in steps and carry what each call returned
+        rather than asking for the pool at once.
 
         `scoring_period` is the period to project, and defaults to the one the
         league is on. It moves what each player is projected for and never who

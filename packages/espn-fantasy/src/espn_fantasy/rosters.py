@@ -20,9 +20,9 @@ class RosterEntry:
 
     player: Player
     projection: StatLine | None
-    """The weekly projection ESPN attaches to a roster unasked, for whichever
-    week it chooses; the surface names that week. Nothing where it sent none.
-    """
+    """The projection ESPN attaches to a roster unasked, for the week the read
+    named. Nothing where no week was named, and nothing where ESPN attached
+    none for it."""
 
 
 @dataclass(frozen=True)
@@ -31,31 +31,48 @@ class Roster:
     entries: tuple[RosterEntry, ...]
 
 
-def _entry(payload: Mapping[str, Any]) -> RosterEntry:
+def _entry(
+    payload: Mapping[str, Any], *, season: int, scoring_period: int | None
+) -> RosterEntry:
     entry = payload["playerPoolEntry"]
     return RosterEntry(
         lineup_slot_id=payload["lineupSlotId"],
         status=payload["status"],
         injury_status=payload.get("injuryStatus"),
         player=parse_player(entry, stats=False),
-        projection=weekly_projection(entry),
+        projection=(
+            None
+            if scoring_period is None
+            else weekly_projection(entry, season=season, scoring_period=scoring_period)
+        ),
     )
 
 
-def parse_roster(payload: Any) -> Roster:
+def parse_roster(
+    payload: Any, *, season: int, scoring_period: int | None = None
+) -> Roster:
     """Build one team's roster from its own sub-resource, which answers with
-    the team alone rather than with a league document."""
+    the team alone rather than with a league document.
+
+    `scoring_period` is the week a projection is kept for; without one no
+    projection is read, since the set ESPN attaches here is its own choice.
+    """
     payload = payload or {}
     roster = payload.get("roster")
     if roster is None:
         raise ValueError("a team with no roster")
     return Roster(
         team_id=payload["id"],
-        entries=tuple(_entry(entry) for entry in roster["entries"]),
+        entries=tuple(
+            _entry(entry, season=season, scoring_period=scoring_period)
+            for entry in roster["entries"]
+        ),
     )
 
 
-def parse_rosters(payload: Any) -> tuple[Roster, ...]:
+def parse_rosters(
+    payload: Any, *, season: int, scoring_period: int | None = None
+) -> tuple[Roster, ...]:
     """Build every team's roster from the league-level `mRoster` view.
 
     A body carrying no view at all lists the teams without their rosters, so a
@@ -65,4 +82,7 @@ def parse_rosters(payload: Any) -> tuple[Roster, ...]:
     entries = (payload or {}).get("teams")
     if entries is None:
         raise ValueError("no teams")
-    return tuple(parse_roster(entry) for entry in entries)
+    return tuple(
+        parse_roster(entry, season=season, scoring_period=scoring_period)
+        for entry in entries
+    )

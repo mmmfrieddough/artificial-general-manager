@@ -95,6 +95,11 @@ def player_body(*stats: dict[str, object]) -> dict[str, object]:
                     "proTeamId": 8,
                     "injuryStatus": "ACTIVE",
                     "injured": False,
+                    "draftRanksByRankType": {
+                        "STANDARD": {"rank": 3, "rankType": "STANDARD"},
+                        "PPR": {"rank": 1, "rankType": "PPR"},
+                        "SUPERFLEX": {"rank": None, "rankType": "SUPERFLEX"},
+                    },
                     "stats": list(stats),
                 },
             }
@@ -185,3 +190,15 @@ async def test_the_request_names_every_surface_the_recent_window_would_drop() ->
     # The unbounded read costs megabytes, so the default is never it.
     assert sent["limit"] > 0
     assert "sortPercOwned" in sent
+
+
+async def test_the_market_ordering_a_board_prices_against_is_kept() -> None:
+    # A board reads an absent rank as a player the draft is expected to leave,
+    # so a rank ESPN published and this dropped prices a whole position
+    # against nobody, and the board that comes out looks ordinary.
+    _, players = await read_one(player_body(SEASON_PROJECTION))
+
+    (player,) = players
+    # A rank ESPN carries as null is absent rather than zero, which would sort
+    # ahead of every real one.
+    assert player.draft_ranks == {"STANDARD": 3, "PPR": 1}

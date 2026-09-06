@@ -75,6 +75,10 @@ deployed installation's read cache rather than through a live call, against
 the production league and the September 5 test capture. It adds one section
 and one row to §4.2 and corrects that table's reading of `displayName`.
 
+The roster sub-resource in §2 was read for every team in the league on
+**September 6, 2026**, which settles that it is not scoped to the reading
+account the way the draft board on the neighbouring view is.
+
 The player filter grammar, §5, gained two rows on **September 6, 2026**, read
 against the same league through the project's own transport adapter:
 `filterSlotIds` narrows the pool by lineup eligibility, and a key ESPN does not
@@ -112,7 +116,7 @@ repeating it.
 | Address | Returns | Notes |
 |---|---|---|
 | `GET {READS}/seasons/{season}/segments/0/leagues/{id}?view=…` | One league document per view | The whole surface below except the two rows after it |
-| `GET {READS}/seasons/{season}/segments/0/leagues/{id}/teams/{teamId}?view=mRoster` | `{id, roster}` only | 110 KB against 486 KB for the whole-league `mRoster`. The only way to read one roster without the other three, since the filter grammar has no `teams` key: see §5. The roster it returns is identical to that team's entry in the whole-league read |
+| `GET {READS}/seasons/{season}/segments/0/leagues/{id}/teams/{teamId}?view=mRoster` | `{id, roster}` only | 110 KB against 486 KB for the whole-league `mRoster`. The only way to read one roster without the other three, since the filter grammar has no `teams` key: see §5. The roster it returns is identical to that team's entry in the whole-league read. **It answers for any team in the league**, not the reading account's own alone: all four teams read on September 6, 2026, each with its own 16 entries, and an id the league does not hold returns `404`. That is unlike `?view=mTeam`, whose `draftStrategy` is scoped to the reading session's own team (§7) |
 | `GET {READS}/seasons/{season}/segments/0/leagues/{id}/transactions/?view=mTransactions2` | A **bare JSON array**, not `{"transactions": […]}` | Same records as the league-level view |
 | `GET {READS}/seasons/{season}/segments/0/leagues/{id}/transactions/?view=mPendingTransactions` | `200` with a **zero-byte body** | Pending items are not served here even when they exist; use the league-level view |
 | `GET {READS}/seasons/{season}/segments/0/leagues/{id}/communication/?view=kona_league_communication` | `{topics}` | Accepts a `topics` filter; see §8 |
