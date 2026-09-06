@@ -16,6 +16,7 @@
       and a name there is no external check for the host to ping, and it runs
       unmonitored.
 
+# Before the host is touched, so a key the service refuses leaves it as it was.
 - ansible.builtin.import_tasks: register-check.yml
 
 # The provider's image ships `PasswordAuthentication yes`, so this is the line
@@ -289,8 +290,6 @@
     - Restart Fantasy Events
     - Restart the gateway
 
-# Its own task rather than an entry in the loop above: those units restart the
-# gateway when they change, and this pair restarts only the timer.
 - name: Install the liveness units
   ansible.builtin.template:
     src: "{{ item }}.j2"

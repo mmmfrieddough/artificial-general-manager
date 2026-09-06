@@ -1,7 +1,4 @@
 ---
-# From the machine running the play, and before anything on the host changes,
-# so that a key the service refuses stops the run with the host as it was.
-# Matched by name and converged like the provider's resources.
 - name: Register the external liveness check
   ansible.builtin.uri:
     url: "{{ agm_healthchecks_api }}/checks/"
@@ -25,7 +22,8 @@
   failed_when: false
   changed_when: agm_check.status == 201
 
-# Apart from the task above, whose every word is hidden with the answer.
+# Asserted separately: the task above is no_log, so a failure there would be
+# censored rather than named.
 - name: Stop when the check was not registered
   ansible.builtin.assert:
     that: agm_check.status in [200, 201]

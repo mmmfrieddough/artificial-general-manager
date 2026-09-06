@@ -10,6 +10,7 @@
        | selectattr('name', 'equalto', agm_check_name) | list }}
   delegate_to: localhost
   register: agm_retired
+  # The answer is the check, ping URL included.
   no_log: true
   failed_when: false
   changed_when: true

@@ -34,8 +34,6 @@ jobs:
       - run: |
           uv sync --group deploy
           uv run ansible-galaxy collection install -r infra/ansible/requirements.yml
-      # The playbook refuses without the key before it destroys anything, and
-      # retires the check last, after the host is gone.
       - name: Delete the server, the firewall, and the external liveness check
         env:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}

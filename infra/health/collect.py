@@ -75,9 +75,8 @@ class Disk:
 @dataclass(frozen=True)
 class Espn:
     """`bound_at` is when the league was bound with a credential pair, and
-    `unbound` says why it is not. The pair itself is never opened: its presence
-    is the only fact needed here. `unreadable` is why the reads could not be
-    read, which is the collector's failure rather than ESPN's."""
+    `unbound` says why it is not. `unreadable` is the collector's own failure
+    to read the reads, not ESPN's."""
 
     bound_at: float | None
     reads: dict[str, float]
@@ -189,8 +188,7 @@ def read_last_reads() -> dict[str, float]:
 
 def read_last_turn(state_dir: Path) -> float | None:
     """The last completed run that counted as activity, from the index the
-    runtime keeps of its sessions. Dashboard information only: turns have no
-    promised cadence, so this never becomes an alarm."""
+    runtime keeps of its sessions."""
     index = state_dir / "agents" / AGENT / "sessions" / "sessions.json"
     try:
         sessions = json.loads(index.read_text(encoding="utf-8"))

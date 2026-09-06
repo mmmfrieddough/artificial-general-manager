@@ -15,17 +15,15 @@ agm_owner_telegram_id: "{{ lookup('env', 'AGM_OWNER_TELEGRAM_ID') }}"
 # rather than the gateway's, so it is declared on the server that runs it.
 agm_espn_write_mode: "{{ lookup('env', 'AGM_ESPN_WRITE_MODE') | default('disabled', true) }}"
 
-# The read-write key for the Healthchecks.io project. It registers the check
-# from the machine running the play and never reaches the host, which holds
-# only the ping URL the registration answers with.
+# The read-write key for the Healthchecks.io project, used from the machine
+# running the play. It never reaches the host.
 agm_healthchecks_api_key: "{{ lookup('env', 'HEALTHCHECKS_API_KEY') }}"
 
 # The management API the check is registered with. The self-hosted build
 # answers the same API at its own address.
 agm_healthchecks_api: https://healthchecks.io/api/v3
 
-# Seconds between pushes, which is also the period the check expects one in.
-# One value, so the timer and the check cannot disagree.
+# Seconds between pushes, and the period the check expects one in.
 agm_health_period: 300
 
 # Seconds the check waits past the period before it alerts. Longer than a
@@ -40,8 +38,8 @@ agm_state_dir: /var/lib/openclaw
 
 agm_source_dir: /opt/agm
 
-# The units the host runs, which are also the ones its liveness signal reports
-# on.
+# Each is reported on by the liveness signal, so each has to read as active
+# while healthy.
 agm_units:
   - agm-workspace.service
   - fantasy-events.service

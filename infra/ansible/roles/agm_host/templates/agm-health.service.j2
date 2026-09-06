@@ -8,14 +8,12 @@ After={{ agm_units | join(' ') }}
 Type=oneshot
 User={{ agm_user }}
 Group={{ agm_group }}
-# The ping URL is a bearer token. systemd reads the file as root before the
-# service drops privileges, so the collector's user never has to.
+# A file rather than an Environment= line: the unit is world-readable and the
+# ping URL is a bearer token.
 EnvironmentFile={{ agm_config_dir }}/health.env
 # The copied repository is root's, so its bytecode cache is not writable from
 # here and every run would compile the packages again.
 Environment=PYTHONPYCACHEPREFIX={{ agm_state_dir }}/pycache
-# From the copied repository and its environment, where the packages that own
-# the state layout it reads are.
 ExecStart={{ agm_source_dir }}/.venv/bin/python3 {{ agm_source_dir }}/infra/health/collect.py \
     --state-dir {{ agm_state_dir }} \
 {% for unit in agm_units %}
