@@ -55,6 +55,7 @@ from .reads import (
     read_transactions,
 )
 from .rosters import Roster, RosterEntry
+from .stats import STAT_NAMES
 from .teams import Team, TeamRecord
 from .transactions import (
     EXECUTED,
@@ -71,6 +72,7 @@ __all__ = [
     "EXECUTED",
     "LAST_PROJECTED_WEEK",
     "POSITION_NAMES",
+    "STAT_NAMES",
     "AcquisitionRules",
     "ActivityMessage",
     "ActivityTopic",

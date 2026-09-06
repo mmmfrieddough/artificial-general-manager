@@ -9,6 +9,7 @@ from espn_fantasy import (
     DEFAULT_POOL_LIMIT,
     LAST_PROJECTED_WEEK,
     POSITION_NAMES,
+    STAT_NAMES,
     AcquisitionRules,
     ConnectionCheck,
     ConnectionHealth,
@@ -91,12 +92,55 @@ class LeagueOverview:
 
 
 @dataclass(frozen=True)
+class ScoringLine:
+    category: str
+    points: float
+    by_position: Mapping[str, float]
+    is_reverse: bool
+
+
+@dataclass(frozen=True)
+class LineupRules:
+    slots: Mapping[str, int]
+    lineup_lock: str
+    roster_lock: str
+    uses_undroppable_list: bool
+
+
+@dataclass(frozen=True)
 class LeagueSettings:
     scoring_type: str
-    scoring_rules: tuple[ScoringRule, ...]
-    roster: RosterStructure
+    scoring: tuple[ScoringLine, ...]
+    lineup: LineupRules
     acquisition: AcquisitionRules
     trade: TradeRules
+
+
+def _scoring_line(rule: ScoringRule) -> ScoringLine:
+    return ScoringLine(
+        category=STAT_NAMES.get(rule.stat_id, f"stat {rule.stat_id}"),
+        points=rule.points,
+        by_position={
+            # ESPN keys these 16 for a defence, which is the same id in the
+            # position and lineup slot spaces, so no read distinguishes them.
+            POSITION_NAMES.get(position, f"position {position}"): points
+            for position, points in rule.points_overrides.items()
+        },
+        is_reverse=rule.is_reverse,
+    )
+
+
+def _lineup_rules(roster: RosterStructure) -> LineupRules:
+    return LineupRules(
+        slots={
+            roster.lineup_slot_names.get(slot, f"slot {slot}"): count
+            for slot, count in roster.lineup_slot_counts.items()
+            if count
+        },
+        lineup_lock=roster.lineup_lock,
+        roster_lock=roster.roster_lock,
+        uses_undroppable_list=roster.uses_undroppable_list,
+    )
 
 
 PRO_TEAM_MAX_AGE = 3600.0
@@ -538,29 +582,26 @@ def build_server(
         """The rules this league enforces, as ESPN holds them.
 
         `scoring_type` is ESPN's own token for how a matchup is decided, and
-        `scoring_rules` carries one entry per stat the league scores. `points`
-        is awarded per unit of that stat, and `points_overrides` replaces it
-        for a single id, `16` being a defence in ESPN's position and slot
-        spaces alike. Most rules score a defence through an override alone and
-        leave `points` at zero, so
-        `points` by itself gives every defence nothing. `is_reverse` marks a
-        rule settled by league ranking rather than by the stat, and `points`
-        on one of those is not points per unit.
+        `scoring` carries one entry per category the league scores, named as
+        ESPN's own scoring page names it. `points` is awarded per unit of that
+        category. `by_position` scores it differently for the positions it
+        names, and most defensive categories are scored that way alone, with
+        `points` left at zero: reading `points` by itself gives a defence
+        nothing on those. `is_reverse` marks a category settled by league
+        ranking rather than by the stat, where `points` is not points per
+        unit. A category this does not name arrives as `stat 240`.
 
-        `roster.lineup_slot_counts` is how many of each slot a team carries,
-        and a slot the league does not use is present with a count of zero
-        rather than absent. `roster.lineup_slot_names` says what those ids
-        mean, in ESPN's own abbreviations. `Bench` and `IR` hold a player
-        without starting one and every other slot carrying a count starts and
-        scores. `OP` is the only starting slot besides `QB` that a quarterback
-        is eligible for, so those two counts together are how many
+        `lineup.slots` is how many of each slot a team starts, and a slot the
+        league does not field is absent rather than present at zero. `Bench`
+        and `IR` hold a player without starting one, and every other slot
+        scores. `OP` is the only starting slot besides `QB` that a
+        quarterback is eligible for, so those two counts together are how many
         quarterbacks the lineup can start, and `FLEX` takes none. A slot
-        carrying a count that `lineup_slot_names` does not name is one nothing
-        here has decoded: what it admits is unknown, and that quarterback
-        count cannot be read off a lineup fielding one. `lineup_lock` and
-        `roster_lock` are ESPN's own tokens for when a started player and the
-        roster itself lock, and a league may set the roster one coarser than
-        the lineup one.
+        arriving as `slot 22` is one nothing here has decoded: what it admits
+        is unknown, and that quarterback count cannot be read off a lineup
+        fielding one. `lineup.lineup_lock` and `lineup.roster_lock` are ESPN's
+        own tokens for when a started player and the roster itself lock, and a
+        league may set the roster one coarser than the lineup one.
 
         `acquisition.acquisition_type` is the only field saying whether the
         league runs waivers at all rather than straight free agency. Every
@@ -581,10 +622,8 @@ def build_server(
         one. A window of zero is a setting a league can hold rather than a
         sign that review is switched off.
 
-        A limit that is null is no limit, wherever one appears. The lineup
-        slots above are the only ids anything here translates; the remaining
-        ids and tokens are ESPN's own, and the ones keying a map arrive as
-        strings rather than as numbers.
+        A limit that is null is no limit, wherever one appears. The remaining
+        tokens are ESPN's own.
         """
         installation = read_installation()
         league = await read_league(
@@ -592,8 +631,8 @@ def build_server(
         )
         return LeagueSettings(
             scoring_type=league.scoring_type,
-            scoring_rules=league.scoring_rules,
-            roster=league.roster,
+            scoring=tuple(_scoring_line(rule) for rule in league.scoring_rules),
+            lineup=_lineup_rules(league.roster),
             acquisition=league.acquisition,
             trade=league.trade,
         )

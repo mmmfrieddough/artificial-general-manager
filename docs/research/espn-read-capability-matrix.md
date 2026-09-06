@@ -80,6 +80,10 @@ against the same league through the project's own transport adapter:
 `filterSlotIds` narrows the pool by lineup eligibility, and a key ESPN does not
 recognize is dropped rather than refused.
 
+The scoring-category names, §4.1.1, were read from the client bundle on
+**September 6, 2026**, because no league read carries them and a rule reaches a
+reader as a bare id without them.
+
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
 asset. What it yields is what ESPN's own client believes, which is **weaker than
@@ -210,6 +214,7 @@ that nightly task finishing.
 | `…isUsingUndroppableList` | `mSettings` | yes | always | Whether `player.droppable` can be false |
 | `…allowHealthyIRPlayer`, `…autoPilotEnabledForInactivity` | `allon` only | **absent from `mSettings`** | always | IR legality, auto-pilot |
 | `settings.scoringSettings.scoringItems` | `mSettings` | yes | always | League-applied scoring (`docs/research/espn-draft-api.md` §8.1) |
+| `…scoringItems[].statId` | `mSettings` | yes | always | The category, by id. **No read of ESPN's carries the names**, and the client bundle is where they were taken from (§4.1.1) |
 | `…scoringItems[].pointsOverrides` | `mSettings` | yes | **populated on most rules** | **Per-position scoring, and it carries the figure rather than qualifying it.** 27 of 46 rules here, every one keyed `16`, and 20 of those read `points: 0.0` with the real value only in the override. A scorer reading `points` alone gives a defence nothing on those 20. **Untested:** `16` is a defence in the position and lineup-slot id spaces alike, so which one keys this map is not distinguished by any league read so far |
 | `…scoringSettings.scoringType` | `mSettings` | yes | always | How a matchup is decided. `H2H_POINTS` observed |
 | `settings.scoringSettings.usingFractionalScoring`, `…maxDecimalsUsed` | `allon` only | **absent from `mSettings`** | always | How a point value should be read |
@@ -244,6 +249,27 @@ POST {WRITES}/…/leagues/2078126874/settings?scoringPeriodId=0
 write echo carry no mode field either, so this is not an artifact of picking the
 wrong view. What should establish the mode instead is `OQ-ESPN-07`; this record
 does not answer it.
+
+#### 4.1.1 The scoring categories are named only in the client bundle
+
+**Client bundle, September 6, 2026.** A league's scoring names each category by
+`statId` alone, and nothing in `mSettings`, the player views, or any other read
+here carries a name for one. The fantasy client holds the table:
+`cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, 222 football
+entries each with an `abbrev`, a `description`, and the `id` the wire uses.
+`espn_fantasy.stats` is that table, and 46 of 46 of the test league's rules are
+covered by it.
+
+**The bundle carries one table per sport over a shared id space**, so a naive
+extraction returns another sport's names rather than missing: taking the first
+match for each id gave `3` as `Assists` and `53` as `Team Offensive Rebounds`,
+where football has `Passing Yards` and `Each reception`. Anchor on the football
+array, which is the one holding the passing categories, or the result is
+plausible and wrong throughout.
+
+Spot-checked against this league's own values: `3` `Passing Yards` at `0.04` is
+a point per 25 yards, `53` `Each reception` at `1.0` is full PPR, and `89`
+`0 points allowed` carries five points to a defence in its override.
 
 ### 4.2 Teams and the waiver order
 
