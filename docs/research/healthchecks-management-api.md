@@ -55,6 +55,12 @@ matters for the body discipline: the status block and nothing else.
 The free plan monitors twenty checks and keeps a hundred log entries per
 check, neither of which this exercise approached. Telegram and email are both
 configurable on a free project and were attached to the check by
-`channels: "*"`. Whether a notification arrives is the half no API reports:
-the transitions above are recorded, and delivery is observed at the phone and
-the inbox rather than here. The terms were not reviewed.
+`channels: "*"`. The terms were not reviewed.
+
+Delivery is the half no API reports, and it was observed at the owner's phone:
+each `down` transition produced a notification naming the check, its period,
+its ping count, and the stored body in full, so the reason the collector wrote
+is what the owner reads without reaching the host. A check created and never
+pinged also alerted once its own grace passed, which is the dead-man's-switch
+behaviour the design depends on and the reason an unused check is retired
+rather than left standing.
