@@ -1,7 +1,9 @@
 # Product Roadmap
 
 **Status:** Delivery plan, frozen on September 6, 2026. Not updated as work
-lands; current delivery order is the GitHub milestones and their tracker issues.
+lands; current delivery order is the GitHub milestones and their tracker issues. Instructions in the body about keeping this or another document
+current, and claims that it controls over implementation, are frozen text and
+no longer apply.
 
 This roadmap orders capabilities against two fixed external dates, and within
 each phase by dependency and then by expected edge. It does not imply that

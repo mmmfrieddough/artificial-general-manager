@@ -8,7 +8,7 @@ Statuses:
 - **Accepted:** authoritative unless superseded.
 - **Superseded:** replaced by a later ADR.
 
-A record that supersedes or amends an earlier one names it in its own status line, and the earlier record's status line gains the pointer back: a reader who arrives at the older record has no other way to learn that a later one changed it. That pointer is the whole obligation. Which requirements or sections a decision rewrote is not recorded, because the specifications are frozen and the record itself is the current statement. Add the row to the table below at the same time.
+A record that supersedes or amends an earlier one names it in its own status line, and the earlier record gains the pointer back, in its status line or an `**Amended by:**` line: a reader who arrives at the older record has no other way to learn that a later one changed it. That pointer is the whole obligation. Which requirements or sections a decision rewrote is not recorded, because the specifications are frozen and the record itself is the current statement. Add the row to the table below at the same time.
 
 | ADR | Decision | Status |
 |---|---|---|
@@ -71,5 +71,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0057](0057-owner-telegram-id-held-as-a-secret.md) | The owner's Telegram id is held as a deployment secret rather than a variable | Accepted |
 | [0058](0058-one-player-one-team-correlation.md) | A move is one player and one team, matched inside a window | Accepted |
 | [0059](0059-wake-procedure-in-a-skill.md) | The wake's procedure is a skill, and the wake file leaves ordinary turns | Accepted |
+| [0060](0060-frozen-specifications.md) | The specifications are frozen and the queue carries the obligations they held | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

@@ -91,8 +91,8 @@ removing it, because it makes the release gates unfalsifiable.
 The strongest alternative, and the one most likely to be revisited. ESPN is
 undocumented and drifts between seasons, and a replay suite would catch a
 changed field before it reached production. Rejected because ESPN drift is
-loud under the governing rule, the RM-02 seasonal audit already
-schedules a seasonal re-validation against the live surface, and a fixture
+loud under the governing rule, the RM-02 seasonal audit re-validates against
+the live surface, and a fixture
 corpus captured in August proves only what August looked like. The cost of
 being wrong here is a visible parse failure during a week the owner is using
 the system, not a silent wrong answer.

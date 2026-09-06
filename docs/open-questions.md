@@ -2,7 +2,9 @@
 
 **Status:** The questions that were open on September 6, 2026, frozen with the
 assumption each proceeded under. Not updated: a question raised or answered since
-is an issue, and the answer is in the pull request or ADR that settled it.
+is an issue, and the answer is in the pull request or ADR that settled it. Instructions in the body about keeping this or another document
+current, and claims that it controls over implementation, are frozen text and
+no longer apply.
 
 This file contains only unresolved questions and assumptions. Resolved
 decisions belong in `docs/adr/`; requirements belong in

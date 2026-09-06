@@ -3,7 +3,9 @@
 **Status:** Design intent, frozen on September 6, 2026. Not updated when
 something here is built, changed, or dropped: what is built is what the code and
 the deployed workspace say, and a decision taken since the freeze is an ADR
-under `docs/adr/`.
+under `docs/adr/`. Instructions in the body about keeping this or another document
+current, and claims that it controls over implementation, are frozen text and
+no longer apply.
 
 ## 1. Architectural drivers
 

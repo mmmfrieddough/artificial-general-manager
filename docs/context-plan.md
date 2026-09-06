@@ -2,7 +2,9 @@
 
 **Status:** Context inventory, frozen on September 6, 2026. Not updated as the
 context changes; the measured composition comes from the assembled-context
-artifact that `infra/assembled-context/README.md` describes.
+artifact that `infra/assembled-context/README.md` describes. Instructions in the body about keeping this or another document
+current, and claims that it controls over implementation, are frozen text and
+no longer apply.
 
 ## 1. Purpose
 

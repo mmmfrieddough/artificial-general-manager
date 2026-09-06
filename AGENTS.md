@@ -68,10 +68,11 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   this one. Neither may absorb the mechanics handbook (`OQ-CONTEXT-03`).
 
 - **A document's authority is declared in its own status line.** Read it before
-  trusting the contents. The specifications under `docs/` are frozen design
-  intent: where one conflicts with the code, the deployed workspace, or a later
-  ADR, the code and the ADR win. A design that has not been applied is not
-  current structure, however finished it reads.
+  trusting the contents. A frozen specification is design intent: where one
+  conflicts with the code, the deployed workspace, or a later ADR, the code and
+  the ADR win. A design that has not been applied is not current structure,
+  however finished it reads. `docs/testing-strategy.md` and
+  `docs/conduct-policy.md` are not frozen: they state rules that still apply.
 
 - **`docs/archive/` is history and is not extended.** It holds what was
   observed about the OpenClaw release the project runs on. Read a record there
@@ -187,7 +188,9 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   built, changed, or dropped. A decision that departs from one is an ADR, and
   the specification is left as it was. An observation about an external system
   is a dated record under `docs/research/`, produced by a `type: research`
-  issue. Nothing else about a change is written into `docs/`.
+  issue. Beyond those two a change writes nothing into `docs/`, except to
+  `docs/testing-strategy.md` and `docs/conduct-policy.md`, which state rules
+  rather than design and are edited when a rule changes.
 
 - **An unresolved choice is an issue, not an ADR and not a document.** File it
   `type: decision` or `type: research`. One only the live league can answer
