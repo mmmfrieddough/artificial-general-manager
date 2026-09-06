@@ -2,15 +2,17 @@
 # category, so coverage can be checked rather than trusted.
 #
 # An earlier pass of this session read part of the corpus and reported
-# having read all of it. This file exists so that the same mistake
-# fails a check instead of surviving as a sentence: issue #81 should
-# assert that every article id here is either cited in sources.yaml or
-# carries an exclusion reason, and that the two sets do not overlap.
+# having read all of it. This file exists so that the same mistake is
+# caught by a count instead of surviving as a sentence: every article id
+# here is either cited in sources.yaml or carries an exclusion reason,
+# and the two sets do not overlap. Nothing asserts that on every change;
+# `reconciled` records the last pass that did.
 
 schema: espn-mechanics/corpus@1
 category: 360000094171   # ESPN Fantasy Football
 retrieved: 2026-08-15
 verified: 2026-08-16      # re-fetched; 144 live ids matched 144 held
+reconciled: 2026-09-06    # 105 cited in sources.yaml + 39 excluded = 144, no overlap
 article_count: 144
 cited: 105
 excluded: 39

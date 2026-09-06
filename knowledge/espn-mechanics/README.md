@@ -72,7 +72,7 @@ nothing supports an inference, the claim is `unresolved` and says so.
 
 ## Build contract
 
-Consumed by the deterministic build (issue #80) and its validation (issue #81):
+Consumed by the assembly that puts the handbook in the agent's context (issue #66):
 
 - Each module is Markdown with a YAML frontmatter block carrying `id`, `title`,
   `topics`, `applicability`, `season`, `last_verified`, and `evidence`.
