@@ -1,4 +1,18 @@
 ---
+# There is no usable default for a key, and the role refuses an empty one.
+hetzner_host_deploy_public_key: ""
+
+# Applied only when a server is created, so adding one converges nothing on a
+# host that already exists.
+hetzner_host_extra_ssh_keys: []
+
+# The provider wants a name per key, and matches a registered key by it. A key
+# renamed here is registered again under the new name, which the provider
+# refuses while the old one holds the same material.
+hetzner_host_ssh_keys: >-
+  {{ [{"name": "deploy", "public_key": hetzner_host_deploy_public_key}]
+     + hetzner_host_extra_ssh_keys }}
+
 hetzner_host_location: nbg1
 hetzner_host_server_type: cx23
 

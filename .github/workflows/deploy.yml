@@ -16,6 +16,10 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      # Through the environment rather than an expression in a script: an
+      # installation value substituted into a shell would run as part of it.
+      DEPLOY_OVERRIDES: ${{ vars.DEPLOY_OVERRIDES || '{}' }}
     steps:
       # Before the server exists, because one created without the values needed
       # to install onto it is a billed machine the run cannot finish with.
@@ -51,6 +55,14 @@ jobs:
               exit 1
               ;;
           esac
+      - name: Write the deploy key and derive its public half
+        env:
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+        run: |
+          install -d -m 700 "$RUNNER_TEMP/ssh"
+          install -m 600 /dev/null "$RUNNER_TEMP/ssh/deploy"
+          printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/ssh/deploy"
+          ssh-keygen -y -f "$RUNNER_TEMP/ssh/deploy" > "$RUNNER_TEMP/ssh/deploy.pub"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -62,21 +74,18 @@ jobs:
       - name: Provision the host
         env:
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
-          # Through the environment rather than expressions in the script: an
-          # installation value substituted into this shell would run as part of
-          # it.
-          HETZNER_HOST_NAME: ${{ vars.HETZNER_HOST_NAME }}
-          HETZNER_HOST_SSH_KEYS: ${{ vars.HETZNER_HOST_SSH_KEYS }}
         run: |
-          # The JSON form: `-e key=value` would pass the list as a string.
+          # The key material goes as JSON, since `-e key=value` splits on
+          # whitespace. The overrides go last, where a later `-e` outranks an
+          # earlier one.
           uv run ansible-playbook infra/ansible/provision.yml \
-            -e hetzner_host_name="$HETZNER_HOST_NAME" \
             -e hetzner_host_address_file="$RUNNER_TEMP/address" \
-            -e "{\"hetzner_host_ssh_keys\": $HETZNER_HOST_SSH_KEYS}"
+            -e "$(jq -n --arg key "$(cat "$RUNNER_TEMP/ssh/deploy.pub")" \
+                    '{hetzner_host_deploy_public_key: $key}')" \
+            -e "$DEPLOY_OVERRIDES"
           echo "Address: $(cat "$RUNNER_TEMP/address")" >> "$GITHUB_STEP_SUMMARY"
       - name: Configure the host
         env:
-          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
           # Read by the role through the environment, so that none of them
           # reaches the process arguments of a task.
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -88,16 +97,10 @@ jobs:
           # Registers the external liveness check from the runner; the host is
           # given only the ping URL that answers.
           HEALTHCHECKS_API_KEY: ${{ secrets.HEALTHCHECKS_API_KEY }}
-          # The check is matched by the same name as the server and firewall.
-          HETZNER_HOST_NAME: ${{ vars.HETZNER_HOST_NAME }}
           # A rebuild yields a new address and the provider installs a fresh
           # host key with it, so there is nothing stable to pin.
           ANSIBLE_HOST_KEY_CHECKING: "false"
         run: |
-          install -d -m 700 "$RUNNER_TEMP/ssh"
-          install -m 600 /dev/null "$RUNNER_TEMP/ssh/deploy"
-          printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/ssh/deploy"
-
           address=$(cat "$RUNNER_TEMP/address")
           # The provider reports the server running well before sshd answers,
           # and the playbook's first task would otherwise be the thing that
@@ -111,10 +114,12 @@ jobs:
             sleep 5
           done
 
+          # The check is matched by the server's name, so the overrides the
+          # server was provisioned under have to reach this play too.
           uv run ansible-playbook infra/ansible/host.yml \
             -i "$address," \
             --private-key "$RUNNER_TEMP/ssh/deploy" \
-            -e agm_check_name="$HETZNER_HOST_NAME"
+            -e "$DEPLOY_OVERRIDES"
       - name: Emit the assembled context and assert its invariants
         env:
           DEPLOY_SSH_PRIVATE_KEY_PATH: ${{ runner.temp }}/ssh/deploy

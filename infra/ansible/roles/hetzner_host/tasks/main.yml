@@ -4,10 +4,12 @@
     that:
       - hetzner_host_name | default("") | length > 0
       - hetzner_host_ssh_keys | default([]) | length > 0
+      - hetzner_host_ssh_keys | map(attribute="public_key", default="") | select("equalto", "") | list | length == 0
     fail_msg: >-
-      hetzner_host_name and at least one hetzner_host_ssh_keys entry are
-      required. An empty list creates a server nobody can log into, and the
-      provider bills it all the same.
+      hetzner_host_name is required, and every hetzner_host_ssh_keys entry
+      needs the material to go with its name; the deploy key's comes from
+      hetzner_host_deploy_public_key. A server with no usable key is one nobody
+      can log into, and the provider bills it all the same.
 
 - name: Register the SSH keys the server is created with
   hetzner.hcloud.ssh_key:
