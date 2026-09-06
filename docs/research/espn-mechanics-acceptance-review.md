@@ -143,11 +143,14 @@ shipped prose.
 **The claim ids themselves are not resolvable by the agent**, and they are not
 free. 337 references cost 1,638 tokens, 9.2% of the artifact, and the tables
 that would define them are stripped by design. What the reasoning requirement
-needs is the state word, which is a fifth of that. Dropping the ids while
-keeping the states is a change to the build rather than to the modules, so it
-belongs with whoever owns the build; the argument against is that an id quoted
-back by the agent, or found in a transcript, leads a maintainer straight to the
-claim.
+needs is the state word, and only 30 of the 337 carry one.
+
+Dropping the ids while keeping the states is a change to the build rather than
+to the modules, and the maintainer has decided it should happen. This review
+left the modules ready for it: every id in the shipped half now sits in `[ID]`
+or `[ID · state]`, so a single rule removes them all, and the one cross-module
+reference in another form was removed. Nothing in the shipped prose defers to an
+id any more, so removing them leaves no sentence pointing at nothing.
 
 ## 7. Limitations a reader should carry
 

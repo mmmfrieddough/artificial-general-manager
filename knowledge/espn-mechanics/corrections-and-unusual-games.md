@@ -100,8 +100,8 @@ documented remedy is for the LM to reverse the manual adjustment [CORR-C11].
 **Platform unavailability is scheduled, not exceptional.** Fantasy Football may
 be inaccessible daily from 4 a.m. to 7 a.m. ET, and on Wednesdays from 4 a.m.
 to 10 a.m. ET [CORR-C12]. Both windows open at 4 a.m. ET, inside the 3-to-5
-a.m. band ESPN gives for waiver processing (`WAIV-C10`), so a run and an outage
-can overlap [CORR-C15 · inferred].
+a.m. band ESPN gives for waiver processing, so a run and an outage can overlap
+[CORR-C15 · inferred].
 
 ## Edge cases
 
