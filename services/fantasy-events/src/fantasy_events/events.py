@@ -5,7 +5,7 @@ wakes reloads state of its own.
 """
 
 import logging
-from collections.abc import Callable, Container, Iterable
+from collections.abc import Awaitable, Callable, Container, Iterable
 from dataclasses import asdict, dataclass
 
 from espn_fantasy import EXECUTED, Transaction
@@ -28,13 +28,14 @@ class Event:
     version: int = ENVELOPE_VERSION
 
 
-type Deliver = Callable[[Event], None]
-"""How an event reaches the agent."""
+type Deliver = Callable[[Event], Awaitable[None]]
+"""How an event reaches the agent. Raising leaves the event undelivered and its
+checkpoint where it was."""
 
 
-def record_only(event: Event) -> None:
-    """Log the event. Stands in for delivery until there is somewhere to
-    deliver to."""
+async def record_only(event: Event) -> None:
+    """Log the event and claim it delivered. What an installation with no
+    Gateway to reach falls back to."""
     _logger.info("event detected", extra={"event": asdict(event)})
 
 
