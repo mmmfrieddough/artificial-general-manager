@@ -239,6 +239,12 @@ _ESPN_STATEMENT: Mapping[EspnPlayerStatus, Participation] = {
 nothing about the game."""
 
 
+def espn_participation(status: EspnPlayerStatus) -> Participation | None:
+    """What one ESPN designation says about playing, or nothing where it is
+    silent."""
+    return _ESPN_STATEMENT.get(status)
+
+
 @dataclass(frozen=True, slots=True)
 class EspnAvailability:
     """ESPN's designation for one player."""
@@ -252,7 +258,7 @@ class EspnAvailability:
 
     def game_statement(self, scope: GameScope) -> Participation | None:
         """ESPN's designation is current standing and carries no game of its own."""
-        return _ESPN_STATEMENT.get(self.status)
+        return espn_participation(self.status)
 
 
 def espn_availability(player: Player, *, observed_at: datetime) -> EspnAvailability:
