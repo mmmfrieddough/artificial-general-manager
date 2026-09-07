@@ -94,6 +94,9 @@
     "message": {
       "actions": {
         "allow": ["send"]
+      },
+      "crossContext": {
+        "allowWithinProvider": false
       }
     }
   },

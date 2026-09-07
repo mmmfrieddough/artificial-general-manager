@@ -556,6 +556,11 @@ confinement here is invocation-time rather than absence. `NFR-SEC-013` says that
 is not a substitute, which leaves a gap for the deployed configuration to close
 rather than a setting to copy.
 
+**Two readings here are superseded by ADR 0066**, which measured the untested
+send and the cross-context setting: the reach is the set of chats the bot is in
+rather than what the schema advertises, and the setting does refuse, but not on
+the turns the tool is allowlisted for. That record is the current statement.
+
 ## 11. Configuration mechanism
 
 `OPENCLAW_CONFIG_PATH` pointing at an arbitrary file outside the state
