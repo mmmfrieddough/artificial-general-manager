@@ -193,12 +193,6 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   `docs/testing-strategy.md` and `docs/conduct-policy.md`, which state rules
   rather than design and are edited when a rule changes.
 
-- **An unresolved choice is an issue, not an ADR and not a document.** File it
-  `type: decision` or `type: research`. One only the live league can answer
-  carries the `execution:` label that gates it and states the assumption the
-  work proceeds under meanwhile; prefer instrumentation that records the answer
-  as a byproduct of operating over a probe someone has to remember to run.
-
 - **Adding an ADR means adding its row** to the table in `docs/adr/README.md`,
   and a record it supersedes or amends gains the pointer back in its own status
   line.
