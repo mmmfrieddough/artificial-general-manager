@@ -153,8 +153,9 @@
     delete: true
     rsync_opts:
       # A run from a working checkout must not carry local material onto the
-      # host. `rsync_opts` is word-split, so a dir-merge filter naming
-      # `.gitignore` cannot be passed here and these are listed instead.
+      # host. `.gitignore` is not the list to point at: it is a language
+      # template carrying `build/`, `dist/` and `var/`, so a tracked directory
+      # later named one of those would vanish from the host copy.
       - "--exclude=.git"
       - "--exclude=.venv"
       - "--exclude=.direnv"
@@ -162,6 +163,7 @@
       - "--exclude=__pycache__"
       - "--exclude=captures"
       - "--exclude=.envrc.local"
+      - "--exclude=.run"
       - "--exclude=installation.json"
   notify:
     # The assembly is a oneshot that stays active, so a gateway restart does not

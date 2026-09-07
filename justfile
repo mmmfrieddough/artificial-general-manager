@@ -77,10 +77,7 @@ verify-harness:
 
 agm_secrets := env('XDG_CONFIG_HOME', home_directory() / '.config') / 'agm' / 'secrets.env'
 
-# A checkout is one installation, so what a run accumulates stays in it rather
-# than in a directory every other checkout also opens. The ESPN profile and
-# credentials keep their shared default instead: they record an account rather
-# than a task.
+# Per checkout. The ESPN profile and credentials stay shared.
 agm_run := justfile_directory() / '.run'
 agm_workspace := agm_run / 'workspace'
 agm_state_db := agm_run / 'state.sqlite3'
@@ -99,12 +96,8 @@ agent:
         set +a
     fi
     : "${AGM_OWNER_TELEGRAM_ID:?not found in {{ agm_secrets }}; README.md says what goes in it}"
-    mkdir -p "{{ agm_run }}/openclaw"
     infra/host/assemble-workspace.sh openclaw/workspace openclaw/memory-seed "{{ agm_workspace }}"
-    # Every server reading the cache is given the same file. An MCP child is
-    # launched with a nearly bare environment, so a server left out of this
-    # falls back to the shared default and stops sharing documents with the
-    # rest.
+    # Repeated per server: an MCP child inherits none of this recipe's exports.
     cat >openclaw/config/installation.json <<EOF
     {
       "agents": { "defaults": { "workspace": "{{ agm_workspace }}" } },

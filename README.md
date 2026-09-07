@@ -75,16 +75,15 @@ memory files are left alone once they exist.
 
 `.run/` is the rest of what the run accumulates, and it is ignored by git: the
 Gateway's sessions, trajectories, and scheduled jobs alongside the workspace,
-and the ESPN read cache in `state.sqlite3`. A checkout is one installation, so
-none of it carries into another checkout on the same machine, and removing the
-directory resets that installation to a first run.
+and the ESPN read cache in `state.sqlite3`. None of it carries into another
+checkout on the same machine, and removing the directory resets this
+installation to a first run.
 
-Two things are deliberately outside it. The ESPN league binding and cookies
-stay under `${XDG_STATE_HOME:-$HOME/.local/state}/agm/`, because they record an
-account rather than a piece of work and a checkout without them can exercise no
-ESPN read at all; the agent is handed them once and every checkout on the
-machine is connected. So does the log of what ESPN returned, which is dated
-evidence about ESPN rather than state this run derived.
+Two things stay outside it. The ESPN league binding and cookies sit under
+`~/.local/state/agm/`, because they record an account rather than a piece of
+work and a checkout without them can exercise no ESPN read at all. So does the
+log of what ESPN returned, which is dated evidence about a source rather than
+state this run derived.
 
 Nothing about the run is always-on: scheduled work and event polling stop with
 the machine.
