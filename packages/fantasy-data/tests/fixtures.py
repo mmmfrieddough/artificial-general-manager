@@ -129,31 +129,24 @@ CHRIS_JONES = row(
     game="Questionable",
 )
 
+DALLAS_PHILADELPHIA = strip(("DAL", "Cowboys"), ("PHI", "Eagles"))
+ARIZONA_KANSAS_CITY = strip(("AZ", "Cardinals"), ("KC", "Chiefs"))
+"""The provider writes `AZ` where ESPN writes `ARI`."""
+
 DALLAS_AT_PHILADELPHIA = (
-    strip(("DAL", "Cowboys"), ("PHI", "Eagles"))
-    + club("Cowboys", DIGGS, LAMB)
-    + club("Eagles", BROWN, SMITH)
+    DALLAS_PHILADELPHIA + club("Cowboys", DIGGS, LAMB) + club("Eagles", BROWN, SMITH)
 )
 
 ARIZONA_AT_KANSAS_CITY = (
-    # The provider writes `AZ` where ESPN writes `ARI`.
-    strip(("AZ", "Cardinals"), ("KC", "Chiefs"))
-    + club("Cardinals", HARRISON)
-    + club("Chiefs", CHRIS_JONES)
+    ARIZONA_KANSAS_CITY + club("Cardinals", HARRISON) + club("Chiefs", CHRIS_JONES)
 )
 
 PUBLISHED = page(DALLAS_AT_PHILADELPHIA, ARIZONA_AT_KANSAS_CITY)
 
 PARTIALLY_PUBLISHED = page(
-    strip(("DAL", "Cowboys"), ("PHI", "Eagles"))
-    + awaited("Cowboys")
-    + club("Eagles", BROWN, SMITH)
+    DALLAS_PHILADELPHIA + awaited("Cowboys") + club("Eagles", BROWN, SMITH)
 )
 
-SCAFFOLD_ONLY = page(
-    strip(("DAL", "Cowboys"), ("PHI", "Eagles"))
-    + awaited("Cowboys")
-    + awaited("Eagles")
-)
+SCAFFOLD_ONLY = page(DALLAS_PHILADELPHIA + awaited("Cowboys") + awaited("Eagles"))
 
 NOT_THE_REPORT = "<html><body><h1>Page not found</h1></body></html>"

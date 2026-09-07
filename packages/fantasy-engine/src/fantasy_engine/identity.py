@@ -79,6 +79,16 @@ class Corroborated:
         return self.club is Evidence.DISAGREES and self.position is Evidence.DISAGREES
 
     @property
+    def disagreed(self) -> tuple[str, ...]:
+        """The corroborators naming somebody else, so a caller can report a
+        join made over one without restating which they are."""
+        return tuple(
+            named
+            for named, evidence in (("club", self.club), ("position", self.position))
+            if evidence is Evidence.DISAGREES
+        )
+
+    @property
     def agreement(self) -> int:
         """How well the corroborators back this candidate against another of the
         same name. An attribute neither side published sits between the two,
@@ -94,9 +104,9 @@ class Join:
     """Which candidate an identity joined to, and what was rejected on the way.
 
     `matched` is the one candidate the evidence backs over every other of the
-    same name. Where two are backed equally, `ambiguous` carries them and
-    `matched` is empty, because a join nothing distinguishes is never settled
-    by picking one.
+    same name. Where the strongest is not unique, `matched` is empty and
+    `ambiguous` carries every candidate the name matched, because a join
+    nothing distinguishes is never settled by picking one.
     """
 
     matched: Corroborated | None

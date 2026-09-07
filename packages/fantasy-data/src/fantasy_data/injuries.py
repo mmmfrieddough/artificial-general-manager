@@ -15,7 +15,7 @@ from datetime import datetime
 from enum import Enum
 from html.parser import HTMLParser
 
-from fantasy_engine import Evidence, Identity, join_identity, normalized_name
+from fantasy_engine import Corroborated, Identity, join_identity
 from fantasy_state import (
     AvailabilityAuthority,
     GameDesignation,
@@ -27,6 +27,18 @@ from fantasy_state import (
 from .transport import PageClient
 
 PROVIDER = "nfl.com"
+
+_ESPN_CLUBS = {"AZ": "ARI", "WAS": "WSH"}
+"""The clubs this provider abbreviates differently from ESPN, under ESPN's own
+spelling. The provider's vocabulary moves between seasons, so this is a value to
+maintain rather than a settled fact; a club missing from here disagrees with
+ESPN rather than joining to the wrong player, and the position decides what
+that costs."""
+
+
+def _espn_club(club: str) -> str:
+    return _ESPN_CLUBS.get(club, club)
+
 
 WEEKLY_REPORT = "weekly-injury-report"
 """The cache dataset these pages are held under."""
@@ -143,7 +155,6 @@ class _ReportParser(HTMLParser):
         elif _STRIP_FULLNAME in classes:
             self._fullname = []
         elif tag == "table":
-            self._close_strip()
             self._depth += 1
             if self._team is not None:
                 self._club = self._team
@@ -198,8 +209,6 @@ class _ReportParser(HTMLParser):
             self._cell.append(data)
 
     def _club_named(self, nickname: str) -> str | None:
-        """A heading's nickname under the abbreviation the strip paired it with,
-        and under the nickname itself where the strip named no such club."""
         return self.abbreviations.get(nickname, nickname) or None
 
     def _filing(self) -> bool:
@@ -266,7 +275,7 @@ def parse_weekly_report(
         WeeklyInjuryReport(
             season=season,
             week=week,
-            team=club,
+            team=_espn_club(club),
             player_name=cells[0],
             participation=_PRACTICE.get(
                 cells[3].lower(), PracticeParticipation.UNKNOWN
@@ -296,8 +305,8 @@ def parse_weekly_report(
         observed_at=observed_at,
         age=age,
         rows=rows,
-        teams_awaited=tuple(parser.teams_awaited),
-        clubs=frozenset(parser.abbreviations.values()),
+        teams_awaited=tuple(_espn_club(club) for club in parser.teams_awaited),
+        clubs=frozenset(_espn_club(club) for club in parser.abbreviations.values()),
     )
 
 
@@ -321,29 +330,13 @@ async def read_weekly_report(
     )
 
 
-_PROVIDER_CLUBS = {"ARI": "AZ", "WSH": "WAS"}
-"""ESPN's club abbreviations under the ones this provider writes instead. The
-provider added the second of these between the 2025 and 2026 seasons, so the
-pair is expected to move; a club missing from here disagrees with ESPN rather
-than joining to the wrong player, and the position decides what that costs."""
-
-_ESPN_CLUBS = {provider: espn for espn, provider in _PROVIDER_CLUBS.items()}
-
-
-def espn_club(club: str) -> str:
-    """A club this provider named, under ESPN's abbreviation for it. Anything
-    the two spell alike, and anything neither names, comes back unchanged."""
-    return _ESPN_CLUBS.get(club, club)
-
-
 @dataclass(frozen=True, slots=True)
 class Match:
     """A row joined to a player asked for, and what the rest of the evidence
     said about the join."""
 
     row: WeeklyInjuryReport
-    club: Evidence
-    position: Evidence
+    corroborated: Corroborated
 
 
 @dataclass(frozen=True, slots=True)
@@ -362,13 +355,6 @@ class Selection:
     position both. The name is shared rather than the player being reported."""
 
 
-def _as_published(wanted: Identity) -> Identity:
-    if wanted.club is None:
-        return wanted
-    club = _PROVIDER_CLUBS.get(wanted.club.upper(), wanted.club)
-    return Identity(name=wanted.name, club=club, position=wanted.position)
-
-
 def find_players(report: InjuryReport, wanted: Sequence[Identity]) -> Selection:
     """The rows for these players, joined on the evidence both sources carry."""
     candidates = tuple(
@@ -383,20 +369,10 @@ def find_players(report: InjuryReport, wanted: Sequence[Identity]) -> Selection:
     absent: list[str] = []
     ambiguous: list[str] = []
     contradicted: list[str] = []
-    asked: set[str] = set()
-    for player in wanted:
-        if normalized_name(player.name) in asked:
-            continue
-        asked.add(normalized_name(player.name))
-        join = join_identity(_as_published(player), candidates)
+    for player in dict.fromkeys(wanted):
+        join = join_identity(player, candidates)
         if join.matched is not None:
-            matched.append(
-                Match(
-                    row=report.rows[join.matched.candidate],
-                    club=join.matched.club,
-                    position=join.matched.position,
-                )
-            )
+            matched.append(Match(report.rows[join.matched.candidate], join.matched))
         elif join.ambiguous:
             ambiguous.append(player.name)
         elif join.contradicted:

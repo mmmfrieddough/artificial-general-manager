@@ -13,12 +13,11 @@ from fantasy_data import (
     InjuryReport,
     Match,
     PageClient,
-    espn_club,
     find_players,
     open_client,
     read_weekly_report,
 )
-from fantasy_engine import Evidence, Identity
+from fantasy_engine import Identity
 from fantasy_state import (
     open_read_cache,
     read_installation,
@@ -36,8 +35,8 @@ class RequestedPlayer:
     """One player to ask about, as ESPN describes him."""
 
     name: str
-    club: str
-    position: str
+    club: Annotated[str, Field(min_length=1)]
+    position: Annotated[str, Field(min_length=1)]
 
 
 @dataclass(frozen=True)
@@ -68,16 +67,12 @@ def _reported(match: Match) -> ReportedPlayer:
     row = match.row
     return ReportedPlayer(
         player=row.player_name,
-        club=espn_club(row.team),
+        club=row.team,
         position=row.position,
         practice=row.participation.value,
         designation=row.designation.value,
         reason=row.injury,
-        disagreed=tuple(
-            named
-            for named, evidence in (("club", match.club), ("position", match.position))
-            if evidence is Evidence.DISAGREES
-        ),
+        disagreed=match.corroborated.disagreed,
     )
 
 
@@ -109,9 +104,8 @@ def build_server(connect: Callable[[], PageClient] = open_source) -> MCPServer:
         evidence, because this provider carries no ESPN id and the report is
         mostly players no fantasy lineup starts, several of whom share a name
         with one it does. A generational suffix and an accent on either side
-        are tolerated, and a field left blank is read as evidence you do not
-        hold rather than as a mismatch. Every club named back is in ESPN's
-        spelling too. Ask for the players a decision turns on: the report runs
+        are tolerated, and a club is named back in the spelling it was asked
+        for. Ask for the players a decision turns on: the report runs
         to roughly three hundred rows a week and two in three are at positions
         no fantasy lineup starts. `week` is an NFL week of the season this
         installation is bound to; no other season is reachable.
@@ -189,7 +183,7 @@ def _view(report: InjuryReport, players: Sequence[RequestedPlayer]) -> InjuryRep
         absent=selection.absent,
         ambiguous=selection.ambiguous,
         contradicted=selection.contradicted,
-        clubs_awaited=tuple(espn_club(club) for club in report.teams_awaited),
+        clubs_awaited=report.teams_awaited,
     )
 
 

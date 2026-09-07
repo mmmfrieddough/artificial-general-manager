@@ -82,7 +82,7 @@ def test_an_unpublished_page_reports_every_player_asked_for_as_absent() -> None:
 
 def test_a_club_is_recorded_under_the_abbreviation_the_strip_paired_with_it() -> None:
     report = read(fixtures.PUBLISHED)
-    assert {row.team for row in report.rows} == {"DAL", "PHI", "AZ", "KC"}
+    assert {row.team for row in report.rows} == {"DAL", "PHI", "ARI", "KC"}
 
 
 def test_a_heading_the_strip_never_named_is_no_evidence_against_a_player() -> None:
@@ -94,7 +94,7 @@ def test_a_heading_the_strip_never_named_is_no_evidence_against_a_player() -> No
     selection = find_players(report, [Identity("CeeDee Lamb", "DAL", "TE")])
 
     assert [row.team for row in report.rows] == ["Cowboys"]
-    assert selection.matched[0].club is Evidence.UNKNOWN
+    assert selection.matched[0].corroborated.club is Evidence.UNKNOWN
 
 
 def test_a_strip_that_never_closes_does_not_swallow_the_rows_beneath_it() -> None:
@@ -109,12 +109,16 @@ def test_a_strip_that_never_closes_does_not_swallow_the_rows_beneath_it() -> Non
     assert [row.player_name for row in read(unclosed).rows] == ["CeeDee Lamb"]
 
 
-def test_one_player_asked_about_under_two_clubs_is_still_reported_once() -> None:
+def test_a_second_player_of_the_same_name_is_answered_rather_than_dropped() -> None:
+    # Collapsing the two on the name alone would lose the one the report
+    # actually carries, which is the failure the corroborators exist to avoid.
     selection = find_players(
         read(fixtures.PUBLISHED),
-        [LAMB, Identity("CeeDee Lamb", "PHI", "WR")],
+        [Identity("Chris Jones", "MIN", "WR"), Identity("Chris Jones", "KC", "DT")],
     )
-    assert len(selection.matched) == 1
+
+    assert [match.row.team for match in selection.matched] == ["KC"]
+    assert selection.contradicted == ("Chris Jones",)
 
 
 def test_a_player_reported_by_his_own_club_is_joined_on_every_attribute() -> None:
@@ -122,7 +126,7 @@ def test_a_player_reported_by_his_own_club_is_joined_on_every_attribute() -> Non
     match = selection.matched[0]
 
     assert match.row.player_name == "CeeDee Lamb"
-    assert (match.club, match.position) == (Evidence.AGREES, Evidence.AGREES)
+    assert match.corroborated.disagreed == ()
 
 
 def test_a_club_this_provider_spells_differently_still_agrees() -> None:
@@ -131,7 +135,7 @@ def test_a_club_this_provider_spells_differently_still_agrees() -> None:
     )
     match = selection.matched[0]
 
-    assert (match.row.team, match.club) == ("AZ", Evidence.AGREES)
+    assert (match.row.team, match.corroborated.disagreed) == ("ARI", ())
 
 
 def test_a_traded_player_is_still_reported_and_says_the_club_disagreed() -> None:
@@ -141,7 +145,7 @@ def test_a_traded_player_is_still_reported_and_says_the_club_disagreed() -> None
     match = selection.matched[0]
 
     assert match.row.designation is GameDesignation.QUESTIONABLE
-    assert (match.club, match.position) == (Evidence.DISAGREES, Evidence.AGREES)
+    assert match.corroborated.disagreed == ("club",)
 
 
 def test_a_defensive_player_of_the_same_name_is_refused_rather_than_reported() -> None:
@@ -187,7 +191,7 @@ def test_two_players_of_one_name_are_never_resolved_to_one() -> None:
 
 def test_a_table_that_is_not_a_club_filing_does_not_land_under_the_last_club() -> None:
     stray = fixtures.page(
-        fixtures.strip(("DAL", "Cowboys"), ("PHI", "Eagles"))
+        fixtures.DALLAS_PHILADELPHIA
         + fixtures.club("Cowboys", fixtures.LAMB)
         + "<table><tbody><tr><td>a</td><td>b</td><td>c</td><td>d</td><td>e</td>"
         "</tr></tbody></table>" + fixtures.club("Eagles", fixtures.BROWN)
