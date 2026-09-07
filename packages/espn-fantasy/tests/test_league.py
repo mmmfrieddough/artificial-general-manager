@@ -147,28 +147,13 @@ def test_the_trade_deadline_reads_as_a_moment_rather_than_a_count() -> None:
     assert league.trade.deadline == datetime(2026, 12, 2, 17, 0, tzinfo=UTC)
 
 
-def test_a_window_and_a_threshold_together_are_what_admit_a_vote() -> None:
-    league = parse_league(league_body(revision_hours=24, veto_votes_required=1))
-
-    assert league.trade.veto_vote_possible is True
-
-
-def test_a_threshold_with_no_window_to_reach_it_in_admits_no_vote() -> None:
-    # ESPN accepts this pair and reads it back unchanged, and a trade under a
-    # zero window processes when it is accepted, so nothing can be voted on.
+def test_no_review_window_is_carried_beside_the_votes_it_does_not_govern() -> None:
+    # ESPN accepts this pair and reads it back unchanged, so zero hours is a
+    # real setting rather than review being switched off.
     league = parse_league(league_body(revision_hours=0, veto_votes_required=2))
 
-    assert league.trade.veto_vote_possible is False
     assert league.trade.review_window_hours == 0
     assert league.trade.veto_votes_required == 2
-
-
-def test_a_window_with_no_threshold_is_unsettled_rather_than_refused() -> None:
-    # No count of votes overturns a trade, so this is not a vote; and the trade
-    # still waits out the window, so it is not immediate processing either.
-    league = parse_league(league_body(revision_hours=48, veto_votes_required=0))
-
-    assert league.trade.veto_vote_possible is None
 
 
 async def test_an_unhonoured_view_is_not_a_league_without_rules() -> None:

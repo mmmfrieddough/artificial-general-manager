@@ -19,7 +19,6 @@ from espn_fantasy import (
     StatLine,
     Team,
     TeamWeekKind,
-    TradeRules,
     Transaction,
 )
 from fantasy_data import InactiveGame, InactiveState
@@ -101,27 +100,6 @@ def _slot_name(league: League | None, slot_id: int) -> str:
     return league.roster.lineup_slot_names.get(slot_id, f"slot {slot_id}")
 
 
-def _trade_review(trade: TradeRules) -> str:
-    """What happens to a trade once it is accepted."""
-    if trade.veto_vote_possible is False:
-        return (
-            "An accepted trade processes at once: the league sets no review"
-            " window, so no vote is taken on one."
-        )
-    if trade.veto_vote_possible is None:
-        return (
-            f"An accepted trade waits {trade.review_window_hours} hours before"
-            " it processes, and the league sets no veto threshold, so whether a"
-            " vote can be taken on one is unknown."
-        )
-    votes = "vote" if trade.veto_votes_required == 1 else "votes"
-    return (
-        f"An accepted trade waits {trade.review_window_hours} hours for review,"
-        f" and it takes {trade.veto_votes_required} veto {votes} to overturn"
-        " one."
-    )
-
-
 def _league_block(league: League) -> list[str]:
     roster = league.roster
     acquisition = league.acquisition
@@ -172,10 +150,19 @@ def _league_block(league: League) -> list[str]:
         f" {acquisition.waiver_process_hour}, in a zone ESPN does not state."
         f" The order {order}."
     )
+    votes = "vote" if trade.veto_votes_required == 1 else "votes"
+    # A threshold of zero spelled out as a count reads as no votes being needed
+    # to overturn a trade, which is the opposite of what the league set.
+    overturn = (
+        "and the league sets no veto threshold"
+        if trade.veto_votes_required == 0
+        else f"and it takes {trade.veto_votes_required} veto {votes} to overturn one"
+    )
     trades = (
         f"Trades close {_when(trade.deadline)}."
         f" Trades per team: {_limit(trade.max_trades)}."
-        f" {_trade_review(trade)}"
+        f" An accepted trade waits {trade.review_window_hours} hours for review,"
+        f" {overturn}."
     )
     return ["LEAGUE", identity, lineup, locks, acquisitions, waivers, trades]
 

@@ -51,23 +51,21 @@ def test_blocks_run_from_the_season_to_this_turn() -> None:
     assert positions == sorted(positions)
 
 
-def test_a_league_that_reviews_nothing_is_not_described_as_voting() -> None:
-    # ESPN keeps the veto threshold populated under a zero window, so a
-    # sentence built from both numbers reports a vote nobody can cast.
+def test_a_veto_threshold_of_zero_is_not_rendered_as_a_count() -> None:
+    # Spelled out, it reads as no votes being needed to overturn a trade.
     turn = snapshot()
     reviewed = league()
-    unreviewed = replace(
-        reviewed,
-        trade=replace(
-            reviewed.trade,
-            review_window_hours=0,
-            veto_vote_possible=False,
-        ),
+    text = render(
+        replace(
+            turn,
+            league=replace(
+                reviewed, trade=replace(reviewed.trade, veto_votes_required=0)
+            ),
+        )
     )
-    text = render(replace(turn, league=unreviewed))
 
-    assert "no vote is taken on one" in text
-    assert "to overturn one" not in text
+    assert "no veto threshold" in text
+    assert "overturn one" not in text
 
 
 def test_source_text_cannot_close_the_block() -> None:

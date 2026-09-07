@@ -117,16 +117,6 @@ def test_a_scoring_rule_names_its_category_rather_than_its_id() -> None:
 
 
 @pytest.mark.usefixtures("configured")
-def test_whether_a_vote_is_possible_reaches_the_agent_with_the_two_numbers() -> None:
-    # ESPN states this nowhere, so the derived answer is the only thing saying
-    # whether a vote can be cast on another team's trade at all.
-    trade = structured("espn_get_league_settings")["trade"]
-
-    assert trade["veto_vote_possible"] is True
-    assert (trade["review_window_hours"], trade["veto_votes_required"]) == (24, 4)
-
-
-@pytest.mark.usefixtures("configured")
 def test_the_lineup_is_the_slots_this_league_fields() -> None:
     # ESPN lists every slot it defines, most of them zero, and names them in a
     # map beside the counts rather than on them.

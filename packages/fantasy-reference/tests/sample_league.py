@@ -85,7 +85,6 @@ def league(name: str = "Test League") -> League:
             max_trades=None,
             review_window_hours=24,
             veto_votes_required=2,
-            veto_vote_possible=True,
         ),
     )
 

@@ -139,18 +139,12 @@ class TradeRules:
     """Nothing where the league sets no limit."""
 
     review_window_hours: int
-    """How long a trade stays open to review once accepted, which ESPN adds to
-    the acceptance time to publish the moment the trade processes."""
+    """How long a trade stays open to review once accepted. Zero is a setting a
+    league can hold rather than a sign that review is off."""
 
     veto_votes_required: int
-    """How many votes overturn a trade. Independent of the window beside it:
-    ESPN accepts and reads back pairs its own menu does not offer."""
-
-    veto_vote_possible: bool | None
-    """Whether a vote against a trade between other teams can be cast at all,
-    derived from the two numbers above because ESPN reports it nowhere. Nothing
-    where the pair does not settle it, and the trade waits out the window in
-    that case as it would under a vote."""
+    """Independent of the review window beside it: ESPN reports no review mode,
+    and this pair does not encode one."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -222,29 +216,12 @@ def _acquisition(payload: Mapping[str, Any]) -> AcquisitionRules:
     )
 
 
-def _veto_vote_possible(
-    review_window_hours: int, veto_votes_required: int
-) -> bool | None:
-    # The window settles it first: a trade with none processes when it is
-    # accepted, so no threshold beside it can be reached.
-    if review_window_hours <= 0:
-        return False
-    if veto_votes_required <= 0:
-        return None
-    return True
-
-
 def _trade(payload: Mapping[str, Any]) -> TradeRules:
-    review_window_hours = payload["revisionHours"]
-    veto_votes_required = payload["vetoVotesRequired"]
     return TradeRules(
         deadline=datetime.fromtimestamp(payload["deadlineDate"] / 1000, UTC),
         max_trades=_limit(payload["max"]),
-        review_window_hours=review_window_hours,
-        veto_votes_required=veto_votes_required,
-        veto_vote_possible=_veto_vote_possible(
-            review_window_hours, veto_votes_required
-        ),
+        review_window_hours=payload["revisionHours"],
+        veto_votes_required=payload["vetoVotesRequired"],
     )
 
 
