@@ -11,13 +11,14 @@ from fantasy_data import (
     FINAL_WEEK,
     FIRST_WEEK,
     InjuryReport,
+    Match,
     PageClient,
     find_players,
     open_client,
     read_weekly_report,
 )
+from fantasy_engine import Identity
 from fantasy_state import (
-    WeeklyInjuryReport,
     open_read_cache,
     read_installation,
     state_path,
@@ -30,6 +31,15 @@ SERVICE = "fantasy-data-mcp"
 
 
 @dataclass(frozen=True)
+class RequestedPlayer:
+    """One player to ask about, as ESPN describes him."""
+
+    name: str
+    club: Annotated[str, Field(min_length=1)]
+    position: Annotated[str, Field(min_length=1)]
+
+
+@dataclass(frozen=True)
 class ReportedPlayer:
     player: str
     club: str
@@ -37,6 +47,7 @@ class ReportedPlayer:
     practice: str
     designation: str
     reason: str | None
+    disagreed: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -48,10 +59,12 @@ class InjuryReportView:
     reported: tuple[ReportedPlayer, ...]
     absent: tuple[str, ...]
     ambiguous: tuple[str, ...]
+    contradicted: tuple[str, ...]
     clubs_awaited: tuple[str, ...]
 
 
-def _reported(row: WeeklyInjuryReport) -> ReportedPlayer:
+def _reported(match: Match) -> ReportedPlayer:
+    row = match.row
     return ReportedPlayer(
         player=row.player_name,
         club=row.team,
@@ -59,6 +72,7 @@ def _reported(row: WeeklyInjuryReport) -> ReportedPlayer:
         practice=row.participation.value,
         designation=row.designation.value,
         reason=row.injury,
+        disagreed=match.corroborated.disagreed,
     )
 
 
@@ -74,7 +88,7 @@ def build_server(connect: Callable[[], PageClient] = open_source) -> MCPServer:
 
     @server.tool()
     async def football_get_injury_report(
-        players: Annotated[Sequence[str], Field(min_length=1)],
+        players: Annotated[Sequence[RequestedPlayer], Field(min_length=1)],
         week: Annotated[int, Field(ge=FIRST_WEEK, le=FINAL_WEEK)],
     ) -> InjuryReportView:
         """What the clubs officially reported about these players this week.
@@ -84,11 +98,16 @@ def build_server(connect: Callable[[], PageClient] = open_source) -> MCPServer:
         Wednesday-to-Friday progression: a player carries at most one row, and
         no daily history is published or available.
 
-        `players` are full names as ESPN spells them, from a roster or the
-        available pool. A generational suffix and an accent on either side are
-        tolerated. Ask for the players a decision turns on: the report runs to
-        roughly three hundred rows a week and two in three are at positions no
-        fantasy lineup starts. `week` is an NFL week of the season this
+        Each of `players` is one player as ESPN describes him, copied from a
+        roster or the available pool: `name` in full, `club` the NFL
+        abbreviation, `position` the one ESPN gives him. All three are
+        evidence, because this provider carries no ESPN id and the report is
+        mostly players no fantasy lineup starts, several of whom share a name
+        with one it does. A generational suffix and an accent on either side
+        are tolerated, and a club is named back in the spelling it was asked
+        for. Ask for the players a decision turns on: the report runs
+        to roughly three hundred rows a week and two in three are at positions
+        no fantasy lineup starts. `week` is an NFL week of the season this
         installation is bound to; no other season is reachable.
 
         `published` is what to read before anything else.
@@ -104,8 +123,16 @@ def build_server(connect: Callable[[], PageClient] = open_source) -> MCPServer:
         the club filed nothing about them, which is a club's silence rather
         than a statement that a player practiced fully or will play.
         `ambiguous` are names matching more than one row; nothing picks one.
+        `contradicted` are players whose name was on the report over another
+        player's club and position both, so the row was refused rather than
+        joined; nothing more is reported about them than about an absent one.
         `clubs_awaited` are clubs whose heading rendered with no filing under
         it, so a player of theirs under `absent` is a filing still to come.
+
+        `disagreed` on a reported row names the evidence that did not match
+        while the rest did, `club` after a trade and `position` where the two
+        sources classify a player differently. One disagreement leaves the join
+        standing; it is worth reading before acting on a surprising row.
 
         `designation` is the club's own: `out` is a hard exclusion, while
         `questionable` and `doubtful` are forecasts and neither excludes a
@@ -133,16 +160,29 @@ def build_server(connect: Callable[[], PageClient] = open_source) -> MCPServer:
     return server
 
 
-def _view(report: InjuryReport, players: Sequence[str]) -> InjuryReportView:
-    selection = find_players(report, players)
+def _view(report: InjuryReport, players: Sequence[RequestedPlayer]) -> InjuryReportView:
+    selection = find_players(
+        report,
+        [
+            # A field left blank says nothing about the player, and reading it
+            # as a disagreement would refuse him a row over his own name.
+            Identity(
+                name=player.name,
+                club=player.club.strip() or None,
+                position=player.position.strip() or None,
+            )
+            for player in players
+        ],
+    )
     return InjuryReportView(
         season=report.season,
         week=report.week,
         published=report.state.value,
         age_seconds=report.age,
-        reported=tuple(_reported(row) for row in selection.rows),
+        reported=tuple(_reported(match) for match in selection.matched),
         absent=selection.absent,
         ambiguous=selection.ambiguous,
+        contradicted=selection.contradicted,
         clubs_awaited=report.teams_awaited,
     )
 

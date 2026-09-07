@@ -26,6 +26,14 @@ from .draft_recap import (
     rank_rosters,
 )
 from .eligibility import SlotGraph, build_slot_graph
+from .identity import (
+    Corroborated,
+    Evidence,
+    Identity,
+    Join,
+    join_identity,
+    normalized_name,
+)
 from .lineups import (
     LineupFault,
     LineupPlayer,
@@ -67,9 +75,13 @@ __all__ = [
     "BindingDeadline",
     "BoardCandidate",
     "BoardEntry",
+    "Corroborated",
     "Deviation",
     "DraftedPick",
+    "Evidence",
     "ExpectedPoints",
+    "Identity",
+    "Join",
     "Lineup",
     "LineupCandidate",
     "LineupFault",
@@ -105,6 +117,8 @@ __all__ = [
     "calibrate_baselines",
     "compare_lineup_scenarios",
     "convert_preseason_projections",
+    "join_identity",
+    "normalized_name",
     "optimize_current_lineup",
     "owner_pick_numbers",
     "player_locks",
