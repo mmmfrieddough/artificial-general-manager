@@ -20,6 +20,7 @@ from .credentials import (
 from .draft import DraftPick, DraftRecord, DraftSchedule
 from .files import replace_json
 from .league import (
+    BENCH_SLOT,
     INJURED_RESERVE_SLOT,
     AcquisitionRules,
     League,
@@ -79,6 +80,7 @@ from .writes import (
 )
 
 __all__ = [
+    "BENCH_SLOT",
     "DEFAULT_POOL_LIMIT",
     "EXECUTED",
     "INJURED_RESERVE_SLOT",

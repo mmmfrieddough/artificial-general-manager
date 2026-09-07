@@ -85,6 +85,16 @@ class RosterStructure:
             if count and slot not in NON_STARTING_SLOTS
         }
 
+    @property
+    def roster_capacity(self) -> int:
+        """How many players the team may hold at once. Injured reserve is out:
+        a player there is held without occupying one of these places."""
+        return sum(
+            count
+            for slot, count in self.lineup_slot_counts.items()
+            if slot != INJURED_RESERVE_SLOT
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class AcquisitionRules:
