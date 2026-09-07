@@ -170,8 +170,11 @@ class _ArticleParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.games: list[_Game] = []
+        # Names here share a namespace with the parser this extends, which has
+        # taken `_pending` since 3.14.7, so they are chosen not to collide with
+        # one it might use.
         self._logos: list[str] = []
-        self._pending: _Game | None = None
+        self._unconfirmed: _Game | None = None
         self._game: _Game | None = None
         self._heading: list[str] | None = None
         self._item: list[str] | None = None
@@ -213,7 +216,7 @@ class _ArticleParser(HTMLParser):
             return
         away, home = self._logos[-2], self._logos[-1]
         self._logos.clear()
-        self._pending = _Game(scope=scope, away=away, home=home, listed=[])
+        self._unconfirmed = _Game(scope=scope, away=away, home=home, listed=[])
         self._club = None
 
     def _club_named(self, heading: str) -> str | None:
@@ -222,16 +225,16 @@ class _ArticleParser(HTMLParser):
         the club rather than carrying the previous one's players on, because a
         list under a club this cannot name is worse than a list nothing claims.
         """
-        game = self._pending or self._game
+        game = self._unconfirmed or self._game
         if game is None or not heading:
             return None
         nicknames = (_nickname(game.scope[0]), _nickname(game.scope[1]))
         wanted = heading.strip().lower()
         if wanted not in nicknames:
             return None
-        if self._pending is not None:
-            self.games.append(self._pending)
-            self._game, self._pending = self._pending, None
+        if self._unconfirmed is not None:
+            self.games.append(self._unconfirmed)
+            self._game, self._unconfirmed = self._unconfirmed, None
         return game.away if wanted == nicknames[0] else game.home
 
     def _add(self, item: str) -> None:
