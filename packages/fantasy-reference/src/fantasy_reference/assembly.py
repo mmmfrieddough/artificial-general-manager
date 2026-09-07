@@ -6,8 +6,8 @@ the same application operations the data MCPs call, and calls no MCP.
 """
 
 import sqlite3
-from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
 
@@ -15,6 +15,7 @@ from espn_fantasy import (
     League,
     LeagueSchedule,
     NflSeasonSchedule,
+    Player,
     PlayerRead,
     Roster,
     Team,
@@ -32,7 +33,13 @@ from espn_fantasy.transport import (
     EspnTransportError,
     EspnUnreadableError,
 )
-from fantasy_state import CACHE_LIFETIME, Installation
+from fantasy_state import (
+    CACHE_LIFETIME,
+    Installation,
+    SqliteProjectionObservations,
+)
+
+PLAYER_FIGURES = "player figures"
 
 SEASON_STRUCTURE = 21600.0
 """Seconds a season-long structure is oriented from before it is asked for
@@ -64,6 +71,12 @@ class SourceNote:
     detail: str
 
 
+def _stored(notes: Sequence[SourceNote], dataset: str) -> bool:
+    return any(
+        note.dataset == dataset and note.state is DatasetState.STORED for note in notes
+    )
+
+
 @dataclass(frozen=True)
 class Snapshot:
     """One outer turn's view of the league.
@@ -81,6 +94,15 @@ class Snapshot:
     schedule: LeagueSchedule | None = None
     pending: tuple[Transaction, ...] | None = None
     notes: tuple[SourceNote, ...] = ()
+    projection_changes: Mapping[int, datetime] = field(default_factory=dict)
+    """When the projection a player carries now was first seen here, by
+    player id."""
+
+    @property
+    def figures_stored(self) -> bool:
+        """Whether the figures are the last ones retrieved rather than ones
+        ESPN answered for this turn."""
+        return _stored(self.notes, PLAYER_FIGURES)
 
 
 async def _dataset[T](
@@ -121,7 +143,58 @@ def _named_players(
     return tuple(sorted(wanted))
 
 
-async def assemble(http: EspnHttpClient, installation: Installation) -> Snapshot:
+def _projected(player: Player, *, season: int, scoring_period: int) -> float | None:
+    line = player.pregame_projection(season=season, scoring_period=scoring_period)
+    return None if line is None else line.points
+
+
+def _projection_changes(
+    projections: SqliteProjectionObservations | None,
+    *,
+    installation: Installation,
+    scoring_period: int,
+    figures: PlayerRead,
+    retrieved: bool,
+) -> Mapping[int, datetime]:
+    """When each projection now in force was first seen here, as a UTC moment."""
+    if projections is None:
+        return {}
+    points = {
+        one.player_id: value
+        for one in figures.players
+        if (
+            value := _projected(
+                one, season=installation.season, scoring_period=scoring_period
+            )
+        )
+        is not None
+    }
+    # A figure served from store is one already seen, so recording it again
+    # would date the value to the turn ESPN refused rather than to the turn it
+    # arrived.
+    if retrieved:
+        projections.observe(
+            season=installation.season,
+            league_id=installation.league_id,
+            scoring_period=scoring_period,
+            points=points,
+        )
+    seen = projections.changed(
+        season=installation.season,
+        league_id=installation.league_id,
+        scoring_period=scoring_period,
+        points=points,
+    )
+    return {
+        player_id: datetime.fromtimestamp(at, UTC) for player_id, at in seen.items()
+    }
+
+
+async def assemble(
+    http: EspnHttpClient,
+    installation: Installation,
+    projections: SqliteProjectionObservations | None = None,
+) -> Snapshot:
     """Read the league as it stands, without letting one refusal cost the rest."""
     notes: list[SourceNote] = []
     where = {"season": installation.season, "league_id": installation.league_id}
@@ -168,12 +241,13 @@ async def assemble(http: EspnHttpClient, installation: Installation) -> Snapshot
     )
 
     figures = None
+    changes: Mapping[int, datetime] = {}
     player_ids = _named_players(roster, pending)
     if league is not None and player_ids:
         scoring_period = league.current_scoring_period
         figures = await _dataset(
             notes,
-            "player figures",
+            PLAYER_FIGURES,
             lambda age: read_players(
                 http,
                 season=installation.season,
@@ -184,6 +258,14 @@ async def assemble(http: EspnHttpClient, installation: Installation) -> Snapshot
             ),
             LIVE,
         )
+        if figures is not None:
+            changes = _projection_changes(
+                projections,
+                installation=installation,
+                scoring_period=scoring_period,
+                figures=figures,
+                retrieved=not _stored(notes, PLAYER_FIGURES),
+            )
 
     return Snapshot(
         run_at=datetime.now(UTC),
@@ -196,4 +278,5 @@ async def assemble(http: EspnHttpClient, installation: Installation) -> Snapshot
         schedule=schedule,
         pending=pending,
         notes=tuple(notes),
+        projection_changes=changes,
     )

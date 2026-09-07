@@ -22,6 +22,7 @@ from espn_fantasy.transport import CACHE_SOURCE
 
 from .logged_reads import LoggingReadCache
 from .observations import open_observations
+from .projections import SqliteProjectionObservations, open_projection_observations
 from .read_cache import open_read_cache
 
 PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
@@ -126,6 +127,11 @@ def open_espn_cache() -> LoggingReadCache:
         open_read_cache(state_path(), source=CACHE_SOURCE),
         open_observations(observations_path(), source=CACHE_SOURCE),
     )
+
+
+def open_projections() -> SqliteProjectionObservations:
+    """The record of when each projection value was first seen here."""
+    return open_projection_observations(observations_path())
 
 
 def bound_league() -> Installation | None:

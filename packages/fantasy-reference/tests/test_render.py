@@ -1,10 +1,12 @@
 """What the rendered reference has to hold true whatever the league looks like."""
 
 from dataclasses import replace
+from datetime import UTC, datetime
 
 from fantasy_reference import CLOSING, OPENING, DatasetState, Snapshot, SourceNote
+from fantasy_reference.assembly import PLAYER_FIGURES
 from fantasy_reference.render import render
-from sample_league import RUN_AT, installation, league, snapshot, teams
+from sample_league import RUN_AT, figures, installation, league, snapshot, teams
 
 BLOCKS = (
     "LEAGUE",
@@ -131,3 +133,91 @@ def test_a_refused_stat_read_costs_the_projections_and_not_the_games() -> None:
     assert '"Benched Receiver", DEN, on bye' in text
     assert "no figures read" in text
     assert "proj " not in text
+
+
+def test_a_clean_installation_shows_espn_figures_and_claims_no_times() -> None:
+    turn = snapshot()
+    assert turn.projection_changes == {}
+
+    text = render(turn)
+
+    assert "proj 18.8," in text
+    assert "first seen here" not in text
+    assert "last retrieved value" not in text
+
+
+def test_a_cached_projection_is_marked_where_the_value_is_read() -> None:
+    text = render(
+        replace(
+            snapshot(),
+            notes=(
+                SourceNote(PLAYER_FIGURES, DatasetState.STORED, "players: HTTP 503"),
+            ),
+        )
+    )
+
+    assert "proj 18.8 (last retrieved value)" in text
+    assert text.count("proj 18.8 (last retrieved value)") == 4
+    assert "players: HTTP 503. What appears above was retrieved earlier" in text
+
+
+def test_a_changed_projection_carries_when_this_system_first_saw_it() -> None:
+    first_seen = datetime(2026, 9, 23, 11, 0, tzinfo=UTC)
+
+    text = render(replace(snapshot(), projection_changes={11: first_seen}))
+
+    assert "proj 18.8 (first seen here Wed 2026-09-23 11:00 UTC)" in text
+    # Every other player's figure is unmarked, so the time is the player's
+    # rather than the turn's.
+    assert text.count("first seen here") == 1
+
+
+def test_a_first_seen_time_is_never_offered_as_espn_s_own() -> None:
+    text = render(
+        replace(
+            snapshot(),
+            projection_changes={11: datetime(2026, 9, 23, 11, 0, tzinfo=UTC)},
+        )
+    )
+
+    assert "ESPN publishes no time of its own for a projection" in text
+    assert text.index("first-seen time is when this reference read") < text.index(
+        "first seen here Wed"
+    )
+
+
+def test_a_cached_projection_that_has_moved_says_both() -> None:
+    text = render(
+        replace(
+            snapshot(),
+            notes=(
+                SourceNote(PLAYER_FIGURES, DatasetState.STORED, "players: HTTP 503"),
+            ),
+            projection_changes={11: datetime(2026, 9, 23, 11, 0, tzinfo=UTC)},
+        )
+    )
+
+    assert (
+        "proj 18.8 (last retrieved value,"
+        " first seen here Wed 2026-09-23 11:00 UTC)" in text
+    )
+
+
+def test_a_player_espn_projects_nothing_for_gains_no_marking() -> None:
+    turn = snapshot()
+    roster = turn.roster
+    assert roster is not None
+    text = render(
+        replace(
+            turn,
+            figures=figures(
+                *(entry.player for entry in roster.entries), projection=None
+            ),
+            notes=(
+                SourceNote(PLAYER_FIGURES, DatasetState.STORED, "players: HTTP 503"),
+            ),
+        )
+    )
+
+    assert "no projection" in text
+    assert "last retrieved value" not in text

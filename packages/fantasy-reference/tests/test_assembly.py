@@ -2,14 +2,25 @@
 
 A refusal that quietly rendered as current state would be acted on, and one
 that quietly blanked a block would leave the turn less oriented with nothing
-saying so.
+saying so. The optional projection record must cost the turn nothing when it
+is absent.
 """
 
+from collections.abc import Mapping
+from datetime import datetime
+from pathlib import Path
+
 import pytest
+from espn_fantasy import PlayerRead
 from espn_fantasy.transport import EspnUnavailableError
 from fantasy_reference import DatasetState, SourceNote
-from fantasy_reference.assembly import _dataset
-from fantasy_state import CACHE_LIFETIME
+from fantasy_reference.assembly import _dataset, _projection_changes
+from fantasy_state import (
+    CACHE_LIFETIME,
+    SqliteProjectionObservations,
+    open_projection_observations,
+)
+from sample_league import SCORING_PERIOD, figures, installation, player
 
 
 class _Reads:
@@ -68,3 +79,49 @@ async def test_a_dataset_with_nothing_stored_is_left_out_and_named() -> None:
 
     assert assembled is None
     assert [note.state for note in notes] == [DatasetState.UNAVAILABLE]
+
+
+def _figures(points: float) -> PlayerRead:
+    return figures(player(11, "Starting Quarterback"), projection=points)
+
+
+def _changes(
+    projections: SqliteProjectionObservations | None,
+    figures: PlayerRead,
+    *,
+    fresh: bool,
+) -> Mapping[int, datetime]:
+    return _projection_changes(
+        projections,
+        installation=installation(),
+        scoring_period=SCORING_PERIOD,
+        figures=figures,
+        retrieved=fresh,
+    )
+
+
+def test_a_figure_served_from_store_is_not_dated_to_the_turn_espn_refused(
+    tmp_path: Path,
+) -> None:
+    # The stored document is keyed by the exact player set asked for, so a
+    # roster that moved sends the turn to a key holding an older figure.
+    clock = iter([100.0, 200.0])
+    projections = open_projection_observations(
+        tmp_path / "observations.sqlite3", now=lambda: next(clock)
+    )
+
+    assert _changes(projections, _figures(18.75), fresh=True) == {}
+    assert _changes(projections, _figures(9.25), fresh=False) == {}
+
+
+def test_a_record_that_cannot_be_read_leaves_the_turn_its_espn_figures(
+    tmp_path: Path,
+) -> None:
+    projections = open_projection_observations(tmp_path / "observations.sqlite3")
+    projections.close()
+
+    assert _changes(projections, _figures(18.75), fresh=True) == {}
+
+
+def test_a_turn_with_no_record_at_all_asks_for_none() -> None:
+    assert _changes(None, _figures(18.75), fresh=True) == {}
