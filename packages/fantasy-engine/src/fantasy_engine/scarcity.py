@@ -7,7 +7,7 @@ starts the lineup demands, which is the half that says whether a shortage is
 actionable at all.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -126,7 +126,7 @@ class SurveySelection:
     rows: tuple[PositionCoverage, ...]
     grid_size: int
     omitted: int
-    """Cells in the uninformative middle, which is most of a normal week."""
+    """Cells in the uninformative middle between the two tails."""
 
     truncated: int
     """Cells the cap dropped, which a shorter horizon is what recovers."""
@@ -189,7 +189,7 @@ def rank_available_players(pool: Sequence[AvailablePlayer]) -> PoolRanking:
 
 
 def required_starts(
-    players: Iterable[CoveragePlayer], *, starting_slots: Mapping[int, int]
+    players: Sequence[CoveragePlayer], *, starting_slots: Mapping[int, int]
 ) -> dict[Position, int]:
     """How many of each position a legal lineup demands.
 
@@ -305,11 +305,13 @@ def select_survey_rows(
     A team that cannot fill its starts and a team with players to spare are
     each half of the same trade, so a deficit-only survey answers half of what
     the grid was computed for. What is dropped is the comfortable middle, which
-    is most of a normal week and carries no information either way.
+    carries no information either way.
 
-    Within the cap rows rank by how far each sits past the tail it qualified
-    under, so the deepest deficits and the largest surpluses are what survives
-    a horizon too long to answer whole.
+    Within the cap every deficit outranks every surplus, and each tail is
+    then ordered by how far past its own threshold a row sits. Surplus is
+    unbounded above where a deficit is not, so ranking the two on one distance
+    would spend the answer on comfortable teams and drop the lineups that
+    cannot be filled.
     """
     kept = [
         row
@@ -317,13 +319,16 @@ def select_survey_rows(
         if row.coverage <= NEAR_MISS or row.coverage >= SURPLUS_FLOOR
     ]
 
-    def severity(row: PositionCoverage) -> tuple[int, int, str, int]:
-        past = (
-            NEAR_MISS - row.coverage
-            if row.coverage <= NEAR_MISS
-            else row.coverage - SURPLUS_FLOOR
+    def severity(row: PositionCoverage) -> tuple[int, int, int, str, int]:
+        short = row.coverage <= NEAR_MISS
+        past = NEAR_MISS - row.coverage if short else row.coverage - SURPLUS_FLOOR
+        return (
+            0 if short else 1,
+            -past,
+            row.team_id,
+            row.position.value,
+            row.scoring_period,
         )
-        return -past, row.team_id, row.position.value, row.scoring_period
 
     ordered = sorted(kept, key=severity)
     return SurveySelection(

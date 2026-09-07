@@ -250,12 +250,13 @@ def test_the_survey_keeps_both_tails_and_drops_the_middle() -> None:
     assert selection.truncated == 0
 
 
-def test_the_cap_keeps_the_severest_of_each_tail_and_says_what_it_dropped() -> None:
-    grid = (row(1, -3), row(2, NEAR_MISS), row(3, SURPLUS_FLOOR + 4))
+def test_the_cap_drops_a_surplus_before_it_drops_any_shortage() -> None:
+    # Surplus runs away above where a deficit cannot, so ranking both tails on
+    # one distance would spend the answer on comfortable teams and drop the
+    # lineups that cannot be filled.
+    grid = (row(1, -1), row(2, SURPLUS_FLOOR + 9), row(3, NEAR_MISS))
 
     selection = select_survey_rows(grid, cap=2)
 
-    # Both tails survive the cap: the deepest deficit and the largest
-    # surplus sit the same distance past the boundary each qualified under.
     assert [line.team_id for line in selection.rows] == [1, 3]
     assert selection.truncated == 1

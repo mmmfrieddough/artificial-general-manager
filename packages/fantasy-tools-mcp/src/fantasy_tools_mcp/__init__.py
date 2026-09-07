@@ -6,6 +6,7 @@ answer rather than the figures an answer was computed from, so a pool larger
 than one tool result and a kickoff no read publishes are both reachable.
 """
 
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -76,7 +77,9 @@ from fantasy_engine import (
     validate_transaction,
 )
 from fantasy_state import (
+    EspnPlayerStatus,
     Installation,
+    espn_availability,
     open_espn_cache,
     read_credentials,
     read_installation,
@@ -387,17 +390,26 @@ def _check_row(check: TransactionCheck) -> TransactionCheckRow:
     )
 
 
-HELD_OUT = frozenset({"OUT"})
-"""ESPN designations that rule a player out of the game in front of him. A
-forecast is not one: questionable and doubtful say a club has not decided."""
+EXCLUDING = frozenset(
+    {
+        EspnPlayerStatus.OUT,
+        EspnPlayerStatus.INJURY_RESERVE,
+        EspnPlayerStatus.SUSPENSION,
+    }
+)
+"""Designations that hold a player out of a game. A forecast is not one:
+questionable and doubtful say a club has not decided."""
 
-WITHDRAWN = frozenset({"INJURY_RESERVE", "SUSPENSION"})
-"""Designations that hold a player out until they are lifted rather than for
-one game, so they reach every week the horizon covers."""
+STANDING = frozenset({EspnPlayerStatus.INJURY_RESERVE, EspnPlayerStatus.SUSPENSION})
+"""Of those, the ones describing where a player stands rather than one game, so
+they reach every week a horizon covers. `OUT` names the game in front of him
+and reaches the period in play alone."""
 
 DEFAULT_HORIZON_WEEKS = 4
 MAX_HORIZON_WEEKS = 8
-DEFAULT_RANKING_LIMIT = 25
+DEFAULT_RANKING_LIMIT = 5
+"""Players per position rather than in total: the answer covers every position
+so that narrowing it is the caller's choice rather than a cut's side effect."""
 
 
 def _market_rows(markets: Sequence[PositionMarket]) -> tuple[MarketRow, ...]:
@@ -486,26 +498,40 @@ def _horizon_games(
     since an unpublished week is not a week off. The platform's lock flag is
     about the period in play, so nothing ahead of it carries one.
     """
-    return {
-        period: _game_for(
-            schedule,
-            player,
-            scoring_period=period,
-            locked=player.lineup_locked and period == current_period,
+    games: dict[int, PlayerGame | None] = {}
+    for period in periods:
+        week = schedule.team_week(player.pro_team_id, period)
+        if week.kind is TeamWeekKind.UNKNOWN:
+            continue
+        if week.kind in (TeamWeekKind.BYE, TeamWeekKind.NO_CLUB):
+            games[period] = None
+            continue
+        games[period] = PlayerGame(
+            kickoff=None if week.game is None else week.game.kickoff,
+            reported_locked=player.lineup_locked and period == current_period,
         )
-        for period in periods
-        if schedule.team_week(player.pro_team_id, period).kind
-        is not TeamWeekKind.UNKNOWN
-    }
+    return games
+
+
+def _period(league: League) -> int:
+    """The week to answer about. ESPN reports nothing as the current period
+    before a season opens, which is not week nothing."""
+    return league.current_scoring_period or 1
+
+
+def _designation(player: Player, *, now: datetime) -> EspnPlayerStatus:
+    """ESPN's own designation, decoded where the tokens are owned."""
+    return espn_availability(player, observed_at=now).status
 
 
 def _ruled_out(
-    player: Player, *, periods: Sequence[int], current_period: int
+    player: Player, *, periods: Sequence[int], current_period: int, now: datetime
 ) -> frozenset[int]:
     """The periods ESPN's designation holds this player out of."""
-    if player.injury_status in WITHDRAWN:
+    status = _designation(player, now=now)
+    if status in STANDING:
         return frozenset(periods)
-    if player.injury_status in HELD_OUT:
+    if status in EXCLUDING:
         return frozenset({current_period})
     return frozenset()
 
@@ -516,6 +542,7 @@ def _coverage_players(
     *,
     periods: Sequence[int],
     current_period: int,
+    now: datetime,
 ) -> tuple[CoveragePlayer, ...]:
     """One team's roster as the weeks ahead find it.
 
@@ -540,7 +567,10 @@ def _coverage_players(
                     current_period=current_period,
                 ),
                 ruled_out=_ruled_out(
-                    entry.player, periods=periods, current_period=current_period
+                    entry.player,
+                    periods=periods,
+                    current_period=current_period,
+                    now=now,
                 ),
             )
         )
@@ -548,20 +578,35 @@ def _coverage_players(
 
 
 def _available_pool(
-    pool: Sequence[Player], *, season: int, scoring_period: int
+    pool: Sequence[Player],
+    *,
+    season: int,
+    scoring_period: int,
+    now: datetime,
 ) -> tuple[AvailablePlayer, ...]:
-    """Everyone nobody holds, priced on the week in play.
+    """Everyone nobody holds and ESPN has not ruled out, priced on the week in
+    play.
 
     Where a player sits comes from `on_team_id` rather than the availability
     token beside it, which the league-scoped bodies carry as `ONTEAM` for a
-    free agent too. A player ESPN publishes no projection for prices nothing
-    and is not in the pool at all.
+    free agent too. A player ESPN publishes no projection for prices nothing.
+
+    A designation that rules him out of the week keeps him out too, because
+    replacement is the single best player left: one player nobody can start
+    would otherwise set the baseline every other player is scored against, and
+    report a shortage as one a claim could fill.
     """
     available = []
     for player in pool:
         position = BOARD_POSITIONS.get(player.default_position_id)
         line = player.pregame_projection(season=season, scoring_period=scoring_period)
-        if position is None or player.on_team_id or line is None or line.points is None:
+        if (
+            position is None
+            or player.on_team_id
+            or line is None
+            or line.points is None
+            or _designation(player, now=now) in EXCLUDING
+        ):
             continue
         available.append(
             AvailablePlayer(
@@ -623,7 +668,7 @@ def build_server(
             espn,
             season=installation.season,
             league_id=installation.league_id,
-            scoring_period=league.current_scoring_period or 1,
+            scoring_period=_period(league),
             limit=None,
         )
         return read.players
@@ -828,24 +873,21 @@ def build_server(
             for pick in record.picks
         )
 
-    def horizon(league: League, weeks: int) -> tuple[int, ...]:
-        """The periods a bounded horizon covers, cut at the season's last."""
+    def refuse_unsupported_horizon(weeks: int) -> None:
+        """Checked before anything is read, a bad bound needing none of it."""
         if not 1 <= weeks <= MAX_HORIZON_WEEKS:
             raise ValueError(
                 f"a horizon of {weeks} weeks is outside the 1 to "
                 f"{MAX_HORIZON_WEEKS} this answers over"
             )
-        start = league.current_scoring_period
+
+    def horizon(league: League, weeks: int) -> tuple[int, ...]:
+        """The periods a bounded horizon covers, cut at the season's last."""
+        start = _period(league)
         return tuple(range(start, min(start + weeks, league.final_scoring_period + 1)))
 
-    async def coverage_reads(
-        installation: Installation, *, weeks: int
-    ) -> tuple[
-        League,
-        tuple[int, ...],
-        Mapping[Position, int],
-        Mapping[int, tuple[CoveragePlayer, ...]],
-    ]:
+    @dataclass(frozen=True)
+    class CoverageReads:
         """Every roster in the league, as the weeks ahead find it.
 
         The whole league is read even to answer about one team, because what a
@@ -853,56 +895,69 @@ def build_server(
         seat, and one roster is too thin a sample to tell a flex from a
         dedicated seat.
         """
+
+        league: League
+        periods: tuple[int, ...]
+        required: Mapping[Position, int]
+        teams: Mapping[int, tuple[CoveragePlayer, ...]]
+        now: datetime
+        """One reading of the clock for the whole answer, so a kickoff landing
+        while it is assembled cannot lock one team's player and not another's."""
+
+    async def coverage_reads(
+        installation: Installation, *, weeks: int
+    ) -> CoverageReads:
         league = await league_of(installation)
         rosters = await read_rosters(
             espn, season=installation.season, league_id=installation.league_id
         )
         schedule = await read_nfl_season_schedule(espn, season=installation.season)
+        now = datetime.now(UTC)
         periods = horizon(league, weeks)
         teams = {
             roster.team_id: _coverage_players(
                 roster,
                 schedule,
                 periods=periods,
-                current_period=league.current_scoring_period,
+                current_period=_period(league),
+                now=now,
             )
             for roster in rosters
         }
-        required = required_starts(
-            [player for players in teams.values() for player in players],
-            starting_slots=league.roster.starting_slot_counts,
+        return CoverageReads(
+            league=league,
+            periods=periods,
+            required=required_starts(
+                [player for players in teams.values() for player in players],
+                starting_slots=league.roster.starting_slot_counts,
+            ),
+            teams=teams,
+            now=now,
         )
-        return league, periods, required, teams
 
     def coverage_grid(
-        league: League,
-        periods: Sequence[int],
-        required: Mapping[Position, int],
-        players: Sequence[CoveragePlayer],
-        *,
-        team_id: int,
+        reads: CoverageReads, players: Sequence[CoveragePlayer], *, team_id: int
     ) -> tuple[PositionCoverage, ...]:
         return team_coverage(
             players,
             team_id=team_id,
-            starting_slots=league.roster.starting_slot_counts,
-            required=required,
-            periods=periods,
-            current_period=league.current_scoring_period,
-            now=datetime.now(UTC),
+            starting_slots=reads.league.roster.starting_slot_counts,
+            required=reads.required,
+            periods=reads.periods,
+            current_period=_period(reads.league),
+            now=reads.now,
         )
 
     def demanded(required: Mapping[Position, int]) -> dict[str, int]:
         return {position.value: seats for position, seats in required.items() if seats}
 
-    async def pool_ranking(installation: Installation) -> tuple[League, PoolRanking]:
-        league = await league_of(installation)
-        pool = await pool_of(installation, league)
-        return league, rank_available_players(
+    def price_pool(league: League, pool: Sequence[Player]) -> PoolRanking:
+        return rank_available_players(
             _available_pool(
                 pool,
-                season=installation.season,
-                scoring_period=league.current_scoring_period,
+                season=league.season,
+                scoring_period=_period(league),
+                now=datetime.now(UTC),
             )
         )
 
@@ -1378,21 +1433,26 @@ def build_server(
         Replacement at a position is what the wire still holds there, so what
         a player is worth here is what he beats that by. The whole pool is
         read and priced, so a baseline is the best player the league has left
-        rather than the best one a page happened to carry, and `limit` cuts
-        only what comes back.
+        rather than the best one a page happened to carry.
 
         `value_over_replacement` is therefore zero for each position's best
-        available and negative behind him, and the ordering separates the rest
-        of the pool from its own leader rather than ranking those leaders
-        against each other. `markets` is what does compare positions:
-        `outlier_gap` is what the best available beats the second best by, so
-        a large one says the baseline falls away the moment somebody takes
-        him. It is not on its own a reason to act.
+        available and negative behind him, which orders the pool within a
+        position and says nothing across them. `limit` is per position for
+        that reason: a single cut over the whole pool would return whichever
+        positions happen to be tightly packed and hide the best player at the
+        rest. `markets` is what does compare positions: `outlier_gap` is what
+        the best available beats the second best by, so a large one says the
+        baseline falls away the moment somebody takes him. It is not on its
+        own a reason to act.
 
-        `positions` narrows what comes back, named as `markets` names them,
+        `positions` narrows which come back, named as `markets` names them,
         and never moves a baseline. `pool_size` against `returned` says how
-        much of the pool this shows. A player ESPN publishes no projection for
-        prices nothing and is in neither.
+        much of the pool this shows.
+
+        A player ESPN publishes no projection for prices nothing and is in
+        neither, and so is one ESPN has ruled out of the week: replacement is
+        the single best player left, so somebody who cannot play would set the
+        baseline everyone else is scored against.
 
         Every figure is ESPN's projection for the week the league is on. What
         a team can do with an addition is a question about its roster, which
@@ -1400,35 +1460,45 @@ def build_server(
         """
         if limit < 1:
             raise ValueError(f"a limit of {limit} returns nobody")
+        names = {position.value: position for position in Position}
         wanted = set(Position)
         if positions is not None:
-            names = {position.value: position for position in Position}
             unknown = sorted(set(positions) - names.keys())
             if unknown:
                 raise ValueError(
                     f"nothing is ranked at {', '.join(unknown)}; the positions "
                     f"are {', '.join(sorted(names))}"
                 )
+            if not positions:
+                raise ValueError(
+                    "no positions to rank; omit the argument to take them all"
+                )
             wanted = {names[name] for name in positions}
         installation = read_installation()
-        league, ranking = await pool_ranking(installation)
-        entries = [entry for entry in ranking.entries if entry.position in wanted]
-        return AvailableRanking(
-            entries=tuple(
+        league = await league_of(installation)
+        ranking = price_pool(league, await pool_of(installation, league))
+        taken: Counter[Position] = Counter()
+        entries = []
+        for entry in ranking.entries:
+            if entry.position not in wanted or taken[entry.position] >= limit:
+                continue
+            taken[entry.position] += 1
+            entries.append(
                 RankedAvailable(
                     player_id=entry.player_id,
                     position=entry.position.value,
                     projection=entry.projection,
                     value_over_replacement=entry.value_over_replacement,
                 )
-                for entry in entries[:limit]
-            ),
+            )
+        return AvailableRanking(
+            entries=tuple(entries),
             markets=_market_rows(
                 [market for market in ranking.markets if market.position in wanted]
             ),
             pool_size=ranking.pool_size,
-            returned=min(len(entries), limit),
-            scoring_period=league.current_scoring_period,
+            returned=len(entries),
+            scoring_period=_period(league),
             formula_version=FORMULA_VERSION,
         )
 
@@ -1449,7 +1519,7 @@ def build_server(
         stays counted once his game begins and a benched one stops being
         countable, which is what a lock does to coverage. `coverage` is that
         count less `required`, so a negative one is a lineup the team cannot
-        legally fill.
+        legally fill and a zero is one it fills exactly, with nothing spare.
 
         `required` is what the lineup demands at each position. A seat several
         positions can fill is demanded at none of them, a flex being covered by
@@ -1457,26 +1527,25 @@ def build_server(
         seats the lineup fields.
 
         Only the week in play carries locks and a per-game designation; the
-        weeks behind it are byes, roster counts and standing designations, which
-        is what can be known without a rest-of-season projection. Points do not
-        enter at all: this says whether a lineup can be filled and never how
-        well.
+        weeks behind it are byes, roster counts and the designations that hold
+        a player out until they are lifted, which is what can be known without
+        a rest-of-season projection. Points do not enter at all: this says
+        whether a lineup can be filled and never how well.
         """
+        refuse_unsupported_horizon(weeks)
         installation = read_installation()
-        league, periods, required, teams = await coverage_reads(
-            installation, weeks=weeks
-        )
+        reads = await coverage_reads(installation, weeks=weeks)
         wanted = installation.team_id if team_id is None else team_id
-        if wanted not in teams:
+        if wanted not in reads.teams:
             raise ValueError(
-                f"this league has no team {wanted}; it fields {sorted(teams)}"
+                f"this league has no team {wanted}; it fields {sorted(reads.teams)}"
             )
         return CoverageHorizon(
             rows=_coverage_rows(
-                coverage_grid(league, periods, required, teams[wanted], team_id=wanted)
+                coverage_grid(reads, reads.teams[wanted], team_id=wanted)
             ),
-            weeks=periods,
-            required=demanded(required),
+            weeks=reads.periods,
+            required=demanded(reads.required),
             formula_version=FORMULA_VERSION,
         )
 
@@ -1487,12 +1556,12 @@ def build_server(
         """Where every team in the league is thin, and where it has to spare.
 
         The whole team/position/week grid is computed and both of its tails
-        come back: coverage at or below zero, where a team cannot fill its
-        required starts, the near misses one deep behind them, and the surplus
-        deep enough to trade from. What is dropped is the comfortable middle,
-        which is most of a normal week and says nothing in either direction.
-        Trade discovery needs both halves, so a deficit-only answer would be
-        half a survey.
+        come back: coverage at or below zero, where a team has nothing spare
+        and a negative one cannot fill its starts at all, the near misses one
+        deep behind them, and the surplus deep enough to trade from. What is
+        dropped is the comfortable middle, which says nothing in either
+        direction. Trade discovery needs both halves, so a deficit-only answer
+        would be half a survey.
 
         `near_miss` and `surplus_floor` are the thresholds that decided it,
         `grid_size` the cells computed, `omitted` the middle, and `truncated`
@@ -1500,8 +1569,8 @@ def build_server(
         thin, since a position the lineup starts one of is filled by exactly
         one player on most teams and sits on the boundary; the byes that pull
         those cells apart arrive later. A nonzero `truncated` is answered by a
-        shorter `weeks`, and what survives is whatever sits furthest past the
-        threshold it qualified under.
+        shorter `weeks`, and every deficit survives it before any surplus
+        does.
 
         Each row reads as `fantasy_calculate_coverage_horizon` describes, and
         that tool is where one team's complete unfiltered grid comes from.
@@ -1511,29 +1580,22 @@ def build_server(
         A thin position nobody is available at is a trade rather than a claim,
         and that is the pair those two figures make.
         """
+        refuse_unsupported_horizon(weeks)
         installation = read_installation()
-        league, periods, required, teams = await coverage_reads(
-            installation, weeks=weeks
+        reads = await coverage_reads(installation, weeks=weeks)
+        ranking = price_pool(reads.league, await pool_of(installation, reads.league))
+        selection = select_survey_rows(
+            [
+                cell
+                for team, players in sorted(reads.teams.items())
+                for cell in coverage_grid(reads, players, team_id=team)
+            ]
         )
-        pool = await pool_of(installation, league)
-        ranking = rank_available_players(
-            _available_pool(
-                pool,
-                season=installation.season,
-                scoring_period=league.current_scoring_period,
-            )
-        )
-        grid = [
-            cell
-            for team, players in sorted(teams.items())
-            for cell in coverage_grid(league, periods, required, players, team_id=team)
-        ]
-        selection = select_survey_rows(grid)
         return MarketSurvey(
             markets=_market_rows(ranking.markets),
             rows=_coverage_rows(selection.rows),
-            weeks=periods,
-            required=demanded(required),
+            weeks=reads.periods,
+            required=demanded(reads.required),
             pool_size=ranking.pool_size,
             grid_size=selection.grid_size,
             omitted=selection.omitted,

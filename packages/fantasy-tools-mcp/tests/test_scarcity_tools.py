@@ -7,13 +7,23 @@ and the pool token that calls a free agent `ONTEAM`. Each of those, misread,
 answers with a grid that looks ordinary.
 """
 
+import copy
 from pathlib import Path
 from typing import Any
 
 import anyio
+import league_fixture
 import pytest
 from fantasy_tools_mcp import build_server
-from league_fixture import OTHER_TEAM_ID, PERIOD, TEAM_ID, connection, install
+from league_fixture import (
+    LATE_TEAM,
+    OTHER_TEAM_ID,
+    PERIOD,
+    TEAM_ID,
+    connection,
+    install,
+    player,
+)
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 
@@ -29,9 +39,47 @@ BYE_PERIOD = 6
 """The locked quarterback's club takes its week off here."""
 
 
+RULED_OUT, ON_RESERVE = "OUT", "INJURY_RESERVE"
+UNPLAYABLE_QUARTERBACK = 400
+
+
 @pytest.fixture
 def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     install(tmp_path, monkeypatch)
+
+
+def designate(entry: dict[str, Any], token: str) -> dict[str, Any]:
+    marked = copy.deepcopy(entry)
+    marked["player"]["injuryStatus"] = token
+    return marked
+
+
+@pytest.fixture
+def unplayable_free_quarterback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A free agent ESPN has ruled out, projected above everyone available."""
+    entry = designate(
+        player(
+            UNPLAYABLE_QUARTERBACK,
+            "QB",
+            team_id=0,
+            pro_team_id=LATE_TEAM,
+            season_points=900.0,
+        ),
+        RULED_OUT,
+    )
+    monkeypatch.setattr(
+        league_fixture, "EVERY_ENTRY", [*league_fixture.EVERY_ENTRY, entry]
+    )
+
+
+def mark_bench_runner(monkeypatch: pytest.MonkeyPatch, token: str) -> None:
+    """Put a designation on the third runner, who starts nowhere."""
+    rosters = copy.deepcopy(league_fixture.ROSTERS)
+    rosters[TEAM_ID] = [
+        (slot, designate(entry, token) if entry["id"] == BENCH_RUNNER else entry)
+        for slot, entry in rosters[TEAM_ID]
+    ]
+    monkeypatch.setattr(league_fixture, "ROSTERS", rosters)
 
 
 def call(tool: str, **arguments: Any) -> Any:
@@ -189,3 +237,67 @@ def test_the_survey_leads_with_what_sits_furthest_past_a_threshold() -> None:
 def test_a_horizon_past_what_this_answers_over_is_refused() -> None:
     with pytest.raises(ToolError, match="a horizon of 40 weeks"):
         call("fantasy_calculate_coverage_horizon", weeks=40)
+
+
+@pytest.mark.usefixtures("configured", "unplayable_free_quarterback")
+def test_a_free_agent_espn_has_ruled_out_sets_no_replacement_baseline() -> None:
+    # Replacement is the single best player left, so one nobody can start
+    # would price every quarterback in the league against a claim that cannot
+    # be made.
+    ranking = call("fantasy_rank_available_players")
+
+    quarterbacks = next(
+        market for market in ranking["markets"] if market["position"] == "QB"
+    )
+    assert quarterbacks["replacement_baseline"] == pytest.approx(60.0 / WEEKS)
+    assert UNPLAYABLE_QUARTERBACK not in {
+        entry["player_id"] for entry in ranking["entries"]
+    }
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_designation_naming_one_game_reaches_the_week_in_play_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mark_bench_runner(monkeypatch, RULED_OUT)
+
+    horizon = call("fantasy_calculate_coverage_horizon")
+
+    assert cell(horizon["rows"], TEAM_ID, "RB", PERIOD)["startable"] == 2
+    assert cell(horizon["rows"], TEAM_ID, "RB", PERIOD + 1)["startable"] == 3
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_designation_naming_a_standing_reaches_every_week(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Injured reserve and a suspension hold a player out until they are
+    # lifted, so carrying them for one week alone would report cover that a
+    # bye week later cannot call on.
+    mark_bench_runner(monkeypatch, ON_RESERVE)
+
+    horizon = call("fantasy_calculate_coverage_horizon")
+
+    assert [row["startable"] for row in horizon["rows"] if row["position"] == "RB"] == [
+        2,
+        2,
+        2,
+        2,
+    ]
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_limit_is_per_position_so_no_position_loses_its_best() -> None:
+    # Every position's best available sits at a value over replacement of
+    # zero, so one cut over the whole pool would return whichever positions
+    # happened to be packed tightly and hide the leaders of the rest.
+    ranking = call("fantasy_rank_available_players", limit=1)
+
+    assert [entry["position"] for entry in ranking["entries"]] == ["QB", "RB", "WR"]
+    assert ranking["returned"] == 3
+
+
+@pytest.mark.usefixtures("configured")
+def test_naming_no_position_at_all_is_refused_rather_than_answered_empty() -> None:
+    with pytest.raises(ToolError, match="no positions to rank"):
+        call("fantasy_rank_available_players", positions=[])
