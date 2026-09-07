@@ -1,0 +1,13 @@
+{
+  "id": "agm-context",
+  "name": "AGM context",
+  "description": "Puts the ESPN mechanics handbook in front of every turn.",
+  "activation": {
+    "onStartup": true,
+    "onCapabilities": ["hook"]
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false
+  }
+}

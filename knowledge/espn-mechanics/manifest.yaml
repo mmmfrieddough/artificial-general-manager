@@ -15,8 +15,8 @@ evidence:
   observations: evidence/observations.md
   corpus: evidence/corpus.yaml
 
-# Concatenation order for the generated full handbook. The always-present core
-# is each module's `## Core mechanics` section in this same order.
+# Concatenation order. The whole of every module below its frontmatter and above
+# its evidence section is what reaches the agent, in this order.
 modules:
   - id: MECH-FOUND
     file: foundations.md

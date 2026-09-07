@@ -174,6 +174,17 @@ class PlayerReport:
 
 
 @dataclass(frozen=True)
+class AvailablePlayers:
+    scoring_period: int
+    age_seconds: float
+    more_available: bool
+    """Ordered ahead of `players` so a reply the runtime cuts from the end
+    loses players rather than this flag."""
+
+    players: tuple[PlayerRow, ...]
+
+
+@dataclass(frozen=True)
 class RosterSlot:
     slot: str
     player_id: int
@@ -774,8 +785,8 @@ def build_server(
         player_ids: Sequence[int] | None = None,
         pool_statuses: Sequence[str] | None = None,
         slot_ids: Sequence[int] | None = None,
-        limit: int | None = DEFAULT_POOL_LIMIT,
-    ) -> PlayerReport:
+        limit: int | None,
+    ) -> AvailablePlayers:
         read = await read_players(
             espn,
             season=installation.season,
@@ -786,9 +797,10 @@ def build_server(
             slot_ids=slot_ids,
             limit=limit,
         )
-        return PlayerReport(
+        return AvailablePlayers(
             scoring_period=read.scoring_period,
             age_seconds=read.age_seconds,
+            more_available=read.more_available,
             players=tuple(
                 _player_row(
                     player,
@@ -855,11 +867,19 @@ def build_server(
         """
         installation = read_installation()
         names = await league_names(installation)
-        return await player_report(
+        pool = await player_report(
             names,
             installation,
             scoring_period=scoring_period,
             player_ids=player_ids,
+            limit=None,
+        )
+        # ESPN takes an exact id set or a bound and never both, so a flag here
+        # could only ever say false.
+        return PlayerReport(
+            scoring_period=pool.scoring_period,
+            age_seconds=pool.age_seconds,
+            players=pool.players,
         )
 
     @server.tool()
@@ -869,11 +889,12 @@ def build_server(
         scoring_period: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = (
             None
         ),
-    ) -> PlayerReport:
+    ) -> AvailablePlayers:
         """Everyone nobody has rostered, most widely owned first.
 
-        Free agents and players sitting on waivers together, in the shape
-        `espn_get_players` describes and with the same reading of every figure.
+        Free agents and players sitting on waivers together, each player in
+        the shape `espn_get_players` describes and with the same reading of
+        every figure.
         `status` is what separates the two, and it decides whether adding one
         is a claim or an immediate add.
 
@@ -885,12 +906,16 @@ def build_server(
 
         Most widely owned first is the order the pool comes back in, so this is
         who the market rates rather than who is worth the most here, and
-        `limit` cuts it. What falls past the bound is absent for that reason
-        and not because ESPN holds nothing.
+        `limit` cuts it.
 
-        **A result too large for one reply is cut, and what is missing is not
-        marked**, so raise `limit` in steps and carry what each call returned
-        rather than asking for the pool at once.
+        `more_available` answers for `limit` alone: true where the bound cut
+        the pool, false where the pool ended first.
+
+        Raise `limit` to reach the rest, in steps rather than at once, and only
+        where this says there is a rest to reach. **A reply too large for the
+        runtime is cut above this tool, which cannot see that and does not
+        report it**, so a bound raised far past what the answer is read at
+        loses players silently, and a false here does not rule that out.
 
         `scoring_period` is the period to project, and defaults to the one the
         league is on. It moves what each player is projected for and never who

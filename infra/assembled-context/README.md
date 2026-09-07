@@ -7,12 +7,14 @@ deploy runs it there after converging.
 The assembled context is the largest thing this system produces and the only
 one with no other means of verification: roughly a dozen sources under
 different ownership are composed at runtime, and nothing else observes them
-together. Three of the ways it goes wrong are silent. A workspace file over the
+together. Four of the ways it goes wrong are silent. A workspace file over the
 bootstrap cap is injected short while the file on disk stays whole, so the
 source and the injected copy agree with each other and the agent quietly loses
 policy or memory. A workspace the runtime cannot find is replaced by a stock one
-it writes for itself, which is whole and coherent and none of this product. And
-a credential that reaches a prompt is not repairable afterwards.
+it writes for itself, which is whole and coherent and none of this product. The
+plugin hook that carries the mechanics core fails open, leaving the turn to
+complete without it. And a credential that reaches a prompt is not repairable
+afterwards.
 
 ## What it reads
 
@@ -42,6 +44,28 @@ a file's own headings are indistinguishable from the one delimiting it.
   disk rather than only against that accounting, and a file rewritten between
   the turn and the comparison reads as a mismatch, which is why the deploy runs
   the two together.
+- **Every file the deployment installs is in the assembled workspace.** The
+  runtime names only what it injects, so the mechanics modules the agent opens
+  on demand are outside every other reading here: a module that did not arrive
+  leaves the agent guessing filenames, failing, and answering from the summary
+  it holds. This one reads both trees and compares contents.
+
+- **The plugin's system context reached the prompt.** The hook that carries the
+  mechanics core fails open on a budget of its own, so an absent block is
+  the expected silent failure rather than a hypothetical one, and the agent then
+  answers fluently and wrongly about a rule it no longer holds. The runtime
+  reports the prompt it built before a plugin prepends to it, so what the
+  compiled prompt carries beyond that report is the contribution, and
+  `--plugin-system-chars` is what it is held against. That number comes from the
+  plugin itself, which is the only thing that knows what its hook returns. The
+  reading is one figure for every contribution rather than one per block, which
+  is what the runtime records; a second contribution therefore goes into the
+  number the plugin prints, not into a second argument here, or an absent block
+  would pass on the strength of the other one. What none of it covers is the
+  Gateway declining to start the hook at all, since the turn below runs locally
+  and a local run always fires it; the plugin's manifest is what holds that, and
+  a test holds the manifest.
+
 - **The measured total sits within the route's prompt budget**, which is the
   budget minus the reserve the runtime applies before compaction.
 - **No credential value or fragment appears in the assembled text**, where
@@ -51,9 +75,10 @@ a file's own headings are indistinguishable from the one delimiting it.
   because a short one matches ordinary prose.
 
 The runtime stops recording a string past a size cap of its own and leaves a
-marker in its place. This installation's system prompt is past that cap and
-stays there as the workspace grows, so two of the readings above lose the text
-they compare against. The bootstrap reading holds on the runtime's counts
+marker in its place. This installation's system prompt is three times that cap
+with the handbook in it, so two of the readings above lose the text they compare
+against. The marker still carries the length it replaced, which is what the
+handbook reading needs and all it needs. The bootstrap reading holds on the runtime's counts
 alone, without the comparison against the files on disk. The credential search
 has nothing left to search, and reports as not established rather than as
 passing. The artifact carries no assembled text, and the summary names the
@@ -101,6 +126,7 @@ $ python3 /usr/local/lib/agm/emit.py \
     --workspace /var/lib/agm/workspace \
     --installed /opt/agm/openclaw/workspace \
     --secret-env TELEGRAM_BOT_TOKEN \
+    --plugin-system-chars "$(node /opt/agm/openclaw/plugin/index.mjs)" \
     --output /var/lib/agm/assembled-context/main.md
 ```
 

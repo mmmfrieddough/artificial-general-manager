@@ -164,8 +164,27 @@
       - "--exclude=.envrc.local"
       - "--exclude=installation.json"
   notify:
+    # The assembly is a oneshot that stays active, so a gateway restart does not
+    # re-run it and workspace content copied here would sit unassembled until
+    # the script or a unit happened to change too.
+    - Reassemble the workspace
     - Restart Fantasy Events
     - Restart the gateway
+
+# The copy above carries the uid of the checkout it came from, which on a
+# runner is neither root nor anything on this host. The runtime refuses to load
+# a plugin whose directory belongs to neither root nor the user loading it, and
+# reports it as a warning while the turn proceeds without the plugin, so this is
+# the one path in the tree whose ownership has to be repaired rather than
+# inherited.
+- name: Give the gateway a plugin directory it will load
+  ansible.builtin.file:
+    path: "{{ agm_source_dir }}/openclaw/plugin"
+    state: directory
+    owner: root
+    group: root
+    recurse: true
+  notify: Restart the gateway
 
 - name: Build the adapters' environment from the lockfile
   ansible.builtin.command:

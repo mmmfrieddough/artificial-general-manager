@@ -198,6 +198,45 @@ def _installed_assertion(files: list[InjectedFile], installed: Path) -> Assertio
     )
 
 
+def _assembled_assertion(workspace: Path, installed: Path) -> Assertion:
+    """The runtime names only the files it injects, so anything the workspace
+    carries for the agent to open is outside every reading above. A module that
+    did not arrive is nine failed reads and an answer from the summary.
+    """
+    complaints = []
+    for source in sorted(installed.rglob("*")):
+        if not source.is_file():
+            continue
+        target = workspace / source.relative_to(installed)
+        if not target.is_file():
+            complaints.append(
+                f"{source.relative_to(installed)}: installed, not assembled"
+            )
+        elif target.read_bytes() != source.read_bytes():
+            complaints.append(
+                f"{source.relative_to(installed)}: assembled copy differs"
+            )
+    return Assertion(
+        "every file the deployment installs is in the assembled workspace",
+        not complaints,
+        complaints,
+    )
+
+
+def _plugin_context_assertion(contributed: int, expected: int) -> Assertion:
+    """`before_prompt_build` fails open on its own budget, so a block that never
+    arrived is the expected silent failure rather than a hypothetical one.
+    """
+    passed = contributed >= expected
+    return Assertion(
+        "the plugin's system context reached the prompt",
+        passed,
+        []
+        if passed
+        else [f"{contributed:,} chars prepended against an expected {expected:,}"],
+    )
+
+
 def _credential_assertion(text: str | None, secrets: dict[str, str]) -> Assertion:
     name = "no credential value or fragment appears in the assembled text"
     if text is None:
@@ -213,7 +252,10 @@ def _credential_assertion(text: str | None, secrets: dict[str, str]) -> Assertio
 
 
 def _components(
-    compiled: dict[str, Any], report: dict[str, Any], files: list[InjectedFile]
+    compiled: dict[str, Any],
+    report: dict[str, Any],
+    files: list[InjectedFile],
+    contributed: int,
 ) -> list[Component]:
     system_prompt_chars = report["systemPrompt"]["chars"]
     injected = sum(
@@ -226,7 +268,8 @@ def _components(
     components = [
         Component(
             "platform material and framing", system_prompt_chars - injected - skills
-        )
+        ),
+        Component("plugin system context", contributed),
     ]
     for entry in files:
         if entry.reported["missing"]:
@@ -388,6 +431,13 @@ def main() -> int:
         required=True,
         help="directory of the files the deployment installs into the workspace",
     )
+    parser.add_argument(
+        "--plugin-system-chars",
+        type=int,
+        required=True,
+        metavar="CHARS",
+        help="length the plugin says it contributes, from the plugin itself",
+    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
         "--secret-env",
@@ -445,10 +495,16 @@ def main() -> int:
     measured = usage["input"]
     files = _injected_files(None if cut else compiled["systemPrompt"], report)
     assembled = None if cut else _assembled_text(compiled)
+    compiled_chars = cut["originalChars"] if cut else len(compiled["systemPrompt"])
+    # The report is the runtime's accounting of its own prompt, taken before a
+    # plugin prepends to it, so the difference is what the plugins contributed.
+    contributed = compiled_chars - report["systemPrompt"]["chars"]
     assertions = [
         _workspace_assertion(report["workspaceDir"], arguments.workspace),
         _installed_assertion(files, arguments.installed),
+        _assembled_assertion(arguments.workspace, arguments.installed),
         _bootstrap_assertion(files),
+        _plugin_context_assertion(contributed, arguments.plugin_system_chars),
         _budget_assertion(measured, budget),
         _credential_assertion(assembled, secrets),
     ]
@@ -457,7 +513,7 @@ def main() -> int:
         report,
         cut,
         budget,
-        _components(compiled, report, files),
+        _components(compiled, report, files, contributed),
         files,
         measured,
         assertions,

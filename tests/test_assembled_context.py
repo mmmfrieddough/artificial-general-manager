@@ -5,6 +5,7 @@ from a policy file it received half of, and a token already in a prompt.
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -73,6 +74,7 @@ def _state(
     measured: int = 6_000,
     injected_files: bool = True,
     missing: bool = False,
+    prepended: str = "",
 ) -> Path:
     """A workspace and the records one turn leaves behind it."""
     workspace = tmp_path / WORKSPACE
@@ -131,7 +133,8 @@ def _state(
         },
         {
             "type": "context.compiled",
-            "data": _compiled(system_prompt, trigger, cut_field),
+            # The runtime reports its own prompt before a plugin prepends to it.
+            "data": _compiled(prepended + system_prompt, trigger, cut_field),
         },
         {"type": "model.completed", "data": {"usage": {"input": measured}}},
     ]
@@ -159,9 +162,15 @@ def _state(
 
 
 def _emit(
-    state: Path, output: Path, token: str = TOKEN, workspace: Path | None = None
+    state: Path,
+    output: Path,
+    token: str = TOKEN,
+    workspace: Path | None = None,
+    plugin_system: int = 0,
+    installed: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    installed = state.parent / WORKSPACE
+    assembled = state.parent / WORKSPACE
+    installed = assembled if installed is None else installed
     return subprocess.run(
         [
             sys.executable,
@@ -173,13 +182,15 @@ def _emit(
             "--session-key",
             SESSION_KEY,
             "--workspace",
-            str(installed if workspace is None else workspace),
+            str(assembled if workspace is None else workspace),
             "--installed",
             str(installed),
             "--output",
             str(output),
             "--secret-env",
             "TELEGRAM_BOT_TOKEN",
+            "--plugin-system-chars",
+            str(plugin_system),
         ],
         check=False,
         capture_output=True,
@@ -356,3 +367,70 @@ def test_a_short_file_fails_even_where_the_prompt_was_not_recorded(
 
     assert result.returncode == 1
     assert "FAIL injected size equals raw size" in result.stdout
+
+
+def test_a_handbook_the_hook_failed_to_prepend_fails(tmp_path: Path) -> None:
+    """`before_prompt_build` fails open on its own budget, so a turn that lost
+    the handbook completes normally and leaves one log line behind it.
+    """
+    state = _state(tmp_path)
+
+    result = _emit(state, tmp_path / "artifact.md", plugin_system=71_406)
+
+    assert result.returncode == 1
+    assert "FAIL the plugin's system context reached the prompt" in result.stdout
+    assert "against an expected 71,406" in result.stdout
+
+
+@pytest.mark.parametrize("cut_field", [None, "systemPrompt"])
+def test_a_prepended_handbook_passes_and_is_measured(
+    tmp_path: Path, cut_field: str | None
+) -> None:
+    """The handbook puts this installation's prompt permanently past the record
+    limit, so the marker's own count is what the deployed path reads.
+    """
+    handbook = "# ESPN mechanics\n" + "Rules the agent needs.\n" * 200
+    state = _state(
+        tmp_path, prepended=f"---\n\n{handbook}\n\n---\n\n", cut_field=cut_field
+    )
+
+    result = _emit(state, tmp_path / "artifact.md", plugin_system=len(handbook))
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "PASS the plugin's system context reached the prompt" in result.stdout
+    assert "| plugin system context |" in result.stdout
+
+
+def test_a_file_the_deployment_installs_and_the_assembly_missed_fails(
+    tmp_path: Path,
+) -> None:
+    """The mechanics modules are read on demand rather than injected, so the
+    runtime never names them and every other reading here skips them.
+    """
+    state = _state(tmp_path)
+    installed = tmp_path / "installed"
+    shutil.copytree(tmp_path / WORKSPACE, installed)
+    (installed / "mechanics").mkdir()
+    (installed / "mechanics" / "waivers-and-free-agency.md").write_text(
+        "# Waivers\n", encoding="utf-8"
+    )
+
+    result = _emit(state, tmp_path / "artifact.md", installed=installed)
+
+    assert result.returncode == 1
+    assert "FAIL every file the deployment installs" in result.stdout
+    assert "installed, not assembled" in result.stdout
+
+
+def test_an_assembled_copy_that_differs_from_what_was_installed_fails(
+    tmp_path: Path,
+) -> None:
+    state = _state(tmp_path)
+    installed = tmp_path / "installed"
+    shutil.copytree(tmp_path / WORKSPACE, installed)
+    (installed / "AGENTS.md").write_text("# A different contract\n", encoding="utf-8")
+
+    result = _emit(state, tmp_path / "artifact.md", installed=installed)
+
+    assert result.returncode == 1
+    assert "assembled copy differs" in result.stdout

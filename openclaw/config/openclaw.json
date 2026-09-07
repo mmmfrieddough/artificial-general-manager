@@ -98,7 +98,7 @@
     }
   },
   "plugins": {
-    "allow": ["openai"],
+    "allow": ["openai", "agm-context"],
     "entries": {
       "memory-core": {
         "config": {
