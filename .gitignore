@@ -239,3 +239,9 @@ openclaw/config/installation.json
 # The Gateway's own snapshot of the last configuration that validated
 #   A local run writes it beside the configuration it loaded.
 openclaw/config/openclaw.json.last-good
+
+# What a local run accumulates in this checkout
+#   Sessions, scheduled jobs, the assembled workspace with the agent's own
+#   memory files, and the ESPN read cache. All of it belongs to this checkout
+#   and none of it to the repository.
+.run/

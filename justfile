@@ -76,7 +76,14 @@ verify-harness:
     npm --prefix tools/espn-draft-harness run verify
 
 agm_secrets := env('XDG_CONFIG_HOME', home_directory() / '.config') / 'agm' / 'secrets.env'
-agm_workspace := env('XDG_STATE_HOME', home_directory() / '.local/state') / 'agm' / 'workspace'
+
+# A checkout is one installation, so what a run accumulates stays in it rather
+# than in a directory every other checkout also opens. The ESPN profile and
+# credentials keep their shared default instead: they record an account rather
+# than a task.
+agm_run := justfile_directory() / '.run'
+agm_workspace := agm_run / 'workspace'
+agm_state_db := agm_run / 'state.sqlite3'
 
 # `openclaw.json` names its MCP servers as bare commands, whose console scripts
 # live in `.venv/bin`. `OPENCLAW_NIX_MODE` is what stops the release rewriting
@@ -92,18 +99,29 @@ agent:
         set +a
     fi
     : "${AGM_OWNER_TELEGRAM_ID:?not found in {{ agm_secrets }}; README.md says what goes in it}"
+    mkdir -p "{{ agm_run }}/openclaw"
     infra/host/assemble-workspace.sh openclaw/workspace openclaw/memory-seed "{{ agm_workspace }}"
+    # Every server reading the cache is given the same file. An MCP child is
+    # launched with a nearly bare environment, so a server left out of this
+    # falls back to the shared default and stops sharing documents with the
+    # rest.
     cat >openclaw/config/installation.json <<EOF
     {
       "agents": { "defaults": { "workspace": "{{ agm_workspace }}" } },
       "plugins": { "load": { "paths": ["{{ justfile_directory() }}/openclaw/plugin"] } },
       "channels": { "telegram": { "allowFrom": ["$AGM_OWNER_TELEGRAM_ID"] } },
-      "mcp": { "servers": { "espn-fantasy": { "env": {
-        "AGM_ESPN_WRITE_MODE": "${AGM_ESPN_WRITE_MODE:-disabled}"
-      } } } }
+      "mcp": { "servers": {
+        "espn-fantasy": { "env": {
+          "AGM_ESPN_WRITE_MODE": "${AGM_ESPN_WRITE_MODE:-disabled}",
+          "AGM_STATE_DB": "{{ agm_state_db }}"
+        } },
+        "fantasy-tools": { "env": { "AGM_STATE_DB": "{{ agm_state_db }}" } },
+        "fantasy-data": { "env": { "AGM_STATE_DB": "{{ agm_state_db }}" } }
+      } }
     }
     EOF
     export OPENCLAW_CONFIG_PATH="{{ justfile_directory() }}/openclaw/config/openclaw.json"
+    export OPENCLAW_STATE_DIR="{{ agm_run }}/openclaw"
     export OPENCLAW_NIX_MODE=1
     export PATH="{{ justfile_directory() }}/.venv/bin:$PATH"
     exec npx openclaw gateway run
