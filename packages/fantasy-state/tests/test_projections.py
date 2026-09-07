@@ -29,10 +29,15 @@ def _observe(
 
 
 def _changed(
-    observations: SqliteProjectionObservations, week: int = WEEK
+    observations: SqliteProjectionObservations,
+    points: float,
+    week: int = WEEK,
 ) -> dict[int, float]:
     return observations.changed(
-        season=SEASON, league_id=LEAGUE, scoring_period=week, players=(STARTER,)
+        season=SEASON,
+        league_id=LEAGUE,
+        scoring_period=week,
+        points={STARTER: points},
     )
 
 
@@ -44,7 +49,7 @@ def test_a_figure_that_has_only_ever_held_one_value_has_no_moment(
     for _ in range(2):
         _observe(observations, 18.75)
 
-    assert _changed(observations) == {}
+    assert _changed(observations, 18.75) == {}
 
 
 def test_a_replaced_figure_is_dated_to_the_read_that_replaced_it(
@@ -56,7 +61,7 @@ def test_a_replaced_figure_is_dated_to_the_read_that_replaced_it(
     _observe(observations, 14.5)
     _observe(observations, 14.5)
 
-    assert _changed(observations) == {STARTER: 200.0}
+    assert _changed(observations, 14.5) == {STARTER: 200.0}
 
 
 def test_a_move_too_small_to_render_is_still_a_move(tmp_path: Path) -> None:
@@ -67,7 +72,7 @@ def test_a_move_too_small_to_render_is_still_a_move(tmp_path: Path) -> None:
     _observe(observations, 18.75)
     _observe(observations, 18.79)
 
-    assert _changed(observations) == {STARTER: 200.0}
+    assert _changed(observations, 18.79) == {STARTER: 200.0}
 
 
 def test_next_week_replaces_last_week_rather_than_revising_it(tmp_path: Path) -> None:
@@ -78,8 +83,8 @@ def test_next_week_replaces_last_week_rather_than_revising_it(tmp_path: Path) ->
     _observe(observations, 18.75)
     _observe(observations, 9.25, week=WEEK + 1)
 
-    assert _changed(observations, week=WEEK + 1) == {}
-    assert _changed(observations) == {}
+    assert _changed(observations, 9.25, week=WEEK + 1) == {}
+    assert _changed(observations, 18.75) == {}
 
 
 def test_what_was_seen_outlives_the_process_that_saw_it(tmp_path: Path) -> None:
@@ -91,4 +96,19 @@ def test_what_was_seen_outlives_the_process_that_saw_it(tmp_path: Path) -> None:
     second = _open(path, 200.0)
     _observe(second, 14.5)
 
-    assert _changed(second) == {STARTER: 200.0}
+    assert _changed(second, 14.5) == {STARTER: 200.0}
+
+
+def test_a_moment_belongs_to_the_value_it_was_recorded_against(
+    tmp_path: Path,
+) -> None:
+    # A turn ESPN refused can be served a document older than the one the
+    # newer figure came from, and lending that figure's moment to this one
+    # would tell the model a value had just moved to what it always was.
+    observations = _open(tmp_path / "projections.sqlite3", 100.0, 200.0)
+
+    _observe(observations, 18.75)
+    _observe(observations, 14.5)
+
+    assert _changed(observations, 18.75) == {}
+    assert _changed(observations, 14.5) == {STARTER: 200.0}

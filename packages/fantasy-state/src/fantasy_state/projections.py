@@ -8,7 +8,7 @@ projected.
 """
 
 import sqlite3
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from time import time
 
@@ -79,23 +79,30 @@ class SqliteProjectionObservations:
         season: int,
         league_id: int,
         scoring_period: int,
-        players: Sequence[int],
+        points: Mapping[int, float],
     ) -> dict[int, float]:
-        """When the value each named player carries now first arrived.
+        """When each figure passed in was first seen carrying that value.
 
-        A player whose figure has only ever held one value has no such moment,
-        and neither has one whose row belongs to a week that has since passed.
+        The moment belongs to the value it was recorded against, so a turn
+        showing an earlier figure gets nothing rather than the newer figure's
+        time. A player whose projection has only ever held one value has no
+        such moment either, and neither has one whose row belongs to a week
+        that has since passed.
         """
-        if not players:
+        if not points:
             return {}
-        named = ", ".join("?" * len(players))
+        named = ", ".join("?" * len(points))
         rows = self._connection.execute(
-            "SELECT player_id, changed_at FROM projection_observations"
+            "SELECT player_id, points, changed_at FROM projection_observations"
             " WHERE season = ? AND league_id = ? AND scoring_period = ?"
             f" AND changed_at IS NOT NULL AND player_id IN ({named})",
-            (season, league_id, scoring_period, *players),
+            (season, league_id, scoring_period, *points),
         ).fetchall()
-        return {int(player_id): float(at) for player_id, at in rows}
+        return {
+            int(player_id): float(at)
+            for player_id, kept, at in rows
+            if points[int(player_id)] == kept
+        }
 
     def close(self) -> None:
         self._connection.close()

@@ -195,7 +195,7 @@ def _projection_changes(
             season=installation.season,
             league_id=installation.league_id,
             scoring_period=scoring_period,
-            players=tuple(points),
+            points=points,
         )
     except (OSError, sqlite3.Error) as failure:
         _logger.warning(
