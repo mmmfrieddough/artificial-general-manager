@@ -5,11 +5,23 @@ putting repository-controlled content into a prompt the runtime assembles. The
 decision record admitting it says what admitting it cost, since the deployed
 capability surface is otherwise kept as small as the product allows.
 
-Today it contributes one thing: the ESPN mechanics core, as system context,
-which the release places at the very top of the system prompt under a header
-naming it plugin-injected rather than workspace content. Nothing here is
-model-visible. It registers no tool, command, skill, or channel, and the release
-reports its shape as `hook-only`.
+It contributes one block of system context, which the release places at the
+very top of the system prompt under a header naming it plugin-injected rather
+than workspace content. Two things are in it: the common strategy, and then the
+ESPN mechanics core. Nothing here is model-visible. It registers no tool,
+command, skill, or channel, and the release reports its shape as `hook-only`.
+
+## The strategy it carries
+
+`knowledge/strategy.md` reaches the agent exactly as it is written, which is why
+it is authored in the second person and carries no identifiers. It leads the
+block because the mechanics behind it are read in service of it, and it is
+whole because the whole of it is what the agent needs without a retrieval step:
+there is no core-and-detail split here and no file to open.
+
+`tools/check-strategy-contract/` is what holds it against the specification it
+renders, and its own README covers that. The join is section titles, since the
+rendering carries none of the identifiers the specification is organized by.
 
 ## The two halves it cuts
 
@@ -17,8 +29,8 @@ reports its shape as `hook-only`.
 
 ```console
 $ node openclaw/plugin/mechanics.mjs                        # the core, as a turn gets it
-$ node openclaw/plugin/index.mjs                            # its length, which the deploy asserts
-24424
+$ node openclaw/plugin/index.mjs                            # the block's length, which the deploy asserts
+41503
 $ just mechanics                                            # the modules the workspace installs
 15 modules written to openclaw/workspace/mechanics
 ```
