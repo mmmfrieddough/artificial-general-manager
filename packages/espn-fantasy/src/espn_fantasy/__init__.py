@@ -67,7 +67,16 @@ from .transactions import (
     resolutions,
     trade_inbox,
 )
-from .writes import BoardWriteRefusal, classify_board_write_refusal, write_draft_board
+from .writes import (
+    BoardWriteRefusal,
+    LineupMove,
+    LineupWriteRefusal,
+    classify_board_write_refusal,
+    classify_lineup_write_refusal,
+    plan_lineup_change,
+    write_draft_board,
+    write_lineup,
+)
 
 __all__ = [
     "DEFAULT_POOL_LIMIT",
@@ -91,6 +100,8 @@ __all__ = [
     "FantasyLeague",
     "League",
     "LeagueSchedule",
+    "LineupMove",
+    "LineupWriteRefusal",
     "Matchup",
     "MatchupSide",
     "NflGame",
@@ -117,8 +128,10 @@ __all__ = [
     "check_connection",
     "check_credentials",
     "classify_board_write_refusal",
+    "classify_lineup_write_refusal",
     "install_credentials",
     "load_credentials",
+    "plan_lineup_change",
     "read_draft_board",
     "read_draft_record",
     "read_draft_schedule",
@@ -139,4 +152,5 @@ __all__ = [
     "staged_credentials",
     "trade_inbox",
     "write_draft_board",
+    "write_lineup",
 ]

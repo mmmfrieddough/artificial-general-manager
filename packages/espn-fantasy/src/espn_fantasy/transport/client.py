@@ -59,6 +59,14 @@ class EspnStatusError(EspnTransportError):
         self.status_code = status_code
         self.error = error
 
+    @property
+    def detail(self) -> str | None:
+        """What ESPN said about the refusal, in its own words, where it said
+        anything. The only channel on a surface whose types are undecoded."""
+        if self.error is None or not self.error.messages:
+            return None
+        return " ".join(self.error.messages)
+
 
 class EspnUnavailableError(EspnTransportError):
     """ESPN gave no usable answer: retries exhausted, a write that had none, a

@@ -1,5 +1,6 @@
 """Agent-facing stdio MCP adapter for ESPN Fantasy."""
 
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -66,7 +67,14 @@ from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
-from .writes import BoardWrite, configured_write_mode, submit_draft_board
+from .writes import (
+    BoardWrite,
+    LineupWriteReason,
+    WriteOutcome,
+    configured_write_mode,
+    submit_draft_board,
+    submit_lineup,
+)
 
 SERVICE = "espn-fantasy-mcp"
 
@@ -249,8 +257,19 @@ class _LeagueNames:
     """The slots this league starts, by the name it starts them under, which is
     both what `eligible` is cut to and what names one to ask for."""
 
+    seats: Mapping[str, int]
+    """How many of each of those the league fields, by the same name."""
+
     nfl: NflSeasonSchedule
     current_scoring_period: int
+
+
+def _seat_list(seats: Mapping[str, int]) -> str:
+    """The seats a lineup is made of, one name per seat, so a league fielding
+    two of a slot reads as two places to fill rather than one."""
+    return ", ".join(
+        name for name in sorted(seats) for _ in range(seats[name]) if seats[name]
+    )
 
 
 def _position(position_id: int) -> str:
@@ -376,6 +395,31 @@ def _team_roster(
         scoring_period=names.current_scoring_period,
         players=tuple(_roster_slot(entry, names) for entry in entries),
     )
+
+
+@dataclass(frozen=True)
+class SlotPlacement:
+    slot: str
+    player_id: int | None
+    """Nothing where the seat is to be left empty, which the platform accepts."""
+
+
+@dataclass(frozen=True)
+class LineupChange:
+    player_id: int
+    from_slot: str
+    to_slot: str
+
+
+@dataclass(frozen=True)
+class LineupResult:
+    """A lineup write, with every slot named the way the roster names it."""
+
+    outcome: WriteOutcome
+    moves: tuple[LineupChange, ...]
+    transaction_id: str | None
+    reason: LineupWriteReason | None
+    detail: str | None
 
 
 @dataclass(frozen=True)
@@ -1015,6 +1059,10 @@ def build_server(
                 slot_name(slots, slot): slot
                 for slot in sorted(league.roster.starting_slot_counts)
             },
+            seats={
+                slot_name(slots, slot): count
+                for slot, count in sorted(league.roster.starting_slot_counts.items())
+            },
             nfl=nfl,
             current_scoring_period=league.current_scoring_period,
         )
@@ -1373,6 +1421,103 @@ def build_server(
             team_id=installation.team_id,
             player_ids=player_ids,
             mode=configured_write_mode(),
+        )
+
+    @server.tool()
+    async def espn_set_lineup(placements: Sequence[SlotPlacement]) -> LineupResult:
+        """Set your starting lineup for the week the league is on.
+
+        `placements` names every starting seat this league fields, once
+        each, with the player to start there. Slots are named as
+        `espn_get_league_settings` and `espn_get_roster` name them, and a
+        league fielding two of a slot takes two entries under that name. A
+        seat you mean to leave empty is named with a null `player_id`; the
+        platform accepts an empty seat.
+
+        A lineup that does not account for every seat is refused rather than
+        applied, so a partial one cannot quietly bench the players it forgot.
+        Everyone rostered and not placed here is benched, which is what makes
+        naming all the seats the whole of the instruction.
+
+        A player on injured reserve stays there; activating one is a roster
+        move rather than a lineup change, and naming him is refused.
+
+        Nothing here checks the lineup is legal. Bring one
+        `fantasy_validate_lineup_change` or `fantasy_optimize_current_lineup`
+        produced, and read what comes back rather than assuming: ESPN refuses
+        what is left, and that refusal is the only legality check on this path.
+
+        The lineup you send is applied against your roster as it stands when
+        this runs, not against an earlier reading, so it is safe close to a
+        deadline.
+
+        `moves` is what the change does, and a dry run reports it having sent
+        nothing. Only the players it names are touched. It is empty where the
+        lineup already stands as asked, and empty too where this installation
+        permits no writes.
+
+        Four outcomes come back and they ask different things of you:
+
+        `accepted`: ESPN took the change and said so. `transaction_id` is what
+        it filed the change under.
+        `refused`: it did not land, and the lineup is as it was. `reason` names
+        the condition where this can name one, and `detail` is ESPN's own words
+        for it, which is usually the only thing that says why.
+        `unacknowledged`: it may have landed. Settle it by reading the roster
+        back, never by sending it again.
+        `not_submitted`: it never reached ESPN, and it is the only outcome a
+        resend is safe for. `reason` is `already_set` where the lineup is
+        already the one you asked for, the write mode where this installation
+        permits no writes or plans them without sending, and `cooling_down`
+        where the adapter is holding back from ESPN.
+        """
+        installation = read_installation()
+        credentials = read_credentials()
+        names = await league_names(installation, holders=False)
+        named = Counter(placement.slot for placement in placements)
+        unknown = sorted(named.keys() - names.startable.keys())
+        if unknown:
+            raise ValueError(
+                f"this league starts no {', '.join(unknown)}; "
+                f"it fields {_seat_list(names.seats)}"
+            )
+        if named != Counter(names.seats):
+            raise ValueError(
+                f"a lineup names every starting seat once, and this names "
+                f"{_seat_list(named) or 'none'}; this league fields "
+                f"{_seat_list(names.seats)}. Give a seat nobody is to start "
+                f"a null player_id rather than leaving it out"
+            )
+        placed: dict[int, int] = {}
+        for placement in placements:
+            if placement.player_id is None:
+                continue
+            if placement.player_id in placed:
+                raise ValueError(f"player {placement.player_id} is placed twice")
+            placed[placement.player_id] = names.startable[placement.slot]
+        write = await submit_lineup(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            team_id=installation.team_id,
+            scoring_period=names.current_scoring_period,
+            member_id=credentials.swid,
+            placements=placed,
+            mode=configured_write_mode(),
+        )
+        return LineupResult(
+            outcome=write.outcome,
+            moves=tuple(
+                LineupChange(
+                    player_id=move.player_id,
+                    from_slot=slot_name(names.slots, move.from_slot_id),
+                    to_slot=slot_name(names.slots, move.to_slot_id),
+                )
+                for move in write.moves
+            ),
+            transaction_id=write.transaction_id,
+            reason=write.reason,
+            detail=write.detail,
         )
 
     return server
