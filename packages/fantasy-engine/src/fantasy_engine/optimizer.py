@@ -6,7 +6,8 @@ answer is worth is what those seats are worth, and every assignment is scored
 on that projection and nothing else.
 """
 
-from collections.abc import Mapping, Sequence
+from collections import Counter
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
@@ -58,26 +59,31 @@ class OptimalLineup:
     change that gains nothing is still here when it keeps a seat swappable for
     longer, which is what the roster is left holding."""
 
-    recommended_points: float
-    """What the movable seats are projected for once the changes are made."""
+    recommended_points: float | None
+    """What the movable seats are projected for once the changes are made, and
+    nothing where one of them holds a player ESPN publishes no figure for. A
+    sum that counted him as zero would read as measured."""
 
-    current_points: float
+    current_points: float | None
     """What the same seats are projected for as the lineup stands, counting a
-    seat whose player a scenario holds out as already empty."""
+    seat whose player a scenario holds out as already empty, and withheld for
+    the same reason `recommended_points` is."""
 
-    gain: float
-    locked_points: float
+    gain: float | None
+    locked_points: float | None
     """What the locked seats are projected for. Kept out of the comparison,
-    since no decision reaches them."""
+    since no decision reaches them, and withheld for the same reason
+    `recommended_points` is."""
 
     vacant: tuple[int, ...]
     """One slot id per seat left empty, which happens where nobody left is
     projected above zero and where nobody eligible is left at all."""
 
     unprojected: tuple[int, ...]
-    """Players with no projection who could hold a starting slot. While any is
-    named this is the best lineup the published figures support rather than a
-    complete optimum, and a total covering one of them is partial."""
+    """Players with no projection whose number could still change this answer:
+    one holding a seat in it, and one the search could still have placed. While
+    any is named this is the best lineup the published figures support rather
+    than a complete optimum."""
 
     deadline: BindingDeadline
     """Read over the players the changes move."""
@@ -180,22 +186,31 @@ def compare_lineup_scenarios(
             outcomes.append(ScenarioOutcome(scenario.name, lineup=None, cost=None))
             continue
         priced = not (scenario.without | scenario.require) & unpriced
-        outcomes.append(
-            ScenarioOutcome(
-                scenario.name,
-                lineup=lineup,
-                cost=(
-                    baseline.recommended_points - lineup.recommended_points
-                    if priced
-                    else None
-                ),
-            )
-        )
+        cost = None
+        if (
+            priced
+            and baseline.recommended_points is not None
+            and lineup.recommended_points is not None
+        ):
+            cost = baseline.recommended_points - lineup.recommended_points
+        outcomes.append(ScenarioOutcome(scenario.name, lineup=lineup, cost=cost))
     return ScenarioComparison(baseline=baseline, scenarios=tuple(outcomes))
 
 
 def _points(candidate: LineupCandidate) -> float:
     return 0.0 if candidate.projection is None else candidate.projection
+
+
+def _total(seated: Iterable[LineupCandidate]) -> float | None:
+    """What these seats are projected for, and nothing where one holds a player
+    with no published figure. Unlike `_points`, a reported total cannot pass
+    that unknown off as zero."""
+    worth = 0.0
+    for player in seated:
+        if player.projection is None:
+            return None
+        worth += player.projection
+    return worth
 
 
 def _lateness(
@@ -350,8 +365,7 @@ def _solve(
         return best, chosen
 
     best, placed = fill(0, tuple(open_seats[slot] for slot in slots))
-    recommended = best[0]
-    if recommended == -inf:
+    if best[0] == -inf:
         raise _Unfillable
 
     placements = tuple(
@@ -362,34 +376,45 @@ def _solve(
     checked = validate_lineup_change(
         players, placements, starting_slots=starting_slots, now=now
     )
-    current = sum(
-        (
-            _points(player)
-            for player_id, player in roster.items()
-            if player.slot in graph.seats
-            and player_id not in frozen_ids
-            and player_id not in scenario.without
-        ),
-        0.0,
+    recommended = _total(roster[placement.player_id] for placement in placed)
+    current = _total(
+        player
+        for player_id, player in roster.items()
+        if player.slot in graph.seats
+        and player_id not in frozen_ids
+        and player_id not in scenario.without
+    )
+    started = {placement.player_id for placement in placements}
+    # A required player consumes a seat `open_seats` still counts as free, and
+    # a seat spent on him is one no figure could have won.
+    spent = Counter(
+        placement.slot for placement in placed if placement.player_id in required
     )
     return OptimalLineup(
         placements=placements,
         changes=checked.moves,
         recommended_points=recommended,
         current_points=current,
-        gain=recommended - current,
-        locked_points=sum(
-            (_points(roster[placement.player_id]) for placement in locked_seats),
-            0.0,
+        gain=(
+            None if recommended is None or current is None else recommended - current
         ),
+        locked_points=_total(roster[placement.player_id] for placement in locked_seats),
         vacant=checked.vacant,
         unprojected=tuple(
             player_id
             for player_id, player in sorted(roster.items())
             if player.projection is None
             and player_id not in scenario.without
-            and graph.slots_by_player[player_id]
-            and (not locked(player_id) or player.slot in graph.seats)
+            and (
+                player_id in started
+                or (
+                    not locked(player_id)
+                    and any(
+                        open_seats[slot] - spent[slot]
+                        for slot in graph.slots_by_player[player_id]
+                    )
+                )
+            )
         ),
         deadline=checked.deadline,
     )

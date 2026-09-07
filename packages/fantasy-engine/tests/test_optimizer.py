@@ -321,6 +321,56 @@ def test_an_unprojected_player_is_named_rather_than_started_or_valued() -> None:
     assert all(placement.player_id != RB3 for placement in best.placements)
 
 
+@pytest.mark.parametrize(
+    ("now", "named"),
+    [(BEFORE_KICKOFF, (RB3,)), (FRIDAY, ())],
+    ids=["seat_open", "seat_closed"],
+)
+def test_only_a_player_an_open_seat_still_admits_is_named_unresolved(
+    now: datetime, named: tuple[int, ...]
+) -> None:
+    # The one seat this backup fits is the quarterback's, and once that
+    # quarterback has kicked off nothing about the missing figure could change
+    # the answer. Naming him then says the lineup is not the best one when it
+    # is.
+    backup = candidate(RB3, QB_SLOTS, BENCH, None)
+    roster = (*(player for player in ROSTER if player.player_id != RB3), backup)
+
+    best = optimize_current_lineup(roster, starting_slots=STARTING, now=now)
+
+    assert best.unprojected == named
+
+
+def test_a_seat_spent_on_a_required_player_is_not_still_winnable() -> None:
+    # Requiring the quarterback spends the one seat the backup fits, so no
+    # figure for the backup could have changed this answer.
+    backup = candidate(RB3, QB_SLOTS, BENCH, None)
+    roster = (*(player for player in ROSTER if player.player_id != RB3), backup)
+
+    compared = compare_lineup_scenarios(
+        roster,
+        [Scenario(name="keep the quarterback", require=frozenset({QB}))],
+        starting_slots=STARTING,
+        now=BEFORE_KICKOFF,
+    )
+    kept = compared.scenarios[0]
+
+    assert kept.lineup is not None
+    assert kept.lineup.unprojected == ()
+    assert compared.baseline.unprojected == (RB3,)
+
+
+def test_a_locked_seat_nobody_published_a_number_for_withholds_its_total() -> None:
+    best = optimize_current_lineup(
+        revised({WR3: None}), starting_slots=STARTING, now=FRIDAY
+    )
+
+    assert Placement(slot=FLEX, player_id=WR3) in best.placements
+    assert best.unprojected == (WR3,)
+    assert best.locked_points is None
+    assert best.recommended_points == 72.0
+
+
 def test_holding_a_player_out_prices_the_fallback() -> None:
     compared = compare_lineup_scenarios(
         ROSTER,
@@ -375,6 +425,40 @@ def test_a_scenario_turning_on_an_unpriced_player_carries_no_price(
 
     assert turned.lineup is not None
     assert turned.cost is None
+
+
+def test_a_scenario_that_seats_an_unpublished_figure_withholds_its_total() -> None:
+    # Requiring him is the only way to start him, and a total over his seat is
+    # his unknown added in as zero.
+    compared = compare_lineup_scenarios(
+        revised({RB3: None}),
+        [Scenario(name="start him anyway", require=frozenset({RB3}))],
+        starting_slots=STARTING,
+        now=BEFORE_KICKOFF,
+    )
+    forced = compared.scenarios[0]
+
+    assert forced.lineup is not None
+    assert RB3 in {p.player_id for p in forced.lineup.placements}
+    assert forced.lineup.recommended_points is None
+    assert forced.lineup.gain is None
+    assert forced.lineup.unprojected == (RB3,)
+
+
+def test_the_lineup_as_it_stands_is_not_priced_over_a_seat_carrying_no_figure() -> None:
+    # He is started already and the owner keeps him, so his seat is inside the
+    # movable set both totals cover rather than frozen out of it.
+    compared = compare_lineup_scenarios(
+        revised({WR3: None}),
+        [Scenario(name="keep him", require=frozenset({WR3}))],
+        starting_slots=STARTING,
+        now=BEFORE_KICKOFF,
+    )
+    kept = compared.scenarios[0]
+
+    assert kept.lineup is not None
+    assert kept.lineup.current_points is None
+    assert kept.lineup.recommended_points is None
 
 
 def test_a_scenario_no_legal_lineup_meets_comes_back_empty() -> None:

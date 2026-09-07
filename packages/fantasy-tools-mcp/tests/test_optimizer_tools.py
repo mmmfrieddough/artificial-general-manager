@@ -7,13 +7,15 @@ read publishes, and a scenario's players cross as a list. Each of those,
 dropped or swapped, answers with a lineup that looks ordinary.
 """
 
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
 import anyio
+import league_fixture
 import pytest
 from fantasy_tools_mcp import build_server
-from league_fixture import connection, install
+from league_fixture import TEAM_ID, connection, install
 from mcp.types import CallToolResult
 
 LOCKED_QUARTERBACK, RUNNER, FLEX_RUNNER, BENCH_RUNNER = 101, 102, 103, 104
@@ -32,6 +34,24 @@ def call(tool: str, **arguments: Any) -> Any:
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content
+
+
+@pytest.fixture
+def unprojected_bench_runner(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ESPN publishes no figure at all for the bench runner this week.
+
+    The season line stays, since that is the shape a player ESPN has not
+    projected arrives in rather than a roster read that failed.
+    """
+    rosters = deepcopy(league_fixture.ROSTERS)
+    for _, entry in rosters[TEAM_ID]:
+        if entry["id"] == BENCH_RUNNER:
+            entry["player"]["stats"] = [
+                line
+                for line in entry["player"]["stats"]
+                if line["statSplitTypeId"] == 0
+            ]
+    monkeypatch.setattr(league_fixture, "ROSTERS", rosters)
 
 
 def held(placements: list[dict[str, Any]], slot: str) -> set[int]:
@@ -84,3 +104,21 @@ def test_a_scenario_carries_the_players_it_names() -> None:
         {"slot": "RB", "player_id": RUNNER},
         {"slot": "FLEX", "player_id": FLEX_RUNNER},
     ]
+
+
+@pytest.mark.usefixtures("configured", "unprojected_bench_runner")
+def test_a_total_over_a_seat_carrying_no_figure_reaches_the_agent_as_nothing() -> None:
+    # Requiring him is the only way to seat him, and what this file can see
+    # that the engine's suite cannot is whether the withheld total crosses as
+    # a null.
+    compared = call(
+        "fantasy_compare_lineup_scenarios",
+        scenarios=[{"name": "start the bench runner", "require": [BENCH_RUNNER]}],
+    )
+    forced = compared["scenarios"][0]
+
+    assert BENCH_RUNNER in {p["player_id"] for p in forced["lineup"]["placements"]}
+    assert forced["lineup"]["recommended_points"] is None
+    assert forced["lineup"]["gain"] is None
+    assert forced["lineup"]["unprojected"] == [BENCH_RUNNER]
+    assert forced["cost"] is None
