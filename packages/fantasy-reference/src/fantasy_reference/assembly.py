@@ -5,7 +5,6 @@ for a dataset it has none of, or one older than orientation can use. It calls
 the same application operations the data MCPs call, and calls no MCP.
 """
 
-import logging
 import sqlite3
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -39,8 +38,6 @@ from fantasy_state import (
     Installation,
     SqliteProjectionObservations,
 )
-
-_logger = logging.getLogger(__name__)
 
 PLAYER_FIGURES = "player figures"
 """The dataset every projection and every recent result is read from."""
@@ -164,9 +161,9 @@ def _projection_changes(
 ) -> Mapping[int, datetime]:
     """When each projection now in force was first seen here.
 
-    The record is optional at every step: one that cannot be opened, written
-    or read leaves the turn with ESPN's values and no times beside them, which
-    is what the turn would have shown anyway.
+    Optional throughout: a record the installation has never written, or one
+    that cannot be opened, leaves the turn with ESPN's values and no times
+    beside them.
     """
     if projections is None:
         return {}
@@ -180,28 +177,22 @@ def _projection_changes(
         )
         is not None
     }
-    try:
-        if retrieved:
-            # A figure served from store is one already seen, so recording it
-            # again would date the value to the turn ESPN refused rather than
-            # to the turn it arrived.
-            projections.observe(
-                season=installation.season,
-                league_id=installation.league_id,
-                scoring_period=scoring_period,
-                points=points,
-            )
-        seen = projections.changed(
+    # A figure served from store is one already seen, so recording it again
+    # would date the value to the turn ESPN refused rather than to the turn it
+    # arrived.
+    if retrieved:
+        projections.observe(
             season=installation.season,
             league_id=installation.league_id,
             scoring_period=scoring_period,
             points=points,
         )
-    except (OSError, sqlite3.Error) as failure:
-        _logger.warning(
-            "projection observations unavailable", extra={"detail": str(failure)}
-        )
-        return {}
+    seen = projections.changed(
+        season=installation.season,
+        league_id=installation.league_id,
+        scoring_period=scoring_period,
+        points=points,
+    )
     return {
         player_id: datetime.fromtimestamp(at, UTC) for player_id, at in seen.items()
     }

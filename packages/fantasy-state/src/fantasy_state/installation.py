@@ -29,7 +29,6 @@ PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
 CREDENTIALS_PATH_VARIABLE = "AGM_ESPN_CREDENTIALS"
 STATE_PATH_VARIABLE = "AGM_STATE_DB"
 OBSERVATIONS_PATH_VARIABLE = "AGM_OBSERVATIONS_DB"
-PROJECTIONS_PATH_VARIABLE = "AGM_PROJECTIONS_DB"
 
 
 class NotConfigured(Exception):
@@ -63,10 +62,6 @@ def state_path() -> Path:
 
 def observations_path() -> Path:
     return _state_path(OBSERVATIONS_PATH_VARIABLE, "observations.sqlite3")
-
-
-def projections_path() -> Path:
-    return _state_path(PROJECTIONS_PATH_VARIABLE, "projections.sqlite3")
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,11 +132,11 @@ def open_espn_cache() -> LoggingReadCache:
 def open_projections() -> SqliteProjectionObservations:
     """The optional record of when each projection value was first seen here.
 
-    Its own file because it outlives the cached documents it is derived from,
-    and because an installation that has never written one is a supported
-    installation rather than a broken one.
+    Beside the observations rather than beside the cache: both are kept to
+    answer a question about a week that has passed, and neither can be rebuilt
+    by asking ESPN again.
     """
-    return open_projection_observations(projections_path())
+    return open_projection_observations(observations_path())
 
 
 def bound_league() -> Installation | None:

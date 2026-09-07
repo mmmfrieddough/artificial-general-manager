@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from time import time
 
-from .store import open_database
+from .durable import open_durable
 
 BUDGET = 256 * 1024 * 1024
 """Bytes of file to keep. Measured against a season of ESPN reads this is
@@ -24,26 +24,6 @@ _COMPRESSION = 1
 """zlib's fastest. This runs on the event loop of an MCP child mid tool call,
 where a large player pool costs 214ms at the default level against 26ms here,
 and the third more space it takes is the resource there is slack in."""
-
-
-_MIGRATIONS = (
-    (
-        """
-        CREATE TABLE observations (
-            source      TEXT NOT NULL,
-            dataset     TEXT NOT NULL,
-            request     TEXT NOT NULL,
-            observed_at REAL NOT NULL,
-            digest      TEXT NOT NULL,
-            body        BLOB NOT NULL
-        )
-        """,
-        """
-        CREATE INDEX observations_subject
-            ON observations (source, dataset, request, observed_at)
-        """,
-    ),
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,6 +142,4 @@ def open_observations(
     budget: int = BUDGET,
     now: Callable[[], float] = time,
 ) -> SqliteObservations:
-    return SqliteObservations(
-        open_database(path, _MIGRATIONS), source=source, budget=budget, now=now
-    )
+    return SqliteObservations(open_durable(path), source=source, budget=budget, now=now)

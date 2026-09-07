@@ -1,38 +1,30 @@
 """The last ESPN projection kept for a player, and when it replaced another.
 
 Optional state, and the least of it that answers whether a figure has moved
-since the system last looked. One row per player rather than one per week: a
-value for a different scoring period replaces the one before it instead of
+since the reference last looked. One row per player rather than one per week:
+a value for a different scoring period replaces the one before it instead of
 accumulating beside it, so nothing here becomes a history of what ESPN once
 projected.
 """
 
+import logging
 import sqlite3
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from time import time
 
-from .store import open_database
+from .durable import open_durable
 
-_MIGRATIONS = (
-    (
-        """
-        CREATE TABLE projection_observations (
-            season         INTEGER NOT NULL,
-            league_id      INTEGER NOT NULL,
-            player_id      INTEGER NOT NULL,
-            scoring_period INTEGER NOT NULL,
-            points         REAL NOT NULL,
-            changed_at     REAL,
-            PRIMARY KEY (season, league_id, player_id)
-        ) WITHOUT ROWID
-        """,
-    ),
-)
+_logger = logging.getLogger(__name__)
 
 
 class SqliteProjectionObservations:
-    """When each projection now in force was first seen here."""
+    """When each projection now in force was first seen here.
+
+    Nothing reads this to operate, so a caller that came here for a moment is
+    answered whatever the file does: a store that cannot be written or read
+    behaves as an empty one.
+    """
 
     def __init__(
         self, connection: sqlite3.Connection, *, now: Callable[[], float] = time
@@ -55,23 +47,26 @@ class SqliteProjectionObservations:
         not a repeat.
         """
         now = self._now()
-        self._connection.executemany(
-            "INSERT INTO projection_observations"
-            " (season, league_id, player_id, scoring_period, points, changed_at)"
-            " VALUES (?, ?, ?, ?, ?, NULL)"
-            " ON CONFLICT (season, league_id, player_id) DO UPDATE SET"
-            " scoring_period = excluded.scoring_period,"
-            " points = excluded.points,"
-            " changed_at = CASE"
-            "  WHEN scoring_period = excluded.scoring_period THEN ?"
-            "  ELSE NULL END"
-            " WHERE points != excluded.points"
-            " OR scoring_period != excluded.scoring_period",
-            [
-                (season, league_id, player_id, scoring_period, value, now)
-                for player_id, value in points.items()
-            ],
-        )
+        try:
+            self._connection.executemany(
+                "INSERT INTO projection_observations"
+                " (season, league_id, player_id, scoring_period, points, changed_at)"
+                " VALUES (?, ?, ?, ?, ?, NULL)"
+                " ON CONFLICT (season, league_id, player_id) DO UPDATE SET"
+                " scoring_period = excluded.scoring_period,"
+                " points = excluded.points,"
+                " changed_at = CASE"
+                "  WHEN scoring_period = excluded.scoring_period THEN ?"
+                "  ELSE NULL END"
+                " WHERE points != excluded.points"
+                " OR scoring_period != excluded.scoring_period",
+                [
+                    (season, league_id, player_id, scoring_period, value, now)
+                    for player_id, value in points.items()
+                ],
+            )
+        except sqlite3.Error as failure:
+            _logger.warning("projection not kept", extra={"detail": str(failure)})
 
     def changed(
         self,
@@ -89,19 +84,22 @@ class SqliteProjectionObservations:
         such moment either, and neither has one whose row belongs to a week
         that has since passed.
         """
-        if not points:
+        try:
+            rows = self._connection.execute(
+                "SELECT player_id, points, changed_at FROM projection_observations"
+                " WHERE season = ? AND league_id = ? AND scoring_period = ?"
+                " AND changed_at IS NOT NULL",
+                (season, league_id, scoring_period),
+            ).fetchall()
+        except sqlite3.Error as failure:
+            _logger.warning("projection moments unread", extra={"detail": str(failure)})
             return {}
-        named = ", ".join("?" * len(points))
-        rows = self._connection.execute(
-            "SELECT player_id, points, changed_at FROM projection_observations"
-            " WHERE season = ? AND league_id = ? AND scoring_period = ?"
-            f" AND changed_at IS NOT NULL AND player_id IN ({named})",
-            (season, league_id, scoring_period, *points),
-        ).fetchall()
+        # A stored value is never null, so a player this turn is not showing
+        # misses rather than matching.
         return {
             int(player_id): float(at)
             for player_id, kept, at in rows
-            if points[int(player_id)] == kept
+            if points.get(int(player_id)) == kept
         }
 
     def close(self) -> None:
@@ -111,4 +109,4 @@ class SqliteProjectionObservations:
 def open_projection_observations(
     path: Path, *, now: Callable[[], float] = time
 ) -> SqliteProjectionObservations:
-    return SqliteProjectionObservations(open_database(path, _MIGRATIONS), now=now)
+    return SqliteProjectionObservations(open_durable(path), now=now)

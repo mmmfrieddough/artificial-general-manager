@@ -44,7 +44,7 @@ def _changed(
 def test_a_figure_that_has_only_ever_held_one_value_has_no_moment(
     tmp_path: Path,
 ) -> None:
-    observations = _open(tmp_path / "projections.sqlite3", 100.0, 200.0)
+    observations = _open(tmp_path / "observations.sqlite3", 100.0, 200.0)
 
     for _ in range(2):
         _observe(observations, 18.75)
@@ -55,7 +55,7 @@ def test_a_figure_that_has_only_ever_held_one_value_has_no_moment(
 def test_a_replaced_figure_is_dated_to_the_read_that_replaced_it(
     tmp_path: Path,
 ) -> None:
-    observations = _open(tmp_path / "projections.sqlite3", 100.0, 200.0, 300.0)
+    observations = _open(tmp_path / "observations.sqlite3", 100.0, 200.0, 300.0)
 
     _observe(observations, 18.75)
     _observe(observations, 14.5)
@@ -67,7 +67,7 @@ def test_a_replaced_figure_is_dated_to_the_read_that_replaced_it(
 def test_a_move_too_small_to_render_is_still_a_move(tmp_path: Path) -> None:
     # Both render as "proj 18.8", so a record keeping what the reference shows
     # would report a figure that had moved as one that never did.
-    observations = _open(tmp_path / "projections.sqlite3", 100.0, 200.0)
+    observations = _open(tmp_path / "observations.sqlite3", 100.0, 200.0)
 
     _observe(observations, 18.75)
     _observe(observations, 18.79)
@@ -78,7 +78,7 @@ def test_a_move_too_small_to_render_is_still_a_move(tmp_path: Path) -> None:
 def test_next_week_replaces_last_week_rather_than_revising_it(tmp_path: Path) -> None:
     # A different week's figure answers a different question, so arriving is
     # not the same as replacing and neither week reports a change.
-    observations = _open(tmp_path / "projections.sqlite3", 100.0, 200.0)
+    observations = _open(tmp_path / "observations.sqlite3", 100.0, 200.0)
 
     _observe(observations, 18.75)
     _observe(observations, 9.25, week=WEEK + 1)
@@ -88,7 +88,7 @@ def test_next_week_replaces_last_week_rather_than_revising_it(tmp_path: Path) ->
 
 
 def test_what_was_seen_outlives_the_process_that_saw_it(tmp_path: Path) -> None:
-    path = tmp_path / "projections.sqlite3"
+    path = tmp_path / "observations.sqlite3"
     first = _open(path, 100.0)
     _observe(first, 18.75)
     first.close()
@@ -105,7 +105,7 @@ def test_a_moment_belongs_to_the_value_it_was_recorded_against(
     # A turn ESPN refused can be served a document older than the one the
     # newer figure came from, and lending that figure's moment to this one
     # would tell the model a value had just moved to what it always was.
-    observations = _open(tmp_path / "projections.sqlite3", 100.0, 200.0)
+    observations = _open(tmp_path / "observations.sqlite3", 100.0, 200.0)
 
     _observe(observations, 18.75)
     _observe(observations, 14.5)

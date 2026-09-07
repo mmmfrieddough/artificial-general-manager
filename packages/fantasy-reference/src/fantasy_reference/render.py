@@ -45,9 +45,9 @@ _STORED_HOURS = int(CACHE_LIFETIME // 3600)
 long the shared cache keeps a document at all."""
 
 _FIRST_SEEN = (
-    "A projection's first-seen time is when this system read that figure, and"
-    " it is there because the figure replaced a different one. ESPN publishes"
-    " no time of its own for a projection, so this is not one."
+    "A projection's first-seen time is when this reference read that figure,"
+    " and it is there because the figure replaced a different one. ESPN"
+    " publishes no time of its own for a projection, so this is not one."
 )
 """Said once beside the roster rather than beside every figure carrying such a
 time, and only where one does."""
@@ -327,6 +327,7 @@ def _roster_block(
         " not a statement that he will play."
     )
     changes = snapshot.projection_changes
+    stored = snapshot.figures_stored
     lines = [f"YOUR ROSTER, {len(roster.entries)} players{scoped}", unpublished]
     if any(entry.player.player_id in changes for entry in roster.entries):
         lines.append(_FIRST_SEEN)
@@ -340,7 +341,7 @@ def _roster_block(
             scoring_period=scoring_period,
             observed_at=snapshot.run_at,
             changed_at=changes.get(entry.player.player_id),
-            stored=snapshot.figures_stored,
+            stored=stored,
         )
         # Starters first, then everyone the lineup holds without starting.
         # The player id settles two entries in one slot, which ESPN returns in

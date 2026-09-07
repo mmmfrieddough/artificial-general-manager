@@ -185,7 +185,7 @@ def test_a_first_seen_time_is_never_offered_as_espn_s_own() -> None:
     )
 
     assert "ESPN publishes no time of its own for a projection" in text
-    assert text.index("first-seen time is when this system read") < text.index(
+    assert text.index("first-seen time is when this reference read") < text.index(
         "first seen here Wed"
     )
 

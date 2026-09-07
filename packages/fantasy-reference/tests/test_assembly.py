@@ -108,7 +108,7 @@ def test_a_figure_served_from_store_is_not_dated_to_the_turn_espn_refused(
     # that for a change would tell the model the projection had just moved.
     clock = iter([100.0, 200.0])
     projections = open_projection_observations(
-        tmp_path / "projections.sqlite3", now=lambda: next(clock)
+        tmp_path / "observations.sqlite3", now=lambda: next(clock)
     )
 
     assert _changes(projections, _figures(18.75), fresh=True) == {}
@@ -118,7 +118,7 @@ def test_a_figure_served_from_store_is_not_dated_to_the_turn_espn_refused(
 def test_a_record_that_cannot_be_read_leaves_the_turn_its_espn_figures(
     tmp_path: Path,
 ) -> None:
-    projections = open_projection_observations(tmp_path / "projections.sqlite3")
+    projections = open_projection_observations(tmp_path / "observations.sqlite3")
     projections.close()
 
     assert _changes(projections, _figures(18.75), fresh=True) == {}
