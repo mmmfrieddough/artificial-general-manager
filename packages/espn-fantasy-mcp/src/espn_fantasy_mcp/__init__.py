@@ -811,10 +811,15 @@ def build_server(
         covers more than one week.
 
         `trade.deadline` is a moment. `trade.review_window_hours` and
-        `trade.veto_votes_required` are independent numbers: ESPN reports no
-        review mode anywhere in these settings, and this pair does not encode
-        one. A window of zero is a setting a league can hold rather than a
-        sign that review is switched off.
+        `trade.veto_votes_required` are independent numbers, and ESPN accepts
+        combinations its own menu does not offer. `trade.review_mode` is
+        derived from that pair rather than reported: `league_vote` where both
+        are above zero, `no_review` where the window is zero and a trade
+        therefore processes when it is accepted, and `unknown` for a window
+        with no threshold, where the trade still waits out the window and what
+        a vote would do is not established. Only `league_vote` means a vote can
+        be cast on a trade, and `unknown` is not a weaker form of it. A league
+        manager can push a trade through, veto it, or uphold it under all three.
 
         A limit that is null is no limit, wherever one appears. The remaining
         tokens are ESPN's own.

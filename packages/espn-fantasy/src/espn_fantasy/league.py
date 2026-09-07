@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum, auto
 from typing import Any
 
 NO_LIMIT = -1
@@ -132,6 +133,22 @@ class AcquisitionRules:
     which differ wherever a matchup covers more than one week."""
 
 
+class TradeReviewMode(StrEnum):
+    """How an accepted trade is reviewed, which ESPN states in no field."""
+
+    # `auto()` under `StrEnum` makes each value the lowercased member name, so
+    # renaming a member changes what serializes.
+    LEAGUE_VOTE = auto()
+    NO_REVIEW = auto()
+    """The window is zero, so a trade processes when it is accepted and no
+    threshold beside it can be reached."""
+
+    UNKNOWN = auto()
+    """A window with no threshold. ESPN stores the pair and its own menu does
+    not offer it, and no trade has been seen under one. It is not a vote, and
+    it is not no review either: the trade still waits out the window."""
+
+
 @dataclass(frozen=True, slots=True)
 class TradeRules:
     deadline: datetime
@@ -139,12 +156,15 @@ class TradeRules:
     """Nothing where the league sets no limit."""
 
     review_window_hours: int
-    """How long a trade stays open to review once accepted. Zero is a setting a
-    league can hold rather than a sign that review is off."""
+    """How long a trade stays open to review once accepted, which ESPN adds to
+    the acceptance time to publish the moment the trade processes."""
 
     veto_votes_required: int
-    """Independent of the review window beside it: ESPN reports no review mode,
-    and this pair does not encode one."""
+    """How many votes overturn a trade. Independent of the window beside it:
+    ESPN accepts and reads back pairs its own menu does not offer."""
+
+    review_mode: TradeReviewMode
+    """Derived from the two numbers above rather than read."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,12 +236,23 @@ def _acquisition(payload: Mapping[str, Any]) -> AcquisitionRules:
     )
 
 
+def _review_mode(review_window_hours: int, veto_votes_required: int) -> TradeReviewMode:
+    if review_window_hours <= 0:
+        return TradeReviewMode.NO_REVIEW
+    if veto_votes_required <= 0:
+        return TradeReviewMode.UNKNOWN
+    return TradeReviewMode.LEAGUE_VOTE
+
+
 def _trade(payload: Mapping[str, Any]) -> TradeRules:
+    review_window_hours = payload["revisionHours"]
+    veto_votes_required = payload["vetoVotesRequired"]
     return TradeRules(
         deadline=datetime.fromtimestamp(payload["deadlineDate"] / 1000, UTC),
         max_trades=_limit(payload["max"]),
-        review_window_hours=payload["revisionHours"],
-        veto_votes_required=payload["vetoVotesRequired"],
+        review_window_hours=review_window_hours,
+        veto_votes_required=veto_votes_required,
+        review_mode=_review_mode(review_window_hours, veto_votes_required),
     )
 
 

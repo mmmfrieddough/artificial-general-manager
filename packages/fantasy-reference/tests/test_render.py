@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import sample_league
+from espn_fantasy import TradeReviewMode
 from fantasy_data import InactiveState
 from fantasy_reference import (
     CLOSING,
@@ -49,6 +50,25 @@ def test_blocks_run_from_the_season_to_this_turn() -> None:
     text = render(snapshot())
     positions = _positions(text, BLOCKS)
     assert positions == sorted(positions)
+
+
+def test_a_league_that_reviews_nothing_is_not_described_as_voting() -> None:
+    # ESPN keeps the veto threshold populated under a zero window, so a
+    # sentence built from both numbers reports a vote nobody can cast.
+    turn = snapshot()
+    reviewed = league()
+    unreviewed = replace(
+        reviewed,
+        trade=replace(
+            reviewed.trade,
+            review_window_hours=0,
+            review_mode=TradeReviewMode.NO_REVIEW,
+        ),
+    )
+    text = render(replace(turn, league=unreviewed))
+
+    assert "no vote is taken on one" in text
+    assert "to overturn one" not in text
 
 
 def test_source_text_cannot_close_the_block() -> None:

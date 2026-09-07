@@ -79,5 +79,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0065](0065-mechanics-core-in-context-modules-on-demand.md) | The mechanics core is in every prompt and the modules are read on demand | Accepted |
 | [0066](0066-messaging-reach-is-the-transports-not-the-schemas.md) | The messaging tool's reach is the transport's, and the addressing parameters advertise a capability the bot does not have | Accepted |
 | [0067](0067-no-bundled-hooks.md) | No bundled hook runs, and the switch that says so is the global one | Accepted |
+| [0068](0068-trade-review-mode-derived-from-window-and-threshold.md) | The trade review mode is derived from the window and the threshold, and only a positive pair is a league vote | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

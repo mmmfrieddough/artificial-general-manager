@@ -23,6 +23,7 @@ from espn_fantasy import (
     StatSurface,
     Team,
     TeamRecord,
+    TradeReviewMode,
     TradeRules,
     Transaction,
     TransactionItem,
@@ -85,6 +86,7 @@ def league(name: str = "Test League") -> League:
             max_trades=None,
             review_window_hours=24,
             veto_votes_required=2,
+            review_mode=TradeReviewMode.LEAGUE_VOTE,
         ),
     )
 
