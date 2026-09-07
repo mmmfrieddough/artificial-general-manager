@@ -1280,6 +1280,56 @@ this `processDate` belongs to.
 whether `acquisitionBudgetSpent` then advances. The claim was cancelled rather
 than left to run, so that its settings could be restored in the same session.
 
+### 7.8 The lineup write protocol
+
+**Client bundle, September 7, 2026.** Recovered while building the lineup
+write, from the same asset §1 describes, so this is the shape ESPN's own client
+sends rather than anything the server has been seen accepting. Nothing below
+has been exercised against the wire.
+
+A lineup change is an ordinary transaction, `POST` to the same
+`…/leagues/{id}/transactions/` address every other action uses, carrying one
+item per player who moves:
+
+```json
+{"isLeagueManager": false, "teamId": 4, "memberId": "{SWID}",
+ "type": "ROSTER", "executionType": "EXECUTE", "scoringPeriodId": 5,
+ "items": [{"playerId": 4372016, "type": "LINEUP",
+            "fromLineupSlotId": 20, "toLineupSlotId": 2}]}
+```
+
+**It amends rather than replaces**, which is the property `draftStrategy` does
+not have. A player no item names keeps the slot he holds, so a partial payload
+truncates nothing. `fromLineupSlotId` is still state the sender supplies, and
+it has to name the slot the player currently holds.
+
+**A period past the one the league is on is a different type.** The client
+sends `ROSTER` for the current period and switches to `FUTURE_ROSTER` when the
+requested `scoringPeriodId` exceeds `status.latestScoringPeriod` and the draft
+is neither running nor pending. The two are not interchangeable and only the
+first is implemented here.
+
+**The item builder names its inputs `fromSlotId` and `toSlotId`** and emits
+`fromLineupSlotId` and `toLineupSlotId`, matching what a read returns. Only the
+emitted pair is on the wire. `fromTeamId` and `toTeamId` are omitted on a
+lineup item, since the builder writes them only when truthy.
+
+**The refusal type space is not recoverable from the bundle.** The client
+enumerates one family, the roster-limit types §7.7 already met, and displays
+`details[].message` verbatim for everything else. What it does carry is a
+`transactionStatusTypes` table naming the conditions the server can fail on:
+`FAILED_LINEUPLOCK`, `FAILED_ROSTERLOCK`, `FAILED_INELIGIBLESLOT`,
+`FAILED_SLOTLIMIT`, `FAILED_IRSLOT` and twenty-odd more. Those are transaction
+**statuses**, not the `details[].type` tokens a refusal carries, so mapping one
+onto the other would be a guess. A lineup refusal is classified here only where
+there is a grounded type for it, and ESPN's own message carries the rest.
+
+**Untested, and each blocks something:** whether an accepted change answers
+with the created transaction record, which is what the implementation reads its
+`id` out of and reports unknown without; what `details[].type` a lock, an
+ineligible slot and an over-seated slot actually produce; and whether ESPN
+validates `fromLineupSlotId` against the slot it holds or ignores it.
+
 ## 8. The activity feed
 
 **Observed.** `GET …/leagues/{id}/communication/?view=kona_league_communication`
