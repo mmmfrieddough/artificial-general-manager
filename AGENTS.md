@@ -22,9 +22,10 @@ which pins the OpenClaw release the deployed host and a local run both install.
 `mypy` in strict mode over the workspace members and the test suites, the
 workflow lint, the planning-reference check, the documentation cross-reference
 check, the agent capability-surface check, the reference-parity check, the
-compaction-threshold check, the credential scan over the whole history, the
-check that the scan's own rules still match this project's credentials, the
-Python test suite, and the draft harness's fidelity suite:
+strategy-contract check, the compaction-threshold check, the credential scan
+over the whole history, the check that the scan's own rules still match this
+project's credentials, the Python test suite, and the draft harness's fidelity
+suite:
 assertions that the simulator still matches observed ESPN behaviour, each citing
 a section of `docs/research/espn-draft-api.md`.
 
@@ -137,10 +138,13 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   `tools/` is outside this — a tool is neither imported nor shipped, and names
   the record it supplies evidence for. `check-doc-references` enforces it.
 
-- **Files under `openclaw/workspace/` and `openclaw/memory-seed/` are one line
-  per paragraph and per list item.** The deployed agent is their only reader,
-  and wrapping turns a one-word edit into a repainted paragraph. Do not reflow
-  them to 80 columns to match the rest of the repository.
+- **Prose the deployed agent reads verbatim is one line per paragraph and per
+  list item**: `openclaw/workspace/`, `openclaw/memory-seed/`, and
+  `knowledge/strategy.md`. The agent is its only reader, and wrapping turns a
+  one-word edit into a repainted paragraph. Do not reflow it to 80 columns to
+  match the rest of the repository, and do not take `knowledge/espn-mechanics/`
+  as the pattern for a new one: those files are authored for the maintainer and
+  cut down before they ship.
 
 ## Working here
 

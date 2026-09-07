@@ -15,6 +15,7 @@ from .availability import (
     SourceAttribution,
     WeeklyInjuryReport,
     espn_availability,
+    espn_participation,
     resolve_game_participation,
 )
 from .event_checkpoints import SqliteEventCheckpoints, open_event_checkpoints
@@ -82,6 +83,7 @@ __all__ = [
     "connect",
     "credentials_path",
     "espn_availability",
+    "espn_participation",
     "install_credentials",
     "install_profile",
     "is_bound",
