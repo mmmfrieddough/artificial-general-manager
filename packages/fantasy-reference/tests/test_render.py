@@ -3,7 +3,16 @@
 from dataclasses import replace
 from datetime import UTC, datetime
 
-from fantasy_reference import CLOSING, OPENING, DatasetState, Snapshot, SourceNote
+import sample_league
+from fantasy_data import InactiveState
+from fantasy_reference import (
+    CLOSING,
+    OPENING,
+    DatasetState,
+    Inactives,
+    Snapshot,
+    SourceNote,
+)
 from fantasy_reference.assembly import PLAYER_FIGURES
 from fantasy_reference.render import render
 from sample_league import RUN_AT, figures, installation, league, snapshot, teams
@@ -221,3 +230,79 @@ def test_a_player_espn_projects_nothing_for_gains_no_marking() -> None:
 
     assert "no projection" in text
     assert "last retrieved value" not in text
+
+
+def _inactive_block(snapshot: Snapshot) -> str:
+    body = render(snapshot)
+    start = body.index("OFFICIAL INACTIVES")
+    return body[start : body.index("\n\n", start)]
+
+
+def test_nothing_published_reads_as_unknown_rather_than_as_nobody_out() -> None:
+    """The ordinary state until about ninety minutes before kickoff, and the one
+    a reader could mistake for a clean slate."""
+    snapshot = replace(
+        sample_league.snapshot(),
+        inactives=Inactives(state=InactiveState.NOT_PUBLISHED, games=()),
+    )
+    block = _inactive_block(snapshot)
+    assert "says nothing about whether any player will play" in block
+    assert "ninety minutes" in block
+
+
+def test_a_list_that_did_not_read_says_so_rather_than_rendering_empty() -> None:
+    snapshot = replace(
+        sample_league.snapshot(),
+        inactives=Inactives(state=InactiveState.UNREADABLE, games=()),
+    )
+    assert "rather than as available" in _inactive_block(snapshot)
+
+
+def test_the_roster_and_who_it_plays_decide_which_clubs_appear() -> None:
+    """Nothing is registered and nothing is asked for. The opposing club is
+    here because a defence is chosen against the line it faces."""
+    snapshot = replace(
+        sample_league.snapshot(),
+        inactives=sample_league.inactives(
+            sample_league.game_of(
+                "BUF",
+                "MIA",
+                *sample_league.listed("BUF", ("WR", "A Buffalo Receiver")),
+                *sample_league.listed("MIA", ("DT", "A Miami Tackle")),
+            ),
+            sample_league.game_of(
+                "NYJ", "NE", *sample_league.listed("NYJ", ("QB", "Nobody's Player"))
+            ),
+        ),
+    )
+    block = _inactive_block(snapshot)
+    assert "BUF at MIA" in block
+    assert "WR A Buffalo Receiver" in block
+    assert "DT A Miami Tackle" in block
+    assert "NYJ" not in block
+
+    # Late, beside the other things that change inside one turn rather than
+    # beside the league's own settings.
+    body = render(snapshot)
+    assert body.index("\nOFFICIAL INACTIVES") > body.index("\nYOUR ROSTER")
+    assert body.index("\nOFFICIAL INACTIVES") < body.index("\nNOW")
+
+
+def test_a_club_with_no_list_is_absent_rather_than_shown_holding_nobody() -> None:
+    """The roster holds a Denver player, Denver is on bye, and an empty Denver
+    line would read as Denver having declared everybody fit."""
+    snapshot = replace(
+        sample_league.snapshot(),
+        inactives=sample_league.inactives(
+            sample_league.game_of(
+                "BUF", "MIA", *sample_league.listed("BUF", ("WR", "A Buffalo Receiver"))
+            )
+        ),
+    )
+    block = _inactive_block(snapshot)
+    assert "DEN" not in block
+    assert "MIA:" not in block
+
+
+def test_no_block_at_all_where_the_source_was_never_read() -> None:
+    assert "OFFICIAL INACTIVES" not in render(sample_league.snapshot())

@@ -15,7 +15,7 @@ install:
     uv run pre-commit install-hooks
 
 # What CI runs on every change.
-check: fmt-check lint types workflows doc-references doc-links catalog compaction secrets secret-rules test verify-harness
+check: fmt-check lint types workflows doc-references doc-links catalog parity compaction secrets secret-rules test verify-harness
 
 # Format the Python files.
 fmt:
@@ -46,9 +46,13 @@ doc-references:
 doc-links:
     uv run python tools/check-doc-links/check.py
 
-# Fail when the agent's configuration widens its model-visible tool catalog.
+# Fail when the agent's configuration widens its capability surface.
 catalog:
     uv run python tools/check-agent-catalog/check.py
+
+# Fail when the reference reads a source the agent has no tool to read.
+parity:
+    uv run python tools/check-reference-parity/check.py
 
 # Fail when the agent's configuration stops compacting at the turn boundary.
 compaction:
@@ -81,6 +85,7 @@ agm_secrets := env('XDG_CONFIG_HOME', home_directory() / '.config') / 'agm' / 's
 agm_run := justfile_directory() / '.run'
 agm_workspace := agm_run / 'workspace'
 agm_state_db := agm_run / 'state.sqlite3'
+agm_observations_db := agm_run / 'observations.sqlite3'
 
 # `openclaw.json` names its MCP servers as bare commands, whose console scripts
 # live in `.venv/bin`. `OPENCLAW_NIX_MODE` is what stops the release rewriting
@@ -106,10 +111,17 @@ agent:
       "mcp": { "servers": {
         "espn-fantasy": { "env": {
           "AGM_ESPN_WRITE_MODE": "${AGM_ESPN_WRITE_MODE:-disabled}",
-          "AGM_STATE_DB": "{{ agm_state_db }}"
+          "AGM_STATE_DB": "{{ agm_state_db }}",
+          "AGM_OBSERVATIONS_DB": "{{ agm_observations_db }}"
         } },
-        "fantasy-tools": { "env": { "AGM_STATE_DB": "{{ agm_state_db }}" } },
-        "fantasy-data": { "env": { "AGM_STATE_DB": "{{ agm_state_db }}" } }
+        "fantasy-tools": { "env": {
+          "AGM_STATE_DB": "{{ agm_state_db }}",
+          "AGM_OBSERVATIONS_DB": "{{ agm_observations_db }}"
+        } },
+        "fantasy-data": { "env": {
+          "AGM_STATE_DB": "{{ agm_state_db }}",
+          "AGM_OBSERVATIONS_DB": "{{ agm_observations_db }}"
+        } }
       } }
     }
     EOF

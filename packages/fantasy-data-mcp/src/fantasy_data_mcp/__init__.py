@@ -10,11 +10,15 @@ from fantasy_data import (
     CACHE_SOURCE,
     FINAL_WEEK,
     FIRST_WEEK,
+    InactiveReport,
     InjuryReport,
     Match,
     PageClient,
+    current_state,
     find_players,
+    games_for,
     open_client,
+    read_current_inactives,
     read_weekly_report,
 )
 from fantasy_engine import Identity
@@ -74,6 +78,31 @@ def _reported(match: Match) -> ReportedPlayer:
         reason=row.injury,
         disagreed=match.corroborated.disagreed,
     )
+
+
+@dataclass(frozen=True)
+class ListedPlayer:
+    player: str
+    club: str
+    position: str
+
+
+@dataclass(frozen=True)
+class GameInactives:
+    away: str
+    home: str
+    inactive: tuple[ListedPlayer, ...]
+
+
+@dataclass(frozen=True)
+class InactivesView:
+    season: int
+    week: int
+    published: str
+    published_at: str | None
+    age_seconds: float
+    games: tuple[GameInactives, ...]
+    clubs_without_a_listed_game: tuple[str, ...]
 
 
 def open_source() -> PageClient:
@@ -157,7 +186,96 @@ def build_server(connect: Callable[[], PageClient] = open_source) -> MCPServer:
         )
         return _view(report, players)
 
+    @server.tool()
+    async def football_get_game_day_inactives(
+        clubs: Annotated[Sequence[str], Field(min_length=1)],
+        week: Annotated[int, Field(ge=FIRST_WEEK, le=FINAL_WEEK)],
+    ) -> InactivesView:
+        """Which players a club has declared it will not dress for its game.
+
+        A club exchanges this list about ninety minutes before kickoff and it is
+        final for that game: a listed player will not play, whatever any earlier
+        forecast said. It is not a health report and carries no reason.
+
+        `clubs` are NFL abbreviations as ESPN spells them. Ask for the clubs a
+        decision turns on, your own and the ones you are choosing a defense
+        against; a full slate runs to roughly two hundred players and most of
+        them are at positions no fantasy lineup starts. `week` is an NFL week of
+        the season this installation is bound to.
+
+        `published` is what to read before anything else.
+        `published`: at least one list was found, and `games` is what it said.
+        `not_published`: no list has been published for a game yet. This is the
+        ordinary state until about ninety minutes before kickoff and it is
+        **unknown, not everybody being available**.
+        `unreadable`: something was published and did not read, which is a
+        source failure and also unknown.
+
+        `games` carries only games in the week asked for, so an earlier week's
+        list can never speak for a later game. `inactive` is every player that
+        club listed, at every position, because a defensive line missing two
+        starters is worth knowing when choosing a defense even though it never
+        changes a projection.
+
+        A club under `clubs_without_a_listed_game` had no list found for it.
+        That is a filing still to come or a game not on this slate, and it is
+        **not a statement that the club listed nobody**. A player absent from a
+        list that was found is not declared inactive, which is as much as this
+        source says about him: it does not make him healthy or certain to play.
+
+        `published_at` is when the provider published the newest list read, and
+        `age_seconds` how long ago it was fetched. Both matter here in a way
+        they do not elsewhere, because a list minutes old is the point of it.
+        """
+        installation = read_installation()
+        reports = await read_current_inactives(source, observed_at=datetime.now(UTC))
+        return _inactives(reports, clubs, season=installation.season, week=week)
+
     return server
+
+
+def _inactives(
+    reports: Sequence[InactiveReport],
+    clubs: Sequence[str],
+    *,
+    season: int,
+    week: int,
+) -> InactivesView:
+    wanted = {club.strip().upper() for club in clubs if club.strip()}
+    games = games_for(reports, season=season, week=week)
+    listed = tuple(
+        GameInactives(
+            away=game.away,
+            home=game.home,
+            inactive=tuple(
+                ListedPlayer(
+                    player=player.player_name,
+                    club=player.club,
+                    position=player.position,
+                )
+                for player in game.listed
+                if player.club in wanted
+            ),
+        )
+        for game in games
+        if wanted & {game.away, game.home}
+    )
+    published = [
+        report.published_at for report in reports if report.published_at is not None
+    ]
+    return InactivesView(
+        season=season,
+        week=week,
+        published=current_state(reports).value,
+        published_at=max(published).isoformat() if published else None,
+        age_seconds=min((report.age for report in reports), default=0.0),
+        games=listed,
+        clubs_without_a_listed_game=tuple(
+            sorted(
+                wanted - {club for game in listed for club in (game.away, game.home)}
+            )
+        ),
+    )
 
 
 def _view(report: InjuryReport, players: Sequence[RequestedPlayer]) -> InjuryReportView:

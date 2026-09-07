@@ -33,6 +33,15 @@ from espn_fantasy.transport import (
     EspnTransportError,
     EspnUnreadableError,
 )
+from fantasy_data import (
+    InactiveGame,
+    InactiveState,
+    PageClient,
+    SourceError,
+    current_state,
+    games_for,
+    read_current_inactives,
+)
 from fantasy_state import (
     CACHE_LIFETIME,
     Installation,
@@ -40,6 +49,7 @@ from fantasy_state import (
 )
 
 PLAYER_FIGURES = "player figures"
+OFFICIAL_INACTIVES = "official inactives"
 
 SEASON_STRUCTURE = 21600.0
 """Seconds a season-long structure is oriented from before it is asked for
@@ -77,6 +87,20 @@ def _stored(notes: Sequence[SourceNote], dataset: str) -> bool:
     )
 
 
+@dataclass(frozen=True, slots=True)
+class Inactives:
+    """The official game-day lists as far as this turn could read them.
+
+    `state` is the whole answer and `games` only what it found. Nothing
+    published and nothing readable are both unknown, and a caller that reads an
+    empty `games` without reading `state` turns either into every player being
+    available.
+    """
+
+    state: InactiveState
+    games: tuple[InactiveGame, ...]
+
+
 @dataclass(frozen=True)
 class Snapshot:
     """One outer turn's view of the league.
@@ -93,6 +117,7 @@ class Snapshot:
     figures: PlayerRead | None = None
     schedule: LeagueSchedule | None = None
     pending: tuple[Transaction, ...] | None = None
+    inactives: Inactives | None = None
     notes: tuple[SourceNote, ...] = ()
     projection_changes: Mapping[int, datetime] = field(default_factory=dict)
     """When the projection a player carries now was first seen here, by
@@ -131,6 +156,32 @@ async def _dataset[T](
         return None
     notes.append(SourceNote(dataset, DatasetState.STORED, detail))
     return stored
+
+
+async def _official_inactives(
+    notes: list[SourceNote],
+    client: PageClient,
+    *,
+    season: int,
+    week: int,
+) -> Inactives | None:
+    """Every club's list for this week, or a note saying the source refused.
+
+    Scoped to the week before anything else sees it: an article for a wave that
+    has been played stays in the provider's index for days, and its lists stay
+    true about the games they were filed for and about no others.
+    """
+    try:
+        reports = await read_current_inactives(client, observed_at=datetime.now(UTC))
+    except (SourceError, OSError, sqlite3.Error) as refused:
+        notes.append(
+            SourceNote(OFFICIAL_INACTIVES, DatasetState.UNAVAILABLE, str(refused))
+        )
+        return None
+    return Inactives(
+        state=current_state(reports),
+        games=games_for(reports, season=season, week=week),
+    )
 
 
 def _named_players(
@@ -194,6 +245,7 @@ async def assemble(
     http: EspnHttpClient,
     installation: Installation,
     projections: SqliteProjectionObservations | None = None,
+    inactives: PageClient | None = None,
 ) -> Snapshot:
     """Read the league as it stands, without letting one refusal cost the rest."""
     notes: list[SourceNote] = []
@@ -240,6 +292,15 @@ async def assemble(
         LIVE,
     )
 
+    official = None
+    if inactives is not None and league is not None:
+        official = await _official_inactives(
+            notes,
+            inactives,
+            season=installation.season,
+            week=league.current_scoring_period,
+        )
+
     figures = None
     changes: Mapping[int, datetime] = {}
     player_ids = _named_players(roster, pending)
@@ -277,6 +338,7 @@ async def assemble(
         figures=figures,
         schedule=schedule,
         pending=pending,
+        inactives=official,
         notes=tuple(notes),
         projection_changes=changes,
     )

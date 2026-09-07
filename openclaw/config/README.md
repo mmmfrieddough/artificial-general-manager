@@ -300,10 +300,37 @@ in configuration.
 | Facility | What stops it |
 | --- | --- |
 | The release's starter workspace files | `agents.defaults.skipBootstrap`, above |
-| The bundled `session-memory` hook, which writes a dated note under the workspace on `/new` and `/reset` | `hooks.internal.entries`, which names it disabled. A bundled hook runs unless an entry says otherwise, so leaving that entry out leaves the hook running, and `openclaw hooks list` reports which it is |
+| The bundled `session-memory` hook, which writes a dated note under the workspace on `/new` and `/reset` | `hooks.internal.enabled`, which is `false` and takes every bundled hook with it. The section below covers why the switch is global |
 | Dreaming | `plugins.entries.memory-core.config.dreaming` |
 | The pre-compaction memory flush | `agents.defaults.compaction.memoryFlush`. Its write path is a dated note that no custom prompt redirects, so this is off rather than pointed elsewhere |
 | Anything else arriving under a dated path | Nothing writes one once those are off. The catalog holds no tool that can create a file, and the workspace root has to stay writable for the two memory files, so what keeps the path empty is the absence of a writer rather than the filesystem |
+
+## No bundled hook runs
+
+`hooks.internal.enabled` is `false`, and the entries map that used to name
+`session-memory` is gone with it. The switch decides whether the gateway loads
+hook handlers at all, so nothing bundled, managed, or dropped into the
+workspace registers, and every hook event then fires against an empty
+registry. A plugin that calls the hook SDK's own registration function
+bypasses the loader and would still be dispatched; nothing loaded here does.
+
+The entries map is not a second way to say the same thing. It is read only
+while `enabled` is unset, and then as a positive allowlist rather than as a set
+of exceptions, so a map holding nothing but disabled entries resolves to no
+hooks configured. To run exactly one bundled hook, leave `enabled` unset and
+name that hook with `enabled: true`; setting `enabled` to `true` admits every
+bundled hook the release ships, now and after an upgrade.
+
+`openclaw hooks list` cannot answer this question. It reports per-hook state
+and never reads the switch, so it prints every bundled hook as `ready` whether
+the switch is false, true, or absent. What answers it is the gateway's own
+`[hooks] loaded N internal hook handlers` on startup, printed only when it
+loaded at least one, so absence of that line is the posture holding.
+`tools/check-agent-catalog` fails when the switch moves.
+
+The repository's own plugin is unaffected. It contributes through the plugin
+API's `before_prompt_build`, which is a different registry, and the startup
+line naming loaded plugins is what shows it arriving.
 
 ## Session retention
 

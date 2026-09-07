@@ -1023,7 +1023,7 @@ previously guessed at as `id`:
 |---|---|---|---|
 | Accept an offer | `TRADE_ACCEPT` | `relatedTransactionId`, `teamId` = accepting team | yes |
 | Decline an offer | `TRADE_DECLINE` | `relatedTransactionId`, optional `comment` | yes |
-| Withdraw your own offer | `TRADE_PROPOSAL` | `relatedTransactionId`, `executionType: CANCEL` | no |
+| Withdraw your own offer | `TRADE_PROPOSAL` | `relatedTransactionId`, `executionType: CANCEL` | yes, §7.3.1 |
 | Cancel a waiver claim | `WAIVER` | `relatedTransactionId`, `executionType: CANCEL` | no |
 | League manager approves | `TRADE_UPHOLD` | `relatedTransactionId`, `isLeagueManager: true` | no |
 | Vote to veto | `TRADE_VETO` | `relatedTransactionId`, optional `comment` | no |
@@ -1031,6 +1031,29 @@ previously guessed at as `id`:
 `memberId` is the acting account's `SWID`. This is the path the earlier cancel
 attempts failed on: they sent `id`, and the server reported looking for an id it
 found null.
+
+#### 7.3.1 Withdrawing your own offer
+
+**Observed on September 7, 2026**, filling the row the bundle left unexercised.
+Team 3 proposed a two-player trade to team 1, and `mPendingTransactions`
+returned it with `status: PENDING`. The withdrawal is the same endpoint with the
+proposal's own type:
+
+```
+POST {WRITES}/…/leagues/2078126874/transactions/
+{"type":"TRADE_PROPOSAL","memberId":"{SWID}","teamId":3,"scoringPeriodId":1,
+ "executionType":"CANCEL","relatedTransactionId":"7ae92f06-…","items":[]}
+→ 200, status CANCELED
+```
+
+`items` was sent empty and ESPN did not require the offer's own items back.
+`mPendingTransactions` returned to empty immediately afterwards, so a withdrawn
+offer leaves the pending view the same way a cancelled claim does.
+
+One field is worth noting for anyone reading a fresh proposal: the created
+record already carries `teamActions: {"3": "ACCEPTED"}`, the proposing team
+counted as having accepted its own offer. A reader treating that map as
+counterparty answers reads an unanswered offer as half agreed.
 
 ### 7.4 What a team outside the trade sees
 
