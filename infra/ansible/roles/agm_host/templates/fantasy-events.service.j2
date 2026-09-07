@@ -6,6 +6,9 @@ After=network.target
 User={{ agm_user }}
 Group={{ agm_group }}
 WorkingDirectory={{ agm_state_dir }}
+# Without a leading `-`, so a host missing its secrets fails the unit rather
+# than polling the league and writing what it finds to a log nobody reads.
+EnvironmentFile={{ agm_config_dir }}/secrets.env
 ExecStart={{ agm_source_dir }}/.venv/bin/fantasy-events
 Restart=always
 RestartSec=2

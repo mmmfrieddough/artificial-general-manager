@@ -29,6 +29,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
           AGM_OWNER_TELEGRAM_ID: ${{ secrets.AGM_OWNER_TELEGRAM_ID }}
+          OPENCLAW_GATEWAY_TOKEN: ${{ secrets.OPENCLAW_GATEWAY_TOKEN }}
           HEALTHCHECKS_API_KEY: ${{ secrets.HEALTHCHECKS_API_KEY }}
         run: |
           missing=""
@@ -36,6 +37,7 @@ jobs:
           [ -n "$TELEGRAM_BOT_TOKEN" ] || missing="$missing TELEGRAM_BOT_TOKEN"
           [ -n "$CODEX_AUTH_JSON" ] || missing="$missing CODEX_AUTH_JSON"
           [ -n "$AGM_OWNER_TELEGRAM_ID" ] || missing="$missing AGM_OWNER_TELEGRAM_ID"
+          [ -n "$OPENCLAW_GATEWAY_TOKEN" ] || missing="$missing OPENCLAW_GATEWAY_TOKEN"
           [ -n "$HEALTHCHECKS_API_KEY" ] || missing="$missing HEALTHCHECKS_API_KEY"
           if [ -n "$missing" ]; then
             echo "The deployment has no:$missing"

@@ -57,10 +57,6 @@ class NotConfigured(Exception):
 class DeliveryFailed(Exception):
     """The injection was not admitted."""
 
-    def __init__(self, detail: str, *, retryable: bool) -> None:
-        super().__init__(detail)
-        self.retryable = retryable
-
 
 def _message(event: Event) -> str:
     """The envelope, and the one thing the receiving turn must do with it.
@@ -84,8 +80,7 @@ class GatewayDelivery:
     with one would be bought for nothing.
     """
 
-    def __init__(self, *, url: str = GATEWAY_URL, token: str, owner: str) -> None:
-        self._url = url
+    def __init__(self, *, token: str, owner: str) -> None:
         self._token = token
         self._owner = owner
 
@@ -93,11 +88,14 @@ class GatewayDelivery:
         """Inject `event` into the owner's session, returning once the Gateway
         has admitted it."""
         try:
-            async with connect(self._url) as socket:
+            async with connect(GATEWAY_URL) as socket:
                 await _request(socket, "connect", self._hello())
                 admitted = await _request(socket, "chat.send", self._injection(event))
-        except (WebSocketException, OSError, TimeoutError) as failure:
-            raise DeliveryFailed(str(failure), retryable=True) from failure
+        # ValueError covers a frame that is not the JSON text this expects,
+        # which arrives here as a decoding failure rather than as a protocol
+        # error and would otherwise leave the poll loop with the process.
+        except (WebSocketException, OSError, TimeoutError, ValueError) as failure:
+            raise DeliveryFailed(str(failure)) from failure
         _logger.info(
             "event delivered", extra={"event": asdict(event), "admitted": admitted}
         )
@@ -144,14 +142,18 @@ async def _request(
             frame = json.loads(await socket.recv())
             # The Gateway opens with a pairing challenge and interleaves its
             # own events, so only the answer carrying this id is the answer.
+            # A frame that is not an object is one of those to skip rather
+            # than something to read fields off.
+            if not isinstance(frame, dict):
+                continue
             if frame.get("type") != "res" or frame.get("id") != request_id:
                 continue
             if frame.get("ok"):
                 return frame.get("payload")
-            error = frame.get("error") or {}
+            error = frame.get("error")
+            detail = error if isinstance(error, dict) else {}
             raise DeliveryFailed(
-                f"{method}: {error.get('code')} {error.get('message')}",
-                retryable=bool(error.get("retryable")),
+                f"{method}: {detail.get('code')} {detail.get('message')}"
             )
 
 

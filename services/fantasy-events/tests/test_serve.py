@@ -178,13 +178,13 @@ def collector(announced: list[Event]) -> Deliver:
     return deliver
 
 
-def refusing(announced: list[Event], *, retryable: bool) -> Deliver:
+def refusing(announced: list[Event]) -> Deliver:
     """A delivery that admits nothing, so the checkpoint has nothing to advance
     on."""
 
     async def deliver(event: Event) -> None:
         announced.append(event)
-        raise DeliveryFailed("gateway down", retryable=retryable)
+        raise DeliveryFailed("gateway down")
 
     return deliver
 
@@ -244,25 +244,40 @@ async def test_a_restart_does_not_re_announce_what_was_already_delivered() -> No
     assert [event.subject for event in announced] == [NEW]
 
 
-@pytest.mark.parametrize("retryable", [True, False])
 @pytest.mark.usefixtures("configured")
-async def test_an_event_the_gateway_refused_is_offered_again(retryable: bool) -> None:
+async def test_an_event_the_gateway_refused_is_offered_again() -> None:
     # Send before save: an injection that was never admitted ran no turn, so
-    # the checkpoint must not move past it whichever way the refusal was
-    # labelled.
+    # the checkpoint must not move past it.
     refused: list[Event] = []
     announced: list[Event] = []
 
     await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
-    await serve(
-        connect=league([EXISTING, NEW]),
-        deliver=refusing(refused, retryable=retryable),
-        polls=1,
-    )
+    await serve(connect=league([EXISTING, NEW]), deliver=refusing(refused), polls=1)
     await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
 
     assert [event.subject for event in refused] == [NEW]
     assert [event.subject for event in announced] == [NEW]
+
+
+@pytest.mark.usefixtures("configured")
+async def test_rebinding_to_another_league_does_not_inject_its_whole_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The checkpoint's subjects belong to one league. A source established
+    # under a name that ignored the league would find every id in the new one
+    # unseen, and announce a season of transactions one turn at a time.
+    announced: list[Event] = []
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+
+    rebound = tmp_path / "espn-profile.json"
+    rebound.write_text(
+        json.dumps({"season": SEASON, "league_id": LEAGUE_ID + 1, "team_id": 1})
+    )
+    monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(rebound))
+    await serve(connect=league([NEW]), deliver=collector(announced), polls=1)
+
+    assert announced == []
 
 
 @pytest.mark.usefixtures("configured")

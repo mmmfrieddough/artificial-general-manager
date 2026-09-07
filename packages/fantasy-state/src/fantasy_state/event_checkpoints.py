@@ -10,7 +10,7 @@ Nothing here knows which sources exist. A source is a name its reader chooses.
 """
 
 import sqlite3
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from pathlib import Path
 from time import time
 
@@ -25,11 +25,8 @@ class SqliteEventCheckpoints:
     write it is the thing that has to be retried.
     """
 
-    def __init__(
-        self, connection: sqlite3.Connection, *, now: Callable[[], float] = time
-    ) -> None:
+    def __init__(self, connection: sqlite3.Connection) -> None:
         self._connection = connection
-        self._now = now
 
     def established(self, source: str) -> bool:
         """Whether this source has ever been read here."""
@@ -46,12 +43,11 @@ class SqliteEventCheckpoints:
         One transaction, because a source marked established without its
         subjects would announce every one of them on the next poll.
         """
-        now = self._now()
+        now = time()
         with self._connection:
             self._connection.execute("BEGIN")
             self._connection.execute(
-                "INSERT OR REPLACE INTO event_sources (source, established_at)"
-                " VALUES (?, ?)",
+                "INSERT INTO event_sources (source, established_at) VALUES (?, ?)",
                 (source, now),
             )
             self._connection.executemany(
@@ -75,14 +71,12 @@ class SqliteEventCheckpoints:
         self._connection.execute(
             "INSERT OR IGNORE INTO event_checkpoints (source, subject, recorded_at)"
             " VALUES (?, ?, ?)",
-            (source, subject, self._now()),
+            (source, subject, time()),
         )
 
     def close(self) -> None:
         self._connection.close()
 
 
-def open_event_checkpoints(
-    path: Path, *, now: Callable[[], float] = time
-) -> SqliteEventCheckpoints:
-    return SqliteEventCheckpoints(open_durable(path), now=now)
+def open_event_checkpoints(path: Path) -> SqliteEventCheckpoints:
+    return SqliteEventCheckpoints(open_durable(path))

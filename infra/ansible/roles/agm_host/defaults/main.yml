@@ -11,6 +11,12 @@ agm_telegram_bot_token: "{{ lookup('env', 'TELEGRAM_BOT_TOKEN') }}"
 agm_codex_auth_json: "{{ lookup('env', 'CODEX_AUTH_JSON') }}"
 agm_owner_telegram_id: "{{ lookup('env', 'AGM_OWNER_TELEGRAM_ID') }}"
 
+# What the gateway authenticates an operator connection against, and what
+# Fantasy Events presents to inject an event. Supplied rather than generated
+# per converge: a value that changed on every deploy would leave whichever unit
+# restarted second unable to reach the one that restarted first.
+agm_gateway_token: "{{ lookup('env', 'OPENCLAW_GATEWAY_TOKEN') }}"
+
 # How far an ESPN write may get. The adapter reads it from its own environment
 # rather than the gateway's, so it is declared on the server that runs it.
 agm_espn_write_mode: "{{ lookup('env', 'AGM_ESPN_WRITE_MODE') | default('disabled', true) }}"
