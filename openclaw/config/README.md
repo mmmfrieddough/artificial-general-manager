@@ -102,6 +102,36 @@ Narrowing it silently disables scheduling rather than failing loudly. The
 wildcard gates nothing on its own: `cron` also has to be in `tools.alsoAllow`,
 or the owner-flagged turn has no scheduler to be granted.
 
+## Where an unaddressed message goes
+
+Most turns here deliver nothing of their own, so the messaging tool is what
+speaks, and the agent calls it without naming a recipient. What it resolves is
+the turn's own source rather than the session's, and that is what decides
+whether the owner hears anything.
+
+An inbound Telegram message is a source, and so is a scheduled job carrying
+`delivery.channel` and `delivery.to`: an unaddressed send on either reaches the
+owner. A Gateway `chat.send` is a source too, and the source is the connection
+that called it, so a turn injected that way answers back to the caller and
+records that it sent something. Nothing reaches Telegram, and the only sign is
+the tool naming `internal-ui` as the conversation it replied to. An injection
+that wants the owner sets `originatingChannel` and `originatingTo` on the call,
+which the Gateway accepts only from a connection holding `operator.admin`.
+
+A wake has no source and falls back to the delivery context the session stored,
+which the owner's first inbound message is what writes. Before that there is
+nothing to fall back to, and the send fails naming the run rather than a chat:
+`Telegram recipient @heartbeat could not be resolved to a numeric chat ID`. So
+the setup order in `README.md`, where the owner messages the bot before anything
+else, is what gives the reconciliation tick a voice, rather than only a way to
+read an id back.
+
+`delivery.mode: "none"` on a scheduled job suppresses the runner's fallback
+delivery and nothing else. The job's own `channel` and `to` stay the tool's
+route, so a quiet job still speaks when the agent decides it has something to
+say. A job that omits them leaves an unaddressed send with nowhere to go, and it
+fails with `Action send requires a target`.
+
 ## How the conversation reads
 
 Five values decide what the owner actually sees, and each is set because the
