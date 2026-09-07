@@ -34,7 +34,8 @@ SCHEDULE_BODY: dict[str, Any] = {
     "settings": {
         "scheduleSettings": {
             "matchupPeriodCount": REGULAR_SEASON_MATCHUPS,
-            # The last round covers two weeks, which no other period does.
+            # Period 5 is the playoff round and covers two weeks. ESPN
+            # publishes the period here without publishing a matchup for it.
             "matchupPeriods": {"2": [2], "3": [3], "4": [4], "5": [5, 6]},
         }
     },
@@ -60,18 +61,13 @@ SCHEDULE_BODY: dict[str, Any] = {
             "home": side(OPPONENT, 0.0, 101.0),
             "winner": "UNDECIDED",
         },
+        # Drawn the other way round from period 3, so reading the opponent off
+        # a fixed side answers with the owner's own team here.
         {
             "id": 41,
             "matchupPeriodId": 4,
-            "home": side(BYSTANDER, 0.0),
+            "home": side(OPPONENT, 0.0),
             "away": side(TEAM_ID, 0.0),
-            "winner": "UNDECIDED",
-        },
-        {
-            "id": 51,
-            "matchupPeriodId": 5,
-            "home": side(TEAM_ID, 0.0),
-            "away": side(OPPONENT, 0.0),
             "winner": "UNDECIDED",
         },
     ],
@@ -179,6 +175,15 @@ def test_a_matchup_period_this_league_never_held_is_refused() -> None:
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_playoff_round_espn_has_not_drawn_is_refused_rather_than_answered() -> None:
+    # ESPN publishes no matchup for a playoff round until its bracket is
+    # determined, and an empty answer for one reads as a round the league sits
+    # out rather than one nobody is drawn against yet.
+    with pytest.raises(ToolError):
+        structured("espn_get_matchups", matchup_period=5)
+
+
+@pytest.mark.usefixtures("configured")
 def test_the_remaining_schedule_starts_at_the_period_being_played() -> None:
     # A remaining run that drops the period in progress reports the next
     # opponent as the one after this week's.
@@ -187,21 +192,22 @@ def test_the_remaining_schedule_starts_at_the_period_being_played() -> None:
     assert schedule["current_matchup_period"] == CURRENT_MATCHUP
     assert [period["matchup_period"] for period in schedule["periods"]] == [3, 4, 5]
     yours = [
-        (period["matchup_period"], fixture["away_team"] or fixture["home_team"])
+        (period["matchup_period"], fixture["home_team_id"], fixture["away_team_id"])
         for period in schedule["periods"]
         for fixture in period["fixtures"]
         if fixture["involves_you"]
     ]
-    assert yours == [
-        (3, f"Team {BYSTANDER}"),
-        (4, f"Team {TEAM_ID}"),
-        (5, f"Team {OPPONENT}"),
-    ]
+    # The owner is drawn at home in one of these periods and away in the other,
+    # so a run marking one fixed side loses half their season without leaving a
+    # gap where the missing weeks were.
+    assert yours == [(3, TEAM_ID, BYSTANDER), (4, OPPONENT, TEAM_ID)]
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_playoff_round_names_the_weeks_it_counts_rather_than_one() -> None:
-    # A two-week round planned as one week fields a lineup for half of it.
+def test_a_playoff_round_reaches_the_agent_though_espn_pairs_nobody_for_it() -> None:
+    # The league's season runs past the periods ESPN has drawn matchups for, so
+    # a run built from the matchups alone ends the season early and hides both
+    # the playoff round and the two weeks it counts.
     schedule = structured("espn_get_schedule")
 
     assert schedule["regular_season_matchup_periods"] == REGULAR_SEASON_MATCHUPS
@@ -210,3 +216,7 @@ def test_a_playoff_round_names_the_weeks_it_counts_rather_than_one() -> None:
         for period in schedule["periods"]
     }
     assert weeks == {3: [3], 4: [4], 5: [5, 6]}
+    (playoff,) = [
+        period for period in schedule["periods"] if period["matchup_period"] == 5
+    ]
+    assert playoff["fixtures"] == []
