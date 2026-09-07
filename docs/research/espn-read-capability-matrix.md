@@ -1347,16 +1347,31 @@ enumerates one family, the roster-limit types §7.7 already met, and displays
 onto the other would be a guess. A lineup refusal is classified here only where
 there is a grounded type for it, and ESPN's own message carries the rest.
 
-**Untested, and each blocks something:** whether an accepted change answers
-with the created transaction record, which is what the implementation reads its
-`id` out of and reports unknown without; whether a refusal can arrive as a
-`200` carrying a failed `status` rather than as a `4xx`, which ESPN's own
-client would report as a success since it reads the HTTP status alone; what
-`details[].type` a lock, an ineligible slot and an over-seated slot actually
-produce; whether ESPN weighs the items as one set or in the order they are
+**Exercised against the wire on September 7, 2026**, twice, from the ordinary
+manager account holding team 3, in scoring period 1 with the roster locked by
+nothing. The payload above is what went out and ESPN answered `200` with a
+661-byte body each time, in 0.22s and 0.33s, first attempt. A follow-up read
+showed the moved players in their new slots both ways, so a lineup change is
+reversible by sending the reverse change.
+
+That settles two things this record previously listed as unknown. **The type is
+`ROSTER` and the item shape is right**: the bundle's reading of both is
+confirmed rather than merely plausible. **An accepted change answers with the
+created transaction record.** The body parsed as an object carrying a string
+`id`, and its `status`, if it carried one, was not among the thirty-odd ESPN
+counts as failures; the implementation reports `accepted` only when both hold,
+and it reported `accepted`. The exact field list was not captured, since writes
+do not pass through the read cache that records bodies.
+
+**Still untested:** whether a refusal can arrive as a `200` carrying a failed
+`status` rather than as a `4xx`, which ESPN's own client would report as a
+success since it reads the HTTP status alone; what `details[].type` a lock, an
+ineligible slot and an over-seated slot produce, none of which this run
+provoked; whether ESPN weighs the items as one set or in the order they are
 sent, which §7.7's accepted claim listing its `ADD` before the `DROP` that made
-room for it is evidence for the first; and whether `fromLineupSlotId` is
-validated against the slot the player holds or ignored.
+room for it is evidence for the first, and which this run does not separate
+because it sent the vacate first; and whether `fromLineupSlotId` is validated
+against the slot the player holds or ignored.
 
 ## 8. The activity feed
 
