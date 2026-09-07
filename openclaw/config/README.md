@@ -415,10 +415,10 @@ reconciling anything. The memory layer the agent actually writes is `read` and
 
 `plugins.allow` is a positive allowlist and names two things. `openai` is the
 provider plugin the route needs. `agm-context` is this repository's own, which
-puts the strategy and the mechanics core at the head of the system prompt and is
-the only plugin here that a `plugins.load.paths` entry has to find. The memory plugin
-loads because it owns the memory slot, and the Telegram plugin because its
-channel is enabled, so neither appears there and neither is optional.
+puts the mechanics core and the strategy at the head of the system prompt and is
+the only plugin here that a `plugins.load.paths` entry has to find. The memory
+plugin loads because it owns the memory slot, and the Telegram plugin because
+its channel is enabled, so neither appears there and neither is optional.
 
 Widening that list is a reviewed capability change rather than a configuration
 edit, and admitting this one was recorded as a decision.

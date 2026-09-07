@@ -17,10 +17,11 @@ const STRATEGY = join(
 );
 
 // The runtime prepends this under a header of its own, so it is bound by no
-// bootstrap file cap and keeps no filename. Strategy leads: it is what the
-// mechanics below it are read in service of.
+// bootstrap file cap and keeps no filename. The mechanics lead because they are
+// what the strategy is applied to, and the strategy then sits next to the
+// operating contract the runtime injects below it.
 export function systemContext() {
-  return `${readFileSync(STRATEGY, "utf8").trim()}\n\n${assembleCore()}`;
+  return `${assembleCore()}\n\n${readFileSync(STRATEGY, "utf8").trim()}`;
 }
 
 export default {

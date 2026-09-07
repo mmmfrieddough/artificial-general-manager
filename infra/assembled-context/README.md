@@ -12,9 +12,9 @@ bootstrap cap is injected short while the file on disk stays whole, so the
 source and the injected copy agree with each other and the agent quietly loses
 policy or memory. A workspace the runtime cannot find is replaced by a stock one
 it writes for itself, which is whole and coherent and none of this product. The
-plugin hook that carries the strategy and the mechanics core fails open,
-leaving the turn to complete without them. And a credential that reaches a prompt is not repairable
-afterwards.
+plugin hook that carries the mechanics core and the strategy fails open, leaving
+the turn to complete without them. And a credential that reaches a prompt is not
+repairable afterwards.
 
 ## What it reads
 
@@ -51,12 +51,11 @@ a file's own headings are indistinguishable from the one delimiting it.
   it holds. This one reads both trees and compares contents.
 
 - **The plugin's system context reached the prompt.** The hook that carries the
-  strategy and the mechanics core fails open on a budget of its own, so an
+  mechanics core and the strategy fails open on a budget of its own, so an
   absent block is the expected silent failure rather than a hypothetical one,
   and the agent then answers fluently and wrongly about a rule it no longer
-  holds. The runtime
-  reports the prompt it built before a plugin prepends to it, so what the
-  compiled prompt carries beyond that report is the contribution, and
+  holds. The runtime reports the prompt it built before a plugin prepends to it,
+  so what the compiled prompt carries beyond that report is the contribution, and
   `--plugin-system-chars` is what it is held against. That number comes from the
   plugin itself, which is the only thing that knows what its hook returns. The
   reading is one figure for every contribution rather than one per block, which

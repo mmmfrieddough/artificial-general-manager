@@ -41,10 +41,12 @@ prompt against the eighteen sections it is required to carry.
 ## Decision
 
 The common strategy is authored as one rendering addressed to the agent, and the
-plugin that already carries the mechanics contributes it to every prompt, ahead
-of them. It is whole: there is no core-and-detail split, because what a split
-would push out of the prompt is the rationale, and the rationale is what stops a
-rule being misapplied at the edge it was written to govern.
+plugin that already carries the mechanics contributes it to every prompt, behind
+them: the mechanics are the facts the strategy is applied to, and the strategy
+then sits beside the operating contract rather than a slab of reference material
+away from it. It is whole: there is no core-and-detail split, because what a
+split would push out of the prompt is the rationale, and the rationale is what
+stops a rule being misapplied at the edge it was written to govern.
 
 The rendering carries no identifiers, for the reason nothing else the agent
 receives does: it has no path to this repository, so an id resolves to nothing
@@ -72,10 +74,10 @@ notification threshold and loudness already sit.
   code above it, so a rendering that grows past what that document holds is the
   intended direction of travel and passes. Dropping a canonical rule is what
   fails, and the honest repair is a record saying why, not a weaker check.
-- Resident context grows by about 17,000 characters on every turn, which the
-  deploy probe apportions at roughly 3,400 tokens, against a compaction trigger
-  that leaves ample headroom. It is smaller than the mechanics beside it and it
-  is the only block that says what the agent is for.
+- Resident context grows by about 17,000 characters on every turn, taking the
+  plugin's whole block to 41,462, against a compaction trigger that leaves ample
+  headroom. It is smaller than the mechanics beside it and it is the only block
+  that says what the agent is for.
 - The plugin carries a second contribution and still registers nothing
   model-visible, which is the condition ADR 0064 admitted it under. The deploy
   asserts one size for the whole block, so it needs no second figure.

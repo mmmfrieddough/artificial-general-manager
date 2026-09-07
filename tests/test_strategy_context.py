@@ -129,5 +129,5 @@ def test_the_plugin_contributes_both_halves_to_every_turn() -> None:
     """
     contributed = _system_context()
 
-    assert contributed.startswith(RENDERING.read_text(encoding="utf-8").strip())
-    assert contributed.endswith(_mechanics_core())
+    assert contributed.startswith(_mechanics_core())
+    assert contributed.endswith(RENDERING.read_text(encoding="utf-8").strip())
