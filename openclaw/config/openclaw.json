@@ -49,7 +49,9 @@
             "fantasy_survey_positional_market",
             "fantasy_calculate_coverage_horizon",
             "fantasy_simulate_roster_change",
-            "fantasy_validate_transaction"
+            "fantasy_validate_transaction",
+            "fantasy_calculate_roster_surplus",
+            "fantasy_evaluate_trade"
           ],
           "exclude": ["prompts_*", "resources_*"]
         }
