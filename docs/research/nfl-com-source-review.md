@@ -637,7 +637,52 @@ week and game, `h3` per club, and one `li` per player as position then name.
 `api.nfl.com` answers `401` to every path tried, and ESPN's game summary carries
 the injury report rather than a participation list, so neither is a shortcut.
 
-## 6. Primary references
+## 6. The JSON API behind the site
+
+**Observed**, September 7, 2026, by recording a headless Chrome session against
+`/scores`, `/schedules`, `/injuries/`, a game page, a club page, a roster and a
+player page.
+
+The site is backed by a JSON API open to anyone. `POST
+https://api.nfl.com/identity/v3/token` mints a bearer token from a client key
+and secret that ship in the front-end bundle, with no account and no login:
+
+```json
+{"clientKey": "REDACTED-32-CHAR-KEY", "clientSecret": "REDACTED-16-CHAR-SECRET",
+ "deviceId": "<uuid4>", "deviceInfo": "<base64 json>", "networkType": "other"}
+```
+
+The response carries `accessToken`, `refreshToken` and `expiresIn`. Every call
+below answers `200` to an `Authorization: Bearer` header and `401` without one,
+which is why an unauthenticated probe reads as a closed API when it is not.
+
+| Endpoint | Carries |
+|---|---|
+| `/football/v2/weeks/date/{date}` | season, season type, week, bye clubs |
+| `/football/v2/experience/weekly-game-details` | every game: uuid, `externalIds` including Elias, kickoff, venue, broadcast, standings |
+| `/experience/v1/teams?season=` | club records |
+| `/experience/v2/seasons/{season}/week-selector` | the week list |
+| `/experience/v1/gamedetails/{uuid}` | play by play only, no roster or participation |
+| `/cms/v1/page?path=` | page chrome, not report or article content |
+
+**Derived, and this is why the record exists:** the API does not serve injury or
+inactive data. Recording all 125 responses while `/injuries/` carried a
+published report, exactly one contained a player named on the page, and it was
+the initial HTML document. Every `api.nfl.com` call on that page was navigation,
+menus, clubs, schedule or livestreams. `/games/{id}/inactives`, `/participation`
+and `/gamecenter` are `404`.
+
+So both surfaces this project reads stay HTML. The API is a better source for
+schedule and game identity than for availability, and the game uuid and Elias id
+it exposes are a stronger join key than a URL slug if one is ever wanted. Note
+also that depending on it means using a key lifted from the front-end bundle,
+which is a different posture from reading a published page and is a
+`FR-DATA-012` question rather than a technical one.
+
+**Untested:** whether a participation or inactive field appears inside the
+pregame window. Every probe here ran against a completed game.
+
+## 7. Primary references
 
 - [NFL.com robots.txt](https://www.nfl.com/robots.txt)
 - [NFL.com Terms and Conditions](https://www.nfl.com/legal/terms/)
