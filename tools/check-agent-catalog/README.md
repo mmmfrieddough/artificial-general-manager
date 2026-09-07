@@ -25,13 +25,19 @@ with the consequence it carries.
 | `group:automation` is **not** denied | removes `cron`, so the reconciliation tick can no longer maintain a job |
 | `cron` is allowlisted | the same, from the other side |
 | `tools.fs.workspaceOnly` is true | lets `read` and `edit` reach the whole filesystem |
+| `tools.message.actions.allow` is exactly `[send]` | restores the per-provider id parameters and the delete, edit, poll, react, and topic actions |
+| `tools.message.crossContext.allowWithinProvider` is false | lets a turn bound to the owner's conversation send to any other chat the bot is in |
+| `tools.message.allowCrossContextSend` is **not** true | returns from the cross-context guard before it reads the rule above, from one deprecated key away |
+| `channels.telegram.dmPolicy` is `allowlist` | admits a turn from a stranger, which is what would carry a chat id the messaging tool could then be pointed at |
+| `channels.telegram.groupPolicy` is `disabled` | admits a turn from a group, carrying that group's chat id the same way |
 | every `mcp.servers` entry excludes `prompts_*` and `resources_*` | admits four tools the server never declared |
 | the sandbox gate repeats the allowlist, when sandboxing is on | leaves a sandboxed turn with one tool, succeeding and doing nothing |
 
 `NFR-SEC-015` names each prohibited capability, `FR-MEM-012` the memory pair,
-and `FR-SCHED-010` the scheduler, so none of them moves when a capability
-decision moves. What is deliberately unasserted is which semantic tools the
-agent holds and the rest of the deny list, both of which do.
+`FR-SCHED-010` the scheduler, and `NFR-SEC-014` the messaging tool's targeting,
+so none of them moves when a capability decision moves. What is deliberately
+unasserted is which semantic tools the agent holds and the rest of the deny
+list, both of which do.
 
 ## Why
 
@@ -60,3 +66,16 @@ two scheduler rules rest on `docs/archive/openclaw-agent-facing-scheduler.md`
 instead, whose observations were taken under a policy naming `cron` in the
 allowlist and omitting `group:automation` from the denials, which is the shape
 the shipped configuration now has.
+
+The five messaging rules rest on ADR 0066. The three under `tools.message` are
+narrower than they look: none removes the addressing parameters from the schema,
+and the cross-context pair only bites on a turn bound to an inbound
+conversation, so they do nothing on a scheduled or heartbeat wake. They are
+asserted because each is a real reduction an edit would undo in silence, not
+because any of them confines the tool by itself.
+
+The two channel-policy rules are the ones the confinement actually rests on, and
+they are here for a reason that is not the one they were written for. Both read
+as inbound settings, so widening either looks like a conversational choice.
+What each would also do is admit a turn carrying a chat id the model does not
+otherwise have, and a chat it can name is a chat Telegram will deliver to.

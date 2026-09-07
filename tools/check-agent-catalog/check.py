@@ -76,6 +76,44 @@ def _rules(config: dict):
     if tools.get("fs", {}).get("workspaceOnly") is not True:
         yield "tools.fs.workspaceOnly is not true, which is what confines read and edit"
 
+    message = tools.get("message", {})
+
+    if message.get("actions", {}).get("allow") != ["send"]:
+        yield (
+            "tools.message.actions.allow is not exactly [send], which is what "
+            "drops the per-provider id parameters and every other action"
+        )
+
+    if message.get("crossContext", {}).get("allowWithinProvider") is not False:
+        yield (
+            "tools.message.crossContext.allowWithinProvider is not false, which "
+            "is what refuses a redirected send on a turn bound to a conversation"
+        )
+
+    # Deprecated but still read.
+    if message.get("allowCrossContextSend") is True:
+        yield (
+            "tools.message.allowCrossContextSend is true, which returns from the "
+            "cross-context guard before it reads crossContext"
+        )
+
+    # A turn is the only thing that hands the model a chat id it did not already
+    # have, so these two bound what the messaging tool can be pointed at as much
+    # as they bound what the agent reads.
+    telegram = config.get("channels", {}).get("telegram", {})
+
+    if telegram.get("dmPolicy") != "allowlist":
+        yield (
+            "channels.telegram.dmPolicy is not allowlist, which admits a turn "
+            "from a stranger carrying their own chat id"
+        )
+
+    if telegram.get("groupPolicy") != "disabled":
+        yield (
+            "channels.telegram.groupPolicy is not disabled, which admits a turn "
+            "from a group carrying that group's chat id"
+        )
+
     # The Python SDK advertises the prompts and resources capabilities whether
     # or not a server serves anything through them, and a server advertising
     # both contributes four tools it never declared.
