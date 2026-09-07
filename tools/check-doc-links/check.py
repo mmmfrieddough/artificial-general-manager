@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 REPOSITORY = Path(__file__).resolve().parent.parent.parent
 
-SKIPPED_DIRECTORIES = {".direnv", ".pytest_cache", ".venv", "node_modules"}
+SKIPPED_DIRECTORIES = {".direnv", ".pytest_cache", ".run", ".venv", "node_modules"}
 
 # Anchored to the opening backtick: an upstream URL quoted as
 # `lib/openclaw/docs/channels/telegram.md` carries `docs/` mid-string and is not

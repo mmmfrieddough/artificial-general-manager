@@ -239,3 +239,8 @@ openclaw/config/installation.json
 # The Gateway's own snapshot of the last configuration that validated
 #   A local run writes it beside the configuration it loaded.
 openclaw/config/openclaw.json.last-good
+
+# What a local run accumulates in the checkout it ran in
+#   All of it belongs to that one installation rather than to the repository,
+#   and a run recreates whatever it needs.
+.run/

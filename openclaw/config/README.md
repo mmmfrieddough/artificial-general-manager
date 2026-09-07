@@ -255,6 +255,13 @@ same writes. Naming a mode is
 necessary and not sufficient: a write tool the server's `toolFilter.include`
 omits is never sent to the model at all.
 
+Every server reading ESPN or football data shares one SQLite read cache, found
+through `AGM_STATE_DB` or, unset, beside the two files above. Moving it means
+moving it on every server: one left on the default keeps a copy of its own and
+the rest stop sharing documents with it, which shows up as traffic rather than
+as an error. `AGM_OBSERVATIONS_DB` names the record of what a source returned,
+which sits beneath the cache and resolves the same way.
+
 ## Pinned rather than chosen
 
 `bootstrapMaxChars` and `bootstrapTotalMaxChars` repeat the release's own
