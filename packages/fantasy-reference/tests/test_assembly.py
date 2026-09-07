@@ -10,11 +10,18 @@ from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 
+import httpx
 import pytest
 from espn_fantasy import PlayerRead
 from espn_fantasy.transport import EspnUnavailableError
+from fantasy_data import PageClient
 from fantasy_reference import DatasetState, SourceNote
-from fantasy_reference.assembly import _dataset, _projection_changes
+from fantasy_reference.assembly import (
+    OFFICIAL_INACTIVES,
+    _dataset,
+    _official_inactives,
+    _projection_changes,
+)
 from fantasy_state import (
     CACHE_LIFETIME,
     SqliteProjectionObservations,
@@ -125,3 +132,25 @@ def test_a_record_that_cannot_be_read_leaves_the_turn_its_espn_figures(
 
 def test_a_turn_with_no_record_at_all_asks_for_none() -> None:
     assert _changes(None, _figures(18.75), fresh=True) == {}
+
+
+@pytest.mark.anyio
+async def test_a_refused_inactive_source_is_noted_rather_than_rendering_as_quiet() -> (
+    None
+):
+    """No block and no note would read as a slate nobody has filed for, which
+    is the same shape as the source being down."""
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503)
+
+    client = PageClient(httpx.AsyncClient(transport=httpx.MockTransport(refuse)))
+    notes: list[SourceNote] = []
+    try:
+        found = await _official_inactives(notes, client, season=2026, week=1)
+    finally:
+        await client.aclose()
+
+    assert found is None
+    assert [note.dataset for note in notes] == [OFFICIAL_INACTIVES]
+    assert notes[0].state is DatasetState.UNAVAILABLE
