@@ -43,6 +43,7 @@ from fantasy_engine import (
     Deviation,
     DraftedPick,
     Holding,
+    Horizon,
     LineupCandidate,
     Move,
     OptimalLineup,
@@ -270,6 +271,15 @@ class TradeCheckRow:
 
 
 @dataclass(frozen=True)
+class CoverageChangeRow:
+    position: str
+    scoring_period: int
+    required: int
+    before: int
+    after: int
+
+
+@dataclass(frozen=True)
 class TeamOutcomeRow:
     team_id: int
     open_spots: int
@@ -277,6 +287,7 @@ class TeamOutcomeRow:
     current: LineupOptimum
     lineup: LineupOptimum | None
     gain: float | None
+    coverage: tuple[CoverageChangeRow, ...]
 
 
 @dataclass(frozen=True)
@@ -387,23 +398,6 @@ class TransactionReads:
     additions: tuple[LineupCandidate, ...]
     """The named players this team does not hold, as a lineup could place
     them."""
-
-
-@dataclass(frozen=True)
-class TradeReads:
-    """The league facts a trade is evaluated against."""
-
-    teams: Mapping[int, LineupReads]
-    """Every team's roster as a lineup decision needs it, by team id."""
-
-    starting: Mapping[int, int]
-    capacity: int
-    trades_close: datetime
-    named: tuple[TradedPlayer, ...]
-    arrivals: tuple[LineupCandidate, ...]
-    """Everyone the trade puts on a roster, as the roster receiving him finds
-    him: on the bench, since the seat he holds where he is now may already be
-    held there."""
 
 
 def _move_rows(reads: LineupReads, moves: Sequence[Move]) -> tuple[MoveRow, ...]:
@@ -641,6 +635,34 @@ def _ruled_out(
     return frozenset(periods) if status in STANDING else frozenset({current_period})
 
 
+def _coverage_player(
+    player: Player,
+    schedule: NflSeasonSchedule,
+    *,
+    slot: int,
+    periods: Sequence[int],
+    current_period: int,
+    now: datetime,
+) -> CoveragePlayer | None:
+    """One player as the weeks ahead find him, and nothing where the league
+    fields no position he plays: the grid counts nobody there either."""
+    position = BOARD_POSITIONS.get(player.default_position_id)
+    if position is None:
+        return None
+    return CoveragePlayer(
+        player_id=player.player_id,
+        position=position,
+        eligible_slots=frozenset(player.eligible_slots),
+        slot=slot,
+        games=_horizon_games(
+            schedule, player, periods=periods, current_period=current_period
+        ),
+        ruled_out=_ruled_out(
+            player, periods=periods, current_period=current_period, now=now
+        ),
+    )
+
+
 def _coverage_players(
     roster: Roster,
     schedule: NflSeasonSchedule,
@@ -652,34 +674,21 @@ def _coverage_players(
     """One team's roster as the weeks ahead find it.
 
     Injured reserve is out, since a player there occupies no roster place and
-    starts nowhere, and so is a player at a position the league does not field.
+    starts nowhere.
     """
-    counted = []
-    for entry in roster.entries:
-        position = BOARD_POSITIONS.get(entry.player.default_position_id)
-        if position is None or entry.lineup_slot_id == INJURED_RESERVE_SLOT:
-            continue
-        counted.append(
-            CoveragePlayer(
-                player_id=entry.player.player_id,
-                position=position,
-                eligible_slots=frozenset(entry.player.eligible_slots),
-                slot=entry.lineup_slot_id,
-                games=_horizon_games(
-                    schedule,
-                    entry.player,
-                    periods=periods,
-                    current_period=current_period,
-                ),
-                ruled_out=_ruled_out(
-                    entry.player,
-                    periods=periods,
-                    current_period=current_period,
-                    now=now,
-                ),
-            )
+    counted = [
+        _coverage_player(
+            entry.player,
+            schedule,
+            slot=entry.lineup_slot_id,
+            periods=periods,
+            current_period=current_period,
+            now=now,
         )
-    return tuple(counted)
+        for entry in roster.entries
+        if entry.lineup_slot_id != INJURED_RESERVE_SLOT
+    ]
+    return tuple(player for player in counted if player is not None)
 
 
 def _available_pool(
@@ -773,6 +782,61 @@ class CoverageReads:
     now: datetime
     """One reading of the clock for the whole answer, so a kickoff landing
     while it is assembled cannot lock one team's player and not another's."""
+
+
+def _coverage_of(
+    league: League,
+    rosters: Sequence[Roster],
+    schedule: NflSeasonSchedule,
+    *,
+    weeks: int,
+    now: datetime,
+) -> CoverageReads:
+    """Every roster as the weeks ahead find it, from rosters already read."""
+    periods = _horizon(league, weeks)
+    teams = {
+        roster.team_id: _coverage_players(
+            roster,
+            schedule,
+            periods=periods,
+            current_period=_period(league),
+            now=now,
+        )
+        for roster in rosters
+    }
+    return CoverageReads(
+        league=league,
+        periods=periods,
+        required=required_starts(
+            [player for players in teams.values() for player in players],
+            starting_slots=league.roster.starting_slot_counts,
+        ),
+        teams=teams,
+        now=now,
+    )
+
+
+@dataclass(frozen=True)
+class TradeReads:
+    """The league facts a trade is evaluated against."""
+
+    teams: Mapping[int, LineupReads]
+    """Every team's roster as a lineup decision needs it, by team id."""
+
+    starting: Mapping[int, int]
+    capacity: int
+    trades_close: datetime
+    named: tuple[TradedPlayer, ...]
+    arrivals: tuple[LineupCandidate, ...]
+    """Everyone the trade puts on a roster, as the roster receiving him finds
+    him: on the bench, since the seat he holds where he is now may already be
+    held there."""
+
+    coverage: CoverageReads
+    """The same rosters as the weeks ahead find them, built from the one read
+    the lineups came from, so both halves answer about the same moment."""
+
+    horizon: Horizon
 
 
 def _refuse_unsupported_horizon(weeks: int) -> None:
@@ -1027,7 +1091,7 @@ def build_server(
         )
 
     async def trade_of(
-        installation: Installation, sides: Sequence[ProposedSide]
+        installation: Installation, sides: Sequence[ProposedSide], *, weeks: int
     ) -> TradeReads:
         """Both rosters a trade changes, and where each player it names is now.
 
@@ -1050,6 +1114,9 @@ def build_server(
             scoring_period=period,
         )
         schedule = await read_nfl_season_schedule(espn, season=installation.season)
+        coverage = _coverage_of(
+            league, rosters, schedule, weeks=weeks, now=datetime.now(UTC)
+        )
         teams = {
             roster.team_id: lineup_reads(league, roster, schedule) for roster in rosters
         }
@@ -1104,11 +1171,40 @@ def build_server(
                 ),
             )
 
+        covering = {
+            player.player_id: player
+            for players in coverage.teams.values()
+            for player in players
+        }
         return TradeReads(
             teams=teams,
             starting=league.roster.starting_slot_counts,
             capacity=league.roster.roster_capacity,
             trades_close=league.trade.deadline,
+            coverage=coverage,
+            horizon=Horizon(
+                periods=coverage.periods,
+                current_period=period,
+                required=coverage.required,
+                arriving=tuple(
+                    arriving
+                    for arriving in (
+                        replace(covering[player_id], slot=BENCH_SLOT)
+                        if player_id in covering
+                        else _coverage_player(
+                            found[player_id],
+                            schedule,
+                            slot=BENCH_SLOT,
+                            periods=coverage.periods,
+                            current_period=period,
+                            now=coverage.now,
+                        )
+                        for player_id in received
+                        if player_id in covering or player_id in found
+                    )
+                    if arriving is not None
+                ),
+            ),
             named=tuple(fact(player_id) for player_id in wanted),
             arrivals=tuple(
                 replace(rostered[player_id], slot=BENCH_SLOT)
@@ -1147,27 +1243,8 @@ def build_server(
             espn, season=installation.season, league_id=installation.league_id
         )
         schedule = await read_nfl_season_schedule(espn, season=installation.season)
-        now = datetime.now(UTC)
-        periods = _horizon(league, weeks)
-        teams = {
-            roster.team_id: _coverage_players(
-                roster,
-                schedule,
-                periods=periods,
-                current_period=_period(league),
-                now=now,
-            )
-            for roster in rosters
-        }
-        return CoverageReads(
-            league=league,
-            periods=periods,
-            required=required_starts(
-                [player for players in teams.values() for player in players],
-                starting_slots=league.roster.starting_slot_counts,
-            ),
-            teams=teams,
-            now=now,
+        return _coverage_of(
+            league, rosters, schedule, weeks=weeks, now=datetime.now(UTC)
         )
 
     @server.tool()
@@ -1663,7 +1740,7 @@ def build_server(
 
         This prices what parting with each player costs the lineup this period.
         What his depth is worth against a bye or an absence is a separate
-        question that it does not answer.
+        question, which `fantasy_calculate_coverage_horizon` answers.
         """
         installation = read_installation()
         league, roster, schedule = await roster_reads(installation, team_id)
@@ -1681,7 +1758,9 @@ def build_server(
         )
 
     @server.tool()
-    async def fantasy_evaluate_trade(sides: Sequence[ProposedSide]) -> TradeReport:
+    async def fantasy_evaluate_trade(
+        sides: Sequence[ProposedSide], weeks: int = DEFAULT_HORIZON_WEEKS
+    ) -> TradeReport:
         """What one trade would leave both rosters holding.
 
         `sides` is exactly two, each naming a team and what it gives up:
@@ -1723,10 +1802,15 @@ def build_server(
         change, so a player this reports as movable may still be locked out of
         a lineup.
 
-        This prices the lineup effect over the period in play. Nothing here
-        carries it into the weeks after, and what the trade does to either
-        roster's bye and absence coverage is a separate question it does not
-        answer.
+        The points are the period in play and nothing here carries them into
+        the weeks after. `coverage` is what covers those: for each side, the
+        positions and weeks over the next `weeks` of them where the trade
+        changes how many players it could legally start, and nothing for the
+        weeks it leaves alone. An `after` below `required` is a lineup that
+        side cannot fill at that position that week, which no points can say,
+        so a package that wins this week can be the one that empties a position
+        in the next. A player at a position the league fields no start at is
+        counted nowhere here.
 
         A trade naming a player ESPN does not know is refused, and so is one
         naming a player a side holds outside the roster it fields, injured
@@ -1734,12 +1818,14 @@ def build_server(
         other roster is not read here.
         """
         installation = read_installation()
-        reads = await trade_of(installation, sides)
+        _refuse_unsupported_horizon(weeks)
+        reads = await trade_of(installation, sides, weeks=weeks)
         evaluated = evaluate_trade(
             [
                 TradeTeam(
                     team_id=side.team_id,
                     players=reads.teams[side.team_id].players,
+                    coverage=reads.coverage.teams[side.team_id],
                     sends=frozenset(side.sends),
                     drops=frozenset(side.drops),
                     adds=frozenset(side.adds),
@@ -1748,9 +1834,10 @@ def build_server(
             ],
             named=reads.named,
             arrivals=reads.arrivals,
+            horizon=reads.horizon,
             starting_slots=reads.starting,
             capacity=reads.capacity,
-            now=datetime.now(UTC),
+            now=reads.coverage.now,
             trades_close=reads.trades_close,
         )
         return TradeReport(
@@ -1767,6 +1854,16 @@ def build_server(
                         else _optimum_row(reads.teams[outcome.team_id], outcome.lineup)
                     ),
                     gain=outcome.gain,
+                    coverage=tuple(
+                        CoverageChangeRow(
+                            position=change.position.value,
+                            scoring_period=change.scoring_period,
+                            required=change.required,
+                            before=change.before,
+                            after=change.after,
+                        )
+                        for change in outcome.coverage
+                    ),
                 )
                 for outcome in evaluated.teams
             ),

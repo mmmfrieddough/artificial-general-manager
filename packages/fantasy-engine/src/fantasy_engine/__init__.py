@@ -98,6 +98,8 @@ from .tier_sheet import (
     owner_pick_numbers,
 )
 from .trade import (
+    CoverageChange,
+    Horizon,
     PlayerCost,
     RosterSurplus,
     TeamOutcome,
@@ -122,12 +124,14 @@ __all__ = [
     "BoardEntry",
     "ChangeOutcome",
     "Corroborated",
+    "CoverageChange",
     "CoveragePlayer",
     "Deviation",
     "DraftedPick",
     "Evidence",
     "ExpectedPoints",
     "Holding",
+    "Horizon",
     "Identity",
     "Join",
     "Lineup",

@@ -15,7 +15,14 @@ import anyio
 import league_fixture
 import pytest
 from fantasy_tools_mcp import build_server
-from league_fixture import OTHER_TEAM_ID, TEAM_ID, connection, install, league_body
+from league_fixture import (
+    OTHER_TEAM_ID,
+    PERIOD,
+    TEAM_ID,
+    connection,
+    install,
+    league_body,
+)
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 
@@ -108,6 +115,59 @@ def test_an_arriving_player_lands_on_the_bench_rather_than_in_the_slot_he_held()
         {"player_id": FLEX_RUNNER, "from_slot": "FLEX", "to_slot": None},
         {"player_id": RIVAL_FLEX_RECEIVER, "from_slot": None, "to_slot": "FLEX"},
     ]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_package_reports_the_weeks_it_changes_what_a_side_can_start() -> None:
+    # A runner for a receiver leaves this roster one runner thinner and the
+    # other one deeper, every week of the horizon. The quarterback is the cell
+    # that says why only changed ones are carried: this league starts one, the
+    # only one here is on a bye inside the horizon, and the trade does not
+    # touch him, so a deficit that is real belongs to the coverage tool rather
+    # than to an answer about this package.
+    report = swap()
+    mine, theirs = report["teams"]
+
+    assert {row["scoring_period"] for row in mine["coverage"]} == {4, 5, 6, 7}
+    assert {row["position"] for row in mine["coverage"]} == {"RB", "WR"}
+    assert [row for row in mine["coverage"] if row["scoring_period"] == PERIOD] == [
+        {
+            "position": "RB",
+            "scoring_period": PERIOD,
+            "required": 1,
+            "before": 3,
+            "after": 2,
+        },
+        {
+            "position": "WR",
+            "scoring_period": PERIOD,
+            "required": 0,
+            "before": 1,
+            "after": 2,
+        },
+    ]
+    assert [row for row in theirs["coverage"] if row["scoring_period"] == PERIOD] == [
+        {
+            "position": "RB",
+            "scoring_period": PERIOD,
+            "required": 1,
+            "before": 1,
+            "after": 2,
+        },
+        {
+            "position": "WR",
+            "scoring_period": PERIOD,
+            "required": 0,
+            "before": 3,
+            "after": 2,
+        },
+    ]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_horizon_the_answer_does_not_run_to_is_refused() -> None:
+    with pytest.raises(ToolError, match="outside the 1 to"):
+        swap(weeks=99)
 
 
 @pytest.mark.usefixtures("configured", "trade_locked_receiver")

@@ -12,8 +12,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from fantasy_engine import (
+    CoverageChange,
+    CoveragePlayer,
+    Horizon,
     LineupCandidate,
     PlayerGame,
+    Position,
     TradedPlayer,
     TradeEvaluation,
     TradeFault,
@@ -21,6 +25,7 @@ from fantasy_engine import (
     TradeTeam,
     calculate_roster_surplus,
     evaluate_trade,
+    required_starts,
 )
 
 EASTERN = ZoneInfo("America/New_York")
@@ -88,6 +93,50 @@ HELD_BY = {player.player_id: DEEP for player in DEEP_ROSTER} | {
     player.player_id: THIN for player in THIN_ROSTER
 }
 
+THIS_WEEK, NEXT_WEEK = 1, 2
+PERIODS = (THIS_WEEK, NEXT_WEEK)
+
+POSITIONS = {
+    QB_A: Position.QB,
+    RB1_A: Position.RB,
+    RB2_A: Position.RB,
+    RB3_A: Position.RB,
+    WR1_A: Position.WR,
+    WR2_A: Position.WR,
+    QB_B: Position.QB,
+    WR1_B: Position.WR,
+    WR2_B: Position.WR,
+    WR3_B: Position.WR,
+    RB1_B: Position.RB,
+    FREE_RECEIVER: Position.WR,
+}
+
+ON_BYE = frozenset({RB1_A})
+"""The deep team's remaining runner once it trades the other two away, which
+is what makes next week a different question from this one."""
+
+
+def covering(player: LineupCandidate, slot: int | None = None) -> CoveragePlayer:
+    """The same player as the weeks ahead find him."""
+    return CoveragePlayer(
+        player_id=player.player_id,
+        position=POSITIONS[player.player_id],
+        eligible_slots=player.eligible_slots,
+        slot=player.slot if slot is None else slot,
+        games={
+            THIS_WEEK: PlayerGame(kickoff=SUNDAY),
+            NEXT_WEEK: (
+                None
+                if player.player_id in ON_BYE
+                else PlayerGame(kickoff=datetime(2026, 9, 20, 13, 0, tzinfo=EASTERN))
+            ),
+        },
+        ruled_out=frozenset(),
+    )
+
+
+DEEP_COVERAGE = tuple(covering(player) for player in DEEP_ROSTER)
+THIN_COVERAGE = tuple(covering(player) for player in THIN_ROSTER)
 FACTS = (
     *(
         TradedPlayer(player_id, held_by, PlayerGame(kickoff=SUNDAY))
@@ -107,6 +156,25 @@ ARRIVALS = (
 bench, whatever slot he holds where he is now."""
 
 
+HORIZON = Horizon(
+    periods=PERIODS,
+    current_period=THIS_WEEK,
+    required=required_starts(DEEP_COVERAGE + THIN_COVERAGE, starting_slots=STARTING),
+    arriving=tuple(
+        covering(player, slot=BENCH)
+        for player in DEEP_ROSTER + THIN_ROSTER + (ARRIVALS[-1],)
+    ),
+)
+
+
+def deep_side(**moves: frozenset[int]) -> TradeTeam:
+    return TradeTeam(DEEP, DEEP_ROSTER, DEEP_COVERAGE, **moves)
+
+
+def thin_side(**moves: frozenset[int]) -> TradeTeam:
+    return TradeTeam(THIN, THIN_ROSTER, THIN_COVERAGE, **moves)
+
+
 def evaluate(
     deep: TradeTeam | None = None,
     thin: TradeTeam | None = None,
@@ -117,11 +185,12 @@ def evaluate(
 ) -> TradeEvaluation:
     return evaluate_trade(
         [
-            deep or TradeTeam(DEEP, DEEP_ROSTER, sends=frozenset({RB3_A})),
-            thin or TradeTeam(THIN, THIN_ROSTER, sends=frozenset({WR3_B})),
+            deep or deep_side(sends=frozenset({RB3_A})),
+            thin or thin_side(sends=frozenset({WR3_B})),
         ],
         named=facts,
         arrivals=ARRIVALS,
+        horizon=HORIZON,
         starting_slots=STARTING,
         capacity=CAPACITY,
         now=now,
@@ -163,9 +232,7 @@ def test_a_package_the_roster_has_no_room_for_leaves_both_sides_unpriced() -> No
     # Two players for one, into a roster with no place free. Answered as legal
     # it is an offer the platform refuses, and pricing it would answer about a
     # roster this team cannot hold.
-    evaluated = evaluate(
-        thin=TradeTeam(THIN, THIN_ROSTER, sends=frozenset({WR3_B, WR2_B}))
-    )
+    evaluated = evaluate(thin=thin_side(sends=frozenset({WR3_B, WR2_B})))
     deep, thin = evaluated.teams
 
     assert problems(evaluated) == [
@@ -180,13 +247,9 @@ def test_a_follow_on_acquisition_fills_the_place_the_package_opens() -> None:
     # Two runners for one receiver leaves the deep team a place and a hole in
     # the flex. Priced without the pickup that fills it, the package reads as a
     # point worse than standing still rather than a point better.
-    opened = evaluate(
-        deep=TradeTeam(DEEP, DEEP_ROSTER, sends=frozenset({RB2_A, RB3_A}))
-    )
+    opened = evaluate(deep=deep_side(sends=frozenset({RB2_A, RB3_A})))
     filled = evaluate(
-        deep=TradeTeam(
-            DEEP,
-            DEEP_ROSTER,
+        deep=deep_side(
             sends=frozenset({RB2_A, RB3_A}),
             adds=frozenset({FREE_RECEIVER}),
         )
@@ -203,13 +266,11 @@ def test_a_drop_makes_room_for_the_second_player_arriving() -> None:
     # without the drop is refused for. What the pair is worth has to be priced
     # on the roster the drop leaves rather than on the one it started from.
     evaluated = evaluate(
-        deep=TradeTeam(
-            DEEP,
-            DEEP_ROSTER,
+        deep=deep_side(
             sends=frozenset({RB3_A}),
             drops=frozenset({WR2_A}),
         ),
-        thin=TradeTeam(THIN, THIN_ROSTER, sends=frozenset({WR3_B, WR2_B})),
+        thin=thin_side(sends=frozenset({WR3_B, WR2_B})),
     )
     deep, thin = evaluated.teams
 
@@ -225,9 +286,7 @@ def test_a_player_given_up_two_ways_at_once_is_given_up_neither() -> None:
     # Sent and dropped, which the platform has no transaction for. Answered as
     # legal it frees the place twice and prices a roster nobody can reach.
     evaluated = evaluate(
-        deep=TradeTeam(
-            DEEP,
-            DEEP_ROSTER,
+        deep=deep_side(
             sends=frozenset({RB3_A}),
             drops=frozenset({RB3_A}),
         )
@@ -237,11 +296,38 @@ def test_a_player_given_up_two_ways_at_once_is_given_up_neither() -> None:
     assert evaluated.teams[0].lineup is None
 
 
+def test_a_package_that_wins_this_week_can_empty_a_position_in_the_next() -> None:
+    # Two runners for a better receiver: a point of improvement this week, and
+    # the one runner left is on a bye the week after, which no lineup priced on
+    # the period in play can say. The points and the empty seats are both
+    # silent about it.
+    evaluated = evaluate(
+        deep=deep_side(sends=frozenset({RB2_A, RB3_A})),
+        thin=thin_side(sends=frozenset({WR2_B})),
+    )
+    deep = evaluated.teams[0]
+
+    assert evaluated.check.legal
+    assert deep.gain == pytest.approx(1.0)
+    assert deep.lineup is not None and deep.lineup.vacant == ()
+    assert deep.coverage == (
+        CoverageChange(Position.RB, THIS_WEEK, required=1, before=3, after=1),
+        CoverageChange(Position.WR, THIS_WEEK, required=1, before=2, after=3),
+        CoverageChange(Position.RB, NEXT_WEEK, required=1, before=2, after=0),
+        CoverageChange(Position.WR, NEXT_WEEK, required=1, before=2, after=3),
+    )
+
+
+def test_an_illegal_trade_answers_about_no_roster_and_so_about_no_coverage() -> None:
+    evaluated = evaluate(thin=thin_side(sends=frozenset({WR3_B, WR2_B})))
+
+    assert not evaluated.check.legal
+    assert all(outcome.coverage == () for outcome in evaluated.teams)
+
+
 def test_a_player_the_other_side_holds_is_neither_sent_nor_acquired() -> None:
     evaluated = evaluate(
-        deep=TradeTeam(
-            DEEP,
-            DEEP_ROSTER,
+        deep=deep_side(
             sends=frozenset({RB3_A, WR3_B}),
             adds=frozenset({WR2_B}),
         )
@@ -282,12 +368,12 @@ def test_a_player_held_outside_the_roster_a_side_brings_is_refused() -> None:
     # ordinary trade it would price a player one roster keeps and the other
     # cannot hold.
     with pytest.raises(ValueError, match="injured reserve"):
-        evaluate(deep=TradeTeam(DEEP, DEEP_ROSTER, sends=frozenset({RESERVED})))
+        evaluate(deep=deep_side(sends=frozenset({RESERVED})))
 
 
 def test_a_trade_naming_a_player_it_carries_no_facts_for_is_refused() -> None:
     with pytest.raises(ValueError, match="no facts"):
-        evaluate(deep=TradeTeam(DEEP, DEEP_ROSTER, sends=frozenset({999})))
+        evaluate(deep=deep_side(sends=frozenset({999})))
 
 
 def test_a_third_runner_who_starts_nowhere_costs_nothing_to_give_up() -> None:

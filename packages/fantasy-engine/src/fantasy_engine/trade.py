@@ -4,7 +4,12 @@ both sides holding.
 Only the lineup scores, so what a player is worth to the team holding him is
 what its best lineup loses without him, and what an exchange is worth to a side
 is the lineup it leaves that side against the one that side has now. Both are
-answered over the period in play, on the projections published for it.
+priced over the period in play, on the projections published for it.
+
+A trade is answered over the weeks after it as well, in players rather than in
+points: whether each side can still field a legal lineup at every position it
+has to. A package that wins the week it is made can be the one that empties a
+position in the next, and no projection says so.
 """
 
 from collections.abc import Mapping, Sequence
@@ -21,6 +26,8 @@ from .locks import (
     player_locks,
 )
 from .optimizer import LineupCandidate, OptimalLineup, optimize_current_lineup
+from .position import Position
+from .scarcity import CoveragePlayer, team_coverage
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,12 +112,46 @@ class TradedPlayer:
 
 
 @dataclass(frozen=True, slots=True)
+class Horizon:
+    """The weeks a coverage answer runs over, and what filling a lineup across
+    them demands."""
+
+    periods: tuple[int, ...]
+    current_period: int
+    required: Mapping[Position, int]
+    """Starts the league's lineup demands at each position, read over every
+    roster in it rather than over one, since a seat looks dedicated wherever
+    the roster in front of it carries a single position."""
+
+    arriving: tuple[CoveragePlayer, ...]
+    """Everyone the trade puts on a roster, as the weeks ahead find him. A
+    player at a position the league does not field is absent, since the grid
+    counts nobody there either."""
+
+
+@dataclass(frozen=True, slots=True)
+class CoverageChange:
+    """One position and week the trade changes what a side can start in."""
+
+    position: Position
+    scoring_period: int
+    required: int
+    before: int
+    after: int
+    """Players this side could legally start there. Below `required` it cannot
+    fill the lineup at this position that week, whatever the points say."""
+
+
+@dataclass(frozen=True, slots=True)
 class TradeTeam:
     """One side of a trade: the roster it brings and what it gives up."""
 
     team_id: int
     players: tuple[LineupCandidate, ...]
     """Its roster as the trade finds it, injured reserve out."""
+
+    coverage: tuple[CoveragePlayer, ...]
+    """The same roster as the weeks ahead find it."""
 
     sends: frozenset[int] = frozenset()
     drops: frozenset[int] = frozenset()
@@ -192,6 +233,11 @@ class TeamOutcome:
     """What the trade is worth to this side, and nothing where either lineup
     holds a seat ESPN publishes no figure for."""
 
+    coverage: tuple[CoverageChange, ...]
+    """Only the positions and weeks the trade changes what this side can
+    start in, and empty where the trade is not legal to begin with. Everywhere
+    else it leaves the side exactly as it was."""
+
 
 @dataclass(frozen=True, slots=True)
 class TradeEvaluation:
@@ -205,6 +251,7 @@ def evaluate_trade(
     *,
     named: Sequence[TradedPlayer],
     arrivals: Sequence[LineupCandidate],
+    horizon: Horizon,
     starting_slots: Mapping[int, int],
     capacity: int,
     now: datetime,
@@ -225,6 +272,11 @@ def evaluate_trade(
     `total_points`, their whole projected totals, rather than on the seat-level
     figures beside them, which cover what a decision can still reach and so
     cover different seats on each roster.
+
+    The points are one week and the coverage is several, which is what stops a
+    package that wins this week from quietly emptying a position in the next
+    one. `horizon` says which weeks and what a lineup demands across them, and
+    each side reports only the cells the trade moves.
 
     A trade is one transaction, so a problem on either side leaves both sides
     without a lineup. Nothing here weighs one side's gain against the other's:
@@ -276,6 +328,7 @@ def evaluate_trade(
     check = _check(teams, facts, left, locks, now=now, trades_close=trades_close)
 
     pool = {player.player_id: player for player in arrivals}
+    covering = {player.player_id: player for player in horizon.arriving}
     # Both sides are checked before either is priced, so a call short of a
     # figure is refused without the lineup search behind the rest being spent.
     if check.legal:
@@ -293,11 +346,25 @@ def evaluate_trade(
             team.players, starting_slots=starting_slots, now=now
         )
         lineup = None
+        coverage: tuple[CoverageChange, ...] = ()
         if check.legal:
             gone = team.sends | team.drops
+            arriving = sorted(other.sends | team.adds)
             lineup = optimize_current_lineup(
                 [player for player in team.players if player.player_id not in gone]
-                + [pool[player_id] for player_id in sorted(other.sends | team.adds)],
+                + [pool[player_id] for player_id in arriving],
+                starting_slots=starting_slots,
+                now=now,
+            )
+            coverage = _coverage_changes(
+                team,
+                [player for player in team.coverage if player.player_id not in gone]
+                + [
+                    covering[player_id]
+                    for player_id in arriving
+                    if player_id in covering
+                ],
+                horizon,
                 starting_slots=starting_slots,
                 now=now,
             )
@@ -315,9 +382,54 @@ def evaluate_trade(
                     or current.total_points is None
                     else lineup.total_points - current.total_points
                 ),
+                coverage=coverage,
             )
         )
     return TradeEvaluation(check=check, teams=tuple(outcomes))
+
+
+def _coverage_changes(
+    team: TradeTeam,
+    after: Sequence[CoveragePlayer],
+    horizon: Horizon,
+    *,
+    starting_slots: Mapping[int, int],
+    now: datetime,
+) -> tuple[CoverageChange, ...]:
+    """What the trade moves in this side's grid, cell by cell.
+
+    Both grids are counted against the same required starts, so a cell only
+    moves where the players this side could start there changed.
+    """
+
+    def grid(players: Sequence[CoveragePlayer]) -> dict[tuple[Position, int], int]:
+        counted = team_coverage(
+            players,
+            team_id=team.team_id,
+            starting_slots=starting_slots,
+            required=horizon.required,
+            periods=horizon.periods,
+            current_period=horizon.current_period,
+            now=now,
+        )
+        return {
+            (cell.position, cell.scoring_period): cell.startable for cell in counted
+        }
+
+    before, ahead = grid(team.coverage), grid(after)
+    return tuple(
+        CoverageChange(
+            position=position,
+            scoring_period=period,
+            required=horizon.required.get(position, 0),
+            before=before.get((position, period), 0),
+            after=ahead.get((position, period), 0),
+        )
+        for position, period in sorted(
+            before.keys() | ahead.keys(), key=lambda cell: (cell[1], cell[0].value)
+        )
+        if before.get((position, period), 0) != ahead.get((position, period), 0)
+    )
 
 
 def _places_left(
