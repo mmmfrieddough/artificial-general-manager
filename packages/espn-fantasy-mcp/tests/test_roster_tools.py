@@ -260,6 +260,20 @@ def test_a_roster_is_named_rather_than_numbered_and_starters_come_first() -> Non
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_bye_week_arrives_beside_the_player_whose_nfl_team_takes_it() -> None:
+    # Reading a bye off anything but the player's own NFL team, or leaving it
+    # to a second call the agent has been seen skipping, starts a player in a
+    # week he does not play and the lineup still adds up.
+    roster = structured(answer, "espn_get_roster")
+
+    starter, benched = roster["players"]
+    assert starter["bye_week"] == 6
+    # An NFL team ESPN did not list here has no bye to report, which is not a
+    # player who plays every week.
+    assert benched["bye_week"] is None
+
+
+@pytest.mark.usefixtures("configured")
 def test_a_projection_espn_published_nothing_for_is_unknown_rather_than_zero() -> None:
     # ESPN sends a total of zero for a figure it holds no data for, so reading
     # the number alone benches a player over a projection that does not exist.

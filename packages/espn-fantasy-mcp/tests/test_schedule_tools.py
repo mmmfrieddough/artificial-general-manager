@@ -1,0 +1,212 @@
+"""Schedule facts the agent would report as the league's own: an opponent read
+off the wrong side, a period nobody has played reported as one that was, and a
+week missing from a team's remaining run.
+"""
+
+from pathlib import Path
+from typing import Any
+
+import anyio
+import httpx
+import pytest
+from espn_fantasy.transport import EspnHttpClient, TransportPolicy
+from espn_fantasy_mcp import build_server
+from fantasy_state import read_credentials
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult
+from synthetic import MEMBERS, SWID, TEAM_ID, install
+
+CURRENT_MATCHUP = 3
+REGULAR_SEASON_MATCHUPS = 4
+OPPONENT = 7
+BYSTANDER = 1
+
+
+def side(team_id: int, points: float, projected: float | None = None) -> dict[str, Any]:
+    entry: dict[str, Any] = {"teamId": team_id, "totalPoints": points}
+    if projected is not None:
+        entry["totalProjectedPoints"] = projected
+    return entry
+
+
+SCHEDULE_BODY: dict[str, Any] = {
+    "status": {"currentMatchupPeriod": CURRENT_MATCHUP},
+    "settings": {
+        "scheduleSettings": {
+            "matchupPeriodCount": REGULAR_SEASON_MATCHUPS,
+            # The last round covers two weeks, which no other period does.
+            "matchupPeriods": {"2": [2], "3": [3], "4": [4], "5": [5, 6]},
+        }
+    },
+    "schedule": [
+        {
+            "id": 21,
+            "matchupPeriodId": 2,
+            "home": side(OPPONENT, 90.0),
+            "away": side(TEAM_ID, 110.5),
+            "winner": "AWAY",
+        },
+        {
+            "id": 31,
+            "matchupPeriodId": CURRENT_MATCHUP,
+            "home": side(TEAM_ID, 40.0, 124.4),
+            "away": side(BYSTANDER, 50.0, 118.2),
+            "winner": "UNDECIDED",
+        },
+        # A team the period left unpaired, which ESPN sends without an away side.
+        {
+            "id": 32,
+            "matchupPeriodId": CURRENT_MATCHUP,
+            "home": side(OPPONENT, 0.0, 101.0),
+            "winner": "UNDECIDED",
+        },
+        {
+            "id": 41,
+            "matchupPeriodId": 4,
+            "home": side(BYSTANDER, 0.0),
+            "away": side(TEAM_ID, 0.0),
+            "winner": "UNDECIDED",
+        },
+        {
+            "id": 51,
+            "matchupPeriodId": 5,
+            "home": side(TEAM_ID, 0.0),
+            "away": side(OPPONENT, 0.0),
+            "winner": "UNDECIDED",
+        },
+    ],
+}
+
+
+def team_body(team_id: int) -> dict[str, Any]:
+    return {
+        "id": team_id,
+        "abbrev": "SAM",
+        "name": f"Team {team_id}",
+        "owners": [SWID],
+        "playoffSeed": team_id,
+        "waiverRank": team_id,
+        "record": {
+            "overall": {
+                "wins": 1,
+                "losses": 1,
+                "ties": 0,
+                "pointsFor": 150.5,
+                "pointsAgainst": 140.0,
+            }
+        },
+    }
+
+
+TEAMS_BODY: dict[str, Any] = {
+    "teams": [team_body(team_id) for team_id in (BYSTANDER, TEAM_ID, OPPONENT)],
+    "members": MEMBERS,
+}
+
+
+@pytest.fixture
+def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    install(tmp_path, monkeypatch)
+
+
+def answer(request: httpx.Request) -> httpx.Response:
+    if request.url.params.get("view") == "mTeam":
+        return httpx.Response(200, json=TEAMS_BODY)
+    return httpx.Response(200, json=SCHEDULE_BODY)
+
+
+def structured(tool: str, **arguments: Any) -> Any:
+    def connect() -> EspnHttpClient:
+        return EspnHttpClient(
+            credentials=read_credentials,
+            policy=TransportPolicy(max_attempts=1),
+            transport=httpx.MockTransport(answer),
+            telemetry=lambda record: None,
+        )
+
+    result = anyio.run(build_server(connect).call_tool, tool, arguments)
+    assert isinstance(result, CallToolResult)
+    assert not result.is_error, result.content
+    return result.structured_content
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_matchup_reports_each_side_under_the_team_that_actually_played_it() -> None:
+    # Both sides are bare ids and bare numbers, so a pair read the wrong way
+    # round names the wrong opponent and hands them the other team's score
+    # without anything looking wrong.
+    report = structured("espn_get_matchups", matchup_period=2)
+
+    (matchup,) = report["matchups"]
+    assert (matchup["home"]["team_id"], matchup["home"]["points"]) == (OPPONENT, 90.0)
+    assert (matchup["away"]["team_id"], matchup["away"]["points"]) == (TEAM_ID, 110.5)
+    assert matchup["home"]["team_name"] == f"Team {OPPONENT}"
+    assert (matchup["home"]["is_yours"], matchup["away"]["is_yours"]) == (False, True)
+    assert matchup["winner"] == "AWAY"
+
+
+@pytest.mark.usefixtures("configured")
+def test_only_the_period_in_progress_carries_the_projection_espn_publishes() -> None:
+    # ESPN projects the period it is playing and no other, and a zero read as
+    # a forecast is a team projected to score nothing.
+    played = structured("espn_get_matchups", matchup_period=2)
+    current = structured("espn_get_matchups")
+
+    assert (played["is_current"], current["is_current"]) == (False, True)
+    assert current["matchup_period"] == CURRENT_MATCHUP
+    (settled,) = played["matchups"]
+    assert settled["home"]["projected_points"] is None
+    live = current["matchups"][0]
+    assert (live["home"]["projected_points"], live["home"]["points"]) == (124.4, 40.0)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_period_left_unpaired_is_a_fantasy_bye_rather_than_a_team_dropped() -> None:
+    # ESPN sends the side alone, so a matchup taken as needing two teams loses
+    # the team with no opponent out of the week entirely.
+    report = structured("espn_get_matchups")
+
+    unpaired = [one for one in report["matchups"] if one["away"] is None]
+    assert [one["home"]["team_id"] for one in unpaired] == [OPPONENT]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_matchup_period_this_league_never_held_is_refused() -> None:
+    # An empty answer here reads as a week the league played and nobody was
+    # scheduled for.
+    with pytest.raises(ToolError):
+        structured("espn_get_matchups", matchup_period=9)
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_remaining_schedule_starts_at_the_period_being_played() -> None:
+    # A remaining run that drops the period in progress reports the next
+    # opponent as the one after this week's.
+    schedule = structured("espn_get_schedule")
+
+    assert schedule["current_matchup_period"] == CURRENT_MATCHUP
+    assert [period["matchup_period"] for period in schedule["periods"]] == [3, 4, 5]
+    yours = [
+        (period["matchup_period"], fixture["away_team"] or fixture["home_team"])
+        for period in schedule["periods"]
+        for fixture in period["fixtures"]
+        if fixture["involves_you"]
+    ]
+    assert yours == [
+        (3, f"Team {BYSTANDER}"),
+        (4, f"Team {TEAM_ID}"),
+        (5, f"Team {OPPONENT}"),
+    ]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_playoff_round_names_the_weeks_it_counts_rather_than_one() -> None:
+    # A two-week round planned as one week fields a lineup for half of it.
+    schedule = structured("espn_get_schedule")
+
+    assert schedule["regular_season_matchup_periods"] == REGULAR_SEASON_MATCHUPS
+    weeks = {
+        period["matchup_period"]: period["scoring_periods"]
+        for period in schedule["periods"]
+    }
+    assert weeks == {3: [3], 4: [4], 5: [5, 6]}
