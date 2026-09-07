@@ -31,6 +31,7 @@ from .installation import (
     is_bound,
     observations_path,
     open_espn_cache,
+    open_projections,
     profile_path,
     read_credentials,
     read_installation,
@@ -38,6 +39,7 @@ from .installation import (
 )
 from .logged_reads import LoggingReadCache
 from .observations import open_observations
+from .projections import SqliteProjectionObservations, open_projection_observations
 from .read_cache import (
     CACHE_LIFETIME,
     REFRESH_LEASE,
@@ -69,6 +71,7 @@ __all__ = [
     "ParticipationVerdict",
     "PracticeParticipation",
     "SourceAttribution",
+    "SqliteProjectionObservations",
     "SqliteReadCache",
     "UnknownSchema",
     "WeeklyInjuryReport",
@@ -82,6 +85,8 @@ __all__ = [
     "observations_path",
     "open_espn_cache",
     "open_observations",
+    "open_projection_observations",
+    "open_projections",
     "open_read_cache",
     "profile_path",
     "read_credentials",

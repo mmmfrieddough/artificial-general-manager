@@ -33,11 +33,13 @@ def test_every_rule_fires(tmp_path: Path) -> None:
             "alsoAllow": ["bundle-mcp", "message"],
             "deny": ["group:fs", "group:automation"],
             "sandbox": {"tools": {"alsoAllow": ["message"]}},
+            "message": {"allowCrossContextSend": True},
         },
         "mcp": {
             "servers": {"espn-fantasy": {"toolFilter": {"exclude": ["prompts_*"]}}}
         },
         "agents": {"defaults": {"sandbox": {"mode": "all"}}},
+        "channels": {"telegram": {"dmPolicy": "open", "groupPolicy": "open"}},
     }
     path = tmp_path / "openclaw.json"
     path.write_text(json.dumps(broken), encoding="utf-8")
@@ -59,10 +61,17 @@ def test_every_rule_fires(tmp_path: Path) -> None:
     assert "tools.fs.workspaceOnly is not true" in result.stdout
     assert "mcp.servers.espn-fantasy does not exclude" in result.stdout
     assert "tools.sandbox.tools.alsoAllow is missing bundle-mcp" in result.stdout
+    assert "tools.message.actions.allow is not exactly [send]" in result.stdout
+    assert (
+        "tools.message.crossContext.allowWithinProvider is not false" in result.stdout
+    )
+    assert "tools.message.allowCrossContextSend is true" in result.stdout
+    assert "channels.telegram.dmPolicy is not allowlist" in result.stdout
+    assert "channels.telegram.groupPolicy is not disabled" in result.stdout
     # Nine prohibitions, the two group denials, two memory tools, cron, the
-    # profile, tool search, workspaceOnly, the one server, and the one
-    # unrepeated sandbox entry.
-    assert "19 violation(s) found." in result.stdout
+    # profile, tool search, workspaceOnly, the five messaging rules, the one
+    # server, and the one unrepeated sandbox entry.
+    assert "24 violation(s) found." in result.stdout
 
 
 def test_the_sandbox_gate_is_checked_only_when_sandboxing_is_on(tmp_path: Path) -> None:

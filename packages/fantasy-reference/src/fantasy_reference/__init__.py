@@ -5,6 +5,7 @@ the source integrations already share.
 """
 
 import asyncio
+import logging
 import sqlite3
 from datetime import UTC, datetime
 
@@ -12,8 +13,10 @@ from espn_fantasy.transport import EspnHttpClient
 from fantasy_state import (
     Installation,
     NotConfigured,
+    SqliteProjectionObservations,
     UnknownSchema,
     open_espn_cache,
+    open_projections,
     read_credentials,
     read_installation,
 )
@@ -23,6 +26,8 @@ from .assembly import DatasetState, Snapshot, SourceNote, assemble
 from .render import CLOSING, OPENING, render
 
 SERVICE = "fantasy-reference"
+
+_logger = logging.getLogger(__name__)
 
 __all__ = [
     "CLOSING",
@@ -38,15 +43,30 @@ __all__ = [
 ]
 
 
+def _projections() -> SqliteProjectionObservations | None:
+    """None where the record cannot be opened: the reference then renders
+    ESPN's figures with no times beside them."""
+    try:
+        return open_projections()
+    except (OSError, UnknownSchema, sqlite3.Error) as failure:
+        _logger.warning(
+            "projection observations unavailable", extra={"detail": str(failure)}
+        )
+        return None
+
+
 async def _assemble(installation: Installation) -> Snapshot:
     # Composed the way every process in this installation composes it, or they
     # stop sharing documents and their combined traffic outgrows the policy the
     # transport is sized for.
     http = EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
+    projections = _projections()
     try:
-        return await assemble(http, installation)
+        return await assemble(http, installation, projections)
     finally:
         await http.aclose()
+        if projections is not None:
+            projections.close()
 
 
 async def build() -> str:

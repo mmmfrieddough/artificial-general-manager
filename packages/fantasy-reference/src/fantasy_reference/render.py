@@ -44,6 +44,12 @@ _STORED_HOURS = int(CACHE_LIFETIME // 3600)
 """How old a dataset shown from what was retrieved earlier can be, which is how
 long the shared cache keeps a document at all."""
 
+_FIRST_SEEN = (
+    "A projection's first-seen time is when this reference read that figure,"
+    " and it is there because the figure replaced a different one. ESPN"
+    " publishes no time of its own for a projection, so this is not one."
+)
+
 
 def _fenced(body: str) -> str:
     """The block, with nothing in it that could close the block.
@@ -216,14 +222,39 @@ def _result_label(line: StatLine, season: int) -> str:
     return period if surface.season == season else f"{surface.season}{period}"
 
 
-def _figures(player: Player | None, season: int, scoring_period: int | None) -> str:
+def _projection(
+    player: Player,
+    season: int,
+    scoring_period: int,
+    *,
+    changed_at: datetime | None,
+    stored: bool,
+) -> str:
+    """ESPN's figure for this week, and what is true of the copy shown."""
+    line = player.pregame_projection(season=season, scoring_period=scoring_period)
+    if line is None or line.points is None:
+        return "no projection"
+    marks = []
+    if stored:
+        marks.append("last retrieved value")
+    if changed_at is not None:
+        marks.append(f"first seen here {_when(changed_at)}")
+    figure = f"proj {_points(line.points)}"
+    return figure if not marks else f"{figure} ({', '.join(marks)})"
+
+
+def _figures(
+    player: Player | None,
+    season: int,
+    scoring_period: int | None,
+    *,
+    changed_at: datetime | None,
+    stored: bool,
+) -> str:
     if player is None or scoring_period is None:
         return "no figures read"
-    projection = player.pregame_projection(season=season, scoring_period=scoring_period)
-    projected = (
-        "no projection"
-        if projection is None or projection.points is None
-        else f"proj {_points(projection.points)}"
+    projected = _projection(
+        player, season, scoring_period, changed_at=changed_at, stored=stored
     )
     scored = [
         f"{_result_label(line, season)} {_points(line.points)}"
@@ -244,6 +275,8 @@ def _roster_line(
     season: int,
     scoring_period: int | None,
     observed_at: datetime,
+    changed_at: datetime | None,
+    stored: bool,
 ) -> str:
     player = entry.player
     parts = [
@@ -254,7 +287,15 @@ def _roster_line(
     eligibility = _eligibility(league, player)
     if eligibility is not None:
         parts.append(eligibility)
-    parts.append(_figures(figures.get(player.player_id), season, scoring_period))
+    parts.append(
+        _figures(
+            figures.get(player.player_id),
+            season,
+            scoring_period,
+            changed_at=changed_at,
+            stored=stored,
+        )
+    )
     designation = _designation(player, observed_at)
     if designation is not None:
         parts.append(designation)
@@ -279,7 +320,11 @@ def _roster_block(
         "A player carrying no designation is one ESPN published none for, which is"
         " not a statement that he will play."
     )
+    changes = snapshot.projection_changes
+    stored = snapshot.figures_stored
     lines = [f"YOUR ROSTER, {len(roster.entries)} players{scoped}", unpublished]
+    if any(entry.player.player_id in changes for entry in roster.entries):
+        lines.append(_FIRST_SEEN)
     lines.extend(
         _roster_line(
             entry,
@@ -289,6 +334,8 @@ def _roster_block(
             season=installation.season,
             scoring_period=scoring_period,
             observed_at=snapshot.run_at,
+            changed_at=changes.get(entry.player.player_id),
+            stored=stored,
         )
         # Starters first, then everyone the lineup holds without starting.
         # The player id settles two entries in one slot, which ESPN returns in
