@@ -15,7 +15,7 @@ from datetime import datetime
 from enum import Enum
 from html.parser import HTMLParser
 
-from fantasy_engine import Evidence, Identity, join_identity
+from fantasy_engine import Evidence, Identity, join_identity, normalized_name
 from fantasy_state import (
     AvailabilityAuthority,
     GameDesignation,
@@ -89,6 +89,10 @@ class InjuryReport:
     teams_awaited: tuple[str, ...]
     """Clubs whose heading rendered with no table under it, which is a filing
     still to come rather than a club reporting nobody."""
+    clubs: frozenset[str]
+    """The abbreviations the matchup strips named. A club recorded outside this
+    set is one no strip paired, so the page gave its nickname and nothing here
+    can compare it with another source's vocabulary."""
 
 
 class _ReportParser(HTMLParser):
@@ -111,7 +115,7 @@ class _ReportParser(HTMLParser):
         self.saw_filing = False
         self.teams_awaited: list[str] = []
         self.rows: list[tuple[str, list[str], str | None]] = []
-        self._abbreviations: dict[str, str] = {}
+        self.abbreviations: dict[str, str] = {}
         self._abbreviation: list[str] | None = None
         self._fullname: list[str] | None = None
         self._strip_club: str | None = None
@@ -131,6 +135,7 @@ class _ReportParser(HTMLParser):
         if not self.found_wrapper:
             return
         if _TEAM_HEADING in classes:
+            self._close_strip()
             self._close_team()
             self._heading = []
         elif _STRIP_ABBREVIATION in classes:
@@ -138,6 +143,7 @@ class _ReportParser(HTMLParser):
         elif _STRIP_FULLNAME in classes:
             self._fullname = []
         elif tag == "table":
+            self._close_strip()
             self._depth += 1
             if self._team is not None:
                 self._club = self._team
@@ -164,7 +170,7 @@ class _ReportParser(HTMLParser):
         elif self._fullname is not None and tag == "a":
             nickname = _text(self._fullname)
             if nickname and self._strip_club is not None:
-                self._abbreviations[nickname] = self._strip_club
+                self.abbreviations[nickname] = self._strip_club
             self._fullname = None
             self._strip_club = None
         elif tag == "table":
@@ -194,7 +200,7 @@ class _ReportParser(HTMLParser):
     def _club_named(self, nickname: str) -> str | None:
         """A heading's nickname under the abbreviation the strip paired it with,
         and under the nickname itself where the strip named no such club."""
-        return self._abbreviations.get(nickname, nickname) or None
+        return self.abbreviations.get(nickname, nickname) or None
 
     def _filing(self) -> bool:
         """Inside the club's own table rather than one nested in a cell of it,
@@ -205,6 +211,14 @@ class _ReportParser(HTMLParser):
     def close(self) -> None:
         super().close()
         self._close_team()
+
+    def _close_strip(self) -> None:
+        """The strip ends where the filings begin. A buffer still open past that
+        point was never closed by the tag it expected, and would otherwise read
+        the rows below it as a club name."""
+        self._abbreviation = None
+        self._fullname = None
+        self._strip_club = None
 
     def _close_team(self) -> None:
         """A heading still open when the next one arrives never got a table."""
@@ -283,6 +297,7 @@ def parse_weekly_report(
         age=age,
         rows=rows,
         teams_awaited=tuple(parser.teams_awaited),
+        clubs=frozenset(parser.abbreviations.values()),
     )
 
 
@@ -311,6 +326,14 @@ _PROVIDER_CLUBS = {"ARI": "AZ", "WSH": "WAS"}
 provider added the second of these between the 2025 and 2026 seasons, so the
 pair is expected to move; a club missing from here disagrees with ESPN rather
 than joining to the wrong player, and the position decides what that costs."""
+
+_ESPN_CLUBS = {provider: espn for espn, provider in _PROVIDER_CLUBS.items()}
+
+
+def espn_club(club: str) -> str:
+    """A club this provider named, under ESPN's abbreviation for it. Anything
+    the two spell alike, and anything neither names, comes back unchanged."""
+    return _ESPN_CLUBS.get(club, club)
 
 
 @dataclass(frozen=True, slots=True)
@@ -349,14 +372,22 @@ def _as_published(wanted: Identity) -> Identity:
 def find_players(report: InjuryReport, wanted: Sequence[Identity]) -> Selection:
     """The rows for these players, joined on the evidence both sources carry."""
     candidates = tuple(
-        Identity(name=row.player_name, club=row.team, position=row.position)
+        Identity(
+            name=row.player_name,
+            club=row.team if row.team in report.clubs else None,
+            position=row.position,
+        )
         for row in report.rows
     )
     matched: list[Match] = []
     absent: list[str] = []
     ambiguous: list[str] = []
     contradicted: list[str] = []
-    for player in dict.fromkeys(wanted):
+    asked: set[str] = set()
+    for player in wanted:
+        if normalized_name(player.name) in asked:
+            continue
+        asked.add(normalized_name(player.name))
         join = join_identity(_as_published(player), candidates)
         if join.matched is not None:
             matched.append(

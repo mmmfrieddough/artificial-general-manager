@@ -85,9 +85,36 @@ def test_a_club_is_recorded_under_the_abbreviation_the_strip_paired_with_it() ->
     assert {row.team for row in report.rows} == {"DAL", "PHI", "AZ", "KC"}
 
 
-def test_a_heading_the_strip_never_named_keeps_the_nickname_it_published() -> None:
+def test_a_heading_the_strip_never_named_is_no_evidence_against_a_player() -> None:
+    # The nickname the page falls back to cannot agree with any ESPN
+    # abbreviation, and scoring that as a disagreement would let one further
+    # position mismatch refuse a real row.
     unpaired = fixtures.page(fixtures.club("Cowboys", fixtures.LAMB))
-    assert [row.team for row in read(unpaired).rows] == ["Cowboys"]
+    report = read(unpaired)
+    selection = find_players(report, [Identity("CeeDee Lamb", "DAL", "TE")])
+
+    assert [row.team for row in report.rows] == ["Cowboys"]
+    assert selection.matched[0].club is Evidence.UNKNOWN
+
+
+def test_a_strip_that_never_closes_does_not_swallow_the_rows_beneath_it() -> None:
+    # The provider's markup is expected to move, and a capture buffer left
+    # open would read a filing as part of a club name.
+    unclosed = fixtures.page(
+        '<div class="nfl-c-matchup-strip"><p>'
+        '<span class="nfl-c-matchup-strip__team-abbreviation"> DAL </span>'
+        '<span class="nfl-c-matchup-strip__team-fullname"> Cowboys </span></p></div>'
+        + fixtures.club("Cowboys", fixtures.LAMB)
+    )
+    assert [row.player_name for row in read(unclosed).rows] == ["CeeDee Lamb"]
+
+
+def test_one_player_asked_about_under_two_clubs_is_still_reported_once() -> None:
+    selection = find_players(
+        read(fixtures.PUBLISHED),
+        [LAMB, Identity("CeeDee Lamb", "PHI", "WR")],
+    )
+    assert len(selection.matched) == 1
 
 
 def test_a_player_reported_by_his_own_club_is_joined_on_every_attribute() -> None:
@@ -153,7 +180,7 @@ def test_two_players_of_one_name_are_never_resolved_to_one() -> None:
             ),
         )
     )
-    selection = find_players(read(collision), [Identity("Jaylon Jones", "IND", "CB")])
+    selection = find_players(read(collision), [Identity("Jaylon Jones", "LV", "CB")])
     assert selection.matched == ()
     assert selection.ambiguous == ("Jaylon Jones",)
 

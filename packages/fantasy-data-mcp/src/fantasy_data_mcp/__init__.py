@@ -13,6 +13,7 @@ from fantasy_data import (
     InjuryReport,
     Match,
     PageClient,
+    espn_club,
     find_players,
     open_client,
     read_weekly_report,
@@ -67,7 +68,7 @@ def _reported(match: Match) -> ReportedPlayer:
     row = match.row
     return ReportedPlayer(
         player=row.player_name,
-        club=row.team,
+        club=espn_club(row.team),
         position=row.position,
         practice=row.participation.value,
         designation=row.designation.value,
@@ -108,7 +109,9 @@ def build_server(connect: Callable[[], PageClient] = open_source) -> MCPServer:
         evidence, because this provider carries no ESPN id and the report is
         mostly players no fantasy lineup starts, several of whom share a name
         with one it does. A generational suffix and an accent on either side
-        are tolerated. Ask for the players a decision turns on: the report runs
+        are tolerated, and a field left blank is read as evidence you do not
+        hold rather than as a mismatch. Every club named back is in ESPN's
+        spelling too. Ask for the players a decision turns on: the report runs
         to roughly three hundred rows a week and two in three are at positions
         no fantasy lineup starts. `week` is an NFL week of the season this
         installation is bound to; no other season is reachable.
@@ -167,7 +170,13 @@ def _view(report: InjuryReport, players: Sequence[RequestedPlayer]) -> InjuryRep
     selection = find_players(
         report,
         [
-            Identity(name=player.name, club=player.club, position=player.position)
+            # A field left blank says nothing about the player, and reading it
+            # as a disagreement would refuse him a row over his own name.
+            Identity(
+                name=player.name,
+                club=player.club.strip() or None,
+                position=player.position.strip() or None,
+            )
             for player in players
         ],
     )
@@ -180,7 +189,7 @@ def _view(report: InjuryReport, players: Sequence[RequestedPlayer]) -> InjuryRep
         absent=selection.absent,
         ambiguous=selection.ambiguous,
         contradicted=selection.contradicted,
-        clubs_awaited=report.teams_awaited,
+        clubs_awaited=tuple(espn_club(club) for club in report.teams_awaited),
     )
 
 

@@ -59,14 +59,24 @@ def test_an_attribute_neither_side_published_is_not_a_disagreement() -> None:
     assert join.matched.position is Evidence.UNKNOWN
 
 
-def test_two_surviving_candidates_are_never_resolved_to_one() -> None:
+def test_two_candidates_the_evidence_backs_equally_are_never_resolved_to_one() -> None:
     join = join_identity(
         Identity("Jaylon Jones", "IND", "CB"),
-        [Identity("Jaylon Jones", "IND", "CB"), Identity("Jaylon Jones", "NYG", "CB")],
+        [Identity("Jaylon Jones", "NYG", "CB"), Identity("Jaylon Jones", "LV", "CB")],
     )
 
     assert join.matched is None
     assert [one.candidate for one in join.ambiguous] == [0, 1]
+
+
+def test_the_better_corroborated_of_two_namesakes_is_the_join() -> None:
+    join = join_identity(
+        Identity("Jaylon Jones", "IND", "CB"),
+        [Identity("Jaylon Jones", "NYG", "CB"), Identity("Jaylon Jones", "IND", "CB")],
+    )
+
+    assert join.matched is not None
+    assert join.matched.candidate == 1
 
 
 def test_a_refused_candidate_does_not_make_the_survivor_ambiguous() -> None:

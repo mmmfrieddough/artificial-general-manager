@@ -111,6 +111,52 @@ def test_a_player_whose_name_alone_matched_is_kept_out_of_the_report() -> None:
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_club_is_named_back_in_the_spelling_it_was_asked_for() -> None:
+    view = structured(
+        fixtures.PUBLISHED,
+        {
+            "players": [{"name": "Marvin Harrison", "club": "ARI", "position": "WR"}],
+            "week": WEEK,
+        },
+    )
+
+    assert view["reported"][0]["club"] == "ARI"
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_club_still_to_file_is_named_in_the_spelling_the_caller_holds() -> None:
+    awaiting_arizona = fixtures.page(
+        fixtures.strip(("AZ", "Cardinals"), ("KC", "Chiefs"))
+        + fixtures.awaited("Cardinals")
+        + fixtures.club("Chiefs", fixtures.CHRIS_JONES)
+    )
+    view = structured(
+        awaiting_arizona,
+        {
+            "players": [{"name": "Marvin Harrison", "club": "ARI", "position": "WR"}],
+            "week": WEEK,
+        },
+    )
+
+    assert view["absent"] == ["Marvin Harrison"]
+    assert view["clubs_awaited"] == ["ARI"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_evidence_the_caller_does_not_hold_does_not_refuse_a_player() -> None:
+    view = structured(
+        fixtures.PUBLISHED,
+        {
+            "players": [{"name": "CeeDee Lamb", "club": "", "position": ""}],
+            "week": WEEK,
+        },
+    )
+
+    assert [row["player"] for row in view["reported"]] == ["CeeDee Lamb"]
+    assert view["contradicted"] == []
+
+
+@pytest.mark.usefixtures("configured")
 def test_a_join_made_over_a_disagreement_says_which_one() -> None:
     view = structured(
         fixtures.PUBLISHED,

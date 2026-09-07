@@ -78,14 +78,25 @@ class Corroborated:
         """Both corroborators name somebody else, which one alone never does."""
         return self.club is Evidence.DISAGREES and self.position is Evidence.DISAGREES
 
+    @property
+    def agreement(self) -> int:
+        """How well the corroborators back this candidate against another of the
+        same name. An attribute neither side published sits between the two,
+        since it is weaker than agreement without being evidence against."""
+        return _AGREEMENT[self.club] + _AGREEMENT[self.position]
+
+
+_AGREEMENT = {Evidence.AGREES: 2, Evidence.UNKNOWN: 1, Evidence.DISAGREES: 0}
+
 
 @dataclass(frozen=True, slots=True)
 class Join:
     """Which candidate an identity joined to, and what was rejected on the way.
 
-    `matched` is set only where exactly one candidate survived. More than one
-    leaves `ambiguous` populated and `matched` empty, because a join nothing
-    distinguishes is never settled by picking one.
+    `matched` is the one candidate the evidence backs over every other of the
+    same name. Where two are backed equally, `ambiguous` carries them and
+    `matched` is empty, because a join nothing distinguishes is never settled
+    by picking one.
     """
 
     matched: Corroborated | None
@@ -117,6 +128,10 @@ def join_identity(wanted: Identity, candidates: Sequence[Identity]) -> Join:
     ]
     contradicted = tuple(one for one in corroborated if one.contradicted)
     surviving = tuple(one for one in corroborated if not one.contradicted)
-    if len(surviving) == 1:
-        return Join(surviving[0], (), contradicted)
+    if not surviving:
+        return Join(None, (), contradicted)
+    backed = max(one.agreement for one in surviving)
+    strongest = [one for one in surviving if one.agreement == backed]
+    if len(strongest) == 1:
+        return Join(strongest[0], (), contradicted)
     return Join(None, surviving, contradicted)
