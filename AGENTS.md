@@ -172,6 +172,15 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   later stage does not become available merely because an earlier one
   succeeded.
 
+- **A change is shown working in a local agent run.** Start the agent in the
+  checkout with `just agent`, exercise what changed from a second terminal with
+  `just message "..."`, and quote the exchange in the pull request. The test
+  suite shows the code agrees with itself; the run shows the agent can reach the
+  change at all. `README.md` carries the setup, and the trap above about a
+  running gateway caching adapter code is why an adapter change is restarted
+  before it is exercised. Where a change genuinely has no path to the agent, say
+  so in the pull request in a line rather than leaving the evidence out.
+
 - **Do not add a test because a behavior looks important.** ADR 0040 scopes
   verification to failures that are silent and expensive; a check whose failure
   would announce itself was deliberately removed and re-adding one needs the

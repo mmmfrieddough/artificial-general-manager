@@ -84,9 +84,11 @@ below on arrival in the repository. It does nothing else.
 
 ### Running the agent
 
-`just agent` runs the assistant from this checkout, and `README.md` carries the
-setup it needs. What belongs to this installation is read from one file beside
-the test-league credentials below.
+`just agent` runs the assistant from this checkout and `just message "..."`
+sends it one turn from a second terminal, printing the reply. `README.md`
+carries the setup both need. What belongs to this installation is read from one
+file beside the test-league credentials below, and the Gateway's token and port
+are settled per checkout so that several run at once without contending.
 
 ### Deploying
 

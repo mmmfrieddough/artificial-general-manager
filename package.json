@@ -4,5 +4,11 @@
   "description": "Pins the OpenClaw release the deployed host and a local run both install.",
   "dependencies": {
     "openclaw": "2026.7.1"
+  },
+  "allowScripts": {
+    "openclaw@2026.7.1": true,
+    "@google/genai": false,
+    "protobufjs": false,
+    "tree-sitter-bash": false
   }
 }
