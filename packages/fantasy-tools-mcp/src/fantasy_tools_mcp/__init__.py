@@ -12,10 +12,12 @@ from datetime import UTC, datetime
 from importlib.metadata import version
 
 from espn_fantasy import (
+    BENCH_SLOT,
     INJURED_RESERVE_SLOT,
     League,
     NflSeasonSchedule,
     Player,
+    StatLine,
     TeamWeekKind,
     read_draft_record,
     read_draft_schedule,
@@ -33,16 +35,20 @@ from fantasy_engine import (
     BoardCandidate,
     Deviation,
     DraftedPick,
+    Holding,
     LineupCandidate,
     Move,
     OptimalLineup,
     Placement,
     PlayerGame,
     Position,
+    RosterChange,
     RosterPlayer,
     RosterRanking,
     Scenario,
     SeasonProjection,
+    TransactionCheck,
+    TransactionPlayer,
     ValueBoard,
     build_deviation_log,
     build_value_board,
@@ -52,7 +58,9 @@ from fantasy_engine import (
     optimize_current_lineup,
     rank_rosters,
     refuse_unsupported_board_lineup,
+    simulate_roster_change,
     validate_lineup_change,
+    validate_transaction,
 )
 from fantasy_state import (
     Installation,
@@ -165,6 +173,44 @@ class ScenarioReport:
 
 
 @dataclass(frozen=True)
+class TransactionProblemRow:
+    fault: str
+    player_id: int | None
+
+
+@dataclass(frozen=True)
+class TransactionCheckRow:
+    legal: bool
+    problems: tuple[TransactionProblemRow, ...]
+    open_spots: int
+    open_spots_after: int
+    deadline: DeadlineRow
+
+
+@dataclass(frozen=True)
+class ProposedChange:
+    name: str
+    add: tuple[int, ...] = ()
+    drop: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class ChangeOutcome:
+    name: str
+    check: TransactionCheckRow
+    lineup: LineupOptimum | None
+    lineup_points: float | None
+    gain: float | None
+
+
+@dataclass(frozen=True)
+class RosterChangeReport:
+    current: LineupOptimum
+    current_points: float | None
+    changes: tuple[ChangeOutcome, ...]
+
+
+@dataclass(frozen=True)
 class LineupReads:
     """The league facts a lineup decision is taken against."""
 
@@ -191,6 +237,21 @@ class LineupReads:
     def named_or_none(self, slot: int | None) -> str | None:
         """A move leaves or enters the started slots without naming one."""
         return None if slot is None else self.named(slot)
+
+
+@dataclass(frozen=True)
+class TransactionReads:
+    """The league facts a transaction is taken against."""
+
+    lineup: LineupReads
+    capacity: int
+    """Places the roster carries, injured reserve out: a player there is held
+    without occupying one."""
+
+    named: tuple[TransactionPlayer, ...]
+    additions: tuple[LineupCandidate, ...]
+    """The named players this team does not hold, as a lineup could place
+    them."""
 
 
 def _move_rows(reads: LineupReads, moves: Sequence[Move]) -> tuple[MoveRow, ...]:
@@ -232,6 +293,25 @@ def _optimum_row(reads: LineupReads, lineup: OptimalLineup) -> LineupOptimum:
     )
 
 
+def _check_row(check: TransactionCheck) -> TransactionCheckRow:
+    return TransactionCheckRow(
+        legal=check.legal,
+        problems=tuple(
+            TransactionProblemRow(
+                fault=problem.fault.value, player_id=problem.player_id
+            )
+            for problem in check.problems
+        ),
+        open_spots=check.open_spots,
+        open_spots_after=check.open_spots_after,
+        deadline=_deadline_row(check.deadline),
+    )
+
+
+def _projected(line: StatLine | None) -> float | None:
+    return None if line is None else line.points
+
+
 def open_connection() -> EspnHttpClient:
     return EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
 
@@ -254,19 +334,25 @@ def _refuse_unsupported(league: League) -> None:
 
 
 def _game_for(
-    schedule: NflSeasonSchedule, player: Player, *, scoring_period: int
+    schedule: NflSeasonSchedule,
+    player: Player,
+    *,
+    scoring_period: int,
+    locked: bool,
 ) -> PlayerGame | None:
     """The game this player's lock is read from, or nothing on a bye.
 
     A week the schedule has not published is not a bye: it carries no kickoff,
-    which reads as movable now at an hour nobody can state yet.
+    which reads as movable now at an hour nobody can state yet. `locked` is the
+    platform's own flag for the action being taken, which ESPN reports
+    separately for a lineup change and for a roster move.
     """
     week = schedule.team_week(player.pro_team_id, scoring_period)
     if week.kind is TeamWeekKind.BYE:
         return None
     return PlayerGame(
         kickoff=None if week.game is None else week.game.kickoff,
-        reported_locked=player.lineup_locked,
+        reported_locked=locked,
     )
 
 
@@ -397,13 +483,114 @@ def build_server(
                     player_id=entry.player.player_id,
                     eligible_slots=frozenset(entry.player.eligible_slots),
                     slot=entry.lineup_slot_id,
-                    game=_game_for(schedule, entry.player, scoring_period=period),
+                    game=_game_for(
+                        schedule,
+                        entry.player,
+                        scoring_period=period,
+                        locked=entry.player.lineup_locked,
+                    ),
                     projection=(
                         None if entry.projection is None else entry.projection.points
                     ),
                 )
                 for entry in roster.entries
                 if entry.lineup_slot_id != INJURED_RESERVE_SLOT
+            ),
+        )
+
+    async def transaction_of(
+        installation: Installation, player_ids: Sequence[int]
+    ) -> TransactionReads:
+        """Your roster and its places, with where each named player is now.
+
+        A roster move locks on ESPN's own roster flag rather than the lineup
+        one beside it, so the lock here is read from a different field than the
+        lineup tools read. Where a player is comes from the team holding him
+        rather than from his pool token: a token this does not decode would
+        otherwise read as available.
+
+        An id ESPN does not know is refused, since a transaction answered
+        without him would be answered about a different transaction.
+        """
+        lineup = await lineup_of(installation)
+        league = await league_of(installation)
+        roster = await read_roster(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            team_id=installation.team_id,
+            scoring_period=league.current_scoring_period,
+        )
+        schedule = await read_nfl_season_schedule(espn, season=installation.season)
+        period = league.current_scoring_period
+        wanted = sorted(set(player_ids))
+        read = await read_players(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            scoring_period=period,
+            player_ids=wanted,
+        )
+        found = {player.player_id: player for player in read.players}
+        missing = [player_id for player_id in wanted if player_id not in found]
+        if missing:
+            raise ValueError(f"ESPN knows no player with id {missing}")
+        on_reserve = {
+            entry.player.player_id
+            for entry in roster.entries
+            if entry.lineup_slot_id == INJURED_RESERVE_SLOT
+        }
+
+        def holding(player: Player) -> Holding:
+            if player.on_team_id == installation.team_id:
+                return (
+                    Holding.INJURED_RESERVE
+                    if player.player_id in on_reserve
+                    else Holding.ROSTERED
+                )
+            return (
+                Holding.AVAILABLE if not player.on_team_id else Holding.HELD_ELSEWHERE
+            )
+
+        return TransactionReads(
+            lineup=lineup,
+            capacity=sum(
+                count
+                for slot, count in league.roster.lineup_slot_counts.items()
+                if slot != INJURED_RESERVE_SLOT
+            ),
+            named=tuple(
+                TransactionPlayer(
+                    player_id=player_id,
+                    holding=holding(found[player_id]),
+                    game=_game_for(
+                        schedule,
+                        found[player_id],
+                        scoring_period=period,
+                        locked=found[player_id].roster_locked,
+                    ),
+                )
+                for player_id in wanted
+            ),
+            additions=tuple(
+                LineupCandidate(
+                    player_id=player.player_id,
+                    eligible_slots=frozenset(player.eligible_slots),
+                    slot=BENCH_SLOT,
+                    game=_game_for(
+                        schedule,
+                        player,
+                        scoring_period=period,
+                        locked=player.lineup_locked,
+                    ),
+                    projection=_projected(
+                        player.pregame_projection(
+                            season=installation.season, scoring_period=period
+                        )
+                    ),
+                )
+                for player in (found[player_id] for player_id in wanted)
+                if player.on_team_id != installation.team_id
             ),
         )
 
@@ -740,6 +927,137 @@ def build_server(
                     cost=outcome.cost,
                 )
                 for outcome in compared.scenarios
+            ),
+        )
+
+    @server.tool()
+    async def fantasy_validate_transaction(
+        add: Sequence[int] = (), drop: Sequence[int] = ()
+    ) -> TransactionCheckRow:
+        """Whether this add/drop pair can be made from where your roster stands.
+
+        `add` and `drop` are ESPN player ids, as `espn_get_available_players`
+        and `espn_get_roster` carry them. Either may be empty: a drop alone and
+        an add alone are both transactions this answers about, and the second
+        is legal only while the roster has a place free.
+
+        Your roster, the places it carries, where each named player is now, and
+        the kickoff his roster lock is read from are all read here, against the
+        scoring period in progress. A roster move locks separately from a
+        lineup change, so a player this reports as movable may still be locked
+        out of your lineup.
+
+        `legal` is false where any problem is named: a drop of somebody this
+        roster does not hold, an add of somebody it already holds, an add of
+        somebody another team holds, a player both added and dropped, a player
+        whose roster move has already locked, or more players added than the
+        roster has places for.
+
+        `open_spots` is the places holding nobody now and `open_spots_after`
+        the same count once this lands. A negative one is what
+        `over_roster_limit` names, and its size is the drops the pair is still
+        missing. Injured reserve is out of both: a player there is held without
+        occupying a place, so dropping him opens none.
+
+        `deadline` is when this has to be filed by, read over the players it
+        adds and drops. A player already locked is named under `locked` rather
+        than counted toward it.
+
+        This is legality alone and says nothing about whether the pair is worth
+        making; `fantasy_simulate_roster_change` prices it. A transaction
+        naming a player ESPN does not know is refused, and so is one that adds
+        and drops nobody.
+        """
+        if not add and not drop:
+            raise ValueError("a transaction that adds and drops nobody")
+        installation = read_installation()
+        reads = await transaction_of(installation, [*add, *drop])
+        return _check_row(
+            validate_transaction(
+                reads.named,
+                RosterChange(name="", add=frozenset(add), drop=frozenset(drop)),
+                rostered=len(reads.lineup.players),
+                capacity=reads.capacity,
+                now=datetime.now(UTC),
+            )
+        )
+
+    @server.tool()
+    async def fantasy_simulate_roster_change(
+        changes: Sequence[ProposedChange],
+    ) -> RosterChangeReport:
+        """What each complete add/drop pair would leave your roster holding.
+
+        Every change is answered on the roster it produces rather than on the
+        player it takes on: a roster carries a fixed number of places, so an
+        add spends one and what the pair is worth is the lineup it leaves
+        against the lineup you have now. Naming an add with no drop beside it
+        is answered the same way, and comes back illegal wherever the roster
+        has no place free.
+
+        `current` is `fantasy_optimize_current_lineup`'s answer, which is
+        taking no action, and `current_points` what that whole lineup is
+        projected for. Each change carries `check`, exactly what
+        `fantasy_validate_transaction` answers for it, and where that is legal
+        the best lineup the resulting roster could be set to, what that whole
+        lineup is projected for, and the `gain` against acting not at all.
+
+        The two lineups are compared on their whole totals rather than on the
+        `recommended_points` inside them, which covers the seats a decision can
+        still reach and so covers different seats on each roster. Every one of
+        those totals is withheld where a seat it covers holds a player ESPN
+        publishes no figure for, and `gain` with them: counting him as zero
+        would answer with a number, and the unknown is what there is to say
+        instead.
+
+        A change that is not legal carries its problems and no lineup, there
+        being no roster to answer about. Nothing here is ranked: a purpose
+        under the roster policy decides between two pairs as much as the points
+        do, so they come back in the order they were asked.
+
+        This prices the lineup effect alone. What a pair does to bye and
+        absence coverage is a separate question that it does not answer.
+
+        A change naming a player ESPN does not know is refused, and so is a
+        call carrying no changes.
+        """
+        installation = read_installation()
+        named = [
+            player_id for change in changes for player_id in (*change.add, *change.drop)
+        ]
+        reads = await transaction_of(installation, named)
+        simulated = simulate_roster_change(
+            reads.lineup.players,
+            reads.additions,
+            [
+                RosterChange(
+                    name=change.name,
+                    add=frozenset(change.add),
+                    drop=frozenset(change.drop),
+                )
+                for change in changes
+            ],
+            named=reads.named,
+            starting_slots=reads.lineup.starting,
+            capacity=reads.capacity,
+            now=datetime.now(UTC),
+        )
+        return RosterChangeReport(
+            current=_optimum_row(reads.lineup, simulated.current),
+            current_points=simulated.current_points,
+            changes=tuple(
+                ChangeOutcome(
+                    name=outcome.name,
+                    check=_check_row(outcome.check),
+                    lineup=(
+                        None
+                        if outcome.lineup is None
+                        else _optimum_row(reads.lineup, outcome.lineup)
+                    ),
+                    lineup_points=outcome.lineup_points,
+                    gain=outcome.gain,
+                )
+                for outcome in simulated.changes
             ),
         )
 

@@ -42,7 +42,9 @@
             "fantasy_rank_rosters",
             "fantasy_optimize_current_lineup",
             "fantasy_compare_lineup_scenarios",
-            "fantasy_validate_lineup_change"
+            "fantasy_validate_lineup_change",
+            "fantasy_simulate_roster_change",
+            "fantasy_validate_transaction"
           ],
           "exclude": ["prompts_*", "resources_*"]
         }
