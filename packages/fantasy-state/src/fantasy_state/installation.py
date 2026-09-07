@@ -20,6 +20,7 @@ from espn_fantasy import (
 from espn_fantasy import install_credentials as write_credentials
 from espn_fantasy.transport import CACHE_SOURCE
 
+from .event_checkpoints import SqliteEventCheckpoints, open_event_checkpoints
 from .logged_reads import LoggingReadCache
 from .observations import open_observations
 from .projections import SqliteProjectionObservations, open_projection_observations
@@ -132,6 +133,16 @@ def open_espn_cache() -> LoggingReadCache:
 def open_projections() -> SqliteProjectionObservations:
     """The record of when each projection value was first seen here."""
     return open_projection_observations(observations_path())
+
+
+def open_checkpoints() -> SqliteEventCheckpoints:
+    """How far each event source has been delivered.
+
+    Beside the projection record rather than in the run's own file, because
+    what the owner has already been told about the league does not stop being
+    true when a workspace is rebuilt.
+    """
+    return open_event_checkpoints(observations_path())
 
 
 def bound_league() -> Installation | None:

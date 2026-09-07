@@ -39,6 +39,25 @@ MIGRATIONS = (
         ) WITHOUT ROWID
         """,
     ),
+    (
+        # Both key on a source name this schema does not enumerate, so a source
+        # the service starts reading needs no migration of its own.
+        """
+        CREATE TABLE event_sources (
+            source         TEXT NOT NULL,
+            established_at REAL NOT NULL,
+            PRIMARY KEY (source)
+        ) WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE event_checkpoints (
+            source      TEXT NOT NULL,
+            subject     TEXT NOT NULL,
+            recorded_at REAL NOT NULL,
+            PRIMARY KEY (source, subject)
+        ) WITHOUT ROWID
+        """,
+    ),
 )
 
 

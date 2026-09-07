@@ -101,6 +101,7 @@ agent:
         set +a
     fi
     : "${AGM_OWNER_TELEGRAM_ID:?not found in {{ agm_secrets }}; README.md says what goes in it}"
+    : "${OPENCLAW_GATEWAY_TOKEN:?not found in {{ agm_secrets }}; README.md says what goes in it}"
     infra/host/assemble-workspace.sh openclaw/workspace openclaw/memory-seed "{{ agm_workspace }}"
     # Repeated per server: an MCP child inherits none of this recipe's exports.
     cat >openclaw/config/installation.json <<EOF

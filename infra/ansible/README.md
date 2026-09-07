@@ -41,9 +41,11 @@ address, so nothing may record one.
 Configuring the host is the separate step, against the address that came back.
 `TELEGRAM_BOT_TOKEN`, `CODEX_AUTH_JSON`, `AGM_OWNER_TELEGRAM_ID`, and
 `HEALTHCHECKS_API_KEY` are read from the environment rather than passed with
-`-e`, which would put them in each task's process arguments. The external
-liveness check is matched by the server's name, which this playbook resolves
-the same way provisioning does:
+`-e`, which would put them in each task's process arguments. The gateway token
+is deliberately not among them: both ends of it run on the host, so the play
+mints one there on its first converge and keeps that one afterwards. The
+external liveness check is matched by the server's name, which this playbook
+resolves the same way provisioning does:
 
 ```console
 TELEGRAM_BOT_TOKEN=... CODEX_AUTH_JSON="$(cat auth.json)" AGM_OWNER_TELEGRAM_ID=... \

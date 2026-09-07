@@ -17,6 +17,7 @@ from .availability import (
     espn_availability,
     resolve_game_participation,
 )
+from .event_checkpoints import SqliteEventCheckpoints, open_event_checkpoints
 from .installation import (
     CREDENTIALS_PATH_VARIABLE,
     OBSERVATIONS_PATH_VARIABLE,
@@ -30,6 +31,7 @@ from .installation import (
     install_profile,
     is_bound,
     observations_path,
+    open_checkpoints,
     open_espn_cache,
     open_projections,
     profile_path,
@@ -71,6 +73,7 @@ __all__ = [
     "ParticipationVerdict",
     "PracticeParticipation",
     "SourceAttribution",
+    "SqliteEventCheckpoints",
     "SqliteProjectionObservations",
     "SqliteReadCache",
     "UnknownSchema",
@@ -83,7 +86,9 @@ __all__ = [
     "install_profile",
     "is_bound",
     "observations_path",
+    "open_checkpoints",
     "open_espn_cache",
+    "open_event_checkpoints",
     "open_observations",
     "open_projection_observations",
     "open_projections",

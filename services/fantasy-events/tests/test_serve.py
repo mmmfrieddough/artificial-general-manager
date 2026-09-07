@@ -10,7 +10,8 @@ import pytest
 from espn_fantasy import EspnCredentials
 from espn_fantasy.transport import EspnHttpClient
 from fantasy_events import serve
-from fantasy_events.events import Event
+from fantasy_events.events import Deliver, Event
+from fantasy_events.gateway import DeliveryFailed
 from fantasy_state import (
     CREDENTIALS_PATH_VARIABLE,
     OBSERVATIONS_PATH_VARIABLE,
@@ -170,13 +171,31 @@ def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _isolated(tmp_path, monkeypatch)
 
 
+def collector(announced: list[Event]) -> Deliver:
+    async def deliver(event: Event) -> None:
+        announced.append(event)
+
+    return deliver
+
+
+def refusing(announced: list[Event]) -> Deliver:
+    """A delivery that admits nothing, so the checkpoint has nothing to advance
+    on."""
+
+    async def deliver(event: Event) -> None:
+        announced.append(event)
+        raise DeliveryFailed("gateway down")
+
+    return deliver
+
+
 @pytest.mark.usefixtures("configured")
 async def test_a_first_poll_announces_nothing_it_merely_found_there() -> None:
     # The history read returns the whole season every time, so a restart that
     # treats it as new tells the owner about every transaction they have made.
     announced: list[Event] = []
 
-    await serve(connect=league([EXISTING]), deliver=announced.append, polls=1)
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
 
     assert announced == []
 
@@ -191,7 +210,7 @@ async def test_a_transaction_that_appeared_between_polls_reaches_delivery() -> N
 
     await serve(
         connect=league(history),
-        deliver=announced.append,
+        deliver=collector(announced),
         polls=2,
         sleep=add_one,
     )
@@ -200,12 +219,74 @@ async def test_a_transaction_that_appeared_between_polls_reaches_delivery() -> N
 
 
 @pytest.mark.usefixtures("configured")
+async def test_a_transaction_that_landed_while_the_service_was_down_is_announced() -> (
+    None
+):
+    # A restart that adopted whatever ESPN then showed would lose everything
+    # that happened while the process was stopped, which is the whole of what
+    # the kept checkpoint is for.
+    announced: list[Event] = []
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
+
+    assert [event.subject for event in announced] == [NEW]
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_restart_does_not_re_announce_what_was_already_delivered() -> None:
+    announced: list[Event] = []
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
+    await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
+
+    assert [event.subject for event in announced] == [NEW]
+
+
+@pytest.mark.usefixtures("configured")
+async def test_an_event_the_gateway_refused_is_offered_again() -> None:
+    # Send before save: an injection that was never admitted ran no turn, so
+    # the checkpoint must not move past it.
+    refused: list[Event] = []
+    announced: list[Event] = []
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(connect=league([EXISTING, NEW]), deliver=refusing(refused), polls=1)
+    await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
+
+    assert [event.subject for event in refused] == [NEW]
+    assert [event.subject for event in announced] == [NEW]
+
+
+@pytest.mark.usefixtures("configured")
+async def test_rebinding_to_another_league_does_not_inject_its_whole_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The checkpoint's subjects belong to one league. A source established
+    # under a name that ignored the league would find every id in the new one
+    # unseen, and announce a season of transactions one turn at a time.
+    announced: list[Event] = []
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+
+    rebound = tmp_path / "espn-profile.json"
+    rebound.write_text(
+        json.dumps({"season": SEASON, "league_id": LEAGUE_ID + 1, "team_id": 1})
+    )
+    monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(rebound))
+    await serve(connect=league([NEW]), deliver=collector(announced), polls=1)
+
+    assert announced == []
+
+
+@pytest.mark.usefixtures("configured")
 async def test_a_poll_reads_the_surfaces_kept_for_the_record_as_well() -> None:
     # Nothing consumes three of these four reads, so a tidy-up that drops them
     # fails no test and stops the record accumulating.
     asked: list[str] = []
 
-    await serve(connect=league([EXISTING], asked), polls=1)
+    await serve(connect=league([EXISTING], asked), deliver=collector([]), polls=1)
 
     assert set(asked) == {
         "mTransactions2",
@@ -224,7 +305,7 @@ async def test_a_deployment_with_no_league_yet_waits_instead_of_failing(
     monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(tmp_path / "absent.json"))
     _isolated(tmp_path, monkeypatch)
 
-    await serve(polls=1)
+    await serve(deliver=collector([]), polls=1)
 
 
 @pytest.mark.usefixtures("configured")
@@ -236,4 +317,4 @@ async def test_a_state_file_this_build_cannot_open_costs_a_poll_not_the_process(
     def refuse() -> EspnHttpClient:
         raise UnknownSchema("state schema version 9")
 
-    await serve(connect=refuse, polls=1)
+    await serve(connect=refuse, deliver=collector([]), polls=1)

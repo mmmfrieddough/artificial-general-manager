@@ -6,6 +6,10 @@ After=network.target
 User={{ agm_user }}
 Group={{ agm_group }}
 WorkingDirectory={{ agm_state_dir }}
+# The gateway token this connects with and the owner id it addresses what it
+# injects to. The process refuses to start without either, so a unit that does
+# not read them polls nothing.
+EnvironmentFile={{ agm_config_dir }}/secrets.env
 ExecStart={{ agm_source_dir }}/.venv/bin/fantasy-events
 Restart=always
 RestartSec=2

@@ -223,15 +223,44 @@
   no_log: true
   notify: Restart the gateway
 
+# The gateway token is the one value here the host can mint for itself: both
+# ends of it run on this machine, so nothing outside needs to know it. Read
+# before it is written, because a fresh one every converge would restart the
+# agent on a play that had nothing else to change.
+- name: Read the secrets the host already holds
+  ansible.builtin.slurp:
+    src: "{{ agm_config_dir }}/secrets.env"
+  register: agm_secrets_now
+  failed_when: false
+  changed_when: false
+  no_log: true
+
+- name: Keep the gateway token this host settled on, or mint its first
+  ansible.builtin.set_fact:
+    agm_gateway_token: "{{ agm_kept_gateway_token | default(agm_minted_gateway_token, true) }}"
+  vars:
+    agm_kept_gateway_token: >-
+      {{ (agm_secrets_now.content | default('') | b64decode)
+         | regex_search('OPENCLAW_GATEWAY_TOKEN=(\S+)', '\1')
+         | default([], true) | first | default('', true) }}
+    agm_minted_gateway_token: >-
+      {{ lookup('ansible.builtin.password', '/dev/null length=48 chars=hexdigits') }}
+  no_log: true
+
 # systemd reads it as root before the service drops privileges, so nothing
 # else ever has to.
-- name: Deliver the bot token
+- name: Deliver the secrets both units read
   ansible.builtin.copy:
     dest: "{{ agm_config_dir }}/secrets.env"
     mode: "0600"
-    content: "TELEGRAM_BOT_TOKEN={{ agm_telegram_bot_token }}\n"
+    content: |
+      TELEGRAM_BOT_TOKEN={{ agm_telegram_bot_token }}
+      OPENCLAW_GATEWAY_TOKEN={{ agm_gateway_token }}
+      AGM_OWNER_TELEGRAM_ID={{ agm_owner_telegram_id }}
   no_log: true
-  notify: Restart the gateway
+  notify:
+    - Restart the gateway
+    - Restart Fantasy Events
 
 # Its own file rather than a line in the gateway's, so that the ping URL is in
 # the environment of the collector alone.

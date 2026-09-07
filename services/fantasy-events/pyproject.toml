@@ -9,6 +9,7 @@ dependencies = [
     "fantasy-data",
     "fantasy-state",
     "fantasy-telemetry",
+    "websockets>=15",
 ]
 
 [project.scripts]

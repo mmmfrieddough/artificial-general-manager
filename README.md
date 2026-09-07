@@ -25,7 +25,7 @@ where `.envrc` is committed and a token written there is a token committed.
 `codex login` writes the model credential where the OpenAI subscription route
 reads it.
 
-The other two sit in one file at
+The other three sit in one file at
 `${XDG_CONFIG_HOME:-$HOME/.config}/agm/secrets.env`. `TELEGRAM_BOT_TOKEN` is
 the same variable in the same file shape the deployed host is given at
 `/etc/openclaw/secrets.env`; `AGM_OWNER_TELEGRAM_ID` is the same name the
@@ -35,6 +35,7 @@ deployment holds as a repository secret and renders into the host's own
 ```console
 TELEGRAM_BOT_TOKEN=...
 AGM_OWNER_TELEGRAM_ID=...
+OPENCLAW_GATEWAY_TOKEN=...
 ```
 
 BotFather's `/newbot` answers with the token. The bot is this installation's
@@ -49,6 +50,14 @@ message the new bot once, then read the id back from the sender it recorded:
 curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" |
   python3 -c 'import json,sys; print(*{u["message"]["from"]["id"] for u in json.load(sys.stdin)["result"] if "message" in u})'
 ```
+
+`OPENCLAW_GATEWAY_TOKEN` is what the Gateway authenticates operator connections
+against, and what the events service presents to inject an event. Any long
+random value does, and `openssl rand -hex 24` writes one. Leaving it out is not
+a smaller installation: the Gateway mints a different token on every start and
+records it nowhere, so events reach nobody and nothing says why. `just agent`
+refuses to start without it. The deployed host settles this for itself on its
+first converge, so this line is the local run's half alone.
 
 [openclaw/config/README.md](openclaw/config/README.md) carries every
 environment value the Gateway reads and what each one does without.

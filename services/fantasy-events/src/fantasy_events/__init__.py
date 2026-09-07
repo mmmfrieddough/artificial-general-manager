@@ -7,9 +7,10 @@ carry it to the agent.
 import asyncio
 import logging
 import sqlite3
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 
 from espn_fantasy import (
+    Transaction,
     read_league,
     read_pending_transactions,
     read_teams,
@@ -17,17 +18,23 @@ from espn_fantasy import (
 )
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from fantasy_state import (
+    Installation,
     NotConfigured,
+    SqliteEventCheckpoints,
     UnknownSchema,
+    open_checkpoints,
     open_espn_cache,
     read_credentials,
     read_installation,
 )
 from fantasy_telemetry import configure, log_file
 
-from .events import Deliver, executed_transactions, record_only
+from .events import Deliver, executed_transactions
+from .gateway import DeliveryFailed, configured_delivery
 
 SERVICE = "fantasy-events"
+
+TRANSACTIONS = "espn.transactions"
 
 POLL_INTERVAL = 300.0
 """Seconds between polls. ESPN stamps a waiver run to the millisecond, so this
@@ -50,16 +57,14 @@ def open_connection() -> EspnHttpClient:
 async def serve(
     *,
     connect: Callable[[], EspnHttpClient] = open_connection,
-    deliver: Deliver = record_only,
+    deliver: Deliver,
     polls: int | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
     """Poll until the process is stopped, or `polls` times where a caller is
     checking."""
     http: EspnHttpClient | None = None
-    # A restart announces nothing rather than replaying the league's history:
-    # the first poll takes what is already there as the starting point.
-    seen: set[str] | None = None
+    checkpoints: SqliteEventCheckpoints | None = None
     attempts = 0
     try:
         while True:
@@ -68,7 +73,9 @@ async def serve(
                 # build cannot open would otherwise take the process with it.
                 if http is None:
                     http = connect()
-                seen = await _poll(http, deliver, seen)
+                if checkpoints is None:
+                    checkpoints = open_checkpoints()
+                await _poll(http, deliver, checkpoints)
             except NotConfigured as absent:
                 _logger.info(
                     "waiting for an installation", extra={"detail": absent.detail}
@@ -89,27 +96,68 @@ async def serve(
     finally:
         if http is not None:
             await http.aclose()
+        if checkpoints is not None:
+            checkpoints.close()
+
+
+def transactions_source(installation: Installation) -> str:
+    """The checkpoint name for one league's transaction history.
+
+    The league and season are in the name because the subjects underneath it
+    are one league's. Rebinding the installation would otherwise find the
+    source established and every id in the new league unseen, and inject the
+    whole of its history one turn at a time.
+    """
+    return f"{TRANSACTIONS}:{installation.season}:{installation.league_id}"
 
 
 async def _poll(
-    http: EspnHttpClient, deliver: Deliver, seen: set[str] | None
-) -> set[str]:
+    http: EspnHttpClient, deliver: Deliver, checkpoints: SqliteEventCheckpoints
+) -> None:
     installation = read_installation()
+    source = transactions_source(installation)
     where = {"season": installation.season, "league_id": installation.league_id}
     # First: a failure in one of the observed reads must not cost the detection.
     history = await read_transactions(http, **where, max_age=FRESH)
-    if seen is None:
-        seen = {record.transaction_id for record in history}
+    if not checkpoints.established(source):
+        checkpoints.establish(source, (record.transaction_id for record in history))
     else:
-        for event in executed_transactions(history, seen):
-            deliver(event)
-            seen.add(event.subject)
+        await _announce(source, history, deliver, checkpoints)
 
     for read in OBSERVED:
         await read(http, **where, max_age=FRESH)
-    return seen
+
+
+async def _announce(
+    source: str,
+    history: Iterable[Transaction],
+    deliver: Deliver,
+    checkpoints: SqliteEventCheckpoints,
+) -> None:
+    """Deliver what has not been delivered, checkpointing each as it lands.
+
+    A failure stops the rest of this poll rather than working past it, so the
+    order events reach the owner in is the order they happened.
+    """
+    for event in executed_transactions(history, checkpoints.delivered(source)):
+        try:
+            await deliver(event)
+        except DeliveryFailed as failure:
+            # Nothing here distinguishes a refusal worth retrying from one that
+            # is not: an injection is the same shape every time, so a rejection
+            # is a fact about this installation rather than about this event,
+            # and it will still be true for the next one.
+            _logger.warning(
+                "event undelivered",
+                extra={"subject": event.subject, "detail": str(failure)},
+            )
+            return
+        checkpoints.record(source, event.subject)
 
 
 def main() -> None:
     configure(service=SERVICE, destination=log_file(SERVICE))
-    asyncio.run(serve())
+    # Before the loop, and fatal: a service that polls without being able to
+    # speak checkpoints events nobody has heard, and each one it marks is
+    # marked for good.
+    asyncio.run(serve(deliver=configured_delivery()))

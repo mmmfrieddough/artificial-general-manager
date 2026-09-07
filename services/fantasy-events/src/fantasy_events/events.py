@@ -4,9 +4,8 @@ An event says what to go and look at rather than what to conclude: the turn it
 wakes reloads state of its own.
 """
 
-import logging
-from collections.abc import Callable, Container, Iterable
-from dataclasses import asdict, dataclass
+from collections.abc import Awaitable, Callable, Container, Iterable
+from dataclasses import dataclass
 
 from espn_fantasy import EXECUTED, Transaction
 
@@ -14,8 +13,6 @@ ENVELOPE_VERSION = 1
 """Bumped when a delivered event's fields change."""
 
 TRANSACTION_EXECUTED = "transaction.executed"
-
-_logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,14 +25,9 @@ class Event:
     version: int = ENVELOPE_VERSION
 
 
-type Deliver = Callable[[Event], None]
-"""How an event reaches the agent."""
-
-
-def record_only(event: Event) -> None:
-    """Log the event. Stands in for delivery until there is somewhere to
-    deliver to."""
-    _logger.info("event detected", extra={"event": asdict(event)})
+type Deliver = Callable[[Event], Awaitable[None]]
+"""How an event reaches the agent. Returning marks it delivered for good, so
+anything short of that raises instead."""
 
 
 def executed_transactions(
