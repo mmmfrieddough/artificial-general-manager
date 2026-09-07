@@ -118,18 +118,20 @@ TEAMS_BODY: dict[str, Any] = {
 }
 
 
-def players_body(*stats: dict[str, Any], status: str = "ONTEAM") -> dict[str, Any]:
+def players_body(
+    *stats: dict[str, Any], status: str = "ONTEAM", count: int = 1
+) -> dict[str, Any]:
     return {
         "players": [
             {
-                "id": 4429795,
+                "id": 4429795 + which,
                 "status": status,
                 "onTeamId": HOLDING_TEAM if status == "ONTEAM" else 0,
                 "lineupLocked": False,
                 "rosterLocked": False,
                 "tradeLocked": True,
                 "player": {
-                    "id": 4429795,
+                    "id": 4429795 + which,
                     "fullName": "Jahmyr Gibbs",
                     "defaultPositionId": RUNNING_BACK_SLOT,
                     "eligibleSlots": [2, 3, 23, 7, 20, 21],
@@ -143,6 +145,7 @@ def players_body(*stats: dict[str, Any], status: str = "ONTEAM") -> dict[str, An
                     "stats": list(stats),
                 },
             }
+            for which in range(count)
         ]
     }
 
@@ -158,7 +161,7 @@ def recorded(handler: MockHandler) -> tuple[list[httpx.Request], MockHandler]:
     return asked, record
 
 
-def league_or_players(*stats: dict[str, Any], status: str = "ONTEAM") -> MockHandler:
+def answering(pool: Callable[[httpx.Request], dict[str, Any]]) -> MockHandler:
     """Answer whichever of the four reads a player tool makes."""
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -169,16 +172,39 @@ def league_or_players(*stats: dict[str, Any], status: str = "ONTEAM") -> MockHan
             return httpx.Response(200, json=TEAMS_BODY)
         if view == "proTeamSchedules_wl":
             return httpx.Response(200, json=NFL_BODY)
-        return httpx.Response(200, json=players_body(*stats, status=status))
+        return httpx.Response(200, json=pool(request))
 
     return handler
+
+
+def league_or_players(*stats: dict[str, Any], status: str = "ONTEAM") -> MockHandler:
+    return answering(lambda _: players_body(*stats, status=status))
+
+
+def pool_of(size: int, *stats: dict[str, Any]) -> MockHandler:
+    """A league whose unrostered pool holds `size` players.
+
+    Clamped to the players the filter matched, the way ESPN clamps a bound.
+    """
+
+    def answer(request: httpx.Request) -> dict[str, Any]:
+        return players_body(
+            *stats, status="FREEAGENT", count=min(size, player_filter(request)["limit"])
+        )
+
+    return answering(answer)
+
+
+def player_filter(request: httpx.Request) -> dict[str, Any]:
+    """The player selection a request carried."""
+    sent: dict[str, Any] = json.loads(request.headers["X-Fantasy-Filter"])["players"]
+    return sent
 
 
 def pool_request(asked: list[httpx.Request]) -> dict[str, Any]:
     """The one request that asked for players, and the filter it carried."""
     (request,) = [one for one in asked if one.url.params["view"] == "kona_player_info"]
-    sent: dict[str, Any] = json.loads(request.headers["X-Fantasy-Filter"])["players"]
-    return sent
+    return player_filter(request)
 
 
 @pytest.fixture
@@ -278,10 +304,55 @@ def test_available_players_asks_for_both_pools_nobody_holds() -> None:
 
     sent = pool_request(asked)
     assert sent["filterStatus"] == {"value": ["FREEAGENT", "WAIVERS"]}
-    assert sent["limit"] == 3
     assert "filterIds" not in sent
     (player,) = read["players"]
     assert (player["status"], player["fantasy_team"]) == ("waivers", None)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_pool_the_bound_cut_says_so_rather_than_passing_for_the_whole_pool() -> None:
+    # A bound reached and a pool exhausted return the same number of players,
+    # and a caller that cannot separate them prices replacement against the
+    # first page as though it were the whole market.
+    asked, record = recorded(pool_of(9, WEEK_PROJECTION))
+
+    read = call(record, "espn_get_available_players", {"limit": 3})
+
+    assert read["more_available"] is True
+    # One past the bound is what asks the question.
+    assert pool_request(asked)["limit"] == 4
+    # ESPN orders the body by the sort the bound required, so the one dropped
+    # is the last: taking any other end of the page silently reorders the pool.
+    assert [player["player_id"] for player in read["players"]] == [
+        4429795,
+        4429796,
+        4429797,
+    ]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_pool_ending_where_the_reply_does_is_not_reported_as_cut() -> None:
+    # The false answer costs the other way round: an agent told there is more
+    # behind a pool it has already read whole raises the bound against a wall.
+    _, record = recorded(pool_of(3, WEEK_PROJECTION))
+
+    read = call(record, "espn_get_available_players", {"limit": 3})
+
+    assert read["more_available"] is False
+    assert len(read["players"]) == 3
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_read_naming_its_players_carries_no_bound_to_report() -> None:
+    # ESPN takes an exact id set or a bound and never both, so this read has
+    # none to reach. A flag here could only ever say false, which reads as an
+    # assurance that nothing is missing.
+    asked, record = recorded(league_or_players(WEEK_PROJECTION))
+
+    read = call(record, "espn_get_players", {"player_ids": [4429795]})
+
+    assert "limit" not in pool_request(asked)
+    assert "more_available" not in read
 
 
 @pytest.mark.usefixtures("configured")
