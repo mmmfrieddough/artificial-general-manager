@@ -148,10 +148,10 @@ def _weekly(kind: StatKind, scoring_period: int, points: float | None) -> StatLi
     )
 
 
-def figures(*players: Player) -> PlayerRead:
+def figures(*players: Player, projection: float | None = 18.75) -> PlayerRead:
     """The same players again, carrying the figures a stat read asked for."""
     stats = (
-        _weekly(StatKind.PROJECTION, SCORING_PERIOD, 18.75),
+        _weekly(StatKind.PROJECTION, SCORING_PERIOD, projection),
         _weekly(StatKind.ACTUAL, SCORING_PERIOD - 1, 21.0),
         # A week ESPN scored nothing in, which is not a week worth nothing.
         _weekly(StatKind.ACTUAL, SCORING_PERIOD - 2, None),

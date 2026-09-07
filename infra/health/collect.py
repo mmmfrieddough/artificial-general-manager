@@ -27,6 +27,7 @@ from fantasy_state import (
     observations_path,
     open_read_cache,
     profile_path,
+    projections_path,
     state_path,
 )
 
@@ -172,7 +173,7 @@ def read_file_sizes() -> dict[str, int | None]:
     """Each state file with its write-ahead log, which holds what has not yet
     been folded in and can be the larger of the two."""
     sizes: dict[str, int | None] = {}
-    for path in (state_path(), observations_path()):
+    for path in (state_path(), observations_path(), projections_path()):
         if not path.is_file():
             sizes[path.name] = None
             continue

@@ -75,7 +75,7 @@ alive and working" from a phone:
 status: ok
 host: up 3d 4h
 disk: 41% used, 22.1G free
-state: state.sqlite3 21.6M, observations.sqlite3 5.8M
+state: state.sqlite3 21.6M, observations.sqlite3 5.8M, projections.sqlite3 44.0K
 unit agm-workspace.service: active (exited), 0 restarts
 unit openclaw-gateway.service: active (running), 0 restarts
 unit fantasy-events.service: active (running), 0 restarts

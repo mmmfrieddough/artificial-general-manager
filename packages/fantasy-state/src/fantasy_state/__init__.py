@@ -21,6 +21,7 @@ from .installation import (
     CREDENTIALS_PATH_VARIABLE,
     OBSERVATIONS_PATH_VARIABLE,
     PROFILE_PATH_VARIABLE,
+    PROJECTIONS_PATH_VARIABLE,
     STATE_PATH_VARIABLE,
     Installation,
     NotConfigured,
@@ -31,13 +32,16 @@ from .installation import (
     is_bound,
     observations_path,
     open_espn_cache,
+    open_projections,
     profile_path,
+    projections_path,
     read_credentials,
     read_installation,
     state_path,
 )
 from .logged_reads import LoggingReadCache
 from .observations import open_observations
+from .projections import SqliteProjectionObservations, open_projection_observations
 from .read_cache import (
     CACHE_LIFETIME,
     REFRESH_LEASE,
@@ -52,6 +56,7 @@ __all__ = [
     "CREDENTIALS_PATH_VARIABLE",
     "OBSERVATIONS_PATH_VARIABLE",
     "PROFILE_PATH_VARIABLE",
+    "PROJECTIONS_PATH_VARIABLE",
     "REFRESH_LEASE",
     "STATE_PATH_VARIABLE",
     "AvailabilityAuthority",
@@ -69,6 +74,7 @@ __all__ = [
     "ParticipationVerdict",
     "PracticeParticipation",
     "SourceAttribution",
+    "SqliteProjectionObservations",
     "SqliteReadCache",
     "UnknownSchema",
     "WeeklyInjuryReport",
@@ -82,8 +88,11 @@ __all__ = [
     "observations_path",
     "open_espn_cache",
     "open_observations",
+    "open_projection_observations",
+    "open_projections",
     "open_read_cache",
     "profile_path",
+    "projections_path",
     "read_credentials",
     "read_installation",
     "resolve_game_participation",
