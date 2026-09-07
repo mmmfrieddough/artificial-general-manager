@@ -49,8 +49,6 @@ _FIRST_SEEN = (
     " and it is there because the figure replaced a different one. ESPN"
     " publishes no time of its own for a projection, so this is not one."
 )
-"""Said once beside the roster rather than beside every figure carrying such a
-time, and only where one does."""
 
 
 def _fenced(body: str) -> str:
@@ -232,11 +230,7 @@ def _projection(
     changed_at: datetime | None,
     stored: bool,
 ) -> str:
-    """ESPN's figure for this week, and what is true of the copy shown.
-
-    A value ESPN did not answer for this turn is still the figure to act on,
-    and saying which it is belongs beside it rather than only in the ledger.
-    """
+    """ESPN's figure for this week, and what is true of the copy shown."""
     line = player.pregame_projection(season=season, scoring_period=scoring_period)
     if line is None or line.points is None:
         return "no projection"

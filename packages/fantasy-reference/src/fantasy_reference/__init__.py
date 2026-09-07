@@ -44,12 +44,8 @@ __all__ = [
 
 
 def _projections() -> SqliteProjectionObservations | None:
-    """The optional record of when each projection value was first seen here.
-
-    Nothing in the reference waits on it. An installation that has never
-    written one renders ESPN's current figures with no times beside them,
-    which is the whole of what its absence costs.
-    """
+    """None where the record cannot be opened: the reference then renders
+    ESPN's figures with no times beside them."""
     try:
         return open_projections()
     except (OSError, UnknownSchema, sqlite3.Error) as failure:

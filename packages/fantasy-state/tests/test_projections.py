@@ -76,8 +76,6 @@ def test_a_move_too_small_to_render_is_still_a_move(tmp_path: Path) -> None:
 
 
 def test_next_week_replaces_last_week_rather_than_revising_it(tmp_path: Path) -> None:
-    # A different week's figure answers a different question, so arriving is
-    # not the same as replacing and neither week reports a change.
     observations = _open(tmp_path / "observations.sqlite3", 100.0, 200.0)
 
     _observe(observations, 18.75)
@@ -102,9 +100,8 @@ def test_what_was_seen_outlives_the_process_that_saw_it(tmp_path: Path) -> None:
 def test_a_moment_belongs_to_the_value_it_was_recorded_against(
     tmp_path: Path,
 ) -> None:
-    # A turn ESPN refused can be served a document older than the one the
-    # newer figure came from, and lending that figure's moment to this one
-    # would tell the model a value had just moved to what it always was.
+    # Lending the newer figure's moment to the older one would tell the model
+    # a value had just moved to what it always was.
     observations = _open(tmp_path / "observations.sqlite3", 100.0, 200.0)
 
     _observe(observations, 18.75)

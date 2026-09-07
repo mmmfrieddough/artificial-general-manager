@@ -40,7 +40,6 @@ from fantasy_state import (
 )
 
 PLAYER_FIGURES = "player figures"
-"""The dataset every projection and every recent result is read from."""
 
 SEASON_STRUCTURE = 21600.0
 """Seconds a season-long structure is oriented from before it is asked for
@@ -73,7 +72,6 @@ class SourceNote:
 
 
 def _stored(notes: Sequence[SourceNote], dataset: str) -> bool:
-    """Whether this dataset was served from what was retrieved earlier."""
     return any(
         note.dataset == dataset and note.state is DatasetState.STORED for note in notes
     )
@@ -97,9 +95,8 @@ class Snapshot:
     pending: tuple[Transaction, ...] | None = None
     notes: tuple[SourceNote, ...] = ()
     projection_changes: Mapping[int, datetime] = field(default_factory=dict)
-    """When the projection a player carries now was first seen here. Empty
-    where the optional record holds nothing, which is what an installation
-    that has never written one looks like."""
+    """When the projection a player carries now was first seen here, by
+    player id."""
 
     @property
     def figures_stored(self) -> bool:
@@ -159,12 +156,7 @@ def _projection_changes(
     figures: PlayerRead,
     retrieved: bool,
 ) -> Mapping[int, datetime]:
-    """When each projection now in force was first seen here.
-
-    Optional throughout: a record the installation has never written, or one
-    that cannot be opened, leaves the turn with ESPN's values and no times
-    beside them.
-    """
+    """When each projection now in force was first seen here, as a UTC moment."""
     if projections is None:
         return {}
     points = {

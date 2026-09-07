@@ -136,8 +136,6 @@ def test_a_refused_stat_read_costs_the_projections_and_not_the_games() -> None:
 
 
 def test_a_clean_installation_shows_espn_figures_and_claims_no_times() -> None:
-    # No local projection record has ever been written, which is every turn an
-    # installation takes before its second read of a player.
     turn = snapshot()
     assert turn.projection_changes == {}
 
@@ -149,8 +147,6 @@ def test_a_clean_installation_shows_espn_figures_and_claims_no_times() -> None:
 
 
 def test_a_cached_projection_is_marked_where_the_value_is_read() -> None:
-    # The ledger names the dataset; a lineup is set from the figure itself, so
-    # what is true of the figure has to travel with it.
     text = render(
         replace(
             snapshot(),

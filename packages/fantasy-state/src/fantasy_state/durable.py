@@ -1,8 +1,7 @@
 """The state a rebuild may not throw away, and the one file holding it.
 
-Apart from the read cache because that is regenerable from ESPN and these rows
-are not. One migration list because one file carries one schema version, so a
-table added here is a version every reader of the file migrates through.
+One migration list because one file carries one schema version, so a table
+added here is a version every reader of the file migrates through.
 """
 
 import sqlite3

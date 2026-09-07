@@ -130,12 +130,7 @@ def open_espn_cache() -> LoggingReadCache:
 
 
 def open_projections() -> SqliteProjectionObservations:
-    """The optional record of when each projection value was first seen here.
-
-    Beside the observations rather than beside the cache: both are kept to
-    answer a question about a week that has passed, and neither can be rebuilt
-    by asking ESPN again.
-    """
+    """The record of when each projection value was first seen here."""
     return open_projection_observations(observations_path())
 
 

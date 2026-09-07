@@ -2,8 +2,8 @@
 
 A refusal that quietly rendered as current state would be acted on, and one
 that quietly blanked a block would leave the turn less oriented with nothing
-saying so. The optional projection record is held to the same rule from the
-other side: its absence must cost the turn nothing at all.
+saying so. The optional projection record must cost the turn nothing when it
+is absent.
 """
 
 from collections.abc import Mapping
@@ -104,8 +104,7 @@ def test_a_figure_served_from_store_is_not_dated_to_the_turn_espn_refused(
     tmp_path: Path,
 ) -> None:
     # The stored document is keyed by the exact player set asked for, so a
-    # roster that moved sends the turn to a key holding an older figure. Taking
-    # that for a change would tell the model the projection had just moved.
+    # roster that moved sends the turn to a key holding an older figure.
     clock = iter([100.0, 200.0])
     projections = open_projection_observations(
         tmp_path / "observations.sqlite3", now=lambda: next(clock)

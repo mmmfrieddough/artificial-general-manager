@@ -1,10 +1,7 @@
 """The last ESPN projection kept for a player, and when it replaced another.
 
-Optional state, and the least of it that answers whether a figure has moved
-since the reference last looked. One row per player rather than one per week:
-a value for a different scoring period replaces the one before it instead of
-accumulating beside it, so nothing here becomes a history of what ESPN once
-projected.
+One row per player: a value for a new scoring period replaces the one before
+it, so nothing here accumulates into a history of what ESPN once projected.
 """
 
 import logging
@@ -21,9 +18,8 @@ _logger = logging.getLogger(__name__)
 class SqliteProjectionObservations:
     """When each projection now in force was first seen here.
 
-    Nothing reads this to operate, so a caller that came here for a moment is
-    answered whatever the file does: a store that cannot be written or read
-    behaves as an empty one.
+    A file that cannot be written or read behaves as an empty one: no failure
+    here reaches a caller.
     """
 
     def __init__(
@@ -42,9 +38,8 @@ class SqliteProjectionObservations:
     ) -> None:
         """Keep each value that differs from the one last kept for that player.
 
-        ESPN's full value is kept rather than the rounded one the reference
-        renders, so a figure that moves by less than a tenth is a change and
-        not a repeat.
+        The comparison is exact, so a move too small for the reference to
+        render is still a move.
         """
         now = self._now()
         try:
@@ -80,9 +75,7 @@ class SqliteProjectionObservations:
 
         The moment belongs to the value it was recorded against, so a turn
         showing an earlier figure gets nothing rather than the newer figure's
-        time. A player whose projection has only ever held one value has no
-        such moment either, and neither has one whose row belongs to a week
-        that has since passed.
+        time.
         """
         try:
             rows = self._connection.execute(
