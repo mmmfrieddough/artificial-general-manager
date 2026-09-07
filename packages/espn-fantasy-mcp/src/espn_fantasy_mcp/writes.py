@@ -115,8 +115,9 @@ class LineupWrite:
     outcome: LineupWriteOutcome
     moves: tuple[LineupMove, ...]
     """What the change moves, read from the roster this submission built its
-    payload from. Populated whether or not the write went, so a plan that was
-    never sent still says what it would have done."""
+    payload from. A dry run carries it too, so a plan that was never sent still
+    says what it would have done. Empty where nothing was planned: an
+    installation permitting no writes reads no roster."""
 
     transaction_id: str | None
     """What ESPN filed the change under, where it accepted it and said so."""

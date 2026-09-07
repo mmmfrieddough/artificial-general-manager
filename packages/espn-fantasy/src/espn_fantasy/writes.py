@@ -132,6 +132,13 @@ LINEUP_ITEM = "LINEUP"
 are what ESPN's own client names them before it serializes; on the wire they
 are `fromLineupSlotId` and `toLineupSlotId`, matching what a read returns."""
 
+STANDING_STATUSES = frozenset({"PENDING", "EXECUTED", "CANCELED"})
+"""The transaction statuses ESPN's own table does not mark as failures. It
+marks thirty-odd others as failures, one per condition a transaction can be
+refused on, so a status outside this set did not succeed however the request
+was answered. Absence is not one of them: a record carrying no status key at
+all has been read back from ESPN."""
+
 
 class LineupWriteRefusal(StrEnum):
     """Why a lineup write did not land."""
@@ -226,17 +233,17 @@ async def plan_lineup_change(
     )
     if reserved:
         raise ValueError(f"on injured reserve: {reserved}")
-    moves = []
-    for player_id, from_slot in sorted(held.items()):
-        if from_slot == INJURED_RESERVE_SLOT:
-            continue
-        to_slot = placements.get(player_id, BENCH_SLOT)
-        if to_slot != from_slot:
-            moves.append(
-                LineupMove(
-                    player_id=player_id, from_slot_id=from_slot, to_slot_id=to_slot
-                )
-            )
+    moves = [
+        LineupMove(player_id=player_id, from_slot_id=from_slot, to_slot_id=to_slot)
+        for player_id, from_slot in held.items()
+        if from_slot != INJURED_RESERVE_SLOT
+        and (to_slot := placements.get(player_id, BENCH_SLOT)) != from_slot
+    ]
+    # Whoever leaves a seat goes ahead of whoever takes one, so a swap never
+    # reads as two players in a slot that holds one. Whether ESPN weighs the
+    # items together or in turn is uncharacterized, and this order is correct
+    # under either.
+    moves.sort(key=lambda move: (move.to_slot_id != BENCH_SLOT, move.player_id))
     return tuple(moves)
 
 
@@ -255,8 +262,9 @@ async def write_lineup(
     Unlike the draft board this amends rather than replaces: a player no item
     names keeps the slot he holds, so the payload carries only what changes.
 
-    The id is what the transaction history reports the change under, and an
-    answer that names none leaves the outcome unknown rather than successful.
+    The id is what the transaction history reports the change under. An answer
+    naming none, or naming a status ESPN counts as a failure, leaves the
+    outcome unknown rather than successful.
     """
     try:
         payload = await http.post_json(
@@ -288,7 +296,11 @@ async def write_lineup(
         # cached before it is no longer evidence of what is stored.
         http.invalidate(ROSTER_READ)
         http.invalidate(ROSTERS_READ)
-    filed = payload.get("id") if isinstance(payload, Mapping) else None
+    if not isinstance(payload, Mapping):
+        raise EspnUnavailableError(LINEUP, "the answer named no transaction")
+    filed, status = payload.get("id"), payload.get("status")
     if not isinstance(filed, str):
         raise EspnUnavailableError(LINEUP, "the answer named no transaction")
+    if status is not None and status not in STANDING_STATUSES:
+        raise EspnUnavailableError(LINEUP, f"ESPN filed the change {status}")
     return filed

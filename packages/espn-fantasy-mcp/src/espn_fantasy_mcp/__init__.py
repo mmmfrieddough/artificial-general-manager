@@ -1267,9 +1267,12 @@ def build_server(
         the change safe close to a deadline, since it is the state as it stands
         rather than an elapsed-time guess.
 
-        `moves` is what the change does, and it comes back whether or not
-        anything was sent. Only the players it names are touched; anyone
-        already in the slot you asked for stays put and no item carries him.
+        `moves` is what the change does, and a dry run reports it having sent
+        nothing. Only the players it names are touched; anyone already in the
+        slot you asked for stays put and no item carries him. It is empty where
+        the lineup already stands as asked, and empty too where this
+        installation permits no writes, which plans nothing rather than
+        reporting a change it did not work out.
 
         Four outcomes come back and they ask different things of you:
 

@@ -256,7 +256,7 @@ async def test_a_dry_run_reports_the_change_it_would_have_sent() -> None:
 
     assert await set_lineup(handler, "dry_run") == LineupWrite(
         outcome="not_submitted",
-        moves=(STARTED, BENCHED),
+        moves=(BENCHED, STARTED),
         transaction_id=None,
         reason="dry_run",
         detail=None,
@@ -302,7 +302,7 @@ async def test_an_accepted_change_carries_what_espn_filed_it_under() -> None:
 
     assert accepted == LineupWrite(
         outcome="accepted",
-        moves=(STARTED, BENCHED),
+        moves=(BENCHED, STARTED),
         transaction_id=FILED["id"],
         reason=None,
         detail=None,
@@ -330,7 +330,7 @@ async def test_a_refusal_carries_espn_s_own_words_where_it_cannot_name_the_type(
 
     assert refused == LineupWrite(
         outcome="refused",
-        moves=(STARTED, BENCHED),
+        moves=(BENCHED, STARTED),
         transaction_id=None,
         reason=LineupWriteRefusal.UNCLASSIFIED,
         detail="Player is locked.",
@@ -346,7 +346,7 @@ async def test_a_change_that_never_got_an_answer_is_not_reported_as_failed() -> 
 
     assert await set_lineup(handler, "enabled") == LineupWrite(
         outcome="unacknowledged",
-        moves=(STARTED, BENCHED),
+        moves=(BENCHED, STARTED),
         transaction_id=None,
         reason=None,
         detail=None,

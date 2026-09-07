@@ -1326,9 +1326,14 @@ there is a grounded type for it, and ESPN's own message carries the rest.
 
 **Untested, and each blocks something:** whether an accepted change answers
 with the created transaction record, which is what the implementation reads its
-`id` out of and reports unknown without; what `details[].type` a lock, an
-ineligible slot and an over-seated slot actually produce; and whether ESPN
-validates `fromLineupSlotId` against the slot it holds or ignores it.
+`id` out of and reports unknown without; whether a refusal can arrive as a
+`200` carrying a failed `status` rather than as a `4xx`, which ESPN's own
+client would report as a success since it reads the HTTP status alone; what
+`details[].type` a lock, an ineligible slot and an over-seated slot actually
+produce; whether ESPN weighs the items as one set or in the order they are
+sent, which §7.7's accepted claim listing its `ADD` before the `DROP` that made
+room for it is evidence for the first; and whether `fromLineupSlotId` is
+validated against the slot the player holds or ignored.
 
 ## 8. The activity feed
 

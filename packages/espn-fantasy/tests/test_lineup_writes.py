@@ -273,3 +273,41 @@ async def test_the_slot_a_player_leaves_comes_from_a_read_taken_for_this_write()
     assert moves == (
         LineupMove(player_id=16800, from_slot_id=QUARTERBACK, to_slot_id=RUNNING_BACK),
     )
+
+
+async def test_a_status_espn_counts_as_a_failure_is_not_read_as_acceptance() -> None:
+    # ESPN's own client reads the HTTP status alone, so a refusal carried in
+    # the record it answers with would come back as a change that was made.
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, json={"id": "bb95c842", "status": "FAILED_LINEUPLOCK"}
+        )
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        with pytest.raises(EspnUnavailableError, match="FAILED_LINEUPLOCK"):
+            await write_lineup(
+                http,
+                season=SEASON,
+                league_id=LEAGUE_ID,
+                team_id=TEAM_ID,
+                scoring_period=5,
+                member_id=MEMBER_ID,
+                moves=[LineupMove(player_id=16800, from_slot_id=BENCH, to_slot_id=2)],
+            )
+    finally:
+        await http.aclose()
+
+
+async def test_a_seat_is_vacated_before_it_is_taken() -> None:
+    # A slot that holds one player would hold two partway through a swap sent
+    # the other way round, and the id a player happens to carry is what decides
+    # which end of it goes first.
+    body = answering(roster_body({16800: RUNNING_BACK, 4429205: BENCH}))
+
+    moves = await plan(body, {4429205: RUNNING_BACK})
+
+    assert moves == (
+        LineupMove(player_id=16800, from_slot_id=RUNNING_BACK, to_slot_id=BENCH),
+        LineupMove(player_id=4429205, from_slot_id=BENCH, to_slot_id=RUNNING_BACK),
+    )
