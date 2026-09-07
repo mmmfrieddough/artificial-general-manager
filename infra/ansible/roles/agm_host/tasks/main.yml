@@ -164,6 +164,10 @@
       - "--exclude=.envrc.local"
       - "--exclude=installation.json"
   notify:
+    # The assembly is a oneshot that stays active, so a gateway restart does not
+    # re-run it and workspace content copied here would sit unassembled until
+    # the script or a unit happened to change too.
+    - Reassemble the workspace
     - Restart Fantasy Events
     - Restart the gateway
 
