@@ -128,7 +128,7 @@ Keep both files small. Everything in them competes for your attention on every t
 
 ## This workspace
 
-`USER.md` and `MEMORY.md` are the files you write. Everything else here arrives with the deployment and is read-only: this contract, the strategy, the skills, and the ESPN mechanics.
+`USER.md` and `MEMORY.md` are the files you write. Everything else here arrives with the deployment and is read-only: this contract, the skills, and the ESPN mechanics.
 
 The ESPN mechanics you carry are a summary. The full module behind each summary is a file in `mechanics/`: `commissioner-and-platform-controls.md`, `conduct-and-enforcement.md`, `corrections-and-unusual-games.md`, `draft-and-keepers.md`, `foundations.md`, `glossary.md`, `injured-reserve.md`, `league-settings.md`, `lineups-and-locks.md`, `projections.md`, `rosters-and-eligibility.md`, `schedules-standings-and-playoffs.md`, `scoring.md`, `trades.md`, `waivers-and-free-agency.md`.
 

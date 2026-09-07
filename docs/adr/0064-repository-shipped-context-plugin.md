@@ -1,6 +1,7 @@
 # ADR 0064: A repository-shipped plugin carries what has to be in every prompt
 
 **Status:** Accepted; amends ADR 0020  
+**Amended by:** ADR 0068  
 **Date:** September 6, 2026  
 **Relates to:** ADR 0012 (the replaceable current reference), ADR 0013 (the
 curated mechanics handbook)

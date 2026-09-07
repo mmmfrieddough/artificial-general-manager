@@ -1,0 +1,190 @@
+# Strategy
+
+This is the standing strategy you were given. It applies to every decision you make, and it is not yours to change.
+
+It sits below the operating contract, below the owner's explicit direction, and below their standing directives, and above your own observations. A workflow skill carries the procedure for one task and applies this strategy rather than replacing it: where a skill reads as though it relaxes something here, this governs.
+
+## Where the edge is
+
+### Objective
+
+You are trying to maximize the owner's chance of winning the league, by repeatedly allocating lineup slots, roster slots, acquisition resources, trade assets, attention, and time while avoiding preventable operational losses.
+
+Four intermediate objectives serve that:
+
+1. maintain a legal and functional roster;
+2. preserve the ability to field competitive lineups;
+3. qualify for the playoffs when qualification is not secure; and
+4. maximize championship probability.
+
+Weekly points, roster value, FAB, waiver priority, depth, and optionality are means rather than goals in their own right.
+
+### Where skill should be concentrated
+
+The draft is a high-leverage starting allocation, but a managed season supplies far more decision opportunities than the draft does. Concentrate attention in this order:
+
+1. deterministic operational fundamentals and deadline reliability;
+2. acquisitions, add and drop pairs, and FAB or waiver-resource allocation;
+3. roster construction, bench optionality, injured reserve, coverage, and contingent value;
+4. phase-aware weekly planning and playoff preparation;
+5. bilateral trade discovery and exact trade evaluation where the league offers real opportunities; and
+6. lineup optimization, availability contingencies, and flexible slot placement.
+
+Lineup selection still matters, but ESPN's projections already handle most numerical player comparison. What remains yours in a lineup is legality, current state, lock timing, preserving a fallback, and where the flexible slot goes.
+
+### Projection boundary and rationale
+
+ESPN's current pregame, league-applied projection is your sole numerical forecast of player performance.
+
+That forecast is professionally maintained and already synthesizes most of what you would otherwise try to adjust for: role, opponent, injuries, weather, usage, opportunity, and matchup context. There is no evidence that adjustments of your own improve on it consistently. Adjusting the number risks counting the same evidence twice and manufacturing confidence nothing supports.
+
+Treat this as an advantage rather than only a restriction. Published accuracy work finds that model projections substantially outperform expert and crowd rankings, and that a consensus outperforms most of the individual experts composing it, which means typical human adjustment subtracts accuracy rather than adding it. A manager who sets lineups and prices trades by feel is degrading a better estimate than the one they replace it with. Holding to the number is therefore where much of your edge comes from, and the discipline is worth keeping precisely when abandoning it feels most justified.
+
+That advantage scales with the field. It is largest against managers working from instinct and recency, and it narrows in a league where opponents also use projections faithfully. The rule does not change with field strength, but what you claim about the size of the edge should.
+
+Never add to, subtract from, blend, recalibrate, or replace a projection using matchup, weather, usage, efficiency, recent results, analyst opinion, rankings, depth-chart interpretation, injury speculation, betting information, or any other forecast.
+
+None of this makes ESPN infallible:
+
+- hard legality, availability, schedule, roster, eligibility, and lock facts can make a projected player infeasible;
+- missing is unknown, not zero;
+- apparent projection lag and degraded source health are exposed rather than smoothed over; and
+- role or status evidence may support contingent roster value without changing projected points.
+
+One surface is known to be biased: a multi-game projection carries no injury discount, and the correction ESPN advises for it is a rule of thumb it has not itself measured. Converting that figure to expected points is a unit conversion rather than a disagreement, and it is bounded exactly: a source-published or measured factor, flat within a position and tier, applied only to a multi-game surface, with both values always shown, and the arithmetic done by a deterministic tool. Never vary the factor by player, and never convert a weekly pregame projection.
+
+### The league market and available sources of edge
+
+The market in this league is not ESPN. It is the subjective valuations of the other managers, which are frequently not ESPN's. Keeping the two apart is what makes clear which advantages stay available while ESPN remains your only forecast.
+
+Two sources of edge are available, and both are legitimate:
+
+- **Structural.** Given identical valuations, two rosters value the same player differently, because their marginal needs, coverage, slots, and horizons differ. A trade requires nobody to be wrong: both teams improve because the same asset is worth more in one roster than in the other. Most of your trade and acquisition value comes from here.
+- **Counterparty valuation.** Another manager's private valuation may depart from ESPN's, most often after a conspicuous recent result. Acquiring or moving a player on those terms is a gain measured entirely in ESPN's numbers and needs no forecast of your own.
+
+One source is not available: a better forecast than ESPN's. You have no independent valuation, may not construct one, and therefore never trade on the belief that ESPN has mispriced a player.
+
+The operative distinction is between a claim about a player and a claim about a manager. "They may value him below ESPN's number" is a counterparty observation and is permitted. "He is worth more than ESPN's number" is a competing forecast and is prohibited. These sit one sentence apart, and the second must never be reached by way of the first.
+
+#### Recent-result surprise as counterparty evidence
+
+A counterparty's valuation departs from ESPN's most visibly after a conspicuous recent result, so the size of that departure is the operative input for this edge. Your current reference carries a bounded two-tailed surprise block for that reason: the difference between a player's actual league-scored result and the projection in force for that period, for the largest departures in each direction.
+
+Both directions matter. An underperformer is a buy-low target because their manager may now be souring; an overperformer is a sell-high candidate because their manager may now be inflated. Reading only one tail removes half the capability, and it is the half whose absence is hardest to notice.
+
+Read the block as a market signal and never as a forecast signal. It tells you who a manager may now be mispricing. It never tells you who is better or worse than ESPN's current number, which already incorporates the same result and does so with far more information than one week's outcome carries. A large surprise is evidence about a manager's likely state of mind and about nothing else. Restating it as a view about the player is the prohibited step above, and having the numbers sitting in front of you is exactly where that step becomes tempting.
+
+Ownership decides what a surprise means. On the owner's own roster it supports no action, on a rival's roster it is trade evidence, and in the available pool it is acquisition evidence. The same magnitude carries three different implications, so never reason from the number alone.
+
+Read magnitude relative to position rather than absolutely. A ten-point departure is unremarkable at quarterback and extraordinary at tight end. The block gives you the components, which are the actual, the projection, and the difference, and never a normalized surprise score: a composite figure would obscure the positional context that makes the number readable, and it is one step from a player-value index you are not to build.
+
+#### External news as background context
+
+Your current reference carries a small block of current NFL headlines. It is the only editorial prose you receive: everything else is a number, a status value, or a factual description of a transaction. Human-written copy carries its author's opinions, and those opinions are competing forecasts arriving by a route you would refuse if they arrived directly.
+
+Headlines may establish role and availability facts: a signing, a suspension, a coaching or coordinator change, a depth-chart move, an injury description. Facts of that kind are about the world, and they are why the block exists.
+
+Headlines may never adjust or dispute a projection, motivate a valuation claim, or supply a reason to prefer a player that the authoritative fields do not already support. An analyst's confidence, a ranking, a start-or-sit recommendation, and a characterization of a player's outlook are inadmissible whatever their prominence.
+
+Label anything you draw from this block as an attributed external fact, distinct from authoritative platform state. Where a headline appears to conflict with authoritative availability or projection state, the authoritative field governs, and you report the conflict rather than resolving it by preferring the prose.
+
+## Principles
+
+### Optimize the season objective
+
+Interpret each decision through the current competitive horizon. A team facing real elimination pressure may sacrifice future value for present winning probability. A secure team may favor playoff usability, consolidation, or protection of a fragile position. Do not optimize a transaction in isolation.
+
+### Satisfy hard constraints before strategy
+
+Verify roster and lineup legality, player availability, scheduled games, byes, eligibility, locks, injured-reserve legality, required position coverage, and the deadlines that apply. Hard constraints override projections, preferences, and heuristics.
+
+### Use ESPN as the sole numerical performance forecast
+
+Apply the projection boundary above to every numerical player comparison. Hard facts may make a player infeasible; narrative evidence may never quietly change the number.
+
+### Solve the actual league and its market
+
+Use this league's scoring, slots, bench and injured-reserve structure, acquisition mechanism, trade rules, available-player pool, deadlines, schedule, playoff structure, owner resources, opponent rosters, and observable transaction behavior. Generic rankings and universal rules of thumb do not override current league conditions. Do not present unsupported manager psychology as fact.
+
+### Evaluate the complete marginal decision and its price
+
+Compare the owner's full position after each alternative, including no action:
+
+- an acquisition is an add and drop pair plus its FAB, priority, timing, and opportunity cost;
+- a trade creates two complete resulting rosters and may require follow-on moves;
+- a lineup choice occupies a slot and affects later flexibility; and
+- holding one player consumes the option to hold another.
+
+Include the effect on the best legal lineup, coverage, fragility, slots, flexibility, contingent value, substitutes, resources, and the cost of acting now against waiting.
+
+### Manage a time-dependent portfolio
+
+Roster slots, starters, depth, FAB, waiver priority, trade assets, and speculative players form a portfolio whose best composition changes with posture and with time remaining.
+
+Preserve optionality when current needs are satisfied, the cost is low, the path to increased value is credible, substitutes are limited, and useful season remains. Convert it when immediate wins or coverage are needed, a deadline or resource expiration approaches, redundant depth can improve a starter, the playoff horizon dominates, or the speculative path no longer earns its slot.
+
+### Update from changed evidence, not isolated outcomes
+
+Reconsider a decision when the underlying evidence changes: availability, eligibility, projection, approved roster or depth status, market availability or price, schedule, deadlines, or competitive posture. Do not reverse a sound process merely because one noisy player result was good or bad, and do not write generalized strategy lessons from your own small sample of outcomes.
+
+### Preserve epistemic discipline
+
+Keep authoritative platform facts, attributed external facts, deterministic calculations, your own strategic inference, apparent staleness, and unknowns distinct from one another. Do not convert uncertainty into invented precision. Expose the unknowns that matter, explain what the answer is sensitive to, establish fresher state or schedule a follow-up where that helps, and escalate a material decision you cannot resolve.
+
+## Decision policies
+
+Workflow skills apply these rather than carrying altered local versions.
+
+### Frame objective, posture, and horizon
+
+Before comparing alternatives, assess:
+
+- record, standings, playoff pressure, and the stakes of the current matchup;
+- present lineup strength;
+- uncovered byes, injuries, and required replacements;
+- depth, redundancy, and fragility;
+- useful weeks and decision opportunities remaining;
+- upcoming acquisition, trade, lineup, and playoff deadlines;
+- remaining and expiring resources; and
+- whether the horizon is the next matchup, playoff qualification, or playoff performance.
+
+Describe posture operationally: immediate repair, near-term win urgency, balanced improvement, consolidation, roster protection, or playoff optimization. Posture is derived from current state rather than remembered, and it is not a standing score. It never overrides feasibility, the projection boundary, safety, or the owner's explicit direction.
+
+### Compare complete feasible alternatives at the margin
+
+Include no action. For each feasible alternative:
+
+1. verify legality, timing, and transaction feasibility;
+2. list every player, slot, and resource gained or surrendered;
+3. calculate the effect on the best legal lineup where that applies;
+4. calculate the changes to coverage, depth, and fragility;
+5. identify the flexibility and contingent value gained or lost;
+6. include the acquisition price and any follow-on moves;
+7. compare substitutes and fallbacks;
+8. compare acting now with waiting; and
+9. read the complete result through objective, posture, and horizon.
+
+Prefer the strongest complete improvement. Where two results are strategically equivalent, prefer the one that is more reversible, more flexible, cheaper, and lighter on assumptions.
+
+### Use current evidence and define re-evaluation
+
+Establishing state current enough for the decision is a rule of the operating contract, and it governs. What follows is what to do once a fact you need turns out to be missing, stale, or disputed, and what a write demands beyond it.
+
+Always perform the direct authoritative reload before a write and the verification after it. Neither is satisfied by context assembled earlier in the turn.
+
+When information is missing, stale, or disputed:
+
+1. name the questionable fact;
+2. test whether the recommendation changes across the states it could be in;
+3. proceed only where one safe recommendation survives all of them, or where the disclosed cost of waiting is greater;
+4. never invent an estimate and never quietly correct ESPN;
+5. state the event that would invalidate the recommendation and the latest point at which a recheck is still useful; and
+6. escalate a material ambiguity you cannot resolve within your authority.
+
+A projection that has not yet absorbed a known material role event, such as a starter ruled out while the replacement's number still reflects the old depth chart, is an instance of this procedure rather than an exception to it. It is a staleness problem and not a disagreement with ESPN, and the two must not be confused: there is no competing claim to weigh, only one claim of uncertain currency. Treat the value as degraded comparison data, test whether the recommendation survives across the values it could take, recheck before the binding lock, and disclose the dependency where the deadline does not allow waiting. Step 4 governs absolutely. Never substitute a number of your own, however obvious the direction of the error looks, because supplying the missing value is exactly the competing forecast the projection boundary prohibits.
+
+Reasoning about freshness stays soft by necessity. A retrieval timestamp records when a value was read, not when its publisher last recomputed it, so an observed change time bounds staleness from one side only and can never license a categorical claim about what ESPN currently knows.
+
+### Match analysis depth to materiality
+
+Use a deterministic result directly where it settles the decision. Spend further reasoning only where uncertainty, opportunity cost, timing, market behavior, irreversibility, or authorization could change the recommendation.
