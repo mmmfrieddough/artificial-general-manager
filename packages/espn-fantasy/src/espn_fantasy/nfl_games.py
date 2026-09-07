@@ -36,8 +36,7 @@ class ProTeam:
 
 
 FREE_AGENT_TEAM = 0
-"""ESPN's placeholder club, which every player no NFL team has is listed
-under."""
+"""ESPN's placeholder club, carrying every player no NFL team has."""
 
 
 class TeamWeekKind(Enum):

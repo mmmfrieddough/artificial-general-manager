@@ -3,9 +3,7 @@ legal from where the roster stands.
 
 A roster carries a fixed number of places, so taking a player on means giving
 one up, and what the pair is worth is the difference between the best lineup
-before it and the best lineup after. An add priced on its own is a statement
-about a player rather than about a decision, and the place it spends is
-invisible in it.
+before it and the best lineup after.
 """
 
 from collections.abc import Mapping, Sequence
@@ -187,8 +185,7 @@ def validate_transaction(
         for player_id in sorted(locks)
         if locks[player_id].state is LockState.LOCKED
     )
-    # A place is spent only by a player the roster does not already hold, and
-    # freed only by one who is in a place: an injured reserve drop opens none.
+    # An injured reserve drop frees no place: he is held without occupying one.
     taken = sum(
         1
         for player_id in change.add - change.drop

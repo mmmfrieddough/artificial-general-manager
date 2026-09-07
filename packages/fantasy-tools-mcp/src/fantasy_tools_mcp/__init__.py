@@ -245,8 +245,8 @@ class TransactionReads:
 
     lineup: LineupReads
     capacity: int
-    """Places the roster carries, injured reserve out: a player there is held
-    without occupying one."""
+    """Places the roster carries. Injured reserve is out of this and out of
+    `lineup.players`, which is counted against it."""
 
     named: tuple[TransactionPlayer, ...]
     additions: tuple[LineupCandidate, ...]
@@ -295,8 +295,6 @@ def _optimum_row(reads: LineupReads, lineup: OptimalLineup) -> LineupOptimum:
 
 
 def _projected_points(line: StatLine | None) -> float | None:
-    """ESPN publishes no figure for every player, and a line it does publish
-    can still carry none."""
     return None if line is None else line.points
 
 
@@ -350,8 +348,7 @@ def _game_for(
     platform's own flag for the action being taken, which ESPN reports
     separately for a lineup change and for a roster move.
 
-    A free agent on no club at all is the third case, and nothing locks him
-    either.
+    A player ESPN lists under no NFL club has no kickoff either.
     """
     week = schedule.team_week(player.pro_team_id, scoring_period)
     if week.kind in (TeamWeekKind.BYE, TeamWeekKind.NO_CLUB):
@@ -523,9 +520,9 @@ def build_server(
 
         A roster move locks on ESPN's own roster flag rather than the lineup
         one beside it, so the lock here is read from a different field than the
-        lineup tools read. Where a player is comes from the team holding him
-        rather than from his pool token: a token this does not decode would
-        otherwise read as available.
+        lineup tools read. Where a player is comes from `on_team_id` rather
+        than from the availability token beside it, which the league-scoped
+        bodies carry as `ONTEAM` for a free agent too.
 
         An id ESPN does not know is refused, since a transaction answered
         without him would be answered about a different transaction.
@@ -837,10 +834,11 @@ def build_server(
         Only the seats nobody holds that way are searched. So
         `recommended_points` and `current_points` cover those seats alone and
         `gain` is what the changes are worth, while `locked_points` is what the
-        locked seats are projected for, which no decision now reaches. Any of
-        the four is withheld where a seat it covers holds a player ESPN
-        publishes no figure for: counting him as zero would answer with a
-        number, and the unknown is what there is to say instead.
+        locked seats are projected for, which no decision now reaches, and
+        `total_points` is the whole lineup, every seat included. Any of the
+        five is withheld where a seat it covers holds a player ESPN publishes
+        no figure for: counting him as zero would answer with a number, and the
+        unknown is what there is to say instead.
 
         `changes` is what to do and is empty where the lineup already is the
         answer. A change worth nothing in points is still recommended where it
@@ -1005,13 +1003,13 @@ def build_server(
         has no place free.
 
         `current` is `fantasy_optimize_current_lineup`'s answer, which is
-        taking no action, and `current_points` what that whole lineup is
+        taking no action, and its `total_points` what that whole lineup is
         projected for. Each change carries `check`, exactly what
         `fantasy_validate_transaction` answers for it, and where that is legal
-        the best lineup the resulting roster could be set to, what that whole
-        lineup is projected for, and the `gain` against acting not at all.
+        the best lineup the resulting roster could be set to, its own
+        `total_points`, and the `gain` against acting not at all.
 
-        The two lineups are compared on their whole totals rather than on the
+        The two lineups are compared on `total_points` rather than on the
         `recommended_points` inside them, which covers the seats a decision can
         still reach and so covers different seats on each roster. Every one of
         those totals is withheld where a seat it covers holds a player ESPN
