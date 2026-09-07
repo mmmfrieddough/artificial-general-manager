@@ -80,5 +80,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0066](0066-messaging-reach-is-the-transports-not-the-schemas.md) | The messaging tool's reach is the transport's, and the addressing parameters advertise a capability the bot does not have | Accepted |
 | [0067](0067-no-bundled-hooks.md) | No bundled hook runs, and the switch that says so is the global one | Accepted |
 | [0068](0068-strategy-in-every-prompt.md) | The common strategy is in every prompt, and the contract keeps the state-refresh rule | Accepted |
+| [0069](0069-no-trade-review-mode-and-no-hidden-veto-tool.md) | ESPN has no trade-review mode, and the veto tool is not hidden when one is not configured | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
