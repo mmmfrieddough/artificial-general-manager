@@ -86,6 +86,10 @@ agm_run := justfile_directory() / '.run'
 agm_workspace := agm_run / 'workspace'
 agm_state_db := agm_run / 'state.sqlite3'
 agm_observations_db := agm_run / 'observations.sqlite3'
+agm_gateway_token := agm_run / 'gateway-token'
+agm_gateway_port := agm_run / 'gateway-port'
+agm_gateway_log := agm_run / 'openclaw.log'
+agm_config := justfile_directory() / 'openclaw' / 'config' / 'local.json'
 
 # `openclaw.json` names its MCP servers as bare commands, whose console scripts
 # live in `.venv/bin`. `OPENCLAW_NIX_MODE` is what stops the release rewriting
@@ -101,7 +105,44 @@ agent:
         set +a
     fi
     : "${AGM_OWNER_TELEGRAM_ID:?not found in {{ agm_secrets }}; README.md says what goes in it}"
-    : "${OPENCLAW_GATEWAY_TOKEN:?not found in {{ agm_secrets }}; README.md says what goes in it}"
+    # The deployed host keeps the token it settled on or mints its first; this
+    # is that rule for a checkout. Per checkout rather than per machine, so two
+    # runs cannot reach each other's Gateway.
+    mkdir -p "{{ agm_run }}"
+    if [ -z "${OPENCLAW_GATEWAY_TOKEN:-}" ]; then
+        if [ ! -f "{{ agm_gateway_token }}" ]; then
+            (umask 077; openssl rand -hex 24 >"{{ agm_gateway_token }}")
+            echo "minted a gateway token in {{ agm_gateway_token }}" >&2
+        fi
+        export OPENCLAW_GATEWAY_TOKEN="$(cat "{{ agm_gateway_token }}")"
+    fi
+    # A port per checkout, so two runs never contend for one. The recorded port
+    # is kept while it is free, which leaves a restart on the same address.
+    port="$(python3 - "{{ agm_gateway_port }}" <<'PORT'
+    import socket
+    import sys
+    from pathlib import Path
+
+    recorded = Path(sys.argv[1])
+    candidates = []
+    if recorded.exists():
+        try:
+            candidates.append(int(recorded.read_text().strip()))
+        except ValueError:
+            pass
+    candidates.append(0)
+    for candidate in candidates:
+        with socket.socket() as probe:
+            try:
+                probe.bind(("127.0.0.1", candidate))
+            except OSError:
+                continue
+            print(probe.getsockname()[1])
+            break
+    PORT
+    )"
+    : "${port:?no free port for the gateway}"
+    echo "$port" >"{{ agm_gateway_port }}"
     infra/host/assemble-workspace.sh openclaw/workspace openclaw/memory-seed "{{ agm_workspace }}"
     # Repeated per server: an MCP child inherits none of this recipe's exports.
     cat >openclaw/config/installation.json <<EOF
@@ -126,8 +167,40 @@ agent:
       } }
     }
     EOF
-    export OPENCLAW_CONFIG_PATH="{{ justfile_directory() }}/openclaw/config/openclaw.json"
+    cat >"{{ agm_config }}" <<EOF
+    {
+      "\$include": "./openclaw.json",
+      "logging": { "file": "{{ agm_gateway_log }}" }
+    }
+    EOF
+    export OPENCLAW_CONFIG_PATH="{{ agm_config }}"
     export OPENCLAW_STATE_DIR="{{ agm_run }}/openclaw"
     export OPENCLAW_NIX_MODE=1
     export PATH="{{ justfile_directory() }}/.venv/bin:$PATH"
-    exec npx openclaw gateway run
+    # The release exits 0 when the gateway fails to start, so a run that never
+    # reaches `ready` has to be turned into a failure here.
+    npx openclaw gateway run --port "$port" 2>&1 |
+        awk '{ print; fflush() } /\[gateway\] ready/ { ready = 1 } END { exit ready ? 0 : 1 }'
+
+# Send one message to the agent this checkout is running, and print its reply.
+message text:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ ! -f "{{ agm_gateway_port }}" ] || [ ! -f "{{ agm_gateway_token }}" ]; then
+        echo "this checkout has never run a gateway; start one with: just agent" >&2
+        exit 1
+    fi
+    port="$(cat "{{ agm_gateway_port }}")"
+    # `openclaw agent` answers from an embedded agent when the Gateway is
+    # unreachable, which would report on code the gateway under test is not
+    # running. Refusing here is what keeps a reply evidence of this checkout.
+    if ! python3 -c 'import socket, sys; socket.create_connection(("127.0.0.1", int(sys.argv[1])), 2).close()' "$port" 2>/dev/null; then
+        echo "nothing is listening on 127.0.0.1:$port; start the gateway with: just agent" >&2
+        exit 1
+    fi
+    export OPENCLAW_GATEWAY_TOKEN="$(cat "{{ agm_gateway_token }}")"
+    export OPENCLAW_GATEWAY_URL="ws://127.0.0.1:$port"
+    export OPENCLAW_CONFIG_PATH="{{ agm_config }}"
+    export OPENCLAW_STATE_DIR="{{ agm_run }}/openclaw"
+    export PATH="{{ justfile_directory() }}/.venv/bin:$PATH"
+    npx openclaw agent --agent main --session-key agent:main:local --message "{{ text }}"

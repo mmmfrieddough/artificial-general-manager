@@ -25,7 +25,7 @@ where `.envrc` is committed and a token written there is a token committed.
 `codex login` writes the model credential where the OpenAI subscription route
 reads it.
 
-The other three sit in one file at
+The other two sit in one file at
 `${XDG_CONFIG_HOME:-$HOME/.config}/agm/secrets.env`. `TELEGRAM_BOT_TOKEN` is
 the same variable in the same file shape the deployed host is given at
 `/etc/openclaw/secrets.env`; `AGM_OWNER_TELEGRAM_ID` is the same name the
@@ -35,7 +35,6 @@ deployment holds as a repository secret and renders into the host's own
 ```console
 TELEGRAM_BOT_TOKEN=...
 AGM_OWNER_TELEGRAM_ID=...
-OPENCLAW_GATEWAY_TOKEN=...
 ```
 
 BotFather's `/newbot` answers with the token. The bot is this installation's
@@ -50,14 +49,6 @@ message the new bot once, then read the id back from the sender it recorded:
 curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" |
   python3 -c 'import json,sys; print(*{u["message"]["from"]["id"] for u in json.load(sys.stdin)["result"] if "message" in u})'
 ```
-
-`OPENCLAW_GATEWAY_TOKEN` is what the Gateway authenticates operator connections
-against, and what the events service presents to inject an event. Any long
-random value does, and `openssl rand -hex 24` writes one. Leaving it out is not
-a smaller installation: the Gateway mints a different token on every start and
-records it nowhere, so events reach nobody and nothing says why. `just agent`
-refuses to start without it. The deployed host settles this for itself on its
-first converge, so this line is the local run's half alone.
 
 [openclaw/config/README.md](openclaw/config/README.md) carries every
 environment value the Gateway reads and what each one does without.
@@ -76,6 +67,32 @@ That assembles the workspace under `.run/workspace`, writes the
 `installation.json` the configuration includes, and starts the Gateway against
 `openclaw/config/openclaw.json`, holding the terminal until it is stopped.
 
+The Gateway needs a token to authenticate operator connections against, and a
+port to listen on. The run settles both for itself: the token is minted into
+`.run/gateway-token` on the first start and kept afterwards, and the port is
+chosen free, recorded in `.run/gateway-port`, and reused while it stays free.
+Both are per checkout, so any number of checkouts run at once and none can
+reach another's Gateway. Setting `OPENCLAW_GATEWAY_TOKEN` in the environment
+overrides the minted one, which is how the events service is handed the same
+value. The deployed host settles both on its own first converge.
+
+### Saying something to it
+
+With a Gateway running in that checkout, from a second terminal:
+
+```console
+just message "what does my roster look like?"
+```
+
+That sends one turn and prints the reply. It talks only to the Gateway this
+checkout started, and refuses when there is none rather than answering from an
+embedded agent, which would report on code the Gateway under test is not
+running.
+
+Telegram reaches the same agent and is the owner's route into it, but two
+installations polling one bot token contend for the same update stream, so
+`just message` is what a second concurrent run should use.
+
 The workspace is assembled rather than pointed at, because the agent writes
 `USER.md` and `MEMORY.md` and `openclaw/memory-seed/` is only where those
 start. Pointing the configuration at either directory in the checkout is silent
@@ -84,9 +101,10 @@ memory files are left alone once they exist.
 
 `.run/` is the rest of what the run accumulates, and it is ignored by git: the
 Gateway's sessions, trajectories, and scheduled jobs alongside the workspace,
-and the ESPN read cache in `state.sqlite3`. None of it carries into another
-checkout on the same machine, and removing the directory resets this
-installation to a first run.
+the ESPN read cache in `state.sqlite3`, and the Gateway's own log in
+`openclaw.log`. None of it carries into another checkout on the same machine,
+and removing the directory resets this installation to a first run, the minted
+token and the recorded port included.
 
 Two things stay outside it. The ESPN league binding and cookies sit under
 `~/.local/state/agm/`, because they record an account rather than a piece of
