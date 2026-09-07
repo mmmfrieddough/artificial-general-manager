@@ -19,7 +19,9 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 from synthetic import (
+    CHICAGO,
     DETROIT,
+    GAME_WEEK,
     MEMBERS,
     NFL_BODY,
     SEASON,
@@ -30,7 +32,7 @@ from synthetic import (
 
 type MockHandler = Callable[[httpx.Request], httpx.Response]
 
-CURRENT_WEEK = 5
+CURRENT_WEEK = GAME_WEEK
 HOLDING_TEAM = 1
 RUNNING_BACK_SLOT = 2
 
@@ -119,7 +121,10 @@ TEAMS_BODY: dict[str, Any] = {
 
 
 def players_body(
-    *stats: dict[str, Any], status: str = "ONTEAM", count: int = 1
+    *stats: dict[str, Any],
+    status: str = "ONTEAM",
+    count: int = 1,
+    pro_team_id: int = DETROIT,
 ) -> dict[str, Any]:
     return {
         "players": [
@@ -135,7 +140,7 @@ def players_body(
                     "fullName": "Jahmyr Gibbs",
                     "defaultPositionId": RUNNING_BACK_SLOT,
                     "eligibleSlots": [2, 3, 23, 7, 20, 21],
-                    "proTeamId": DETROIT,
+                    "proTeamId": pro_team_id,
                     "injuryStatus": "ACTIVE",
                     "injured": False,
                     "draftRanksByRankType": {
@@ -281,6 +286,36 @@ def test_a_player_is_named_rather_than_numbered_and_says_who_holds_him() -> None
     assert player["locks"] == ["trade"]
     # Detroit's bye rather than the first one the season document lists.
     assert player["bye_week"] == 8
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_home_side_of_a_game_reports_the_other_club_as_its_opponent() -> None:
+    # The same game reaches the away side through the roster tools, and a
+    # reader keyed off a fixed side names one of the two clubs as its own
+    # opponent without anything looking wrong.
+    read = call(league_or_players(WEEK_PROJECTION))
+
+    (player,) = read["players"]
+    assert (player["game"]["kind"], player["game"]["opponent"]) == ("scheduled", "KC")
+    assert player["game"]["is_home"] is True
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_bye_is_told_apart_from_a_week_espn_published_no_game_for() -> None:
+    # Both leave the player with no game and no projection worth acting on,
+    # and only one of them is a fact about the player rather than about ESPN.
+    handler = answering(lambda _: players_body(WEEK_PROJECTION, pro_team_id=CHICAGO))
+
+    read = call(handler)
+
+    (player,) = read["players"]
+    assert player["game"] == {
+        "kind": "bye",
+        "opponent": None,
+        "is_home": None,
+        "kickoff": None,
+    }
+    assert player["bye_week"] == CURRENT_WEEK
 
 
 @pytest.mark.usefixtures("configured")

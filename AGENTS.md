@@ -21,10 +21,10 @@ which pins the OpenClaw release the deployed host and a local run both install.
 `just check` runs the format check, the `ruff` lint over every Python file,
 `mypy` in strict mode over the workspace members and the test suites, the
 workflow lint, the planning-reference check, the documentation cross-reference
-check, the agent capability-surface check, the compaction-threshold check, the
-credential scan over the whole history, the check that the scan's own rules
-still match this project's credentials, the Python test suite, and the draft
-harness's fidelity suite:
+check, the agent capability-surface check, the reference-parity check, the
+compaction-threshold check, the credential scan over the whole history, the
+check that the scan's own rules still match this project's credentials, the
+Python test suite, and the draft harness's fidelity suite:
 assertions that the simulator still matches observed ESPN behaviour, each citing
 a section of `docs/research/espn-draft-api.md`.
 

@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +14,9 @@ from espn_fantasy_mcp import build_server
 from fantasy_state import read_credentials
 from mcp.types import CallToolResult
 from synthetic import (
+    GAME_WEEK,
     KANSAS_CITY,
+    KICKOFF,
     LEAGUE_ID,
     MEMBERS,
     NFL_BODY,
@@ -27,7 +30,7 @@ from synthetic import (
 type MockHandler = Callable[[httpx.Request], httpx.Response]
 
 SEEDS = {1: 1, TEAM_ID: 3, 7: 2}
-PROJECTED_PERIOD = 5
+PROJECTED_PERIOD = GAME_WEEK
 UNNAMED_PRO_TEAM = 99
 
 # The slots this league starts are what `eligible` is cut to.
@@ -270,6 +273,31 @@ def test_a_bye_week_arrives_beside_the_player_whose_nfl_team_takes_it() -> None:
     # An NFL team ESPN did not list here has no bye to report, which is not a
     # player who plays every week.
     assert benched["bye_week"] is None
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_week_s_game_is_read_off_the_side_the_player_actually_plays() -> None:
+    # ESPN lists one game under both clubs, so an opponent taken off a fixed
+    # side names the player's own team as the one he faces and the lineup
+    # still adds up.
+    roster = structured(answer, "espn_get_roster")
+
+    starter, benched = roster["players"]
+    game = starter["game"]
+    assert (game["kind"], game["opponent"], game["is_home"]) == (
+        "scheduled",
+        "DET",
+        False,
+    )
+    assert datetime.fromisoformat(game["kickoff"]) == KICKOFF
+    # An NFL team ESPN lists no game and no bye for is a week nobody published,
+    # which is not a week the player has off.
+    assert benched["game"] == {
+        "kind": "not_published",
+        "opponent": None,
+        "is_home": None,
+        "kickoff": None,
+    }
 
 
 @pytest.mark.usefixtures("configured")
