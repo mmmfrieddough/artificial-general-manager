@@ -36,6 +36,9 @@ LEAGUE_BODY = league_body(
     scoring_period=PERIOD, lineup_slot_counts={"0": 1, "2": 1, "20": 5, "21": 1}
 )
 
+STARTER = {"slot": "QB", "player_id": None}
+"""The other seat this league fields, left empty where a test is not about it."""
+
 STARTING_BACK = 400
 BENCHED_BACK = 401
 RESERVED_BACK = 402
@@ -105,7 +108,7 @@ def test_the_agent_names_slots_rather_than_the_ids_espn_numbers_them_by() -> Non
         return write(request)
 
     result = structured(
-        recording, placements=[{"slot": "RB", "player_id": BENCHED_BACK}]
+        recording, placements=[STARTER, {"slot": "RB", "player_id": BENCHED_BACK}]
     )
 
     (submitted,) = [request for request in seen if request.method == "POST"]
@@ -132,7 +135,7 @@ def test_a_slot_this_league_does_not_field_is_refused_before_anything_is_sent() 
         return accepted()(request)
 
     with pytest.raises(ToolError, match="starts no TE"):
-        call(handler, placements=[{"slot": "TE", "player_id": BENCHED_BACK}])
+        call(handler, placements=[STARTER, {"slot": "TE", "player_id": BENCHED_BACK}])
 
 
 @pytest.mark.usefixtures("configured")
@@ -153,12 +156,53 @@ def test_a_player_named_twice_is_refused_rather_than_resolved_to_one_slot() -> N
 
 
 @pytest.mark.usefixtures("configured")
-def test_an_empty_lineup_is_refused_rather_than_benching_the_whole_team() -> None:
+def test_a_lineup_short_of_a_seat_is_refused_rather_than_benching_who_it_forgot() -> (
+    None
+):
+    # Everyone rostered and unplaced is benched, so a lineup naming one seat of
+    # two would bench the other seat's starter without saying so.
     def handler(request: httpx.Request) -> httpx.Response:
-        raise AssertionError("a request left the process")
+        if request.method == "POST":
+            raise AssertionError("a write left the process")
+        return accepted()(request)
 
-    with pytest.raises(ToolError):
+    with pytest.raises(ToolError, match="names every starting seat once"):
+        call(handler, placements=[{"slot": "RB", "player_id": BENCHED_BACK}])
+
+    with pytest.raises(ToolError, match="names every starting seat once"):
         call(handler, placements=[])
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_seat_named_twice_is_refused_where_the_league_fields_one() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            raise AssertionError("a write left the process")
+        return accepted()(request)
+
+    with pytest.raises(ToolError, match="names every starting seat once"):
+        call(
+            handler,
+            placements=[
+                {"slot": "RB", "player_id": BENCHED_BACK},
+                {"slot": "RB", "player_id": STARTING_BACK},
+            ],
+        )
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_seat_left_empty_on_purpose_is_a_lineup_rather_than_a_gap() -> None:
+    # The platform accepts an empty seat, and a bye can leave nobody eligible
+    # for one, so refusing this would refuse a legal lineup.
+    result = structured(
+        accepted(),
+        placements=[STARTER, {"slot": "RB", "player_id": None}],
+    )
+
+    assert result["outcome"] == "accepted"
+    assert result["moves"] == [
+        {"player_id": STARTING_BACK, "from_slot": "RB", "to_slot": "Bench"}
+    ]
 
 
 @pytest.mark.usefixtures("configured")
@@ -169,7 +213,7 @@ def test_a_reserved_player_is_not_placed_by_a_lineup_change() -> None:
         return accepted()(request)
 
     with pytest.raises(ToolError, match="injured reserve"):
-        call(handler, placements=[{"slot": "RB", "player_id": RESERVED_BACK}])
+        call(handler, placements=[STARTER, {"slot": "RB", "player_id": RESERVED_BACK}])
 
 
 def test_a_write_this_installation_never_permitted_is_not_reported_as_one_made(
@@ -183,7 +227,9 @@ def test_a_write_this_installation_never_permitted_is_not_reported_as_one_made(
             raise AssertionError("a write left the process")
         return accepted()(request)
 
-    result = structured(handler, placements=[{"slot": "RB", "player_id": BENCHED_BACK}])
+    result = structured(
+        handler, placements=[STARTER, {"slot": "RB", "player_id": BENCHED_BACK}]
+    )
 
     assert result == {
         "outcome": "not_submitted",
@@ -206,7 +252,9 @@ def test_the_member_espn_files_the_change_under_is_the_installed_account(
         seen.append(request)
         return write(request)
 
-    structured(recording, placements=[{"slot": "RB", "player_id": BENCHED_BACK}])
+    structured(
+        recording, placements=[STARTER, {"slot": "RB", "player_id": BENCHED_BACK}]
+    )
 
     (submitted,) = [request for request in seen if request.method == "POST"]
     assert json.loads(submitted.content)["memberId"] == SWID
