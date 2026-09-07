@@ -82,6 +82,19 @@ def test_an_unpaired_team_has_no_opponent_rather_than_a_missing_matchup() -> Non
     assert current.away is None
 
 
+def test_an_undrawn_period_is_one_the_league_still_holds() -> None:
+    body = payload()
+    schedule_entries = body["schedule"]
+    assert isinstance(schedule_entries, list)
+    # ESPN carries no matchup for a playoff round until the bracket is drawn.
+    del schedule_entries[2]
+
+    schedule = parse_league_schedule(body)
+
+    assert schedule.for_matchup_period(3) == ()
+    assert schedule.matchup_periods() == (1, 2, 3)
+
+
 def test_a_body_without_a_schedule_is_a_read_that_did_not_happen() -> None:
     body = payload()
     del body["schedule"]

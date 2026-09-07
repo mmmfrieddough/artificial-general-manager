@@ -246,8 +246,6 @@ def _pro_team(player: Player, names: _LeagueNames) -> str:
 
 
 def _bye_week(player: Player, names: _LeagueNames) -> int | None:
-    """The week this player's NFL team does not play, carried beside him so
-    that reading whether he plays is not a second call."""
     pro_team = names.pro_teams.get(player.pro_team_id)
     return None if pro_team is None else pro_team.bye_week
 
@@ -775,9 +773,9 @@ def build_server(
         team this installation manages, and `team_id` matches a side to its
         standings row and its roster.
 
-        A playoff round is refused rather than answered until ESPN determines
-        the bracket that fills it, so this reports no pairing for one instead
-        of a provisional pairing that would read as decided.
+        A period ESPN has published no matchups for is refused rather than
+        answered, which is what a playoff round looks like before the bracket
+        that fills it is determined.
         """
         installation = read_installation()
         schedule, teams = await schedule_and_teams(installation)
@@ -786,8 +784,8 @@ def build_server(
             if matchup_period is None
             else matchup_period
         )
-        if wanted not in schedule.scoring_periods:
-            periods = sorted(schedule.scoring_periods)
+        periods = schedule.matchup_periods()
+        if wanted not in periods:
             held = f"{periods[0]} to {periods[-1]}" if periods else "none"
             raise ValueError(
                 f"this league holds no matchup period {wanted}; it holds {held}"
@@ -801,7 +799,7 @@ def build_server(
             )
         return MatchupReport(
             matchup_period=wanted,
-            scoring_periods=schedule.scoring_periods.get(wanted, ()),
+            scoring_periods=schedule.scoring_periods[wanted],
             is_current=wanted == schedule.current_matchup_period,
             matchups=tuple(
                 _matchup_row(matchup, teams, your_team_id=installation.team_id)
@@ -828,8 +826,7 @@ def build_server(
         `fixtures` is empty on a playoff round, because ESPN publishes no
         pairing for one until the bracket is determined. That is a round
         nobody is drawn against yet rather than a week the league does not
-        play, and it is what makes the last periods here the ones a season
-        plan has to reason about from the standings instead.
+        play.
 
         `away_team` is null where the period left a team unpaired, a fantasy
         bye rather than an NFL one. `involves_you` marks the fixtures this
@@ -838,24 +835,20 @@ def build_server(
         """
         installation = read_installation()
         schedule, teams = await schedule_and_teams(installation)
-        periods = [
-            period
-            for period in sorted(schedule.scoring_periods)
-            if period >= schedule.current_matchup_period
-        ]
         return RemainingSchedule(
             current_matchup_period=schedule.current_matchup_period,
             regular_season_matchup_periods=schedule.regular_season_matchup_periods,
             periods=tuple(
                 SchedulePeriod(
                     matchup_period=period,
-                    scoring_periods=schedule.scoring_periods.get(period, ()),
+                    scoring_periods=schedule.scoring_periods[period],
                     fixtures=tuple(
                         _fixture(matchup, teams, your_team_id=installation.team_id)
                         for matchup in schedule.for_matchup_period(period)
                     ),
                 )
-                for period in periods
+                for period in schedule.matchup_periods()
+                if period >= schedule.current_matchup_period
             ),
         )
 
@@ -906,12 +899,11 @@ def build_server(
         while nothing has.
 
         `bye_week` is the week this player's NFL team does not play, and it is
-        the only thing here that answers whether he plays at all: a player
-        with no projection is not on a bye, and one on a bye is not the same
-        as one nobody expects to score. Compare it against `scoring_period`
-        rather than against a matchup period. It is null where ESPN publishes
-        no bye for the NFL team he is listed under, which is unknown rather
-        than a player who plays every week.
+        what settles whether he plays at all. A missing projection is a
+        different fact and does not stand in for it. Compare it against
+        `scoring_period` rather than against a matchup period. It is null
+        where ESPN publishes no bye for the NFL team he is listed under, which
+        is unknown rather than a player who plays every week.
 
         `projected_points` is the projection ESPN attaches to a roster
         unasked, for the scoring period `scoring_period` names. It is null

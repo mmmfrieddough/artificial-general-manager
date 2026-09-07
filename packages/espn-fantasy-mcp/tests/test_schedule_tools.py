@@ -14,7 +14,7 @@ from espn_fantasy_mcp import build_server
 from fantasy_state import read_credentials
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
-from synthetic import MEMBERS, SWID, TEAM_ID, install
+from synthetic import TEAM_ID, install
 
 CURRENT_MATCHUP = 3
 REGULAR_SEASON_MATCHUPS = 4
@@ -79,7 +79,6 @@ def team_body(team_id: int) -> dict[str, Any]:
         "id": team_id,
         "abbrev": "SAM",
         "name": f"Team {team_id}",
-        "owners": [SWID],
         "playoffSeed": team_id,
         "waiverRank": team_id,
         "record": {
@@ -95,8 +94,7 @@ def team_body(team_id: int) -> dict[str, Any]:
 
 
 TEAMS_BODY: dict[str, Any] = {
-    "teams": [team_body(team_id) for team_id in (BYSTANDER, TEAM_ID, OPPONENT)],
-    "members": MEMBERS,
+    "teams": [team_body(team_id) for team_id in (BYSTANDER, TEAM_ID, OPPONENT)]
 }
 
 

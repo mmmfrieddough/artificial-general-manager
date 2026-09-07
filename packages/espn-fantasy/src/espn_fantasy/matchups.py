@@ -35,6 +35,15 @@ class LeagueSchedule:
 
     matchups: tuple[Matchup, ...]
 
+    def matchup_periods(self) -> tuple[int, ...]:
+        """Every period the league holds, in order.
+
+        Read from the period map rather than from `matchups`, which carries
+        nothing for a playoff round until ESPN draws the bracket that fills it,
+        so a season taken off the matchups alone ends at the regular season.
+        """
+        return tuple(sorted(self.scoring_periods))
+
     def for_matchup_period(self, matchup_period: int) -> tuple[Matchup, ...]:
         return tuple(
             matchup
