@@ -79,7 +79,9 @@ from fantasy_engine import (
 from fantasy_state import (
     EspnPlayerStatus,
     Installation,
+    Participation,
     espn_availability,
+    espn_participation,
     open_espn_cache,
     read_credentials,
     read_installation,
@@ -390,20 +392,10 @@ def _check_row(check: TransactionCheck) -> TransactionCheckRow:
     )
 
 
-EXCLUDING = frozenset(
-    {
-        EspnPlayerStatus.OUT,
-        EspnPlayerStatus.INJURY_RESERVE,
-        EspnPlayerStatus.SUSPENSION,
-    }
-)
-"""Designations that hold a player out of a game. A forecast is not one:
-questionable and doubtful say a club has not decided."""
-
 STANDING = frozenset({EspnPlayerStatus.INJURY_RESERVE, EspnPlayerStatus.SUSPENSION})
-"""Of those, the ones describing where a player stands rather than one game, so
-they reach every week a horizon covers. `OUT` names the game in front of him
-and reaches the period in play alone."""
+"""Exclusions describing where a player stands rather than one game, so they
+reach every week a horizon covers. `OUT` names the game in front of him and
+reaches the period in play alone."""
 
 DEFAULT_HORIZON_WEEKS = 4
 MAX_HORIZON_WEEKS = 8
@@ -500,15 +492,13 @@ def _horizon_games(
     """
     games: dict[int, PlayerGame | None] = {}
     for period in periods:
-        week = schedule.team_week(player.pro_team_id, period)
-        if week.kind is TeamWeekKind.UNKNOWN:
+        if schedule.team_week(player.pro_team_id, period).kind is TeamWeekKind.UNKNOWN:
             continue
-        if week.kind in (TeamWeekKind.BYE, TeamWeekKind.NO_CLUB):
-            games[period] = None
-            continue
-        games[period] = PlayerGame(
-            kickoff=None if week.game is None else week.game.kickoff,
-            reported_locked=player.lineup_locked and period == current_period,
+        games[period] = _game_for(
+            schedule,
+            player,
+            scoring_period=period,
+            locked=player.lineup_locked and period == current_period,
         )
     return games
 
@@ -520,20 +510,22 @@ def _period(league: League) -> int:
 
 
 def _designation(player: Player, *, now: datetime) -> EspnPlayerStatus:
-    """ESPN's own designation, decoded where the tokens are owned."""
     return espn_availability(player, observed_at=now).status
+
+
+def _excluded(status: EspnPlayerStatus) -> bool:
+    """A forecast does not bar him: questionable and doubtful say a club has
+    not decided."""
+    return espn_participation(status) is Participation.EXCLUDED
 
 
 def _ruled_out(
     player: Player, *, periods: Sequence[int], current_period: int, now: datetime
 ) -> frozenset[int]:
-    """The periods ESPN's designation holds this player out of."""
     status = _designation(player, now=now)
-    if status in STANDING:
-        return frozenset(periods)
-    if status in EXCLUDING:
-        return frozenset({current_period})
-    return frozenset()
+    if not _excluded(status):
+        return frozenset()
+    return frozenset(periods) if status in STANDING else frozenset({current_period})
 
 
 def _coverage_players(
@@ -591,10 +583,9 @@ def _available_pool(
     token beside it, which the league-scoped bodies carry as `ONTEAM` for a
     free agent too. A player ESPN publishes no projection for prices nothing.
 
-    A designation that rules him out of the week keeps him out too, because
-    replacement is the single best player left: one player nobody can start
-    would otherwise set the baseline every other player is scored against, and
-    report a shortage as one a claim could fill.
+    A designation that rules him out of the week keeps him out too:
+    replacement is the single best player left, so one nobody can start would
+    set every other baseline.
     """
     available = []
     for player in pool:
@@ -605,7 +596,7 @@ def _available_pool(
             or player.on_team_id
             or line is None
             or line.points is None
-            or _designation(player, now=now) in EXCLUDING
+            or _excluded(_designation(player, now=now))
         ):
             continue
         available.append(
@@ -650,6 +641,67 @@ def _scored_players(players: Sequence[Player], *, season: int) -> list[RosterPla
         )
         for player in players
     ]
+
+
+@dataclass(frozen=True)
+class CoverageReads:
+    """Every roster in the league, as the weeks ahead find it.
+
+    The whole league is read even to answer about one team, because what a
+    lineup demands of a position is read from which positions can fill each
+    seat, and one roster is too thin a sample to tell a flex from a dedicated
+    seat.
+    """
+
+    league: League
+    periods: tuple[int, ...]
+    required: Mapping[Position, int]
+    teams: Mapping[int, tuple[CoveragePlayer, ...]]
+    now: datetime
+    """One reading of the clock for the whole answer, so a kickoff landing
+    while it is assembled cannot lock one team's player and not another's."""
+
+
+def _refuse_unsupported_horizon(weeks: int) -> None:
+    if not 1 <= weeks <= MAX_HORIZON_WEEKS:
+        raise ValueError(
+            f"a horizon of {weeks} weeks is outside the 1 to "
+            f"{MAX_HORIZON_WEEKS} this answers over"
+        )
+
+
+def _horizon(league: League, weeks: int) -> tuple[int, ...]:
+    """The periods a bounded horizon covers, cut at the season's last."""
+    start = _period(league)
+    return tuple(range(start, min(start + weeks, league.final_scoring_period + 1)))
+
+
+def _coverage_grid(
+    reads: CoverageReads, players: Sequence[CoveragePlayer], *, team_id: int
+) -> tuple[PositionCoverage, ...]:
+    return team_coverage(
+        players,
+        team_id=team_id,
+        starting_slots=reads.league.roster.starting_slot_counts,
+        required=reads.required,
+        periods=reads.periods,
+        current_period=_period(reads.league),
+        now=reads.now,
+    )
+
+
+def _demanded(required: Mapping[Position, int]) -> dict[str, int]:
+    return {position.value: seats for position, seats in required.items()}
+
+
+def _price_pool(
+    league: League, pool: Sequence[Player], *, now: datetime
+) -> PoolRanking:
+    return rank_available_players(
+        _available_pool(
+            pool, season=league.season, scoring_period=_period(league), now=now
+        )
+    )
 
 
 def build_server(
@@ -873,37 +925,6 @@ def build_server(
             for pick in record.picks
         )
 
-    def refuse_unsupported_horizon(weeks: int) -> None:
-        """Checked before anything is read, a bad bound needing none of it."""
-        if not 1 <= weeks <= MAX_HORIZON_WEEKS:
-            raise ValueError(
-                f"a horizon of {weeks} weeks is outside the 1 to "
-                f"{MAX_HORIZON_WEEKS} this answers over"
-            )
-
-    def horizon(league: League, weeks: int) -> tuple[int, ...]:
-        """The periods a bounded horizon covers, cut at the season's last."""
-        start = _period(league)
-        return tuple(range(start, min(start + weeks, league.final_scoring_period + 1)))
-
-    @dataclass(frozen=True)
-    class CoverageReads:
-        """Every roster in the league, as the weeks ahead find it.
-
-        The whole league is read even to answer about one team, because what a
-        lineup demands of a position is read from which positions can fill each
-        seat, and one roster is too thin a sample to tell a flex from a
-        dedicated seat.
-        """
-
-        league: League
-        periods: tuple[int, ...]
-        required: Mapping[Position, int]
-        teams: Mapping[int, tuple[CoveragePlayer, ...]]
-        now: datetime
-        """One reading of the clock for the whole answer, so a kickoff landing
-        while it is assembled cannot lock one team's player and not another's."""
-
     async def coverage_reads(
         installation: Installation, *, weeks: int
     ) -> CoverageReads:
@@ -913,7 +934,7 @@ def build_server(
         )
         schedule = await read_nfl_season_schedule(espn, season=installation.season)
         now = datetime.now(UTC)
-        periods = horizon(league, weeks)
+        periods = _horizon(league, weeks)
         teams = {
             roster.team_id: _coverage_players(
                 roster,
@@ -933,32 +954,6 @@ def build_server(
             ),
             teams=teams,
             now=now,
-        )
-
-    def coverage_grid(
-        reads: CoverageReads, players: Sequence[CoveragePlayer], *, team_id: int
-    ) -> tuple[PositionCoverage, ...]:
-        return team_coverage(
-            players,
-            team_id=team_id,
-            starting_slots=reads.league.roster.starting_slot_counts,
-            required=reads.required,
-            periods=reads.periods,
-            current_period=_period(reads.league),
-            now=reads.now,
-        )
-
-    def demanded(required: Mapping[Position, int]) -> dict[str, int]:
-        return {position.value: seats for position, seats in required.items() if seats}
-
-    def price_pool(league: League, pool: Sequence[Player]) -> PoolRanking:
-        return rank_available_players(
-            _available_pool(
-                pool,
-                season=league.season,
-                scoring_period=_period(league),
-                now=datetime.now(UTC),
-            )
         )
 
     @server.tool()
@@ -1082,7 +1077,7 @@ def build_server(
             espn,
             season=installation.season,
             league_id=installation.league_id,
-            scoring_period=league.current_scoring_period or 1,
+            scoring_period=_period(league),
             player_ids=sorted(held),
         )
         by_id = {player.player_id: player for player in pool.players}
@@ -1457,6 +1452,9 @@ def build_server(
         Every figure is ESPN's projection for the week the league is on. What
         a team can do with an addition is a question about its roster, which
         `fantasy_calculate_coverage_horizon` answers.
+
+        `formula_version` names the arithmetic behind these figures and
+        changes when they would.
         """
         if limit < 1:
             raise ValueError(f"a limit of {limit} returns nobody")
@@ -1476,7 +1474,9 @@ def build_server(
             wanted = {names[name] for name in positions}
         installation = read_installation()
         league = await league_of(installation)
-        ranking = price_pool(league, await pool_of(installation, league))
+        ranking = _price_pool(
+            league, await pool_of(installation, league), now=datetime.now(UTC)
+        )
         taken: Counter[Position] = Counter()
         entries = []
         for entry in ranking.entries:
@@ -1496,7 +1496,7 @@ def build_server(
             markets=_market_rows(
                 [market for market in ranking.markets if market.position in wanted]
             ),
-            pool_size=ranking.pool_size,
+            pool_size=len(ranking.entries),
             returned=len(entries),
             scoring_period=_period(league),
             formula_version=FORMULA_VERSION,
@@ -1511,7 +1511,8 @@ def build_server(
         Yours where no `team_id` is given, and any other team by the `team_id`
         on its standings row. Every position the lineup demands a start at is
         here for every week of the horizon, unfiltered: this is the whole
-        answer for one team rather than a selection from the league's.
+        answer for one team rather than a selection from the league's. `weeks`
+        is how far ahead to look, from one to eight, and four by default.
 
         `startable` counts the players the team could put in a seat that week:
         his eligibility reaches one, his club plays, no designation rules him
@@ -1527,12 +1528,15 @@ def build_server(
         seats the lineup fields.
 
         Only the week in play carries locks and a per-game designation; the
-        weeks behind it are byes, roster counts and the designations that hold
+        weeks after it are byes, roster counts and the designations that hold
         a player out until they are lifted, which is what can be known without
         a rest-of-season projection. Points do not enter at all: this says
         whether a lineup can be filled and never how well.
+
+        `formula_version` names the arithmetic behind these figures and
+        changes when they would.
         """
-        refuse_unsupported_horizon(weeks)
+        _refuse_unsupported_horizon(weeks)
         installation = read_installation()
         reads = await coverage_reads(installation, weeks=weeks)
         wanted = installation.team_id if team_id is None else team_id
@@ -1542,10 +1546,10 @@ def build_server(
             )
         return CoverageHorizon(
             rows=_coverage_rows(
-                coverage_grid(reads, reads.teams[wanted], team_id=wanted)
+                _coverage_grid(reads, reads.teams[wanted], team_id=wanted)
             ),
             weeks=reads.periods,
-            required=demanded(reads.required),
+            required=_demanded(reads.required),
             formula_version=FORMULA_VERSION,
         )
 
@@ -1579,24 +1583,29 @@ def build_server(
         does, so a deficit here can be read against what filling it would cost.
         A thin position nobody is available at is a trade rather than a claim,
         and that is the pair those two figures make.
+
+        `formula_version` names the arithmetic behind these figures and
+        changes when they would.
         """
-        refuse_unsupported_horizon(weeks)
+        _refuse_unsupported_horizon(weeks)
         installation = read_installation()
         reads = await coverage_reads(installation, weeks=weeks)
-        ranking = price_pool(reads.league, await pool_of(installation, reads.league))
+        ranking = _price_pool(
+            reads.league, await pool_of(installation, reads.league), now=reads.now
+        )
         selection = select_survey_rows(
             [
                 cell
                 for team, players in sorted(reads.teams.items())
-                for cell in coverage_grid(reads, players, team_id=team)
+                for cell in _coverage_grid(reads, players, team_id=team)
             ]
         )
         return MarketSurvey(
             markets=_market_rows(ranking.markets),
             rows=_coverage_rows(selection.rows),
             weeks=reads.periods,
-            required=demanded(reads.required),
-            pool_size=ranking.pool_size,
+            required=_demanded(reads.required),
+            pool_size=len(ranking.entries),
             grid_size=selection.grid_size,
             omitted=selection.omitted,
             truncated=selection.truncated,

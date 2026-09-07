@@ -16,21 +16,20 @@ from .locks import LockState, PlayerGame, player_locks
 from .position import Position
 
 FORMULA_VERSION = "scarcity/1"
-"""Bumped where a formula here changes, so a stored result says which one
-produced it."""
+"""Bumped where a formula here changes."""
 
 NEAR_MISS = 1
 """The shallowest surplus still worth showing: one deep, which a single
-absence turns into a deficit. Coverage below it is the deficit itself."""
+absence turns into a deficit. Below it a lineup has nothing spare, or cannot
+be filled at all."""
 
 SURPLUS_FLOOR = 3
-"""Spare startable players from which a position is worth trading from. Below
-it a team is merely comfortable, which tells a counterparty nothing."""
+"""The surplus at which a position becomes worth trading from. Below it a team
+is merely comfortable, which tells a counterparty nothing."""
 
 SURVEY_ROW_CAP = 300
-"""What one answer carries. The grid is cheap to compute and what this bounds
-is the model's context, so it clears a full-sized league over the default
-horizon and binds only where a caller asks for a longer one."""
+"""Rows one answer carries. The grid is cheap to compute, so this bounds the
+answer rather than the work."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,8 +75,6 @@ class PoolRanking:
     markets: tuple[PositionMarket, ...]
     """Only the positions the pool carries a projected player at."""
 
-    pool_size: int
-
 
 @dataclass(frozen=True, slots=True)
 class CoveragePlayer:
@@ -108,10 +105,13 @@ class PositionCoverage:
     team_id: int
     position: Position
     scoring_period: int
-    startable: int
     required: int
     players: tuple[int, ...]
-    """Who was counted, so a thin cell names the players it is thin on."""
+    """Who could be started, so a thin cell names the players it is thin on."""
+
+    @property
+    def startable(self) -> int:
+        return len(self.players)
 
     @property
     def coverage(self) -> int:
@@ -129,7 +129,7 @@ class SurveySelection:
     """Cells in the uninformative middle between the two tails."""
 
     truncated: int
-    """Cells the cap dropped, which a shorter horizon is what recovers."""
+    """Cells the cap dropped; fewer periods recovers them."""
 
 
 def rank_available_players(pool: Sequence[AvailablePlayer]) -> PoolRanking:
@@ -184,7 +184,6 @@ def rank_available_players(pool: Sequence[AvailablePlayer]) -> PoolRanking:
             )
         ),
         markets=tuple(markets),
-        pool_size=len(pool),
     )
 
 
@@ -201,8 +200,8 @@ def required_starts(
     since a seat looks dedicated wherever the roster in front of it happens to
     carry a single position.
 
-    A seat nobody here is eligible for is required at no position and reported
-    at none.
+    A position the lineup demands no start at is absent rather than zero, and
+    so is a seat nobody here is eligible for.
     """
     graph = build_slot_graph(
         {player.player_id: player.eligible_slots for player in players},
@@ -213,10 +212,11 @@ def required_starts(
     for player_id, slots in graph.slots_by_player.items():
         for slot in slots:
             admits[slot].add(positions[player_id])
-    required = dict.fromkeys(Position, 0)
+    required: dict[Position, int] = {}
     for slot, seated in admits.items():
         if len(seated) == 1:
-            required[next(iter(seated))] += graph.seats[slot]
+            position = next(iter(seated))
+            required[position] = required.get(position, 0) + graph.seats[slot]
     return required
 
 
@@ -271,8 +271,7 @@ def team_coverage(
         return True
 
     positions = sorted(
-        {player.position for player in players}
-        | {position for position, seats in required.items() if seats},
+        {player.position for player in players} | set(required),
         key=lambda position: position.value,
     )
     ordered = sorted(players, key=lambda player: player.player_id)
@@ -289,7 +288,6 @@ def team_coverage(
                     team_id=team_id,
                     position=position,
                     scoring_period=period,
-                    startable=len(counted),
                     required=required.get(position, 0),
                     players=counted,
                 )

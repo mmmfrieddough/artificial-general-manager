@@ -119,8 +119,6 @@ def test_each_position_is_priced_against_its_own_pool() -> None:
     values = {
         entry.player_id: entry.value_over_replacement for entry in ranking.entries
     }
-    # The second quarterback is half a point off his own replacement; the
-    # second runner is eight off his, though he outscores nobody by more.
     assert values[302] == -0.5
     assert values[304] == -8.0
     assert [entry.player_id for entry in ranking.entries[:3]] == [301, 303, 305]
@@ -184,7 +182,6 @@ def test_a_locked_bench_player_can_no_longer_fill_a_seat() -> None:
 
     grid = coverage_of(roster)
 
-    # He is on the bench and his game has begun, so nothing can start him.
     assert cell(grid, Position.RB).players == (102, 103)
 
 
@@ -233,9 +230,8 @@ def row(team_id: int, coverage: int, period: int = PERIOD) -> PositionCoverage:
         team_id=team_id,
         position=Position.RB,
         scoring_period=period,
-        startable=2 + coverage,
         required=2,
-        players=(),
+        players=tuple(range(2 + coverage)),
     )
 
 
@@ -251,9 +247,6 @@ def test_the_survey_keeps_both_tails_and_drops_the_middle() -> None:
 
 
 def test_the_cap_drops_a_surplus_before_it_drops_any_shortage() -> None:
-    # Surplus runs away above where a deficit cannot, so ranking both tails on
-    # one distance would spend the answer on comfortable teams and drop the
-    # lineups that cannot be filled.
     grid = (row(1, -1), row(2, SURPLUS_FLOOR + 9), row(3, NEAR_MISS))
 
     selection = select_survey_rows(grid, cap=2)

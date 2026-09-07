@@ -165,9 +165,7 @@ def test_a_position_nothing_is_ranked_at_is_refused() -> None:
 
 @pytest.mark.usefixtures("configured")
 def test_the_flex_seat_is_demanded_of_neither_position_that_fills_it() -> None:
-    # This lineup fields a quarterback, a runner and a flex. Reading the flex
-    # as a required start at both the positions eligible for it would demand
-    # the same spare player twice and read every team as short.
+    # This lineup fields a quarterback, a runner and a flex.
     horizon = call("fantasy_calculate_coverage_horizon")
 
     assert horizon["required"] == {"QB": 1, "RB": 1}
@@ -196,9 +194,7 @@ def test_a_bye_the_only_quarterback_takes_leaves_the_lineup_unfillable() -> None
 
 @pytest.mark.usefixtures("configured")
 def test_a_locked_starter_still_fills_the_seat_he_holds() -> None:
-    # His game has begun and he is the only quarterback on the roster, so
-    # counting a lock as an absence would report a lineup that cannot be
-    # filled when it is already filled.
+    # He is the only quarterback on this roster.
     horizon = call("fantasy_calculate_coverage_horizon")
 
     assert cell(horizon["rows"], TEAM_ID, "QB", PERIOD)["players"] == [
@@ -288,9 +284,6 @@ def test_a_designation_naming_a_standing_reaches_every_week(
 
 @pytest.mark.usefixtures("configured")
 def test_the_limit_is_per_position_so_no_position_loses_its_best() -> None:
-    # Every position's best available sits at a value over replacement of
-    # zero, so one cut over the whole pool would return whichever positions
-    # happened to be packed tightly and hide the leaders of the rest.
     ranking = call("fantasy_rank_available_players", limit=1)
 
     assert [entry["position"] for entry in ranking["entries"]] == ["QB", "RB", "WR"]
