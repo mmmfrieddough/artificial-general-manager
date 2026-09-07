@@ -83,7 +83,7 @@ jobs:
             -e "$(jq -n --arg key "$(cat "$RUNNER_TEMP/ssh/deploy.pub")" \
                     '{hetzner_host_deploy_public_key: $key}')" \
             -e "$DEPLOY_OVERRIDES"
-          echo "Address: $(cat "$RUNNER_TEMP/address")" >> "$GITHUB_STEP_SUMMARY"
+          echo "Address: $(cat "$RUNNER_TEMP/address")" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Configure the host
         env:
           # Read by the role through the environment, so that none of them
@@ -133,8 +133,12 @@ jobs:
           ssh -i "$DEPLOY_SSH_PRIVATE_KEY_PATH" "${options[@]}" "root@$address" \
             agm-context-probe > "$RUNNER_TEMP/assembled-context.md" || status=$?
 
-          # The summary only. The assembled text stays on the host.
-          cat "$RUNNER_TEMP/assembled-context.md" >> "$GITHUB_STEP_SUMMARY"
+          # To the log as well as the summary, as every step here does. GitHub
+          # renders a job summary in the browser and exposes it through no API,
+          # so a failed assertion that names itself only there is unreadable to
+          # anything operating the deploy. The assembled text stays on the host
+          # either way; this is the summary alone.
+          tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/assembled-context.md"
           exit "$status"
       # Last, because none of it touches the host: Telegram holds the bot's
       # name and descriptions in its own account record, so this step failing
@@ -147,5 +151,5 @@ jobs:
           # ones that differ are sent. The photo has no read and cannot be
           # reused from a file id, so it goes every run whatever it holds.
           uv run python tools/telegram-identity/apply.py --apply \
-            --photo tools/telegram-identity/photo.jpg \
-            >> "$GITHUB_STEP_SUMMARY"
+            --photo tools/telegram-identity/photo.jpg |
+            tee -a "$GITHUB_STEP_SUMMARY"
