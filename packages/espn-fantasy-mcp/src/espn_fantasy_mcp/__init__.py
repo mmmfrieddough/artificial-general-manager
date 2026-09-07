@@ -810,16 +810,17 @@ def build_server(
         acquisition cap is spent over, and they differ wherever a matchup
         covers more than one week.
 
-        `trade.deadline` is a moment. `trade.review_window_hours` and
-        `trade.veto_votes_required` are independent numbers, and ESPN accepts
-        combinations its own menu does not offer. `trade.review_mode` is
-        derived from that pair rather than reported: `league_vote` where both
-        are above zero, `no_review` where the window is zero and a trade
-        therefore processes when it is accepted, and `unknown` for a window
-        with no threshold, where the trade still waits out the window and what
-        a vote would do is not established. Only `league_vote` means a vote can
-        be cast on a trade, and `unknown` is not a weaker form of it. A league
-        manager can push a trade through, veto it, or uphold it under all three.
+        `trade.deadline` is a moment. `trade.review_window_hours` is how long
+        an accepted trade waits before it processes, and
+        `trade.veto_votes_required` is how many votes overturn one. They are
+        independent, and ESPN accepts combinations its own menu does not offer.
+        ESPN names no trade-review mode anywhere, so the one thing that follows
+        from the pair is derived here: `trade.veto_vote_possible` is true where
+        both are above zero, false where the window is zero and a trade
+        therefore processes the moment it is accepted, and null where a window
+        with no threshold leaves it unsettled. Null is not a weaker true. A
+        league manager can push a trade through, veto it, or uphold it whatever
+        this says.
 
         A limit that is null is no limit, wherever one appears. The remaining
         tokens are ESPN's own.

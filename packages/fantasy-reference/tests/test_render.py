@@ -4,7 +4,6 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 import sample_league
-from espn_fantasy import TradeReviewMode
 from fantasy_data import InactiveState
 from fantasy_reference import (
     CLOSING,
@@ -62,7 +61,7 @@ def test_a_league_that_reviews_nothing_is_not_described_as_voting() -> None:
         trade=replace(
             reviewed.trade,
             review_window_hours=0,
-            review_mode=TradeReviewMode.NO_REVIEW,
+            veto_vote_possible=False,
         ),
     )
     text = render(replace(turn, league=unreviewed))

@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 from conftest import FakeClock, build_client
-from espn_fantasy import TradeReviewMode, read_league
+from espn_fantasy import read_league
 from espn_fantasy.league import parse_league
 from espn_fantasy.transport import EspnUnavailableError
 
@@ -147,28 +147,28 @@ def test_the_trade_deadline_reads_as_a_moment_rather_than_a_count() -> None:
     assert league.trade.deadline == datetime(2026, 12, 2, 17, 0, tzinfo=UTC)
 
 
-def test_an_ordinary_window_and_threshold_are_the_only_pair_that_votes() -> None:
+def test_a_window_and_a_threshold_together_are_what_admit_a_vote() -> None:
     league = parse_league(league_body(revision_hours=24, veto_votes_required=1))
 
-    assert league.trade.review_mode is TradeReviewMode.LEAGUE_VOTE
+    assert league.trade.veto_vote_possible is True
 
 
-def test_a_threshold_with_no_window_to_reach_it_in_is_not_a_vote() -> None:
+def test_a_threshold_with_no_window_to_reach_it_in_admits_no_vote() -> None:
     # ESPN accepts this pair and reads it back unchanged, and a trade under a
     # zero window processes when it is accepted, so nothing can be voted on.
     league = parse_league(league_body(revision_hours=0, veto_votes_required=2))
 
-    assert league.trade.review_mode is TradeReviewMode.NO_REVIEW
+    assert league.trade.veto_vote_possible is False
     assert league.trade.review_window_hours == 0
     assert league.trade.veto_votes_required == 2
 
 
-def test_a_window_with_no_threshold_is_unknown_rather_than_either_answer() -> None:
-    # A trade still waits out the window, so this is not no review; and no
-    # count of votes overturns one, so it is not a vote either.
+def test_a_window_with_no_threshold_is_unsettled_rather_than_refused() -> None:
+    # No count of votes overturns a trade, so this is not a vote; and the trade
+    # still waits out the window, so it is not immediate processing either.
     league = parse_league(league_body(revision_hours=48, veto_votes_required=0))
 
-    assert league.trade.review_mode is TradeReviewMode.UNKNOWN
+    assert league.trade.veto_vote_possible is None
 
 
 async def test_an_unhonoured_view_is_not_a_league_without_rules() -> None:

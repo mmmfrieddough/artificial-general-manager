@@ -19,7 +19,6 @@ from espn_fantasy import (
     StatLine,
     Team,
     TeamWeekKind,
-    TradeReviewMode,
     TradeRules,
     Transaction,
 )
@@ -104,27 +103,23 @@ def _slot_name(league: League | None, slot_id: int) -> str:
 
 def _trade_review(trade: TradeRules) -> str:
     """What happens to a trade once it is accepted."""
-    # Deliberately no `case _`: a mode added later should fail the type check
-    # rather than render as one of these three.
-    match trade.review_mode:
-        case TradeReviewMode.NO_REVIEW:
-            return (
-                "An accepted trade processes at once: the league sets no review"
-                " window, so no vote is taken on one."
-            )
-        case TradeReviewMode.LEAGUE_VOTE:
-            votes = "vote" if trade.veto_votes_required == 1 else "votes"
-            return (
-                f"An accepted trade waits {trade.review_window_hours} hours for"
-                f" review, and it takes {trade.veto_votes_required} veto"
-                f" {votes} to overturn one."
-            )
-        case TradeReviewMode.UNKNOWN:
-            return (
-                f"An accepted trade waits {trade.review_window_hours} hours"
-                " before it processes, and the league sets no veto threshold,"
-                " so whether a vote can be taken on one is unknown."
-            )
+    if trade.veto_vote_possible is False:
+        return (
+            "An accepted trade processes at once: the league sets no review"
+            " window, so no vote is taken on one."
+        )
+    if trade.veto_vote_possible is None:
+        return (
+            f"An accepted trade waits {trade.review_window_hours} hours before"
+            " it processes, and the league sets no veto threshold, so whether a"
+            " vote can be taken on one is unknown."
+        )
+    votes = "vote" if trade.veto_votes_required == 1 else "votes"
+    return (
+        f"An accepted trade waits {trade.review_window_hours} hours for review,"
+        f" and it takes {trade.veto_votes_required} veto {votes} to overturn"
+        " one."
+    )
 
 
 def _league_block(league: League) -> list[str]:
