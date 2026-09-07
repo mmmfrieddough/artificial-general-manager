@@ -1,6 +1,7 @@
 """The installation these tools read against, and the ESPN bodies behind it."""
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,11 +17,41 @@ MEMBERS = [{"id": SWID, "firstName": "Sam", "lastName": "Owner"}]
 
 KANSAS_CITY = 12
 DETROIT = 8
+CHICAGO = 3
+
+GAME_WEEK = 5
+"""The scoring period the roster and player suites both project. Kansas City
+plays at Detroit in it and Chicago takes its bye; a team absent from
+`proTeams` is the third thing a player's week can be."""
+
+KICKOFF = datetime(2026, 10, 11, 17, 0, tzinfo=UTC)
+
+NFL_GAME: dict[str, Any] = {
+    "id": 401772911,
+    "scoringPeriodId": GAME_WEEK,
+    "homeProTeamId": DETROIT,
+    "awayProTeamId": KANSAS_CITY,
+    "startTimeTBD": False,
+    "date": int(KICKOFF.timestamp() * 1000),
+    "validForLocking": True,
+}
+
 NFL_BODY: dict[str, Any] = {
     "settings": {
         "proTeams": [
-            {"id": KANSAS_CITY, "abbrev": "KC", "byeWeek": 6},
-            {"id": DETROIT, "abbrev": "DET", "byeWeek": 8},
+            {
+                "id": KANSAS_CITY,
+                "abbrev": "KC",
+                "byeWeek": 6,
+                "proGamesByScoringPeriod": {str(GAME_WEEK): [NFL_GAME]},
+            },
+            {
+                "id": DETROIT,
+                "abbrev": "DET",
+                "byeWeek": 8,
+                "proGamesByScoringPeriod": {str(GAME_WEEK): [NFL_GAME]},
+            },
+            {"id": CHICAGO, "abbrev": "CHI", "byeWeek": GAME_WEEK},
         ]
     }
 }
@@ -36,6 +67,7 @@ def league_body(
     first_period: int = 2,
     final_period: int = 16,
     playoff_teams: int = 6,
+    uses_budget: bool = False,
 ) -> dict[str, Any]:
     """One league's `mSettings` body, varying only where a test needs it to."""
     return {
@@ -68,7 +100,7 @@ def league_body(
                 "waiverHours": 24,
                 "waiverProcessDays": ["WEDNESDAY"],
                 "waiverProcessHour": 9,
-                "isUsingAcquisitionBudget": False,
+                "isUsingAcquisitionBudget": uses_budget,
                 "acquisitionBudget": 100,
                 "minimumBid": 0,
                 "acquisitionLimit": -1,
@@ -81,6 +113,42 @@ def league_body(
                 "revisionHours": 24,
                 "vetoVotesRequired": 4,
             },
+        },
+    }
+
+
+def roster_body(slots: dict[int, int], *, team_id: int = TEAM_ID) -> dict[str, Any]:
+    """One team's `mRoster` body, each player against the slot he holds and
+    carrying only what `parse_roster` reads."""
+    return {
+        "id": team_id,
+        "roster": {
+            "entries": [
+                {
+                    "playerId": player_id,
+                    "lineupSlotId": slot,
+                    "status": "NORMAL",
+                    "injuryStatus": "NORMAL",
+                    "playerPoolEntry": {
+                        "id": player_id,
+                        "status": "ONTEAM",
+                        "onTeamId": team_id,
+                        "lineupLocked": False,
+                        "rosterLocked": False,
+                        "tradeLocked": False,
+                        "player": {
+                            "id": player_id,
+                            "fullName": f"Player {player_id}",
+                            "defaultPositionId": 2,
+                            "eligibleSlots": [0, 2, 20],
+                            "proTeamId": KANSAS_CITY,
+                            "injured": False,
+                            "stats": [],
+                        },
+                    },
+                }
+                for player_id, slot in slots.items()
+            ]
         },
     }
 

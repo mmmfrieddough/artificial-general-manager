@@ -28,15 +28,17 @@ from .transport import PageClient
 
 PROVIDER = "nfl.com"
 
-_ESPN_CLUBS = {"AZ": "ARI", "WAS": "WSH"}
+_ESPN_CLUBS = {"AZ": "ARI", "LA": "LAR", "WAS": "WSH"}
 """The clubs this provider abbreviates differently from ESPN, under ESPN's own
-spelling. The provider's vocabulary moves between seasons, so this is a value to
-maintain rather than a settled fact; a club missing from here disagrees with
-ESPN rather than joining to the wrong player, and the position decides what
-that costs."""
+spelling. The provider's vocabulary moves between seasons and between its own
+surfaces, so this is a value to maintain rather than a settled fact: the weekly
+report's matchup strip agrees with ESPN on all 32 while the inactive articles
+spell three of them their own way. A club missing from here disagrees with ESPN
+rather than joining to the wrong player, and the position decides what that
+costs."""
 
 
-def _espn_club(club: str) -> str:
+def espn_club(club: str) -> str:
     return _ESPN_CLUBS.get(club, club)
 
 
@@ -275,7 +277,7 @@ def parse_weekly_report(
         WeeklyInjuryReport(
             season=season,
             week=week,
-            team=_espn_club(club),
+            team=espn_club(club),
             player_name=cells[0],
             participation=_PRACTICE.get(
                 cells[3].lower(), PracticeParticipation.UNKNOWN
@@ -305,8 +307,8 @@ def parse_weekly_report(
         observed_at=observed_at,
         age=age,
         rows=rows,
-        teams_awaited=tuple(_espn_club(club) for club in parser.teams_awaited),
-        clubs=frozenset(_espn_club(club) for club in parser.abbreviations.values()),
+        teams_awaited=tuple(espn_club(club) for club in parser.teams_awaited),
+        clubs=frozenset(espn_club(club) for club in parser.abbreviations.values()),
     )
 
 

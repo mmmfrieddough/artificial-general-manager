@@ -106,7 +106,9 @@ class DraftBoardBuild:
 @dataclass(frozen=True)
 class SlotPlacement:
     slot: str
-    player_id: int
+    player_id: int | None
+    """Nothing where the seat is to be left empty. `espn_set_lineup` requires
+    every seat to be named, so a lineup built for it reads here unchanged."""
 
 
 @dataclass(frozen=True)
@@ -763,7 +765,10 @@ def build_server(
         `placements` is the whole proposed lineup, every started player with
         the slot he is to start in, named as `espn_get_league_settings` and
         `espn_get_roster` name it. A rostered player it leaves out is benched,
-        so a lineup passed in part benches everyone it omits.
+        so a lineup passed in part benches everyone it omits. A seat named
+        with a null `player_id` is one nobody starts, which is how
+        `espn_set_lineup` spells an empty seat, so the same lineup checks here
+        and writes there without being rewritten.
 
         Your roster, this league's starting slots, each player's eligibility,
         and the kickoff his lock is read from are all read here, against the
@@ -798,6 +803,7 @@ def build_server(
                     slot=reads.slot_id(placement.slot), player_id=placement.player_id
                 )
                 for placement in placements
+                if placement.player_id is not None
             ],
             starting_slots=reads.starting,
             now=datetime.now(UTC),

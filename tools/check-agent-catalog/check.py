@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when the deployed agent's configuration widens its model-visible catalog.
+"""Fail when the deployed agent's configuration widens its capability surface.
 
 Every rule guards a silent failure: the runtime starts and the turn succeeds
 whether or not the capability moved.
@@ -75,6 +75,15 @@ def _rules(config: dict):
 
     if tools.get("fs", {}).get("workspaceOnly") is not True:
         yield "tools.fs.workspaceOnly is not true, which is what confines read and edit"
+
+    # Unset is not the same as false. It falls through to the entries map, read
+    # as a positive allowlist, so what loads is decided by a key this rule
+    # cannot see.
+    if config.get("hooks", {}).get("internal", {}).get("enabled") is not False:
+        yield (
+            "hooks.internal.enabled is not false, which is what keeps every "
+            "bundled hook out of the gateway"
+        )
 
     message = tools.get("message", {})
 

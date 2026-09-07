@@ -19,6 +19,7 @@
             "espn_get_standings",
             "espn_get_matchups",
             "espn_get_schedule",
+            "espn_get_pending_transactions",
             "espn_get_roster",
             "espn_get_all_rosters",
             "espn_get_draft_schedule",
@@ -26,7 +27,8 @@
             "espn_get_draft_results",
             "espn_get_players",
             "espn_get_available_players",
-            "espn_submit_draft_board"
+            "espn_submit_draft_board",
+            "espn_set_lineup"
           ],
           "exclude": ["prompts_*", "resources_*"]
         }
@@ -53,7 +55,8 @@
         "enabled": true,
         "command": "fantasy-data-mcp",
         "toolFilter": {
-          "include": ["football_get_injury_report"],
+          "include": ["football_get_injury_report",
+            "football_get_game_day_inactives"],
           "exclude": ["prompts_*", "resources_*"]
         }
       }
@@ -118,11 +121,7 @@
   },
   "hooks": {
     "internal": {
-      "entries": {
-        "session-memory": {
-          "enabled": false
-        }
-      }
+      "enabled": false
     }
   },
   "agents": {

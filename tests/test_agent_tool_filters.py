@@ -6,7 +6,9 @@ from pathlib import Path
 
 import anyio
 import espn_fantasy_mcp
+import fantasy_data_mcp
 import fantasy_tools_mcp
+import pytest
 from mcp.server.mcpserver import MCPServer
 from mcp.types import Tool
 
@@ -14,8 +16,18 @@ CONFIG = Path(__file__).resolve().parent.parent / "openclaw/config/openclaw.json
 
 SERVERS: dict[str, Callable[[], MCPServer]] = {
     "espn-fantasy": espn_fantasy_mcp.build_server,
+    "fantasy-data": fantasy_data_mcp.build_server,
     "fantasy-tools": fantasy_tools_mcp.build_server,
 }
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Building a server opens the state files, and unqualified they are the
+    ones this machine's own runs have written. A checkout behind whatever last
+    migrated them then fails here for a reason that has nothing to do with the
+    tools it registers."""
+    monkeypatch.setenv("HOME", str(tmp_path))
 
 
 def tools(build: Callable[[], MCPServer]) -> list[Tool]:

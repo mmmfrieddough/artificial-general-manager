@@ -1,7 +1,9 @@
 """Agent-facing stdio MCP adapter for ESPN Fantasy."""
 
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from importlib.metadata import version
 from typing import Annotated, Literal
 
@@ -21,15 +23,17 @@ from espn_fantasy import (
     LeagueSchedule,
     Matchup,
     MatchupSide,
+    NflSeasonSchedule,
     Player,
-    ProTeam,
     Roster,
     RosterEntry,
     RosterStructure,
     ScoringRule,
     Team,
     TeamRecord,
+    TeamWeekKind,
     TradeRules,
+    Transaction,
     check_connection,
     check_credentials,
     read_draft_board,
@@ -39,6 +43,7 @@ from espn_fantasy import (
     read_league,
     read_league_schedule,
     read_nfl_season_schedule,
+    read_pending_transactions,
     read_players,
     read_roster,
     read_rosters,
@@ -62,7 +67,14 @@ from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
-from .writes import BoardWrite, configured_write_mode, submit_draft_board
+from .writes import (
+    BoardWrite,
+    LineupWriteReason,
+    WriteOutcome,
+    configured_write_mode,
+    submit_draft_board,
+    submit_lineup,
+)
 
 SERVICE = "espn-fantasy-mcp"
 
@@ -141,9 +153,20 @@ def _lineup_rules(roster: RosterStructure) -> LineupRules:
 
 
 PRO_TEAM_MAX_AGE = 21600.0
-"""Six hours, in the seconds `max_age` takes. The season document is read for
-the pro-team abbreviation and bye week, neither of which changes inside a
-season, and it carries the whole NFL schedule for the two."""
+"""Six hours, in the seconds `max_age` takes. The season document carries the
+pro-team abbreviation, the bye week, and the game a team plays in a week. A
+flexed kickoff is the only one of the three that moves inside a season, and it
+moves days ahead of the game rather than hours."""
+
+
+@dataclass(frozen=True)
+class PlayerWeek:
+    """What a player's NFL team does in the scoring period being reported."""
+
+    kind: Literal["scheduled", "bye", "not_published"]
+    opponent: str | None
+    is_home: bool | None
+    kickoff: datetime | None
 
 
 @dataclass(frozen=True)
@@ -163,6 +186,7 @@ class PlayerRow:
     fantasy_team: str | None
     injury: str | None
     bye_week: int | None
+    game: PlayerWeek
     eligible: tuple[str, ...]
     locks: tuple[str, ...]
     projected_points: float | None
@@ -198,6 +222,7 @@ class RosterSlot:
     pro_team: str
     injury: str | None
     bye_week: int | None
+    game: PlayerWeek
     eligible: tuple[str, ...]
     locks: tuple[str, ...]
     projected_points: float | None
@@ -232,22 +257,49 @@ class _LeagueNames:
     """The slots this league starts, by the name it starts them under, which is
     both what `eligible` is cut to and what names one to ask for."""
 
-    pro_teams: Mapping[int, ProTeam]
+    seats: Mapping[str, int]
+    """How many of each of those the league fields, by the same name."""
+
+    nfl: NflSeasonSchedule
     current_scoring_period: int
+
+
+def _seat_list(seats: Mapping[str, int]) -> str:
+    """The seats a lineup is made of, one name per seat, so a league fielding
+    two of a slot reads as two places to fill rather than one."""
+    return ", ".join(
+        name for name in sorted(seats) for _ in range(seats[name]) if seats[name]
+    )
 
 
 def _position(position_id: int) -> str:
     return POSITION_NAMES.get(position_id, f"position {position_id}")
 
 
-def _pro_team(player: Player, names: _LeagueNames) -> str:
-    pro_team = names.pro_teams.get(player.pro_team_id)
-    return f"NFL team {player.pro_team_id}" if pro_team is None else pro_team.abbrev
+def _abbrev(names: _LeagueNames, team_id: int) -> str:
+    pro_team = names.nfl.teams.get(team_id)
+    return f"NFL team {team_id}" if pro_team is None else pro_team.abbrev
 
 
 def _bye_week(player: Player, names: _LeagueNames) -> int | None:
-    pro_team = names.pro_teams.get(player.pro_team_id)
+    pro_team = names.nfl.teams.get(player.pro_team_id)
     return None if pro_team is None else pro_team.bye_week
+
+
+def _game(player: Player, names: _LeagueNames, scoring_period: int) -> PlayerWeek:
+    week = names.nfl.team_week(player.pro_team_id, scoring_period)
+    game = week.game
+    if game is None:
+        kind: Literal["bye", "not_published"] = (
+            "bye" if week.kind is TeamWeekKind.BYE else "not_published"
+        )
+        return PlayerWeek(kind=kind, opponent=None, is_home=None, kickoff=None)
+    return PlayerWeek(
+        kind="scheduled",
+        opponent=_abbrev(names, game.opponent_of(player.pro_team_id)),
+        is_home=game.home_team_id == player.pro_team_id,
+        kickoff=game.kickoff,
+    )
 
 
 def _eligible(player: Player, names: _LeagueNames) -> tuple[str, ...]:
@@ -280,9 +332,10 @@ def _roster_slot(entry: RosterEntry, names: _LeagueNames) -> RosterSlot:
         player_id=player.player_id,
         name=player.name,
         position=_position(player.default_position_id),
-        pro_team=_pro_team(player, names),
+        pro_team=_abbrev(names, player.pro_team_id),
         injury=player.injury_status,
         bye_week=_bye_week(player, names),
+        game=_game(player, names, names.current_scoring_period),
         eligible=_eligible(player, names),
         locks=_locks(player),
         projected_points=None if entry.projection is None else entry.projection.points,
@@ -300,11 +353,12 @@ def _player_row(
         player_id=player.player_id,
         name=player.name,
         position=_position(player.default_position_id),
-        pro_team=_pro_team(player, names),
+        pro_team=_abbrev(names, player.pro_team_id),
         status=STATUS_NAMES.get(player.pool_status, player.pool_status),
         fantasy_team=None if team is None else team.name,
         injury=player.injury_status,
         bye_week=_bye_week(player, names),
+        game=_game(player, names, scoring_period),
         eligible=_eligible(player, names),
         locks=_locks(player),
         projected_points=None if weekly is None else weekly.points,
@@ -341,6 +395,31 @@ def _team_roster(
         scoring_period=names.current_scoring_period,
         players=tuple(_roster_slot(entry, names) for entry in entries),
     )
+
+
+@dataclass(frozen=True)
+class SlotPlacement:
+    slot: str
+    player_id: int | None
+    """Nothing where the seat is to be left empty, which the platform accepts."""
+
+
+@dataclass(frozen=True)
+class LineupChange:
+    player_id: int
+    from_slot: str
+    to_slot: str
+
+
+@dataclass(frozen=True)
+class LineupResult:
+    """A lineup write, with every slot named the way the roster names it."""
+
+    outcome: WriteOutcome
+    moves: tuple[LineupChange, ...]
+    transaction_id: str | None
+    reason: LineupWriteReason | None
+    detail: str | None
 
 
 @dataclass(frozen=True)
@@ -389,6 +468,27 @@ class RemainingSchedule:
     current_matchup_period: int
     regular_season_matchup_periods: int
     periods: tuple[SchedulePeriod, ...]
+
+
+@dataclass(frozen=True)
+class TransactionMove:
+    action: str
+    player_id: int
+    from_team_id: int
+    to_team_id: int
+
+
+@dataclass(frozen=True)
+class PendingTransaction:
+    transaction_id: str
+    stage: str
+    team_id: int
+    team_name: str
+    is_yours: bool
+    scoring_period: int
+    bid_amount: int | None
+    proposed_at: datetime
+    moves: tuple[TransactionMove, ...]
 
 
 @dataclass(frozen=True)
@@ -444,6 +544,37 @@ def _fixture(
         away_team_id=away,
         away_team=None if away is None else _team_name(away, teams),
         involves_you=your_team_id in {matchup.home.team_id, away},
+    )
+
+
+def _pending_transaction(
+    transaction: Transaction,
+    teams: Mapping[int, Team],
+    *,
+    your_team_id: int,
+    bids: bool,
+) -> PendingTransaction:
+    return PendingTransaction(
+        transaction_id=transaction.transaction_id,
+        stage=transaction.stage,
+        team_id=transaction.team_id,
+        team_name=_team_name(transaction.team_id, teams),
+        is_yours=transaction.team_id == your_team_id,
+        scoring_period=transaction.scoring_period,
+        # Zero is a bid a league with no minimum accepts, so what decides
+        # whether there is one to report is the league's own budget setting
+        # rather than the amount.
+        bid_amount=transaction.bid_amount if bids else None,
+        proposed_at=transaction.proposed_at,
+        moves=tuple(
+            TransactionMove(
+                action=item.action,
+                player_id=item.player_id,
+                from_team_id=item.from_team_id,
+                to_team_id=item.to_team_id,
+            )
+            for item in transaction.items
+        ),
     )
 
 
@@ -852,6 +983,59 @@ def build_server(
             ),
         )
 
+    @server.tool()
+    async def espn_get_pending_transactions() -> tuple[PendingTransaction, ...]:
+        """What is still outstanding, as far as this account can see it.
+
+        A waiver claim is visible only to the team that filed it, so a claim
+        another team has in is absent here rather than settled, and nothing
+        distinguishes the two. Trades this account is party to do arrive.
+
+        An empty result is the dependable sign that nothing this account can
+        see is outstanding.
+
+        `stage` is ESPN's own token for the view being read rather than a
+        property of the transaction, and one id reports a different token in
+        the history. Matching a record across the two views on it mismatches;
+        `transaction_id` is the identity that holds.
+
+        `team_id` is the team that filed the transaction and `is_yours` marks
+        it as this installation's own, so a trade offered to you is another
+        team's record and reads false.
+
+        `moves` is what the transaction does, naming each player by the id
+        `espn_get_players` reports him under. `from_team_id` and `to_team_id`
+        match a team to its standings row, and are `0` on the side that is the
+        free-agent pool rather than a team.
+
+        `bid_amount` is null where this league does not acquire on a budget,
+        which is not a bid of nothing. Where it does, zero is a real bid and
+        one a league with no minimum accepts. ESPN carries the field on every
+        record including a trade, where it is always zero and means nothing.
+
+        `proposed_at` is when the transaction was filed. Nothing here says
+        when it resolves: a claim waits for the waiver run
+        `espn_get_league_settings` describes, and an accepted trade waits out
+        that league's review window, neither of which this reports.
+        """
+        installation = read_installation()
+        season, league_id = installation.season, installation.league_id
+        league = await read_league(espn, season=season, league_id=league_id)
+        teams = await read_teams(espn, season=season, league_id=league_id)
+        pending = await read_pending_transactions(
+            espn, season=season, league_id=league_id
+        )
+        by_id = {team.team_id: team for team in teams}
+        return tuple(
+            _pending_transaction(
+                transaction,
+                by_id,
+                your_team_id=installation.team_id,
+                bids=league.acquisition.uses_acquisition_budget,
+            )
+            for transaction in pending
+        )
+
     async def league_names(
         installation: Installation, *, holders: bool = True
     ) -> _LeagueNames:
@@ -864,7 +1048,7 @@ def build_server(
             if holders
             else ()
         )
-        schedule = await read_nfl_season_schedule(
+        nfl = await read_nfl_season_schedule(
             espn, season=season, max_age=PRO_TEAM_MAX_AGE
         )
         slots = league.roster.lineup_slot_names
@@ -875,7 +1059,11 @@ def build_server(
                 slot_name(slots, slot): slot
                 for slot in sorted(league.roster.starting_slot_counts)
             },
-            pro_teams=schedule.teams,
+            seats={
+                slot_name(slots, slot): count
+                for slot, count in sorted(league.roster.starting_slot_counts.items())
+            },
+            nfl=nfl,
             current_scoring_period=league.current_scoring_period,
         )
 
@@ -898,12 +1086,25 @@ def build_server(
         `locks` names what has already closed for this player, and is empty
         while nothing has.
 
-        `bye_week` is the week this player's NFL team does not play, and it is
-        what settles whether he plays at all. A missing projection is a
-        different fact and does not stand in for it. Compare it against
-        `scoring_period` rather than against a matchup period. It is null
-        where ESPN publishes no bye for the NFL team he is listed under, which
-        is unknown rather than a player who plays every week.
+        `bye_week` is the week this player's NFL team does not play, the same
+        week for every player on that team, and it is null where ESPN
+        publishes no bye for the team he is listed under, which is unknown
+        rather than a player who plays every week. Compare it against
+        `scoring_period` rather than against a matchup period, which can cover
+        two. It is what to read to plan a week ahead; `game` is what the period
+        in front of you holds.
+
+        `game` is what this player's NFL team does in `scoring_period`, and
+        `kind` says which of three things that is. `scheduled` carries the
+        `opponent` and whether the player is at home. `bye` is the week his
+        team sits out. `not_published` is a week ESPN lists no game for, which
+        is unknown rather than a week off. A missing projection settles none of
+        the three.
+
+        `kickoff` is the scheduled start of that game, and it is null on a
+        scheduled game ESPN has not timed yet, which is most of the
+        last weeks of the season until the NFL sets them. A game with no
+        kickoff is still a game he plays.
 
         `projected_points` is the projection ESPN attaches to a roster
         unasked, for the scoring period `scoring_period` names. It is null
@@ -1084,11 +1285,22 @@ def build_server(
         `eligible` is where this league's lineup could start him, and `locks`
         what has already closed.
 
-        `bye_week` is the week this player's NFL team does not play, and it is
-        what settles whether he plays rather than the absence of a projection,
-        which is a different fact. It is the same week for every player on one
-        NFL team, does not move with `scoring_period`, and is null where ESPN
-        publishes no bye for the team he is listed under.
+        `bye_week` is the week this player's NFL team does not play. It is the
+        same week for every player on one NFL team, does not move with
+        `scoring_period`, and is null where ESPN publishes no bye for the team
+        he is listed under.
+
+        `game` is what this player's NFL team does in `scoring_period`, and
+        `kind` says which of three things that is. `scheduled` carries the
+        `opponent` and whether the player is at home. `bye` is the week his
+        team sits out. `not_published` is a week ESPN lists no game for, which
+        is unknown rather than a week off. A missing projection settles none of
+        the three.
+
+        `kickoff` is the scheduled start of that game, and it is null on a
+        scheduled game ESPN has not timed yet, which is most of the
+        last weeks of the season until the NFL sets them. A game with no
+        kickoff is still a game he plays.
 
         `scoring_period` is the period to project, one NFL week, and it
         defaults to the one the league is on. ESPN publishes no figure past the
@@ -1209,6 +1421,103 @@ def build_server(
             team_id=installation.team_id,
             player_ids=player_ids,
             mode=configured_write_mode(),
+        )
+
+    @server.tool()
+    async def espn_set_lineup(placements: Sequence[SlotPlacement]) -> LineupResult:
+        """Set your starting lineup for the week the league is on.
+
+        `placements` names every starting seat this league fields, once
+        each, with the player to start there. Slots are named as
+        `espn_get_league_settings` and `espn_get_roster` name them, and a
+        league fielding two of a slot takes two entries under that name. A
+        seat you mean to leave empty is named with a null `player_id`; the
+        platform accepts an empty seat.
+
+        A lineup that does not account for every seat is refused rather than
+        applied, so a partial one cannot quietly bench the players it forgot.
+        Everyone rostered and not placed here is benched, which is what makes
+        naming all the seats the whole of the instruction.
+
+        A player on injured reserve stays there; activating one is a roster
+        move rather than a lineup change, and naming him is refused.
+
+        Nothing here checks the lineup is legal. Bring one
+        `fantasy_validate_lineup_change` or `fantasy_optimize_current_lineup`
+        produced, and read what comes back rather than assuming: ESPN refuses
+        what is left, and that refusal is the only legality check on this path.
+
+        The lineup you send is applied against your roster as it stands when
+        this runs, not against an earlier reading, so it is safe close to a
+        deadline.
+
+        `moves` is what the change does, and a dry run reports it having sent
+        nothing. Only the players it names are touched. It is empty where the
+        lineup already stands as asked, and empty too where this installation
+        permits no writes.
+
+        Four outcomes come back and they ask different things of you:
+
+        `accepted`: ESPN took the change and said so. `transaction_id` is what
+        it filed the change under.
+        `refused`: it did not land, and the lineup is as it was. `reason` names
+        the condition where this can name one, and `detail` is ESPN's own words
+        for it, which is usually the only thing that says why.
+        `unacknowledged`: it may have landed. Settle it by reading the roster
+        back, never by sending it again.
+        `not_submitted`: it never reached ESPN, and it is the only outcome a
+        resend is safe for. `reason` is `already_set` where the lineup is
+        already the one you asked for, the write mode where this installation
+        permits no writes or plans them without sending, and `cooling_down`
+        where the adapter is holding back from ESPN.
+        """
+        installation = read_installation()
+        credentials = read_credentials()
+        names = await league_names(installation, holders=False)
+        named = Counter(placement.slot for placement in placements)
+        unknown = sorted(named.keys() - names.startable.keys())
+        if unknown:
+            raise ValueError(
+                f"this league starts no {', '.join(unknown)}; "
+                f"it fields {_seat_list(names.seats)}"
+            )
+        if named != Counter(names.seats):
+            raise ValueError(
+                f"a lineup names every starting seat once, and this names "
+                f"{_seat_list(named) or 'none'}; this league fields "
+                f"{_seat_list(names.seats)}. Give a seat nobody is to start "
+                f"a null player_id rather than leaving it out"
+            )
+        placed: dict[int, int] = {}
+        for placement in placements:
+            if placement.player_id is None:
+                continue
+            if placement.player_id in placed:
+                raise ValueError(f"player {placement.player_id} is placed twice")
+            placed[placement.player_id] = names.startable[placement.slot]
+        write = await submit_lineup(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            team_id=installation.team_id,
+            scoring_period=names.current_scoring_period,
+            member_id=credentials.swid,
+            placements=placed,
+            mode=configured_write_mode(),
+        )
+        return LineupResult(
+            outcome=write.outcome,
+            moves=tuple(
+                LineupChange(
+                    player_id=move.player_id,
+                    from_slot=slot_name(names.slots, move.from_slot_id),
+                    to_slot=slot_name(names.slots, move.to_slot_id),
+                )
+                for move in write.moves
+            ),
+            transaction_id=write.transaction_id,
+            reason=write.reason,
+            detail=write.detail,
         )
 
     return server

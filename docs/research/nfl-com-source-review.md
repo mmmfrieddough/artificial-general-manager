@@ -561,9 +561,9 @@ September 5.
 | `https://www.nfl.com/inactives/2025/REG1` | `404` |
 | `https://www.nfl.com/inactives/league/2025/REG1` | `404` |
 
-The Internet Archive holds no capture of `https://www.nfl.com/inactives/`; its
-availability endpoint returned an empty `archived_snapshots` object for a
-September 2025 timestamp.
+**Corrected**, September 7, 2026: the archive does hold captures, 1,108 of them.
+The availability endpoint answers with one nearest capture and returned none for
+the timestamp it was given. The CDX index lists them, and §5.3 reads them.
 
 **Derived:** unlike the weekly injury report, the inactive publication is a
 single unparameterized URL with no season or week in its path and no archive
@@ -614,23 +614,75 @@ report.
 `FR-DATA-014` says a blank page must not be read as mass activation. What this
 observation adds is that the blank page does not look blank.
 
-### 5.3 What remains open
+### 5.3 The page does not publish; the articles do
 
-`OQ-DATA-05` asks whether the publication exposes a complete, stable-enough
-game/team/player contract and acceptable latency. **It cannot be answered
-today.** The page has never been observed carrying data by this project, no
-archive holds a capture, and the 2026 season had not opened when this was
-taken.
+**Observed**, September 7, 2026. Sampling one archived capture of
+`https://www.nfl.com/inactives/` per month from September 2020, 21 fetched and
+every one carries the same `inactives-placeholder-promo` module and no table,
+including Week 1 Sunday 2023 at 12:51 p.m. Eastern and a Thursday in 2024 taken
+83 minutes before kickoff. The archive holds `https://www.nfl.com/injuries/`
+from the same seasons in full at 28 to 32 tables, so this is the page and not
+the crawler. `OQ-DATA-05` is answered in the negative for that address, and
+§5.2's hazard is not a page that goes blank between waves but a page that is
+blank.
 
-What is now known is the shape of the question and the exact hazard the parser
-must survive. What is not known is the in-season row markup, whether the
-publication is game-scoped or a single league-wide list, whether the page
-names its own season and week anywhere, how it behaves between kickoff waves,
-and how long after the 90-minute exchange the rows appear.
+NFL.com publishes inactives as articles instead, one per game wave, listed in
+the news sitemaps for years back. `sitemap-fast-changing.xml` carries the 100
+newest articles with `lastmod`, so the current one is found by filtering that
+rather than by composing an address.
 
-First observable at Week 1, September 9 to 14, 2026.
+Each article is a CMS template: `h2` per game wave, a heading pairing both
+clubs, a link to `/games/{away}-at-{home}-{season}-reg-{week}` supplying season,
+week and game, `h3` per club, and one `li` per player as position then name.
+`api.nfl.com` answers `401` to every path tried, and ESPN's game summary carries
+the injury report rather than a participation list, so neither is a shortcut.
 
-## 6. Primary references
+## 6. The JSON API behind the site
+
+**Observed**, September 7, 2026, by recording a headless Chrome session against
+`/scores`, `/schedules`, `/injuries/`, a game page, a club page, a roster and a
+player page.
+
+The site is backed by a JSON API open to anyone. `POST
+https://api.nfl.com/identity/v3/token` mints a bearer token from a client key
+and secret that ship in the front-end bundle, with no account and no login:
+
+```json
+{"clientKey": "REDACTED-32-CHAR-KEY", "clientSecret": "REDACTED-16-CHAR-SECRET",
+ "deviceId": "<uuid4>", "deviceInfo": "<base64 json>", "networkType": "other"}
+```
+
+The response carries `accessToken`, `refreshToken` and `expiresIn`. Every call
+below answers `200` to an `Authorization: Bearer` header and `401` without one,
+which is why an unauthenticated probe reads as a closed API when it is not.
+
+| Endpoint | Carries |
+|---|---|
+| `/football/v2/weeks/date/{date}` | season, season type, week, bye clubs |
+| `/football/v2/experience/weekly-game-details` | every game: uuid, `externalIds` including Elias, kickoff, venue, broadcast, standings |
+| `/experience/v1/teams?season=` | club records |
+| `/experience/v2/seasons/{season}/week-selector` | the week list |
+| `/experience/v1/gamedetails/{uuid}` | play by play only, no roster or participation |
+| `/cms/v1/page?path=` | page chrome, not report or article content |
+
+**Derived, and this is why the record exists:** the API does not serve injury or
+inactive data. Recording all 125 responses while `/injuries/` carried a
+published report, exactly one contained a player named on the page, and it was
+the initial HTML document. Every `api.nfl.com` call on that page was navigation,
+menus, clubs, schedule or livestreams. `/games/{id}/inactives`, `/participation`
+and `/gamecenter` are `404`.
+
+So both surfaces this project reads stay HTML. The API is a better source for
+schedule and game identity than for availability, and the game uuid and Elias id
+it exposes are a stronger join key than a URL slug if one is ever wanted. Note
+also that depending on it means using a key lifted from the front-end bundle,
+which is a different posture from reading a published page and is a
+`FR-DATA-012` question rather than a technical one.
+
+**Untested:** whether a participation or inactive field appears inside the
+pregame window. Every probe here ran against a completed game.
+
+## 7. Primary references
 
 - [NFL.com robots.txt](https://www.nfl.com/robots.txt)
 - [NFL.com Terms and Conditions](https://www.nfl.com/legal/terms/)

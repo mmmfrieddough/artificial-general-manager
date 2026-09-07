@@ -1023,7 +1023,7 @@ previously guessed at as `id`:
 |---|---|---|---|
 | Accept an offer | `TRADE_ACCEPT` | `relatedTransactionId`, `teamId` = accepting team | yes |
 | Decline an offer | `TRADE_DECLINE` | `relatedTransactionId`, optional `comment` | yes |
-| Withdraw your own offer | `TRADE_PROPOSAL` | `relatedTransactionId`, `executionType: CANCEL` | no |
+| Withdraw your own offer | `TRADE_PROPOSAL` | `relatedTransactionId`, `executionType: CANCEL` | yes, §7.3.1 |
 | Cancel a waiver claim | `WAIVER` | `relatedTransactionId`, `executionType: CANCEL` | no |
 | League manager approves | `TRADE_UPHOLD` | `relatedTransactionId`, `isLeagueManager: true` | no |
 | Vote to veto | `TRADE_VETO` | `relatedTransactionId`, optional `comment` | no |
@@ -1031,6 +1031,29 @@ previously guessed at as `id`:
 `memberId` is the acting account's `SWID`. This is the path the earlier cancel
 attempts failed on: they sent `id`, and the server reported looking for an id it
 found null.
+
+#### 7.3.1 Withdrawing your own offer
+
+**Observed on September 7, 2026**, filling the row the bundle left unexercised.
+Team 3 proposed a two-player trade to team 1, and `mPendingTransactions`
+returned it with `status: PENDING`. The withdrawal is the same endpoint with the
+proposal's own type:
+
+```
+POST {WRITES}/…/leagues/2078126874/transactions/
+{"type":"TRADE_PROPOSAL","memberId":"{SWID}","teamId":3,"scoringPeriodId":1,
+ "executionType":"CANCEL","relatedTransactionId":"7ae92f06-…","items":[]}
+→ 200, status CANCELED
+```
+
+`items` was sent empty and ESPN did not require the offer's own items back.
+`mPendingTransactions` returned to empty immediately afterwards, so a withdrawn
+offer leaves the pending view the same way a cancelled claim does.
+
+One field is worth noting for anyone reading a fresh proposal: the created
+record already carries `teamActions: {"3": "ACCEPTED"}`, the proposing team
+counted as having accepted its own offer. A reader treating that map as
+counterparty answers reads an unanswered offer as half agreed.
 
 ### 7.4 What a team outside the trade sees
 
@@ -1279,6 +1302,76 @@ this `processDate` belongs to.
 **Untested:** what a claim carrying a bid looks like once it processes, and
 whether `acquisitionBudgetSpent` then advances. The claim was cancelled rather
 than left to run, so that its settings could be restored in the same session.
+
+### 7.8 The lineup write protocol
+
+**Client bundle, September 7, 2026.** Recovered while building the lineup
+write, from the same asset §1 describes, so this is the shape ESPN's own client
+sends rather than anything the server has been seen accepting. Nothing below
+has been exercised against the wire.
+
+A lineup change is an ordinary transaction, `POST` to the same
+`…/leagues/{id}/transactions/` address every other action uses, carrying one
+item per player who moves:
+
+```json
+{"isLeagueManager": false, "teamId": 4, "memberId": "{SWID}",
+ "type": "ROSTER", "executionType": "EXECUTE", "scoringPeriodId": 5,
+ "items": [{"playerId": 4372016, "type": "LINEUP",
+            "fromLineupSlotId": 20, "toLineupSlotId": 2}]}
+```
+
+**It amends rather than replaces**, which is the property `draftStrategy` does
+not have. A player no item names keeps the slot he holds, so a partial payload
+truncates nothing. `fromLineupSlotId` is still state the sender supplies, and
+it has to name the slot the player currently holds.
+
+**A period past the one the league is on is a different type.** The client
+sends `ROSTER` for the current period and switches to `FUTURE_ROSTER` when the
+requested `scoringPeriodId` exceeds `status.latestScoringPeriod` and the draft
+is neither running nor pending. The two are not interchangeable and only the
+first is implemented here.
+
+**The item builder names its inputs `fromSlotId` and `toSlotId`** and emits
+`fromLineupSlotId` and `toLineupSlotId`, matching what a read returns. Only the
+emitted pair is on the wire. `fromTeamId` and `toTeamId` are omitted on a
+lineup item, since the builder writes them only when truthy.
+
+**The refusal type space is not recoverable from the bundle.** The client
+enumerates one family, the roster-limit types §7.7 already met, and displays
+`details[].message` verbatim for everything else. What it does carry is a
+`transactionStatusTypes` table naming the conditions the server can fail on:
+`FAILED_LINEUPLOCK`, `FAILED_ROSTERLOCK`, `FAILED_INELIGIBLESLOT`,
+`FAILED_SLOTLIMIT`, `FAILED_IRSLOT` and twenty-odd more. Those are transaction
+**statuses**, not the `details[].type` tokens a refusal carries, so mapping one
+onto the other would be a guess. A lineup refusal is classified here only where
+there is a grounded type for it, and ESPN's own message carries the rest.
+
+**Exercised against the wire on September 7, 2026**, twice, from the ordinary
+manager account holding team 3, in scoring period 1 with the roster locked by
+nothing. The payload above is what went out and ESPN answered `200` with a
+661-byte body each time, in 0.22s and 0.33s, first attempt. A follow-up read
+showed the moved players in their new slots both ways, so a lineup change is
+reversible by sending the reverse change.
+
+That settles two things this record previously listed as unknown. **The type is
+`ROSTER` and the item shape is right**: the bundle's reading of both is
+confirmed rather than merely plausible. **An accepted change answers with the
+created transaction record.** The body parsed as an object carrying a string
+`id`, and its `status`, if it carried one, was not among the thirty-odd ESPN
+counts as failures; the implementation reports `accepted` only when both hold,
+and it reported `accepted`. The exact field list was not captured, since writes
+do not pass through the read cache that records bodies.
+
+**Still untested:** whether a refusal can arrive as a `200` carrying a failed
+`status` rather than as a `4xx`, which ESPN's own client would report as a
+success since it reads the HTTP status alone; what `details[].type` a lock, an
+ineligible slot and an over-seated slot produce, none of which this run
+provoked; whether ESPN weighs the items as one set or in the order they are
+sent, which §7.7's accepted claim listing its `ADD` before the `DROP` that made
+room for it is evidence for the first, and which this run does not separate
+because it sent the vacate first; and whether `fromLineupSlotId` is validated
+against the slot the player holds or ignored.
 
 ## 8. The activity feed
 

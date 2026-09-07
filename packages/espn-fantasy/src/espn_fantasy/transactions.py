@@ -18,6 +18,12 @@ EXECUTED = "EXECUTED"
 describing a stage something passed through. A decline and a draft pick carry
 it; a claim waiting on a run and an offer nobody has answered do not."""
 
+STANDING_STATUSES = frozenset({"PENDING", EXECUTED, "CANCELED"})
+"""The statuses ESPN's own table does not count as failures, against thirty-odd
+it does. A record answering a write under any other status did not succeed,
+however the request itself was answered. Absence is not one of them: a record
+carrying no status key at all has been read back."""
+
 TRADE_OFFER = "TRADE_PROPOSAL"
 """The stage an offer nobody has answered yet is reported at."""
 

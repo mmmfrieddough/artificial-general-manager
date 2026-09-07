@@ -5,15 +5,23 @@ from collections.abc import Callable
 
 import httpx
 import pytest
-from espn_fantasy import BoardWriteRefusal, EspnCredentials
+from espn_fantasy import (
+    BoardWriteRefusal,
+    EspnCredentials,
+    LineupMove,
+    LineupWriteRefusal,
+)
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp.writes import (
     WRITE_MODE_VARIABLE,
     BoardWrite,
+    LineupWrite,
     WriteMode,
     configured_write_mode,
     submit_draft_board,
+    submit_lineup,
 )
+from synthetic import roster_body
 
 type MockHandler = Callable[[httpx.Request], httpx.Response]
 
@@ -157,4 +165,119 @@ async def test_a_write_the_adapter_held_back_is_the_one_a_resend_is_safe_for() -
 
     assert held_back == BoardWrite(
         outcome="not_submitted", board=None, reason="cooling_down"
+    )
+
+
+ROSTER_BODY = roster_body({16800: 20, 4429205: 2})
+FILED = {"id": "bb95c842-0000-0000-0000-000000000000", "type": "ROSTER"}
+
+BENCHED = LineupMove(player_id=4429205, from_slot_id=2, to_slot_id=20)
+STARTED = LineupMove(player_id=16800, from_slot_id=20, to_slot_id=2)
+
+
+def lineup_handler(write: httpx.Response) -> MockHandler:
+    """The roster read every lineup change takes, and one answer to the write."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=ROSTER_BODY)
+        return write
+
+    return handler
+
+
+async def set_lineup(
+    handler: MockHandler, mode: WriteMode, placements: dict[int, int] | None = None
+) -> LineupWrite:
+    http = build_client(handler)
+    try:
+        return await submit_lineup(
+            http,
+            season=2026,
+            league_id=9998887,
+            team_id=4,
+            scoring_period=5,
+            member_id="{SWID}",
+            placements={16800: 2} if placements is None else placements,
+            mode=mode,
+        )
+    finally:
+        await http.aclose()
+
+
+def read_only(request: httpx.Request) -> httpx.Response:
+    if request.method != "GET":
+        raise AssertionError("a write left the process")
+    return httpx.Response(200, json=ROSTER_BODY)
+
+
+@pytest.mark.anyio
+async def test_a_disabled_installation_does_not_even_read() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("a request left the process")
+
+    assert await set_lineup(handler, "disabled") == LineupWrite(
+        outcome="not_submitted", reason="disabled"
+    )
+
+
+@pytest.mark.anyio
+async def test_a_dry_run_reports_the_change_it_would_have_sent() -> None:
+    assert await set_lineup(read_only, "dry_run") == LineupWrite(
+        outcome="not_submitted", moves=(BENCHED, STARTED), reason="dry_run"
+    )
+
+
+@pytest.mark.anyio
+async def test_a_lineup_already_set_is_not_reported_as_a_change_that_was_made() -> None:
+    settled = await set_lineup(read_only, "enabled", placements={4429205: 2})
+
+    assert settled == LineupWrite(outcome="not_submitted", reason="already_set")
+
+
+@pytest.mark.anyio
+async def test_an_accepted_change_carries_what_espn_filed_it_under() -> None:
+    accepted = await set_lineup(
+        lineup_handler(httpx.Response(200, json=FILED)), "enabled"
+    )
+
+    assert accepted == LineupWrite(
+        outcome="accepted", moves=(BENCHED, STARTED), transaction_id=FILED["id"]
+    )
+
+
+@pytest.mark.anyio
+async def test_a_refusal_carries_espn_s_own_words_where_it_cannot_name_the_type() -> (
+    None
+):
+    refused = await set_lineup(
+        lineup_handler(
+            httpx.Response(
+                409,
+                json={
+                    "messages": ["Player is locked."],
+                    "details": [{"type": "TRAN_LINEUP_LOCKED"}],
+                },
+            )
+        ),
+        "enabled",
+    )
+
+    assert refused == LineupWrite(
+        outcome="refused",
+        moves=(BENCHED, STARTED),
+        reason=LineupWriteRefusal.UNCLASSIFIED,
+        detail="Player is locked.",
+    )
+
+
+@pytest.mark.anyio
+async def test_a_change_that_never_got_an_answer_is_not_reported_as_failed() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=ROSTER_BODY)
+        raise httpx.ReadTimeout("gave up waiting")
+
+    assert await set_lineup(handler, "enabled") == LineupWrite(
+        outcome="unacknowledged", moves=(BENCHED, STARTED)
     )

@@ -5,14 +5,19 @@ state rather than a misconfiguration, and silence has to mean no writes.
 """
 
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from espn_fantasy import (
     BoardWriteRefusal,
+    LineupMove,
+    LineupWriteRefusal,
     classify_board_write_refusal,
+    classify_lineup_write_refusal,
+    plan_lineup_change,
     write_draft_board,
+    write_lineup,
 )
 from espn_fantasy.transport import (
     EspnCooldownError,
@@ -38,20 +43,19 @@ def configured_write_mode() -> WriteMode:
             return "disabled"
 
 
-type BoardWriteOutcome = Literal[
-    "accepted", "refused", "unacknowledged", "not_submitted"
-]
-"""What became of one board write.
+type WriteOutcome = Literal["accepted", "refused", "unacknowledged", "not_submitted"]
+"""What became of one write.
 
-`refused` did not land and leaves the board as it was. `unacknowledged` may
-have landed and is settled by reading the board, never by sending it again.
-`not_submitted` never reached ESPN and is the only one a resend is safe for.
+`refused` did not land and leaves the state as it was. `unacknowledged` may
+have landed and is settled by reading that state back, never by sending it
+again. `not_submitted` never reached ESPN and is the only one a resend is safe
+for.
 """
 
 
 @dataclass(frozen=True)
 class BoardWrite:
-    outcome: BoardWriteOutcome
+    outcome: WriteOutcome
     board: tuple[int, ...] | None
     """What ESPN stored, where it accepted the write and said so."""
 
@@ -92,3 +96,84 @@ async def submit_draft_board(
         # observed.
         return BoardWrite(outcome="unacknowledged", board=None, reason=None)
     return BoardWrite(outcome="accepted", board=stored, reason=None)
+
+
+type LineupWriteReason = (
+    WriteMode | LineupWriteRefusal | Literal["cooling_down", "already_set"]
+)
+
+
+@dataclass(frozen=True)
+class LineupWrite:
+    outcome: WriteOutcome
+    moves: tuple[LineupMove, ...] = ()
+    """What the change moves, planned against the roster this submission read.
+    Empty where nothing was planned."""
+
+    transaction_id: str | None = None
+    """What ESPN filed the change under, where it accepted it and said so."""
+
+    reason: LineupWriteReason | None = None
+
+    detail: str | None = None
+    """ESPN's own words for a refusal."""
+
+
+async def submit_lineup(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    scoring_period: int,
+    member_id: str,
+    placements: Mapping[int, int],
+    mode: WriteMode,
+) -> LineupWrite:
+    """Set the lineup once, and name what happened to it.
+
+    A dry run plans against the same fresh read and stops there, so what comes
+    back is the change that would have been submitted. Having nothing to do
+    outranks the mode: a dry run against a lineup that already stands as asked
+    comes back `already_set`.
+    """
+    if mode == "disabled":
+        return LineupWrite(outcome="not_submitted", reason=mode)
+    try:
+        moves = await plan_lineup_change(
+            http,
+            season=season,
+            league_id=league_id,
+            team_id=team_id,
+            placements=placements,
+        )
+    except EspnCooldownError:
+        return LineupWrite(outcome="not_submitted", reason="cooling_down")
+    if not moves:
+        return LineupWrite(outcome="not_submitted", reason="already_set")
+    if mode == "dry_run":
+        return LineupWrite(outcome="not_submitted", moves=moves, reason=mode)
+    try:
+        filed = await write_lineup(
+            http,
+            season=season,
+            league_id=league_id,
+            team_id=team_id,
+            scoring_period=scoring_period,
+            member_id=member_id,
+            moves=moves,
+        )
+    except EspnCooldownError:
+        return LineupWrite(outcome="not_submitted", moves=moves, reason="cooling_down")
+    except EspnStatusError as refusal:
+        return LineupWrite(
+            outcome="refused",
+            moves=moves,
+            reason=classify_lineup_write_refusal(refusal),
+            detail=refusal.detail,
+        )
+    except EspnUnavailableError:
+        # ESPN committing a write the client stopped waiting for has been
+        # observed.
+        return LineupWrite(outcome="unacknowledged", moves=moves)
+    return LineupWrite(outcome="accepted", moves=moves, transaction_id=filed)

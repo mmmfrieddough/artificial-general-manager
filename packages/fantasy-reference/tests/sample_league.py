@@ -27,8 +27,9 @@ from espn_fantasy import (
     Transaction,
     TransactionItem,
 )
-from fantasy_reference import Snapshot
-from fantasy_state import Installation
+from fantasy_data import InactiveGame, InactivePlayer, InactiveState
+from fantasy_reference import Inactives, Snapshot
+from fantasy_state import AvailabilityAuthority, Installation, SourceAttribution
 
 SEASON = 2026
 SCORING_PERIOD = 3
@@ -275,4 +276,30 @@ def snapshot() -> Snapshot:
         figures=figures(starter, benched, defence, spare),
         schedule=schedule(),
         pending=pending(12),
+    )
+
+
+def listed(club: str, *players: tuple[str, str]) -> tuple[InactivePlayer, ...]:
+    source = SourceAttribution(
+        provider="nfl.com",
+        authority=AvailabilityAuthority.OFFICIAL_GAME_DAY,
+        observed_at=RUN_AT,
+    )
+    return tuple(
+        InactivePlayer(club=club, player_name=name, position=position, source=source)
+        for position, name in players
+    )
+
+
+def inactives(*games: InactiveGame) -> Inactives:
+    return Inactives(state=InactiveState.PUBLISHED, games=games)
+
+
+def game_of(away: str, home: str, *listed_players: InactivePlayer) -> InactiveGame:
+    return InactiveGame(
+        season=SEASON,
+        week=SCORING_PERIOD,
+        away=away,
+        home=home,
+        listed=listed_players,
     )
