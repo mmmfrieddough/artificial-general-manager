@@ -46,7 +46,7 @@ doc-references:
 doc-links:
     uv run python tools/check-doc-links/check.py
 
-# Fail when the agent's configuration widens its model-visible tool catalog.
+# Fail when the agent's configuration widens its capability surface.
 catalog:
     uv run python tools/check-agent-catalog/check.py
 

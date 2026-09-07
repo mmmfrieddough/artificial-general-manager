@@ -1,7 +1,9 @@
 # Agent capability surface check
 
 Fails when `openclaw/config/openclaw.json` would widen or silently narrow the
-deployed agent's model-visible tool catalog.
+deployed agent's capability surface. Most of that is the model-visible tool
+catalog; the rest is what the runtime does on the agent's behalf without the
+model asking.
 
 ```bash
 python3 check.py
@@ -25,6 +27,7 @@ with the consequence it carries.
 | `group:automation` is **not** denied | removes `cron`, so the reconciliation tick can no longer maintain a job |
 | `cron` is allowlisted | the same, from the other side |
 | `tools.fs.workspaceOnly` is true | lets `read` and `edit` reach the whole filesystem |
+| `hooks.internal.enabled` is false | lets the release decide which bundled hooks run, and a per-hook entry map is not the same switch |
 | `tools.message.actions.allow` is exactly `[send]` | restores the per-provider id parameters and the delete, edit, poll, react, and topic actions |
 | `tools.message.crossContext.allowWithinProvider` is false | lets a turn bound to the owner's conversation send to any other chat the bot is in |
 | `tools.message.allowCrossContextSend` is **not** true | returns from the cross-context guard before it reads the rule above, from one deprecated key away |
@@ -66,6 +69,10 @@ two scheduler rules rest on `docs/archive/openclaw-agent-facing-scheduler.md`
 instead, whose observations were taken under a policy naming `cron` in the
 allowlist and omitting `group:automation` from the denials, which is the shape
 the shipped configuration now has.
+
+The hooks rule rests on ADR 0067, and it is the one whose failure is hardest to
+see from anywhere else, because `openclaw hooks list` never reads this switch.
+`openclaw/config/README.md` carries what does.
 
 The five messaging rules rest on ADR 0066. The three under `tools.message` are
 narrower than they look: none removes the addressing parameters from the schema,
