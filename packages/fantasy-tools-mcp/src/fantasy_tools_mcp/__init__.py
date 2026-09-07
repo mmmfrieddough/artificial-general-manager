@@ -135,10 +135,10 @@ class LineupCheck:
 class LineupOptimum:
     placements: tuple[SlotPlacement, ...]
     changes: tuple[MoveRow, ...]
-    recommended_points: float
-    current_points: float
-    gain: float
-    locked_points: float
+    recommended_points: float | None
+    current_points: float | None
+    gain: float | None
+    locked_points: float | None
     vacant: tuple[str, ...]
     unprojected: tuple[int, ...]
     deadline: DeadlineRow
@@ -640,7 +640,10 @@ def build_server(
         Only the seats nobody holds that way are searched. So
         `recommended_points` and `current_points` cover those seats alone and
         `gain` is what the changes are worth, while `locked_points` is what the
-        locked seats are projected for, which no decision now reaches.
+        locked seats are projected for, which no decision now reaches. Any of
+        the four is withheld where a seat it covers holds a player ESPN
+        publishes no figure for: counting him as zero would answer with a
+        number, and the unknown is what there is to say instead.
 
         `changes` is what to do and is empty where the lineup already is the
         answer. A change worth nothing in points is still recommended where it
@@ -654,11 +657,13 @@ def build_server(
         nobody left is projected above zero and where nobody eligible is left
         at all. The platform accepts an empty seat.
 
-        `unprojected` names the players ESPN publishes no projection for who
-        could hold a starting slot. One on the bench is never started, since
-        nothing supports comparing him to a figure nobody published, and while
-        any is named this is the best lineup the published figures support
-        rather than a complete optimum. `fantasy_compare_lineup_scenarios`
+        `unprojected` names the players ESPN publishes no projection for whose
+        number could still change this answer: one holding a seat in it, and
+        one an open seat could still admit. One on the bench is never started,
+        since nothing supports comparing him to a figure nobody published, and
+        while any is named this is the best lineup the published figures
+        support rather than a complete optimum. A player every seat he fits is
+        already closed to is left out. `fantasy_compare_lineup_scenarios`
         starts one anyway, or holds out one who holds a seat, but reports no
         cost for either: neither answer can price what he was worth.
         """
@@ -690,7 +695,9 @@ def build_server(
 
         A scenario naming anybody ESPN publishes no projection for carries no
         `cost`, since neither answer can price what he was worth. Its lineup
-        still comes back.
+        still comes back, and every total covering a seat he holds is withheld
+        along with `gain`: those seats are worth an unknown rather than the
+        zero a sum would make of him.
 
         Inside a scenario, `current_points` and `gain` count the seat of a
         player it holds `without` as already empty, so the gain is what filling
