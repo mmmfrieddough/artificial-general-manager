@@ -31,7 +31,7 @@ rendering carries none of the identifiers the specification is organized by.
 ```console
 $ node openclaw/plugin/mechanics.mjs                        # the core, as a turn gets it
 $ node openclaw/plugin/index.mjs                            # the block's length, which the deploy asserts
-41462
+41424
 $ just mechanics                                            # the modules the workspace installs
 15 modules written to openclaw/workspace/mechanics
 ```

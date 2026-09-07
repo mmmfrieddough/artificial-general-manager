@@ -74,8 +74,8 @@ notification threshold and loudness already sit.
   code above it, so a rendering that grows past what that document holds is the
   intended direction of travel and passes. Dropping a canonical rule is what
   fails, and the honest repair is a record saying why, not a weaker check.
-- Resident context grows by about 17,000 characters on every turn, taking the
-  plugin's whole block to 41,462, against a compaction trigger that leaves ample
+- Resident context grows by 17,000 characters on every turn, taking the plugin's
+  whole block to 41,424, against a compaction trigger that leaves ample
   headroom. It is smaller than the mechanics beside it and it is the only block
   that says what the agent is for.
 - The plugin carries a second contribution and still registers nothing
