@@ -113,13 +113,9 @@ class ChangeOutcome:
     """The best lineup the resulting roster could be set to, and nothing where
     the transaction is not legal to begin with."""
 
-    lineup_points: float | None
-    """What that whole lineup is projected for, and nothing where a seat in it
-    holds a player ESPN publishes no figure for."""
-
     gain: float | None
-    """What the transaction is worth against taking no action, and nothing for
-    the same reason `lineup_points` is."""
+    """What the transaction is worth against taking no action, and nothing
+    where either lineup holds a seat ESPN publishes no figure for."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,7 +124,6 @@ class RosterChangeComparison:
     """Taking no action, which is the alternative every transaction is priced
     against."""
 
-    current_points: float | None
     changes: tuple[ChangeOutcome, ...]
     """In the order they were asked. Ranking them is a judgement about purpose
     as much as about points, so nothing here is ordered by the gain."""
@@ -235,9 +230,9 @@ def simulate_roster_change(
     would leave behind: the best lineup that roster can be set to, and what
     that lineup is projected for against the best one available now.
 
-    The two lineups are compared on their whole projected totals rather than on
-    the optimizer's own, which cover the seats a decision can still reach and
-    so cover different seats on each roster.
+    The two lineups are compared on `total_points`, their whole projected
+    totals, rather than on the seat-level figures beside it, which cover what a
+    decision can still reach and so cover different seats on each roster.
 
     A transaction that is not legal carries its problems and no lineup: there
     is no roster to answer about. A change naming a player `named` does not
@@ -245,66 +240,43 @@ def simulate_roster_change(
     """
     if not changes:
         raise ValueError("no changes to compare against the roster as it stands")
-    roster = {player.player_id: player for player in players}
     pool = {player.player_id: player for player in additions}
-    current = optimize_current_lineup(players, starting_slots=starting_slots, now=now)
-    current_points = _lineup_points(current, roster)
-    outcomes: list[ChangeOutcome] = []
+    # Every change is checked before any of them is priced, so a malformed one
+    # is refused without the roster search behind the rest being spent.
+    checks = []
     for change in changes:
         check = validate_transaction(
-            named, change, rostered=len(roster), capacity=capacity, now=now
+            named, change, rostered=len(players), capacity=capacity, now=now
         )
-        if not check.legal:
-            outcomes.append(
-                ChangeOutcome(
-                    name=change.name,
-                    check=check,
-                    lineup=None,
-                    lineup_points=None,
-                    gain=None,
-                )
-            )
-            continue
-        if not change.add <= pool.keys():
+        if check.legal and not change.add <= pool.keys():
             raise ValueError(
                 f"change '{change.name}' adds players it supplies no figures "
                 f"for: {sorted(change.add - pool.keys())}"
             )
+        checks.append(check)
+
+    current = optimize_current_lineup(players, starting_slots=starting_slots, now=now)
+    outcomes: list[ChangeOutcome] = []
+    for change, check in zip(changes, checks, strict=True):
+        if not check.legal:
+            outcomes.append(
+                ChangeOutcome(name=change.name, check=check, lineup=None, gain=None)
+            )
+            continue
         after = [
-            player
-            for player_id, player in roster.items()
-            if player_id not in change.drop
+            player for player in players if player.player_id not in change.drop
         ] + [pool[player_id] for player_id in sorted(change.add)]
         lineup = optimize_current_lineup(after, starting_slots=starting_slots, now=now)
-        points = _lineup_points(lineup, {player.player_id: player for player in after})
         outcomes.append(
             ChangeOutcome(
                 name=change.name,
                 check=check,
                 lineup=lineup,
-                lineup_points=points,
                 gain=(
                     None
-                    if points is None or current_points is None
-                    else points - current_points
+                    if lineup.total_points is None or current.total_points is None
+                    else lineup.total_points - current.total_points
                 ),
             )
         )
-    return RosterChangeComparison(
-        current=current, current_points=current_points, changes=tuple(outcomes)
-    )
-
-
-def _lineup_points(
-    lineup: OptimalLineup, roster: Mapping[int, LineupCandidate]
-) -> float | None:
-    """What every seat this lineup fills is projected for together, and nothing
-    where one of them holds a player ESPN publishes no figure for. A sum that
-    counted him as zero would read as measured."""
-    worth = 0.0
-    for placement in lineup.placements:
-        projection = roster[placement.player_id].projection
-        if projection is None:
-            return None
-        worth += projection
-    return worth
+    return RosterChangeComparison(current=current, changes=tuple(outcomes))

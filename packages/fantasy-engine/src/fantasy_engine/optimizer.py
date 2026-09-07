@@ -59,6 +59,12 @@ class OptimalLineup:
     change that gains nothing is still here when it keeps a seat swappable for
     longer, which is what the roster is left holding."""
 
+    total_points: float | None
+    """What every seat this lineup fills is projected for together, which is
+    what two rosters are compared on: the seats below cover what a decision can
+    still reach, and that is a different set on each roster. Withheld on the
+    same terms as `recommended_points`."""
+
     recommended_points: float | None
     """What the movable seats are projected for once the changes are made, and
     nothing where one of them holds a player ESPN publishes no figure for. A
@@ -393,6 +399,7 @@ def _solve(
     return OptimalLineup(
         placements=placements,
         changes=checked.moves,
+        total_points=_total(roster[placement.player_id] for placement in placements),
         recommended_points=recommended,
         current_points=current,
         gain=(

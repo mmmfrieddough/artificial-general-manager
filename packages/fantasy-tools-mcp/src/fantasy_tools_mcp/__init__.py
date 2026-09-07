@@ -17,6 +17,7 @@ from espn_fantasy import (
     League,
     NflSeasonSchedule,
     Player,
+    Roster,
     StatLine,
     TeamWeekKind,
     read_draft_record,
@@ -143,6 +144,7 @@ class LineupCheck:
 class LineupOptimum:
     placements: tuple[SlotPlacement, ...]
     changes: tuple[MoveRow, ...]
+    total_points: float | None
     recommended_points: float | None
     current_points: float | None
     gain: float | None
@@ -195,19 +197,17 @@ class ProposedChange:
 
 
 @dataclass(frozen=True)
-class ChangeOutcome:
+class ChangeOutcomeRow:
     name: str
     check: TransactionCheckRow
     lineup: LineupOptimum | None
-    lineup_points: float | None
     gain: float | None
 
 
 @dataclass(frozen=True)
 class RosterChangeReport:
     current: LineupOptimum
-    current_points: float | None
-    changes: tuple[ChangeOutcome, ...]
+    changes: tuple[ChangeOutcomeRow, ...]
 
 
 @dataclass(frozen=True)
@@ -283,6 +283,7 @@ def _optimum_row(reads: LineupReads, lineup: OptimalLineup) -> LineupOptimum:
             for placement in lineup.placements
         ),
         changes=_move_rows(reads, lineup.changes),
+        total_points=lineup.total_points,
         recommended_points=lineup.recommended_points,
         current_points=lineup.current_points,
         gain=lineup.gain,
@@ -291,6 +292,12 @@ def _optimum_row(reads: LineupReads, lineup: OptimalLineup) -> LineupOptimum:
         unprojected=lineup.unprojected,
         deadline=_deadline_row(lineup.deadline),
     )
+
+
+def _projected_points(line: StatLine | None) -> float | None:
+    """ESPN publishes no figure for every player, and a line it does publish
+    can still carry none."""
+    return None if line is None else line.points
 
 
 def _check_row(check: TransactionCheck) -> TransactionCheckRow:
@@ -306,10 +313,6 @@ def _check_row(check: TransactionCheck) -> TransactionCheckRow:
         open_spots_after=check.open_spots_after,
         deadline=_deadline_row(check.deadline),
     )
-
-
-def _projected(line: StatLine | None) -> float | None:
-    return None if line is None else line.points
 
 
 def open_connection() -> EspnHttpClient:
@@ -347,15 +350,11 @@ def _game_for(
     platform's own flag for the action being taken, which ESPN reports
     separately for a lineup change and for a roster move.
 
-    ESPN lists free agents with no current NFL club at all, under club zero.
-    Nothing locks one of them, and read off the schedule he would instead read
-    as a club whose week is unpublished, which caveats a deadline that is
-    exact.
+    A free agent on no club at all is the third case, and nothing locks him
+    either.
     """
-    if not player.pro_team_id:
-        return None
     week = schedule.team_week(player.pro_team_id, scoring_period)
-    if week.kind is TeamWeekKind.BYE:
+    if week.kind in (TeamWeekKind.BYE, TeamWeekKind.NO_CLUB):
         return None
     return PlayerGame(
         kickoff=None if week.game is None else week.game.kickoff,
@@ -459,14 +458,10 @@ def build_server(
         rounds = schedule.slot_count // league.size
         return league, board_of(league, pool, rounds), pool
 
-    async def lineup_of(installation: Installation) -> LineupReads:
-        """Your roster as a lineup decision needs it, against the period in play.
-
-        The kickoff each lock is read from comes from the NFL schedule, which
-        no agent-facing read publishes, and the projection is the weekly one
-        ESPN attaches to the roster for this period rather than the season
-        figure beside it.
-        """
+    async def roster_reads(
+        installation: Installation,
+    ) -> tuple[League, Roster, NflSeasonSchedule]:
+        """Everything a decision about your own roster is taken against."""
         league = await league_of(installation)
         roster = await read_roster(
             espn,
@@ -475,7 +470,22 @@ def build_server(
             team_id=installation.team_id,
             scoring_period=league.current_scoring_period,
         )
-        schedule = await read_nfl_season_schedule(espn, season=installation.season)
+        return (
+            league,
+            roster,
+            await read_nfl_season_schedule(espn, season=installation.season),
+        )
+
+    def lineup_reads(
+        league: League, roster: Roster, schedule: NflSeasonSchedule
+    ) -> LineupReads:
+        """Your roster as a lineup decision needs it, against the period in play.
+
+        The kickoff each lock is read from comes from the NFL schedule, which
+        no agent-facing read publishes, and the projection is the weekly one
+        ESPN attaches to the roster for this period rather than the season
+        figure beside it.
+        """
         names = league.roster.lineup_slot_names
         period = league.current_scoring_period
         return LineupReads(
@@ -496,14 +506,15 @@ def build_server(
                         scoring_period=period,
                         locked=entry.player.lineup_locked,
                     ),
-                    projection=(
-                        None if entry.projection is None else entry.projection.points
-                    ),
+                    projection=_projected_points(entry.projection),
                 )
                 for entry in roster.entries
                 if entry.lineup_slot_id != INJURED_RESERVE_SLOT
             ),
         )
+
+    async def lineup_of(installation: Installation) -> LineupReads:
+        return lineup_reads(*await roster_reads(installation))
 
     async def transaction_of(
         installation: Installation, player_ids: Sequence[int]
@@ -519,16 +530,8 @@ def build_server(
         An id ESPN does not know is refused, since a transaction answered
         without him would be answered about a different transaction.
         """
-        lineup = await lineup_of(installation)
-        league = await league_of(installation)
-        roster = await read_roster(
-            espn,
-            season=installation.season,
-            league_id=installation.league_id,
-            team_id=installation.team_id,
-            scoring_period=league.current_scoring_period,
-        )
-        schedule = await read_nfl_season_schedule(espn, season=installation.season)
+        league, roster, schedule = await roster_reads(installation)
+        lineup = lineup_reads(league, roster, schedule)
         period = league.current_scoring_period
         wanted = sorted(set(player_ids))
         # An empty id set reaches ESPN as a filter naming nobody and no bound,
@@ -565,11 +568,7 @@ def build_server(
 
         return TransactionReads(
             lineup=lineup,
-            capacity=sum(
-                count
-                for slot, count in league.roster.lineup_slot_counts.items()
-                if slot != INJURED_RESERVE_SLOT
-            ),
+            capacity=league.roster.roster_capacity,
             named=tuple(
                 TransactionPlayer(
                     player_id=player_id,
@@ -594,7 +593,7 @@ def build_server(
                         scoring_period=period,
                         locked=player.lineup_locked,
                     ),
-                    projection=_projected(
+                    projection=_projected_points(
                         player.pregame_projection(
                             season=installation.season, scoring_period=period
                         )
@@ -1061,9 +1060,8 @@ def build_server(
         )
         return RosterChangeReport(
             current=_optimum_row(reads.lineup, simulated.current),
-            current_points=simulated.current_points,
             changes=tuple(
-                ChangeOutcome(
+                ChangeOutcomeRow(
                     name=outcome.name,
                     check=_check_row(outcome.check),
                     lineup=(
@@ -1071,7 +1069,6 @@ def build_server(
                         if outcome.lineup is None
                         else _optimum_row(reads.lineup, outcome.lineup)
                     ),
-                    lineup_points=outcome.lineup_points,
                     gain=outcome.gain,
                 )
                 for outcome in simulated.changes

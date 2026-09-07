@@ -39,7 +39,7 @@ RB_SLOTS = frozenset({RB_SLOT, FLEX, BENCH})
 WR_SLOTS = frozenset({WR_SLOT, FLEX, BENCH})
 
 QB, RB, WR, FLEX_RUNNER, BENCH_RECEIVER, BENCH_RUNNER = 1, 2, 3, 4, 5, 6
-UPGRADE, SCRUB, UNPROJECTED, RIVAL, RESERVE = 7, 8, 9, 10, 11
+UPGRADE, UNPROJECTED, RIVAL, RESERVE = 7, 8, 9, 10
 
 
 def candidate(
@@ -70,7 +70,6 @@ BEST_NOW = 20.0 + 15.0 + 12.0 + 10.0
 
 AVAILABLE = (
     candidate(UPGRADE, WR_SLOTS, BENCH, 14.0),
-    candidate(SCRUB, RB_SLOTS, BENCH, 1.0),
     candidate(UNPROJECTED, WR_SLOTS, BENCH, None),
     candidate(RIVAL, RB_SLOTS, BENCH, 9.0),
 )
@@ -88,7 +87,6 @@ FACTS = (
     TransactionPlayer(QB, Holding.ROSTERED, PlayerGame(kickoff=THURSDAY)),
     TransactionPlayer(RESERVE, Holding.INJURED_RESERVE, PlayerGame(kickoff=SUNDAY)),
     TransactionPlayer(UPGRADE, Holding.AVAILABLE, PlayerGame(kickoff=SUNDAY)),
-    TransactionPlayer(SCRUB, Holding.AVAILABLE, PlayerGame(kickoff=SUNDAY)),
     TransactionPlayer(UNPROJECTED, Holding.AVAILABLE, PlayerGame(kickoff=SUNDAY)),
     TransactionPlayer(RIVAL, Holding.HELD_ELSEWHERE, PlayerGame(kickoff=SUNDAY)),
 )
@@ -123,9 +121,10 @@ def test_a_pair_is_worth_the_lineup_it_leaves_rather_than_the_player_it_takes() 
     )
     outcome = simulated.changes[0]
 
-    assert simulated.current_points == pytest.approx(BEST_NOW)
+    assert simulated.current.total_points == pytest.approx(BEST_NOW)
     assert outcome.check.legal
-    assert outcome.lineup_points == pytest.approx(20.0 + 15.0 + 14.0 + 12.0)
+    assert outcome.lineup is not None
+    assert outcome.lineup.total_points == pytest.approx(20.0 + 15.0 + 14.0 + 12.0)
     assert outcome.gain == pytest.approx(14.0 - 10.0)
     assert outcome.check.open_spots_after == 0
 
@@ -200,10 +199,10 @@ def test_a_gain_is_withheld_where_a_seat_holds_a_player_with_no_figure() -> None
     )
     outcome = simulated.changes[0]
 
-    assert simulated.current_points is None
+    assert simulated.current.total_points is None
     assert outcome.check.legal
     assert outcome.lineup is not None
-    assert outcome.lineup_points is None
+    assert outcome.lineup.total_points is None
     assert outcome.gain is None
 
 

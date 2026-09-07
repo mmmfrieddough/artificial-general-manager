@@ -18,7 +18,7 @@ from league_fixture import LATE_TEAM, connection, install, player
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 
-LOCKED_QUARTERBACK, RUNNER, FLEX_RUNNER, BENCH_RUNNER = 101, 102, 103, 104
+LOCKED_QUARTERBACK, RUNNER, FLEX_RUNNER = 101, 102, 103
 BENCH_RECEIVER, RESERVE_RUNNER = 105, 106
 RIVAL_RECEIVER = 204
 FREE_RUNNER = 302
@@ -128,9 +128,9 @@ def test_a_pair_is_priced_on_this_week_and_on_the_whole_resulting_lineup() -> No
     )
     outcome = report["changes"][0]
 
-    assert report["current_points"] == pytest.approx((300 + 200 + 150) / WEEKS)
+    assert report["current"]["total_points"] == pytest.approx((300 + 200 + 150) / WEEKS)
     assert outcome["check"]["legal"]
-    assert outcome["lineup_points"] == pytest.approx((300 + 400 + 200) / WEEKS)
+    assert outcome["lineup"]["total_points"] == pytest.approx((300 + 400 + 200) / WEEKS)
     assert outcome["gain"] == pytest.approx((400 + 200 - 200 - 150) / WEEKS)
     assert outcome["check"]["open_spots_after"] == 0
 

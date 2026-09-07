@@ -35,9 +35,18 @@ class ProTeam:
     bye_week: int | None
 
 
+FREE_AGENT_TEAM = 0
+"""ESPN's placeholder club, which every player no NFL team has is listed
+under."""
+
+
 class TeamWeekKind(Enum):
     GAME = auto()
     BYE = auto()
+    NO_CLUB = auto()
+    """The placeholder club, so nothing is scheduled for him at all. A bye is
+    a week off from a team he is on; this is no team."""
+
     UNKNOWN = auto()
 
 
@@ -56,7 +65,10 @@ class NflSeasonSchedule:
     """
 
     def team_week(self, team_id: int, scoring_period: int) -> TeamWeek:
-        """What a team is doing in one week: playing, on bye, or not published."""
+        """What a team is doing in one week: playing, on bye, on no club at
+        all, or not published."""
+        if team_id == FREE_AGENT_TEAM:
+            return TeamWeek(kind=TeamWeekKind.NO_CLUB, game=None)
         game = self.games.get((team_id, scoring_period))
         if game is not None:
             return TeamWeek(kind=TeamWeekKind.GAME, game=game)

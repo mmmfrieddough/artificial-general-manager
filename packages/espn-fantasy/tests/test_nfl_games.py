@@ -63,11 +63,13 @@ def test_a_bye_is_reported_only_where_espn_declared_one() -> None:
     assert schedule.team_week(11, 5).kind is TeamWeekKind.UNKNOWN
 
 
-def test_the_free_agent_placeholder_reports_no_bye() -> None:
+def test_the_free_agent_placeholder_is_no_club_rather_than_a_bye() -> None:
+    # Read as an unpublished week, a player on no club reads as movable at an
+    # hour nobody can state, which caveats a deadline that is exact.
     schedule = parse_nfl_season_schedule(payload())
 
     assert schedule.teams[0].bye_week is None
-    assert schedule.team_week(0, 1).kind is TeamWeekKind.UNKNOWN
+    assert schedule.team_week(0, 1).kind is TeamWeekKind.NO_CLUB
 
 
 def test_a_game_listed_under_one_side_still_answers_for_the_other() -> None:

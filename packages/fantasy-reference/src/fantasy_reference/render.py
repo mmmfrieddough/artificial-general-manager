@@ -186,6 +186,8 @@ def _game_phrase(
     week = nfl.team_week(team_id, scoring_period)
     if week.kind is TeamWeekKind.BYE:
         return "on bye"
+    if week.kind is TeamWeekKind.NO_CLUB:
+        return "on no NFL club"
     game = week.game
     if game is None:
         return "no game published"
