@@ -46,8 +46,6 @@ def test_the_injection_leaves_delivery_suppressed() -> None:
 
 
 def test_the_injection_carries_an_idempotency_key_naming_the_event() -> None:
-    # A required field, and the thing that collapses a repeat while the run it
-    # started is still live.
     assert delivery()._injection(EVENT)["idempotencyKey"] == (
         f"{TRANSACTION_EXECUTED}:{EVENT.subject}"
     )

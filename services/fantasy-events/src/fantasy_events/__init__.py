@@ -35,8 +35,6 @@ from .gateway import DeliveryFailed, configured_delivery
 SERVICE = "fantasy-events"
 
 TRANSACTIONS = "espn.transactions"
-"""What the transaction history's checkpoints are kept under, before the league
-it is reading is appended."""
 
 POLL_INTERVAL = 300.0
 """Seconds between polls. ESPN stamps a waiver run to the millisecond, so this
@@ -145,11 +143,10 @@ async def _announce(
         try:
             await deliver(event)
         except DeliveryFailed as failure:
-            # The checkpoint stays where it is and the next poll offers this
-            # event again. Nothing here distinguishes a refusal worth retrying
-            # from one that is not: an injection is the same shape every time,
-            # so a rejection is a fact about this installation rather than
-            # about this event, and it will still be true for the next one.
+            # Nothing here distinguishes a refusal worth retrying from one that
+            # is not: an injection is the same shape every time, so a rejection
+            # is a fact about this installation rather than about this event,
+            # and it will still be true for the next one.
             _logger.warning(
                 "event undelivered",
                 extra={"subject": event.subject, "detail": str(failure)},

@@ -29,7 +29,6 @@ class SqliteEventCheckpoints:
         self._connection = connection
 
     def established(self, source: str) -> bool:
-        """Whether this source has ever been read here."""
         return (
             self._connection.execute(
                 "SELECT 1 FROM event_sources WHERE source = ?", (source,)
@@ -57,7 +56,6 @@ class SqliteEventCheckpoints:
             )
 
     def delivered(self, source: str) -> set[str]:
-        """Every subject this source has already delivered."""
         return {
             row[0]
             for row in self._connection.execute(
@@ -66,8 +64,7 @@ class SqliteEventCheckpoints:
         }
 
     def record(self, source: str, subject: str) -> None:
-        """Mark one subject delivered. The caller does this after it has gone,
-        never before."""
+        """The caller does this after the subject has gone, never before."""
         self._connection.execute(
             "INSERT OR IGNORE INTO event_checkpoints (source, subject, recorded_at)"
             " VALUES (?, ?, ?)",

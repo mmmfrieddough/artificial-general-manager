@@ -222,9 +222,9 @@ async def test_a_transaction_that_appeared_between_polls_reaches_delivery() -> N
 async def test_a_transaction_that_landed_while_the_service_was_down_is_announced() -> (
     None
 ):
-    # The point of keeping the checkpoint: the in-memory set this replaced made
-    # a restart adopt whatever ESPN then showed, and the owner never heard
-    # about anything that happened while the process was stopped.
+    # A restart that adopted whatever ESPN then showed would lose everything
+    # that happened while the process was stopped, which is the whole of what
+    # the kept checkpoint is for.
     announced: list[Event] = []
 
     await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)

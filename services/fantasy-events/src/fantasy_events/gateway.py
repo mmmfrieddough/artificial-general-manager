@@ -5,10 +5,6 @@ nothing afterwards, so that acknowledgement is the whole of what delivery can
 observe. A checkpoint advances on it. What happens past it is best effort: an
 acknowledged turn interrupted by a Gateway restart is not resumed, and nothing
 reports that its work went missing.
-
-An injection names the channel and recipient it answers on. Without that the
-Gateway resolves the turn's source, which for an injection is this connection,
-and the agent's reply arrives back here while the owner hears nothing.
 """
 
 import asyncio
@@ -51,7 +47,12 @@ _logger = logging.getLogger(__name__)
 
 
 class NotConfigured(Exception):
-    """A value delivery cannot be attempted without."""
+    """A value delivery cannot be attempted without.
+
+    Not `fantasy_state.NotConfigured`, which the poll loop catches and waits
+    out. A league arrives once the owner connects one; a missing token is the
+    deployment being wrong, and this one is meant to reach nobody.
+    """
 
 
 class DeliveryFailed(Exception):
@@ -59,12 +60,7 @@ class DeliveryFailed(Exception):
 
 
 def _message(event: Event) -> str:
-    """The envelope, and the one thing the receiving turn must do with it.
-
-    A thin event says that something changed. It is not the state to decide
-    from, and a turn treating it as such would be reasoning about a league as
-    it stood when the poll ran.
-    """
+    """The envelope, and the one thing the receiving turn must do with it."""
     return (
         f"Fantasy event: {json.dumps(asdict(event), sort_keys=True)}\n"
         "This names what changed and carries no league state. "
@@ -73,12 +69,7 @@ def _message(event: Event) -> str:
 
 
 class GatewayDelivery:
-    """One connection, opened to carry one event and closed after it.
-
-    Events are minutes apart at their fastest, so a held connection would spend
-    its life idle, and every reconnect, gap, and liveness concern that comes
-    with one would be bought for nothing.
-    """
+    """One connection, opened to carry one event and closed after it."""
 
     def __init__(self, *, token: str, owner: str) -> None:
         self._token = token
@@ -119,6 +110,9 @@ class GatewayDelivery:
         return {
             "sessionKey": f"{CHANNEL}:{self._owner}",
             "message": _message(event),
+            # Without these the Gateway resolves the turn's source, which for
+            # an injection is this connection, and the agent's reply arrives
+            # back here while the owner hears nothing.
             "originatingChannel": CHANNEL,
             "originatingTo": self._owner,
             # Collapses a repeat while the run is live and returns the finished
@@ -142,8 +136,6 @@ async def _request(
             frame = json.loads(await socket.recv())
             # The Gateway opens with a pairing challenge and interleaves its
             # own events, so only the answer carrying this id is the answer.
-            # A frame that is not an object is one of those to skip rather
-            # than something to read fields off.
             if not isinstance(frame, dict):
                 continue
             if frame.get("type") != "res" or frame.get("id") != request_id:

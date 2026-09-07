@@ -49,8 +49,6 @@ def test_what_was_recorded_survives_reopening_the_file(tmp_path: Path) -> None:
 
 
 def test_sources_do_not_read_each_other(tmp_path: Path) -> None:
-    # Adding a source is naming one, so nothing may leak between two names the
-    # schema has never heard of.
     checkpoints = open_event_checkpoints(tmp_path / "durable.sqlite3")
 
     checkpoints.establish(TRANSACTIONS, ["a"])
