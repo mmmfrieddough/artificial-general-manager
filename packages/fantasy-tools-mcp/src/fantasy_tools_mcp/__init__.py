@@ -29,21 +29,27 @@ from espn_fantasy import (
 from espn_fantasy.transport import EspnHttpClient
 from fantasy_engine import (
     BaselineError,
+    BindingDeadline,
     BoardCandidate,
     Deviation,
     DraftedPick,
-    LineupPlayer,
+    LineupCandidate,
+    Move,
+    OptimalLineup,
     Placement,
     PlayerGame,
     Position,
     RosterPlayer,
     RosterRanking,
+    Scenario,
     SeasonProjection,
     ValueBoard,
     build_deviation_log,
     build_value_board,
     calibrate_baselines,
+    compare_lineup_scenarios,
     convert_preseason_projections,
+    optimize_current_lineup,
     rank_rosters,
     refuse_unsupported_board_lineup,
     validate_lineup_change,
@@ -123,6 +129,107 @@ class LineupCheck:
     moves: tuple[MoveRow, ...]
     deadline: DeadlineRow
     vacant: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class LineupOptimum:
+    placements: tuple[SlotPlacement, ...]
+    changes: tuple[MoveRow, ...]
+    recommended_points: float
+    current_points: float
+    gain: float
+    locked_points: float
+    vacant: tuple[str, ...]
+    unprojected: tuple[int, ...]
+    deadline: DeadlineRow
+
+
+@dataclass(frozen=True)
+class LineupScenario:
+    name: str
+    without: tuple[int, ...] = ()
+    require: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class ScenarioCost:
+    name: str
+    lineup: LineupOptimum | None
+    cost: float | None
+
+
+@dataclass(frozen=True)
+class ScenarioReport:
+    baseline: LineupOptimum
+    scenarios: tuple[ScenarioCost, ...]
+
+
+@dataclass(frozen=True)
+class LineupReads:
+    """The league facts a lineup decision is taken against."""
+
+    slot_names: Mapping[int, str]
+    slot_ids: Mapping[str, int]
+    """Every slot this league carries, by the name it carries it under."""
+
+    starting: Mapping[int, int]
+    players: tuple[LineupCandidate, ...]
+
+    def slot_id(self, named: str) -> int:
+        if named not in self.slot_ids:
+            raise ValueError(
+                f"this league fields no slot named {named!r}; it starts "
+                + ", ".join(
+                    sorted(slot_name(self.slot_names, slot) for slot in self.starting)
+                )
+            )
+        return self.slot_ids[named]
+
+    def named(self, slot: int) -> str:
+        return slot_name(self.slot_names, slot)
+
+    def named_or_none(self, slot: int | None) -> str | None:
+        """A move leaves or enters the started slots without naming one."""
+        return None if slot is None else self.named(slot)
+
+
+def _move_rows(reads: LineupReads, moves: Sequence[Move]) -> tuple[MoveRow, ...]:
+    return tuple(
+        MoveRow(
+            player_id=move.player_id,
+            from_slot=reads.named_or_none(move.from_slot),
+            to_slot=reads.named_or_none(move.to_slot),
+        )
+        for move in moves
+    )
+
+
+def _deadline_row(deadline: BindingDeadline) -> DeadlineRow:
+    return DeadlineRow(
+        at=deadline.at,
+        players=deadline.players,
+        locked=deadline.locked,
+        unscheduled=deadline.unscheduled,
+    )
+
+
+def _optimum_row(reads: LineupReads, lineup: OptimalLineup) -> LineupOptimum:
+    return LineupOptimum(
+        placements=tuple(
+            SlotPlacement(
+                slot=reads.named(placement.slot), player_id=placement.player_id
+            )
+            for placement in lineup.placements
+        ),
+        changes=_move_rows(reads, lineup.changes),
+        recommended_points=lineup.recommended_points,
+        current_points=lineup.current_points,
+        gain=lineup.gain,
+        locked_points=lineup.locked_points,
+        vacant=tuple(reads.named(slot) for slot in lineup.vacant),
+        unprojected=lineup.unprojected,
+        deadline=_deadline_row(lineup.deadline),
+    )
 
 
 def open_connection() -> EspnHttpClient:
@@ -258,6 +365,47 @@ def build_server(
         pool = await pool_of(installation, league)
         rounds = schedule.slot_count // league.size
         return league, board_of(league, pool, rounds), pool
+
+    async def lineup_of(installation: Installation) -> LineupReads:
+        """Your roster as a lineup decision needs it, against the period in play.
+
+        The kickoff each lock is read from comes from the NFL schedule, which
+        no agent-facing read publishes, and the projection is the weekly one
+        ESPN attaches to the roster for this period rather than the season
+        figure beside it.
+        """
+        league = await league_of(installation)
+        roster = await read_roster(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            team_id=installation.team_id,
+            scoring_period=league.current_scoring_period,
+        )
+        schedule = await read_nfl_season_schedule(espn, season=installation.season)
+        names = league.roster.lineup_slot_names
+        period = league.current_scoring_period
+        return LineupReads(
+            slot_names=names,
+            slot_ids={
+                slot_name(names, slot): slot
+                for slot in league.roster.lineup_slot_counts
+            },
+            starting=league.roster.starting_slot_counts,
+            players=tuple(
+                LineupCandidate(
+                    player_id=entry.player.player_id,
+                    eligible_slots=frozenset(entry.player.eligible_slots),
+                    slot=entry.lineup_slot_id,
+                    game=_game_for(schedule, entry.player, scoring_period=period),
+                    projection=(
+                        None if entry.projection is None else entry.projection.points
+                    ),
+                )
+                for entry in roster.entries
+                if entry.lineup_slot_id != INJURED_RESERVE_SLOT
+            ),
+        )
 
     async def picks_of(installation: Installation) -> tuple[DraftedPick, ...]:
         record = await read_draft_record(
@@ -448,79 +596,144 @@ def build_server(
         A lineup naming a slot this league does not field is refused rather
         than answered.
         """
-        installation = read_installation()
-        league = await league_of(installation)
-        roster = await read_roster(
-            espn,
-            season=installation.season,
-            league_id=installation.league_id,
-            team_id=installation.team_id,
-            scoring_period=league.current_scoring_period,
-        )
-        schedule = await read_nfl_season_schedule(espn, season=installation.season)
-        names = league.roster.lineup_slot_names
-        ids = {
-            slot_name(names, slot): slot for slot in league.roster.lineup_slot_counts
-        }
-        starting = league.roster.starting_slot_counts
-
-        def slot_id(named: str) -> int:
-            if named not in ids:
-                raise ValueError(
-                    f"this league fields no slot named {named!r}; it starts "
-                    + ", ".join(sorted(slot_name(names, s) for s in starting))
-                )
-            return ids[named]
-
-        period = league.current_scoring_period
-        players = [
-            LineupPlayer(
-                player_id=entry.player.player_id,
-                eligible_slots=frozenset(entry.player.eligible_slots),
-                slot=entry.lineup_slot_id,
-                game=_game_for(schedule, entry.player, scoring_period=period),
-            )
-            for entry in roster.entries
-            if entry.lineup_slot_id != INJURED_RESERVE_SLOT
-        ]
+        reads = await lineup_of(read_installation())
         checked = validate_lineup_change(
-            players,
+            reads.players,
             [
-                Placement(slot=slot_id(placement.slot), player_id=placement.player_id)
+                Placement(
+                    slot=reads.slot_id(placement.slot), player_id=placement.player_id
+                )
                 for placement in placements
             ],
-            starting_slots=starting,
+            starting_slots=reads.starting,
             now=datetime.now(UTC),
         )
-
-        def named(slot: int | None) -> str | None:
-            return None if slot is None else slot_name(names, slot)
-
         return LineupCheck(
             legal=checked.legal,
             problems=tuple(
                 LineupProblemRow(
                     fault=problem.fault.value,
                     player_id=problem.player_id,
-                    slot=named(problem.slot),
+                    slot=reads.named_or_none(problem.slot),
                 )
                 for problem in checked.problems
             ),
-            moves=tuple(
-                MoveRow(
-                    player_id=move.player_id,
-                    from_slot=named(move.from_slot),
-                    to_slot=named(move.to_slot),
+            moves=_move_rows(reads, checked.moves),
+            deadline=_deadline_row(checked.deadline),
+            vacant=tuple(reads.named(slot) for slot in checked.vacant),
+        )
+
+    @server.tool()
+    async def fantasy_optimize_current_lineup() -> LineupOptimum:
+        """The highest-projected legal lineup your roster can still be set to.
+
+        Your roster, this league's starting slots, each player's eligibility,
+        the kickoff his lock is read from, and ESPN's league-applied projection
+        for him are all read here, against the scoring period in progress. That
+        projection is the only thing a lineup is scored on and there is no
+        substitute for it. A player on injured reserve is activated by a roster
+        move rather than placed by a lineup change and is left out.
+
+        A player whose game has started is left exactly where he is, in his
+        slot or on the bench, and so is a starter ESPN publishes no projection
+        for, since benching him would be an act taken on a number nobody has.
+        Only the seats nobody holds that way are searched. So
+        `recommended_points` and `current_points` cover those seats alone and
+        `gain` is what the changes are worth, while `locked_points` is what the
+        locked seats are projected for, which no decision now reaches.
+
+        `changes` is what to do and is empty where the lineup already is the
+        answer. A change worth nothing in points is still recommended where it
+        keeps a seat swappable for longer: a seat stops being changeable when
+        whoever holds it kicks off, so the players who lock earliest take the
+        slots fewest of this roster can fill and the flex is left to whoever
+        can still be moved. `deadline` is when the changes have to be made by,
+        read over the players they move.
+
+        `vacant` names each seat the answer leaves empty, which happens where
+        nobody left is projected above zero and where nobody eligible is left
+        at all. The platform accepts an empty seat.
+
+        `unprojected` names the players ESPN publishes no projection for who
+        could hold a starting slot. One on the bench is never started, since
+        nothing supports comparing him to a figure nobody published, and while
+        any is named this is the best lineup the published figures support
+        rather than a complete optimum. `fantasy_compare_lineup_scenarios`
+        starts one anyway, or holds out one who holds a seat, but reports no
+        cost for either: neither answer can price what he was worth.
+        """
+        reads = await lineup_of(read_installation())
+        return _optimum_row(
+            reads,
+            optimize_current_lineup(
+                reads.players, starting_slots=reads.starting, now=datetime.now(UTC)
+            ),
+        )
+
+    @server.tool()
+    async def fantasy_compare_lineup_scenarios(
+        scenarios: Sequence[LineupScenario],
+    ) -> ScenarioReport:
+        """What each constraint on your lineup costs against the best one.
+
+        `baseline` is what `fantasy_optimize_current_lineup` answers, from the
+        same reads. Every scenario is that same optimization run again under a
+        constraint, so each carries the best legal lineup meeting it and the
+        `cost` of meeting it in projected points.
+
+        A scenario names the players it holds `without`, which is how a starter
+        who may not play is priced and the fallback to fall back to is found,
+        and the players it must `require`, which is how the owner's own choice
+        is priced and how a player ESPN publishes no projection for is started
+        at all. A required player is placed wherever he fits best rather than
+        in a named slot.
+
+        A scenario naming anybody ESPN publishes no projection for carries no
+        `cost`, since neither answer can price what he was worth. Its lineup
+        still comes back.
+
+        Inside a scenario, `current_points` and `gain` count the seat of a
+        player it holds `without` as already empty, so the gain is what filling
+        that seat is worth rather than what losing him costs. `cost` is the
+        second of those.
+
+        Nothing here is ranked, since a scenario is a contingency as often as a
+        choice: they come back in the order they were asked.
+
+        A scenario no legal lineup can meet carries no lineup and no cost. That
+        is an answer rather than a failure, and it means a player held out or
+        required has already kicked off where he sits, or the required players
+        cannot all be seated at once. A scenario naming somebody who is not on
+        the roster is refused, and so is a call carrying no scenarios.
+        """
+        reads = await lineup_of(read_installation())
+        compared = compare_lineup_scenarios(
+            reads.players,
+            [
+                Scenario(
+                    name=scenario.name,
+                    without=frozenset(scenario.without),
+                    require=frozenset(scenario.require),
                 )
-                for move in checked.moves
+                for scenario in scenarios
+            ],
+            starting_slots=reads.starting,
+            now=datetime.now(UTC),
+        )
+        return ScenarioReport(
+            baseline=_optimum_row(reads, compared.baseline),
+            scenarios=tuple(
+                ScenarioCost(
+                    name=outcome.name,
+                    lineup=(
+                        None
+                        if outcome.lineup is None
+                        else _optimum_row(reads, outcome.lineup)
+                    ),
+                    cost=outcome.cost,
+                )
+                for outcome in compared.scenarios
             ),
-            deadline=DeadlineRow(
-                at=checked.deadline.at,
-                players=checked.deadline.players,
-                locked=checked.deadline.locked,
-                unscheduled=checked.deadline.unscheduled,
-            ),
-            vacant=tuple(slot_name(names, slot) for slot in checked.vacant),
         )
 
     return server
