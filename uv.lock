@@ -434,6 +434,7 @@ version = "0.1.0"
 source = { editable = "packages/fantasy-data" }
 dependencies = [
     { name = "espn-fantasy" },
+    { name = "fantasy-engine" },
     { name = "fantasy-state" },
     { name = "httpx" },
 ]
@@ -441,6 +442,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "espn-fantasy", editable = "packages/espn-fantasy" },
+    { name = "fantasy-engine", editable = "packages/fantasy-engine" },
     { name = "fantasy-state", editable = "packages/fantasy-state" },
     { name = "httpx", specifier = ">=0.28" },
 ]

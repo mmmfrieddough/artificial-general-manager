@@ -363,6 +363,39 @@ attribute of the player, which is what makes a recently traded player the
 hazard `OQ-DATA-02` names. Team must be compared against the ESPN team for the
 same week, and through a mapping rather than string equality.
 
+**Observed**, September 6, 2026, while implementing the join. The 2026 `REG1`
+page writes `AZ` where every 2025 page wrote `ARI`, so the two vocabularies now
+differ in two places rather than one:
+
+| Season | On the page, not on ESPN | ESPN's instead |
+|---|---|---|
+| 2025 | `WAS` | `WSH` |
+| 2026 | `WAS`, `AZ` | `WSH`, `ARI` |
+
+ESPN's 32 were read from
+`lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/2026?view=proTeamSchedules_wl`,
+whose `proTeams` entries carry `location` and `name` beside `abbrev`.
+
+A row's club heading gives a nickname rather than either abbreviation. The
+matchup strip above it pairs the two inside one element:
+
+```html
+<span class="nfl-c-matchup-strip__team-abbreviation"> NE </span>
+<a class="nfl-c-matchup-strip__team-fullname" href="/teams/new-england-patriots/">
+  Patriots </a>
+```
+
+On both the 2025 and the 2026 `REG1` pages there were 16 strips and 32
+headings, every strip fullname equalled a heading exactly, and every strip
+preceded the headings of its own game.
+
+**Derived:** the abbreviation vocabulary moves between seasons, so any fixed
+correspondence to ESPN's is a value that will need maintaining rather than a
+settled fact. The page supplies the nickname-to-abbreviation half itself, which
+leaves only the two ESPN spellings above to be held, and a stale entry there
+costs a club disagreement on an otherwise corroborated row rather than a wrong
+join.
+
 ### 4.4 Position corroborates, and must not gate
 
 **Observed:** NFL.com used 16 position values across the season: WR 796, LB

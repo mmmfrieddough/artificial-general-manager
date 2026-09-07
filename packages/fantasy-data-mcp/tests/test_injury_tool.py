@@ -20,6 +20,8 @@ import fixtures
 SEASON = 2026
 WEEK = 2
 
+LAMB = {"name": "CeeDee Lamb", "club": "DAL", "position": "WR"}
+
 
 @pytest.fixture
 def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -56,26 +58,35 @@ def structured(document: str, arguments: dict[str, Any]) -> Any:
 @pytest.mark.usefixtures("configured")
 def test_a_reported_player_reaches_the_agent_with_the_club_own_words() -> None:
     view = structured(
-        fixtures.PUBLISHED, {"players": ["CeeDee Lamb", "A.J. Brown"], "week": WEEK}
+        fixtures.PUBLISHED,
+        {
+            "players": [
+                LAMB,
+                {"name": "A.J. Brown", "club": "PHI", "position": "WR"},
+            ],
+            "week": WEEK,
+        },
     )
 
     assert view["published"] == "published"
     assert view["reported"] == [
         {
             "player": "CeeDee Lamb",
-            "club": "Cowboys",
+            "club": "DAL",
             "position": "WR",
             "practice": "limited",
             "designation": "questionable",
             "reason": "Ankle",
+            "disagreed": [],
         },
         {
             "player": "A.J. Brown",
-            "club": "Eagles",
+            "club": "PHI",
             "position": "WR",
             "practice": "did_not_participate",
             "designation": "out",
             "reason": "Not injury related - personal matter",
+            "disagreed": [],
         },
     ]
     assert view["season"] == SEASON
@@ -83,12 +94,40 @@ def test_a_reported_player_reaches_the_agent_with_the_club_own_words() -> None:
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_player_whose_name_alone_matched_is_kept_out_of_the_report() -> None:
+    # The report is mostly players no fantasy lineup starts, and a name-only
+    # match would hand this club's defensive tackle to a wide receiver.
+    view = structured(
+        fixtures.PUBLISHED,
+        {
+            "players": [{"name": "Chris Jones", "club": "MIN", "position": "WR"}],
+            "week": WEEK,
+        },
+    )
+
+    assert view["reported"] == []
+    assert view["contradicted"] == ["Chris Jones"]
+    assert view["absent"] == []
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_join_made_over_a_disagreement_says_which_one() -> None:
+    view = structured(
+        fixtures.PUBLISHED,
+        {
+            "players": [{"name": "CeeDee Lamb", "club": "PHI", "position": "WR"}],
+            "week": WEEK,
+        },
+    )
+
+    assert view["reported"][0]["disagreed"] == ["club"]
+
+
+@pytest.mark.usefixtures("configured")
 def test_an_unpublished_page_is_never_reported_as_a_week_nobody_is_hurt_in() -> None:
     # Absence here and absence from a published report read identically, and
     # only `published` separates them.
-    view = structured(
-        fixtures.SCAFFOLD_ONLY, {"players": ["CeeDee Lamb"], "week": WEEK}
-    )
+    view = structured(fixtures.SCAFFOLD_ONLY, {"players": [LAMB], "week": WEEK})
 
     assert view["published"] == "not_published"
     assert view["reported"] == []
@@ -97,10 +136,8 @@ def test_an_unpublished_page_is_never_reported_as_a_week_nobody_is_hurt_in() -> 
 
 @pytest.mark.usefixtures("configured")
 def test_a_club_that_has_not_filed_is_named_beside_its_absent_players() -> None:
-    view = structured(
-        fixtures.PARTIALLY_PUBLISHED, {"players": ["CeeDee Lamb"], "week": WEEK}
-    )
+    view = structured(fixtures.PARTIALLY_PUBLISHED, {"players": [LAMB], "week": WEEK})
 
     assert view["published"] == "published"
     assert view["absent"] == ["CeeDee Lamb"]
-    assert view["clubs_awaited"] == ["Cowboys"]
+    assert view["clubs_awaited"] == ["DAL"]

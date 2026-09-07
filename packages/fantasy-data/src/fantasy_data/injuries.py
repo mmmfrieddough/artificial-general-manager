@@ -9,14 +9,13 @@ every game and all 32 club headings, and carries no tables. Completeness keys
 on tables and rows for that reason.
 """
 
-import re
-import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from html.parser import HTMLParser
 
+from fantasy_engine import Evidence, Identity, join_identity
 from fantasy_state import (
     AvailabilityAuthority,
     GameDesignation,
@@ -47,6 +46,8 @@ validator to revalidate against."""
 
 _WRAPPER = "nfl-o-injury-report__wrap"
 _TEAM_HEADING = "d3-o-section-sub-title"
+_STRIP_ABBREVIATION = "nfl-c-matchup-strip__team-abbreviation"
+_STRIP_FULLNAME = "nfl-c-matchup-strip__team-fullname"
 
 _PRACTICE = {
     "full participation in practice": PracticeParticipation.FULL,
@@ -96,6 +97,12 @@ class _ReportParser(HTMLParser):
     A heading whose table is missing must not absorb the next club's rows,
     which is what a partial publication looks like, so a club is recorded as
     reported only where a table opened beneath its own heading.
+
+    A heading names a club by nickname, which no other source here uses. The
+    matchup strip above it pairs that same nickname with the abbreviation, so
+    the page supplies the translation itself and a club is recorded under the
+    abbreviation. The strip renders for every game whether or not a club has
+    filed, and it renders before the headings it covers.
     """
 
     def __init__(self) -> None:
@@ -104,6 +111,10 @@ class _ReportParser(HTMLParser):
         self.saw_filing = False
         self.teams_awaited: list[str] = []
         self.rows: list[tuple[str, list[str], str | None]] = []
+        self._abbreviations: dict[str, str] = {}
+        self._abbreviation: list[str] | None = None
+        self._fullname: list[str] | None = None
+        self._strip_club: str | None = None
         self._team: str | None = None
         self._club: str | None = None
         self._heading: list[str] | None = None
@@ -122,6 +133,10 @@ class _ReportParser(HTMLParser):
         if _TEAM_HEADING in classes:
             self._close_team()
             self._heading = []
+        elif _STRIP_ABBREVIATION in classes:
+            self._abbreviation = []
+        elif _STRIP_FULLNAME in classes:
+            self._fullname = []
         elif tag == "table":
             self._depth += 1
             if self._team is not None:
@@ -141,8 +156,17 @@ class _ReportParser(HTMLParser):
         if not self.found_wrapper:
             return
         if self._heading is not None and tag == "div":
-            self._team = _text(self._heading) or None
+            self._team = self._club_named(_text(self._heading))
             self._heading = None
+        elif self._abbreviation is not None and tag == "span":
+            self._strip_club = _text(self._abbreviation) or None
+            self._abbreviation = None
+        elif self._fullname is not None and tag == "a":
+            nickname = _text(self._fullname)
+            if nickname and self._strip_club is not None:
+                self._abbreviations[nickname] = self._strip_club
+            self._fullname = None
+            self._strip_club = None
         elif tag == "table":
             self._depth = max(self._depth - 1, 0)
             if not self._depth:
@@ -160,8 +184,17 @@ class _ReportParser(HTMLParser):
     def handle_data(self, data: str) -> None:
         if self._heading is not None:
             self._heading.append(data)
+        elif self._abbreviation is not None:
+            self._abbreviation.append(data)
+        elif self._fullname is not None:
+            self._fullname.append(data)
         elif self._cell is not None and self._filing():
             self._cell.append(data)
+
+    def _club_named(self, nickname: str) -> str | None:
+        """A heading's nickname under the abbreviation the strip paired it with,
+        and under the nickname itself where the strip named no such club."""
+        return self._abbreviations.get(nickname, nickname) or None
 
     def _filing(self) -> bool:
         """Inside the club's own table rather than one nested in a cell of it,
@@ -273,54 +306,72 @@ async def read_weekly_report(
     )
 
 
-_SUFFIXES = frozenset({"jr", "sr", "ii", "iii", "iv", "v"})
+_PROVIDER_CLUBS = {"ARI": "AZ", "WSH": "WAS"}
+"""ESPN's club abbreviations under the ones this provider writes instead. The
+provider added the second of these between the 2025 and 2026 seasons, so the
+pair is expected to move; a club missing from here disagrees with ESPN rather
+than joining to the wrong player, and the position decides what that costs."""
 
 
-def normalized_name(name: str) -> str:
-    """A player's name reduced to what two sources agree on.
+@dataclass(frozen=True, slots=True)
+class Match:
+    """A row joined to a player asked for, and what the rest of the evidence
+    said about the join."""
 
-    A generational suffix is dropped because one source carries it where the
-    other does not.
-    """
-    folded = (
-        unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
-    )
-    # A full stop and an apostrophe close up rather than separating, because one
-    # source writes `D.K.` where the other writes `DK`; a hyphen separates.
-    bare = folded.replace(".", "").replace("'", "").replace("-", " ")
-    parts = re.sub(r"[^a-z0-9 ]", " ", bare).split()
-    while len(parts) > 2 and parts[-1] in _SUFFIXES:
-        parts.pop()
-    return " ".join(parts)
+    row: WeeklyInjuryReport
+    club: Evidence
+    position: Evidence
 
 
 @dataclass(frozen=True, slots=True)
 class Selection:
-    """The rows asked for, and the names that produced no single one."""
+    """The rows asked for, and the players that produced no single one."""
 
-    rows: tuple[WeeklyInjuryReport, ...]
+    matched: tuple[Match, ...]
     absent: tuple[str, ...]
     """Asked for and carrying no row. On a published report that is a club
     filing nothing about the player, which is not a statement that he is well."""
     ambiguous: tuple[str, ...]
     """Asked for and matching more than one row, which is never resolved by
     picking one."""
+    contradicted: tuple[str, ...]
+    """Asked for, and a row carried the name over another player's club and
+    position both. The name is shared rather than the player being reported."""
 
 
-def find_players(report: InjuryReport, names: Sequence[str]) -> Selection:
-    """The rows for these players, by the name each source publishes."""
-    by_name: dict[str, list[WeeklyInjuryReport]] = {}
-    for row in report.rows:
-        by_name.setdefault(normalized_name(row.player_name), []).append(row)
-    rows: list[WeeklyInjuryReport] = []
+def _as_published(wanted: Identity) -> Identity:
+    if wanted.club is None:
+        return wanted
+    club = _PROVIDER_CLUBS.get(wanted.club.upper(), wanted.club)
+    return Identity(name=wanted.name, club=club, position=wanted.position)
+
+
+def find_players(report: InjuryReport, wanted: Sequence[Identity]) -> Selection:
+    """The rows for these players, joined on the evidence both sources carry."""
+    candidates = tuple(
+        Identity(name=row.player_name, club=row.team, position=row.position)
+        for row in report.rows
+    )
+    matched: list[Match] = []
     absent: list[str] = []
     ambiguous: list[str] = []
-    for name in dict.fromkeys(names):
-        found = by_name.get(normalized_name(name), [])
-        if not found:
-            absent.append(name)
-        elif len(found) > 1:
-            ambiguous.append(name)
+    contradicted: list[str] = []
+    for player in dict.fromkeys(wanted):
+        join = join_identity(_as_published(player), candidates)
+        if join.matched is not None:
+            matched.append(
+                Match(
+                    row=report.rows[join.matched.candidate],
+                    club=join.matched.club,
+                    position=join.matched.position,
+                )
+            )
+        elif join.ambiguous:
+            ambiguous.append(player.name)
+        elif join.contradicted:
+            contradicted.append(player.name)
         else:
-            rows.extend(found)
-    return Selection(tuple(rows), tuple(absent), tuple(ambiguous))
+            absent.append(player.name)
+    return Selection(
+        tuple(matched), tuple(absent), tuple(ambiguous), tuple(contradicted)
+    )

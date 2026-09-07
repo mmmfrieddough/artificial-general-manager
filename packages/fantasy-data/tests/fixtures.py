@@ -1,7 +1,8 @@
 """Weekly injury report pages, hand-written from a real one.
 
 Reduced to the markup the parser keys on: the report wrapper, a unit per game,
-a sub-title per club, and a five-column row per player.
+the matchup strip that names the game's two clubs, a sub-title per club, and a
+five-column row per player.
 """
 
 _ROW = (
@@ -41,6 +42,23 @@ def club(name: str, *rows: str) -> str:
 def awaited(name: str) -> str:
     """A club heading rendered with no table beneath it."""
     return f'<div class="d3-o-section-sub-title"><span>{name}</span></div>'
+
+
+def strip(*clubs: tuple[str, str]) -> str:
+    """The strip above a game, pairing each club's abbreviation with the
+    nickname its heading below repeats. It renders whether or not either club
+    has filed."""
+    return (
+        '<div class="nfl-c-matchup-strip">'
+        + "".join(
+            '<p class="nfl-c-matchup-strip__team-name">'
+            f'<span class="nfl-c-matchup-strip__team-abbreviation"> {abbreviation} </span>'
+            f'<a class="nfl-c-matchup-strip__team-fullname" href="/teams/{nickname}/">'
+            f" {nickname} </a></p>"
+            for abbreviation, nickname in clubs
+        )
+        + "</div>"
+    )
 
 
 def page(*units: str) -> str:
@@ -91,10 +109,51 @@ SMITH = row(
     game="Doubtful",
 )
 
-PUBLISHED = page(club("Cowboys", DIGGS, LAMB), club("Eagles", BROWN, SMITH))
+HARRISON = row(
+    player="Marvin Harrison Jr.",
+    slug="marvin-harrison-jr",
+    position="WR",
+    injury="Concussion",
+    practice="Did Not Participate In Practice",
+    game="Out",
+)
 
-PARTIALLY_PUBLISHED = page(awaited("Cowboys") + club("Eagles", BROWN, SMITH))
+# Two in three rows are at positions no fantasy lineup starts, and some of
+# those players share a name with one it does.
+CHRIS_JONES = row(
+    player="Chris Jones",
+    slug="chris-jones",
+    position="DT",
+    injury="Calf",
+    practice="Limited Participation in Practice",
+    game="Questionable",
+)
 
-SCAFFOLD_ONLY = page(awaited("Cowboys") + awaited("Eagles"))
+DALLAS_AT_PHILADELPHIA = (
+    strip(("DAL", "Cowboys"), ("PHI", "Eagles"))
+    + club("Cowboys", DIGGS, LAMB)
+    + club("Eagles", BROWN, SMITH)
+)
+
+ARIZONA_AT_KANSAS_CITY = (
+    # The provider writes `AZ` where ESPN writes `ARI`.
+    strip(("AZ", "Cardinals"), ("KC", "Chiefs"))
+    + club("Cardinals", HARRISON)
+    + club("Chiefs", CHRIS_JONES)
+)
+
+PUBLISHED = page(DALLAS_AT_PHILADELPHIA, ARIZONA_AT_KANSAS_CITY)
+
+PARTIALLY_PUBLISHED = page(
+    strip(("DAL", "Cowboys"), ("PHI", "Eagles"))
+    + awaited("Cowboys")
+    + club("Eagles", BROWN, SMITH)
+)
+
+SCAFFOLD_ONLY = page(
+    strip(("DAL", "Cowboys"), ("PHI", "Eagles"))
+    + awaited("Cowboys")
+    + awaited("Eagles")
+)
 
 NOT_THE_REPORT = "<html><body><h1>Page not found</h1></body></html>"
