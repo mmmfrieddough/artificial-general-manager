@@ -3,3 +3,6 @@
 
 # Adopt `ruff format`, reflowing the two tools scripts that predated it.
 b5555af6bc1c1eb6c57f2cc6083b97d18bd582c3
+
+# Stop hard-wrapping `openclaw/workspace/`, the files only the agent reads.
+20943f2cd3401ed0b3a7ef70107912721af66a92
