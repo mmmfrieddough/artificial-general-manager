@@ -346,7 +346,14 @@ def _game_for(
     which reads as movable now at an hour nobody can state yet. `locked` is the
     platform's own flag for the action being taken, which ESPN reports
     separately for a lineup change and for a roster move.
+
+    ESPN lists free agents with no current NFL club at all, under club zero.
+    Nothing locks one of them, and read off the schedule he would instead read
+    as a club whose week is unpublished, which caveats a deadline that is
+    exact.
     """
+    if not player.pro_team_id:
+        return None
     week = schedule.team_week(player.pro_team_id, scoring_period)
     if week.kind is TeamWeekKind.BYE:
         return None
@@ -524,14 +531,18 @@ def build_server(
         schedule = await read_nfl_season_schedule(espn, season=installation.season)
         period = league.current_scoring_period
         wanted = sorted(set(player_ids))
-        read = await read_players(
-            espn,
-            season=installation.season,
-            league_id=installation.league_id,
-            scoring_period=period,
-            player_ids=wanted,
-        )
-        found = {player.player_id: player for player in read.players}
+        # An empty id set reaches ESPN as a filter naming nobody and no bound,
+        # which is the whole pool rather than nothing.
+        found = {}
+        if wanted:
+            read = await read_players(
+                espn,
+                season=installation.season,
+                league_id=installation.league_id,
+                scoring_period=period,
+                player_ids=wanted,
+            )
+            found = {player.player_id: player for player in read.players}
         missing = [player_id for player_id in wanted if player_id not in found]
         if missing:
             raise ValueError(f"ESPN knows no player with id {missing}")
@@ -966,10 +977,9 @@ def build_server(
         This is legality alone and says nothing about whether the pair is worth
         making; `fantasy_simulate_roster_change` prices it. A transaction
         naming a player ESPN does not know is refused, and so is one that adds
-        and drops nobody.
+        and drops nobody: taking no action is what every transaction is priced
+        against rather than a transaction of its own.
         """
-        if not add and not drop:
-            raise ValueError("a transaction that adds and drops nobody")
         installation = read_installation()
         reads = await transaction_of(installation, [*add, *drop])
         return _check_row(
@@ -1010,6 +1020,13 @@ def build_server(
         would answer with a number, and the unknown is what there is to say
         instead.
 
+        Inside a change's own lineup, `current_points` and `gain` are about
+        the lineup left to set once the transaction lands: the platform benches
+        what you added and empties the seat you dropped from, so the `gain`
+        there is what setting the lineup afterwards is worth and never what the
+        pair is worth. The pair's worth is the `gain` beside it, and the two
+        can carry opposite signs.
+
         A change that is not legal carries its problems and no lineup, there
         being no roster to answer about. Nothing here is ranked: a purpose
         under the roster policy decides between two pairs as much as the points
@@ -1019,7 +1036,7 @@ def build_server(
         absence coverage is a separate question that it does not answer.
 
         A change naming a player ESPN does not know is refused, and so is a
-        call carrying no changes.
+        call carrying no changes and a change that adds and drops nobody.
         """
         installation = read_installation()
         named = [

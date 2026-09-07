@@ -149,9 +149,15 @@ def validate_transaction(
     `rostered` is how many players the roster holds now and `capacity` how many
     places it has, both with injured reserve out.
 
+    A change that adds and drops nobody is refused rather than answered
+    legal: taking no action is the alternative every transaction is priced
+    against rather than a transaction of its own.
+
     `now` is compared against the kickoffs directly, so all of them are aware
     or all are naive.
     """
+    if not change.add and not change.drop:
+        raise ValueError(f"change '{change.name}' adds and drops nobody")
     facts = {player.player_id: player for player in named}
     if len(facts) != len(named):
         raise ValueError("a player named twice among the transaction's facts")

@@ -25,12 +25,23 @@ FREE_RUNNER = 302
 """A free agent every player on the roster already outscores."""
 
 UPGRADE = 400
+CLUBLESS = 401
 WEEKS = 17
 
 
 @pytest.fixture
 def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     install(tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def clubless_free_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A free agent ESPN lists under no NFL club, which it does for a player
+    between teams."""
+    entry = player(CLUBLESS, "RB", team_id=0, pro_team_id=0, season_points=10.0)
+    monkeypatch.setattr(
+        league_fixture, "EVERY_ENTRY", [*league_fixture.EVERY_ENTRY, entry]
+    )
 
 
 @pytest.fixture
@@ -164,3 +175,21 @@ def test_an_id_espn_does_not_know_is_refused_rather_than_left_out() -> None:
     # and no add, which fits where the real one does not.
     with pytest.raises(ToolError, match="knows no player"):
         call("fantasy_validate_transaction", add=[999999], drop=[BENCH_RECEIVER])
+
+
+@pytest.mark.usefixtures("configured", "clubless_free_agent")
+def test_a_free_agent_with_no_club_is_locked_by_nothing() -> None:
+    # Read off the NFL schedule he is a club whose week is unpublished, which
+    # caveats the deadline as an upper bound when nothing locks him at all.
+    checked = call(
+        "fantasy_validate_transaction", add=[CLUBLESS], drop=[BENCH_RECEIVER]
+    )
+
+    assert checked["legal"]
+    assert checked["deadline"]["unscheduled"] == []
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_change_that_adds_and_drops_nobody_is_refused() -> None:
+    with pytest.raises(ToolError, match="adds and drops nobody"):
+        call("fantasy_simulate_roster_change", changes=[{"name": "do nothing"}])

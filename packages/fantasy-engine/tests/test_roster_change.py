@@ -230,3 +230,16 @@ def test_a_transaction_naming_a_player_it_carries_no_facts_for_is_refused() -> N
             capacity=CAPACITY,
             now=FRIDAY,
         )
+
+
+def test_a_transaction_that_adds_and_drops_nobody_is_refused() -> None:
+    # Taking no action is what the changes are priced against, so answering
+    # this one legal offers a transaction as an option twice.
+    with pytest.raises(ValueError, match="adds and drops nobody"):
+        validate_transaction(
+            FACTS,
+            RosterChange("do nothing"),
+            rostered=len(ROSTER),
+            capacity=CAPACITY,
+            now=FRIDAY,
+        )
