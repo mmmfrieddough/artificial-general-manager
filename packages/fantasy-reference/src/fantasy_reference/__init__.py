@@ -10,6 +10,7 @@ import sqlite3
 from datetime import UTC, datetime
 
 from espn_fantasy.transport import EspnHttpClient
+from fantasy_data import CACHE_SOURCE, PageClient, open_client
 from fantasy_state import (
     Installation,
     NotConfigured,
@@ -17,12 +18,14 @@ from fantasy_state import (
     UnknownSchema,
     open_espn_cache,
     open_projections,
+    open_read_cache,
     read_credentials,
     read_installation,
+    state_path,
 )
 from fantasy_telemetry import configure, log_file
 
-from .assembly import DatasetState, Snapshot, SourceNote, assemble
+from .assembly import DatasetState, Inactives, Snapshot, SourceNote, assemble
 from .render import CLOSING, OPENING, render
 
 SERVICE = "fantasy-reference"
@@ -34,6 +37,7 @@ __all__ = [
     "OPENING",
     "SERVICE",
     "DatasetState",
+    "Inactives",
     "Snapshot",
     "SourceNote",
     "assemble",
@@ -55,16 +59,24 @@ def _projections() -> SqliteProjectionObservations | None:
         return None
 
 
+def _inactives() -> PageClient:
+    """The same shared cache the data MCP reads this provider through, so one
+    retrieval serves the turn and the tool both."""
+    return open_client(open_read_cache(state_path(), source=CACHE_SOURCE))
+
+
 async def _assemble(installation: Installation) -> Snapshot:
     # Composed the way every process in this installation composes it, or they
     # stop sharing documents and their combined traffic outgrows the policy the
     # transport is sized for.
     http = EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
     projections = _projections()
+    inactives = _inactives()
     try:
-        return await assemble(http, installation, projections)
+        return await assemble(http, installation, projections, inactives)
     finally:
         await http.aclose()
+        await inactives.aclose()
         if projections is not None:
             projections.close()
 

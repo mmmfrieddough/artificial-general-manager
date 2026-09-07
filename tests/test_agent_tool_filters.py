@@ -6,6 +6,7 @@ from pathlib import Path
 
 import anyio
 import espn_fantasy_mcp
+import fantasy_data_mcp
 import fantasy_tools_mcp
 import pytest
 from mcp.server.mcpserver import MCPServer
@@ -15,6 +16,7 @@ CONFIG = Path(__file__).resolve().parent.parent / "openclaw/config/openclaw.json
 
 SERVERS: dict[str, Callable[[], MCPServer]] = {
     "espn-fantasy": espn_fantasy_mcp.build_server,
+    "fantasy-data": fantasy_data_mcp.build_server,
     "fantasy-tools": fantasy_tools_mcp.build_server,
 }
 
