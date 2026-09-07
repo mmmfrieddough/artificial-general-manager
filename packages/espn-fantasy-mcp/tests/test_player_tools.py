@@ -279,6 +279,8 @@ def test_a_player_is_named_rather_than_numbered_and_says_who_holds_him() -> None
     # Slots 3, 7, 20 and 21 are ones this league does not start.
     assert player["eligible"] == ["RB", "FLEX"]
     assert player["locks"] == ["trade"]
+    # Detroit's bye rather than the first one the season document lists.
+    assert player["bye_week"] == 8
 
 
 @pytest.mark.usefixtures("configured")

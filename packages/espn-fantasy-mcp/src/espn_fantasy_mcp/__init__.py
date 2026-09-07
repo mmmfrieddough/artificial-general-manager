@@ -18,6 +18,9 @@ from espn_fantasy import (
     DraftSchedule,
     EspnCredentials,
     FantasyLeague,
+    LeagueSchedule,
+    Matchup,
+    MatchupSide,
     Player,
     ProTeam,
     Roster,
@@ -34,6 +37,7 @@ from espn_fantasy import (
     read_draft_schedule,
     read_fan_leagues,
     read_league,
+    read_league_schedule,
     read_nfl_season_schedule,
     read_players,
     read_roster,
@@ -138,8 +142,8 @@ def _lineup_rules(roster: RosterStructure) -> LineupRules:
 
 PRO_TEAM_MAX_AGE = 21600.0
 """Six hours, in the seconds `max_age` takes. The season document is read for
-the pro-team abbreviations alone, which do not change inside a season, and it
-carries the whole NFL schedule for the three characters a roster row uses."""
+the pro-team abbreviation and bye week, neither of which changes inside a
+season, and it carries the whole NFL schedule for the two."""
 
 
 @dataclass(frozen=True)
@@ -158,6 +162,7 @@ class PlayerRow:
     status: str
     fantasy_team: str | None
     injury: str | None
+    bye_week: int | None
     eligible: tuple[str, ...]
     locks: tuple[str, ...]
     projected_points: float | None
@@ -192,6 +197,7 @@ class RosterSlot:
     position: str
     pro_team: str
     injury: str | None
+    bye_week: int | None
     eligible: tuple[str, ...]
     locks: tuple[str, ...]
     projected_points: float | None
@@ -239,6 +245,11 @@ def _pro_team(player: Player, names: _LeagueNames) -> str:
     return f"NFL team {player.pro_team_id}" if pro_team is None else pro_team.abbrev
 
 
+def _bye_week(player: Player, names: _LeagueNames) -> int | None:
+    pro_team = names.pro_teams.get(player.pro_team_id)
+    return None if pro_team is None else pro_team.bye_week
+
+
 def _eligible(player: Player, names: _LeagueNames) -> tuple[str, ...]:
     """Where this league's lineup could start him, which `position` does not
     settle: the flex slots admit different sets."""
@@ -271,6 +282,7 @@ def _roster_slot(entry: RosterEntry, names: _LeagueNames) -> RosterSlot:
         position=_position(player.default_position_id),
         pro_team=_pro_team(player, names),
         injury=player.injury_status,
+        bye_week=_bye_week(player, names),
         eligible=_eligible(player, names),
         locks=_locks(player),
         projected_points=None if entry.projection is None else entry.projection.points,
@@ -292,6 +304,7 @@ def _player_row(
         status=STATUS_NAMES.get(player.pool_status, player.pool_status),
         fantasy_team=None if team is None else team.name,
         injury=player.injury_status,
+        bye_week=_bye_week(player, names),
         eligible=_eligible(player, names),
         locks=_locks(player),
         projected_points=None if weekly is None else weekly.points,
@@ -331,6 +344,54 @@ def _team_roster(
 
 
 @dataclass(frozen=True)
+class MatchupSideRow:
+    team_id: int
+    team_name: str
+    is_yours: bool
+    points: float
+    projected_points: float | None
+
+
+@dataclass(frozen=True)
+class MatchupRow:
+    matchup_id: int
+    winner: str
+    home: MatchupSideRow
+    away: MatchupSideRow | None
+
+
+@dataclass(frozen=True)
+class MatchupReport:
+    matchup_period: int
+    scoring_periods: tuple[int, ...]
+    is_current: bool
+    matchups: tuple[MatchupRow, ...]
+
+
+@dataclass(frozen=True)
+class Fixture:
+    home_team_id: int
+    home_team: str
+    away_team_id: int | None
+    away_team: str | None
+    involves_you: bool
+
+
+@dataclass(frozen=True)
+class SchedulePeriod:
+    matchup_period: int
+    scoring_periods: tuple[int, ...]
+    fixtures: tuple[Fixture, ...]
+
+
+@dataclass(frozen=True)
+class RemainingSchedule:
+    current_matchup_period: int
+    regular_season_matchup_periods: int
+    periods: tuple[SchedulePeriod, ...]
+
+
+@dataclass(frozen=True)
 class StandingsRow:
     team_id: int
     name: str
@@ -340,6 +401,50 @@ class StandingsRow:
     playoff_seed: int
     waiver_rank: int
     is_yours: bool
+
+
+def _team_name(team_id: int, teams: Mapping[int, Team]) -> str:
+    return f"team {team_id}" if (team := teams.get(team_id)) is None else team.name
+
+
+def _matchup_side(
+    side: MatchupSide, teams: Mapping[int, Team], *, your_team_id: int
+) -> MatchupSideRow:
+    return MatchupSideRow(
+        team_id=side.team_id,
+        team_name=_team_name(side.team_id, teams),
+        is_yours=side.team_id == your_team_id,
+        points=side.points,
+        projected_points=side.projected_points,
+    )
+
+
+def _matchup_row(
+    matchup: Matchup, teams: Mapping[int, Team], *, your_team_id: int
+) -> MatchupRow:
+    return MatchupRow(
+        matchup_id=matchup.matchup_id,
+        winner=matchup.winner,
+        home=_matchup_side(matchup.home, teams, your_team_id=your_team_id),
+        away=(
+            None
+            if matchup.away is None
+            else _matchup_side(matchup.away, teams, your_team_id=your_team_id)
+        ),
+    )
+
+
+def _fixture(
+    matchup: Matchup, teams: Mapping[int, Team], *, your_team_id: int
+) -> Fixture:
+    away = None if matchup.away is None else matchup.away.team_id
+    return Fixture(
+        home_team_id=matchup.home.team_id,
+        home_team=_team_name(matchup.home.team_id, teams),
+        away_team_id=away,
+        away_team=None if away is None else _team_name(away, teams),
+        involves_you=your_team_id in {matchup.home.team_id, away},
+    )
 
 
 def open_connection() -> EspnHttpClient:
@@ -630,6 +735,123 @@ def build_server(
             for team in sorted(teams, key=lambda team: team.playoff_seed)
         )
 
+    async def schedule_and_teams(
+        installation: Installation,
+    ) -> tuple[LeagueSchedule, dict[int, Team]]:
+        """The fantasy schedule and the names to write it against, which the
+        schedule itself carries none of."""
+        season, league_id = installation.season, installation.league_id
+        schedule = await read_league_schedule(espn, season=season, league_id=league_id)
+        teams = await read_teams(espn, season=season, league_id=league_id)
+        return schedule, {team.team_id: team for team in teams}
+
+    @server.tool()
+    async def espn_get_matchups(
+        matchup_period: Annotated[int | None, Field(ge=1)] = None,
+    ) -> MatchupReport:
+        """Who played whom in one matchup period, and what each side scored.
+
+        Defaults to the period the league is on. Pass an earlier one to answer
+        what a past matchup did. A matchup period is not a week:
+        `scoring_periods` names the weeks this one counts, a playoff round can
+        count two, and the week the league is on comes from
+        `espn_get_league_overview` as `current_scoring_period` rather than
+        from here.
+
+        `points` is what a side has scored in this period, and a period whose
+        games have not started is a real zero rather than a figure nobody
+        published. `projected_points` is a figure ESPN attaches to the period
+        in progress and to no other, so a null on any other period says
+        nothing about the team.
+
+        `away` is null where the period left a team unpaired. That is a
+        fantasy bye, meaning a week with no opponent and nothing to do with
+        the NFL bye week a player carries on `espn_get_roster`.
+
+        `winner` is ESPN's own token, `UNDECIDED` until the period is settled,
+        and what it reads then is not a set this states. `is_yours` marks the
+        team this installation manages, and `team_id` matches a side to its
+        standings row and its roster.
+
+        A period ESPN has published no matchups for is refused rather than
+        answered, which is what a playoff round looks like before the bracket
+        that fills it is determined.
+        """
+        installation = read_installation()
+        schedule, teams = await schedule_and_teams(installation)
+        wanted = (
+            schedule.current_matchup_period
+            if matchup_period is None
+            else matchup_period
+        )
+        periods = schedule.matchup_periods()
+        if wanted not in periods:
+            held = f"{periods[0]} to {periods[-1]}" if periods else "none"
+            raise ValueError(
+                f"this league holds no matchup period {wanted}; it holds {held}"
+            )
+        matchups = schedule.for_matchup_period(wanted)
+        if not matchups:
+            raise ValueError(
+                f"ESPN has published no matchups for period {wanted}, "
+                "which is what a playoff round looks like before the bracket "
+                "that fills it is determined"
+            )
+        return MatchupReport(
+            matchup_period=wanted,
+            scoring_periods=schedule.scoring_periods[wanted],
+            is_current=wanted == schedule.current_matchup_period,
+            matchups=tuple(
+                _matchup_row(matchup, teams, your_team_id=installation.team_id)
+                for matchup in matchups
+            ),
+        )
+
+    @server.tool()
+    async def espn_get_schedule() -> RemainingSchedule:
+        """Who every team still has to play, from the period in progress on.
+
+        Fixtures rather than results: nothing here carries points or a
+        projection, and `espn_get_matchups` is what reports a period's score,
+        the period in progress included.
+
+        `periods` runs in matchup-period order, and the first is the period
+        the league is on, so its fixtures are being played rather than
+        awaited. It runs to the end of the league's season, which is past
+        `regular_season_matchup_periods`: every period beyond that count is a
+        playoff round. `scoring_periods` names the NFL weeks each period
+        counts, and a round covering two is one lineup decision for both of
+        them.
+
+        `fixtures` is empty on a playoff round, because ESPN publishes no
+        pairing for one until the bracket is determined. That is a round
+        nobody is drawn against yet rather than a week the league does not
+        play.
+
+        `away_team` is null where the period left a team unpaired, a fantasy
+        bye rather than an NFL one. `involves_you` marks the fixtures this
+        installation's own team plays, and `home_team_id` and `away_team_id`
+        match a side to its standings row and its roster.
+        """
+        installation = read_installation()
+        schedule, teams = await schedule_and_teams(installation)
+        return RemainingSchedule(
+            current_matchup_period=schedule.current_matchup_period,
+            regular_season_matchup_periods=schedule.regular_season_matchup_periods,
+            periods=tuple(
+                SchedulePeriod(
+                    matchup_period=period,
+                    scoring_periods=schedule.scoring_periods[period],
+                    fixtures=tuple(
+                        _fixture(matchup, teams, your_team_id=installation.team_id)
+                        for matchup in schedule.for_matchup_period(period)
+                    ),
+                )
+                for period in schedule.matchup_periods()
+                if period >= schedule.current_matchup_period
+            ),
+        )
+
     async def league_names(
         installation: Installation, *, holders: bool = True
     ) -> _LeagueNames:
@@ -675,6 +897,13 @@ def build_server(
         player it publishes none for, which is unknown rather than available.
         `locks` names what has already closed for this player, and is empty
         while nothing has.
+
+        `bye_week` is the week this player's NFL team does not play, and it is
+        what settles whether he plays at all. A missing projection is a
+        different fact and does not stand in for it. Compare it against
+        `scoring_period` rather than against a matchup period. It is null
+        where ESPN publishes no bye for the NFL team he is listed under, which
+        is unknown rather than a player who plays every week.
 
         `projected_points` is the projection ESPN attaches to a roster
         unasked, for the scoring period `scoring_period` names. It is null
@@ -854,6 +1083,12 @@ def build_server(
         it publishes none for, which is unknown rather than available.
         `eligible` is where this league's lineup could start him, and `locks`
         what has already closed.
+
+        `bye_week` is the week this player's NFL team does not play, and it is
+        what settles whether he plays rather than the absence of a projection,
+        which is a different fact. It is the same week for every player on one
+        NFL team, does not move with `scoring_period`, and is null where ESPN
+        publishes no bye for the team he is listed under.
 
         `scoring_period` is the period to project, one NFL week, and it
         defaults to the one the league is on. ESPN publishes no figure past the
