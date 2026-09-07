@@ -81,6 +81,13 @@ class PlayerRead:
     """Seconds since ESPN last confirmed these figures, zero where this read is
     what asked."""
 
+    more_available: bool
+    """Whether a bound cut the pool short, rather than the pool ending here.
+
+    False wherever no bound applied, which is a read naming its players and a
+    read passing no `limit` alike: both already hold everything ESPN
+    matched."""
+
 
 def _league_url(season: int, league_id: int) -> str:
     return f"{READS_BASE}/seasons/{season}/segments/0/leagues/{league_id}"
@@ -235,7 +242,13 @@ async def read_players(
     set and supersedes `limit`; without it the read is bounded, and ordered by
     how widely a player is owned. `slot_ids` narrows the pool to players
     eligible at those lineup slots.
+
+    A bounded read asks ESPN for one player past its bound and drops it, since
+    ESPN publishes no count of what a filter matched and clamps the bound to
+    the result size. The extra is the last row, because ESPN returns the pool
+    in the order it sorted it by.
     """
+    bound = limit if player_ids is None else None
     answer = await http.get_json(
         operation=PLAYERS,
         url=_league_url(season, league_id),
@@ -248,15 +261,17 @@ async def read_players(
                 player_ids=player_ids,
                 pool_statuses=pool_statuses,
                 slot_ids=slot_ids,
-                limit=limit,
+                limit=None if bound is None else bound + 1,
             )
         ),
         max_age=max_age,
     )
+    players = _parsed(PLAYERS, answer.payload, parse_players)
     return PlayerRead(
-        players=_parsed(PLAYERS, answer.payload, parse_players),
+        players=players[:bound],
         scoring_period=scoring_period,
         age_seconds=answer.age,
+        more_available=bound is not None and len(players) > bound,
     )
 
 
