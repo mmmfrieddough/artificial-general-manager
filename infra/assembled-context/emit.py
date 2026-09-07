@@ -198,6 +198,31 @@ def _installed_assertion(files: list[InjectedFile], installed: Path) -> Assertio
     )
 
 
+def _assembled_assertion(workspace: Path, installed: Path) -> Assertion:
+    """The runtime names only the files it injects, so anything the workspace
+    carries for the agent to open is outside every reading above. A module that
+    did not arrive is nine failed reads and an answer from the summary.
+    """
+    complaints = []
+    for source in sorted(installed.rglob("*")):
+        if not source.is_file():
+            continue
+        target = workspace / source.relative_to(installed)
+        if not target.is_file():
+            complaints.append(
+                f"{source.relative_to(installed)}: installed, not assembled"
+            )
+        elif target.read_bytes() != source.read_bytes():
+            complaints.append(
+                f"{source.relative_to(installed)}: assembled copy differs"
+            )
+    return Assertion(
+        "every file the deployment installs is in the assembled workspace",
+        not complaints,
+        complaints,
+    )
+
+
 def _plugin_context_assertion(contributed: int, expected: int) -> Assertion:
     """`before_prompt_build` fails open on its own budget, so a block that never
     arrived is the expected silent failure rather than a hypothetical one.
@@ -477,6 +502,7 @@ def main() -> int:
     assertions = [
         _workspace_assertion(report["workspaceDir"], arguments.workspace),
         _installed_assertion(files, arguments.installed),
+        _assembled_assertion(arguments.workspace, arguments.installed),
         _bootstrap_assertion(files),
         _plugin_context_assertion(contributed, arguments.plugin_system_chars),
         _budget_assertion(measured, budget),

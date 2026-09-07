@@ -5,6 +5,7 @@ from a policy file it received half of, and a token already in a prompt.
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -166,8 +167,10 @@ def _emit(
     token: str = TOKEN,
     workspace: Path | None = None,
     plugin_system: int = 0,
+    installed: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    installed = state.parent / WORKSPACE
+    assembled = state.parent / WORKSPACE
+    installed = assembled if installed is None else installed
     return subprocess.run(
         [
             sys.executable,
@@ -179,7 +182,7 @@ def _emit(
             "--session-key",
             SESSION_KEY,
             "--workspace",
-            str(installed if workspace is None else workspace),
+            str(assembled if workspace is None else workspace),
             "--installed",
             str(installed),
             "--output",
@@ -396,3 +399,38 @@ def test_a_prepended_handbook_passes_and_is_measured(
     assert result.returncode == 0, result.stdout + result.stderr
     assert "PASS the plugin's system context reached the prompt" in result.stdout
     assert "| plugin system context |" in result.stdout
+
+
+def test_a_file_the_deployment_installs_and_the_assembly_missed_fails(
+    tmp_path: Path,
+) -> None:
+    """The mechanics modules are read on demand rather than injected, so the
+    runtime never names them and every other reading here skips them.
+    """
+    state = _state(tmp_path)
+    installed = tmp_path / "installed"
+    shutil.copytree(tmp_path / WORKSPACE, installed)
+    (installed / "mechanics").mkdir()
+    (installed / "mechanics" / "waivers-and-free-agency.md").write_text(
+        "# Waivers\n", encoding="utf-8"
+    )
+
+    result = _emit(state, tmp_path / "artifact.md", installed=installed)
+
+    assert result.returncode == 1
+    assert "FAIL every file the deployment installs" in result.stdout
+    assert "installed, not assembled" in result.stdout
+
+
+def test_an_assembled_copy_that_differs_from_what_was_installed_fails(
+    tmp_path: Path,
+) -> None:
+    state = _state(tmp_path)
+    installed = tmp_path / "installed"
+    shutil.copytree(tmp_path / WORKSPACE, installed)
+    (installed / "AGENTS.md").write_text("# A different contract\n", encoding="utf-8")
+
+    result = _emit(state, tmp_path / "artifact.md", installed=installed)
+
+    assert result.returncode == 1
+    assert "assembled copy differs" in result.stdout

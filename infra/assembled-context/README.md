@@ -44,6 +44,12 @@ a file's own headings are indistinguishable from the one delimiting it.
   disk rather than only against that accounting, and a file rewritten between
   the turn and the comparison reads as a mismatch, which is why the deploy runs
   the two together.
+- **Every file the deployment installs is in the assembled workspace.** The
+  runtime names only what it injects, so the mechanics modules the agent opens
+  on demand are outside every other reading here: a module that did not arrive
+  leaves the agent guessing filenames, failing, and answering from the summary
+  it holds. This one reads both trees and compares contents.
+
 - **The plugin's system context reached the prompt.** The hook that carries the
   mechanics core fails open on a budget of its own, so an absent block is
   the expected silent failure rather than a hypothetical one, and the agent then
