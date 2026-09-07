@@ -56,7 +56,8 @@ against, and what the events service presents to inject an event. Any long
 random value does, and `openssl rand -hex 24` writes one. Leaving it out is not
 a smaller installation: the Gateway mints a different token on every start and
 records it nowhere, so events reach nobody and nothing says why. `just agent`
-refuses to start without it.
+refuses to start without it. The deployed host settles this for itself on its
+first converge, so this line is the local run's half alone.
 
 [openclaw/config/README.md](openclaw/config/README.md) carries every
 environment value the Gateway reads and what each one does without.

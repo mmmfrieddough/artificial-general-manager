@@ -5,19 +5,16 @@
       - agm_telegram_bot_token | default("") | length > 0
       - agm_codex_auth_json | default("") | length > 0
       - agm_owner_telegram_id | default("") is match('[0-9]+\Z')
-      - agm_gateway_token | default("") | length > 0
       - agm_healthchecks_api_key | default("") | length > 0
       - agm_check_name | default("") | length > 0
     fail_msg: >-
       The deployment has to supply agm_telegram_bot_token, agm_codex_auth_json,
-      agm_owner_telegram_id as a bare number, agm_gateway_token,
-      agm_healthchecks_api_key, and agm_check_name. Without a token or a
-      credential the unit starts, fails, and exhausts its restart limit inside
-      the first ten seconds of the boot; without a usable id the gateway runs
-      and answers nobody; without a gateway token the gateway mints one per
-      start and records it nowhere, so events are detected and reach no one;
-      without the key and a name there is no external check for the host to
-      ping, and it runs unmonitored.
+      agm_owner_telegram_id as a bare number, agm_healthchecks_api_key, and
+      agm_check_name. Without a token or a credential the unit starts, fails,
+      and exhausts its restart limit inside the first ten seconds of the boot;
+      without a usable id the gateway runs and answers nobody; without the key
+      and a name there is no external check for the host to ping, and it runs
+      unmonitored.
 
 # Before the host is touched, so a key the service refuses leaves it as it was.
 - ansible.builtin.import_tasks: register-check.yml
@@ -225,6 +222,30 @@
   # a secret.
   no_log: true
   notify: Restart the gateway
+
+# The gateway token is the one value here the host can mint for itself: both
+# ends of it run on this machine, so nothing outside needs to know it. Read
+# before it is written, because a fresh one every converge would restart the
+# agent on a play that had nothing else to change.
+- name: Read the secrets the host already holds
+  ansible.builtin.slurp:
+    src: "{{ agm_config_dir }}/secrets.env"
+  register: agm_secrets_now
+  failed_when: false
+  changed_when: false
+  no_log: true
+
+- name: Keep the gateway token this host settled on, or mint its first
+  ansible.builtin.set_fact:
+    agm_gateway_token: "{{ agm_kept_gateway_token | default(agm_minted_gateway_token, true) }}"
+  vars:
+    agm_kept_gateway_token: >-
+      {{ (agm_secrets_now.content | default('') | b64decode)
+         | regex_search('OPENCLAW_GATEWAY_TOKEN=(\S+)', '\1')
+         | default([], true) | first | default('', true) }}
+    agm_minted_gateway_token: >-
+      {{ lookup('ansible.builtin.password', '/dev/null length=48 chars=hexdigits') }}
+  no_log: true
 
 # systemd reads it as root before the service drops privileges, so nothing
 # else ever has to.
