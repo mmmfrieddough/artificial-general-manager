@@ -11,7 +11,6 @@ from espn_fantasy import (
     classify_lineup_write_refusal,
     plan_lineup_change,
     read_roster,
-    refusal_detail,
     write_lineup,
 )
 from espn_fantasy.transport import (
@@ -97,12 +96,10 @@ def test_ownership_and_a_missing_address_are_told_apart() -> None:
 
 
 def test_a_type_this_has_no_grounds_for_is_reported_rather_than_guessed_at() -> None:
-    # The type space for this write is uncharacterized, so a member is only
-    # named where there is evidence for it and the message carries the rest.
     refusal = typed(409, "TRAN_SOMETHING_ESPN_KNOWS", "Player is locked.")
 
     assert classify_lineup_write_refusal(refusal) is LineupWriteRefusal.UNCLASSIFIED
-    assert refusal_detail(refusal) == "Player is locked."
+    assert refusal.detail == "Player is locked."
 
 
 async def test_the_change_reaches_the_writes_host_as_one_item_per_player_moved() -> (
@@ -198,10 +195,8 @@ def answering(body: dict[str, object]) -> MockHandler:
 async def test_a_player_the_lineup_omits_is_benched_and_one_already_placed_is_not() -> (
     None
 ):
-    # Every rostered player is accounted for, so a change is a whole lineup
-    # rather than the moves it happens to name. Sending an item for a player
-    # who is already where he is asked to be would move nobody and still ask
-    # ESPN to revalidate him.
+    # Sending an item for a player already where he is asked to be would move
+    # nobody and still ask ESPN to revalidate him.
     body = answering(
         roster_body({16800: RUNNING_BACK, 4429205: BENCH, 3139477: QUARTERBACK})
     )
@@ -246,8 +241,7 @@ async def test_the_slot_a_player_leaves_comes_from_a_read_taken_for_this_write()
     None
 ):
     # Each item names the slot the player is leaving, and ESPN validates the
-    # change from it. A cached reading describes a lineup that has since moved,
-    # which is exactly the case a deadline makes expensive.
+    # change from it.
     bodies = [roster_body({16800: BENCH}), roster_body({16800: QUARTERBACK})]
     clock = FakeClock()
 
@@ -301,8 +295,7 @@ async def test_a_status_espn_counts_as_a_failure_is_not_read_as_acceptance() -> 
 
 async def test_a_seat_is_vacated_before_it_is_taken() -> None:
     # A slot that holds one player would hold two partway through a swap sent
-    # the other way round, and the id a player happens to carry is what decides
-    # which end of it goes first.
+    # the other way round.
     body = answering(roster_body({16800: RUNNING_BACK, 4429205: BENCH}))
 
     moves = await plan(body, {4429205: RUNNING_BACK})

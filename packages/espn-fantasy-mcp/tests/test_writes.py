@@ -21,6 +21,7 @@ from espn_fantasy_mcp.writes import (
     submit_draft_board,
     submit_lineup,
 )
+from synthetic import roster_body
 
 type MockHandler = Callable[[httpx.Request], httpx.Response]
 
@@ -167,38 +168,7 @@ async def test_a_write_the_adapter_held_back_is_the_one_a_resend_is_safe_for() -
     )
 
 
-ROSTER_BODY = {
-    "id": 4,
-    "roster": {
-        "entries": [
-            {
-                "playerId": player_id,
-                "lineupSlotId": slot,
-                "status": "NORMAL",
-                "injuryStatus": "NORMAL",
-                "playerPoolEntry": {
-                    "id": player_id,
-                    "status": "ONTEAM",
-                    "onTeamId": 4,
-                    "lineupLocked": False,
-                    "rosterLocked": False,
-                    "tradeLocked": False,
-                    "player": {
-                        "id": player_id,
-                        "fullName": f"Player {player_id}",
-                        "defaultPositionId": 2,
-                        "eligibleSlots": [0, 2, 20],
-                        "proTeamId": 12,
-                        "injured": False,
-                        "stats": [],
-                    },
-                },
-            }
-            for player_id, slot in ((16800, 20), (4429205, 2))
-        ]
-    },
-}
-
+ROSTER_BODY = roster_body({16800: 20, 4429205: 2})
 FILED = {"id": "bb95c842-0000-0000-0000-000000000000", "type": "ROSTER"}
 
 BENCHED = LineupMove(player_id=4429205, from_slot_id=2, to_slot_id=20)
@@ -216,7 +186,9 @@ def lineup_handler(write: httpx.Response) -> MockHandler:
     return handler
 
 
-async def set_lineup(handler: MockHandler, mode: WriteMode) -> LineupWrite:
+async def set_lineup(
+    handler: MockHandler, mode: WriteMode, placements: dict[int, int] | None = None
+) -> LineupWrite:
     http = build_client(handler)
     try:
         return await submit_lineup(
@@ -226,11 +198,17 @@ async def set_lineup(handler: MockHandler, mode: WriteMode) -> LineupWrite:
             team_id=4,
             scoring_period=5,
             member_id="{SWID}",
-            placements={16800: 2},
+            placements={16800: 2} if placements is None else placements,
             mode=mode,
         )
     finally:
         await http.aclose()
+
+
+def read_only(request: httpx.Request) -> httpx.Response:
+    if request.method != "GET":
+        raise AssertionError("a write left the process")
+    return httpx.Response(200, json=ROSTER_BODY)
 
 
 @pytest.mark.anyio
@@ -239,59 +217,22 @@ async def test_a_disabled_installation_does_not_even_read() -> None:
         raise AssertionError("a request left the process")
 
     assert await set_lineup(handler, "disabled") == LineupWrite(
-        outcome="not_submitted",
-        moves=(),
-        transaction_id=None,
-        reason="disabled",
-        detail=None,
+        outcome="not_submitted", reason="disabled"
     )
 
 
 @pytest.mark.anyio
 async def test_a_dry_run_reports_the_change_it_would_have_sent() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.method != "GET":
-            raise AssertionError("a write left the process")
-        return httpx.Response(200, json=ROSTER_BODY)
-
-    assert await set_lineup(handler, "dry_run") == LineupWrite(
-        outcome="not_submitted",
-        moves=(BENCHED, STARTED),
-        transaction_id=None,
-        reason="dry_run",
-        detail=None,
+    assert await set_lineup(read_only, "dry_run") == LineupWrite(
+        outcome="not_submitted", moves=(BENCHED, STARTED), reason="dry_run"
     )
 
 
 @pytest.mark.anyio
 async def test_a_lineup_already_set_is_not_reported_as_a_change_that_was_made() -> None:
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.method != "GET":
-            raise AssertionError("a write left the process")
-        return httpx.Response(200, json=ROSTER_BODY)
+    settled = await set_lineup(read_only, "enabled", placements={4429205: 2})
 
-    http = build_client(handler)
-    try:
-        settled = await submit_lineup(
-            http,
-            season=2026,
-            league_id=9998887,
-            team_id=4,
-            scoring_period=5,
-            member_id="{SWID}",
-            placements={4429205: 2},
-            mode="enabled",
-        )
-    finally:
-        await http.aclose()
-
-    assert settled == LineupWrite(
-        outcome="not_submitted",
-        moves=(),
-        transaction_id=None,
-        reason="already_set",
-        detail=None,
-    )
+    assert settled == LineupWrite(outcome="not_submitted", reason="already_set")
 
 
 @pytest.mark.anyio
@@ -301,11 +242,7 @@ async def test_an_accepted_change_carries_what_espn_filed_it_under() -> None:
     )
 
     assert accepted == LineupWrite(
-        outcome="accepted",
-        moves=(BENCHED, STARTED),
-        transaction_id=FILED["id"],
-        reason=None,
-        detail=None,
+        outcome="accepted", moves=(BENCHED, STARTED), transaction_id=FILED["id"]
     )
 
 
@@ -313,8 +250,6 @@ async def test_an_accepted_change_carries_what_espn_filed_it_under() -> None:
 async def test_a_refusal_carries_espn_s_own_words_where_it_cannot_name_the_type() -> (
     None
 ):
-    # Most conditions this write meets have no member to classify them as, so
-    # a refusal reporting only `unclassified` would say nothing actionable.
     refused = await set_lineup(
         lineup_handler(
             httpx.Response(
@@ -331,7 +266,6 @@ async def test_a_refusal_carries_espn_s_own_words_where_it_cannot_name_the_type(
     assert refused == LineupWrite(
         outcome="refused",
         moves=(BENCHED, STARTED),
-        transaction_id=None,
         reason=LineupWriteRefusal.UNCLASSIFIED,
         detail="Player is locked.",
     )
@@ -345,9 +279,5 @@ async def test_a_change_that_never_got_an_answer_is_not_reported_as_failed() -> 
         raise httpx.ReadTimeout("gave up waiting")
 
     assert await set_lineup(handler, "enabled") == LineupWrite(
-        outcome="unacknowledged",
-        moves=(BENCHED, STARTED),
-        transaction_id=None,
-        reason=None,
-        detail=None,
+        outcome="unacknowledged", moves=(BENCHED, STARTED)
     )

@@ -85,6 +85,42 @@ def league_body(
     }
 
 
+def roster_body(slots: dict[int, int], *, team_id: int = TEAM_ID) -> dict[str, Any]:
+    """One team's `mRoster` body, each player against the slot he holds and
+    carrying only what `parse_roster` reads."""
+    return {
+        "id": team_id,
+        "roster": {
+            "entries": [
+                {
+                    "playerId": player_id,
+                    "lineupSlotId": slot,
+                    "status": "NORMAL",
+                    "injuryStatus": "NORMAL",
+                    "playerPoolEntry": {
+                        "id": player_id,
+                        "status": "ONTEAM",
+                        "onTeamId": team_id,
+                        "lineupLocked": False,
+                        "rosterLocked": False,
+                        "tradeLocked": False,
+                        "player": {
+                            "id": player_id,
+                            "fullName": f"Player {player_id}",
+                            "defaultPositionId": 2,
+                            "eligibleSlots": [0, 2, 20],
+                            "proTeamId": KANSAS_CITY,
+                            "injured": False,
+                            "stats": [],
+                        },
+                    },
+                }
+                for player_id, slot in slots.items()
+            ]
+        },
+    }
+
+
 def install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Bind an installation to the league above, with credentials to read it."""
     profile = tmp_path / "espn-profile.json"

@@ -10,7 +10,13 @@ from .reads import BEFORE_WRITE_MAX_AGE, _parsed, read_roster
 from .reads import DRAFT_BOARD as BOARD_READ
 from .reads import ROSTER as ROSTER_READ
 from .reads import ROSTERS as ROSTERS_READ
-from .transport import EspnHttpClient, EspnStatusError, EspnUnavailableError
+from .transactions import STANDING_STATUSES
+from .transport import (
+    EspnCooldownError,
+    EspnHttpClient,
+    EspnStatusError,
+    EspnUnavailableError,
+)
 
 WRITES_BASE = "https://lm-api-writes.fantasy.espn.com/apis/v3/games/ffl"
 """ESPN answers writes on a host of its own, which refuses a `GET` outright, so
@@ -128,23 +134,12 @@ A period past the one the league is on is a `FUTURE_ROSTER` instead, which
 nothing here sends."""
 
 LINEUP_ITEM = "LINEUP"
-"""The item type that moves a player between slots. `fromSlotId` and `toSlotId`
-are what ESPN's own client names them before it serializes; on the wire they
-are `fromLineupSlotId` and `toLineupSlotId`, matching what a read returns."""
-
-STANDING_STATUSES = frozenset({"PENDING", "EXECUTED", "CANCELED"})
-"""The transaction statuses ESPN's own table does not mark as failures. It
-marks thirty-odd others as failures, one per condition a transaction can be
-refused on, so a status outside this set did not succeed however the request
-was answered. Absence is not one of them: a record carrying no status key at
-all has been read back from ESPN."""
+"""The item type that moves a player between slots."""
 
 
 class LineupWriteRefusal(StrEnum):
     """Why a lineup write did not land."""
 
-    # `auto()` under `StrEnum` makes each value the lowercased member name, so
-    # renaming a member changes what serializes.
     SLOT_FULL = auto()
     """More players in a slot than the league seats there."""
 
@@ -166,26 +161,14 @@ _LINEUP_REFUSAL_BY_TYPE = {
 def classify_lineup_write_refusal(error: EspnStatusError) -> LineupWriteRefusal:
     """Why ESPN refused a lineup write.
 
-    Only the types this has grounds for are named. Nothing is inferred from the
-    status, which covers several conditions at once here, and an unrecognized
-    type is reported as unclassified rather than mapped to the nearest member.
+    Only the types there is evidence for are named. The status covers several
+    conditions at once here, so nothing is inferred from it.
     """
     if error.error is None or error.error.error_type is None:
         return LineupWriteRefusal.UNCLASSIFIED
     return _LINEUP_REFUSAL_BY_TYPE.get(
         error.error.error_type, LineupWriteRefusal.UNCLASSIFIED
     )
-
-
-def refusal_detail(error: EspnStatusError) -> str | None:
-    """What ESPN said about a refusal, in its own words.
-
-    The classification above names few conditions, so without this a caller
-    holding `unclassified` has nothing to act on.
-    """
-    if error.error is None or not error.error.messages:
-        return None
-    return " ".join(error.error.messages)
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,9 +195,9 @@ async def plan_lineup_change(
     reserve stays there, since activating one is a roster move rather than a
     lineup change, and naming him is refused rather than silently dropped.
 
-    The read is taken here rather than passed in, because each item carries the
-    slot the player is leaving and a stale one describes a lineup that has
-    since moved. Nothing is checked for legality: the placements come from
+    Each move carries the slot the player is leaving, so the roster is read
+    fresh here: a stale reading describes a lineup that has since moved.
+    Nothing is checked for legality: the placements come from
     somewhere that establishes it, and ESPN refuses what is left.
     """
     roster = await read_roster(
@@ -240,9 +223,7 @@ async def plan_lineup_change(
         and (to_slot := placements.get(player_id, BENCH_SLOT)) != from_slot
     ]
     # Whoever leaves a seat goes ahead of whoever takes one, so a swap never
-    # reads as two players in a slot that holds one. Whether ESPN weighs the
-    # items together or in turn is uncharacterized, and this order is correct
-    # under either.
+    # reads as two players in a slot that holds one.
     moves.sort(key=lambda move: (move.to_slot_id != BENCH_SLOT, move.player_id))
     return tuple(moves)
 
@@ -259,13 +240,12 @@ async def write_lineup(
 ) -> str:
     """Submit exactly these moves as one transaction, and return its id.
 
-    Unlike the draft board this amends rather than replaces: a player no item
-    names keeps the slot he holds, so the payload carries only what changes.
+    This amends rather than replaces: a player no item names keeps the slot he
+    holds, so the payload carries only what changes.
 
-    The id is what the transaction history reports the change under. An answer
-    naming none, or naming a status ESPN counts as a failure, leaves the
-    outcome unknown rather than successful.
+    The id is what the transaction history reports the change under.
     """
+    reached_espn = True
     try:
         payload = await http.post_json(
             operation=LINEUP,
@@ -291,14 +271,17 @@ async def write_lineup(
                 ],
             },
         )
+    except EspnCooldownError:
+        reached_espn = False
+        raise
     finally:
-        # A write ESPN never acknowledged may still have landed, so a roster
-        # cached before it is no longer evidence of what is stored.
-        http.invalidate(ROSTER_READ)
-        http.invalidate(ROSTERS_READ)
-    if not isinstance(payload, Mapping):
-        raise EspnUnavailableError(LINEUP, "the answer named no transaction")
-    filed, status = payload.get("id"), payload.get("status")
+        if reached_espn:
+            # A write ESPN never acknowledged may still have landed, so a
+            # roster cached before it is no longer evidence of what is stored.
+            http.invalidate(ROSTER_READ)
+            http.invalidate(ROSTERS_READ)
+    record = payload if isinstance(payload, Mapping) else {}
+    filed, status = record.get("id"), record.get("status")
     if not isinstance(filed, str):
         raise EspnUnavailableError(LINEUP, "the answer named no transaction")
     if status is not None and status not in STANDING_STATUSES:

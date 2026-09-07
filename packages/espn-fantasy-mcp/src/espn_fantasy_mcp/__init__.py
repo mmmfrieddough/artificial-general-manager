@@ -64,8 +64,8 @@ from pydantic import Field
 
 from .writes import (
     BoardWrite,
-    LineupWriteOutcome,
     LineupWriteReason,
+    WriteOutcome,
     configured_write_mode,
     submit_draft_board,
     submit_lineup,
@@ -367,7 +367,7 @@ class LineupChange:
 class LineupResult:
     """A lineup write, with every slot named the way the roster names it."""
 
-    outcome: LineupWriteOutcome
+    outcome: WriteOutcome
     moves: tuple[LineupChange, ...]
     transaction_id: str | None
     reason: LineupWriteReason | None
@@ -884,10 +884,12 @@ def build_server(
         )
 
     async def league_names(
-        installation: Installation, *, holders: bool = True
+        installation: Installation, *, holders: bool = True, byes: bool = True
     ) -> _LeagueNames:
         """`holders` is off where every row is a player nobody holds, since the
-        teams read exists to name the one that does."""
+        teams read exists to name the one that does. `byes` is off where no row
+        names an NFL team, since the season document is read for nothing else
+        and it carries the whole schedule."""
         season, league_id = installation.season, installation.league_id
         league = await read_league(espn, season=season, league_id=league_id)
         teams = (
@@ -895,8 +897,12 @@ def build_server(
             if holders
             else ()
         )
-        schedule = await read_nfl_season_schedule(
-            espn, season=season, max_age=PRO_TEAM_MAX_AGE
+        schedule = (
+            await read_nfl_season_schedule(
+                espn, season=season, max_age=PRO_TEAM_MAX_AGE
+            )
+            if byes
+            else None
         )
         slots = league.roster.lineup_slot_names
         return _LeagueNames(
@@ -906,7 +912,7 @@ def build_server(
                 slot_name(slots, slot): slot
                 for slot in sorted(league.roster.starting_slot_counts)
             },
-            pro_teams=schedule.teams,
+            pro_teams={} if schedule is None else schedule.teams,
             current_scoring_period=league.current_scoring_period,
         )
 
@@ -1261,18 +1267,14 @@ def build_server(
         produced, and read what comes back rather than assuming: ESPN refuses
         what is left, and that refusal is the only legality check on this path.
 
-        Your roster is read immediately before the change is built, because
-        each move carries the slot the player is leaving and a stale reading
-        describes a lineup that has since moved. That read is also what makes
-        the change safe close to a deadline, since it is the state as it stands
-        rather than an elapsed-time guess.
+        The lineup you send is applied against your roster as it stands when
+        this runs, not against an earlier reading, so it is safe close to a
+        deadline.
 
         `moves` is what the change does, and a dry run reports it having sent
-        nothing. Only the players it names are touched; anyone already in the
-        slot you asked for stays put and no item carries him. It is empty where
-        the lineup already stands as asked, and empty too where this
-        installation permits no writes, which plans nothing rather than
-        reporting a change it did not work out.
+        nothing. Only the players it names are touched. It is empty where the
+        lineup already stands as asked, and empty too where this installation
+        permits no writes.
 
         Four outcomes come back and they ask different things of you:
 
@@ -1291,18 +1293,20 @@ def build_server(
         """
         installation = read_installation()
         credentials = read_credentials()
-        names = await league_names(installation, holders=False)
+        names = await league_names(installation, holders=False, byes=False)
+        unknown = sorted(
+            {placement.slot for placement in placements} - set(names.startable)
+        )
+        if unknown:
+            raise ValueError(
+                f"this league starts no {', '.join(unknown)}; "
+                f"it fields {', '.join(sorted(names.startable))}"
+            )
         placed: dict[int, int] = {}
         for placement in placements:
-            slot = names.startable.get(placement.slot)
-            if slot is None:
-                raise ValueError(
-                    f"this league starts no {placement.slot}; "
-                    f"it fields {', '.join(sorted(names.startable))}"
-                )
             if placement.player_id in placed:
                 raise ValueError(f"player {placement.player_id} is placed twice")
-            placed[placement.player_id] = slot
+            placed[placement.player_id] = names.startable[placement.slot]
         write = await submit_lineup(
             espn,
             season=installation.season,

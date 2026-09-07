@@ -16,7 +16,6 @@ from espn_fantasy import (
     classify_board_write_refusal,
     classify_lineup_write_refusal,
     plan_lineup_change,
-    refusal_detail,
     write_draft_board,
     write_lineup,
 )
@@ -44,20 +43,19 @@ def configured_write_mode() -> WriteMode:
             return "disabled"
 
 
-type BoardWriteOutcome = Literal[
-    "accepted", "refused", "unacknowledged", "not_submitted"
-]
-"""What became of one board write.
+type WriteOutcome = Literal["accepted", "refused", "unacknowledged", "not_submitted"]
+"""What became of one write.
 
-`refused` did not land and leaves the board as it was. `unacknowledged` may
-have landed and is settled by reading the board, never by sending it again.
-`not_submitted` never reached ESPN and is the only one a resend is safe for.
+`refused` did not land and leaves the state as it was. `unacknowledged` may
+have landed and is settled by reading that state back, never by sending it
+again. `not_submitted` never reached ESPN and is the only one a resend is safe
+for.
 """
 
 
 @dataclass(frozen=True)
 class BoardWrite:
-    outcome: BoardWriteOutcome
+    outcome: WriteOutcome
     board: tuple[int, ...] | None
     """What ESPN stored, where it accepted the write and said so."""
 
@@ -100,11 +98,6 @@ async def submit_draft_board(
     return BoardWrite(outcome="accepted", board=stored, reason=None)
 
 
-type LineupWriteOutcome = Literal[
-    "accepted", "refused", "unacknowledged", "not_submitted"
-]
-"""What became of one lineup write, read the same way a board write's is."""
-
 type LineupWriteReason = (
     WriteMode | LineupWriteRefusal | Literal["cooling_down", "already_set"]
 )
@@ -112,22 +105,18 @@ type LineupWriteReason = (
 
 @dataclass(frozen=True)
 class LineupWrite:
-    outcome: LineupWriteOutcome
-    moves: tuple[LineupMove, ...]
-    """What the change moves, read from the roster this submission built its
-    payload from. A dry run carries it too, so a plan that was never sent still
-    says what it would have done. Empty where nothing was planned: an
-    installation permitting no writes reads no roster."""
+    outcome: WriteOutcome
+    moves: tuple[LineupMove, ...] = ()
+    """What the change moves, planned against the roster this submission read.
+    Empty where nothing was planned."""
 
-    transaction_id: str | None
+    transaction_id: str | None = None
     """What ESPN filed the change under, where it accepted it and said so."""
 
-    reason: LineupWriteReason | None
+    reason: LineupWriteReason | None = None
 
-    detail: str | None
-    """ESPN's own words for a refusal. The type space for this write is
-    uncharacterized, so most refusals classify as unclassified and this is what
-    says why."""
+    detail: str | None = None
+    """ESPN's own words for a refusal."""
 
 
 async def submit_lineup(
@@ -144,16 +133,12 @@ async def submit_lineup(
     """Set the lineup once, and name what happened to it.
 
     A dry run plans against the same fresh read and stops there, so what comes
-    back is the change that would have been submitted.
+    back is the change that would have been submitted. Having nothing to do
+    outranks the mode: a dry run against a lineup that already stands as asked
+    comes back `already_set`.
     """
     if mode == "disabled":
-        return LineupWrite(
-            outcome="not_submitted",
-            moves=(),
-            transaction_id=None,
-            reason=mode,
-            detail=None,
-        )
+        return LineupWrite(outcome="not_submitted", reason=mode)
     try:
         moves = await plan_lineup_change(
             http,
@@ -163,21 +148,11 @@ async def submit_lineup(
             placements=placements,
         )
     except EspnCooldownError:
-        return LineupWrite(
-            outcome="not_submitted",
-            moves=(),
-            transaction_id=None,
-            reason="cooling_down",
-            detail=None,
-        )
-    if mode != "enabled" or not moves:
-        return LineupWrite(
-            outcome="not_submitted",
-            moves=moves,
-            transaction_id=None,
-            reason=mode if moves else "already_set",
-            detail=None,
-        )
+        return LineupWrite(outcome="not_submitted", reason="cooling_down")
+    if not moves:
+        return LineupWrite(outcome="not_submitted", reason="already_set")
+    if mode == "dry_run":
+        return LineupWrite(outcome="not_submitted", moves=moves, reason=mode)
     try:
         filed = await write_lineup(
             http,
@@ -189,35 +164,16 @@ async def submit_lineup(
             moves=moves,
         )
     except EspnCooldownError:
-        return LineupWrite(
-            outcome="not_submitted",
-            moves=moves,
-            transaction_id=None,
-            reason="cooling_down",
-            detail=None,
-        )
+        return LineupWrite(outcome="not_submitted", moves=moves, reason="cooling_down")
     except EspnStatusError as refusal:
         return LineupWrite(
             outcome="refused",
             moves=moves,
-            transaction_id=None,
             reason=classify_lineup_write_refusal(refusal),
-            detail=refusal_detail(refusal),
+            detail=refusal.detail,
         )
     except EspnUnavailableError:
         # ESPN committing a write the client stopped waiting for has been
         # observed.
-        return LineupWrite(
-            outcome="unacknowledged",
-            moves=moves,
-            transaction_id=None,
-            reason=None,
-            detail=None,
-        )
-    return LineupWrite(
-        outcome="accepted",
-        moves=moves,
-        transaction_id=filed,
-        reason=None,
-        detail=None,
-    )
+        return LineupWrite(outcome="unacknowledged", moves=moves)
+    return LineupWrite(outcome="accepted", moves=moves, transaction_id=filed)

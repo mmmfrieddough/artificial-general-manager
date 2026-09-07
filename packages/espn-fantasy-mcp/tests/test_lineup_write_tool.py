@@ -19,9 +19,9 @@ from synthetic import (
     NFL_BODY,
     SEASON,
     SWID,
-    TEAM_ID,
     install,
     league_body,
+    roster_body,
 )
 
 type MockHandler = Callable[[httpx.Request], httpx.Response]
@@ -42,42 +42,13 @@ RESERVED_BACK = 402
 FILED = "bb95c842-0000-0000-0000-000000000000"
 
 
-def entry(player_id: int, slot: int) -> dict[str, Any]:
-    return {
-        "playerId": player_id,
-        "lineupSlotId": slot,
-        "status": "NORMAL",
-        "injuryStatus": "NORMAL",
-        "playerPoolEntry": {
-            "id": player_id,
-            "status": "ONTEAM",
-            "onTeamId": TEAM_ID,
-            "lineupLocked": False,
-            "rosterLocked": False,
-            "tradeLocked": False,
-            "player": {
-                "id": player_id,
-                "fullName": f"Player {player_id}",
-                "defaultPositionId": 2,
-                "eligibleSlots": [QUARTERBACK, RUNNING_BACK, BENCH],
-                "proTeamId": 12,
-                "injured": False,
-                "stats": [],
-            },
-        },
+ROSTER_BODY = roster_body(
+    {
+        STARTING_BACK: RUNNING_BACK,
+        BENCHED_BACK: BENCH,
+        RESERVED_BACK: INJURED_RESERVE,
     }
-
-
-ROSTER_BODY = {
-    "id": TEAM_ID,
-    "roster": {
-        "entries": [
-            entry(STARTING_BACK, RUNNING_BACK),
-            entry(BENCHED_BACK, BENCH),
-            entry(RESERVED_BACK, INJURED_RESERVE),
-        ]
-    },
-}
+)
 
 
 @pytest.fixture
@@ -192,8 +163,6 @@ def test_an_empty_lineup_is_refused_rather_than_benching_the_whole_team() -> Non
 
 @pytest.mark.usefixtures("configured")
 def test_a_reserved_player_is_not_placed_by_a_lineup_change() -> None:
-    # Activating one is a roster move ESPN gates on its own rules, so a lineup
-    # that appeared to do it would report a change it never made.
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
             raise AssertionError("a write left the process")
