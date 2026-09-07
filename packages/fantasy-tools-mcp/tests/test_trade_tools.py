@@ -1,0 +1,238 @@
+"""A trade priced from the wrong league facts reads exactly like one that is not.
+
+What the engine's suite cannot see is which of them reached it: the lock ESPN
+publishes for a trade rather than the two beside it, the slot an arriving player
+held on the roster he is leaving, the injured reserve place carried outside the
+roster, the deadline the league itself sets, and the projection for this week
+rather than the season one beside it.
+"""
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import anyio
+import league_fixture
+import pytest
+from fantasy_tools_mcp import build_server
+from league_fixture import OTHER_TEAM_ID, TEAM_ID, connection, install, league_body
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult
+
+LOCKED_QUARTERBACK, RUNNER, FLEX_RUNNER = 101, 102, 103
+BENCH_RUNNER, BENCH_RECEIVER, RESERVE_RUNNER = 104, 105, 106
+RIVAL_FLEX_RECEIVER, RIVAL_BENCH_RECEIVER = 203, 204
+WEEKS = 17
+"""Every season projection in the fixture is this week's, seventeen times."""
+
+
+@pytest.fixture
+def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    install(tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def trade_locked_receiver(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A player ESPN reports as locked out of a trade and into a lineup, which
+    is the pair of flags it publishes separately."""
+    # The roster read and the player pool are served from the same entry
+    # objects, so the flag is set on the entry rather than on either view.
+    for _, entry in league_fixture.ROSTERS[OTHER_TEAM_ID]:
+        if entry["id"] == RIVAL_FLEX_RECEIVER:
+            monkeypatch.setitem(entry, "tradeLocked", True)
+
+
+def closed_league() -> dict[str, Any]:
+    """The same league, a day after it stopped accepting trades."""
+    body = league_body()
+    body["settings"]["tradeSettings"]["deadlineDate"] = int(
+        (datetime.now(UTC) - timedelta(days=1)).timestamp() * 1000
+    )
+    return body
+
+
+def call(tool: str, league: dict[str, Any] | None = None, **arguments: Any) -> Any:
+    result = anyio.run(build_server(connection(league)).call_tool, tool, arguments)
+    assert isinstance(result, CallToolResult)
+    assert not result.is_error, result.content
+    return result.structured_content
+
+
+def swap(**arguments: Any) -> Any:
+    """A bench runner for the receiver the other team starts in its flex."""
+    return call(
+        "fantasy_evaluate_trade",
+        sides=[
+            {"team_id": TEAM_ID, "sends": [BENCH_RUNNER]},
+            {"team_id": OTHER_TEAM_ID, "sends": [RIVAL_FLEX_RECEIVER]},
+        ],
+        **arguments,
+    )
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_package_is_priced_on_both_rosters_and_on_this_week() -> None:
+    # The season figure beside the weekly one would make every total here
+    # seventeen times too large, and one side's answer says nothing about the
+    # other's: this package improves the roster receiving the better player
+    # and costs the roster sending him.
+    report = swap()
+    mine, theirs = report["teams"]
+
+    assert report["check"]["legal"]
+    assert mine["current"]["total_points"] == pytest.approx((300 + 200 + 150) / WEEKS)
+    assert mine["lineup"]["total_points"] == pytest.approx((300 + 200 + 185) / WEEKS)
+    assert mine["gain"] == pytest.approx((185 - 150) / WEEKS)
+    assert theirs["current"]["total_points"] == pytest.approx((290 + 195 + 185) / WEEKS)
+    assert theirs["lineup"]["total_points"] == pytest.approx((290 + 195 + 100) / WEEKS)
+    assert theirs["gain"] == pytest.approx((100 - 185) / WEEKS)
+
+
+@pytest.mark.usefixtures("configured")
+def test_an_arriving_player_lands_on_the_bench_rather_than_in_the_slot_he_held() -> (
+    None
+):
+    # He holds the flex on the roster he is leaving, and this roster already
+    # seats somebody there. Carried across in that slot he fills a seat twice
+    # over, and what the platform actually does is bench him and leave the
+    # lineup to be set afterwards.
+    report = swap()
+    mine = report["teams"][0]
+
+    assert mine["lineup"]["placements"] == [
+        {"slot": "QB", "player_id": LOCKED_QUARTERBACK},
+        {"slot": "RB", "player_id": RUNNER},
+        {"slot": "FLEX", "player_id": RIVAL_FLEX_RECEIVER},
+    ]
+    assert mine["lineup"]["changes"] == [
+        {"player_id": FLEX_RUNNER, "from_slot": "FLEX", "to_slot": None},
+        {"player_id": RIVAL_FLEX_RECEIVER, "from_slot": None, "to_slot": "FLEX"},
+    ]
+
+
+@pytest.mark.usefixtures("configured", "trade_locked_receiver")
+def test_the_trade_lock_is_read_rather_than_the_lineup_one_beside_it() -> None:
+    # His game is ahead and his lineup flag is clear, so every other read here
+    # says he can be moved. Only the trade flag says the exchange is closed.
+    report = swap()
+
+    assert report["check"]["problems"] == [
+        {
+            "fault": "locked",
+            "team_id": OTHER_TEAM_ID,
+            "player_id": RIVAL_FLEX_RECEIVER,
+        }
+    ]
+    assert report["check"]["deadline"]["locked"] == [RIVAL_FLEX_RECEIVER]
+    assert report["teams"][0]["lineup"] is None
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_player_the_other_side_holds_is_not_a_free_agent_to_take_beside_it() -> None:
+    # ESPN's pool token says `ONTEAM` for a free agent in this league's own
+    # bodies, so an acquisition read off the token alone offers this as legal
+    # and takes a player off a roster without paying for him.
+    report = call(
+        "fantasy_evaluate_trade",
+        sides=[
+            {
+                "team_id": TEAM_ID,
+                "sends": [BENCH_RUNNER],
+                "adds": [RIVAL_BENCH_RECEIVER],
+            },
+            {"team_id": OTHER_TEAM_ID, "sends": [RIVAL_FLEX_RECEIVER]},
+        ],
+    )
+
+    assert report["check"]["problems"] == [
+        {
+            "fault": "not_available",
+            "team_id": TEAM_ID,
+            "player_id": RIVAL_BENCH_RECEIVER,
+        }
+    ]
+
+
+@pytest.mark.usefixtures("configured")
+def test_two_players_for_one_leaves_a_full_roster_short_of_a_place() -> None:
+    report = call(
+        "fantasy_evaluate_trade",
+        sides=[
+            {"team_id": TEAM_ID, "sends": [BENCH_RUNNER]},
+            {
+                "team_id": OTHER_TEAM_ID,
+                "sends": [RIVAL_FLEX_RECEIVER, RIVAL_BENCH_RECEIVER],
+            },
+        ],
+    )
+    mine, theirs = report["teams"]
+
+    assert report["check"]["problems"] == [
+        {"fault": "over_roster_limit", "team_id": TEAM_ID, "player_id": None}
+    ]
+    assert (mine["open_spots"], mine["open_spots_after"]) == (0, -1)
+    assert mine["lineup"] is None and theirs["lineup"] is None
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_player_on_injured_reserve_is_held_outside_the_roster_and_refused() -> None:
+    # ESPN carries the injured reserve place beside the roster's own, so he is
+    # held and occupies none of it. Answered as an ordinary trade this prices a
+    # place on the other roster that nothing here reads.
+    with pytest.raises(ToolError, match="injured reserve"):
+        call(
+            "fantasy_evaluate_trade",
+            sides=[
+                {"team_id": TEAM_ID, "sends": [RESERVE_RUNNER]},
+                {"team_id": OTHER_TEAM_ID, "sends": [RIVAL_FLEX_RECEIVER]},
+            ],
+        )
+
+
+@pytest.mark.usefixtures("configured")
+def test_nothing_is_legal_once_the_league_has_stopped_accepting_trades() -> None:
+    report = swap(league=closed_league())
+
+    assert report["check"]["problems"] == [
+        {"fault": "past_deadline", "team_id": None, "player_id": None}
+    ]
+    assert report["teams"][0]["lineup"] is None
+
+
+@pytest.mark.usefixtures("configured")
+def test_an_id_espn_does_not_know_is_refused_rather_than_left_out() -> None:
+    with pytest.raises(ToolError, match="knows no player"):
+        call(
+            "fantasy_evaluate_trade",
+            sides=[
+                {"team_id": TEAM_ID, "sends": [BENCH_RUNNER], "adds": [999999]},
+                {"team_id": OTHER_TEAM_ID, "sends": [RIVAL_FLEX_RECEIVER]},
+            ],
+        )
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_bench_runner_who_starts_nowhere_costs_the_lineup_nothing() -> None:
+    # ESPN projects him for a hundred points across the season, which is what a
+    # roster reading its own players would think it was giving up. This lineup
+    # starts three, and he is the fourth-best of the four who could fill them.
+    report = call("fantasy_calculate_roster_surplus")
+    costs = {player["player_id"]: player["cost"] for player in report["players"]}
+
+    assert report["lineup"]["total_points"] == pytest.approx((300 + 200 + 150) / WEEKS)
+    assert costs[BENCH_RUNNER] == pytest.approx(0.0)
+    assert costs[BENCH_RECEIVER] == pytest.approx(0.0)
+    assert costs[FLEX_RUNNER] == pytest.approx((150 - 100) / WEEKS)
+    assert costs[LOCKED_QUARTERBACK] == pytest.approx(300 / WEEKS)
+    assert RESERVE_RUNNER not in costs
+
+
+@pytest.mark.usefixtures("configured")
+def test_another_team_is_priced_the_same_way_as_your_own() -> None:
+    report = call("fantasy_calculate_roster_surplus", team_id=OTHER_TEAM_ID)
+    costs = {player["player_id"]: player["cost"] for player in report["players"]}
+
+    assert report["team_id"] == OTHER_TEAM_ID
+    assert report["lineup"]["total_points"] == pytest.approx((290 + 195 + 185) / WEEKS)
+    assert costs[RIVAL_FLEX_RECEIVER] == pytest.approx((185 - 20) / WEEKS)
+    assert costs[RIVAL_BENCH_RECEIVER] == pytest.approx(0.0)

@@ -7,7 +7,7 @@ than one tool result and a kickoff no read publishes are both reachable.
 """
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from importlib.metadata import version
 
@@ -48,14 +48,19 @@ from fantasy_engine import (
     RosterRanking,
     Scenario,
     SeasonProjection,
+    TradeCheck,
+    TradedPlayer,
+    TradeTeam,
     TransactionCheck,
     TransactionPlayer,
     ValueBoard,
     build_deviation_log,
     build_value_board,
+    calculate_roster_surplus,
     calibrate_baselines,
     compare_lineup_scenarios,
     convert_preseason_projections,
+    evaluate_trade,
     optimize_current_lineup,
     rank_rosters,
     refuse_unsupported_board_lineup,
@@ -213,6 +218,57 @@ class RosterChangeReport:
 
 
 @dataclass(frozen=True)
+class PlayerCostRow:
+    player_id: int
+    cost: float | None
+
+
+@dataclass(frozen=True)
+class RosterSurplusReport:
+    team_id: int
+    lineup: LineupOptimum
+    players: tuple[PlayerCostRow, ...]
+
+
+@dataclass(frozen=True)
+class ProposedSide:
+    team_id: int
+    sends: tuple[int, ...] = ()
+    drops: tuple[int, ...] = ()
+    adds: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
+class TradeProblemRow:
+    fault: str
+    team_id: int | None
+    player_id: int | None
+
+
+@dataclass(frozen=True)
+class TradeCheckRow:
+    legal: bool
+    problems: tuple[TradeProblemRow, ...]
+    deadline: DeadlineRow
+
+
+@dataclass(frozen=True)
+class TeamOutcomeRow:
+    team_id: int
+    open_spots: int
+    open_spots_after: int
+    current: LineupOptimum
+    lineup: LineupOptimum | None
+    gain: float | None
+
+
+@dataclass(frozen=True)
+class TradeReport:
+    check: TradeCheckRow
+    teams: tuple[TeamOutcomeRow, ...]
+
+
+@dataclass(frozen=True)
 class LineupReads:
     """The league facts a lineup decision is taken against."""
 
@@ -254,6 +310,23 @@ class TransactionReads:
     additions: tuple[LineupCandidate, ...]
     """The named players this team does not hold, as a lineup could place
     them."""
+
+
+@dataclass(frozen=True)
+class TradeReads:
+    """The league facts a trade is evaluated against."""
+
+    teams: Mapping[int, LineupReads]
+    """Every team's roster as a lineup decision needs it, by team id."""
+
+    starting: Mapping[int, int]
+    capacity: int
+    trades_close: datetime
+    named: tuple[TradedPlayer, ...]
+    arrivals: tuple[LineupCandidate, ...]
+    """Everyone the trade puts on a roster, as the roster receiving him finds
+    him: on the bench, since the seat he holds where he is now may already be
+    held there."""
 
 
 def _move_rows(reads: LineupReads, moves: Sequence[Move]) -> tuple[MoveRow, ...]:
@@ -300,6 +373,31 @@ def _projected_points(line: StatLine | None) -> float | None:
     return None if line is None else line.points
 
 
+def _bench_candidate(
+    schedule: NflSeasonSchedule,
+    player: Player,
+    *,
+    season: int,
+    scoring_period: int,
+) -> LineupCandidate:
+    """One player, as the roster taking him on finds him: on the bench,
+    whatever seat he holds where he is now."""
+    return LineupCandidate(
+        player_id=player.player_id,
+        eligible_slots=frozenset(player.eligible_slots),
+        slot=BENCH_SLOT,
+        game=_game_for(
+            schedule,
+            player,
+            scoring_period=scoring_period,
+            locked=player.lineup_locked,
+        ),
+        projection=_projected_points(
+            player.pregame_projection(season=season, scoring_period=scoring_period)
+        ),
+    )
+
+
 def _check_row(check: TransactionCheck) -> TransactionCheckRow:
     return TransactionCheckRow(
         legal=check.legal,
@@ -311,6 +409,21 @@ def _check_row(check: TransactionCheck) -> TransactionCheckRow:
         ),
         open_spots=check.open_spots,
         open_spots_after=check.open_spots_after,
+        deadline=_deadline_row(check.deadline),
+    )
+
+
+def _trade_check_row(check: TradeCheck) -> TradeCheckRow:
+    return TradeCheckRow(
+        legal=check.legal,
+        problems=tuple(
+            TradeProblemRow(
+                fault=problem.fault.value,
+                team_id=problem.team_id,
+                player_id=problem.player_id,
+            )
+            for problem in check.problems
+        ),
         deadline=_deadline_row(check.deadline),
     )
 
@@ -457,16 +570,41 @@ def build_server(
         rounds = schedule.slot_count // league.size
         return league, board_of(league, pool, rounds), pool
 
+    async def players_by_id(
+        installation: Installation, wanted: Sequence[int], *, scoring_period: int
+    ) -> dict[int, Player]:
+        """The pool entry for each of these ids, refusing any ESPN does not
+        know: an answer without him is an answer about a different decision.
+
+        An empty id set reaches ESPN as a filter naming nobody and no bound,
+        which is the whole pool rather than nothing.
+        """
+        if not wanted:
+            return {}
+        read = await read_players(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            scoring_period=scoring_period,
+            player_ids=wanted,
+        )
+        found = {player.player_id: player for player in read.players}
+        missing = [player_id for player_id in wanted if player_id not in found]
+        if missing:
+            raise ValueError(f"ESPN knows no player with id {missing}")
+        return found
+
     async def roster_reads(
-        installation: Installation,
+        installation: Installation, team_id: int | None = None
     ) -> tuple[League, Roster, NflSeasonSchedule]:
-        """Everything a decision about your own roster is taken against."""
+        """Everything a decision about one roster is taken against, yours
+        unless another team is named."""
         league = await league_of(installation)
         roster = await read_roster(
             espn,
             season=installation.season,
             league_id=installation.league_id,
-            team_id=installation.team_id,
+            team_id=installation.team_id if team_id is None else team_id,
             scoring_period=league.current_scoring_period,
         )
         return (
@@ -478,7 +616,7 @@ def build_server(
     def lineup_reads(
         league: League, roster: Roster, schedule: NflSeasonSchedule
     ) -> LineupReads:
-        """Your roster as a lineup decision needs it, against the period in play.
+        """One roster as a lineup decision needs it, against the period in play.
 
         The kickoff each lock is read from comes from the NFL schedule, which
         no agent-facing read publishes, and the projection is the weekly one
@@ -533,21 +671,7 @@ def build_server(
         lineup = lineup_reads(league, roster, schedule)
         period = league.current_scoring_period
         wanted = sorted(set(player_ids))
-        # An empty id set reaches ESPN as a filter naming nobody and no bound,
-        # which is the whole pool rather than nothing.
-        found = {}
-        if wanted:
-            read = await read_players(
-                espn,
-                season=installation.season,
-                league_id=installation.league_id,
-                scoring_period=period,
-                player_ids=wanted,
-            )
-            found = {player.player_id: player for player in read.players}
-        missing = [player_id for player_id in wanted if player_id not in found]
-        if missing:
-            raise ValueError(f"ESPN knows no player with id {missing}")
+        found = await players_by_id(installation, wanted, scoring_period=period)
         on_reserve = {
             entry.player.player_id
             for entry in roster.entries
@@ -582,24 +706,114 @@ def build_server(
                 for player_id in wanted
             ),
             additions=tuple(
-                LineupCandidate(
-                    player_id=player.player_id,
-                    eligible_slots=frozenset(player.eligible_slots),
-                    slot=BENCH_SLOT,
-                    game=_game_for(
-                        schedule,
-                        player,
-                        scoring_period=period,
-                        locked=player.lineup_locked,
-                    ),
-                    projection=_projected_points(
-                        player.pregame_projection(
-                            season=installation.season, scoring_period=period
-                        )
-                    ),
+                _bench_candidate(
+                    schedule,
+                    player,
+                    season=installation.season,
+                    scoring_period=period,
                 )
                 for player in (found[player_id] for player_id in wanted)
                 if player.on_team_id != installation.team_id
+            ),
+        )
+
+    async def trade_of(
+        installation: Installation, sides: Sequence[ProposedSide]
+    ) -> TradeReads:
+        """Both rosters a trade changes, and where each player it names is now.
+
+        Every team's roster is read, because who holds a player is what makes
+        one side's send legal and the other's addition an ordinary acquisition
+        rather than the trade itself. A player no roster holds is read from the
+        pool instead, and an id ESPN does not know is refused.
+
+        A trade locks on ESPN's own trade flag, which it reports separately
+        from the roster one a drop reads and the lineup one beside them both,
+        so the flag carried for each player here is the one for the move this
+        trade makes of him.
+        """
+        league = await league_of(installation)
+        period = league.current_scoring_period
+        rosters = await read_rosters(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            scoring_period=period,
+        )
+        schedule = await read_nfl_season_schedule(espn, season=installation.season)
+        teams = {
+            roster.team_id: lineup_reads(league, roster, schedule) for roster in rosters
+        }
+        for side in sides:
+            if side.team_id not in teams:
+                raise ValueError(
+                    f"this league fields no team {side.team_id}; it fields "
+                    + ", ".join(str(team_id) for team_id in sorted(teams))
+                )
+        held = {
+            entry.player.player_id: (roster.team_id, entry.player)
+            for roster in rosters
+            for entry in roster.entries
+        }
+        exchanged = {player_id for side in sides for player_id in side.sends}
+        wanted = sorted(
+            {
+                player_id
+                for side in sides
+                for player_id in (*side.sends, *side.drops, *side.adds)
+            }
+        )
+        # A send arrives on the other side and an addition on this one. A drop
+        # arrives nowhere.
+        received = sorted(
+            {player_id for side in sides for player_id in (*side.sends, *side.adds)}
+        )
+        unheld = [player_id for player_id in wanted if player_id not in held]
+        found = await players_by_id(installation, unheld, scoring_period=period)
+        rostered = {
+            player.player_id: player
+            for reads in teams.values()
+            for player in reads.players
+        }
+
+        def fact(player_id: int) -> TradedPlayer:
+            team_id, player = (
+                held[player_id] if player_id in held else (None, found[player_id])
+            )
+            return TradedPlayer(
+                player_id=player_id,
+                held_by=team_id,
+                game=_game_for(
+                    schedule,
+                    player,
+                    scoring_period=period,
+                    locked=(
+                        player.trade_locked
+                        if player_id in exchanged
+                        else player.roster_locked
+                    ),
+                ),
+            )
+
+        return TradeReads(
+            teams=teams,
+            starting=league.roster.starting_slot_counts,
+            capacity=league.roster.roster_capacity,
+            trades_close=league.trade.deadline,
+            named=tuple(fact(player_id) for player_id in wanted),
+            arrivals=tuple(
+                replace(rostered[player_id], slot=BENCH_SLOT)
+                if player_id in rostered
+                else _bench_candidate(
+                    schedule,
+                    found[player_id],
+                    season=installation.season,
+                    scoring_period=period,
+                )
+                # A side sending a player it holds on injured reserve is
+                # refused rather than priced, so nothing is built for him.
+                for player_id in received
+                if player_id in rostered or player_id in found
             ),
         )
 
@@ -1076,6 +1290,145 @@ def build_server(
                     gain=outcome.gain,
                 )
                 for outcome in simulated.changes
+            ),
+        )
+
+    @server.tool()
+    async def fantasy_calculate_roster_surplus(
+        team_id: int | None = None,
+    ) -> RosterSurplusReport:
+        """What each player on a roster is worth to the lineup holding him.
+
+        Only the lineup scores, so what a player is worth to a team is the seat
+        he takes rather than the figure ESPN publishes beside his name: a third
+        runner behind two better ones fills no slot the league seats, and
+        giving him up costs the lineup nothing. `cost` is what the best lineup
+        loses without him, solved again for each player on the roster, and the
+        players it costs least are the surplus a trade can be built from.
+
+        Zero is a player the roster does not miss, somebody left filling the
+        seat he would have taken. Negative is a seat worth more to somebody
+        else, which is what a locked player holding one costs the roster around
+        him. A cost is withheld where a lineup it is measured across holds a
+        player ESPN publishes no figure for, since a difference between two
+        sums that each counted him as zero would read as measured.
+
+        `lineup` is `fantasy_optimize_current_lineup`'s answer for this roster,
+        which every cost is measured against. Nothing here is ranked: what a
+        roster should give up is a judgement about purpose as much as about
+        points.
+
+        Your own team unless another is named. Injured reserve is out, a player
+        there filling no seat and holding no place.
+
+        This prices what parting with each player costs the lineup this period.
+        What his depth is worth against a bye or an absence is a separate
+        question that it does not answer.
+        """
+        installation = read_installation()
+        league, roster, schedule = await roster_reads(installation, team_id)
+        reads = lineup_reads(league, roster, schedule)
+        surplus = calculate_roster_surplus(
+            reads.players, starting_slots=reads.starting, now=datetime.now(UTC)
+        )
+        return RosterSurplusReport(
+            team_id=roster.team_id,
+            lineup=_optimum_row(reads, surplus.lineup),
+            players=tuple(
+                PlayerCostRow(player_id=player.player_id, cost=player.cost)
+                for player in surplus.players
+            ),
+        )
+
+    @server.tool()
+    async def fantasy_evaluate_trade(sides: Sequence[ProposedSide]) -> TradeReport:
+        """What one trade would leave both rosters holding.
+
+        `sides` is exactly two, each naming a team and what it gives up:
+        `sends` to the other side, `drops` to make room, and `adds` taken on
+        from outside the trade to fill a place the exchange leaves open. Player
+        ids are as `espn_get_roster` and `espn_get_available_players` carry
+        them and team ids are ESPN's own, so either side may be yours, neither
+        has to be, and the answer has the same shape for both.
+
+        Each side is answered on the roster it would be left holding.
+        `current` is the best lineup it can set now, `lineup` the best lineup
+        the resulting roster could be set to, and `gain` the second against the
+        first. The two are compared on `total_points` rather than on the
+        `recommended_points` inside them, which covers the seats a decision can
+        still reach and so covers different seats on each roster. Every one of
+        those totals is withheld where a seat it covers holds a player ESPN
+        publishes no figure for, and `gain` with them.
+
+        A package read off the projections it moves is priced by nobody's
+        lineup: the player arriving takes a seat somebody already held, and the
+        player leaving may have filled none. Both sides gaining from one
+        exchange is ordinary rather than a sign of an error.
+
+        `check` covers the whole trade, a trade being one transaction, so a
+        problem on either side leaves both sides without a lineup. `legal` is
+        false where any problem is named: a player sent or dropped by a side
+        that does not hold him, an addition somebody holds, a player in two of
+        one side's moves at once, a player whose trade has already locked, more
+        arriving on one side than it has places for, or a league that has
+        stopped accepting trades.
+
+        `open_spots` is the places a side holds nobody in now and
+        `open_spots_after` the same count once the trade lands. A negative one
+        is what `over_roster_limit` names, and its size is the drops that side
+        is still missing. Injured reserve is out of both. `deadline` is when
+        the exchange has to be filed by, read over the players it moves on both
+        sides, since one side's lock ends the whole thing. A trade locks on
+        ESPN's own trade flag, separately from a roster move and from a lineup
+        change, so a player this reports as movable may still be locked out of
+        a lineup.
+
+        This prices the lineup effect over the period in play. Nothing here
+        carries it into the weeks after, and what the trade does to either
+        roster's bye and absence coverage is a separate question it does not
+        answer.
+
+        A trade naming a player ESPN does not know is refused, and so is one
+        naming a player a side holds outside the roster it fields, injured
+        reserve being the ordinary reason: what a reserve place becomes on the
+        other roster is not read here.
+        """
+        installation = read_installation()
+        reads = await trade_of(installation, sides)
+        evaluated = evaluate_trade(
+            [
+                TradeTeam(
+                    team_id=side.team_id,
+                    players=reads.teams[side.team_id].players,
+                    sends=frozenset(side.sends),
+                    drops=frozenset(side.drops),
+                    adds=frozenset(side.adds),
+                )
+                for side in sides
+            ],
+            named=reads.named,
+            arrivals=reads.arrivals,
+            starting_slots=reads.starting,
+            capacity=reads.capacity,
+            now=datetime.now(UTC),
+            trades_close=reads.trades_close,
+        )
+        return TradeReport(
+            check=_trade_check_row(evaluated.check),
+            teams=tuple(
+                TeamOutcomeRow(
+                    team_id=outcome.team_id,
+                    open_spots=outcome.open_spots,
+                    open_spots_after=outcome.open_spots_after,
+                    current=_optimum_row(reads.teams[outcome.team_id], outcome.current),
+                    lineup=(
+                        None
+                        if outcome.lineup is None
+                        else _optimum_row(reads.teams[outcome.team_id], outcome.lineup)
+                    ),
+                    gain=outcome.gain,
+                )
+                for outcome in evaluated.teams
             ),
         )
 

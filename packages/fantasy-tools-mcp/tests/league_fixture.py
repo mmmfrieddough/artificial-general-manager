@@ -35,6 +35,10 @@ PLAYED = datetime.now(UTC) - timedelta(hours=1)
 
 AHEAD = datetime.now(UTC) + timedelta(days=2)
 
+TRADES_CLOSE = datetime.now(UTC) + timedelta(days=30)
+"""Ahead of the moment a test runs, for the same reason the kickoffs are placed
+around it."""
+
 EARLY_TEAM, LATE_TEAM = 12, 8
 
 
@@ -125,7 +129,7 @@ def league_body(
                 "matchupLimitPerScoringPeriod": False,
             },
             "tradeSettings": {
-                "deadlineDate": 1788224400000,
+                "deadlineDate": _epoch_millis(TRADES_CLOSE),
                 "max": -1,
                 "revisionHours": 24,
                 "vetoVotesRequired": 1,

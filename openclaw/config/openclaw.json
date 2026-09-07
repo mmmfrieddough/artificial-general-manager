@@ -46,7 +46,9 @@
             "fantasy_compare_lineup_scenarios",
             "fantasy_validate_lineup_change",
             "fantasy_simulate_roster_change",
-            "fantasy_validate_transaction"
+            "fantasy_validate_transaction",
+            "fantasy_calculate_roster_surplus",
+            "fantasy_evaluate_trade"
           ],
           "exclude": ["prompts_*", "resources_*"]
         }
