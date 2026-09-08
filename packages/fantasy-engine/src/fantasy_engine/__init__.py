@@ -1,5 +1,15 @@
 """Deterministic fantasy domain calculations."""
 
+from .acquisition import (
+    NO_WAIVERS,
+    WAIVER_ACQUISITION_TYPES,
+    ClaimAllocation,
+    WaiverOrder,
+    WaiverOrderModel,
+    WaiverPosition,
+    resolve_claim_allocation,
+    waiver_order,
+)
 from .availability import (
     ExpectedPoints,
     SeasonProjection,
@@ -116,13 +126,16 @@ from .trade import (
 __all__ = [
     "FORMULA_VERSION",
     "NEAR_MISS",
+    "NO_WAIVERS",
     "SURPLUS_FLOOR",
+    "WAIVER_ACQUISITION_TYPES",
     "AvailablePlayer",
     "BaselineError",
     "BindingDeadline",
     "BoardCandidate",
     "BoardEntry",
     "ChangeOutcome",
+    "ClaimAllocation",
     "Corroborated",
     "CoverageChange",
     "CoveragePlayer",
@@ -181,6 +194,9 @@ __all__ = [
     "TransactionPlayer",
     "TransactionProblem",
     "ValueBoard",
+    "WaiverOrder",
+    "WaiverOrderModel",
+    "WaiverPosition",
     "binding_deadline",
     "build_deviation_log",
     "build_slot_graph",
@@ -200,9 +216,11 @@ __all__ = [
     "rank_rosters",
     "refuse_unsupported_board_lineup",
     "required_starts",
+    "resolve_claim_allocation",
     "select_survey_rows",
     "simulate_roster_change",
     "team_coverage",
     "validate_lineup_change",
     "validate_transaction",
+    "waiver_order",
 ]

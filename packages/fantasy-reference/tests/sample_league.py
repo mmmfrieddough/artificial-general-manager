@@ -102,6 +102,7 @@ def teams(*names: str) -> tuple[Team, ...]:
             ),
             playoff_seed=index,
             waiver_rank=index,
+            acquisition_budget_spent=0,
         )
         for index, name in enumerate(names, start=1)
     )

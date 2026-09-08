@@ -94,6 +94,7 @@ def teams_body(owned: int | None) -> dict[str, Any]:
                 },
                 "playoffSeed": team_id,
                 "waiverRank": team_id,
+                "transactionCounter": {"acquisitionBudgetSpent": 0},
             }
             for team_id in (TEAM_ID, OTHER_TEAM_ID)
         ]

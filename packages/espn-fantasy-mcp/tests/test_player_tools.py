@@ -105,6 +105,7 @@ TEAMS_BODY: dict[str, Any] = {
             "owners": [SWID],
             "playoffSeed": 1,
             "waiverRank": 1,
+            "transactionCounter": {"acquisitionBudgetSpent": 0},
             "record": {
                 "overall": {
                     "wins": 1,

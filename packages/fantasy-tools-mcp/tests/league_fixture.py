@@ -83,8 +83,28 @@ def nfl_body() -> dict[str, Any]:
     }
 
 
+ACQUISITION: dict[str, Any] = {
+    "acquisitionType": "WAIVERS_TRADITIONAL",
+    "waiverOrderReset": True,
+    "waiverHours": 24,
+    "waiverProcessDays": ["WEDNESDAY"],
+    "waiverProcessHour": 9,
+    "isUsingAcquisitionBudget": False,
+    "acquisitionBudget": 100,
+    "minimumBid": 0,
+    "acquisitionLimit": -1,
+    "matchupAcquisitionLimit": -1,
+    "matchupLimitPerScoringPeriod": False,
+}
+"""Traditional waivers ordered on priority, which is one of the four ways a
+league can be configured to acquire; `acquisition` overlays the rest."""
+
+
 def league_body(
-    *, lineup_slot_counts: dict[str, int] | None = None, size: int = 2
+    *,
+    lineup_slot_counts: dict[str, int] | None = None,
+    size: int = 2,
+    acquisition: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     return {
         "id": LEAGUE_ID,
@@ -115,19 +135,7 @@ def league_body(
                 "rosterLocktimeType": "INDIVIDUAL_GAME",
                 "isUsingUndroppableList": True,
             },
-            "acquisitionSettings": {
-                "acquisitionType": "WAIVERS_TRADITIONAL",
-                "waiverOrderReset": True,
-                "waiverHours": 24,
-                "waiverProcessDays": ["WEDNESDAY"],
-                "waiverProcessHour": 9,
-                "isUsingAcquisitionBudget": False,
-                "acquisitionBudget": 100,
-                "minimumBid": 0,
-                "acquisitionLimit": -1,
-                "matchupAcquisitionLimit": -1,
-                "matchupLimitPerScoringPeriod": False,
-            },
+            "acquisitionSettings": ACQUISITION | (acquisition or {}),
             "tradeSettings": {
                 "deadlineDate": _epoch_millis(TRADES_CLOSE),
                 "max": -1,
@@ -392,6 +400,80 @@ def roster_body(team_id: int | None = None) -> dict[str, Any]:
     return {"teams": [{"id": team, "roster": _roster_of(team)} for team in ROSTERS]}
 
 
+WAIVER_RANKS: dict[int, int] = {TEAM_ID: 2, OTHER_TEAM_ID: 1}
+BUDGET_SPENT: dict[int, int] = {TEAM_ID: 0, OTHER_TEAM_ID: 0}
+
+FILED = datetime.now(UTC) - timedelta(hours=6)
+"""When a claim in these bodies was entered, which orders the bids."""
+
+
+def teams_body() -> dict[str, Any]:
+    return {
+        "teams": [
+            {
+                "id": team_id,
+                "abbrev": f"T{team_id}",
+                "name": f"Team {team_id}",
+                "owners": [SWID],
+                "playoffSeed": team_id,
+                "waiverRank": WAIVER_RANKS[team_id],
+                "transactionCounter": {"acquisitionBudgetSpent": BUDGET_SPENT[team_id]},
+                "record": {
+                    "overall": {
+                        "wins": 1,
+                        "losses": 1,
+                        "ties": 0,
+                        "pointsFor": 100.0,
+                        "pointsAgainst": 90.0,
+                    }
+                },
+            }
+            for team_id in ROSTERS
+        ],
+        "members": [{"id": SWID, "firstName": "Sam", "lastName": "Owner"}],
+    }
+
+
+def claim(
+    transaction_id: str,
+    *,
+    team_id: int,
+    bid: int,
+    add: int,
+    status: str,
+    filed: datetime = FILED,
+) -> dict[str, Any]:
+    """One waiver claim, as ESPN carries it in either transaction view."""
+    return {
+        "id": transaction_id,
+        "teamId": team_id,
+        "memberId": SWID,
+        "type": "WAIVER",
+        "status": status,
+        "executionType": "EXECUTE",
+        "scoringPeriodId": PERIOD,
+        "bidAmount": bid,
+        "isLeagueManager": False,
+        "proposedDate": _epoch_millis(filed),
+        "items": [
+            {
+                "playerId": add,
+                "type": "ADD",
+                "fromTeamId": 0,
+                "toTeamId": team_id,
+                "fromLineupSlotId": -1,
+                "toLineupSlotId": BENCH,
+            }
+        ],
+    }
+
+
+PENDING: list[dict[str, Any]] = []
+HISTORY: list[dict[str, Any]] = []
+"""What the two transaction views carry. Empty is the ordinary state of both:
+a league that has claimed nothing, which is not a view that failed."""
+
+
 def draft_body() -> dict[str, Any]:
     """A finished draft whose picks are the rosters above, in board order."""
 
@@ -437,6 +519,12 @@ def handler(league: dict[str, Any] | None = None) -> Any:
             )
         if "mDraftDetail" in views:
             return httpx.Response(200, json=body | draft_body())
+        if "mTeam" in views:
+            return httpx.Response(200, json=teams_body())
+        if "mTransactions2" in views:
+            return httpx.Response(200, json={"transactions": HISTORY})
+        if "mPendingTransactions" in views:
+            return httpx.Response(200, json={"pendingTransactions": PENDING})
         if "mSettings" in views:
             return httpx.Response(200, json=body)
         raise AssertionError(f"unexpected read: {request.url}")

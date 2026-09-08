@@ -21,13 +21,17 @@ from espn_fantasy import (
     Roster,
     StatLine,
     TeamWeekKind,
+    Transaction,
     read_draft_record,
     read_draft_schedule,
     read_league,
     read_nfl_season_schedule,
+    read_pending_transactions,
     read_players,
     read_roster,
     read_rosters,
+    read_teams,
+    read_transactions,
     slot_name,
 )
 from espn_fantasy.transport import EspnHttpClient
@@ -39,6 +43,7 @@ from fantasy_engine import (
     BaselineError,
     BindingDeadline,
     BoardCandidate,
+    ClaimAllocation,
     CoveragePlayer,
     Deviation,
     DraftedPick,
@@ -64,6 +69,8 @@ from fantasy_engine import (
     TransactionCheck,
     TransactionPlayer,
     ValueBoard,
+    WaiverOrder,
+    WaiverOrderModel,
     build_deviation_log,
     build_value_board,
     calculate_roster_surplus,
@@ -76,11 +83,13 @@ from fantasy_engine import (
     rank_rosters,
     refuse_unsupported_board_lineup,
     required_starts,
+    resolve_claim_allocation,
     select_survey_rows,
     simulate_roster_change,
     team_coverage,
     validate_lineup_change,
     validate_transaction,
+    waiver_order,
 )
 from fantasy_state import (
     EspnPlayerStatus,
@@ -111,6 +120,18 @@ ids beside it. A position outside this is one the board does not rank."""
 QUARTERBACK_SLOT = 0
 SUPERFLEX_SLOT = 7
 RECEPTION_STAT = 53
+
+ADDED = "ADD"
+"""ESPN's token for the side of a transaction that takes a player on."""
+
+WAIVER_CLAIM = "WAIVER"
+"""The stage a claim is filed under, which is what a bid is carried on. ESPN
+reports a record's stage per view rather than per transaction, so this selects
+claims out of a view rather than identifying one across two."""
+
+BID_CAP = 50
+"""Bids one answer carries, most recent first. A season of claims outgrows what
+a market estimate reads, and the oldest of them priced a different roster."""
 
 
 @dataclass(frozen=True)
@@ -354,6 +375,54 @@ class MarketSurvey:
     near_miss: int
     surplus_floor: int
     formula_version: str
+
+
+@dataclass(frozen=True)
+class WaiverPlace:
+    team_id: int
+    rank: int
+    claims_first: bool
+    passed_by_claim: bool
+    open_roster_spots: int | None
+
+
+@dataclass(frozen=True)
+class WaiverPriorityContext:
+    acquisition_type: str
+    order_model: str
+    rank: int
+    rank_after_claim: int | None
+    order: tuple[WaiverPlace, ...]
+
+
+@dataclass(frozen=True)
+class TeamBudget:
+    team_id: int
+    spent: int
+    committed: int
+    remaining: int
+
+
+@dataclass(frozen=True)
+class ObservedBid:
+    transaction_id: str
+    team_id: int
+    bid: int
+    adds: tuple[int, ...]
+    scoring_period: int
+    status: str | None
+    filed_at: datetime
+
+
+@dataclass(frozen=True)
+class FabContext:
+    acquisition_type: str
+    team_id: int
+    budget: int
+    minimum_bid: int
+    teams: tuple[TeamBudget, ...]
+    bids: tuple[ObservedBid, ...]
+    bids_seen: int
 
 
 @dataclass(frozen=True)
@@ -878,6 +947,93 @@ def _price_pool(
         _available_pool(
             pool, season=league.season, scoring_period=_period(league), now=now
         )
+    )
+
+
+def _allocation(league: League) -> ClaimAllocation:
+    return resolve_claim_allocation(
+        acquisition_type=league.acquisition.acquisition_type,
+        uses_budget=league.acquisition.uses_acquisition_budget,
+    )
+
+
+def _refuse_other_allocation(league: League, wanted: ClaimAllocation) -> None:
+    """Refuse a question this league does not acquire by.
+
+    An order and a budget are different resources with opposite disciplines,
+    and an immediate add spends neither. Answering across them would price an
+    acquisition in a currency the league does not charge, which reads as an
+    ordinary answer.
+    """
+    allocation = _allocation(league)
+    if allocation is wanted:
+        return
+    acquisition = league.acquisition.acquisition_type
+    if allocation is ClaimAllocation.IMMEDIATE:
+        raise ValueError(
+            f"this league runs no waivers, its acquisition type being "
+            f"'{acquisition}', so an available player is taken outright and "
+            "there is no claim to price"
+        )
+    raise ValueError(
+        f"this league settles a claim on {allocation} rather than on {wanted}, "
+        f"its acquisition type being '{acquisition}' with a budget "
+        f"{'in' if allocation is ClaimAllocation.BUDGET else 'not in'} use"
+    )
+
+
+def _order_model(league: League) -> WaiverOrderModel:
+    return (
+        WaiverOrderModel.RESET
+        if league.acquisition.waiver_order_reset
+        else WaiverOrderModel.ROLLING
+    )
+
+
+def _open_spots(roster: Roster, *, capacity: int) -> int:
+    """Places this roster is holding nobody in. Injured reserve is out of both
+    the places and the players in them, a player there taking none."""
+    return capacity - sum(
+        1 for entry in roster.entries if entry.lineup_slot_id != INJURED_RESERVE_SLOT
+    )
+
+
+def _places(
+    order: WaiverOrder, open_spots: Mapping[int, int]
+) -> tuple[WaiverPlace, ...]:
+    """The order as it is answered, a team ESPN published no roster for
+    keeping its place with nothing counted in it."""
+    return tuple(
+        WaiverPlace(
+            team_id=position.team_id,
+            rank=position.rank,
+            claims_first=position.claims_first,
+            passed_by_claim=position.passed_by_claim,
+            open_roster_spots=open_spots.get(position.team_id),
+        )
+        for position in order.positions
+    )
+
+
+def _claims(records: Sequence[Transaction]) -> list[Transaction]:
+    return [record for record in records if record.stage == WAIVER_CLAIM]
+
+
+def _bids(records: Sequence[Transaction]) -> tuple[ObservedBid, ...]:
+    """The claims a view carries, newest first and capped."""
+    return tuple(
+        ObservedBid(
+            transaction_id=record.transaction_id,
+            team_id=record.team_id,
+            bid=record.bid_amount,
+            adds=tuple(item.player_id for item in record.items if item.action == ADDED),
+            scoring_period=record.scoring_period,
+            status=record.status,
+            filed_at=record.proposed_at,
+        )
+        for record in sorted(
+            records, key=lambda record: record.proposed_at, reverse=True
+        )[:BID_CAP]
     )
 
 
@@ -2062,6 +2218,164 @@ def build_server(
             near_miss=NEAR_MISS,
             surplus_floor=SURPLUS_FLOOR,
             formula_version=FORMULA_VERSION,
+        )
+
+    @server.tool()
+    async def fantasy_calculate_waiver_priority_context() -> WaiverPriorityContext:
+        """Where your claim stands in the order, and what winning one costs.
+
+        Only a league that settles its claims on waiver position is answered
+        here. One that prices them in budget is `fantasy_calculate_fab_context`
+        and one that runs no waivers takes an available player outright, and
+        both are refused rather than answered: an order and a budget are
+        different resources, and neither reasoning survives being carried to
+        the other.
+
+        `order_model` decides everything else here, and the two are opposite.
+
+        `reset` regenerates the order each period from the league's own rule,
+        so a claim costs nothing that carries forward. Position is not a
+        resource, declining a claim worth making to preserve it gains nothing,
+        and what is left is ordinal: rank the claims you would make in true
+        preference, since your place may reach only the first.
+
+        `rolling` moves a successful claimant to last, which makes the position
+        a resource with one use. `rank_after_claim` is where winning leaves
+        you, and every team marked `passed_by_claim` is one that moves ahead of
+        you when it does. That set, against how much of the season is left to
+        claim in, is what surrendering the position costs. An unsuccessful
+        claim leaves it untouched.
+
+        `rank` is your place and `order` is the league's, first to last.
+        `claims_first` marks a team whose claim on the same player beats yours,
+        which is the only thing priority itself decides; a claim can still fail
+        for roster illegality or a status change from any place in the order,
+        so treat your own success as an observation rather than an assumption.
+
+        `open_roster_spots` is the places a team is holding nobody in, and
+        nothing where ESPN published no roster for it. A team with one open can
+        claim without giving a player up. That is one of the observable grounds
+        a contention estimate stands on: where a team ahead of you is short is
+        `fantasy_survey_positional_market`, whose rows carry these same team
+        ids, and what the wire still offers at that position is
+        `fantasy_rank_available_players`. Read contention off that evidence
+        rather than off a prediction about how a manager behaves.
+
+        `acquisition_type` is ESPN's own token, and it says when a player
+        reaches waivers rather than how a claim is settled: continuous waivers
+        put him there at once where traditional ones hold him a period first.
+
+        ESPN publishes one rank per team and nothing saying which end of it
+        claims first. That the lowest number does is read off the range.
+        """
+        installation = read_installation()
+        league = await league_of(installation)
+        _refuse_other_allocation(league, ClaimAllocation.PRIORITY)
+        season, league_id = installation.season, installation.league_id
+        teams = await read_teams(espn, season=season, league_id=league_id)
+        rosters = await read_rosters(espn, season=season, league_id=league_id)
+        order = waiver_order(
+            {team.team_id: team.waiver_rank for team in teams},
+            team_id=installation.team_id,
+            model=_order_model(league),
+        )
+        capacity = league.roster.roster_capacity
+        return WaiverPriorityContext(
+            acquisition_type=league.acquisition.acquisition_type,
+            order_model=order.model,
+            rank=order.rank,
+            rank_after_claim=order.rank_after_claim,
+            order=_places(
+                order,
+                {
+                    roster.team_id: _open_spots(roster, capacity=capacity)
+                    for roster in rosters
+                },
+            ),
+        )
+
+    @server.tool()
+    async def fantasy_calculate_fab_context() -> FabContext:
+        """What each team can still spend, and what has been bid in this league.
+
+        Only a league that prices its claims in budget is answered here. One
+        that settles them on waiver position is
+        `fantasy_calculate_waiver_priority_context` and one that runs no
+        waivers takes an available player outright, and both are refused rather
+        than answered: a bid and an order position are different resources, and
+        neither reasoning survives being carried to the other.
+
+        A bid is three judgements and this answers none of them. The ceiling is
+        the most this roster and this objective make a player worth, and it is
+        settled before the market is looked at. The market range is what the
+        rest of the league would plausibly pay. The bid itself is chosen last,
+        at or below the ceiling, and never raised to look certain.
+
+        `budget` is what every team began the season with and `minimum_bid` the
+        least ESPN accepts. Both bounds are enforced on submission, so a bid
+        outside either is refused rather than lost. State a figure against both
+        denominators when you name one: it is one share of the season's budget
+        and a different share of what is left.
+
+        `teams` carries `spent`, `committed` and `remaining` for each. `spent`
+        is ESPN's own count of budget gone. `committed` is what outstanding
+        claims would spend, and it is filled for your team alone, since ESPN
+        shows a team its own pending claims and no other team's. So your
+        `remaining` is what you have left to bid, and another team's is the
+        most it could bring rather than what it has kept back. Nothing is held
+        against a budget when a claim is filed, which is why the two figures
+        are separate rather than one.
+
+        `bids` is every claim this account can see, newest first, and
+        `bids_seen` how many there were before the cap. Executed transactions
+        reach every member while a pending claim reaches only the team that
+        filed it, so this is your own outstanding claims beside what the league
+        has already done. Resolving a claim never rewrites the record it
+        resolves, so `status` is the stage that record was created at and a
+        row does not say whether the bid won. These are still the closest thing
+        to a comparable price this league publishes, and they come before any
+        prior about what a player goes for in general.
+
+        `acquisition_type` is ESPN's own token, and it says when a player
+        reaches waivers rather than how a claim is settled.
+        """
+        installation = read_installation()
+        league = await league_of(installation)
+        _refuse_other_allocation(league, ClaimAllocation.BUDGET)
+        season, league_id = installation.season, installation.league_id
+        teams = await read_teams(espn, season=season, league_id=league_id)
+        pending = _claims(
+            await read_pending_transactions(espn, season=season, league_id=league_id)
+        )
+        history = _claims(
+            await read_transactions(espn, season=season, league_id=league_id)
+        )
+        budget = league.acquisition.acquisition_budget
+        committed = sum(
+            record.bid_amount
+            for record in pending
+            if record.team_id == installation.team_id
+        )
+        return FabContext(
+            acquisition_type=league.acquisition.acquisition_type,
+            team_id=installation.team_id,
+            budget=budget,
+            minimum_bid=league.acquisition.minimum_bid,
+            teams=tuple(
+                TeamBudget(
+                    team_id=team.team_id,
+                    spent=team.acquisition_budget_spent,
+                    committed=(
+                        committed if team.team_id == installation.team_id else 0
+                    ),
+                    remaining=budget
+                    - team.acquisition_budget_spent
+                    - (committed if team.team_id == installation.team_id else 0),
+                )
+                for team in sorted(teams, key=lambda team: team.team_id)
+            ),
+            bids=_bids([*pending, *history]),
+            bids_seen=len(pending) + len(history),
         )
 
     return server
