@@ -213,9 +213,9 @@ def test_a_filed_claim_commits_budget_espn_has_not_counted_yet() -> None:
     # figure read off ESPN's own counter would offer money already promised.
     context = call(FAB, on_budget())
 
+    assert context["committed"] == 7
     own = budget(context, TEAM_ID)
     assert own["spent"] == 0
-    assert own["committed"] == 7
     assert own["remaining"] == BUDGET - 7
 
 
@@ -227,7 +227,6 @@ def test_another_team_is_counted_on_its_spend_alone() -> None:
 
     rival = budget(context, OTHER_TEAM_ID)
     assert rival["spent"] == 15
-    assert rival["committed"] == 0
     assert rival["remaining"] == BUDGET - 15
 
 

@@ -20,7 +20,6 @@ from espn_fantasy import (
     Player,
     Roster,
     StatLine,
-    Team,
     TeamWeekKind,
     Transaction,
     read_draft_record,
@@ -35,6 +34,7 @@ from espn_fantasy import (
     read_transactions,
     resolutions,
     slot_name,
+    waiver_claims,
 )
 from espn_fantasy.transport import EspnHttpClient
 from fantasy_engine import (
@@ -45,6 +45,7 @@ from fantasy_engine import (
     BaselineError,
     BindingDeadline,
     BoardCandidate,
+    BudgetStanding,
     ClaimAllocation,
     CoveragePlayer,
     Deviation,
@@ -73,6 +74,7 @@ from fantasy_engine import (
     ValueBoard,
     WaiverOrder,
     WaiverOrderModel,
+    budget_standing,
     build_deviation_log,
     build_value_board,
     calculate_roster_surplus,
@@ -125,11 +127,6 @@ RECEPTION_STAT = 53
 
 ADDED = "ADD"
 """ESPN's token for the side of a transaction that takes a player on."""
-
-WAIVER_CLAIM = "WAIVER"
-"""The stage a claim is filed under, which is what a bid is carried on. ESPN
-reports a record's stage per view rather than per transaction, so this selects
-claims out of a view rather than identifying one across two."""
 
 BID_CAP = 50
 """Bids one answer carries, most recent first. A season of claims outgrows what
@@ -385,13 +382,14 @@ class WaiverPlace:
     rank: int
     claims_first: bool
     passed_by_claim: bool
-    open_roster_spots: int | None
+    open_roster_spots: int
 
 
 @dataclass(frozen=True)
 class WaiverPriorityContext:
     acquisition_type: str
     order_model: str
+    team_id: int
     rank: int
     rank_after_claim: int | None
     order: tuple[WaiverPlace, ...]
@@ -401,7 +399,6 @@ class WaiverPriorityContext:
 class TeamBudget:
     team_id: int
     spent: int
-    committed: int
     remaining: int
 
 
@@ -411,7 +408,6 @@ class ObservedBid:
     team_id: int
     bid: int
     adds: tuple[int, ...]
-    scoring_period: int
     status: str | None
     filed_at: datetime
 
@@ -422,6 +418,7 @@ class FabContext:
     team_id: int
     budget: int
     minimum_bid: int
+    committed: int
     teams: tuple[TeamBudget, ...]
     bids: tuple[ObservedBid, ...]
     bids_seen: int
@@ -952,13 +949,6 @@ def _price_pool(
     )
 
 
-def _allocation(league: League) -> ClaimAllocation:
-    return resolve_claim_allocation(
-        acquisition_type=league.acquisition.acquisition_type,
-        uses_budget=league.acquisition.uses_acquisition_budget,
-    )
-
-
 def _refuse_other_allocation(league: League, wanted: ClaimAllocation) -> None:
     """Refuse a question this league does not acquire by.
 
@@ -967,7 +957,10 @@ def _refuse_other_allocation(league: League, wanted: ClaimAllocation) -> None:
     acquisition in a currency the league does not charge, which reads as an
     ordinary answer.
     """
-    allocation = _allocation(league)
+    allocation = resolve_claim_allocation(
+        has_waivers=league.acquisition.has_waivers(),
+        uses_budget=league.acquisition.uses_acquisition_budget,
+    )
     if allocation is wanted:
         return
     acquisition = league.acquisition.acquisition_type
@@ -1003,42 +996,31 @@ def _open_spots(roster: Roster, *, capacity: int) -> int:
 def _places(
     order: WaiverOrder, open_spots: Mapping[int, int]
 ) -> tuple[WaiverPlace, ...]:
-    """The order as it is answered, a team ESPN published no roster for
-    keeping its place with nothing counted in it."""
     return tuple(
         WaiverPlace(
             team_id=position.team_id,
             rank=position.rank,
             claims_first=position.claims_first,
             passed_by_claim=position.passed_by_claim,
-            open_roster_spots=open_spots.get(position.team_id),
+            open_roster_spots=open_spots[position.team_id],
         )
         for position in order.positions
     )
 
 
-def _claims(records: Sequence[Transaction]) -> list[Transaction]:
-    """The claims a set of records holds, each one once.
-
-    A record that resolves another is left out: processing and cancelling both
-    write a fresh record pointing back at the claim rather than touching it, so
-    counting those would read one bid as two, and a cancellation carries no bid
-    at all. The two transaction views overlap as well, an outstanding claim
-    sitting in both.
-    """
-    claims = {
-        record.transaction_id: record
-        for record in records
-        if record.stage == WAIVER_CLAIM and record.related_transaction_id is None
-    }
-    return list(claims.values())
+def _team_budget(standing: BudgetStanding) -> TeamBudget:
+    return TeamBudget(
+        team_id=standing.team_id, spent=standing.spent, remaining=standing.remaining
+    )
 
 
-def _bids(records: Sequence[Transaction]) -> tuple[ObservedBid, ...]:
-    """Each claim these records hold, newest first and capped.
+def _bids(
+    claims: Sequence[Transaction], records: Sequence[Transaction]
+) -> tuple[ObservedBid, ...]:
+    """The newest claims, capped, each carrying what became of it.
 
-    A claim's own status never advances, so what became of it is read off the
-    record that resolved it where one exists.
+    A claim's own status never advances, so the outcome is read off the record
+    that resolved it where one exists.
     """
     answers = resolutions(records)
 
@@ -1054,12 +1036,11 @@ def _bids(records: Sequence[Transaction]) -> tuple[ObservedBid, ...]:
             team_id=record.team_id,
             bid=record.bid_amount,
             adds=tuple(item.player_id for item in record.items if item.action == ADDED),
-            scoring_period=record.scoring_period,
             status=outcome(record),
             filed_at=record.proposed_at,
         )
         for record in sorted(
-            _claims(records), key=lambda record: record.proposed_at, reverse=True
+            claims, key=lambda record: record.proposed_at, reverse=True
         )[:BID_CAP]
     )
 
@@ -2315,6 +2296,7 @@ def build_server(
         return WaiverPriorityContext(
             acquisition_type=league.acquisition.acquisition_type,
             order_model=order.model,
+            team_id=installation.team_id,
             rank=order.rank,
             rank_after_claim=order.rank_after_claim,
             order=_places(
@@ -2394,32 +2376,27 @@ def build_server(
             *outstanding,
             *await read_transactions(espn, season=season, league_id=league_id),
         ]
-        budget = league.acquisition.acquisition_budget
+        claims = waiver_claims(records)
         committed = sum(
             record.bid_amount
-            for record in _claims(outstanding)
+            for record in waiver_claims(outstanding)
             if record.team_id == installation.team_id
         )
-
-        def spending(team: Team) -> TeamBudget:
-            own = committed if team.team_id == installation.team_id else 0
-            return TeamBudget(
-                team_id=team.team_id,
-                spent=team.acquisition_budget_spent,
-                committed=own,
-                remaining=budget - team.acquisition_budget_spent - own,
-            )
-
+        standing = budget_standing(
+            {team.team_id: team.acquisition_budget_spent for team in teams},
+            budget=league.acquisition.acquisition_budget,
+            owner=installation.team_id,
+            committed=committed,
+        )
         return FabContext(
             acquisition_type=league.acquisition.acquisition_type,
             team_id=installation.team_id,
-            budget=budget,
+            budget=league.acquisition.acquisition_budget,
             minimum_bid=league.acquisition.minimum_bid,
-            teams=tuple(
-                spending(team) for team in sorted(teams, key=lambda team: team.team_id)
-            ),
-            bids=_bids(records),
-            bids_seen=len(_claims(records)),
+            committed=committed,
+            teams=tuple(_team_budget(team) for team in standing),
+            bids=_bids(claims, records),
+            bids_seen=len(claims),
         )
 
     return server

@@ -18,6 +18,7 @@ SLOT_COUNTS = {"0": 1, "2": 2, "16": 1, "20": 7}
 
 def league_body(
     *,
+    acquisition_type: str = "WAIVERS_TRADITIONAL",
     lineup_slot_counts: Mapping[str, int] = SLOT_COUNTS,
     acquisition_limit: int = -1,
     matchup_acquisition_limit: float = -1.0,
@@ -41,7 +42,7 @@ def league_body(
             "acquisitionSettings": {
                 "acquisitionBudget": 100,
                 "acquisitionLimit": acquisition_limit,
-                "acquisitionType": "WAIVERS_TRADITIONAL",
+                "acquisitionType": acquisition_type,
                 "isUsingAcquisitionBudget": False,
                 "matchupAcquisitionLimit": matchup_acquisition_limit,
                 "matchupLimitPerScoringPeriod": True,
@@ -178,3 +179,27 @@ async def test_an_unhonoured_view_is_not_a_league_without_rules() -> None:
             await read_league(http, season=2026, league_id=9998887)
     finally:
         await http.aclose()
+
+
+def test_free_agency_is_the_one_setting_that_says_a_claim_does_not_exist() -> None:
+    # Every waiver field beside it stays populated and meaningless there, so
+    # nothing else in the block distinguishes the two.
+    outright = parse_league(league_body(acquisition_type="FREEAGENCY"))
+    claiming = parse_league(league_body())
+
+    assert not outright.acquisition.has_waivers()
+    assert outright.acquisition.waiver_hours == 24
+    assert claiming.acquisition.has_waivers()
+
+
+def test_continuous_waivers_still_claim() -> None:
+    league = parse_league(league_body(acquisition_type="WAIVERS_CONTINUOUS"))
+
+    assert league.acquisition.has_waivers()
+
+
+def test_an_acquisition_type_nothing_decodes_is_refused_rather_than_read() -> None:
+    league = parse_league(league_body(acquisition_type="WAIVERS_VICKREY"))
+
+    with pytest.raises(ValueError, match="cannot be established"):
+        league.acquisition.has_waivers()

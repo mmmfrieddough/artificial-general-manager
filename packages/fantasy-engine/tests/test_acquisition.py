@@ -1,9 +1,10 @@
-"""The channel a league acquires through, and what its order costs to use."""
+"""The channel a league acquires through, and what spending it costs."""
 
 import pytest
 from fantasy_engine import (
     ClaimAllocation,
     WaiverOrderModel,
+    budget_standing,
     resolve_claim_allocation,
     waiver_order,
 )
@@ -12,39 +13,24 @@ OWNER, AHEAD, BEHIND = 2, 1, 3
 ORDER = {AHEAD: 1, OWNER: 2, BEHIND: 3}
 
 
-def test_a_league_without_waivers_claims_nothing() -> None:
+def test_the_budget_decides_the_allocation_wherever_a_claim_exists() -> None:
     assert (
-        resolve_claim_allocation(acquisition_type="FREEAGENCY", uses_budget=False)
-        is ClaimAllocation.IMMEDIATE
+        resolve_claim_allocation(has_waivers=True, uses_budget=True)
+        is ClaimAllocation.BUDGET
     )
-
-
-def test_the_budget_flag_decides_the_allocation_under_either_waiver_type() -> None:
-    # The two waiver types differ in when a player reaches waivers, which is not
-    # what a claim between two teams is settled on.
-    for waivers in ("WAIVERS_TRADITIONAL", "WAIVERS_CONTINUOUS"):
-        assert (
-            resolve_claim_allocation(acquisition_type=waivers, uses_budget=True)
-            is ClaimAllocation.BUDGET
-        )
-        assert (
-            resolve_claim_allocation(acquisition_type=waivers, uses_budget=False)
-            is ClaimAllocation.PRIORITY
-        )
+    assert (
+        resolve_claim_allocation(has_waivers=True, uses_budget=False)
+        is ClaimAllocation.PRIORITY
+    )
 
 
 def test_a_budget_beside_no_waivers_is_still_an_immediate_add() -> None:
-    # ESPN leaves the budget populated under free agency, so a reader taking
-    # the flag first would price a bid in a league that takes no bids.
+    # The budget setting stays populated in a league that never bids, so
+    # reading it first would price a bid nobody can make.
     assert (
-        resolve_claim_allocation(acquisition_type="FREEAGENCY", uses_budget=True)
+        resolve_claim_allocation(has_waivers=False, uses_budget=True)
         is ClaimAllocation.IMMEDIATE
     )
-
-
-def test_an_acquisition_type_nothing_decodes_is_refused() -> None:
-    with pytest.raises(ValueError, match="cannot be established"):
-        resolve_claim_allocation(acquisition_type="WAIVERS_VICKREY", uses_budget=False)
 
 
 def test_the_order_reads_first_to_last_whatever_the_ranks_arrive_in() -> None:
@@ -120,3 +106,31 @@ def test_a_team_level_with_the_owner_is_passed_by_his_claim() -> None:
         position.team_id: position.passed_by_claim for position in order.positions
     }
     assert passed == {AHEAD: True, OWNER: False, BEHIND: True}
+
+
+def test_the_owner_bids_against_what_his_outstanding_claims_have_promised() -> None:
+    # Filing a claim reserves nothing, so the count alone offers money already
+    # spoken for.
+    standing = budget_standing(
+        {OWNER: 10, AHEAD: 25}, budget=100, owner=OWNER, committed=7
+    )
+
+    assert [(row.team_id, row.spent, row.remaining) for row in standing] == [
+        (AHEAD, 25, 75),
+        (OWNER, 10, 83),
+    ]
+
+
+def test_nobody_else_s_outstanding_claims_are_counted() -> None:
+    # A team is shown its own pending claims and no other team's, so every
+    # other figure here is the most that team could bring.
+    standing = budget_standing(
+        {OWNER: 0, AHEAD: 0}, budget=100, owner=OWNER, committed=40
+    )
+
+    assert {row.team_id: row.remaining for row in standing} == {OWNER: 60, AHEAD: 100}
+
+
+def test_a_budget_answer_about_a_team_outside_the_league_is_refused() -> None:
+    with pytest.raises(ValueError, match="not among the teams counted"):
+        budget_standing({AHEAD: 0}, budget=100, owner=OWNER, committed=0)

@@ -3,27 +3,17 @@
 A player is taken by an immediate add, by a claim ordered on waiver position,
 or by a claim priced in budget, and nothing about one of those transfers to
 another. So what has to be established before anything else is which of them
-the league is on, and a league whose settings do not say is refused rather than
-assumed.
+the league is on.
 
 The order half is the position itself: where the owner sits, who claims ahead
-of him, and what a successful claim leaves him holding. Whether the position is
-worth spending is a judgement about a season; what spending it costs is not.
+of him, and what a successful claim leaves him holding. The budget half is what
+each team can still bring. Whether either is worth spending is a judgement
+about a season; what spending it costs is not.
 """
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum, auto
-
-NO_WAIVERS = "FREEAGENCY"
-"""ESPN's token for a league where an available player is taken outright. The
-waiver settings stay populated beside it and mean nothing there, so this token
-is the only thing that says whether a claim exists at all."""
-
-WAIVER_ACQUISITION_TYPES = frozenset({"WAIVERS_TRADITIONAL", "WAIVERS_CONTINUOUS"})
-"""The tokens under which a player is claimed rather than added. They differ in
-when a player reaches waivers, not in how a claim between two teams is
-settled."""
 
 
 class ClaimAllocation(StrEnum):
@@ -87,23 +77,16 @@ class WaiverOrder:
 
 
 def resolve_claim_allocation(
-    *, acquisition_type: str, uses_budget: bool
+    *, has_waivers: bool, uses_budget: bool
 ) -> ClaimAllocation:
-    """Which channel this league acquires through.
+    """Which channel a league acquires through.
 
-    A token nothing here decodes is refused rather than read as one of the
-    three. The allocation decides which currency an acquisition is even priced
-    in, so a guess at it is not a small error: it is a confident answer about a
-    league that works another way.
+    A budget beside no waivers is not a budget claim: the setting stays
+    populated in a league that never bids, so the two questions are answered in
+    this order rather than together.
     """
-    if acquisition_type == NO_WAIVERS:
+    if not has_waivers:
         return ClaimAllocation.IMMEDIATE
-    if acquisition_type not in WAIVER_ACQUISITION_TYPES:
-        raise ValueError(
-            f"'{acquisition_type}' is not an acquisition type this decodes, so "
-            "whether the league claims on priority, claims on budget, or does "
-            "not claim at all cannot be established"
-        )
     return ClaimAllocation.BUDGET if uses_budget else ClaimAllocation.PRIORITY
 
 
@@ -145,4 +128,42 @@ def waiver_order(
             )
         ),
         rank_after_claim=max(ranks.values()) if rolling else None,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class BudgetStanding:
+    """What one team can still bring to a bid."""
+
+    team_id: int
+    spent: int
+    remaining: int
+    """What is left to bid. The owner's outstanding claims are taken out of
+    his; no other team's are visible, so another team's is the most it could
+    bring rather than what it has kept back."""
+
+
+def budget_standing(
+    spent: Mapping[int, int], *, budget: int, owner: int, committed: int
+) -> tuple[BudgetStanding, ...]:
+    """What each team has left of its budget, in team order.
+
+    `spent` is what the league counts each team as having used and `committed`
+    what the owner's outstanding claims would spend on top of that. Filing a
+    claim reserves nothing, so a figure taken from the count alone offers money
+    already promised. Only the owner's claims can be counted at all, a team
+    being shown its own and no other's, which is what leaves every other
+    team's figure a ceiling.
+    """
+    if owner not in spent:
+        raise ValueError(
+            f"team {owner} is not among the teams counted, which are {sorted(spent)}"
+        )
+    return tuple(
+        BudgetStanding(
+            team_id=team_id,
+            spent=used,
+            remaining=budget - used - (committed if team_id == owner else 0),
+        )
+        for team_id, used in sorted(spent.items())
     )
