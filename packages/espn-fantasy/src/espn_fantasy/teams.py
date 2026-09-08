@@ -44,9 +44,8 @@ class Team:
     acquisition_budget_spent: int
     """What ESPN counts this team as having spent of its acquisition budget.
     A claim reserves nothing when it is filed, so a bid still waiting on a run
-    is not counted here and has to be added from the claim itself. No bid has
-    been watched through a run to see this move, and the acquisition counter
-    beside it stays at zero through successful adds."""
+    is not counted here and has to be added from the claim itself. The
+    acquisition counter beside it stays at zero through successful adds."""
 
 
 def _record(payload: Mapping[str, Any]) -> TeamRecord:

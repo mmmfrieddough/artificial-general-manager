@@ -950,13 +950,6 @@ def _price_pool(
 
 
 def _refuse_other_allocation(league: League, wanted: ClaimAllocation) -> None:
-    """Refuse a question this league does not acquire by.
-
-    An order and a budget are different resources with opposite disciplines,
-    and an immediate add spends neither. Answering across them would price an
-    acquisition in a currency the league does not charge, which reads as an
-    ordinary answer.
-    """
     allocation = resolve_claim_allocation(
         has_waivers=league.acquisition.has_waivers(),
         uses_budget=league.acquisition.uses_acquisition_budget,
@@ -2250,7 +2243,7 @@ def build_server(
         the period is not settled: ESPN's published rules say a claimant drops
         to the back under either setting, and the one claim seen processing in
         a league configured this way moved nobody, from a place that could not
-        have moved. Runs are nightly, so a period holds several of them.
+        have moved.
 
         `rolling` moves a successful claimant to the back, which makes the
         position a resource with one use. `rank_after_claim` is where winning
@@ -2265,9 +2258,8 @@ def build_server(
         for roster illegality or a status change from any place in the order,
         so treat your own success as an observation rather than an assumption.
 
-        `open_roster_spots` is the places a team is holding nobody in, and
-        nothing where ESPN published no roster for it. A team with one open can
-        claim without giving a player up. That is one of the observable grounds
+        `open_roster_spots` is the places a team is holding nobody in. A team
+        with one open can claim without giving a player up. That is one of the observable grounds
         a contention estimate stands on: where a team ahead of you is short is
         `fantasy_survey_positional_market`, whose rows carry these same team
         ids, and what the wire still offers at that position is
@@ -2331,18 +2323,19 @@ def build_server(
         denominators when you name one: it is one share of the season's budget
         and a different share of what is left.
 
-        `teams` carries `spent`, `committed` and `remaining` for each. `spent`
-        is ESPN's own count of budget gone, and no bid has yet been watched
-        through a run to see it move, while the counter beside it for
-        acquisitions is known to stay at zero through successful ones. Treat a
-        league-wide row of zeroes as possibly the counter rather than a league
-        that has not bid. `committed` is what outstanding
-        claims would spend, and it is filled for your team alone, since ESPN
-        shows a team its own pending claims and no other team's. So your
-        `remaining` is what you have left to bid, and another team's is the
-        most it could bring rather than what it has kept back. Nothing is held
-        against a budget when a claim is filed, which is why the two figures
-        are separate rather than one.
+        `teams` carries each team's `spent` and `remaining`. `spent` is ESPN's
+        own count of budget gone, and the counter beside it for acquisitions is
+        known to stay at zero through successful ones, so treat a league-wide
+        row of zeroes as possibly the counter rather than as a league that has
+        not bid.
+
+        `committed` is what your own outstanding claims would spend, and your
+        `remaining` already has it taken out. It is one figure rather than a
+        column because ESPN shows a team its own pending claims and no other
+        team's, which leaves every other team's `remaining` the most it could
+        bring rather than what it has kept back. Filing a claim holds nothing
+        against a budget, so a figure read off `spent` alone offers money
+        already promised.
 
         `bids` is every claim this account can see, newest first, and
         `bids_seen` how many there were before the cap. Executed transactions

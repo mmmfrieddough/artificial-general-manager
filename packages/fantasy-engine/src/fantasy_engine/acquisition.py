@@ -5,10 +5,8 @@ or by a claim priced in budget, and nothing about one of those transfers to
 another. So what has to be established before anything else is which of them
 the league is on.
 
-The order half is the position itself: where the owner sits, who claims ahead
-of him, and what a successful claim leaves him holding. The budget half is what
-each team can still bring. Whether either is worth spending is a judgement
-about a season; what spending it costs is not.
+Whether a position or a budget is worth spending is a judgement about a
+season; what spending it costs is not.
 """
 
 from collections.abc import Mapping
@@ -73,7 +71,10 @@ class WaiverOrder:
     rank_after_claim: int | None
     """Where a successful claim leaves the owner, and nothing under the reset
     model: there the claim moves no team, and what the next period's order
-    holds comes from the league's regeneration rule rather than from this."""
+    holds comes from the league's regeneration rule rather than from this.
+    An owner already level with the last place reads unchanged here while the
+    teams he was level with still pass him, the number having no room to say
+    so."""
 
 
 def resolve_claim_allocation(
@@ -101,10 +102,8 @@ def waiver_order(
     numbers rather than by counting from either end, so an order a commissioner
     has edited into something other than one number per team still answers.
 
-    Under the rolling model a successful claim leaves the owner at the back,
-    so every team not already claiming ahead of him ends up there. A team level
-    with him counts among those, since claiming leaves it above him. Under the
-    reset model both of those are empty rather than computed.
+    A team level with the owner is passed by his claim, since landing at the
+    back leaves it above him.
     """
     if team_id not in ranks:
         raise ValueError(
@@ -151,9 +150,7 @@ def budget_standing(
     `spent` is what the league counts each team as having used and `committed`
     what the owner's outstanding claims would spend on top of that. Filing a
     claim reserves nothing, so a figure taken from the count alone offers money
-    already promised. Only the owner's claims can be counted at all, a team
-    being shown its own and no other's, which is what leaves every other
-    team's figure a ceiling.
+    already promised.
     """
     if owner not in spent:
         raise ValueError(
