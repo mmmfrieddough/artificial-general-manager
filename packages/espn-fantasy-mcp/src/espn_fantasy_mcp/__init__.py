@@ -8,15 +8,17 @@ from importlib.metadata import version
 from typing import Annotated, Literal
 
 from espn_fantasy import (
+    AUTO_DRAFT_NAMES,
     DEFAULT_POOL_LIMIT,
     LAST_PROJECTED_WEEK,
+    LINEUP_SLOT_NAMES,
     POSITION_NAMES,
     STAT_NAMES,
     AcquisitionRules,
     ConnectionCheck,
     ConnectionHealth,
     ConnectionIdentity,
-    DraftRecord,
+    DraftPick,
     DraftSchedule,
     EspnCredentials,
     FantasyLeague,
@@ -420,6 +422,37 @@ class LineupResult:
     transaction_id: str | None
     reason: LineupWriteReason | None
     detail: str | None
+
+
+@dataclass(frozen=True)
+class DraftResultPick:
+    overall_pick_number: int
+    round_number: int
+    round_pick_number: int
+    team_id: int
+    player_id: int
+    slot: str
+    made_by: str
+
+
+@dataclass(frozen=True)
+class DraftResults:
+    drafted: bool
+    slot_count: int
+    picks: tuple[DraftResultPick, ...]
+
+
+def _draft_result_pick(pick: DraftPick) -> DraftResultPick:
+    made = pick.auto_draft_type_id
+    return DraftResultPick(
+        overall_pick_number=pick.overall_pick_number,
+        round_number=pick.round_number,
+        round_pick_number=pick.round_pick_number,
+        team_id=pick.team_id,
+        player_id=pick.player_id,
+        slot=slot_name(LINEUP_SLOT_NAMES, pick.lineup_slot_id),
+        made_by=AUTO_DRAFT_NAMES.get(made, f"auto draft type {made}"),
+    )
 
 
 @dataclass(frozen=True)
@@ -1190,7 +1223,7 @@ def build_server(
         )
 
     @server.tool()
-    async def espn_get_draft_results() -> DraftRecord:
+    async def espn_get_draft_results() -> DraftResults:
         """Every pick of the draft, once the draft has finished.
 
         ESPN fills the record when the draft ends and not before, so there is
@@ -1198,13 +1231,21 @@ def build_server(
         many picks the draft holds rather than how many have been made, and a
         defence carries a negative `player_id` as it does everywhere else.
 
-        `auto_draft_type_id` is what made the pick: `0` an owner, `2` an
-        autopick taking a queued player, `3` an autopick from rankings, and
-        `6` the commissioner picking for the team.
+        `slot` is the lineup slot the pick landed in, spelled the way a roster
+        row spells it, and `made_by` is the mechanism ESPN recorded against the
+        pick: `owner`, `commissioner`, `autopick from queue`, or `autopick from
+        rankings`. An id nothing here has decoded keeps its number instead, as
+        `slot 22` or `auto draft type 9`. `player_id` is what
+        `espn_get_players` takes and `team_id` a row of `espn_get_standings`.
         """
         installation = read_installation()
-        return await read_draft_record(
+        record = await read_draft_record(
             espn, season=installation.season, league_id=installation.league_id
+        )
+        return DraftResults(
+            drafted=record.drafted,
+            slot_count=record.slot_count,
+            picks=tuple(_draft_result_pick(pick) for pick in record.picks),
         )
 
     async def player_report(
