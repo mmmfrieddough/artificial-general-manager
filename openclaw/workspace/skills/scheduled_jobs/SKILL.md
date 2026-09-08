@@ -22,7 +22,7 @@ Derive every purpose below from what the league says now rather than from a time
 
 ## The draft's jobs
 
-The draft is the only purpose this installation schedules today. Read the league's identity and its live draft settings. The draft is still ahead of you while it reads neither in progress nor drafted, and it is running or finished once either flag is set.
+The draft is the only purpose derived here. A lineup audit places its own rechecks as it runs and retires them itself, so they are among the jobs the rule above preserves rather than ones this wake derives. Read the league's identity and its live draft settings. The draft is still ahead of you while it reads neither in progress nor drafted, and it is running or finished once either flag is set.
 
 **Where either the start or the room-open time is missing while the draft is still ahead**, retire the draft jobs you own, and say the draft is lost or unscheduled rather than ending the wake quietly. Neither is computed from the other, so one without the other is still a schedule you cannot derive from. Once it is running or finished, those same two values missing are a schedule cleared from behind a draft that has already begun, rather than one that was lost.
 
