@@ -64,7 +64,9 @@ class WaiverPosition:
 
     passed_by_claim: bool
     """Whether a successful claim by the owner would leave this team ahead of
-    him. Nobody is, under the reset model, where a claim moves nothing."""
+    him. Every team not already claiming ahead of him is, since he lands at
+    the back of the order. Nobody is under the reset model, where the order is
+    rebuilt at the period boundary rather than by use."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,9 +118,10 @@ def waiver_order(
     numbers rather than by counting from either end, so an order a commissioner
     has edited into something other than one number per team still answers.
 
-    Under the rolling model a successful claim leaves the owner last, and every
-    team currently behind him moves ahead. Under the reset model nothing moves,
-    and both of those are empty rather than computed.
+    Under the rolling model a successful claim leaves the owner at the back,
+    so every team not already claiming ahead of him ends up there. A team level
+    with him counts among those, since claiming leaves it above him. Under the
+    reset model both of those are empty rather than computed.
     """
     if team_id not in ranks:
         raise ValueError(
@@ -135,7 +138,7 @@ def waiver_order(
                 team_id=team,
                 rank=rank,
                 claims_first=rank < own,
-                passed_by_claim=rolling and rank > own,
+                passed_by_claim=rolling and rank >= own and team != team_id,
             )
             for team, rank in sorted(
                 ranks.items(), key=lambda place: (place[1], place[0])

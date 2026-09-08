@@ -442,10 +442,17 @@ def claim(
     add: int,
     status: str,
     filed: datetime = FILED,
+    resolves: str | None = None,
 ) -> dict[str, Any]:
-    """One waiver claim, as ESPN carries it in either transaction view."""
+    """One waiver claim, as ESPN carries it in either transaction view.
+
+    `resolves` makes it the record a run or a cancellation writes instead: a
+    fresh claim record naming the one it answers, since resolving a claim never
+    touches the claim itself.
+    """
     return {
         "id": transaction_id,
+        **({} if resolves is None else {"relatedTransactionId": resolves}),
         "teamId": team_id,
         "memberId": SWID,
         "type": "WAIVER",
@@ -519,7 +526,10 @@ def handler(league: dict[str, Any] | None = None) -> Any:
             )
         if "mDraftDetail" in views:
             return httpx.Response(200, json=body | draft_body())
-        if "mTeam" in views:
+        # The draft board is read with this same view against a team address,
+        # so matching on the view alone would answer it with the league's teams
+        # instead of letting the guard below report an unserved read.
+        if "mTeam" in views and not re.search(r"/teams/\d+$", request.url.path):
             return httpx.Response(200, json=teams_body())
         if "mTransactions2" in views:
             return httpx.Response(200, json={"transactions": HISTORY})

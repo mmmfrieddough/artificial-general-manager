@@ -69,6 +69,15 @@ def owner_claims_first(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
+def a_rival_place_stands_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A team a player short of a full roster, beside one carrying a full
+    roster and a player on reserve outside it."""
+    rosters = dict(league_fixture.ROSTERS)
+    rosters[OTHER_TEAM_ID] = rosters[OTHER_TEAM_ID][:-1]
+    monkeypatch.setattr(league_fixture, "ROSTERS", rosters)
+
+
+@pytest.fixture
 def rival_has_spent(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(league_fixture, "BUDGET_SPENT", {TEAM_ID: 0, OTHER_TEAM_ID: 15})
 
@@ -137,16 +146,18 @@ def test_the_rolling_model_lands_the_owner_last_and_names_who_passes() -> None:
     assert place(context["order"], OTHER_TEAM_ID)["passed_by_claim"]
 
 
-@pytest.mark.usefixtures("configured")
+@pytest.mark.usefixtures("configured", "a_rival_place_stands_empty")
 def test_injured_reserve_is_a_place_outside_the_roster_and_a_player_outside_it() -> (
     None
 ):
-    # One team carries a player on reserve and the other does not. Counting
-    # that place, or the player in it, moves exactly one of these two.
+    # One team fills every place and holds a player on reserve besides; the
+    # other has let one go. Counting the reserve place puts both a place up,
+    # counting the player in it puts the full roster a place down, and reading
+    # the subtraction backwards puts the empty place the wrong way.
     context = call(PRIORITY)
 
     assert place(context["order"], TEAM_ID)["open_roster_spots"] == 0
-    assert place(context["order"], OTHER_TEAM_ID)["open_roster_spots"] == 0
+    assert place(context["order"], OTHER_TEAM_ID)["open_roster_spots"] == 1
 
 
 @pytest.mark.usefixtures("configured")
@@ -233,4 +244,62 @@ def test_both_transaction_views_reach_the_bids_newest_first() -> None:
     assert [row["bid"] for row in context["bids"]] == [7, 15]
     assert context["bids"][0]["adds"] == [FREE_QUARTERBACK]
     assert context["bids"][1]["status"] == "EXECUTED"
+    assert context["bids_seen"] == 2
+
+
+@pytest.mark.usefixtures("configured", "claims_filed")
+def test_a_claim_in_both_views_is_one_bid_rather_than_two(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # An outstanding claim sits in the history view as well as the pending one,
+    # so a market read off the two concatenated counts every live bid twice.
+    monkeypatch.setattr(
+        league_fixture, "HISTORY", [*league_fixture.PENDING, *league_fixture.HISTORY]
+    )
+
+    context = call(FAB, on_budget())
+
+    assert [row["transaction_id"] for row in context["bids"]] == [
+        "pending-1",
+        "history-1",
+    ]
+    assert context["bids_seen"] == 2
+
+
+@pytest.mark.usefixtures("configured", "claims_filed")
+def test_a_resolved_claim_keeps_its_bid_and_takes_the_outcome(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Processing writes a second record rather than advancing the first, and a
+    # cancellation writes one carrying no bid. Read as claims of their own they
+    # are a doubled comparable and a bid of nothing that nobody made.
+    monkeypatch.setattr(
+        league_fixture,
+        "HISTORY",
+        [
+            claim(
+                "history-1",
+                team_id=OTHER_TEAM_ID,
+                bid=15,
+                add=FREE_RUNNER,
+                status="PENDING",
+            ),
+            claim(
+                "mirror-1",
+                team_id=OTHER_TEAM_ID,
+                bid=0,
+                add=FREE_RUNNER,
+                status="EXECUTED",
+                resolves="history-1",
+            ),
+        ],
+    )
+
+    context = call(FAB, on_budget())
+
+    resolved = next(
+        row for row in context["bids"] if row["transaction_id"] == "history-1"
+    )
+    assert resolved["bid"] == 15
+    assert resolved["status"] == "EXECUTED"
     assert context["bids_seen"] == 2

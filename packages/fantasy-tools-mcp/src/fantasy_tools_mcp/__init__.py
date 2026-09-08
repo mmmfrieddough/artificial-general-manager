@@ -20,6 +20,7 @@ from espn_fantasy import (
     Player,
     Roster,
     StatLine,
+    Team,
     TeamWeekKind,
     Transaction,
     read_draft_record,
@@ -32,6 +33,7 @@ from espn_fantasy import (
     read_rosters,
     read_teams,
     read_transactions,
+    resolutions,
     slot_name,
 )
 from espn_fantasy.transport import EspnHttpClient
@@ -1016,11 +1018,36 @@ def _places(
 
 
 def _claims(records: Sequence[Transaction]) -> list[Transaction]:
-    return [record for record in records if record.stage == WAIVER_CLAIM]
+    """The claims a set of records holds, each one once.
+
+    A record that resolves another is left out: processing and cancelling both
+    write a fresh record pointing back at the claim rather than touching it, so
+    counting those would read one bid as two, and a cancellation carries no bid
+    at all. The two transaction views overlap as well, an outstanding claim
+    sitting in both.
+    """
+    claims = {
+        record.transaction_id: record
+        for record in records
+        if record.stage == WAIVER_CLAIM and record.related_transaction_id is None
+    }
+    return list(claims.values())
 
 
 def _bids(records: Sequence[Transaction]) -> tuple[ObservedBid, ...]:
-    """The claims a view carries, newest first and capped."""
+    """Each claim these records hold, newest first and capped.
+
+    A claim's own status never advances, so what became of it is read off the
+    record that resolved it where one exists.
+    """
+    answers = resolutions(records)
+
+    def outcome(record: Transaction) -> str | None:
+        answered = answers.get(record.transaction_id)
+        if not answered:
+            return record.status
+        return max(answered, key=lambda answer: answer.proposed_at).status
+
     return tuple(
         ObservedBid(
             transaction_id=record.transaction_id,
@@ -1028,11 +1055,11 @@ def _bids(records: Sequence[Transaction]) -> tuple[ObservedBid, ...]:
             bid=record.bid_amount,
             adds=tuple(item.player_id for item in record.items if item.action == ADDED),
             scoring_period=record.scoring_period,
-            status=record.status,
+            status=outcome(record),
             filed_at=record.proposed_at,
         )
         for record in sorted(
-            records, key=lambda record: record.proposed_at, reverse=True
+            _claims(records), key=lambda record: record.proposed_at, reverse=True
         )[:BID_CAP]
     )
 
@@ -2233,18 +2260,23 @@ def build_server(
 
         `order_model` decides everything else here, and the two are opposite.
 
-        `reset` regenerates the order each period from the league's own rule,
-        so a claim costs nothing that carries forward. Position is not a
-        resource, declining a claim worth making to preserve it gains nothing,
-        and what is left is ordinal: rank the claims you would make in true
-        preference, since your place may reach only the first.
+        `reset` rebuilds the order at each period boundary from the league's
+        own rule, so nothing this period spends carries into the next one.
+        Hoarding a place across the boundary buys nothing, and what is left is
+        ordinal: rank the claims you would make in true preference, since your
+        place may reach only the first. `rank_after_claim` is absent under this
+        model rather than zero, because what a claim does to the order inside
+        the period is not settled: ESPN's published rules say a claimant drops
+        to the back under either setting, and the one claim seen processing in
+        a league configured this way moved nobody, from a place that could not
+        have moved. Runs are nightly, so a period holds several of them.
 
-        `rolling` moves a successful claimant to last, which makes the position
-        a resource with one use. `rank_after_claim` is where winning leaves
-        you, and every team marked `passed_by_claim` is one that moves ahead of
-        you when it does. That set, against how much of the season is left to
-        claim in, is what surrendering the position costs. An unsuccessful
-        claim leaves it untouched.
+        `rolling` moves a successful claimant to the back, which makes the
+        position a resource with one use. `rank_after_claim` is where winning
+        leaves you, and every team marked `passed_by_claim` is one that ends up
+        ahead of you when it does. That set, against how much of the season is
+        left to claim in, is what surrendering the position costs. An
+        unsuccessful claim leaves it untouched.
 
         `rank` is your place and `order` is the league's, first to last.
         `claims_first` marks a team whose claim on the same player beats yours,
@@ -2318,7 +2350,11 @@ def build_server(
         and a different share of what is left.
 
         `teams` carries `spent`, `committed` and `remaining` for each. `spent`
-        is ESPN's own count of budget gone. `committed` is what outstanding
+        is ESPN's own count of budget gone, and no bid has yet been watched
+        through a run to see it move, while the counter beside it for
+        acquisitions is known to stay at zero through successful ones. Treat a
+        league-wide row of zeroes as possibly the counter rather than a league
+        that has not bid. `committed` is what outstanding
         claims would spend, and it is filled for your team alone, since ESPN
         shows a team its own pending claims and no other team's. So your
         `remaining` is what you have left to bid, and another team's is the
@@ -2330,11 +2366,18 @@ def build_server(
         `bids_seen` how many there were before the cap. Executed transactions
         reach every member while a pending claim reaches only the team that
         filed it, so this is your own outstanding claims beside what the league
-        has already done. Resolving a claim never rewrites the record it
-        resolves, so `status` is the stage that record was created at and a
-        row does not say whether the bid won. These are still the closest thing
-        to a comparable price this league publishes, and they come before any
-        prior about what a player goes for in general.
+        has already done, each claim once however many views carry it.
+
+        `status` is what became of that claim, taken from the record that
+        resolved it, since resolving one never rewrites the claim itself. A
+        claim still reading `PENDING` is either outstanding or was defeated,
+        which ESPN does not separate: it writes nothing when a claim loses.
+        `bid` stays the amount that was offered even where the claim was
+        cancelled, the cancelling record carrying no bid of its own.
+
+        These are the closest thing to a comparable price this league
+        publishes, and they come before any prior about what a player goes for
+        in general.
 
         `acquisition_type` is ESPN's own token, and it says when a player
         reaches waivers rather than how a claim is settled.
@@ -2344,38 +2387,39 @@ def build_server(
         _refuse_other_allocation(league, ClaimAllocation.BUDGET)
         season, league_id = installation.season, installation.league_id
         teams = await read_teams(espn, season=season, league_id=league_id)
-        pending = _claims(
-            await read_pending_transactions(espn, season=season, league_id=league_id)
+        outstanding = await read_pending_transactions(
+            espn, season=season, league_id=league_id
         )
-        history = _claims(
-            await read_transactions(espn, season=season, league_id=league_id)
-        )
+        records = [
+            *outstanding,
+            *await read_transactions(espn, season=season, league_id=league_id),
+        ]
         budget = league.acquisition.acquisition_budget
         committed = sum(
             record.bid_amount
-            for record in pending
+            for record in _claims(outstanding)
             if record.team_id == installation.team_id
         )
+
+        def spending(team: Team) -> TeamBudget:
+            own = committed if team.team_id == installation.team_id else 0
+            return TeamBudget(
+                team_id=team.team_id,
+                spent=team.acquisition_budget_spent,
+                committed=own,
+                remaining=budget - team.acquisition_budget_spent - own,
+            )
+
         return FabContext(
             acquisition_type=league.acquisition.acquisition_type,
             team_id=installation.team_id,
             budget=budget,
             minimum_bid=league.acquisition.minimum_bid,
             teams=tuple(
-                TeamBudget(
-                    team_id=team.team_id,
-                    spent=team.acquisition_budget_spent,
-                    committed=(
-                        committed if team.team_id == installation.team_id else 0
-                    ),
-                    remaining=budget
-                    - team.acquisition_budget_spent
-                    - (committed if team.team_id == installation.team_id else 0),
-                )
-                for team in sorted(teams, key=lambda team: team.team_id)
+                spending(team) for team in sorted(teams, key=lambda team: team.team_id)
             ),
-            bids=_bids([*pending, *history]),
-            bids_seen=len(pending) + len(history),
+            bids=_bids(records),
+            bids_seen=len(_claims(records)),
         )
 
     return server

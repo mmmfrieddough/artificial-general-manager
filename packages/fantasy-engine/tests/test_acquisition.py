@@ -105,3 +105,18 @@ def test_an_edited_order_is_read_by_comparison_rather_than_by_counting() -> None
 def test_a_team_outside_the_order_is_refused() -> None:
     with pytest.raises(ValueError, match="holds no place"):
         waiver_order(ORDER, team_id=99, model=WaiverOrderModel.RESET)
+
+
+def test_a_team_level_with_the_owner_is_passed_by_his_claim() -> None:
+    # An edited order can leave two teams on one number. Neither claims before
+    # the other now, but the claim puts the owner at the back and the other
+    # above him, so reading this off a strict comparison undercounts what the
+    # position costs.
+    order = waiver_order(
+        {AHEAD: 5, OWNER: 5, BEHIND: 9}, team_id=OWNER, model=WaiverOrderModel.ROLLING
+    )
+
+    passed = {
+        position.team_id: position.passed_by_claim for position in order.positions
+    }
+    assert passed == {AHEAD: True, OWNER: False, BEHIND: True}
