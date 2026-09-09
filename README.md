@@ -89,9 +89,22 @@ checkout started, and refuses when there is none rather than answering from an
 embedded agent, which would report on code the Gateway under test is not
 running.
 
-Telegram reaches the same agent and is the owner's route into it, but two
-installations polling one bot token contend for the same update stream, so
-`just message` is what a second concurrent run should use.
+Telegram is off in a local run. It reaches the same agent and is the owner's
+route into it, but one bot token polls exclusively, so a checkout that enabled
+it would take the owner's messages from whichever installation is meant to have
+them. `just message` needs no channel and is how a local run is exercised.
+
+Turn it on for the run when the change under test is Telegram's own behaviour,
+which is the only thing `just message` cannot show:
+
+```console
+AGM_LOCAL_TELEGRAM=1 just agent
+```
+
+Then it is the one gateway that may hold the bot, so stop any other checkout's
+first. The deployed host is unaffected either way: it reads
+`openclaw/config/openclaw.json`, where the channel stays enabled, and never the
+`local.json` this switch is written into.
 
 The workspace is assembled rather than pointed at, because the agent writes
 `USER.md` and `MEMORY.md` and `openclaw/memory-seed/` is only where those

@@ -171,10 +171,20 @@ agent:
       } }
     }
     EOF
+    # Telegram polls one bot token exclusively, so a second checkout running a
+    # gateway takes the owner's messages from the first. Local runs reach the
+    # agent through `just message`, which needs no channel, so this leaves the
+    # bot to whoever asked for it.
+    if [ -n "${AGM_LOCAL_TELEGRAM:-}" ]; then
+        telegram_enabled=true
+    else
+        telegram_enabled=false
+    fi
     cat >"{{ agm_config }}" <<EOF
     {
       "\$include": "./openclaw.json",
-      "logging": { "file": "{{ agm_gateway_log }}" }
+      "logging": { "file": "{{ agm_gateway_log }}" },
+      "channels": { "telegram": { "enabled": $telegram_enabled } }
     }
     EOF
     export OPENCLAW_CONFIG_PATH="{{ agm_config }}"
