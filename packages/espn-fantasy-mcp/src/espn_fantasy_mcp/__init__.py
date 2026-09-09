@@ -50,6 +50,7 @@ from espn_fantasy import (
     read_roster,
     read_rosters,
     read_teams,
+    read_transactions,
     slot_name,
     staged_credentials,
 )
@@ -239,6 +240,11 @@ class TeamRoster:
     scoring_period: int
     players: tuple[RosterSlot, ...]
 
+
+DEFAULT_HISTORY_LIMIT = 50
+"""How many past transactions a caller gets without asking for more. A league's
+history runs to one record per draft pick before a season's first waiver run,
+and the newest are the ones a question is nearly always about."""
 
 UNROSTERED = ("FREEAGENT", "WAIVERS")
 
@@ -525,6 +531,23 @@ class PendingTransaction:
 
 
 @dataclass(frozen=True)
+class LeagueTransaction:
+    transaction_id: str
+    stage: str
+    status: str | None
+    execution_type: str
+    team_id: int
+    team_name: str
+    is_yours: bool
+    filed_by_league_processor: bool
+    scoring_period: int
+    bid_amount: int | None
+    proposed_at: datetime
+    processed_at: datetime | None
+    moves: tuple[TransactionMove, ...]
+
+
+@dataclass(frozen=True)
 class StandingsRow:
     team_id: int
     name: str
@@ -599,15 +622,43 @@ def _pending_transaction(
         # rather than the amount.
         bid_amount=transaction.bid_amount if bids else None,
         proposed_at=transaction.proposed_at,
-        moves=tuple(
-            TransactionMove(
-                action=item.action,
-                player_id=item.player_id,
-                from_team_id=item.from_team_id,
-                to_team_id=item.to_team_id,
-            )
-            for item in transaction.items
-        ),
+        moves=_moves(transaction),
+    )
+
+
+def _moves(transaction: Transaction) -> tuple[TransactionMove, ...]:
+    return tuple(
+        TransactionMove(
+            action=item.action,
+            player_id=item.player_id,
+            from_team_id=item.from_team_id,
+            to_team_id=item.to_team_id,
+        )
+        for item in transaction.items
+    )
+
+
+def _league_transaction(
+    transaction: Transaction,
+    teams: Mapping[int, Team],
+    *,
+    your_team_id: int,
+    bids: bool,
+) -> LeagueTransaction:
+    return LeagueTransaction(
+        transaction_id=transaction.transaction_id,
+        stage=transaction.stage,
+        status=transaction.status,
+        execution_type=transaction.execution_type,
+        team_id=transaction.team_id,
+        team_name=_team_name(transaction.team_id, teams),
+        is_yours=transaction.team_id == your_team_id,
+        filed_by_league_processor=transaction.filed_by_league_processor,
+        scoring_period=transaction.scoring_period,
+        bid_amount=transaction.bid_amount if bids else None,
+        proposed_at=transaction.proposed_at,
+        processed_at=transaction.processed_at,
+        moves=_moves(transaction),
     )
 
 
@@ -1067,6 +1118,61 @@ def build_server(
                 bids=league.acquisition.uses_acquisition_budget,
             )
             for transaction in pending
+        )
+
+    @server.tool()
+    async def espn_get_transactions(
+        limit: Annotated[int, Field(ge=1)] = DEFAULT_HISTORY_LIMIT,
+    ) -> tuple[LeagueTransaction, ...]:
+        """What this league has already done, newest first.
+
+        The reading account's own history rather than the league's: another
+        team's claim is absent here whether it is waiting or has already run.
+
+        Every record ESPN keeps is here, including one per draft pick and one
+        per lineup change, so `moves` is what separates a move from either.
+        A player changed hands where `from_team_id` and `to_team_id` differ,
+        and `0` on one side is the free-agent pool rather than a team. A record
+        whose every move has the same team on both sides changed a lineup and
+        moved nobody.
+
+        `status` is `EXECUTED` on a record describing something that happened.
+        An outcome writes a fresh record naming the one it answers rather than
+        advancing it, so a declined or vetoed offer still reads at the stage it
+        was filed at, and filtering on `status` alone returns offers that never
+        ran.
+
+        `stage` names the view being read rather than a property of the
+        transaction, and one id reports a different token here than in
+        `espn_get_pending_transactions`. `transaction_id` is the identity that
+        holds across both.
+
+        `proposed_at` is when the record was filed and `processed_at` when
+        ESPN's own run acted on it, which is null on a move that took effect
+        immediately. `filed_by_league_processor` marks a record ESPN's nightly
+        job wrote rather than a manager, which carries no member of its own.
+
+        `bid_amount` is null where this league does not acquire on a budget.
+        Where it does, ESPN carries the field on every record including a
+        trade, where it is always zero and means nothing.
+
+        `limit` cuts to the newest, and the oldest records are the draft.
+        """
+        installation = read_installation()
+        season, league_id = installation.season, installation.league_id
+        league = await read_league(espn, season=season, league_id=league_id)
+        teams = await read_teams(espn, season=season, league_id=league_id)
+        history = await read_transactions(espn, season=season, league_id=league_id)
+        by_id = {team.team_id: team for team in teams}
+        newest = sorted(history, key=lambda record: record.proposed_at, reverse=True)
+        return tuple(
+            _league_transaction(
+                transaction,
+                by_id,
+                your_team_id=installation.team_id,
+                bids=league.acquisition.uses_acquisition_budget,
+            )
+            for transaction in newest[:limit]
         )
 
     async def league_names(

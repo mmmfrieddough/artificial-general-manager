@@ -203,6 +203,56 @@ def schedule() -> LeagueSchedule:
     )
 
 
+POOL = 0
+"""The team id ESPN puts on the side of a move that is free agency."""
+
+
+def move(
+    player_id: int, *, action: str = "ADD", sender: int = POOL, receiver: int = 1
+) -> TransactionItem:
+    return TransactionItem(
+        player_id=player_id,
+        action=action,
+        from_team_id=sender,
+        to_team_id=receiver,
+        from_lineup_slot_id=-1,
+        to_lineup_slot_id=BENCH,
+    )
+
+
+def filed(
+    transaction_id: str,
+    *items: TransactionItem,
+    stage: str = "FREEAGENT",
+    status: str | None = "EXECUTED",
+    team_id: int = 1,
+    at: datetime = RUN_AT,
+    processed_at: datetime | None = None,
+    bid_amount: int = 0,
+    by_league_processor: bool = False,
+) -> Transaction:
+    """One transaction as the history reports it."""
+    return Transaction(
+        transaction_id=transaction_id,
+        team_id=team_id,
+        member_id=None if by_league_processor else "{MEMBER}",
+        filed_by_league_processor=by_league_processor,
+        stage=stage,
+        status=status,
+        execution_type="EXECUTE",
+        scoring_period=SCORING_PERIOD,
+        bid_amount=bid_amount,
+        is_league_manager=False,
+        proposed_at=at,
+        expires_at=None,
+        accepted_at=None,
+        processed_at=processed_at,
+        related_transaction_id=None,
+        team_responses={},
+        items=items,
+    )
+
+
 def pending(player_id: int) -> tuple[Transaction, ...]:
     return (
         Transaction(

@@ -1,5 +1,6 @@
-"""What an outstanding claim could be reported as on the way to the agent: a
-bid in a league that takes none, and a drop reported as an add.
+"""What a transaction could be reported as on the way to the agent: a bid in a
+league that takes none, a drop reported as an add, and a history bounded from
+the wrong end.
 """
 
 from datetime import UTC, datetime
@@ -184,3 +185,72 @@ def test_each_move_keeps_the_player_and_the_direction_it_was_filed_with() -> Non
     # turns an offer received into one believed to have been sent.
     assert (claim["is_yours"], offer["is_yours"]) == (True, False)
     assert offer["team_name"] == f"Team {COUNTERPARTY}"
+
+
+DRAFTED_AT = datetime(2026, 8, 30, 23, 0, tzinfo=UTC)
+
+HISTORY_BODY: dict[str, Any] = {
+    "transactions": [
+        filed(
+            f"31d4e1c2-0000-4000-8000-00000000001{index}",
+            team_id=TEAM_ID,
+            stage="DRAFT",
+            at=DRAFTED_AT,
+            items=[item(TRADED + index, "DRAFT", sender=0, receiver=TEAM_ID)],
+        )
+        for index in range(3)
+    ]
+    + [
+        filed(
+            "31d4e1c2-0000-4000-8000-000000000020",
+            team_id=TEAM_ID,
+            stage="FREEAGENT",
+            at=CLAIM_FILED,
+            items=[item(ADDED, "ADD", sender=0, receiver=TEAM_ID)],
+        )
+    ]
+}
+
+
+def history(*, limit: int | None = None) -> Any:
+    league = league_body(scoring_period=CURRENT_WEEK, lineup_slot_counts=SLOTS)
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        view = request.url.params.get("view")
+        if view == "mSettings":
+            return httpx.Response(200, json=league)
+        if view == "mTeam":
+            return httpx.Response(200, json=TEAMS_BODY)
+        return httpx.Response(200, json=HISTORY_BODY)
+
+    def connect() -> EspnHttpClient:
+        return EspnHttpClient(
+            credentials=read_credentials,
+            policy=TransportPolicy(max_attempts=1),
+            transport=httpx.MockTransport(answer),
+            telemetry=lambda record: None,
+        )
+
+    result = anyio.run(
+        build_server(connect).call_tool,
+        "espn_get_transactions",
+        {} if limit is None else {"limit": limit},
+    )
+    assert isinstance(result, CallToolResult)
+    assert not result.is_error, result.content
+    return result.structured_content["result"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_history_is_bounded_from_the_newest_end() -> None:
+    """A league's history is one record per draft pick before its first waiver
+    run, so a bound taken from the other end answers a question about what just
+    happened with the draft and reads as a league that has done nothing since.
+    """
+    assert [record["stage"] for record in history()] == [
+        "FREEAGENT",
+        "DRAFT",
+        "DRAFT",
+        "DRAFT",
+    ]
+    assert [record["stage"] for record in history(limit=1)] == ["FREEAGENT"]

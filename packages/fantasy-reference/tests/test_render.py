@@ -1,9 +1,10 @@
 """What the rendered reference has to hold true whatever the league looks like."""
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import sample_league
+from espn_fantasy import Transaction
 from fantasy_data import InactiveState
 from fantasy_reference import (
     CLOSING,
@@ -15,7 +16,17 @@ from fantasy_reference import (
 )
 from fantasy_reference.assembly import PLAYER_FIGURES
 from fantasy_reference.render import render
-from sample_league import RUN_AT, figures, installation, league, snapshot, teams
+from fantasy_reference.tape import CAP, material
+from sample_league import (
+    RUN_AT,
+    figures,
+    filed,
+    installation,
+    league,
+    move,
+    snapshot,
+    teams,
+)
 
 BLOCKS = (
     "LEAGUE",
@@ -23,6 +34,7 @@ BLOCKS = (
     "YOUR ROSTER",
     "MATCHUP PERIOD",
     "OUTSTANDING TRANSACTIONS",
+    "MATERIAL EVENTS",
     "NOW",
     "SOURCE HEALTH",
 )
@@ -46,7 +58,7 @@ def test_the_same_state_renders_the_same_text() -> None:
 
 
 def test_blocks_run_from_the_season_to_this_turn() -> None:
-    text = render(snapshot())
+    text = render(_with_tape(filed("added", move(11))))
     positions = _positions(text, BLOCKS)
     assert positions == sorted(positions)
 
@@ -323,3 +335,64 @@ def test_a_club_with_no_list_is_absent_rather_than_shown_holding_nobody() -> Non
 
 def test_no_block_at_all_where_the_source_was_never_read() -> None:
     assert "OFFICIAL INACTIVES" not in render(sample_league.snapshot())
+
+
+def _with_tape(*history: Transaction) -> Snapshot:
+    return replace(snapshot(), tape=material(history, now=RUN_AT))
+
+
+def _events_block(turn: Snapshot) -> str:
+    body = render(turn)
+    start = body.index("MATERIAL EVENTS")
+    return body[start : body.index("\n\n", start)]
+
+
+def test_a_move_names_the_teams_and_the_direction_it_went() -> None:
+    """A leg lost or reversed here is a roster the agent believes a rival has
+    and it does not."""
+    block = _events_block(
+        _with_tape(
+            filed("claim", move(11), move(12, action="DROP", sender=1, receiver=0)),
+            filed("trade", move(14, action="TRADE", sender=2, receiver=1), team_id=2),
+        )
+    )
+
+    assert 'added "Starting Quarterback" from free agency' in block
+    assert 'dropped "Benched Receiver"' in block
+    assert '"Spare Runner" from "Away Team" to "Home Team"' in block
+
+
+def test_a_window_nothing_happened_in_says_so_rather_than_ending_early() -> None:
+    """A heading with nothing under it reads as a block that failed to render
+    rather than as a league that did nothing."""
+    assert "Nothing has changed hands" in _events_block(_with_tape())
+
+
+def test_the_cap_says_what_it_cut_rather_than_ending_at_the_bound() -> None:
+    over = 2
+    history = [
+        filed(f"move-{index}", move(11), at=RUN_AT - timedelta(minutes=index))
+        for index in range(CAP + over)
+    ]
+
+    block = _events_block(_with_tape(*history))
+
+    assert f"{over} older move(s) inside this window are not shown" in block
+    assert block.count("added") == CAP
+
+
+def test_a_trade_carries_no_winning_bid() -> None:
+    """ESPN puts a bid of zero on every record including a trade, and a league
+    with no minimum accepts a real bid of zero, so a rendered zero reads as a
+    claim that beat the league for nothing."""
+    trade = filed("trade", move(14, action="TRADE", sender=2, receiver=1))
+    claim = filed("claim", move(11), stage="WAIVER", bid_amount=7)
+
+    block = _events_block(_with_tape(trade, claim))
+
+    assert "winning bid 7" in block
+    assert "winning bid 0" not in block
+
+
+def test_no_block_at_all_where_the_history_was_never_read() -> None:
+    assert "MATERIAL EVENTS" not in render(snapshot())

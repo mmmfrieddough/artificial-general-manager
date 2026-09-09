@@ -40,6 +40,7 @@ __all__ = [
     "Inactives",
     "Snapshot",
     "SourceNote",
+    "Tape",
     "assemble",
     "build",
     "main",
