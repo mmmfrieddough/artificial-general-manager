@@ -153,6 +153,15 @@ def roster_body(slots: dict[int, int], *, team_id: int = TEAM_ID) -> dict[str, A
     }
 
 
+def rosters_body(teams: dict[int, dict[int, int]]) -> dict[str, Any]:
+    """The league-level `mRoster` body, one team's roster per entry."""
+    return {
+        "teams": [
+            roster_body(slots, team_id=team_id) for team_id, slots in teams.items()
+        ]
+    }
+
+
 def install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Bind an installation to the league above, with credentials to read it."""
     profile = tmp_path / "espn-profile.json"

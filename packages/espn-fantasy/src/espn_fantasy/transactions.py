@@ -38,6 +38,9 @@ TRADE_OFFER = "TRADE_PROPOSAL"
 TRADE_ACCEPTED = "TRADE_ACCEPT"
 """The stage an accepted trade waiting out its review window is reported at."""
 
+TRADE_DECLINED = "TRADE_DECLINE"
+"""The stage a declined offer's refusal is filed under."""
+
 DRAFT_PICK = "DRAFT"
 """The stage a completed draft pick is filed under."""
 

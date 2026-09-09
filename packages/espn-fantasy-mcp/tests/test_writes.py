@@ -2,6 +2,7 @@
 write outcome read as a different one than ESPN gave."""
 
 from collections.abc import Callable
+from typing import Literal
 
 import httpx
 import pytest
@@ -10,18 +11,23 @@ from espn_fantasy import (
     EspnCredentials,
     LineupMove,
     LineupWriteRefusal,
+    TradeItem,
+    TradeWriteRefusal,
 )
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp.writes import (
     WRITE_MODE_VARIABLE,
     BoardWrite,
     LineupWrite,
+    TradeWrite,
     WriteMode,
     configured_write_mode,
     submit_draft_board,
     submit_lineup,
+    submit_trade_answer,
+    submit_trade_proposal,
 )
-from synthetic import roster_body
+from synthetic import league_body, roster_body, rosters_body
 
 type MockHandler = Callable[[httpx.Request], httpx.Response]
 
@@ -280,4 +286,174 @@ async def test_a_change_that_never_got_an_answer_is_not_reported_as_failed() -> 
 
     assert await set_lineup(handler, "enabled") == LineupWrite(
         outcome="unacknowledged", moves=(BENCHED, STARTED)
+    )
+
+
+OTHER_TEAM_ID = 1
+ROSTERS_BODY = rosters_body({4: {16800: 20}, OTHER_TEAM_ID: {4429205: 2}})
+OFFER_ID = "7ae92f06-0000-4000-8000-000000000000"
+LEAGUE_BODY = league_body(
+    scoring_period=5, lineup_slot_counts={"0": 1, "2": 1, "20": 5}
+)
+
+OFFERED = TradeItem(
+    player_id=16800, from_team_id=4, to_team_id=OTHER_TEAM_ID, from_lineup_slot_id=20
+)
+WANTED = TradeItem(
+    player_id=4429205, from_team_id=OTHER_TEAM_ID, to_team_id=4, from_lineup_slot_id=2
+)
+
+
+def trade_handler(write: httpx.Response) -> MockHandler:
+    """The reads a trade write takes, and one answer to the write itself."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method != "GET":
+            return write
+        if request.url.params.get("view") == "mRoster":
+            return httpx.Response(200, json=ROSTERS_BODY)
+        return httpx.Response(200, json=LEAGUE_BODY)
+
+    return handler
+
+
+def reads_only(request: httpx.Request) -> httpx.Response:
+    if request.method != "GET":
+        raise AssertionError("a write left the process")
+    return trade_handler(httpx.Response(500))(request)
+
+
+async def propose(handler: MockHandler, mode: WriteMode) -> TradeWrite:
+    http = build_client(handler)
+    try:
+        return await submit_trade_proposal(
+            http,
+            season=2026,
+            league_id=9998887,
+            team_id=4,
+            counterparty_team_id=OTHER_TEAM_ID,
+            member_id="{SWID}",
+            sends=[16800],
+            receives=[4429205],
+            mode=mode,
+        )
+    finally:
+        await http.aclose()
+
+
+async def respond(
+    handler: MockHandler,
+    mode: WriteMode,
+    action: Literal["accept", "reject", "cancel"] = "accept",
+) -> TradeWrite:
+    http = build_client(handler)
+    try:
+        return await submit_trade_answer(
+            http,
+            action=action,
+            season=2026,
+            league_id=9998887,
+            team_id=4,
+            member_id="{SWID}",
+            transaction_id=OFFER_ID,
+            mode=mode,
+        )
+    finally:
+        await http.aclose()
+
+
+@pytest.mark.anyio
+async def test_a_disabled_installation_proposes_nothing_and_does_not_even_read() -> (
+    None
+):
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("a request left the process")
+
+    assert await propose(handler, "disabled") == TradeWrite(
+        outcome="not_submitted", reason="disabled"
+    )
+
+
+@pytest.mark.anyio
+async def test_a_dry_run_reports_the_offer_it_would_have_sent() -> None:
+    assert await propose(reads_only, "dry_run") == TradeWrite(
+        outcome="not_submitted", offer=(OFFERED, WANTED), reason="dry_run"
+    )
+
+
+@pytest.mark.anyio
+async def test_an_accepted_offer_carries_what_espn_filed_it_under() -> None:
+    offered = await propose(
+        trade_handler(httpx.Response(200, json={"id": OFFER_ID, "status": "PENDING"})),
+        "enabled",
+    )
+
+    assert offered == TradeWrite(
+        outcome="accepted", offer=(OFFERED, WANTED), transaction_id=OFFER_ID
+    )
+
+
+@pytest.mark.anyio
+async def test_a_refused_offer_reports_what_it_would_have_sent() -> None:
+    # The offer is what says which package ESPN turned down, and a refusal
+    # naming no package leaves that to be reconstructed from the request.
+    refused = await propose(
+        trade_handler(
+            httpx.Response(
+                409,
+                json={
+                    "messages": ["Player is trade locked."],
+                    "details": [{"type": "TRAN_TRADE_LOCKED"}],
+                },
+            )
+        ),
+        "enabled",
+    )
+
+    assert refused == TradeWrite(
+        outcome="refused",
+        offer=(OFFERED, WANTED),
+        reason=TradeWriteRefusal.UNCLASSIFIED,
+        detail="Player is trade locked.",
+    )
+
+
+@pytest.mark.parametrize("mode", ["disabled", "dry_run"])
+@pytest.mark.parametrize("action", ["accept", "reject", "cancel"])
+@pytest.mark.anyio
+async def test_answering_an_offer_short_of_enabled_sends_nothing(
+    mode: WriteMode, action: Literal["accept", "reject", "cancel"]
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("a request left the process")
+
+    assert await respond(handler, mode, action) == TradeWrite(
+        outcome="not_submitted", reason=mode
+    )
+
+
+@pytest.mark.anyio
+async def test_an_answer_espn_named_no_record_for_is_still_reported_accepted() -> None:
+    answered = await respond(
+        trade_handler(httpx.Response(200, json={"status": "PENDING"})), "enabled"
+    )
+
+    assert answered == TradeWrite(outcome="accepted", transaction_id=None)
+
+
+@pytest.mark.anyio
+async def test_a_failure_espn_reports_inside_a_success_is_refused_not_unknown() -> None:
+    # `unacknowledged` tells the agent to go and reconcile, and the tools then
+    # forbid the resend a refusal permits, so this outcome decides both.
+    answered = await respond(
+        trade_handler(
+            httpx.Response(200, json={"id": "answer", "status": "FAILED_INVALIDPLAYER"})
+        ),
+        "enabled",
+    )
+
+    assert answered == TradeWrite(
+        outcome="refused",
+        reason=TradeWriteRefusal.UNCLASSIFIED,
+        detail="ESPN filed the write FAILED_INVALIDPLAYER",
     )
