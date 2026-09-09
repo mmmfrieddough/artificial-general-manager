@@ -34,6 +34,7 @@ from espn_fantasy import (
     Team,
     TeamRecord,
     TeamWeekKind,
+    TradeAnswer,
     TradeRules,
     Transaction,
     check_connection,
@@ -72,10 +73,14 @@ from pydantic import Field
 from .writes import (
     BoardWrite,
     LineupWriteReason,
+    TradeWrite,
+    TradeWriteReason,
     WriteOutcome,
     configured_write_mode,
     submit_draft_board,
     submit_lineup,
+    submit_trade_answer,
+    submit_trade_proposal,
 )
 
 SERVICE = "espn-fantasy-mcp"
@@ -422,6 +427,41 @@ class LineupResult:
     transaction_id: str | None
     reason: LineupWriteReason | None
     detail: str | None
+
+
+@dataclass(frozen=True)
+class TradedPlayer:
+    player_id: int
+    from_team_id: int
+    to_team_id: int
+
+
+@dataclass(frozen=True)
+class TradeResult:
+    """One trade action, and what became of it."""
+
+    outcome: WriteOutcome
+    offer: tuple[TradedPlayer, ...]
+    transaction_id: str | None
+    reason: TradeWriteReason | None
+    detail: str | None
+
+
+def _trade_result(write: TradeWrite) -> TradeResult:
+    return TradeResult(
+        outcome=write.outcome,
+        offer=tuple(
+            TradedPlayer(
+                player_id=item.player_id,
+                from_team_id=item.from_team_id,
+                to_team_id=item.to_team_id,
+            )
+            for item in write.offer
+        ),
+        transaction_id=write.transaction_id,
+        reason=write.reason,
+        detail=write.detail,
+    )
 
 
 @dataclass(frozen=True)
@@ -1560,6 +1600,185 @@ def build_server(
             reason=write.reason,
             detail=write.detail,
         )
+
+    async def trade_answer(action: TradeAnswer, transaction_id: str) -> TradeResult:
+        installation = read_installation()
+        return _trade_result(
+            await submit_trade_answer(
+                espn,
+                action=action,
+                season=installation.season,
+                league_id=installation.league_id,
+                team_id=installation.team_id,
+                member_id=read_credentials().swid,
+                transaction_id=transaction_id,
+                mode=configured_write_mode(),
+            )
+        )
+
+    @server.tool()
+    async def espn_propose_trade(
+        to_team_id: int,
+        you_send: Sequence[int] = (),
+        you_receive: Sequence[int] = (),
+    ) -> TradeResult:
+        """Offer a trade to another team.
+
+        `to_team_id` is the counterparty, named the way
+        `espn_get_standings` names a team. `you_send` and `you_receive` are
+        player ids, taken the way `espn_get_roster` and `espn_get_players`
+        report them. Either side may be empty, which is a gift; both empty is
+        refused.
+
+        Every player is checked against the roster actually holding him when
+        this runs, because the offer has to say which team he leaves. One
+        neither side is holding is refused rather than offered, so a stale
+        reading cannot become an offer for a player somebody already traded
+        away.
+
+        Nothing here checks the trade is legal or wise. Bring one
+        `fantasy_evaluate_trade` has answered on. A locked player, a deadline
+        already passed, and a package this league does not permit are ESPN's
+        to refuse, and that refusal is the only legality check on this path.
+
+        The offer stands until the other team answers it or ESPN expires it,
+        which it has been seen to do 48 hours after it is made. Nothing here
+        reports that deadline; `espn_get_pending_transactions` carries the
+        offer once it is filed.
+
+        `offer` is what the trade moves, and a dry run reports it having sent
+        nothing. It is empty where this installation permits no writes.
+
+        Four outcomes come back and they ask different things of you:
+
+        `accepted`: ESPN took the offer and said so. `transaction_id` is what
+        it filed the offer under, where ESPN named one; where it did not, read
+        the offer back from `espn_get_pending_transactions` for its id.
+        `refused`: it did not land, so no offer stands and nothing moved.
+        `offer` is still the package ESPN turned down. `reason` names the
+        condition where this can name one, and `detail` is ESPN's own words
+        for it, which is usually the only thing that says why.
+        `unacknowledged`: it may have landed. Settle it by reading the pending
+        transactions back, never by sending it again: a second send is a
+        second offer.
+        `not_submitted`: it never reached ESPN, and it is the only outcome a
+        resend is safe for. `reason` is the write mode where this installation
+        permits no writes or plans them without sending, and `cooling_down`
+        where the adapter is holding back from ESPN.
+        """
+        installation = read_installation()
+        return _trade_result(
+            await submit_trade_proposal(
+                espn,
+                season=installation.season,
+                league_id=installation.league_id,
+                team_id=installation.team_id,
+                counterparty_team_id=to_team_id,
+                member_id=read_credentials().swid,
+                sends=you_send,
+                receives=you_receive,
+                mode=configured_write_mode(),
+            )
+        )
+
+    @server.tool()
+    async def espn_cancel_trade(transaction_id: str) -> TradeResult:
+        """Withdraw an offer this team made and the other has not answered.
+
+        `transaction_id` is the offer's own id, as
+        `espn_get_pending_transactions` reports it. An offer another team made
+        is not yours to withdraw; decline it instead.
+
+        Withdrawing files a record pointing back at the offer rather than
+        removing it. `espn_get_pending_transactions` going empty of the offer
+        is what says the withdrawal landed.
+
+        Four outcomes come back and they ask different things of you:
+
+        `accepted`: ESPN took the withdrawal and said so. `transaction_id` is
+        the record it filed, where ESPN named one.
+        `refused`: it did not land, and the offer stands. `reason` names the
+        condition where this can name one, and `detail` is ESPN's own words
+        for it. An offer already answered or expired is refused here.
+        `unacknowledged`: it may have landed. Settle it by reading the pending
+        transactions back rather than by sending it again.
+        `not_submitted`: it never reached ESPN. `reason` is the write mode
+        where this installation permits no writes or plans them without
+        sending, and `cooling_down` where the adapter is holding back from
+        ESPN. There is nothing to preview here, so a dry run reports only that
+        it sent nothing.
+        """
+        return await trade_answer("cancel", transaction_id)
+
+    @server.tool()
+    async def espn_accept_trade(transaction_id: str) -> TradeResult:
+        """Accept an offer another team made to this one.
+
+        `transaction_id` is the offer's own id, as
+        `espn_get_pending_transactions` reports it.
+
+        **Accepting is not executing.** The trade then waits out this league's
+        review window, which `espn_get_league_settings` reports as revision
+        hours, and the rosters do not move until it ends. A league that
+        reviews for no hours executes at once. During review the trade is
+        visible to every team, and where the league requires veto votes it can
+        still be stopped.
+
+        Nothing here checks the trade is worth taking. Bring one
+        `fantasy_evaluate_trade` has answered on, and read the roster back
+        once the window has passed rather than assuming the players moved.
+
+        Four outcomes come back and they ask different things of you:
+
+        `accepted`: ESPN took the acceptance and said so. `transaction_id` is
+        the record it filed, where ESPN named one.
+        `refused`: it did not land, and the offer is as it was. `reason` names
+        the condition where this can name one, and `detail` is ESPN's own
+        words for it. An offer already withdrawn or expired is refused here.
+        `unacknowledged`: it may have landed. Settle it by reading the pending
+        transactions back rather than by sending it again: an acceptance that
+        landed leaves the trade there for the whole review window, at a stage
+        of its own rather than as an offer awaiting an answer.
+        `not_submitted`: it never reached ESPN. `reason` is the write mode
+        where this installation permits no writes or plans them without
+        sending, and `cooling_down` where the adapter is holding back from
+        ESPN. There is nothing to preview here, so a dry run reports only that
+        it sent nothing.
+        """
+        return await trade_answer("accept", transaction_id)
+
+    @server.tool()
+    async def espn_reject_trade(transaction_id: str) -> TradeResult:
+        """Decline an offer another team made to this one.
+
+        `transaction_id` is the offer's own id, as
+        `espn_get_pending_transactions` reports it. The decline carries no
+        message to the counterparty; ESPN accepts one and nothing here sends
+        it.
+
+        Declining files a record pointing back at the offer rather than
+        removing it. `espn_get_pending_transactions` going empty of the offer
+        is what says the decline landed.
+
+        Declining is final for that offer. There is no counter here: a
+        different package is a fresh `espn_propose_trade`.
+
+        Four outcomes come back and they ask different things of you:
+
+        `accepted`: ESPN took the decline and said so. `transaction_id` is the
+        record it filed, where ESPN named one.
+        `refused`: it did not land, and the offer stands. `reason` names the
+        condition where this can name one, and `detail` is ESPN's own words
+        for it. An offer already withdrawn or expired is refused here.
+        `unacknowledged`: it may have landed. Settle it by reading the pending
+        transactions back rather than by sending it again.
+        `not_submitted`: it never reached ESPN. `reason` is the write mode
+        where this installation permits no writes or plans them without
+        sending, and `cooling_down` where the adapter is holding back from
+        ESPN. There is nothing to preview here, so a dry run reports only that
+        it sent nothing.
+        """
+        return await trade_answer("reject", transaction_id)
 
     return server
 
