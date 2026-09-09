@@ -24,6 +24,7 @@ TRADED = 3116385
 
 CLAIM_FILED = datetime(2026, 10, 7, 14, 30, tzinfo=UTC)
 OFFER_FILED = datetime(2026, 10, 8, 9, 15, tzinfo=UTC)
+OFFER_DECLINED = datetime(2026, 10, 8, 9, 40, tzinfo=UTC)
 
 SLOTS = {"0": 1, "2": 2, "16": 1, "20": 7}
 
@@ -73,13 +74,14 @@ def filed(
     stage: str,
     at: datetime,
     items: list[dict[str, Any]],
+    status: str = "PENDING",
 ) -> dict[str, Any]:
     return {
         "id": transaction_id,
         "teamId": team_id,
         "memberId": SWID,
         "type": stage,
-        "status": "PENDING",
+        "status": status,
         "executionType": "EXECUTE",
         "scoringPeriodId": CURRENT_WEEK,
         # Zero is what every record carries in a league that takes no bids.
@@ -197,6 +199,11 @@ def test_each_move_keeps_the_player_and_the_direction_it_was_filed_with() -> Non
 
 DRAFTED_AT = datetime(2026, 8, 30, 23, 0, tzinfo=UTC)
 
+SWAP = [
+    item(TRADED, "TRADE", sender=TEAM_ID, receiver=COUNTERPARTY),
+    item(ADDED, "TRADE", sender=COUNTERPARTY, receiver=TEAM_ID),
+]
+
 HISTORY_BODY: dict[str, Any] = {
     "transactions": [
         filed(
@@ -205,6 +212,7 @@ HISTORY_BODY: dict[str, Any] = {
             stage="DRAFT",
             at=DRAFTED_AT,
             items=[item(TRADED + index, "DRAFT", sender=0, receiver=TEAM_ID)],
+            status="EXECUTED",
         )
         for index in range(3)
     ]
@@ -215,7 +223,25 @@ HISTORY_BODY: dict[str, Any] = {
             stage="FREEAGENT",
             at=CLAIM_FILED,
             items=[item(ADDED, "ADD", sender=0, receiver=TEAM_ID)],
-        )
+            status="EXECUTED",
+        ),
+        # The offer stays pending forever, and the record that ended it repeats
+        # the offer's own players while reading as something that happened.
+        filed(
+            "31d4e1c2-0000-4000-8000-000000000030",
+            team_id=TEAM_ID,
+            stage="TRADE_PROPOSAL",
+            at=OFFER_FILED,
+            items=SWAP,
+        ),
+        filed(
+            "31d4e1c2-0000-4000-8000-000000000031",
+            team_id=COUNTERPARTY,
+            stage="TRADE_DECLINE",
+            at=OFFER_DECLINED,
+            items=SWAP,
+            status="EXECUTED",
+        ),
     ]
 }
 
@@ -231,9 +257,28 @@ def test_the_history_is_bounded_from_the_newest_end() -> None:
     happened with the draft and reads as a league that has done nothing since.
     """
     assert [record["stage"] for record in history()] == [
+        "TRADE_DECLINE",
+        "TRADE_PROPOSAL",
         "FREEAGENT",
         "DRAFT",
         "DRAFT",
         "DRAFT",
     ]
-    assert [record["stage"] for record in history(limit=1)] == ["FREEAGENT"]
+    assert [record["stage"] for record in history(limit=1)] == ["TRADE_DECLINE"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_record_that_moved_nobody_says_so_whatever_its_status_reads() -> None:
+    """A record's status names the stage it was created at and never advances,
+    so a decline repeating the refused offer's own players reads EXECUTED while
+    the offer it ended still reads PENDING. Left to the reader, that reports a
+    trade that never happened as one that did."""
+    moved = {record["stage"]: record["players_moved"] for record in history()}
+
+    assert moved == {
+        "FREEAGENT": True,
+        "TRADE_DECLINE": False,
+        "TRADE_PROPOSAL": False,
+        # The draft is its own record, and `stage` is what says so.
+        "DRAFT": False,
+    }

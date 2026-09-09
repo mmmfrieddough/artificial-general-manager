@@ -1156,7 +1156,9 @@ def build_server(
         advances: a decline and a veto each repeat the refused offer's own
         moves while reading `EXECUTED`, and the offer they ended still reads
         `PENDING` long afterwards. `answers_transaction_id` names the record
-        this one answers, where it answers one.
+        this one answers, where it answers one. A draft pick reads false and
+        says `DRAFT` in `stage`; `espn_get_draft_results` is the record for
+        those.
 
         `stage` names the view being read rather than a property of the
         transaction, and one id reports a different token here than in
