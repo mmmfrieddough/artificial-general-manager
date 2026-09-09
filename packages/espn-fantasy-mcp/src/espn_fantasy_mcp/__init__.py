@@ -25,6 +25,7 @@ from espn_fantasy import (
     LeagueSchedule,
     Matchup,
     MatchupSide,
+    MoveStage,
     NflSeasonSchedule,
     Player,
     Roster,
@@ -38,6 +39,8 @@ from espn_fantasy import (
     Transaction,
     check_connection,
     check_credentials,
+    happened_at,
+    move_stage,
     read_draft_board,
     read_draft_record,
     read_draft_schedule,
@@ -544,6 +547,7 @@ class LeagueTransaction:
     bid_amount: int | None
     proposed_at: datetime
     processed_at: datetime | None
+    players_moved: bool
     answers_transaction_id: str | None
     moves: tuple[TransactionMove, ...]
 
@@ -646,6 +650,13 @@ def _league_transaction(
     your_team_id: int,
     bids: bool,
 ) -> LeagueTransaction:
+    # ESPN's status says the stage a record was created at and never advances,
+    # so a decline repeating the offer's own moves reads EXECUTED while nothing
+    # moved. Deriving it here rather than leaving the rule to the reader keeps
+    # this answer and the one the turn's ambient reference renders the same.
+    moved = move_stage(transaction) is MoveStage.EXECUTED and any(
+        move.from_team_id != move.to_team_id for move in transaction.items
+    )
     return LeagueTransaction(
         transaction_id=transaction.transaction_id,
         stage=transaction.stage,
@@ -659,6 +670,7 @@ def _league_transaction(
         bid_amount=transaction.bid_amount if bids else None,
         proposed_at=transaction.proposed_at,
         processed_at=transaction.processed_at,
+        players_moved=moved,
         answers_transaction_id=transaction.related_transaction_id,
         moves=_moves(transaction),
     )
@@ -1138,17 +1150,13 @@ def build_server(
         whose every move has the same team on both sides changed a lineup and
         moved nobody.
 
-        `status` is `EXECUTED` on a record describing something that happened,
-        and is absent entirely on an acceptance. An outcome writes a fresh
-        record rather than advancing the one it resolves, so a declined or
-        vetoed offer still reads `PENDING` here long after it ended.
-
-        `answers_transaction_id` is how a record is matched to the one it
-        resolves, and is what makes an outcome legible: a `TRADE_DECLINE` and a
-        `TRADE_VETO` each repeat the refused offer's own moves while carrying
-        `EXECUTED`, so reading `status` and `moves` alone reports a trade that
-        never happened as one that did. A record naming another either resolved
-        it or mirrors the stage it reached.
+        `players_moved` is whether this record changed a roster, as against
+        describing, refusing, or scheduling a change. Read it rather than
+        `status`, which names the stage a record was created at and never
+        advances: a decline and a veto each repeat the refused offer's own
+        moves while reading `EXECUTED`, and the offer they ended still reads
+        `PENDING` long afterwards. `answers_transaction_id` names the record
+        this one answers, where it answers one.
 
         `stage` names the view being read rather than a property of the
         transaction, and one id reports a different token here than in
@@ -1164,7 +1172,9 @@ def build_server(
         Where it does, ESPN carries the field on every record including a
         trade, where it is always zero and means nothing.
 
-        `limit` cuts to the newest, and the oldest records are the draft.
+        `limit` cuts to the newest by when each record took effect, so a claim
+        filed a fortnight ago and granted last night counts as last night. The
+        oldest records are the draft.
         """
         installation = read_installation()
         season, league_id = installation.season, installation.league_id
@@ -1172,7 +1182,7 @@ def build_server(
         teams = await read_teams(espn, season=season, league_id=league_id)
         history = await read_transactions(espn, season=season, league_id=league_id)
         by_id = {team.team_id: team for team in teams}
-        newest = sorted(history, key=lambda record: record.proposed_at, reverse=True)
+        newest = sorted(history, key=happened_at, reverse=True)
         return tuple(
             _league_transaction(
                 transaction,

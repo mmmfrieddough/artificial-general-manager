@@ -18,6 +18,7 @@ from espn_fantasy import (
     ActivityTopic,
     MoveStage,
     Transaction,
+    happened_at,
     move_stage,
     resolutions,
 )
@@ -124,7 +125,7 @@ def transaction_moves(
         stage = move_stage(record)
         if stage is None or record.transaction_id in answered:
             continue
-        at = _happened_at(record, stage)
+        at = happened_at(record)
         for item in record.items:
             sides = (
                 (item.to_team_id, MoveSide.JOINED),
@@ -146,17 +147,6 @@ def transaction_moves(
                 if team_id != FREE_AGENCY
             ]
     return tuple(observations)
-
-
-def _happened_at(record: Transaction, stage: MoveStage) -> datetime:
-    """When the move the record describes took place.
-
-    On anything still outstanding the processing date is a published deadline
-    rather than an event, so reading it there stamps the move in the future.
-    """
-    if stage is MoveStage.EXECUTED and record.processed_at is not None:
-        return record.processed_at
-    return record.proposed_at
 
 
 ACTIVITY_STAGES: Mapping[str, MoveStage] = {

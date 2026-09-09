@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 from espn_fantasy import (
+    FREE_AGENCY,
     AcquisitionRules,
     League,
     LeagueSchedule,
@@ -203,12 +204,8 @@ def schedule() -> LeagueSchedule:
     )
 
 
-POOL = 0
-"""The team id ESPN puts on the side of a move that is free agency."""
-
-
 def move(
-    player_id: int, *, action: str = "ADD", sender: int = POOL, receiver: int = 1
+    player_id: int, *, action: str = "ADD", sender: int = FREE_AGENCY, receiver: int = 1
 ) -> TransactionItem:
     return TransactionItem(
         player_id=player_id,

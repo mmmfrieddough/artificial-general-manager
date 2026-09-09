@@ -256,6 +256,9 @@ async def assemble(
     inactives: PageClient | None = None,
 ) -> Snapshot:
     """Read the league as it stands, without letting one refusal cost the rest."""
+    # One clock for the turn, so the tape's window and the assembled time cannot
+    # disagree about when this snapshot is.
+    run_at = datetime.now(UTC)
     notes: list[SourceNote] = []
     where = {"season": installation.season, "league_id": installation.league_id}
 
@@ -305,7 +308,7 @@ async def assemble(
         lambda age: read_transactions(http, **where, max_age=age),
         LIVE,
     )
-    tape = None if history is None else material(history, now=datetime.now(UTC))
+    tape = None if history is None else material(history, now=run_at)
 
     official = None
     if inactives is not None and league is not None:
@@ -344,7 +347,7 @@ async def assemble(
             )
 
     return Snapshot(
-        run_at=datetime.now(UTC),
+        run_at=run_at,
         installation=installation,
         league=league,
         teams=teams,

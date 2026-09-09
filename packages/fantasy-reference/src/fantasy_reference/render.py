@@ -630,15 +630,6 @@ def _tape_block(
     if not tape.events:
         lines.append("Nothing has changed hands in this window.")
     lines.extend(_event_line(event, figures, teams, bids) for event in tape.events)
-    return lines
-
-
-def _report_tape(tape: Tape, lines: Sequence[str]) -> None:
-    """What the rules kept and dropped, and what the block cost.
-
-    Rendered rather than assembled size, because the block is what the turn
-    pays for and the omission counts are only readable beside it.
-    """
     _logger.info(
         "material event tape rendered",
         extra={
@@ -648,6 +639,7 @@ def _report_tape(tape: Tape, lines: Sequence[str]) -> None:
             "block_bytes": sum(len(line.encode()) + 1 for line in lines),
         },
     )
+    return lines
 
 
 def _now_block(snapshot: Snapshot) -> list[str]:
@@ -720,9 +712,7 @@ def render(snapshot: Snapshot) -> str:
             )
         )
     if snapshot.tape is not None:
-        tape = _tape_block(snapshot.tape, figures, snapshot.teams, bids)
-        _report_tape(snapshot.tape, tape)
-        blocks.append(tape)
+        blocks.append(_tape_block(snapshot.tape, figures, snapshot.teams, bids))
     blocks.append(_now_block(snapshot))
     blocks.append(_health_block(snapshot.notes))
 

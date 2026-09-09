@@ -19,7 +19,11 @@ EXECUTED = "EXECUTED"
 describing a stage something passed through. A decline and a draft pick carry
 it; a claim waiting on a run and an offer nobody has answered do not."""
 
-STANDING_STATUSES = frozenset({"PENDING", EXECUTED, "CANCELED"})
+PENDING = "PENDING"
+"""The status of a record still waiting on the run or the answer that resolves
+it."""
+
+STANDING_STATUSES = frozenset({PENDING, EXECUTED, "CANCELED"})
 """The statuses ESPN's own table does not count as failures, against thirty-odd
 it does. A record answering a write under any other status did not succeed,
 however the request itself was answered. Absence is not one of them: a record
@@ -34,13 +38,12 @@ TRADE_OFFER = "TRADE_PROPOSAL"
 TRADE_ACCEPTED = "TRADE_ACCEPT"
 """The stage an accepted trade waiting out its review window is reported at."""
 
+DRAFT_PICK = "DRAFT"
+"""The stage a completed draft pick is filed under."""
+
 FREE_AGENCY = 0
 """What ESPN puts where a team id goes when the player is on no team. League
 team ids start at one, so this never collides with a real side."""
-
-PENDING = "PENDING"
-"""The status of a record still waiting on the run or the answer that resolves
-it."""
 
 LEAGUE_PROCESSED = "PROCESS"
 """The execution type ESPN's own nightly job writes, and the only mark it
@@ -254,6 +257,17 @@ def move_stage(record: Transaction) -> MoveStage | None:
         )
     # An unrecognized status yields no move rather than a guessed stage.
     return None
+
+
+def happened_at(record: Transaction) -> datetime:
+    """When the move a record describes took place.
+
+    On anything still outstanding the processing date is a published deadline
+    rather than an event, so reading it there stamps the move in the future.
+    """
+    if move_stage(record) is MoveStage.EXECUTED and record.processed_at is not None:
+        return record.processed_at
+    return record.proposed_at
 
 
 def resolutions(

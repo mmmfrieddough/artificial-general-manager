@@ -118,7 +118,11 @@ def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     install(tmp_path, monkeypatch)
 
 
-def outstanding(*, uses_budget: bool = False) -> Any:
+def called(
+    tool: str, body: dict[str, Any], *, uses_budget: bool = False, **arguments: Any
+) -> Any:
+    """One transaction tool, answered from `body` for every view but the two
+    the adapter reads to name a team and price a bid."""
     league = league_body(
         scoring_period=CURRENT_WEEK,
         lineup_slot_counts=SLOTS,
@@ -131,7 +135,7 @@ def outstanding(*, uses_budget: bool = False) -> Any:
             return httpx.Response(200, json=league)
         if view == "mTeam":
             return httpx.Response(200, json=TEAMS_BODY)
-        return httpx.Response(200, json=PENDING_BODY)
+        return httpx.Response(200, json=body)
 
     def connect() -> EspnHttpClient:
         return EspnHttpClient(
@@ -141,12 +145,16 @@ def outstanding(*, uses_budget: bool = False) -> Any:
             telemetry=lambda record: None,
         )
 
-    result = anyio.run(
-        build_server(connect).call_tool, "espn_get_pending_transactions", {}
-    )
+    result = anyio.run(build_server(connect).call_tool, tool, arguments)
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content["result"]
+
+
+def outstanding(*, uses_budget: bool = False) -> Any:
+    return called(
+        "espn_get_pending_transactions", PENDING_BODY, uses_budget=uses_budget
+    )
 
 
 @pytest.mark.usefixtures("configured")
@@ -212,33 +220,8 @@ HISTORY_BODY: dict[str, Any] = {
 }
 
 
-def history(*, limit: int | None = None) -> Any:
-    league = league_body(scoring_period=CURRENT_WEEK, lineup_slot_counts=SLOTS)
-
-    def answer(request: httpx.Request) -> httpx.Response:
-        view = request.url.params.get("view")
-        if view == "mSettings":
-            return httpx.Response(200, json=league)
-        if view == "mTeam":
-            return httpx.Response(200, json=TEAMS_BODY)
-        return httpx.Response(200, json=HISTORY_BODY)
-
-    def connect() -> EspnHttpClient:
-        return EspnHttpClient(
-            credentials=read_credentials,
-            policy=TransportPolicy(max_attempts=1),
-            transport=httpx.MockTransport(answer),
-            telemetry=lambda record: None,
-        )
-
-    result = anyio.run(
-        build_server(connect).call_tool,
-        "espn_get_transactions",
-        {} if limit is None else {"limit": limit},
-    )
-    assert isinstance(result, CallToolResult)
-    assert not result.is_error, result.content
-    return result.structured_content["result"]
+def history(**arguments: Any) -> Any:
+    return called("espn_get_transactions", HISTORY_BODY, **arguments)
 
 
 @pytest.mark.usefixtures("configured")

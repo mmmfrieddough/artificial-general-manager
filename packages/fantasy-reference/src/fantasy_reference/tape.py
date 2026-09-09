@@ -7,15 +7,20 @@ under the rule that dropped it, and those counts go to the service log so an
 empty tape can be told from a broken rule.
 """
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
 
-from espn_fantasy import MoveStage, Transaction, TransactionItem, move_stage
-
-DRAFT = "DRAFT"
-"""The stage a completed draft pick is filed under."""
+from espn_fantasy import (
+    DRAFT_PICK,
+    MoveStage,
+    Transaction,
+    TransactionItem,
+    happened_at,
+    move_stage,
+)
 
 WINDOW = timedelta(days=14)
 """How far back the tape reaches. Two scoring periods covers the waiver run
@@ -69,13 +74,6 @@ class Tape:
         )
 
 
-def _took_effect(record: Transaction) -> datetime:
-    """When the move happened, rather than when it was asked for. A claim filed
-    on Sunday and run on Wednesday is a Wednesday event, and dating it to the
-    filing would age it out of the window while its effect was a day old."""
-    return record.processed_at or record.proposed_at
-
-
 def _moves(record: Transaction) -> tuple[TransactionItem, ...]:
     return tuple(item for item in record.items if item.from_team_id != item.to_team_id)
 
@@ -88,9 +86,9 @@ def _dropped(record: Transaction, *, since: datetime) -> Omission | None:
     carrying an executed status, so a status test alone puts a trade that never
     happened on the tape as a completed one.
     """
-    if _took_effect(record) < since:
+    if happened_at(record) < since:
         return Omission.OUTSIDE_WINDOW
-    if record.stage == DRAFT:
+    if record.stage == DRAFT_PICK:
         return Omission.DRAFT
     stage = move_stage(record)
     if stage is None or not _moves(record):
@@ -105,26 +103,26 @@ def _dropped(record: Transaction, *, since: datetime) -> Omission | None:
 def material(history: Sequence[Transaction], *, now: datetime) -> Tape:
     """Apply the rules to one league's transaction history."""
     since = now - WINDOW
-    omitted: dict[Omission, int] = {}
+    omitted: Counter[Omission] = Counter()
     kept: list[Transaction] = []
     for record in history:
         reason = _dropped(record, since=since)
         if reason is None:
             kept.append(record)
         else:
-            omitted[reason] = omitted.get(reason, 0) + 1
+            omitted[reason] += 1
     # Position in ESPN's array is not a stated order, and the cap keeps the
     # newest, so the sort decides which moves survive it rather than only how
     # they read. One nightly run stamps every claim it granted alike, which is
     # where the identifier stops that array order deciding it after all.
-    kept.sort(key=lambda record: (_took_effect(record), record.transaction_id))
+    kept.sort(key=lambda record: (happened_at(record), record.transaction_id))
     if len(kept) > CAP:
         omitted[Omission.OVER_CAP] = len(kept) - CAP
         kept = kept[-CAP:]
     return Tape(
         events=tuple(
             Event(
-                at=_took_effect(record),
+                at=happened_at(record),
                 team_id=record.team_id,
                 filed_by_league_processor=record.filed_by_league_processor,
                 bid_amount=record.bid_amount,
