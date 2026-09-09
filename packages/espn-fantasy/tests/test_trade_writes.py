@@ -6,14 +6,13 @@ import httpx
 import pytest
 from conftest import FakeClock, MockHandler, build_client
 from espn_fantasy import (
+    TradeAnswer,
     TradeItem,
     TradeWriteRefusal,
-    accept_trade,
-    cancel_trade,
+    answer_trade,
     classify_trade_write_refusal,
     plan_trade,
     propose_trade,
-    reject_trade,
 )
 from espn_fantasy.transport import EspnErrorEnvelope, EspnStatusError
 
@@ -260,7 +259,7 @@ async def test_the_offer_reaches_the_writes_host_as_one_item_per_player() -> Non
 
 
 async def answered(
-    action: str, *, body: dict[str, object]
+    action: TradeAnswer, *, body: dict[str, object]
 ) -> tuple[httpx.Request, str | None]:
     seen: list[httpx.Request] = []
 
@@ -270,37 +269,16 @@ async def answered(
 
     http = build_client(handler, clock=FakeClock())
     try:
-        match action:
-            case "accept":
-                filed = await accept_trade(
-                    http,
-                    season=SEASON,
-                    league_id=LEAGUE_ID,
-                    team_id=TEAM_ID,
-                    scoring_period=5,
-                    member_id=MEMBER_ID,
-                    transaction_id=OFFER_ID,
-                )
-            case "cancel":
-                filed = await cancel_trade(
-                    http,
-                    season=SEASON,
-                    league_id=LEAGUE_ID,
-                    team_id=TEAM_ID,
-                    scoring_period=5,
-                    member_id=MEMBER_ID,
-                    transaction_id=OFFER_ID,
-                )
-            case _:
-                filed = await reject_trade(
-                    http,
-                    season=SEASON,
-                    league_id=LEAGUE_ID,
-                    team_id=TEAM_ID,
-                    scoring_period=5,
-                    member_id=MEMBER_ID,
-                    transaction_id=OFFER_ID,
-                )
+        filed = await answer_trade(
+            http,
+            action=action,
+            season=SEASON,
+            league_id=LEAGUE_ID,
+            team_id=TEAM_ID,
+            scoring_period=5,
+            member_id=MEMBER_ID,
+            transaction_id=OFFER_ID,
+        )
     finally:
         await http.aclose()
     (request,) = seen
@@ -308,8 +286,8 @@ async def answered(
 
 
 async def test_an_answer_names_the_offer_through_the_related_field() -> None:
-    # The earlier cancel attempts sent `id` and ESPN reported looking for an
-    # id it found null, so the field this names is the whole of the action.
+    # ESPN answers a write naming the offer through `id` with a not-found for
+    # an id it read as null, so the field is the whole of the action.
     for action in ("accept", "cancel", "reject"):
         request, _ = await answered(action, body={"id": "answer", "status": "PENDING"})
 
@@ -365,8 +343,6 @@ async def test_an_answer_naming_no_transaction_is_still_a_write_that_landed() ->
 
 
 async def test_a_status_espn_counts_as_a_failure_is_a_refusal_not_an_unknown() -> None:
-    # Reporting this unknown would send the agent reconciling a write that
-    # definitively did not land, and forbid the resend a refusal permits.
     with pytest.raises(EspnStatusError) as refused:
         await answered(
             "accept", body={"id": "answer", "status": "FAILED_INVALIDPLAYER"}

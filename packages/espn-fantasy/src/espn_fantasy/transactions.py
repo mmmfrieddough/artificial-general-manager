@@ -34,8 +34,7 @@ TRADE_ACCEPTED = "TRADE_ACCEPT"
 """The stage an accepted trade waiting out its review window is reported at."""
 
 TRADE_DECLINED = "TRADE_DECLINE"
-"""What a refusal is filed as. It answers the offer rather than replacing it,
-so the offer itself goes on reading pending."""
+"""The stage a declined offer's refusal is filed under."""
 
 
 @dataclass(frozen=True, slots=True)

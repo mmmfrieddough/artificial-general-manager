@@ -34,6 +34,7 @@ from espn_fantasy import (
     Team,
     TeamRecord,
     TeamWeekKind,
+    TradeAnswer,
     TradeRules,
     Transaction,
     check_connection,
@@ -78,8 +79,8 @@ from .writes import (
     configured_write_mode,
     submit_draft_board,
     submit_lineup,
+    submit_trade_answer,
     submit_trade_proposal,
-    submit_trade_response,
 )
 
 SERVICE = "espn-fantasy-mcp"
@@ -1600,30 +1601,18 @@ def build_server(
             detail=write.detail,
         )
 
-    async def trade_response(
-        action: Literal["accept", "reject", "cancel"], transaction_id: str
-    ) -> TradeResult:
-        mode = configured_write_mode()
-        if mode != "enabled":
-            # The period below is read from ESPN, so a mode that sends nothing
-            # answers without a request rather than spending one to say so.
-            return _trade_result(TradeWrite(outcome="not_submitted", reason=mode))
+    async def trade_answer(action: TradeAnswer, transaction_id: str) -> TradeResult:
         installation = read_installation()
-        credentials = read_credentials()
-        league = await read_league(
-            espn, season=installation.season, league_id=installation.league_id
-        )
         return _trade_result(
-            await submit_trade_response(
+            await submit_trade_answer(
                 espn,
                 action=action,
                 season=installation.season,
                 league_id=installation.league_id,
                 team_id=installation.team_id,
-                scoring_period=league.current_scoring_period,
-                member_id=credentials.swid,
+                member_id=read_credentials().swid,
                 transaction_id=transaction_id,
-                mode=mode,
+                mode=configured_write_mode(),
             )
         )
 
@@ -1677,14 +1666,7 @@ def build_server(
         permits no writes or plans them without sending, and `cooling_down`
         where the adapter is holding back from ESPN.
         """
-        mode = configured_write_mode()
-        if mode == "disabled":
-            return _trade_result(TradeWrite(outcome="not_submitted", reason=mode))
         installation = read_installation()
-        credentials = read_credentials()
-        league = await read_league(
-            espn, season=installation.season, league_id=installation.league_id
-        )
         return _trade_result(
             await submit_trade_proposal(
                 espn,
@@ -1692,11 +1674,10 @@ def build_server(
                 league_id=installation.league_id,
                 team_id=installation.team_id,
                 counterparty_team_id=to_team_id,
-                scoring_period=league.current_scoring_period,
-                member_id=credentials.swid,
+                member_id=read_credentials().swid,
                 sends=you_send,
                 receives=you_receive,
-                mode=mode,
+                mode=configured_write_mode(),
             )
         )
 
@@ -1708,12 +1689,9 @@ def build_server(
         `espn_get_pending_transactions` reports it. An offer another team made
         is not yours to withdraw; decline it instead.
 
-        Withdrawing does not touch the offer it withdraws. The offer goes on
-        reading pending in the transaction history for good, and what settles
-        it is the record this files pointing back at it. So an offer that
-        still appears in the history afterwards is not evidence the withdrawal
-        failed; `espn_get_pending_transactions` going empty of it is what says
-        it landed.
+        Withdrawing files a record pointing back at the offer rather than
+        removing it. `espn_get_pending_transactions` going empty of the offer
+        is what says the withdrawal landed.
 
         Four outcomes come back and they ask different things of you:
 
@@ -1730,7 +1708,7 @@ def build_server(
         ESPN. There is nothing to preview here, so a dry run reports only that
         it sent nothing.
         """
-        return await trade_response("cancel", transaction_id)
+        return await trade_answer("cancel", transaction_id)
 
     @server.tool()
     async def espn_accept_trade(transaction_id: str) -> TradeResult:
@@ -1758,14 +1736,16 @@ def build_server(
         the condition where this can name one, and `detail` is ESPN's own
         words for it. An offer already withdrawn or expired is refused here.
         `unacknowledged`: it may have landed. Settle it by reading the pending
-        transactions back rather than by sending it again.
+        transactions back rather than by sending it again: an acceptance that
+        landed leaves the trade there for the whole review window, at a stage
+        of its own rather than as an offer awaiting an answer.
         `not_submitted`: it never reached ESPN. `reason` is the write mode
         where this installation permits no writes or plans them without
         sending, and `cooling_down` where the adapter is holding back from
         ESPN. There is nothing to preview here, so a dry run reports only that
         it sent nothing.
         """
-        return await trade_response("accept", transaction_id)
+        return await trade_answer("accept", transaction_id)
 
     @server.tool()
     async def espn_reject_trade(transaction_id: str) -> TradeResult:
@@ -1776,16 +1756,12 @@ def build_server(
         message to the counterparty; ESPN accepts one and nothing here sends
         it.
 
-        Declining does not touch the offer it declines. The offer goes on
-        reading pending in the transaction history for good, and what settles
-        it is the record this files pointing back at it. So an offer that
-        still appears in the history afterwards is not evidence the decline
-        failed; `espn_get_pending_transactions` going empty of it is what says
-        it landed.
+        Declining files a record pointing back at the offer rather than
+        removing it. `espn_get_pending_transactions` going empty of the offer
+        is what says the decline landed.
 
         Declining is final for that offer. There is no counter here: a
-        different package is a fresh `espn_propose_trade`, and it is a
-        separate decision rather than the other half of this one.
+        different package is a fresh `espn_propose_trade`.
 
         Four outcomes come back and they ask different things of you:
 
@@ -1802,7 +1778,7 @@ def build_server(
         ESPN. There is nothing to preview here, so a dry run reports only that
         it sent nothing.
         """
-        return await trade_response("reject", transaction_id)
+        return await trade_answer("reject", transaction_id)
 
     return server
 

@@ -24,10 +24,10 @@ from espn_fantasy_mcp.writes import (
     configured_write_mode,
     submit_draft_board,
     submit_lineup,
+    submit_trade_answer,
     submit_trade_proposal,
-    submit_trade_response,
 )
-from synthetic import roster_body, rosters_body
+from synthetic import league_body, roster_body, rosters_body
 
 type MockHandler = Callable[[httpx.Request], httpx.Response]
 
@@ -292,6 +292,9 @@ async def test_a_change_that_never_got_an_answer_is_not_reported_as_failed() -> 
 OTHER_TEAM_ID = 1
 ROSTERS_BODY = rosters_body({4: {16800: 20}, OTHER_TEAM_ID: {4429205: 2}})
 OFFER_ID = "7ae92f06-0000-4000-8000-000000000000"
+LEAGUE_BODY = league_body(
+    scoring_period=5, lineup_slot_counts={"0": 1, "2": 1, "20": 5}
+)
 
 OFFERED = TradeItem(
     player_id=16800, from_team_id=4, to_team_id=OTHER_TEAM_ID, from_lineup_slot_id=20
@@ -302,20 +305,22 @@ WANTED = TradeItem(
 
 
 def trade_handler(write: httpx.Response) -> MockHandler:
-    """The rosters read a proposal takes, and one answer to the write."""
+    """The reads a trade write takes, and one answer to the write itself."""
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.method == "GET":
+        if request.method != "GET":
+            return write
+        if request.url.params.get("view") == "mRoster":
             return httpx.Response(200, json=ROSTERS_BODY)
-        return write
+        return httpx.Response(200, json=LEAGUE_BODY)
 
     return handler
 
 
-def rosters_only(request: httpx.Request) -> httpx.Response:
+def reads_only(request: httpx.Request) -> httpx.Response:
     if request.method != "GET":
         raise AssertionError("a write left the process")
-    return httpx.Response(200, json=ROSTERS_BODY)
+    return trade_handler(httpx.Response(500))(request)
 
 
 async def propose(handler: MockHandler, mode: WriteMode) -> TradeWrite:
@@ -327,7 +332,6 @@ async def propose(handler: MockHandler, mode: WriteMode) -> TradeWrite:
             league_id=9998887,
             team_id=4,
             counterparty_team_id=OTHER_TEAM_ID,
-            scoring_period=5,
             member_id="{SWID}",
             sends=[16800],
             receives=[4429205],
@@ -344,13 +348,12 @@ async def respond(
 ) -> TradeWrite:
     http = build_client(handler)
     try:
-        return await submit_trade_response(
+        return await submit_trade_answer(
             http,
             action=action,
             season=2026,
             league_id=9998887,
             team_id=4,
-            scoring_period=5,
             member_id="{SWID}",
             transaction_id=OFFER_ID,
             mode=mode,
@@ -373,7 +376,7 @@ async def test_a_disabled_installation_proposes_nothing_and_does_not_even_read()
 
 @pytest.mark.anyio
 async def test_a_dry_run_reports_the_offer_it_would_have_sent() -> None:
-    assert await propose(rosters_only, "dry_run") == TradeWrite(
+    assert await propose(reads_only, "dry_run") == TradeWrite(
         outcome="not_submitted", offer=(OFFERED, WANTED), reason="dry_run"
     )
 
@@ -421,8 +424,6 @@ async def test_a_refused_offer_reports_what_it_would_have_sent() -> None:
 async def test_answering_an_offer_short_of_enabled_sends_nothing(
     mode: WriteMode, action: Literal["accept", "reject", "cancel"]
 ) -> None:
-    # There is nothing to plan against a read here, so a dry run of an answer
-    # has only the mode to report and must not reach ESPN to say it.
     def handler(request: httpx.Request) -> httpx.Response:
         raise AssertionError("a request left the process")
 
@@ -434,7 +435,7 @@ async def test_answering_an_offer_short_of_enabled_sends_nothing(
 @pytest.mark.anyio
 async def test_an_answer_espn_named_no_record_for_is_still_reported_accepted() -> None:
     answered = await respond(
-        lambda request: httpx.Response(200, json={"status": "PENDING"}), "enabled"
+        trade_handler(httpx.Response(200, json={"status": "PENDING"})), "enabled"
     )
 
     assert answered == TradeWrite(outcome="accepted", transaction_id=None)
@@ -445,8 +446,8 @@ async def test_a_failure_espn_reports_inside_a_success_is_refused_not_unknown() 
     # `unacknowledged` tells the agent to go and reconcile, and the tools then
     # forbid the resend a refusal permits, so this outcome decides both.
     answered = await respond(
-        lambda request: httpx.Response(
-            200, json={"id": "answer", "status": "FAILED_INVALIDPLAYER"}
+        trade_handler(
+            httpx.Response(200, json={"id": "answer", "status": "FAILED_INVALIDPLAYER"})
         ),
         "enabled",
     )

@@ -13,17 +13,17 @@ from espn_fantasy import (
     BoardWriteRefusal,
     LineupMove,
     LineupWriteRefusal,
+    TradeAnswer,
     TradeItem,
     TradeWriteRefusal,
-    accept_trade,
-    cancel_trade,
+    answer_trade,
     classify_board_write_refusal,
     classify_lineup_write_refusal,
     classify_trade_write_refusal,
     plan_lineup_change,
     plan_trade,
     propose_trade,
-    reject_trade,
+    read_league,
     write_draft_board,
     write_lineup,
 )
@@ -192,13 +192,6 @@ type TradeWriteReason = WriteMode | TradeWriteRefusal | Literal["cooling_down"]
 
 @dataclass(frozen=True)
 class TradeWrite:
-    """What became of one trade action.
-
-    Each action is submitted and classified on its own. Reaching one says
-    nothing about whether the next is permitted, which is the whole of what
-    separate gates means here.
-    """
-
     outcome: WriteOutcome
     offer: tuple[TradeItem, ...] = ()
     """What the offer moves, planned against the rosters this submission read.
@@ -222,7 +215,6 @@ async def submit_trade_proposal(
     league_id: int,
     team_id: int,
     counterparty_team_id: int,
-    scoring_period: int,
     member_id: str,
     sends: Sequence[int],
     receives: Sequence[int],
@@ -245,10 +237,11 @@ async def submit_trade_proposal(
             sends=sends,
             receives=receives,
         )
+        if mode == "dry_run":
+            return TradeWrite(outcome="not_submitted", offer=items, reason=mode)
+        period = await _current_period(http, season=season, league_id=league_id)
     except EspnCooldownError:
         return TradeWrite(outcome="not_submitted", reason="cooling_down")
-    if mode == "dry_run":
-        return TradeWrite(outcome="not_submitted", offer=items, reason=mode)
     return await _submitted(
         propose_trade(
             http,
@@ -256,7 +249,7 @@ async def submit_trade_proposal(
             league_id=league_id,
             team_id=team_id,
             counterparty_team_id=counterparty_team_id,
-            scoring_period=scoring_period,
+            scoring_period=period,
             member_id=member_id,
             items=items,
         ),
@@ -264,14 +257,13 @@ async def submit_trade_proposal(
     )
 
 
-async def submit_trade_response(
+async def submit_trade_answer(
     http: EspnHttpClient,
     *,
-    action: Literal["accept", "reject", "cancel"],
+    action: TradeAnswer,
     season: int,
     league_id: int,
     team_id: int,
-    scoring_period: int,
     member_id: str,
     transaction_id: str,
     mode: WriteMode,
@@ -285,39 +277,32 @@ async def submit_trade_response(
     """
     if mode != "enabled":
         return TradeWrite(outcome="not_submitted", reason=mode)
-    write: Coroutine[None, None, str | None]
-    match action:
-        case "accept":
-            write = accept_trade(
-                http,
-                season=season,
-                league_id=league_id,
-                team_id=team_id,
-                scoring_period=scoring_period,
-                member_id=member_id,
-                transaction_id=transaction_id,
-            )
-        case "reject":
-            write = reject_trade(
-                http,
-                season=season,
-                league_id=league_id,
-                team_id=team_id,
-                scoring_period=scoring_period,
-                member_id=member_id,
-                transaction_id=transaction_id,
-            )
-        case "cancel":
-            write = cancel_trade(
-                http,
-                season=season,
-                league_id=league_id,
-                team_id=team_id,
-                scoring_period=scoring_period,
-                member_id=member_id,
-                transaction_id=transaction_id,
-            )
-    return await _submitted(write)
+    try:
+        period = await _current_period(http, season=season, league_id=league_id)
+    except EspnCooldownError:
+        return TradeWrite(outcome="not_submitted", reason="cooling_down")
+    return await _submitted(
+        answer_trade(
+            http,
+            action=action,
+            season=season,
+            league_id=league_id,
+            team_id=team_id,
+            scoring_period=period,
+            member_id=member_id,
+            transaction_id=transaction_id,
+        )
+    )
+
+
+async def _current_period(http: EspnHttpClient, *, season: int, league_id: int) -> int:
+    """The week a write is filed under.
+
+    Read here rather than passed in, so a mode that sends nothing answers
+    without spending the request.
+    """
+    league = await read_league(http, season=season, league_id=league_id)
+    return int(league.current_scoring_period)
 
 
 async def _submitted(
