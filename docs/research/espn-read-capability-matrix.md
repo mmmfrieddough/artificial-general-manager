@@ -38,6 +38,11 @@ The team and roster surface, §2, §4.2 and §4.3, was read on **August 19,
 project's own library reads rather than a prober. It adds five observations
 and retracts nothing.
 
+§4.4 was read again on **September 8, 2026** against the same league at
+`scoringPeriodId` 1, before any 2026 game had been played, through the
+project's own library reads. It adds two observations about which projections
+ESPN suppresses, and retracts nothing.
+
 The league-configuration surface, §4.1, was read on **August 19, 2026** against
 the same league in the same preseason state, through the project's own library
 read. It adds five observations and retracts nothing.
@@ -448,6 +453,8 @@ record:
 | Are raw components present? | Yes, where `espn-draft-api.md` §8.1 records them, keyed by stat id: 44 to 45 on season records, 18 to 28 on weekly actuals, 0 on a season nothing has been played in | Observed |
 | Is `appliedStats` present? | **No.** Absent from every record in both views. Only `appliedTotal` and `appliedAverage` are returned | Observed |
 | Does every player carry a projection? | No. 3 of 300 rows in a percent-owned-sorted page carried neither a weekly nor a season projection, so a missing projection is an ordinary case rather than a malformed response, and `FR-REASON-010` applies to it | Observed |
+| Does a club's bye suppress the weekly projection? | **Everywhere except D/ST.** Read for the bye week of thirteen rostered players: every offensive one returned the weekly row with an empty component map, leaving the total unknown rather than zero, while `Broncos D/ST` returned `7.42` over 47 components in Denver's bye week and `Rams D/ST` returned `7.46` over 46 in the Rams'. The emptiness discriminator above cannot null a defence, because a D/ST row accrues yards-allowed and points-allowed components whatever it scores. A consumer reading a projection beside a bye gets a positive figure for a unit with no game | Observed, September 8, 2026. Read as future periods from week 1; whether the figure survives into the bye week itself is untested |
+| Does an excluding designation suppress it? | **Nearly always, and not reliably.** Over 1,036 pool players, 64 carried `OUT`, `INJURY_RESERVE` or `SUSPENSION`, and 62 of those carried no projection value, through an absent weekly row or an empty component map. Two carried a positive one: `0.43` over 23 components and `0.01` over 4. ESPN does almost all of this work itself, so a projection sitting beside an exclusion is rare and small rather than routine | Observed, September 8, 2026 |
 | Is `statsOfficial` usable as a game-state signal? | Not yet. It is **absent from every record**, not `false`, so preseason cannot distinguish "ESPN says these are unofficial" from "ESPN has not said". §9 keeps the row | Observed |
 | Does a past period preserve the in-force projection? | **Not addressed here.** That is the other half of `OQ-ESPN-03` and needs two reads of the same week separated by that week | Untested |
 
