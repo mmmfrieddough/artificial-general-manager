@@ -588,14 +588,13 @@ def _event_line(
     bids: bool,
 ) -> str:
     # ESPN's own job writes the record granting a waiver claim, and the team it
-    # granted the claim to is on that record. Naming the job in place of the
-    # team leaves the run the tape exists for reading as nobody's move.
+    # granted the claim to is on that record.
     actor = _team_name(teams, event.team_id)
     if event.filed_by_league_processor:
         actor = f"{actor}, through ESPN's own nightly run"
     # ESPN carries a bid on every record including a trade, where it is always
     # zero and means nothing, so a shown zero would read as a claim that won
-    # for nothing. Only an amount the league could have been outbid on is one.
+    # for nothing.
     bid = f", winning bid {event.bid_amount}" if bids and event.bid_amount else ""
     moves = ", ".join(_move(item, figures, teams) for item in event.items)
     return f"{_when(event.at)} {actor}: {moves}{bid}"
@@ -607,12 +606,7 @@ def _tape_block(
     teams: Sequence[Team] | None,
     bids: bool,
 ) -> list[str]:
-    """The league's recent moves, oldest first.
-
-    The scope line is there because a block named for events and carrying only
-    league moves would otherwise read as a statement that no injury, depth or
-    game-status event happened either.
-    """
+    """The league's recent moves, oldest first."""
     scope = (
         "This tape carries ESPN league moves only: a player changing hands"
         " between two teams or between a team and free agency. Draft picks,"

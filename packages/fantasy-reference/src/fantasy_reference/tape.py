@@ -1,10 +1,8 @@
 """What changed hands in the league lately, and what was left out of it.
 
-The tape is bounded by rules stated here rather than by a judgement taken per
-turn. A transaction reaches it because a player moved between two teams or
-between a team and free agency inside the window; everything else is counted
-under the rule that dropped it, and those counts go to the service log so an
-empty tape can be told from a broken rule.
+A transaction reaches the tape because a player moved between two teams or
+between a team and free agency inside the window. Everything else is counted
+under the rule that dropped it.
 """
 
 from collections import Counter
@@ -29,7 +27,7 @@ a drop, or a rival's trade still bears on what to do this week."""
 
 CAP = 40
 """The most moves the tape carries, newest kept. A busy waiver week in a full
-league fills this, and the block says how many it left behind."""
+league fills this."""
 
 
 class Omission(Enum):
@@ -51,8 +49,7 @@ class Event:
     filed_by_league_processor: bool
     bid_amount: int
     items: tuple[TransactionItem, ...]
-    """Only the items that changed hands. A record mixing a move with a slot
-    change would otherwise render the slot change as a move to the same team."""
+    """Only the items that changed hands."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,13 +76,7 @@ def _moves(record: Transaction) -> tuple[TransactionItem, ...]:
 
 
 def _dropped(record: Transaction, *, since: datetime) -> Omission | None:
-    """Which rule drops a record, or nothing where none of them does.
-
-    `move_stage` is what separates a move from a record that only describes
-    one: a decline and a veto each repeat the refused offer's own items while
-    carrying an executed status, so a status test alone puts a trade that never
-    happened on the tape as a completed one.
-    """
+    """Which rule drops a record, or nothing where none of them does."""
     if happened_at(record) < since:
         return Omission.OUTSIDE_WINDOW
     if record.stage == DRAFT_PICK:
@@ -93,8 +84,6 @@ def _dropped(record: Transaction, *, since: datetime) -> Omission | None:
     stage = move_stage(record)
     if stage is None or not _moves(record):
         return Omission.NO_MOVE
-    # Filing a claim and the run granting it are two changes, and only the
-    # second one moved a player.
     if stage is not MoveStage.EXECUTED:
         return Omission.UNEXECUTED
     return None
@@ -111,10 +100,9 @@ def material(history: Sequence[Transaction], *, now: datetime) -> Tape:
             kept.append(record)
         else:
             omitted[reason] += 1
-    # Position in ESPN's array is not a stated order, and the cap keeps the
-    # newest, so the sort decides which moves survive it rather than only how
-    # they read. One nightly run stamps every claim it granted alike, which is
-    # where the identifier stops that array order deciding it after all.
+    # The cap keeps the newest, so this sort decides which moves survive it.
+    # One nightly run stamps every claim it granted alike, and the id breaks
+    # that tie rather than ESPN's array position, which is not a stated order.
     kept.sort(key=lambda record: (happened_at(record), record.transaction_id))
     if len(kept) > CAP:
         omitted[Omission.OVER_CAP] = len(kept) - CAP

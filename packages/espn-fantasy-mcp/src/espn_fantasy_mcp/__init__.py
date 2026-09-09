@@ -652,8 +652,7 @@ def _league_transaction(
 ) -> LeagueTransaction:
     # ESPN's status says the stage a record was created at and never advances,
     # so a decline repeating the offer's own moves reads EXECUTED while nothing
-    # moved. Deriving it here rather than leaving the rule to the reader keeps
-    # this answer and the one the turn's ambient reference renders the same.
+    # moved.
     moved = move_stage(transaction) is MoveStage.EXECUTED and any(
         move.from_team_id != move.to_team_id for move in transaction.items
     )
@@ -1144,11 +1143,10 @@ def build_server(
         team's claim is absent here whether it is waiting or has already run.
 
         Every record ESPN keeps is here, including one per draft pick and one
-        per lineup change, so `moves` is what separates a move from either.
-        A player changed hands where `from_team_id` and `to_team_id` differ,
-        and `0` on one side is the free-agent pool rather than a team. A record
-        whose every move has the same team on both sides changed a lineup and
-        moved nobody.
+        per lineup change. `moves` names the players and the direction: a
+        player went between the two sides where `from_team_id` and
+        `to_team_id` differ, and `0` on one side is the free-agent pool rather
+        than a team.
 
         `players_moved` is whether this record changed a roster, as against
         describing, refusing, or scheduling a change. Read it rather than

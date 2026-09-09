@@ -142,7 +142,6 @@ def test_the_cap_keeps_the_newest_and_counts_what_it_left() -> None:
 
     assert len(tape.events) == CAP
     assert tape.omitted == {Omission.OVER_CAP: over}
-    # Newest last, and the three oldest are the ones gone.
     assert tape.events[-1].at == RUN_AT
     assert tape.events[0].at == RUN_AT - timedelta(minutes=CAP - 1)
 
