@@ -81,5 +81,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0067](0067-no-bundled-hooks.md) | No bundled hook runs, and the switch that says so is the global one | Accepted |
 | [0068](0068-strategy-in-every-prompt.md) | The common strategy is in every prompt, and the contract keeps the state-refresh rule | Accepted |
 | [0069](0069-no-trade-review-mode-and-no-hidden-veto-tool.md) | ESPN has no trade-review mode, and the veto tool is not hidden when one is not configured | Accepted |
+| [0070](0070-no-hard-conflict-alert.md) | The hard-conflict alert is not built, because ESPN suppresses almost every conflict itself | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
