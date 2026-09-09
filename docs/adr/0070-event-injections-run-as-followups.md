@@ -80,6 +80,10 @@ would inherit whatever the turn it landed in was going to do.
   blocked: 2026.8.1 and 2026.9.3 both reject configuration this project relies
   on for compaction, the heartbeat, prompt overlays, and memory search.
 - Reopen this if an event class appears whose deadline one turn decides.
+- Steering is what makes a followup the safe choice rather than merely the
+  tidier one, so an upgrade that moves the pin re-tests the collision before
+  accepting this record as still current. Steering is the promptest mode when it
+  works, and this key comes out again if it does.
 
 ## Alternatives rejected
 
