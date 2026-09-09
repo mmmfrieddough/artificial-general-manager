@@ -1,6 +1,7 @@
 # ADR 0006: Deliver events directly to OpenClaw Gateway with best-effort checkpoints
 
-**Status:** Accepted; queue mode and delivery semantics amended by ADR 0032  
+**Status:** Accepted; queue mode and delivery semantics amended by ADR 0032,
+and the queue-mode selection removed by ADR 0070  
 **Date:** July 22, 2026
 
 ## Context
@@ -13,10 +14,10 @@ This is a toy project. Strong distributed-delivery infrastructure would cost mor
 
 Use one long-running Fantasy Events process to poll ESPN, compute normalized diffs/process activity cursors, and send thin versioned events directly to the OpenClaw Gateway main session with `chat.send` and a stable idempotency key where supported.
 
-ADR 0032 amends the original `queueMode: "steer"` mandate. Steering does not
-reliably inject mid-turn in current releases, so each injection selects its
-queue mode from the event's priority: `interrupt` for urgent events,
-`followup` for routine ones. Injections omit `deliver`, and the agent speaks
+ADR 0032 amended the original `queueMode: "steer"` mandate into a per-injection
+selection made from the event's priority, and ADR 0070 removes that selection
+again: injections run as followups, so an event waits for an active turn and
+then runs a turn of its own. Injections omit `deliver`, and the agent speaks
 through the `message` tool when it has something worth reporting.
 
 Use a simple send-before-save model: after an ordinary send failure, retain the affected source checkpoint and retry later; after ordinary acknowledgement, advance it. Treat acknowledgement as sufficient for source advancement even though it may not prove model processing or Telegram delivery.
@@ -27,9 +28,8 @@ Use independent periodic comprehensive agent reviews to reload the full relevant
 
 ## Consequences
 
-- Routine events join the one-assistant session. Urgent events abort an active
-  run rather than steering it, and the replacing turn assembles a fresh current
-  fantasy reference.
+- Events join the one-assistant session. One arriving during an active run
+  waits for it rather than joining or pre-empting it.
 - The main session must be established from an inbound Telegram message before
   Fantasy Events starts, or a session first created by `chat.send` may retain a
   webchat delivery context and drop replies.

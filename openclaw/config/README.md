@@ -118,6 +118,16 @@ the tool naming `internal-ui` as the conversation it replied to. An injection
 that wants the owner sets `originatingChannel` and `originatingTo` on the call,
 which the Gateway accepts only from a connection holding `operator.admin`.
 
+An injection arriving while a turn is already running waits for it.
+`messages.queue.byChannel` sets `followup` for `webchat`, the channel the
+Gateway labels a `chat.send` with, so an event queues behind the active run and
+then takes a turn of its own with state it loads itself. The release default
+steers instead, and a steered injection was observed to end the run it landed in
+with `session file changed while embedded prompt lock was released`, losing that
+turn's reply and leaving the injected message on a transcript branch nothing
+runs. The owner's own messages arrive on the Telegram channel and this key does
+not reach them.
+
 A wake has no source and falls back to the delivery context the session stored,
 which the owner's first inbound message is what writes. Before that there is
 nothing to fall back to, and the send fails naming the run rather than a chat:
