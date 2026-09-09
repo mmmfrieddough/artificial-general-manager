@@ -17,11 +17,12 @@ from .credentials import (
     load_credentials,
     staged_credentials,
 )
-from .draft import DraftPick, DraftRecord, DraftSchedule
+from .draft import AUTO_DRAFT_NAMES, DraftPick, DraftRecord, DraftSchedule
 from .files import replace_json
 from .league import (
     BENCH_SLOT,
     INJURED_RESERVE_SLOT,
+    LINEUP_SLOT_NAMES,
     AcquisitionRules,
     League,
     RosterStructure,
@@ -80,11 +81,13 @@ from .writes import (
 )
 
 __all__ = [
+    "AUTO_DRAFT_NAMES",
     "BENCH_SLOT",
     "DEFAULT_POOL_LIMIT",
     "EXECUTED",
     "INJURED_RESERVE_SLOT",
     "LAST_PROJECTED_WEEK",
+    "LINEUP_SLOT_NAMES",
     "POSITION_NAMES",
     "STAT_NAMES",
     "AcquisitionRules",

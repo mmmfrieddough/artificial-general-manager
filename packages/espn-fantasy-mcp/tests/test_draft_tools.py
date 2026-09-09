@@ -1,6 +1,5 @@
 """What the draft tools would report to the agent that ESPN did not say."""
 
-import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -11,31 +10,20 @@ import pytest
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import build_server
 from espn_fantasy_mcp.writes import WRITE_MODE_VARIABLE
-from fantasy_state import (
-    CREDENTIALS_PATH_VARIABLE,
-    PROFILE_PATH_VARIABLE,
-    read_credentials,
-)
+from fantasy_state import PROFILE_PATH_VARIABLE, read_credentials
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
+from synthetic import LEAGUE_ID, SEASON, TEAM_ID, install
 
 type MockHandler = Callable[[httpx.Request], httpx.Response]
 
-SEASON = 2026
-LEAGUE_ID = 9998887
-TEAM_ID = 4
+UNDECODED_SLOT = 22
+"""A slot ESPN defines and `LINEUP_SLOT_NAMES` does not name."""
 
 
 @pytest.fixture
 def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    profile = tmp_path / "espn-profile.json"
-    profile.write_text(
-        json.dumps({"season": SEASON, "league_id": LEAGUE_ID, "team_id": TEAM_ID})
-    )
-    credentials = tmp_path / "espn-credentials.json"
-    credentials.write_text(json.dumps({"swid": "{SWID}", "espn_s2": "SYNTHETIC"}))
-    monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(profile))
-    monkeypatch.setenv(CREDENTIALS_PATH_VARIABLE, str(credentials))
+    install(tmp_path, monkeypatch)
 
 
 def call(handler: MockHandler, tool: str, arguments: Any = None) -> CallToolResult:
@@ -112,6 +100,75 @@ def test_the_league_the_installation_is_bound_to_is_the_one_read() -> None:
     structured(handler, "espn_get_draft_schedule")
 
     assert f"/seasons/{SEASON}/segments/0/leagues/{LEAGUE_ID}" in str(seen[0])
+
+
+def pick_body(
+    overall: int,
+    *,
+    round_number: int,
+    round_pick: int,
+    lineup_slot: int,
+    auto_type: int,
+) -> dict[str, Any]:
+    return {
+        "overallPickNumber": overall,
+        "roundId": round_number,
+        "roundPickNumber": round_pick,
+        "teamId": TEAM_ID + overall,
+        "playerId": 4429795 + overall,
+        "lineupSlotId": lineup_slot,
+        "autoDraftTypeId": auto_type,
+    }
+
+
+def drafted(*picks: dict[str, Any]) -> MockHandler:
+    return answer({"draftDetail": {"drafted": True, "picks": list(picks)}})
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_pick_reaches_the_agent_as_the_seat_it_filled() -> None:
+    results = structured(
+        drafted(pick_body(3, round_number=2, round_pick=1, lineup_slot=6, auto_type=0)),
+        "espn_get_draft_results",
+    )
+
+    # Every number is distinct, so a pair of fields read in the wrong order
+    # reports a draft that never happened rather than passing unseen.
+    assert results["picks"] == [
+        {
+            "overall_pick_number": 3,
+            "round_number": 2,
+            "round_pick_number": 1,
+            "team_id": TEAM_ID + 3,
+            "player_id": 4429798,
+            "slot": "TE",
+            "made_by": "owner",
+        }
+    ]
+
+
+@pytest.mark.usefixtures("configured")
+def test_an_id_nothing_has_decoded_keeps_its_number() -> None:
+    # A name invented for one of these reads exactly like a name that was
+    # decoded, and nothing downstream can tell the two apart.
+    results = structured(
+        drafted(
+            pick_body(
+                1,
+                round_number=1,
+                round_pick=1,
+                lineup_slot=UNDECODED_SLOT,
+                auto_type=9,
+            ),
+            pick_body(2, round_number=1, round_pick=2, lineup_slot=2, auto_type=2),
+        ),
+        "espn_get_draft_results",
+    )
+
+    assert [(pick["slot"], pick["made_by"]) for pick in results["picks"]] == [
+        ("slot 22", "auto draft type 9"),
+        ("RB", "autopick from queue"),
+    ]
 
 
 @pytest.mark.usefixtures("configured")

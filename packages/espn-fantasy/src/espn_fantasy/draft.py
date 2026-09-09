@@ -10,6 +10,15 @@ UNFILLED_SLOT = -1
 id of its own, so a completed pick is this exact value rather than any positive
 id."""
 
+AUTO_DRAFT_NAMES: Mapping[int, str] = {
+    0: "owner",
+    2: "autopick from queue",
+    3: "autopick from rankings",
+    6: "commissioner",
+}
+"""What made a pick, for each `autoDraftTypeId` that has been decoded, so a
+mechanism ESPN adds is absent here rather than named as one of these."""
+
 
 @dataclass(frozen=True)
 class DraftSchedule:
@@ -66,9 +75,8 @@ class DraftPick:
 
     auto_draft_type_id: int
     """ESPN's own token for the mechanism that made the pick, which is what
-    distinguishes an owner's choice from the clock's. `0` is a manual pick, `2`
-    an autopick taking a queued player, `3` an autopick from rankings, and `6`
-    a commissioner picking on the team's behalf."""
+    distinguishes an owner's choice from the clock's. `AUTO_DRAFT_NAMES` names
+    the ones decoded."""
 
 
 @dataclass(frozen=True)
