@@ -11,6 +11,7 @@ from espn_fantasy.transactions import (
     parse_pending_transactions,
     parse_transactions,
     trade_inbox,
+    waiver_claims,
 )
 from espn_fantasy.transport import EspnUnavailableError
 
@@ -220,3 +221,67 @@ async def test_the_pending_read_asks_the_league_rather_than_the_sub_resource() -
     assert request.url.path.endswith("/seasons/2026/segments/0/leagues/9998887")
     assert request.url.params.get("view") == "mPendingTransactions"
     assert outstanding == ()
+
+
+def test_a_claim_carried_by_two_views_is_one_claim() -> None:
+    # An outstanding claim sits in the history view as well as the pending one,
+    # so the two read together would count every live bid twice.
+    filed = record_body("claim-1", "WAIVER", status="PENDING", bidAmount=7)
+    records = parse_transactions({"transactions": [filed, filed]})
+
+    assert [claim.transaction_id for claim in waiver_claims(records)] == ["claim-1"]
+
+
+def test_the_record_a_run_writes_is_not_a_second_claim() -> None:
+    # Processing never touches the claim it resolves; it writes a fresh record
+    # naming it, which read as a claim of its own doubles the comparable.
+    records = parse_transactions(
+        {
+            "transactions": [
+                record_body("claim-1", "WAIVER", status="PENDING", bidAmount=7),
+                record_body(
+                    "mirror-1",
+                    "WAIVER",
+                    status="EXECUTED",
+                    related="claim-1",
+                    bidAmount=7,
+                ),
+            ]
+        }
+    )
+
+    claims = waiver_claims(records)
+    assert [claim.transaction_id for claim in claims] == ["claim-1"]
+    assert claims[0].bid_amount == 7
+
+
+def test_a_cancellation_carries_no_bid_and_is_not_one() -> None:
+    # The cancelling record reads zero rather than the bid it withdraws, so
+    # taking it for a claim anchors a market estimate to a bid nobody made.
+    records = parse_transactions(
+        {
+            "transactions": [
+                record_body("claim-1", "WAIVER", status="PENDING", bidAmount=12),
+                record_body(
+                    "cancel-1",
+                    "WAIVER",
+                    status="CANCELED",
+                    execution_type="CANCEL",
+                    related="claim-1",
+                    bidAmount=0,
+                ),
+            ]
+        }
+    )
+
+    assert [(c.transaction_id, c.bid_amount) for c in waiver_claims(records)] == [
+        ("claim-1", 12)
+    ]
+
+
+def test_a_trade_is_not_a_claim() -> None:
+    records = parse_transactions(
+        {"transactions": [record_body("offer-1", "TRADE_PROPOSAL", status="PENDING")]}
+    )
+
+    assert waiver_claims(records) == ()

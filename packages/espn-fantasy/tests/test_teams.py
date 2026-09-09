@@ -39,6 +39,7 @@ def team_body(
         "owners": [SWID] if owners is None else owners,
         "playoffSeed": seed,
         "waiverRank": seed,
+        "transactionCounter": {"acquisitionBudgetSpent": 0},
         "record": {
             "overall": {
                 "wins": 3,

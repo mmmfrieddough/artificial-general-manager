@@ -8,6 +8,14 @@ from typing import Any
 NO_LIMIT = -1
 """ESPN's sentinel for an unbounded count, which reads as a real cap if kept."""
 
+NO_WAIVERS = "FREEAGENCY"
+"""The acquisition type of a league where an available player is taken
+outright."""
+
+WAIVER_ACQUISITION_TYPES = frozenset({"WAIVERS_TRADITIONAL", "WAIVERS_CONTINUOUS"})
+"""The acquisition types under which a player is claimed rather than added.
+They differ in when a player reaches waivers, not in how a claim is settled."""
+
 BENCH_SLOT = 20
 INJURED_RESERVE_SLOT = 21
 NON_STARTING_SLOTS = frozenset({BENCH_SLOT, INJURED_RESERVE_SLOT})
@@ -130,6 +138,23 @@ class AcquisitionRules:
     matchup_limit_per_scoring_period: bool
     """Whether that cap is spent per scoring period or per matchup period,
     which differ wherever a matchup covers more than one week."""
+
+    def has_waivers(self) -> bool:
+        """Whether a player is claimed here rather than taken outright.
+
+        Refused rather than guessed where ESPN reports a type nothing here
+        decodes, since every field around it stays populated either way and
+        answering from those would describe a league that works differently.
+        """
+        if self.acquisition_type == NO_WAIVERS:
+            return False
+        if self.acquisition_type not in WAIVER_ACQUISITION_TYPES:
+            raise ValueError(
+                f"'{self.acquisition_type}' is not an acquisition type this "
+                "decodes, so whether the league claims a player at all cannot "
+                "be established"
+            )
+        return True
 
 
 @dataclass(frozen=True, slots=True)

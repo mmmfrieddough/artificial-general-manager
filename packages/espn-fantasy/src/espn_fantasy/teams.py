@@ -41,6 +41,12 @@ class Team:
     """The team's place in the league-wide waiver order. ESPN publishes the
     rank alone; that `1` claims first is inferred rather than observed."""
 
+    acquisition_budget_spent: int
+    """What ESPN counts this team as having spent of its acquisition budget.
+    A claim reserves nothing when it is filed, so a bid still waiting on a run
+    is not counted here and has to be added from the claim itself. The
+    acquisition counter beside it stays at zero through successful adds."""
+
 
 def _record(payload: Mapping[str, Any]) -> TeamRecord:
     return TeamRecord(
@@ -81,6 +87,9 @@ def _team(payload: Mapping[str, Any], names: Mapping[str, str]) -> Team:
         record=_record(payload["record"]["overall"]),
         playoff_seed=payload["playoffSeed"],
         waiver_rank=payload["waiverRank"],
+        acquisition_budget_spent=payload["transactionCounter"][
+            "acquisitionBudgetSpent"
+        ],
     )
 
 

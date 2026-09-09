@@ -63,11 +63,13 @@ from .stats import STAT_NAMES
 from .teams import Team, TeamRecord
 from .transactions import (
     EXECUTED,
+    WAIVER_CLAIM,
     TradeInbox,
     Transaction,
     TransactionItem,
     resolutions,
     trade_inbox,
+    waiver_claims,
 )
 from .writes import (
     BoardWriteRefusal,
@@ -90,6 +92,7 @@ __all__ = [
     "LINEUP_SLOT_NAMES",
     "POSITION_NAMES",
     "STAT_NAMES",
+    "WAIVER_CLAIM",
     "AcquisitionRules",
     "ActivityMessage",
     "ActivityTopic",
@@ -156,6 +159,7 @@ __all__ = [
     "slot_name",
     "staged_credentials",
     "trade_inbox",
+    "waiver_claims",
     "write_draft_board",
     "write_lineup",
 ]

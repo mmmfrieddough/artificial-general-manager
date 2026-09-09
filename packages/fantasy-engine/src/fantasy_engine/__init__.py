@@ -1,5 +1,15 @@
 """Deterministic fantasy domain calculations."""
 
+from .acquisition import (
+    BudgetStanding,
+    ClaimAllocation,
+    WaiverOrder,
+    WaiverOrderModel,
+    WaiverPosition,
+    budget_standing,
+    resolve_claim_allocation,
+    waiver_order,
+)
 from .availability import (
     ExpectedPoints,
     SeasonProjection,
@@ -122,7 +132,9 @@ __all__ = [
     "BindingDeadline",
     "BoardCandidate",
     "BoardEntry",
+    "BudgetStanding",
     "ChangeOutcome",
+    "ClaimAllocation",
     "Corroborated",
     "CoverageChange",
     "CoveragePlayer",
@@ -181,7 +193,11 @@ __all__ = [
     "TransactionPlayer",
     "TransactionProblem",
     "ValueBoard",
+    "WaiverOrder",
+    "WaiverOrderModel",
+    "WaiverPosition",
     "binding_deadline",
+    "budget_standing",
     "build_deviation_log",
     "build_slot_graph",
     "build_tier_sheet",
@@ -200,9 +216,11 @@ __all__ = [
     "rank_rosters",
     "refuse_unsupported_board_lineup",
     "required_starts",
+    "resolve_claim_allocation",
     "select_survey_rows",
     "simulate_roster_change",
     "team_coverage",
     "validate_lineup_change",
     "validate_transaction",
+    "waiver_order",
 ]

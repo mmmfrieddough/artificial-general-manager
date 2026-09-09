@@ -14,7 +14,7 @@ from datetime import datetime
 from enum import Enum, auto
 
 from espn_fantasy import EXECUTED, ActivityTopic, Transaction, resolutions
-from espn_fantasy.transactions import TRADE_ACCEPTED, TRADE_OFFER
+from espn_fantasy.transactions import TRADE_ACCEPTED, TRADE_OFFER, WAIVER_CLAIM
 
 from .cadence import POLL_INTERVALS, MonitoredSource
 
@@ -34,7 +34,7 @@ WITHDRAWN = "CANCEL"
 """The execution type on an offer its proposer pulled back and on a claim its
 filer cancelled. The status such a record carries is not relied on."""
 
-MOVING_STAGES = frozenset({"FREEAGENT", "WAIVER", TRADE_OFFER, TRADE_ACCEPTED})
+MOVING_STAGES = frozenset({"FREEAGENT", WAIVER_CLAIM, TRADE_OFFER, TRADE_ACCEPTED})
 """The record stages that carry a player between teams. A decline, a veto and
 an uphold are absent because each repeats the offer's own items while refusing
 it."""

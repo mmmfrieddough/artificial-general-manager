@@ -24,6 +24,9 @@ it does. A record answering a write under any other status did not succeed,
 however the request itself was answered. Absence is not one of them: a record
 carrying no status key at all has been read back."""
 
+WAIVER_CLAIM = "WAIVER"
+"""The stage a waiver claim is filed under, and what carries a bid."""
+
 TRADE_OFFER = "TRADE_PROPOSAL"
 """The stage an offer nobody has answered yet is reported at."""
 
@@ -212,6 +215,23 @@ def resolutions(
         if record.related_transaction_id is not None:
             answers.setdefault(record.related_transaction_id, []).append(record)
     return {target: tuple(found) for target, found in answers.items()}
+
+
+def waiver_claims(records: Sequence[Transaction]) -> tuple[Transaction, ...]:
+    """The claims these records hold, each one once, oldest first.
+
+    A record answering another is left out: processing a claim and cancelling
+    one both write a fresh record naming it rather than touching it, so taking
+    every claim-staged record would read one claim as two, and a cancellation
+    carries no bid of its own. Records from more than one view can be passed
+    together, an outstanding claim being carried by both.
+    """
+    claims = {
+        record.transaction_id: record
+        for record in records
+        if record.stage == WAIVER_CLAIM and record.related_transaction_id is None
+    }
+    return tuple(sorted(claims.values(), key=lambda record: record.proposed_at))
 
 
 def _moves_for(record: Transaction, team_id: int) -> bool:
