@@ -36,6 +36,11 @@ agm_user: openclaw
 agm_group: openclaw
 agm_state_dir: /var/lib/openclaw
 
+# Where the one-time session-store import leaves its backup. Outside the
+# directory it archives, and kept rather than cleaned up: it is the only copy
+# of the transcripts in their old shape.
+agm_session_backup: /var/backups/openclaw-sessions-pre-sqlite.tar.gz
+
 agm_source_dir: /opt/agm
 
 # The wake runs inside this one, so its start is what the wake is given an

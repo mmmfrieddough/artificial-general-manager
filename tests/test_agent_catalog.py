@@ -30,7 +30,7 @@ def test_every_rule_fires(tmp_path: Path) -> None:
         "tools": {
             "profile": "coding",
             "toolSearch": True,
-            "alsoAllow": ["bundle-mcp", "message"],
+            "alsoAllow": ["bundle-mcp", "message", "cron"],
             "deny": ["group:fs", "group:automation"],
             "sandbox": {"tools": {"alsoAllow": ["message"]}},
             "message": {"allowCrossContextSend": True},
@@ -59,7 +59,8 @@ def test_every_rule_fires(tmp_path: Path) -> None:
     assert "tools.deny names group:automation" in result.stdout
     assert "tools.alsoAllow is missing read" in result.stdout
     assert "tools.alsoAllow is missing edit" in result.stdout
-    assert "tools.alsoAllow is missing cron" in result.stdout
+    assert "tools.alsoAllow is missing automations" in result.stdout
+    assert "tools.alsoAllow names cron" in result.stdout
     assert "tools.fs.workspaceOnly is not true" in result.stdout
     assert "hooks.internal.enabled is not false" in result.stdout
     assert "mcp.servers.espn-fantasy does not exclude" in result.stdout
@@ -71,10 +72,11 @@ def test_every_rule_fires(tmp_path: Path) -> None:
     assert "tools.message.allowCrossContextSend is true" in result.stdout
     assert "channels.telegram.dmPolicy is not allowlist" in result.stdout
     assert "channels.telegram.groupPolicy is not disabled" in result.stdout
-    # Nine prohibitions, the two group denials, two memory tools, cron, the
-    # profile, tool search, workspaceOnly, the hooks switch, the five messaging
-    # rules, the one server, and the one unrepeated sandbox entry.
-    assert "25 violation(s) found." in result.stdout
+    # Nine prohibitions, the two group denials, two memory tools, the scheduler
+    # named twice over, once absent and once by its stale id, the profile, tool
+    # search, workspaceOnly, the hooks switch, the five messaging rules, the one
+    # server, and the two sandbox entries the gate does not repeat.
+    assert "27 violation(s) found." in result.stdout
 
 
 def test_the_sandbox_gate_is_checked_only_when_sandboxing_is_on(tmp_path: Path) -> None:

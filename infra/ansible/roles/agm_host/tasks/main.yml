@@ -357,6 +357,65 @@
     state: started
     daemon_reload: true
 
+# The release moved sessions from per-agent `.jsonl` transcripts into a
+# per-agent SQLite database, and refuses readiness when it finds the old store
+# rather than serving empty history. `doctor --fix` cannot do it here, because
+# `OPENCLAW_NIX_MODE` holds the configuration immutable and disables it, so the
+# targeted mode is what runs. The find below is the guard: a host with no
+# legacy transcripts skips every task in this block, which is every deploy
+# after this one and every rebuilt host, so none of it needs removing later.
+- name: Look for a legacy session store
+  ansible.builtin.find:
+    paths: "{{ agm_state_dir }}/agents"
+    patterns: "*.jsonl"
+    recurse: true
+    file_type: file
+  register: agm_legacy_sessions
+
+- name: Import the legacy session store
+  when: agm_legacy_sessions.matched > 0
+  block:
+    # The import rewrites the store the gateway holds open, so it runs against
+    # a stopped one rather than beside a live writer.
+    - name: Stop the gateway for the import
+      ansible.builtin.systemd_service:
+        name: openclaw-gateway.service
+        state: stopped
+      failed_when: false
+
+    # Whole-directory and outside it, because the import is the one step here
+    # whose failure is not repaired by converging again.
+    - name: Back up the state directory
+      ansible.builtin.command:
+        cmd: >-
+          tar --create --gzip
+          --file {{ agm_session_backup }}
+          --directory {{ agm_state_dir | dirname }}
+          {{ agm_state_dir | basename }}
+        creates: "{{ agm_session_backup }}"
+
+    - name: Import the sessions into SQLite
+      become: true
+      become_user: "{{ agm_user }}"
+      ansible.builtin.command:
+        cmd: /usr/bin/openclaw doctor --session-sqlite import --session-sqlite-all-agents
+      environment:
+        OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
+        OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
+        OPENCLAW_NIX_MODE: "1"
+      changed_when: true
+
+    - name: Confirm the import left nothing behind
+      become: true
+      become_user: "{{ agm_user }}"
+      ansible.builtin.command:
+        cmd: /usr/bin/openclaw doctor --session-sqlite validate --session-sqlite-all-agents
+      environment:
+        OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
+        OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
+        OPENCLAW_NIX_MODE: "1"
+      changed_when: false
+
 # A gateway that failed five times two seconds apart is no longer startable at
 # all, whatever put it there, and a converge is the thing that repairs it.
 - name: Clear a start limit that would refuse the unit below

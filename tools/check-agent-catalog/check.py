@@ -68,10 +68,21 @@ def _rules(config: dict):
             yield f"tools.alsoAllow is missing {entry}, which the memory layer needs"
 
     if "group:automation" in deny:
-        yield "tools.deny names group:automation, which removes cron with it"
+        yield "tools.deny names group:automation, which removes automations with it"
 
-    if "cron" not in allow:
-        yield "tools.alsoAllow is missing cron, which the tick reconciles jobs with"
+    # The tool is `automations`. `cron` is the CLI command's name and was the
+    # tool's own until the release renamed it, and an allowlist naming the old
+    # id passes every validation while the tool never reaches the catalog.
+    if "automations" not in allow:
+        yield (
+            "tools.alsoAllow is missing automations, which the tick reconciles "
+            "jobs with"
+        )
+    if "cron" in allow:
+        yield (
+            "tools.alsoAllow names cron, which is the CLI command rather than "
+            "the tool, so the scheduler would be absent from the catalog"
+        )
 
     if tools.get("fs", {}).get("workspaceOnly") is not True:
         yield "tools.fs.workspaceOnly is not true, which is what confines read and edit"

@@ -3,9 +3,11 @@ does, and what it guards leaves no other trace: an agent answering normally
 from a policy file it received half of, and a token already in a prompt.
 """
 
+import contextlib
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -82,8 +84,8 @@ def _state(
     (workspace / "AGENTS.md").write_text(f"{contract}\n", encoding="utf-8")
     injected = contract if injected is None else injected
 
-    sessions = tmp_path / "state" / "agents" / "main" / "sessions"
-    sessions.mkdir(parents=True)
+    agent = tmp_path / "state" / "agents" / "main" / "agent"
+    agent.mkdir(parents=True)
     heading = f"## {workspace / 'AGENTS.md'}\n"
     system_prompt = f"{PLATFORM}{heading}{injected}\n## Silent Replies\n"
 
@@ -128,37 +130,75 @@ def _state(
                     "name": "model",
                     "api": "model-api",
                 },
-                "prompting": {"systemPromptReport": report},
+                # The trajectory truncates this block, so the report the
+                # emitter reads comes from the session row below.
+                "prompting": "[Truncated]",
             },
         },
         {
+            # Neither the compiled record nor the report carries a plugin's
+            # contribution: both describe the prompt the runtime built.
             "type": "context.compiled",
-            # The runtime reports its own prompt before a plugin prepends to it.
-            "data": _compiled(prepended + system_prompt, trigger, cut_field),
+            "data": _compiled(system_prompt, trigger, cut_field),
+        },
+        {
+            # What the release records observing itself send, which is the only
+            # place the contribution is visible.
+            "type": "provider.prompt.observed",
+            "data": {
+                "expectedChars": len(prepended) + len(system_prompt),
+                "observedChars": len(prepended) + len(system_prompt),
+                "matchesAssembledPrompt": True,
+            },
         },
         {"type": "model.completed", "data": {"usage": {"input": measured}}},
     ]
-    (sessions / f"{SESSION_ID}.trajectory.jsonl").write_text(
-        "".join(f"{json.dumps(record)}\n" for record in records), encoding="utf-8"
-    )
-    (sessions / "sessions.json").write_text(
-        json.dumps(
-            {
-                SESSION_KEY: {
-                    "sessionId": SESSION_ID,
-                    "sessionFile": str(sessions / f"{SESSION_ID}.jsonl"),
-                    "contextBudgetStatus": {
-                        "estimatedPromptTokens": measured,
-                        "contextTokenBudget": 272_000,
-                        "promptBudgetBeforeReserve": 222_000,
-                        "effectiveReserveTokens": 50_000,
-                    },
-                }
-            }
-        ),
-        encoding="utf-8",
-    )
+    entry = {
+        "sessionId": SESSION_ID,
+        "systemPromptReport": report,
+        "contextBudgetStatus": {
+            "estimatedPromptTokens": measured,
+            "contextTokenBudget": 272_000,
+            "promptBudgetBeforeReserve": 252_000,
+            "effectiveReserveTokens": 20_000,
+        },
+    }
+    _store(agent / "openclaw-agent.sqlite", entry, records)
     return tmp_path / "state"
+
+
+def _store(
+    database: Path, entry: dict[str, Any], records: list[dict[str, Any]]
+) -> None:
+    """The per-agent database, carrying only the two tables the emitter reads."""
+    with contextlib.closing(sqlite3.connect(database)) as connection:
+        connection.executescript(
+            """
+            create table session_nodes (
+              session_key text not null primary key,
+              current_session_id text not null,
+              entry_json text not null
+            );
+            create table trajectory_runtime_events (
+              session_id text not null,
+              seq integer not null,
+              event_json text not null,
+              primary key (session_id, seq)
+            );
+            """
+        )
+        connection.execute(
+            "insert into session_nodes values (?, ?, ?)",
+            (SESSION_KEY, SESSION_ID, json.dumps(entry)),
+        )
+        connection.executemany(
+            "insert into trajectory_runtime_events values (?, ?, ?)",
+            [
+                (SESSION_ID, seq, json.dumps(record))
+                for seq, record in enumerate(records)
+            ],
+        )
+        connection.commit()
 
 
 def _emit(
@@ -287,13 +327,13 @@ def test_a_credential_in_the_prompt_fails_without_repeating_it(
 
 
 def test_a_prompt_over_the_route_budget_fails(tmp_path: Path) -> None:
-    state = _state(tmp_path, measured=230_000)
+    state = _state(tmp_path, measured=260_000)
 
     result = _emit(state, tmp_path / "artifact.md")
 
     assert result.returncode == 1
     assert "FAIL the measured total sits within" in result.stdout
-    assert "230,000 tokens against a prompt budget of 222,000" in result.stdout
+    assert "260,000 tokens against a prompt budget of 252,000" in result.stdout
 
 
 def test_a_file_the_runtime_injected_nothing_of_fails(tmp_path: Path) -> None:
