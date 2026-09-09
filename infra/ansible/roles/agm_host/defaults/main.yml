@@ -62,5 +62,8 @@ agm_config_dir: /etc/openclaw
 agm_journal_max_use: 2G
 
 # Node is the OpenClaw runtime, and the release refuses to start below its own
-# floor. The distribution's package is not reliably above it.
-agm_node_major: 24
+# floor. The distribution's package is not reliably above it. Read from
+# `.nvmrc` so the major the host installs and the major CI installs cannot
+# drift apart.
+agm_node_major: >-
+  {{ lookup('file', playbook_dir + '/../../.nvmrc') | trim }}
