@@ -13,31 +13,17 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum, auto
 
-from espn_fantasy import EXECUTED, ActivityTopic, Transaction, resolutions
-from espn_fantasy.transactions import TRADE_ACCEPTED, TRADE_OFFER, WAIVER_CLAIM
+from espn_fantasy import (
+    FREE_AGENCY,
+    ActivityTopic,
+    MoveStage,
+    Transaction,
+    happened_at,
+    move_stage,
+    resolutions,
+)
 
 from .cadence import POLL_INTERVALS, MonitoredSource
-
-FREE_AGENCY = 0
-"""What ESPN puts where a team id goes when the player is on no team. League
-team ids start at one, so this never collides with a real side."""
-
-PENDING = "PENDING"
-"""The status of a record still waiting on the run or the answer that resolves
-it."""
-
-LEAGUE_PROCESSED = "PROCESS"
-"""The execution type ESPN's own nightly job writes, and the only mark it
-leaves on a record it acted on."""
-
-WITHDRAWN = "CANCEL"
-"""The execution type on an offer its proposer pulled back and on a claim its
-filer cancelled. The status such a record carries is not relied on."""
-
-MOVING_STAGES = frozenset({"FREEAGENT", WAIVER_CLAIM, TRADE_OFFER, TRADE_ACCEPTED})
-"""The record stages that carry a player between teams. A decline, a veto and
-an uphold are absent because each repeats the offer's own items while refusing
-it."""
 
 SOURCE_PRECEDENCE: Mapping[MonitoredSource, int] = {
     MonitoredSource.LEAGUE_SNAPSHOT: 1,
@@ -59,17 +45,6 @@ class MoveSide(Enum):
 
     JOINED = auto()
     LEFT = auto()
-
-
-class MoveStage(Enum):
-    """Whether a move has happened or has only been filed.
-
-    Filing a claim and the nightly job granting it are two separate changes
-    and must not collapse into one.
-    """
-
-    PROPOSED = auto()
-    EXECUTED = auto()
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,10 +122,10 @@ def transaction_moves(
     answered = resolutions(records)
     observations: list[Observation] = []
     for record in records:
-        stage = _stage(record)
+        stage = move_stage(record)
         if stage is None or record.transaction_id in answered:
             continue
-        at = _happened_at(record, stage)
+        at = happened_at(record)
         for item in record.items:
             sides = (
                 (item.to_team_id, MoveSide.JOINED),
@@ -172,38 +147,6 @@ def transaction_moves(
                 if team_id != FREE_AGENCY
             ]
     return tuple(observations)
-
-
-def _stage(record: Transaction) -> MoveStage | None:
-    """An acceptance is the one type carrying no status key, and ESPN's own job
-    marks the record it executed by execution type rather than by advancing a
-    status.
-    """
-    if record.stage not in MOVING_STAGES or record.execution_type == WITHDRAWN:
-        return None
-    if record.status == EXECUTED:
-        return MoveStage.EXECUTED
-    if record.status == PENDING:
-        return MoveStage.PROPOSED
-    if record.status is None:
-        return (
-            MoveStage.EXECUTED
-            if record.execution_type == LEAGUE_PROCESSED
-            else MoveStage.PROPOSED
-        )
-    # An unrecognized status yields no move rather than a guessed stage.
-    return None
-
-
-def _happened_at(record: Transaction, stage: MoveStage) -> datetime:
-    """When the move the record describes took place.
-
-    On anything still outstanding the processing date is a published deadline
-    rather than an event, so reading it there stamps the move in the future.
-    """
-    if stage is MoveStage.EXECUTED and record.processed_at is not None:
-        return record.processed_at
-    return record.proposed_at
 
 
 ACTIVITY_STAGES: Mapping[str, MoveStage] = {

@@ -19,15 +19,26 @@ from fantasy_reference import DatasetState, SourceNote
 from fantasy_reference.assembly import (
     OFFICIAL_INACTIVES,
     _dataset,
+    _named_players,
     _official_inactives,
     _projection_changes,
 )
+from fantasy_reference.tape import material
 from fantasy_state import (
     CACHE_LIFETIME,
     SqliteProjectionObservations,
     open_projection_observations,
 )
-from sample_league import SCORING_PERIOD, figures, installation, player
+from sample_league import (
+    RUN_AT,
+    SCORING_PERIOD,
+    figures,
+    filed,
+    installation,
+    move,
+    pending,
+    player,
+)
 
 
 class _Reads:
@@ -154,3 +165,13 @@ async def test_a_refused_inactive_source_is_noted_rather_than_rendering_as_quiet
     assert found is None
     assert [note.dataset for note in notes] == [OFFICIAL_INACTIVES]
     assert notes[0].state is DatasetState.UNAVAILABLE
+
+
+def test_a_player_the_tape_names_is_read_alongside_the_roster() -> None:
+    """One figures read carries every player the turn will name. A player the
+    tape names and the read leaves out renders as a bare ESPN id, and a traded
+    player is on nobody's roster here by definition."""
+    traded, claimed = 21, 22
+    tape = material([filed("trade", move(traded, sender=2, receiver=3))], now=RUN_AT)
+
+    assert _named_players(None, pending(claimed), tape) == (traded, claimed)

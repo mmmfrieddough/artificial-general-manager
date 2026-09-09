@@ -27,6 +27,7 @@ from espn_fantasy import (
     read_players,
     read_roster,
     read_teams,
+    read_transactions,
 )
 from espn_fantasy.transport import (
     EspnHttpClient,
@@ -47,6 +48,8 @@ from fantasy_state import (
     Installation,
     SqliteProjectionObservations,
 )
+
+from .tape import Tape, material
 
 PLAYER_FIGURES = "player figures"
 OFFICIAL_INACTIVES = "official inactives"
@@ -118,6 +121,7 @@ class Snapshot:
     schedule: LeagueSchedule | None = None
     pending: tuple[Transaction, ...] | None = None
     inactives: Inactives | None = None
+    tape: Tape | None = None
     notes: tuple[SourceNote, ...] = ()
     projection_changes: Mapping[int, datetime] = field(default_factory=dict)
     """When the projection a player carries now was first seen here, by
@@ -185,12 +189,16 @@ async def _official_inactives(
 
 
 def _named_players(
-    roster: Roster | None, pending: Sequence[Transaction] | None
+    roster: Roster | None,
+    pending: Sequence[Transaction] | None,
+    tape: Tape | None,
 ) -> tuple[int, ...]:
     """Every player this turn will name, so one read carries all their figures."""
     wanted = {entry.player.player_id for entry in roster.entries} if roster else set()
     for transaction in pending or ():
         wanted.update(item.player_id for item in transaction.items)
+    if tape is not None:
+        wanted.update(tape.players)
     return tuple(sorted(wanted))
 
 
@@ -248,6 +256,9 @@ async def assemble(
     inactives: PageClient | None = None,
 ) -> Snapshot:
     """Read the league as it stands, without letting one refusal cost the rest."""
+    # One clock for the turn, so the tape's window and the assembled time cannot
+    # disagree about when this snapshot is.
+    run_at = datetime.now(UTC)
     notes: list[SourceNote] = []
     where = {"season": installation.season, "league_id": installation.league_id}
 
@@ -291,6 +302,13 @@ async def assemble(
         lambda age: read_pending_transactions(http, **where, max_age=age),
         LIVE,
     )
+    history = await _dataset(
+        notes,
+        "transaction history",
+        lambda age: read_transactions(http, **where, max_age=age),
+        LIVE,
+    )
+    tape = None if history is None else material(history, now=run_at)
 
     official = None
     if inactives is not None and league is not None:
@@ -303,7 +321,7 @@ async def assemble(
 
     figures = None
     changes: Mapping[int, datetime] = {}
-    player_ids = _named_players(roster, pending)
+    player_ids = _named_players(roster, pending, tape)
     if league is not None and player_ids:
         scoring_period = league.current_scoring_period
         figures = await _dataset(
@@ -329,7 +347,7 @@ async def assemble(
             )
 
     return Snapshot(
-        run_at=datetime.now(UTC),
+        run_at=run_at,
         installation=installation,
         league=league,
         teams=teams,
@@ -339,6 +357,7 @@ async def assemble(
         schedule=schedule,
         pending=pending,
         inactives=official,
+        tape=tape,
         notes=tuple(notes),
         projection_changes=changes,
     )
