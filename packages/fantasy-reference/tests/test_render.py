@@ -357,9 +357,32 @@ def test_a_move_names_the_teams_and_the_direction_it_went() -> None:
         )
     )
 
-    assert 'added "Starting Quarterback" from free agency' in block
-    assert 'dropped "Benched Receiver"' in block
+    assert '"Home Team": added "Starting Quarterback", dropped "Benched Receiver"' in (
+        block
+    )
     assert '"Spare Runner" from "Away Team" to "Home Team"' in block
+
+
+def test_a_granted_claim_names_the_team_it_went_to() -> None:
+    """ESPN's own job writes the record granting a claim, and a waiver run is
+    the event class the tape exists for. Naming the job in place of the team
+    leaves the agent unable to say which rival now holds the player."""
+    block = _events_block(
+        _with_tape(
+            filed(
+                "granted",
+                move(11, receiver=2),
+                stage="WAIVER",
+                team_id=2,
+                bid_amount=7,
+                by_league_processor=True,
+                processed_at=RUN_AT,
+            )
+        )
+    )
+
+    assert '"Away Team", through ESPN\'s own nightly run' in block
+    assert 'added "Starting Quarterback"' in block
 
 
 def test_a_window_nothing_happened_in_says_so_rather_than_ending_early() -> None:

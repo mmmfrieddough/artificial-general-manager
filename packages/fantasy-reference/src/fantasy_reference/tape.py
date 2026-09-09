@@ -3,7 +3,8 @@
 The tape is bounded by rules stated here rather than by a judgement taken per
 turn. A transaction reaches it because a player moved between two teams or
 between a team and free agency inside the window; everything else is counted
-under the rule that dropped it, so an empty tape says which rule emptied it.
+under the rule that dropped it, and those counts go to the service log so an
+empty tape can be told from a broken rule.
 """
 
 from collections.abc import Mapping, Sequence
@@ -11,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
 
-from espn_fantasy import EXECUTED, Transaction, TransactionItem
+from espn_fantasy import MoveStage, Transaction, TransactionItem, move_stage
 
 DRAFT = "DRAFT"
 """The stage a completed draft pick is filed under."""
@@ -31,8 +32,8 @@ class Omission(Enum):
 
     OUTSIDE_WINDOW = "older than the window"
     DRAFT = "draft picks"
-    UNEXECUTED = "stages rather than moves"
-    NO_MOVE = "nothing changed hands"
+    NO_MOVE = "records that carry no move"
+    UNEXECUTED = "moves that have not happened"
     OVER_CAP = "beyond the cap"
 
 
@@ -80,17 +81,24 @@ def _moves(record: Transaction) -> tuple[TransactionItem, ...]:
 
 
 def _dropped(record: Transaction, *, since: datetime) -> Omission | None:
+    """Which rule drops a record, or nothing where none of them does.
+
+    `move_stage` is what separates a move from a record that only describes
+    one: a decline and a veto each repeat the refused offer's own items while
+    carrying an executed status, so a status test alone puts a trade that never
+    happened on the tape as a completed one.
+    """
     if _took_effect(record) < since:
         return Omission.OUTSIDE_WINDOW
     if record.stage == DRAFT:
         return Omission.DRAFT
-    # A record answering another creates a fresh record rather than advancing
-    # the one it answers, so an offer that was declined still reads as the
-    # stage it was filed at. Executed is what separates a move from a stage.
-    if record.status != EXECUTED:
-        return Omission.UNEXECUTED
-    if not _moves(record):
+    stage = move_stage(record)
+    if stage is None or not _moves(record):
         return Omission.NO_MOVE
+    # Filing a claim and the run granting it are two changes, and only the
+    # second one moved a player.
+    if stage is not MoveStage.EXECUTED:
+        return Omission.UNEXECUTED
     return None
 
 
@@ -107,8 +115,9 @@ def material(history: Sequence[Transaction], *, now: datetime) -> Tape:
             omitted[reason] = omitted.get(reason, 0) + 1
     # Position in ESPN's array is not a stated order, and the cap keeps the
     # newest, so the sort decides which moves survive it rather than only how
-    # they read.
-    kept.sort(key=_took_effect)
+    # they read. One nightly run stamps every claim it granted alike, which is
+    # where the identifier stops that array order deciding it after all.
+    kept.sort(key=lambda record: (_took_effect(record), record.transaction_id))
     if len(kept) > CAP:
         omitted[Omission.OVER_CAP] = len(kept) - CAP
         kept = kept[-CAP:]

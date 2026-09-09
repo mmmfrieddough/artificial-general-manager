@@ -544,6 +544,7 @@ class LeagueTransaction:
     bid_amount: int | None
     proposed_at: datetime
     processed_at: datetime | None
+    answers_transaction_id: str | None
     moves: tuple[TransactionMove, ...]
 
 
@@ -658,6 +659,7 @@ def _league_transaction(
         bid_amount=transaction.bid_amount if bids else None,
         proposed_at=transaction.proposed_at,
         processed_at=transaction.processed_at,
+        answers_transaction_id=transaction.related_transaction_id,
         moves=_moves(transaction),
     )
 
@@ -1136,11 +1138,17 @@ def build_server(
         whose every move has the same team on both sides changed a lineup and
         moved nobody.
 
-        `status` is `EXECUTED` on a record describing something that happened.
-        An outcome writes a fresh record naming the one it answers rather than
-        advancing it, so a declined or vetoed offer still reads at the stage it
-        was filed at, and filtering on `status` alone returns offers that never
-        ran.
+        `status` is `EXECUTED` on a record describing something that happened,
+        and is absent entirely on an acceptance. An outcome writes a fresh
+        record rather than advancing the one it resolves, so a declined or
+        vetoed offer still reads `PENDING` here long after it ended.
+
+        `answers_transaction_id` is how a record is matched to the one it
+        resolves, and is what makes an outcome legible: a `TRADE_DECLINE` and a
+        `TRADE_VETO` each repeat the refused offer's own moves while carrying
+        `EXECUTED`, so reading `status` and `moves` alone reports a trade that
+        never happened as one that did. A record naming another either resolved
+        it or mirrors the stage it reached.
 
         `stage` names the view being read rather than a property of the
         transaction, and one id reports a different token here than in

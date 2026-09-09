@@ -7,6 +7,7 @@ own status says the stage it was created at rather than where it stands.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import Enum, auto
 from typing import Any
 
 LEAGUE_PROCESSOR_MEMBER = "NightlyLeagueUpdateTaskProcessor"
@@ -32,6 +33,27 @@ TRADE_OFFER = "TRADE_PROPOSAL"
 
 TRADE_ACCEPTED = "TRADE_ACCEPT"
 """The stage an accepted trade waiting out its review window is reported at."""
+
+FREE_AGENCY = 0
+"""What ESPN puts where a team id goes when the player is on no team. League
+team ids start at one, so this never collides with a real side."""
+
+PENDING = "PENDING"
+"""The status of a record still waiting on the run or the answer that resolves
+it."""
+
+LEAGUE_PROCESSED = "PROCESS"
+"""The execution type ESPN's own nightly job writes, and the only mark it
+leaves on a record it acted on."""
+
+WITHDRAWN = "CANCEL"
+"""The execution type on an offer its proposer pulled back and on a claim its
+filer cancelled. The status such a record carries is not relied on."""
+
+MOVING_STAGES = frozenset({"FREEAGENT", WAIVER_CLAIM, TRADE_OFFER, TRADE_ACCEPTED})
+"""The record stages that carry a player between teams. A decline, a veto and
+an uphold are absent because each repeats the offer's own items while refusing
+it, and a lineup change is absent because it moves nobody."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,6 +220,40 @@ def parse_pending_transactions(payload: Any) -> tuple[Transaction, ...]:
     if payload is None:
         raise ValueError("no body")
     return _records(payload.get("pendingTransactions") or ())
+
+
+class MoveStage(Enum):
+    """Whether a move has happened or has only been filed.
+
+    Filing a claim and the nightly job granting it are two separate changes
+    and must not collapse into one.
+    """
+
+    PROPOSED = auto()
+    EXECUTED = auto()
+
+
+def move_stage(record: Transaction) -> MoveStage | None:
+    """How far a record's move has got, or nothing where it carries none.
+
+    An acceptance is the one type carrying no status key, and ESPN's own job
+    marks the record it executed by execution type rather than by advancing a
+    status.
+    """
+    if record.stage not in MOVING_STAGES or record.execution_type == WITHDRAWN:
+        return None
+    if record.status == EXECUTED:
+        return MoveStage.EXECUTED
+    if record.status == PENDING:
+        return MoveStage.PROPOSED
+    if record.status is None:
+        return (
+            MoveStage.EXECUTED
+            if record.execution_type == LEAGUE_PROCESSED
+            else MoveStage.PROPOSED
+        )
+    # An unrecognized status yields no move rather than a guessed stage.
+    return None
 
 
 def resolutions(

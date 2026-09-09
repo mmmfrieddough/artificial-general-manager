@@ -27,6 +27,7 @@ from fantasy_telemetry import configure, log_file
 
 from .assembly import DatasetState, Inactives, Snapshot, SourceNote, assemble
 from .render import CLOSING, OPENING, render
+from .tape import Tape
 
 SERVICE = "fantasy-reference"
 

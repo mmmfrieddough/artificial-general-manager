@@ -7,14 +7,19 @@ own execution loses the half the owner could still have acted on.
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from espn_fantasy import ActivityMessage, ActivityTopic, Transaction, TransactionItem
+from espn_fantasy import (
+    ActivityMessage,
+    ActivityTopic,
+    MoveStage,
+    Transaction,
+    TransactionItem,
+)
 from espn_fantasy.activity import EVENT_NAMES
 from fantasy_events.cadence import MonitoredSource
 from fantasy_events.correlation import (
     ACTIVITY_STAGES,
     Move,
     MoveSide,
-    MoveStage,
     Observation,
     activity_moves,
     correlate,

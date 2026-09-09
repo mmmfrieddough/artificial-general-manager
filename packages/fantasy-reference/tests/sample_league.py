@@ -225,11 +225,13 @@ def filed(
     *items: TransactionItem,
     stage: str = "FREEAGENT",
     status: str | None = "EXECUTED",
+    execution_type: str = "EXECUTE",
     team_id: int = 1,
     at: datetime = RUN_AT,
     processed_at: datetime | None = None,
     bid_amount: int = 0,
     by_league_processor: bool = False,
+    answers: str | None = None,
 ) -> Transaction:
     """One transaction as the history reports it."""
     return Transaction(
@@ -239,7 +241,7 @@ def filed(
         filed_by_league_processor=by_league_processor,
         stage=stage,
         status=status,
-        execution_type="EXECUTE",
+        execution_type=execution_type,
         scoring_period=SCORING_PERIOD,
         bid_amount=bid_amount,
         is_league_manager=False,
@@ -247,7 +249,7 @@ def filed(
         expires_at=None,
         accepted_at=None,
         processed_at=processed_at,
-        related_transaction_id=None,
+        related_transaction_id=answers,
         team_responses={},
         items=items,
     )

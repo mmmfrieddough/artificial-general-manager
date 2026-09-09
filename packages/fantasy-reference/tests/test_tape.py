@@ -16,9 +16,9 @@ CLAIMED, DROPPED, TRADED = 11, 12, 14
 
 
 def test_only_a_player_changing_hands_reaches_the_tape() -> None:
-    """The four rules together, because a league's history is mostly the three
-    they exclude: one record per draft pick, one per lineup change, and one per
-    stage an offer passed through."""
+    """The rules together, because a league's history is mostly the records
+    they exclude: one per draft pick, one per lineup change, and one per stage
+    an offer passed through."""
     tape = material(
         [
             filed("draft", move(TRADED, action="DRAFT"), stage="DRAFT", at=RECENTLY),
@@ -32,8 +32,17 @@ def test_only_a_player_changing_hands_reaches_the_tape() -> None:
                 "offer",
                 move(TRADED, action="TRADE", sender=1, receiver=2),
                 stage="TRADE_PROPOSAL",
-                status="CANCELED",
+                status="PENDING",
                 at=RECENTLY,
+            ),
+            filed(
+                "withdrawn",
+                move(TRADED, action="TRADE", sender=1, receiver=2),
+                stage="TRADE_PROPOSAL",
+                status="CANCELED",
+                execution_type="CANCEL",
+                at=RECENTLY,
+                answers="offer",
             ),
             filed("old", move(DROPPED), at=LONG_AGO),
             filed("added", move(CLAIMED), at=RECENTLY),
@@ -42,13 +51,63 @@ def test_only_a_player_changing_hands_reaches_the_tape() -> None:
     )
 
     assert [event.items[0].player_id for event in tape.events] == [CLAIMED]
-    assert tape.read == 5
+    assert tape.read == 6
     assert tape.omitted == {
         Omission.DRAFT: 1,
-        Omission.NO_MOVE: 1,
+        Omission.NO_MOVE: 2,
         Omission.UNEXECUTED: 1,
         Omission.OUTSIDE_WINDOW: 1,
     }
+
+
+def test_a_refused_trade_is_not_a_completed_one() -> None:
+    """A decline and a veto each repeat the offer's own items while refusing
+    it, and each carries an executed status while the offer it answers stays
+    pending. Read on status alone, a trade that never happened renders here as
+    one that did."""
+    swap = (
+        move(TRADED, action="TRADE", sender=1, receiver=2),
+        move(CLAIMED, action="TRADE", sender=2, receiver=1),
+    )
+    tape = material(
+        [
+            filed("offer", *swap, stage="TRADE_PROPOSAL", status="PENDING"),
+            filed("decline", *swap, stage="TRADE_DECLINE", answers="offer"),
+            filed("veto", *swap, stage="TRADE_VETO", answers="offer"),
+        ],
+        now=RUN_AT,
+    )
+
+    assert tape.events == ()
+    assert tape.omitted == {Omission.NO_MOVE: 2, Omission.UNEXECUTED: 1}
+
+
+def test_a_trade_reaches_the_tape_when_its_review_window_ends() -> None:
+    """The acceptance and the execution are two records: only the second moved
+    anybody, and it is the one ESPN's own run marks."""
+    swap = (
+        move(TRADED, action="TRADE", sender=1, receiver=2),
+        move(CLAIMED, action="TRADE", sender=2, receiver=1),
+    )
+    tape = material(
+        [
+            # No status key at all, which is this record type alone.
+            filed("accept", *swap, stage="TRADE_ACCEPT", status=None, answers="offer"),
+            filed(
+                "executed",
+                *swap,
+                stage="TRADE_ACCEPT",
+                execution_type="PROCESS",
+                at=RECENTLY,
+                processed_at=RECENTLY,
+                answers="offer",
+            ),
+        ],
+        now=RUN_AT,
+    )
+
+    assert [event.at for event in tape.events] == [RECENTLY]
+    assert tape.omitted == {Omission.UNEXECUTED: 1}
 
 
 def test_a_claim_is_dated_to_the_run_that_processed_it() -> None:

@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
 from espn_fantasy import (
+    FREE_AGENCY,
     League,
     LeagueSchedule,
     Matchup,
@@ -562,24 +563,22 @@ def _inactives_block(
     return lines
 
 
-def _party(teams: Sequence[Team] | None, team_id: int) -> str:
-    """Who a player came from or went to. ESPN puts a team id of zero on the
-    side of a move that is the free-agent pool rather than a team."""
-    return "free agency" if team_id <= 0 else _team_name(teams, team_id)
-
-
 def _move(
     item: TransactionItem, figures: Mapping[int, Player], teams: Sequence[Team] | None
 ) -> str:
     """One player changing hands, read from the direction rather than from
     ESPN's own token, which names a wider set than the three shapes a move
-    takes."""
+    takes. The acting team is on the line above, so only a trade needs both
+    ends named here."""
     name = _player_name(figures, item.player_id)
-    if item.from_team_id <= 0:
-        return f"added {name} from free agency"
-    if item.to_team_id <= 0:
+    if item.from_team_id == FREE_AGENCY:
+        return f"added {name}"
+    if item.to_team_id == FREE_AGENCY:
         return f"dropped {name}"
-    return f"{name} from {_party(teams, item.from_team_id)} to {_party(teams, item.to_team_id)}"
+    return (
+        f"{name} from {_team_name(teams, item.from_team_id)}"
+        f" to {_team_name(teams, item.to_team_id)}"
+    )
 
 
 def _event_line(
@@ -588,11 +587,12 @@ def _event_line(
     teams: Sequence[Team] | None,
     bids: bool,
 ) -> str:
-    actor = (
-        "ESPN's own nightly job"
-        if event.filed_by_league_processor
-        else _team_name(teams, event.team_id)
-    )
+    # ESPN's own job writes the record granting a waiver claim, and the team it
+    # granted the claim to is on that record. Naming the job in place of the
+    # team leaves the run the tape exists for reading as nobody's move.
+    actor = _team_name(teams, event.team_id)
+    if event.filed_by_league_processor:
+        actor = f"{actor}, through ESPN's own nightly run"
     # ESPN carries a bid on every record including a trade, where it is always
     # zero and means nothing, so a shown zero would read as a claim that won
     # for nothing. Only an amount the league could have been outbid on is one.
@@ -645,7 +645,7 @@ def _report_tape(tape: Tape, lines: Sequence[str]) -> None:
             "records_read": tape.read,
             "events_rendered": len(tape.events),
             "omitted": {reason.value: count for reason, count in tape.omitted.items()},
-            "block_bytes": sum(len(line) + 1 for line in lines),
+            "block_bytes": sum(len(line.encode()) + 1 for line in lines),
         },
     )
 
