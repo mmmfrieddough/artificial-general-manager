@@ -6,11 +6,18 @@ from enum import StrEnum, auto
 
 from .draft import parse_draft_board
 from .league import BENCH_SLOT, INJURED_RESERVE_SLOT
-from .reads import BEFORE_WRITE_MAX_AGE, _parsed, read_roster
+from .reads import BEFORE_WRITE_MAX_AGE, _parsed, read_roster, read_rosters
 from .reads import DRAFT_BOARD as BOARD_READ
+from .reads import PENDING_TRANSACTIONS as PENDING_READ
 from .reads import ROSTER as ROSTER_READ
 from .reads import ROSTERS as ROSTERS_READ
-from .transactions import STANDING_STATUSES
+from .reads import TRANSACTIONS as TRANSACTIONS_READ
+from .transactions import (
+    STANDING_STATUSES,
+    TRADE_ACCEPTED,
+    TRADE_DECLINED,
+    TRADE_OFFER,
+)
 from .transport import (
     EspnCooldownError,
     EspnHttpClient,
@@ -287,3 +294,320 @@ async def write_lineup(
     if status is not None and status not in STANDING_STATUSES:
         raise EspnUnavailableError(LINEUP, f"ESPN filed the change {status}")
     return filed
+
+
+TRADE_PROPOSE = "trade_propose"
+TRADE_CANCEL = "trade_cancel"
+TRADE_ACCEPT = "trade_accept"
+TRADE_REJECT = "trade_reject"
+
+TRADE_ITEM = "TRADE"
+"""The item type that moves a player between two rosters."""
+
+
+class TradeWriteRefusal(StrEnum):
+    """Why a trade write did not land."""
+
+    ROSTER_LIMIT = auto()
+    """More players of a position than the league rosters. The receiving side
+    is the one that breaches it, so this answers an acceptance as readily as an
+    offer."""
+
+    NOT_TEAM_OWNER = auto()
+    NOT_FOUND = auto()
+    """ESPN's type for this names no part of the address, so the offer being
+    named, the team and the league are all still candidates. A cancel that
+    sends the wrong field lands here rather than reporting a bad request."""
+
+    UNCLASSIFIED = auto()
+    """The type space for these writes is uncharacterized, so most refusals
+    land here and ESPN's own message is what says why."""
+
+
+_TRADE_REFUSAL_BY_TYPE = {
+    "TRAN_ROSTER_POSITION_LIMIT_EXCEEDED": TradeWriteRefusal.ROSTER_LIMIT,
+    "AUTH_UNAUTHORIZED_FOR_TEAM": TradeWriteRefusal.NOT_TEAM_OWNER,
+    "GENERAL_NOT_FOUND": TradeWriteRefusal.NOT_FOUND,
+}
+
+
+def classify_trade_write_refusal(error: EspnStatusError) -> TradeWriteRefusal:
+    """Why ESPN refused a trade write.
+
+    Only the types there is evidence for are named. The position limit was
+    seen refusing an acceptance here; the other two were seen on other writes.
+    Nothing is inferred from the status, which covers several conditions at
+    once.
+    """
+    if error.error is None or error.error.error_type is None:
+        return TradeWriteRefusal.UNCLASSIFIED
+    return _TRADE_REFUSAL_BY_TYPE.get(
+        error.error.error_type, TradeWriteRefusal.UNCLASSIFIED
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class TradeItem:
+    """One player crossing between two rosters."""
+
+    player_id: int
+    from_team_id: int
+    to_team_id: int
+    from_lineup_slot_id: int
+    """The slot he holds on the roster he leaves, read for this submission."""
+
+
+async def plan_trade(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    counterparty_team_id: int,
+    sends: Sequence[int],
+    receives: Sequence[int],
+) -> tuple[TradeItem, ...]:
+    """What offering this exchange would move, against both rosters now.
+
+    Each item has to name the roster its player is leaving and the slot he
+    holds there, so both rosters are read here rather than taken from the
+    caller: a player named on the wrong side would otherwise be offered as
+    though the other team held him. A player neither side holds cannot be
+    placed at all and is refused.
+
+    Nothing is checked for legality. A locked player, a passed deadline and a
+    package the league does not allow are all ESPN's to refuse.
+    """
+    if team_id == counterparty_team_id:
+        raise ValueError("a trade needs two teams")
+    if not sends and not receives:
+        raise ValueError("a trade moves at least one player")
+    rosters = await read_rosters(
+        http, season=season, league_id=league_id, max_age=BEFORE_WRITE_MAX_AGE
+    )
+    held = {
+        roster.team_id: {
+            entry.player.player_id: entry.lineup_slot_id for entry in roster.entries
+        }
+        for roster in rosters
+    }
+    items: list[TradeItem] = []
+    for owner, receiver, players in (
+        (team_id, counterparty_team_id, sends),
+        (counterparty_team_id, team_id, receives),
+    ):
+        roster = held.get(owner)
+        if roster is None:
+            raise ValueError(f"no team {owner} in this league")
+        for player_id in players:
+            slot = roster.get(player_id)
+            if slot is None:
+                raise ValueError(f"team {owner} is not holding player {player_id}")
+            items.append(
+                TradeItem(
+                    player_id=player_id,
+                    from_team_id=owner,
+                    to_team_id=receiver,
+                    from_lineup_slot_id=slot,
+                )
+            )
+    return tuple(items)
+
+
+def _filed(operation: str, payload: object) -> str | None:
+    """The transaction id ESPN answered a write with, where it named one.
+
+    A trade answer that names none is not an unknown outcome: ESPN took the
+    write and said so, and the record is readable from the pending view under
+    an id this never saw. What is refused is an answer naming a status ESPN's
+    own table counts as a failure, which is a write that did not land however
+    the request was answered.
+    """
+    record = payload if isinstance(payload, Mapping) else {}
+    status = record.get("status")
+    if status is not None and status not in STANDING_STATUSES:
+        raise EspnUnavailableError(operation, f"ESPN filed the write {status}")
+    filed = record.get("id")
+    return filed if isinstance(filed, str) else None
+
+
+async def _post_transaction(
+    http: EspnHttpClient,
+    *,
+    operation: str,
+    season: int,
+    league_id: int,
+    body: Mapping[str, object],
+) -> str | None:
+    reached_espn = True
+    try:
+        payload = await http.post_json(
+            operation=operation,
+            url=(
+                f"{WRITES_BASE}/seasons/{season}/segments/0"
+                f"/leagues/{league_id}/transactions/"
+            ),
+            json_body=dict(body),
+        )
+    except EspnCooldownError:
+        reached_espn = False
+        raise
+    finally:
+        if reached_espn:
+            # A write ESPN never acknowledged may still have landed, so what
+            # was cached before it is no longer evidence of what is stored.
+            # An accepted trade executes at once in a league that reviews for
+            # no hours, so the rosters go with the transaction views.
+            for dataset in (PENDING_READ, TRANSACTIONS_READ, ROSTER_READ, ROSTERS_READ):
+                http.invalidate(dataset)
+    return _filed(operation, payload)
+
+
+async def propose_trade(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    counterparty_team_id: int,
+    scoring_period: int,
+    member_id: str,
+    items: Sequence[TradeItem],
+) -> str | None:
+    """Offer exactly these players to the other team, and return the offer's id.
+
+    The offer stands until the counterparty answers it or ESPN expires it,
+    which it has been observed to do 48 hours after it is made.
+    """
+    return await _post_transaction(
+        http,
+        operation=TRADE_PROPOSE,
+        season=season,
+        league_id=league_id,
+        body={
+            "isLeagueManager": False,
+            "teamId": team_id,
+            "memberId": member_id,
+            "type": TRADE_OFFER,
+            "executionType": "EXECUTE",
+            "scoringPeriodId": scoring_period,
+            "items": [
+                {
+                    "playerId": item.player_id,
+                    "type": TRADE_ITEM,
+                    "fromTeamId": item.from_team_id,
+                    "toTeamId": item.to_team_id,
+                    "fromLineupSlotId": item.from_lineup_slot_id,
+                    "toLineupSlotId": BENCH_SLOT,
+                }
+                for item in items
+            ],
+        },
+    )
+
+
+async def cancel_trade(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    scoring_period: int,
+    member_id: str,
+    transaction_id: str,
+) -> str | None:
+    """Withdraw an offer this team made, and return the record ESPN filed.
+
+    The withdrawal is the proposal's own type sent back with a cancelling
+    execution, naming the offer through `relatedTransactionId`. The offer's
+    items are not sent: ESPN has been observed not to require them back.
+    """
+    return await _post_transaction(
+        http,
+        operation=TRADE_CANCEL,
+        season=season,
+        league_id=league_id,
+        body={
+            "isLeagueManager": False,
+            "teamId": team_id,
+            "memberId": member_id,
+            "type": TRADE_OFFER,
+            "executionType": "CANCEL",
+            "scoringPeriodId": scoring_period,
+            "relatedTransactionId": transaction_id,
+            "items": [],
+        },
+    )
+
+
+async def accept_trade(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    scoring_period: int,
+    member_id: str,
+    transaction_id: str,
+) -> str | None:
+    """Accept an offer made to this team, and return the record ESPN filed.
+
+    Accepting is not executing. The trade then waits out the league's review
+    window, and the rosters do not move until it ends.
+    """
+    return await _post_transaction(
+        http,
+        operation=TRADE_ACCEPT,
+        season=season,
+        league_id=league_id,
+        body={
+            "isLeagueManager": False,
+            "teamId": team_id,
+            "memberId": member_id,
+            "type": TRADE_ACCEPTED,
+            "executionType": "EXECUTE",
+            "scoringPeriodId": scoring_period,
+            "relatedTransactionId": transaction_id,
+            "items": [],
+        },
+    )
+
+
+async def reject_trade(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    scoring_period: int,
+    member_id: str,
+    transaction_id: str,
+    comment: str | None = None,
+) -> str | None:
+    """Decline an offer made to this team, and return the record ESPN filed.
+
+    Declining does not touch the offer it declines, which goes on reading
+    pending in the history indefinitely. What settles it is this record
+    pointing back at it.
+
+    `comment` reaches the counterparty and is omitted where there is none.
+    """
+    body: dict[str, object] = {
+        "isLeagueManager": False,
+        "teamId": team_id,
+        "memberId": member_id,
+        "type": TRADE_DECLINED,
+        "executionType": "EXECUTE",
+        "scoringPeriodId": scoring_period,
+        "relatedTransactionId": transaction_id,
+        "items": [],
+    }
+    if comment is not None:
+        body["comment"] = comment
+    return await _post_transaction(
+        http,
+        operation=TRADE_REJECT,
+        season=season,
+        league_id=league_id,
+        body=body,
+    )

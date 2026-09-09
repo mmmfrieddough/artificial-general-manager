@@ -1,0 +1,366 @@
+"""What a trade action puts on the wire, and what it would move to send it."""
+
+import json
+
+import httpx
+import pytest
+from conftest import FakeClock, MockHandler, build_client
+from espn_fantasy import (
+    TradeItem,
+    TradeWriteRefusal,
+    accept_trade,
+    cancel_trade,
+    classify_trade_write_refusal,
+    plan_trade,
+    propose_trade,
+    reject_trade,
+)
+from espn_fantasy.transport import (
+    EspnErrorEnvelope,
+    EspnStatusError,
+    EspnUnavailableError,
+)
+
+pytestmark = pytest.mark.anyio
+
+SEASON = 2026
+LEAGUE_ID = 9998887
+TEAM_ID = 4
+OTHER_TEAM_ID = 1
+MEMBER_ID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}"
+OFFER_ID = "7ae92f06-0000-4000-8000-000000000000"
+
+QUARTERBACK = 0
+RUNNING_BACK = 2
+BENCH = 20
+
+
+def rosters_body(teams: dict[int, dict[int, int]]) -> dict[str, object]:
+    """The league-level `mRoster` body, each player against the slot he holds."""
+    return {
+        "teams": [
+            {
+                "id": team_id,
+                "roster": {
+                    "entries": [
+                        {
+                            "playerId": player_id,
+                            "lineupSlotId": slot,
+                            "status": "NORMAL",
+                            "injuryStatus": "NORMAL",
+                            "playerPoolEntry": {
+                                "id": player_id,
+                                "status": "ONTEAM",
+                                "onTeamId": team_id,
+                                "lineupLocked": False,
+                                "rosterLocked": False,
+                                "tradeLocked": False,
+                                "player": {
+                                    "id": player_id,
+                                    "fullName": f"Player {player_id}",
+                                    "defaultPositionId": 2,
+                                    "eligibleSlots": [
+                                        QUARTERBACK,
+                                        RUNNING_BACK,
+                                        BENCH,
+                                    ],
+                                    "proTeamId": 12,
+                                    "injured": False,
+                                    "stats": [],
+                                },
+                            },
+                        }
+                        for player_id, slot in slots.items()
+                    ]
+                },
+            }
+            for team_id, slots in teams.items()
+        ]
+    }
+
+
+def answering(body: dict[str, object]) -> MockHandler:
+    return lambda request: httpx.Response(200, json=body)
+
+
+def typed(status_code: int, error_type: str, message: str) -> EspnStatusError:
+    return EspnStatusError(
+        "trade_propose", status_code, EspnErrorEnvelope((message,), error_type)
+    )
+
+
+def test_a_package_overfilling_a_position_is_named_rather_than_left_unclassified() -> (
+    None
+):
+    # ESPN refuses this on the receiving side, so an acceptance meets it as
+    # readily as an offer does, and the fix is a different package.
+    assert (
+        classify_trade_write_refusal(
+            typed(
+                409,
+                "TRAN_ROSTER_POSITION_LIMIT_EXCEEDED",
+                "Too many players with default position RB (maximum 8).",
+            )
+        )
+        is TradeWriteRefusal.ROSTER_LIMIT
+    )
+
+
+def test_ownership_and_a_missing_address_are_told_apart() -> None:
+    assert (
+        classify_trade_write_refusal(
+            typed(401, "AUTH_UNAUTHORIZED_FOR_TEAM", "Not your team.")
+        )
+        is TradeWriteRefusal.NOT_TEAM_OWNER
+    )
+    assert (
+        classify_trade_write_refusal(typed(404, "GENERAL_NOT_FOUND", "No."))
+        is TradeWriteRefusal.NOT_FOUND
+    )
+
+
+def test_a_type_this_has_no_grounds_for_is_reported_rather_than_guessed_at() -> None:
+    refusal = typed(409, "TRAN_SOMETHING_ESPN_KNOWS", "Player is trade locked.")
+
+    assert classify_trade_write_refusal(refusal) is TradeWriteRefusal.UNCLASSIFIED
+    assert refusal.detail == "Player is trade locked."
+
+
+async def plan(
+    handler: MockHandler, *, sends: list[int], receives: list[int]
+) -> tuple[TradeItem, ...]:
+    http = build_client(handler, clock=FakeClock())
+    try:
+        return await plan_trade(
+            http,
+            season=SEASON,
+            league_id=LEAGUE_ID,
+            team_id=TEAM_ID,
+            counterparty_team_id=OTHER_TEAM_ID,
+            sends=sends,
+            receives=receives,
+        )
+    finally:
+        await http.aclose()
+
+
+async def test_each_player_leaves_the_roster_actually_holding_him() -> None:
+    body = answering(
+        rosters_body(
+            {
+                TEAM_ID: {16800: RUNNING_BACK, 4429205: BENCH},
+                OTHER_TEAM_ID: {3139477: QUARTERBACK},
+            }
+        )
+    )
+
+    items = await plan(body, sends=[16800], receives=[3139477])
+
+    assert items == (
+        TradeItem(
+            player_id=16800,
+            from_team_id=TEAM_ID,
+            to_team_id=OTHER_TEAM_ID,
+            from_lineup_slot_id=RUNNING_BACK,
+        ),
+        TradeItem(
+            player_id=3139477,
+            from_team_id=OTHER_TEAM_ID,
+            to_team_id=TEAM_ID,
+            from_lineup_slot_id=QUARTERBACK,
+        ),
+    )
+
+
+async def test_a_player_named_on_the_wrong_side_is_refused_rather_than_offered() -> (
+    None
+):
+    # Offering a player the other team holds as though he were yours is an
+    # offer ESPN would answer, for an exchange nobody described.
+    body = answering(
+        rosters_body(
+            {TEAM_ID: {16800: RUNNING_BACK}, OTHER_TEAM_ID: {3139477: QUARTERBACK}}
+        )
+    )
+
+    with pytest.raises(
+        ValueError, match=f"team {TEAM_ID} is not holding player 3139477"
+    ):
+        await plan(body, sends=[3139477], receives=[])
+
+
+async def test_a_player_nobody_in_the_trade_holds_is_refused() -> None:
+    body = answering(
+        rosters_body(
+            {TEAM_ID: {16800: RUNNING_BACK}, OTHER_TEAM_ID: {3139477: QUARTERBACK}}
+        )
+    )
+
+    with pytest.raises(ValueError, match="is not holding player 4429205"):
+        await plan(body, sends=[], receives=[4429205])
+
+
+async def test_an_exchange_moving_nobody_is_refused() -> None:
+    body = answering(rosters_body({TEAM_ID: {}, OTHER_TEAM_ID: {}}))
+
+    with pytest.raises(ValueError, match="at least one player"):
+        await plan(body, sends=[], receives=[])
+
+
+async def test_the_offer_reaches_the_writes_host_as_one_item_per_player() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"id": OFFER_ID, "status": "PENDING"})
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        filed = await propose_trade(
+            http,
+            season=SEASON,
+            league_id=LEAGUE_ID,
+            team_id=TEAM_ID,
+            counterparty_team_id=OTHER_TEAM_ID,
+            scoring_period=5,
+            member_id=MEMBER_ID,
+            items=[
+                TradeItem(
+                    player_id=16800,
+                    from_team_id=TEAM_ID,
+                    to_team_id=OTHER_TEAM_ID,
+                    from_lineup_slot_id=RUNNING_BACK,
+                )
+            ],
+        )
+    finally:
+        await http.aclose()
+
+    (request,) = seen
+    assert filed == OFFER_ID
+    assert request.method == "POST"
+    assert request.url.host == "lm-api-writes.fantasy.espn.com"
+    assert request.url.path.endswith(
+        f"/seasons/{SEASON}/segments/0/leagues/{LEAGUE_ID}/transactions/"
+    )
+    assert json.loads(request.content) == {
+        "isLeagueManager": False,
+        "teamId": TEAM_ID,
+        "memberId": MEMBER_ID,
+        "type": "TRADE_PROPOSAL",
+        "executionType": "EXECUTE",
+        "scoringPeriodId": 5,
+        "items": [
+            {
+                "playerId": 16800,
+                "type": "TRADE",
+                "fromTeamId": TEAM_ID,
+                "toTeamId": OTHER_TEAM_ID,
+                "fromLineupSlotId": RUNNING_BACK,
+                "toLineupSlotId": BENCH,
+            }
+        ],
+    }
+
+
+async def answered(
+    action: str, *, body: dict[str, object], comment: str | None = None
+) -> tuple[httpx.Request, str | None]:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=body)
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        match action:
+            case "accept":
+                filed = await accept_trade(
+                    http,
+                    season=SEASON,
+                    league_id=LEAGUE_ID,
+                    team_id=TEAM_ID,
+                    scoring_period=5,
+                    member_id=MEMBER_ID,
+                    transaction_id=OFFER_ID,
+                )
+            case "cancel":
+                filed = await cancel_trade(
+                    http,
+                    season=SEASON,
+                    league_id=LEAGUE_ID,
+                    team_id=TEAM_ID,
+                    scoring_period=5,
+                    member_id=MEMBER_ID,
+                    transaction_id=OFFER_ID,
+                )
+            case _:
+                filed = await reject_trade(
+                    http,
+                    season=SEASON,
+                    league_id=LEAGUE_ID,
+                    team_id=TEAM_ID,
+                    scoring_period=5,
+                    member_id=MEMBER_ID,
+                    transaction_id=OFFER_ID,
+                    comment=comment,
+                )
+    finally:
+        await http.aclose()
+    (request,) = seen
+    return request, filed
+
+
+async def test_an_answer_names_the_offer_through_the_related_field() -> None:
+    # The earlier cancel attempts sent `id` and ESPN reported looking for an
+    # id it found null, so the field this names is the whole of the action.
+    for action in ("accept", "cancel", "reject"):
+        request, _ = await answered(action, body={"id": "answer", "status": "PENDING"})
+
+        sent = json.loads(request.content)
+        assert sent["relatedTransactionId"] == OFFER_ID
+        assert "id" not in sent
+        assert sent["items"] == []
+
+
+async def test_withdrawing_sends_the_proposal_s_own_type_and_a_cancelling_run() -> None:
+    request, _ = await answered("cancel", body={"id": "answer", "status": "CANCELED"})
+
+    sent = json.loads(request.content)
+    assert sent["type"] == "TRADE_PROPOSAL"
+    assert sent["executionType"] == "CANCEL"
+
+
+async def test_accepting_and_declining_each_send_their_own_type() -> None:
+    accepting, _ = await answered("accept", body={"id": "answer"})
+    declining, _ = await answered("reject", body={"id": "answer"})
+
+    assert json.loads(accepting.content)["type"] == "TRADE_ACCEPT"
+    assert json.loads(declining.content)["type"] == "TRADE_DECLINE"
+
+
+async def test_a_decline_carries_a_comment_only_where_there_is_one() -> None:
+    with_comment, _ = await answered(
+        "reject", body={"id": "answer"}, comment="Not this week."
+    )
+    without, _ = await answered("reject", body={"id": "answer"})
+
+    assert json.loads(with_comment.content)["comment"] == "Not this week."
+    assert "comment" not in json.loads(without.content)
+
+
+async def test_an_answer_naming_no_transaction_is_still_a_write_that_landed() -> None:
+    # A trade record is readable from the pending view under an id this never
+    # saw, so reporting the outcome unknown would send the agent reconciling a
+    # write ESPN took and acknowledged.
+    _, filed = await answered("accept", body={"status": "PENDING"})
+
+    assert filed is None
+
+
+async def test_a_status_espn_counts_as_a_failure_is_not_read_as_success() -> None:
+    with pytest.raises(EspnUnavailableError):
+        await answered(
+            "accept", body={"id": "answer", "status": "FAILED_INVALIDPLAYER"}
+        )

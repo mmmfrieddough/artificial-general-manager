@@ -5,7 +5,7 @@ state rather than a misconfiguration, and silence has to mean no writes.
 """
 
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Coroutine, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -13,9 +13,17 @@ from espn_fantasy import (
     BoardWriteRefusal,
     LineupMove,
     LineupWriteRefusal,
+    TradeItem,
+    TradeWriteRefusal,
+    accept_trade,
+    cancel_trade,
     classify_board_write_refusal,
     classify_lineup_write_refusal,
+    classify_trade_write_refusal,
     plan_lineup_change,
+    plan_trade,
+    propose_trade,
+    reject_trade,
     write_draft_board,
     write_lineup,
 )
@@ -177,3 +185,159 @@ async def submit_lineup(
         # observed.
         return LineupWrite(outcome="unacknowledged", moves=moves)
     return LineupWrite(outcome="accepted", moves=moves, transaction_id=filed)
+
+
+type TradeWriteReason = WriteMode | TradeWriteRefusal | Literal["cooling_down"]
+
+
+@dataclass(frozen=True)
+class TradeWrite:
+    """What became of one trade action.
+
+    Each action is submitted and classified on its own. Reaching one says
+    nothing about whether the next is permitted, which is the whole of what
+    separate gates means here.
+    """
+
+    outcome: WriteOutcome
+    offer: tuple[TradeItem, ...] = ()
+    """What the offer moves, planned against the rosters this submission read.
+    Empty on every action but a proposal, which has nothing to plan."""
+
+    transaction_id: str | None = None
+    """What ESPN filed the action under, where it accepted it and named one.
+    ESPN is not obliged to name one, so this being absent on an accepted write
+    means the record is read back rather than that anything went wrong."""
+
+    reason: TradeWriteReason | None = None
+
+    detail: str | None = None
+    """ESPN's own words for a refusal."""
+
+
+async def submit_trade_proposal(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    counterparty_team_id: int,
+    scoring_period: int,
+    member_id: str,
+    sends: Sequence[int],
+    receives: Sequence[int],
+    mode: WriteMode,
+) -> TradeWrite:
+    """Offer the trade once, and name what happened to it.
+
+    A dry run plans against the same fresh rosters and stops there, so what
+    comes back is the offer that would have been sent.
+    """
+    if mode == "disabled":
+        return TradeWrite(outcome="not_submitted", reason=mode)
+    try:
+        items = await plan_trade(
+            http,
+            season=season,
+            league_id=league_id,
+            team_id=team_id,
+            counterparty_team_id=counterparty_team_id,
+            sends=sends,
+            receives=receives,
+        )
+    except EspnCooldownError:
+        return TradeWrite(outcome="not_submitted", reason="cooling_down")
+    if mode == "dry_run":
+        return TradeWrite(outcome="not_submitted", offer=items, reason=mode)
+    return await _submitted(
+        propose_trade(
+            http,
+            season=season,
+            league_id=league_id,
+            team_id=team_id,
+            counterparty_team_id=counterparty_team_id,
+            scoring_period=scoring_period,
+            member_id=member_id,
+            items=items,
+        ),
+        offer=items,
+    )
+
+
+async def submit_trade_response(
+    http: EspnHttpClient,
+    *,
+    action: Literal["accept", "reject", "cancel"],
+    season: int,
+    league_id: int,
+    team_id: int,
+    scoring_period: int,
+    member_id: str,
+    transaction_id: str,
+    comment: str | None = None,
+    mode: WriteMode,
+) -> TradeWrite:
+    """Answer an outstanding offer once, and name what happened to it.
+
+    There is nothing to plan against a read here: the payload names the offer
+    and carries no state it does not intend to change. So a dry run has
+    nothing to report beyond not having sent, and whether the offer is still
+    outstanding is settled by ESPN's refusal rather than by a read taken here.
+    """
+    if mode != "enabled":
+        return TradeWrite(outcome="not_submitted", reason=mode)
+    write: Coroutine[None, None, str | None]
+    match action:
+        case "accept":
+            write = accept_trade(
+                http,
+                season=season,
+                league_id=league_id,
+                team_id=team_id,
+                scoring_period=scoring_period,
+                member_id=member_id,
+                transaction_id=transaction_id,
+            )
+        case "reject":
+            write = reject_trade(
+                http,
+                season=season,
+                league_id=league_id,
+                team_id=team_id,
+                scoring_period=scoring_period,
+                member_id=member_id,
+                transaction_id=transaction_id,
+                comment=comment,
+            )
+        case "cancel":
+            write = cancel_trade(
+                http,
+                season=season,
+                league_id=league_id,
+                team_id=team_id,
+                scoring_period=scoring_period,
+                member_id=member_id,
+                transaction_id=transaction_id,
+            )
+    return await _submitted(write)
+
+
+async def _submitted(
+    write: Coroutine[None, None, str | None], *, offer: tuple[TradeItem, ...] = ()
+) -> TradeWrite:
+    try:
+        filed = await write
+    except EspnCooldownError:
+        return TradeWrite(outcome="not_submitted", offer=offer, reason="cooling_down")
+    except EspnStatusError as refusal:
+        return TradeWrite(
+            outcome="refused",
+            offer=offer,
+            reason=classify_trade_write_refusal(refusal),
+            detail=refusal.detail,
+        )
+    except EspnUnavailableError:
+        # ESPN committing a write the client stopped waiting for has been
+        # observed.
+        return TradeWrite(outcome="unacknowledged", offer=offer)
+    return TradeWrite(outcome="accepted", offer=offer, transaction_id=filed)

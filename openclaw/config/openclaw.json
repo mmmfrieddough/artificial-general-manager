@@ -28,7 +28,11 @@
             "espn_get_players",
             "espn_get_available_players",
             "espn_submit_draft_board",
-            "espn_set_lineup"
+            "espn_set_lineup",
+            "espn_propose_trade",
+            "espn_cancel_trade",
+            "espn_accept_trade",
+            "espn_reject_trade"
           ],
           "exclude": ["prompts_*", "resources_*"]
         }

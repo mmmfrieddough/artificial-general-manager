@@ -1030,6 +1030,7 @@ previously guessed at as `id`:
 |---|---|---|---|
 | Accept an offer | `TRADE_ACCEPT` | `relatedTransactionId`, `teamId` = accepting team | yes |
 | Decline an offer | `TRADE_DECLINE` | `relatedTransactionId`, optional `comment` | yes |
+| Offer a trade | `TRADE_PROPOSAL` | one `TRADE` item per player, each naming both teams | yes, §7.3.2 |
 | Withdraw your own offer | `TRADE_PROPOSAL` | `relatedTransactionId`, `executionType: CANCEL` | yes, §7.3.1 |
 | Cancel a waiver claim | `WAIVER` | `relatedTransactionId`, `executionType: CANCEL` | no |
 | League manager approves | `TRADE_UPHOLD` | `relatedTransactionId`, `isLeagueManager: true` | no |
@@ -1061,6 +1062,54 @@ One field is worth noting for anyone reading a fresh proposal: the created
 record already carries `teamActions: {"3": "ACCEPTED"}`, the proposing team
 counted as having accepted its own offer. A reader treating that map as
 counterparty answers reads an unanswered offer as half agreed.
+
+#### 7.3.2 Making the offer
+
+**Observed on September 9, 2026**, filling the one row §7.3 never held: the
+table above says how to answer an offer, and the payload that creates one was
+never written down. Team 3 offered Jahmyr Gibbs for team 1's Puka Nacua and
+ESPN answered `200` at the first attempt:
+
+```
+POST {WRITES}/…/leagues/2078126874/transactions/
+{"isLeagueManager":false,"teamId":3,"memberId":"{SWID}","type":"TRADE_PROPOSAL",
+ "executionType":"EXECUTE","scoringPeriodId":1,
+ "items":[{"playerId":4429795,"type":"TRADE","fromTeamId":3,"toTeamId":1,
+           "fromLineupSlotId":2,"toLineupSlotId":20},
+          {"playerId":4426515,"type":"TRADE","fromTeamId":1,"toTeamId":3,
+           "fromLineupSlotId":4,"toLineupSlotId":20}]}
+→ 200, id 8c363307-…
+```
+
+**One item per player, each naming both teams.** The item type is `TRADE`, the
+one §7.1 lists among the actions a read reports. `fromTeamId` and `toTeamId`
+run opposite ways on the two sides of the exchange, so the direction is carried
+per player rather than by the offer as a whole. Nothing in the body names the
+counterparty apart from those item fields.
+
+`fromLineupSlotId` was sent as the slot each player actually held, read
+immediately before the write, and `toLineupSlotId` as the bench for both.
+Whether ESPN requires either is untested: the accepted shape is the one that
+was sent, and no narrower one was tried.
+
+`mPendingTransactions` returned the offer immediately, carrying both items with
+the same player ids and team directions.
+
+The withdrawal in §7.3.1 was then exercised again through the same path and
+answered `200`, and the pending view went back to empty. So the whole
+propose-and-withdraw round trip leaves no roster changed and nothing
+outstanding, which is what makes it the cheapest live exercise of this surface.
+
+**A decline was exercised the same day** and answered `200`, and the pending
+view went back to empty. The offer it declined still reads `PENDING` in the
+history, as §7.2 records.
+
+**One refusal type on this surface is now named.** Accepting an offer that
+would leave the receiving roster over a position limit was refused
+`409 TRAN_ROSTER_POSITION_LIMIT_EXCEEDED`, "Too many players with default
+position RB (maximum 8)." The limit is the roster's rather than a lineup
+slot's, so it is a different type than the `TRAN_ROSTER_SLOT_LIMIT_EXCEEDED`
+a lineup write meets, and the side that breaches it is the one receiving.
 
 ### 7.4 What a team outside the trade sees
 
