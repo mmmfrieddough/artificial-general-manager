@@ -438,3 +438,21 @@ async def test_an_answer_espn_named_no_record_for_is_still_reported_accepted() -
     )
 
     assert answered == TradeWrite(outcome="accepted", transaction_id=None)
+
+
+@pytest.mark.anyio
+async def test_a_failure_espn_reports_inside_a_success_is_refused_not_unknown() -> None:
+    # `unacknowledged` tells the agent to go and reconcile, and the tools then
+    # forbid the resend a refusal permits, so this outcome decides both.
+    answered = await respond(
+        lambda request: httpx.Response(
+            200, json={"id": "answer", "status": "FAILED_INVALIDPLAYER"}
+        ),
+        "enabled",
+    )
+
+    assert answered == TradeWrite(
+        outcome="refused",
+        reason=TradeWriteRefusal.UNCLASSIFIED,
+        detail="ESPN filed the write FAILED_INVALIDPLAYER",
+    )

@@ -1065,7 +1065,7 @@ counterparty answers reads an unanswered offer as half agreed.
 
 #### 7.3.2 Making the offer
 
-**Observed on September 9, 2026**, filling the one row §7.3 never held: the
+**Observed on September 8, 2026**, filling the one row §7.3 never held: the
 table above says how to answer an offer, and the payload that creates one was
 never written down. Team 3 offered Jahmyr Gibbs for team 1's Puka Nacua and
 ESPN answered `200` at the first attempt:

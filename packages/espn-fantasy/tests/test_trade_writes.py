@@ -15,11 +15,7 @@ from espn_fantasy import (
     propose_trade,
     reject_trade,
 )
-from espn_fantasy.transport import (
-    EspnErrorEnvelope,
-    EspnStatusError,
-    EspnUnavailableError,
-)
+from espn_fantasy.transport import EspnErrorEnvelope, EspnStatusError
 
 pytestmark = pytest.mark.anyio
 
@@ -264,7 +260,7 @@ async def test_the_offer_reaches_the_writes_host_as_one_item_per_player() -> Non
 
 
 async def answered(
-    action: str, *, body: dict[str, object], comment: str | None = None
+    action: str, *, body: dict[str, object]
 ) -> tuple[httpx.Request, str | None]:
     seen: list[httpx.Request] = []
 
@@ -304,7 +300,6 @@ async def answered(
                     scoring_period=5,
                     member_id=MEMBER_ID,
                     transaction_id=OFFER_ID,
-                    comment=comment,
                 )
     finally:
         await http.aclose()
@@ -340,14 +335,24 @@ async def test_accepting_and_declining_each_send_their_own_type() -> None:
     assert json.loads(declining.content)["type"] == "TRADE_DECLINE"
 
 
-async def test_a_decline_carries_a_comment_only_where_there_is_one() -> None:
-    with_comment, _ = await answered(
-        "reject", body={"id": "answer"}, comment="Not this week."
-    )
-    without, _ = await answered("reject", body={"id": "answer"})
+async def test_a_decline_says_nothing_to_the_counterparty() -> None:
+    # ESPN accepts a comment on a decline, which reaches the other manager as
+    # free prose. Nothing here composes one, so nothing here can assert
+    # something the agent does not know.
+    declining, _ = await answered("reject", body={"id": "answer"})
 
-    assert json.loads(with_comment.content)["comment"] == "Not this week."
-    assert "comment" not in json.loads(without.content)
+    assert "comment" not in json.loads(declining.content)
+
+
+async def test_a_player_named_twice_would_go_out_as_two_items_and_is_refused() -> None:
+    body = answering(
+        rosters_body(
+            {TEAM_ID: {16800: RUNNING_BACK}, OTHER_TEAM_ID: {3139477: QUARTERBACK}}
+        )
+    )
+
+    with pytest.raises(ValueError, match="named twice"):
+        await plan(body, sends=[16800, 16800], receives=[])
 
 
 async def test_an_answer_naming_no_transaction_is_still_a_write_that_landed() -> None:
@@ -359,8 +364,12 @@ async def test_an_answer_naming_no_transaction_is_still_a_write_that_landed() ->
     assert filed is None
 
 
-async def test_a_status_espn_counts_as_a_failure_is_not_read_as_success() -> None:
-    with pytest.raises(EspnUnavailableError):
+async def test_a_status_espn_counts_as_a_failure_is_a_refusal_not_an_unknown() -> None:
+    # Reporting this unknown would send the agent reconciling a write that
+    # definitively did not land, and forbid the resend a refusal permits.
+    with pytest.raises(EspnStatusError) as refused:
         await answered(
             "accept", body={"id": "answer", "status": "FAILED_INVALIDPLAYER"}
         )
+
+    assert refused.value.detail == "ESPN filed the write FAILED_INVALIDPLAYER"

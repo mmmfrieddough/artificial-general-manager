@@ -202,7 +202,7 @@ class TradeWrite:
     outcome: WriteOutcome
     offer: tuple[TradeItem, ...] = ()
     """What the offer moves, planned against the rosters this submission read.
-    Empty on every action but a proposal, which has nothing to plan."""
+    Empty where nothing was planned, which is every action but a proposal."""
 
     transaction_id: str | None = None
     """What ESPN filed the action under, where it accepted it and named one.
@@ -274,7 +274,6 @@ async def submit_trade_response(
     scoring_period: int,
     member_id: str,
     transaction_id: str,
-    comment: str | None = None,
     mode: WriteMode,
 ) -> TradeWrite:
     """Answer an outstanding offer once, and name what happened to it.
@@ -307,7 +306,6 @@ async def submit_trade_response(
                 scoring_period=scoring_period,
                 member_id=member_id,
                 transaction_id=transaction_id,
-                comment=comment,
             )
         case "cancel":
             write = cancel_trade(

@@ -1601,10 +1601,13 @@ def build_server(
         )
 
     async def trade_response(
-        action: Literal["accept", "reject", "cancel"],
-        transaction_id: str,
-        comment: str | None = None,
+        action: Literal["accept", "reject", "cancel"], transaction_id: str
     ) -> TradeResult:
+        mode = configured_write_mode()
+        if mode != "enabled":
+            # The period below is read from ESPN, so a mode that sends nothing
+            # answers without a request rather than spending one to say so.
+            return _trade_result(TradeWrite(outcome="not_submitted", reason=mode))
         installation = read_installation()
         credentials = read_credentials()
         league = await read_league(
@@ -1620,8 +1623,7 @@ def build_server(
                 scoring_period=league.current_scoring_period,
                 member_id=credentials.swid,
                 transaction_id=transaction_id,
-                comment=comment,
-                mode=configured_write_mode(),
+                mode=mode,
             )
         )
 
@@ -1663,9 +1665,10 @@ def build_server(
         `accepted`: ESPN took the offer and said so. `transaction_id` is what
         it filed the offer under, where ESPN named one; where it did not, read
         the offer back from `espn_get_pending_transactions` for its id.
-        `refused`: it did not land, and nothing was offered. `reason` names
-        the condition where this can name one, and `detail` is ESPN's own
-        words for it, which is usually the only thing that says why.
+        `refused`: it did not land, so no offer stands and nothing moved.
+        `offer` is still the package ESPN turned down. `reason` names the
+        condition where this can name one, and `detail` is ESPN's own words
+        for it, which is usually the only thing that says why.
         `unacknowledged`: it may have landed. Settle it by reading the pending
         transactions back, never by sending it again: a second send is a
         second offer.
@@ -1674,6 +1677,9 @@ def build_server(
         permits no writes or plans them without sending, and `cooling_down`
         where the adapter is holding back from ESPN.
         """
+        mode = configured_write_mode()
+        if mode == "disabled":
+            return _trade_result(TradeWrite(outcome="not_submitted", reason=mode))
         installation = read_installation()
         credentials = read_credentials()
         league = await read_league(
@@ -1690,7 +1696,7 @@ def build_server(
                 member_id=credentials.swid,
                 sends=you_send,
                 receives=you_receive,
-                mode=configured_write_mode(),
+                mode=mode,
             )
         )
 
@@ -1719,8 +1725,10 @@ def build_server(
         `unacknowledged`: it may have landed. Settle it by reading the pending
         transactions back rather than by sending it again.
         `not_submitted`: it never reached ESPN. `reason` is the write mode
-        where this installation permits no writes, and `cooling_down` where
-        the adapter is holding back from ESPN.
+        where this installation permits no writes or plans them without
+        sending, and `cooling_down` where the adapter is holding back from
+        ESPN. There is nothing to preview here, so a dry run reports only that
+        it sent nothing.
         """
         return await trade_response("cancel", transaction_id)
 
@@ -1752,20 +1760,21 @@ def build_server(
         `unacknowledged`: it may have landed. Settle it by reading the pending
         transactions back rather than by sending it again.
         `not_submitted`: it never reached ESPN. `reason` is the write mode
-        where this installation permits no writes, and `cooling_down` where
-        the adapter is holding back from ESPN.
+        where this installation permits no writes or plans them without
+        sending, and `cooling_down` where the adapter is holding back from
+        ESPN. There is nothing to preview here, so a dry run reports only that
+        it sent nothing.
         """
         return await trade_response("accept", transaction_id)
 
     @server.tool()
-    async def espn_reject_trade(
-        transaction_id: str, comment: str | None = None
-    ) -> TradeResult:
+    async def espn_reject_trade(transaction_id: str) -> TradeResult:
         """Decline an offer another team made to this one.
 
         `transaction_id` is the offer's own id, as
-        `espn_get_pending_transactions` reports it. `comment` reaches the
-        counterparty and is sent only where there is one.
+        `espn_get_pending_transactions` reports it. The decline carries no
+        message to the counterparty; ESPN accepts one and nothing here sends
+        it.
 
         Declining does not touch the offer it declines. The offer goes on
         reading pending in the transaction history for good, and what settles
@@ -1788,10 +1797,12 @@ def build_server(
         `unacknowledged`: it may have landed. Settle it by reading the pending
         transactions back rather than by sending it again.
         `not_submitted`: it never reached ESPN. `reason` is the write mode
-        where this installation permits no writes, and `cooling_down` where
-        the adapter is holding back from ESPN.
+        where this installation permits no writes or plans them without
+        sending, and `cooling_down` where the adapter is holding back from
+        ESPN. There is nothing to preview here, so a dry run reports only that
+        it sent nothing.
         """
-        return await trade_response("reject", transaction_id, comment)
+        return await trade_response("reject", transaction_id)
 
     return server
 

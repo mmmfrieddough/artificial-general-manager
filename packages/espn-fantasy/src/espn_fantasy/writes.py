@@ -20,6 +20,7 @@ from .transactions import (
 )
 from .transport import (
     EspnCooldownError,
+    EspnErrorEnvelope,
     EspnHttpClient,
     EspnStatusError,
     EspnUnavailableError,
@@ -304,6 +305,10 @@ TRADE_REJECT = "trade_reject"
 TRADE_ITEM = "TRADE"
 """The item type that moves a player between two rosters."""
 
+REFUSAL_IN_A_SUCCESSFUL_ANSWER = 200
+"""What a refusal ESPN reports inside an otherwise successful answer carries as
+its status, since the answer that carried it succeeded."""
+
 
 class TradeWriteRefusal(StrEnum):
     """Why a trade write did not land."""
@@ -411,6 +416,10 @@ async def plan_trade(
                     from_lineup_slot_id=slot,
                 )
             )
+    named = [item.player_id for item in items]
+    twice = sorted({player_id for player_id in named if named.count(player_id) > 1})
+    if twice:
+        raise ValueError(f"named twice: {twice}")
     return tuple(items)
 
 
@@ -419,14 +428,22 @@ def _filed(operation: str, payload: object) -> str | None:
 
     A trade answer that names none is not an unknown outcome: ESPN took the
     write and said so, and the record is readable from the pending view under
-    an id this never saw. What is refused is an answer naming a status ESPN's
-    own table counts as a failure, which is a write that did not land however
-    the request was answered.
+    an id this never saw.
+
+    An answer naming a status ESPN's own table counts as a failure is a write
+    that did not land, however the request itself was answered, so it is
+    raised as the refusal it is rather than as an unknown outcome. It travels
+    as a status error carrying the code ESPN answered with, because what makes
+    it a refusal is the body rather than the code.
     """
     record = payload if isinstance(payload, Mapping) else {}
     status = record.get("status")
     if status is not None and status not in STANDING_STATUSES:
-        raise EspnUnavailableError(operation, f"ESPN filed the write {status}")
+        raise EspnStatusError(
+            operation,
+            REFUSAL_IN_A_SUCCESSFUL_ANSWER,
+            EspnErrorEnvelope((f"ESPN filed the write {status}",), None),
+        )
     filed = record.get("id")
     return filed if isinstance(filed, str) else None
 
@@ -456,8 +473,9 @@ async def _post_transaction(
         if reached_espn:
             # A write ESPN never acknowledged may still have landed, so what
             # was cached before it is no longer evidence of what is stored.
-            # An accepted trade executes at once in a league that reviews for
-            # no hours, so the rosters go with the transaction views.
+            # The rosters go with the transaction views because a player named
+            # in an outstanding trade reads as trade locked, which every one of
+            # these actions starts or ends.
             for dataset in (PENDING_READ, TRANSACTIONS_READ, ROSTER_READ, ROSTERS_READ):
                 http.invalidate(dataset)
     return _filed(operation, payload)
@@ -582,7 +600,6 @@ async def reject_trade(
     scoring_period: int,
     member_id: str,
     transaction_id: str,
-    comment: str | None = None,
 ) -> str | None:
     """Decline an offer made to this team, and return the record ESPN filed.
 
@@ -590,24 +607,22 @@ async def reject_trade(
     pending in the history indefinitely. What settles it is this record
     pointing back at it.
 
-    `comment` reaches the counterparty and is omitted where there is none.
+    ESPN also accepts a `comment` on a decline, which reaches the counterparty
+    as free prose. Nothing here sends one.
     """
-    body: dict[str, object] = {
-        "isLeagueManager": False,
-        "teamId": team_id,
-        "memberId": member_id,
-        "type": TRADE_DECLINED,
-        "executionType": "EXECUTE",
-        "scoringPeriodId": scoring_period,
-        "relatedTransactionId": transaction_id,
-        "items": [],
-    }
-    if comment is not None:
-        body["comment"] = comment
     return await _post_transaction(
         http,
         operation=TRADE_REJECT,
         season=season,
         league_id=league_id,
-        body=body,
+        body={
+            "isLeagueManager": False,
+            "teamId": team_id,
+            "memberId": member_id,
+            "type": TRADE_DECLINED,
+            "executionType": "EXECUTE",
+            "scoringPeriodId": scoring_period,
+            "relatedTransactionId": transaction_id,
+            "items": [],
+        },
     )
