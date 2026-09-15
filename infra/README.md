@@ -56,6 +56,19 @@ delivered file achieves nothing, because a store that already exists is what the
 release reads. The turn at the end of the run is what says whether it
 authenticates.
 
+Where a replacement seed is refused as well, logging in on the host is the way
+back. Over SSH, as the gateway's own user and with its environment:
+
+```console
+$ openclaw models auth --agent main login --provider openai --device-code
+```
+
+It prints a URL and a short code to enter in a browser anywhere, and waits
+fifteen minutes. It persists the credential and then exits non-zero, because the
+last thing it tries is to record the provider in `openclaw.json`, which
+`OPENCLAW_NIX_MODE=1` refuses. That failure is after the write, so check the
+auth store rather than the exit status.
+
 ## Teardown
 
 `teardown` asks for the host name to be typed back before it does anything, and
