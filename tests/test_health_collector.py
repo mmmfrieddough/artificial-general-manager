@@ -255,7 +255,12 @@ def test_the_owner_turn_line_counts_channel_sessions_and_nothing_else(
     assert collect.read_last_activity(state_dir, None) is None
 
 
-def _auth_store(tmp_path: Path, profiles: dict[str, Any]) -> Path:
+def _auth_store(
+    tmp_path: Path, profiles: dict[str, Any], *, stored: Any = None
+) -> Path:
+    """The runtime's auth store as it lays it out. `stored` replaces the whole
+    row, for the shapes the runtime would not write but the collector still has
+    to survive."""
     state_dir = tmp_path / "state"
     agent = state_dir / "agents" / "main" / "agent"
     agent.mkdir(parents=True)
@@ -263,7 +268,11 @@ def _auth_store(tmp_path: Path, profiles: dict[str, Any]) -> Path:
     connection.execute("create table auth_profile_store (store_json text)")
     connection.execute(
         "insert into auth_profile_store values (?)",
-        (json.dumps({"version": 1, "profiles": profiles}),),
+        (
+            json.dumps(
+                {"version": 1, "profiles": profiles} if stored is None else stored
+            ),
+        ),
     )
     connection.commit()
     connection.close()
@@ -368,17 +377,11 @@ def test_a_store_holding_something_other_than_an_object_does_not_kill_the_push(
 ) -> None:
     """An uncaught error here pushes nothing at all, so the deployment goes
     dark until the check's grace lapses and pages with no body to read."""
-    config = _config(tmp_path)
-    store = tmp_path / "state"
-    agent = store / "agents" / "main" / "agent"
-    agent.mkdir(parents=True)
-    connection = sqlite3.connect(agent / "openclaw-agent.sqlite")
-    connection.execute("create table auth_profile_store (store_json text)")
-    connection.execute("insert into auth_profile_store values ('[]')")
-    connection.commit()
-    connection.close()
+    store = _auth_store(tmp_path, {}, stored=[])
 
-    assert collect.read_credential(store, config).absent == "no openai profile"
+    assert collect.read_credential(store, _config(tmp_path)).absent == (
+        "no openai profile"
+    )
 
 
 def test_no_configured_model_is_neither_reported_nor_alarmed(

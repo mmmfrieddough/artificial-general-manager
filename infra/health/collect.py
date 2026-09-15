@@ -29,8 +29,14 @@ from fantasy_state import (
     profile_path,
     state_path,
 )
+from fantasy_state.store import open_database
 
 AGENT = "main"
+
+PROBE_SESSION = f"agent:{AGENT}:deploy-"
+"""Prefix of the session keys the deploy's own context probe opens. Its turns
+complete like any other, so counting them would let a deploy stand in for the
+wake it restarted."""
 
 DISK_ALARM = 0.90
 """Fraction of the filesystem in use past which the owner is paged."""
@@ -40,24 +46,16 @@ STALE_AFTER = 6 * POLL_INTERVAL
 failing to work: six polls lost in a row rather than one slow one."""
 
 TICK_GRACE = 3600.0
-"""Seconds past the reconciliation cadence before the tick counts as overdue.
-A tick's own turn takes minutes, and the floor below already absorbs a gateway
-restart pushing the next one a full interval out."""
+"""Seconds past the reconciliation cadence before a turn that should have run
+counts as overdue. A turn takes minutes, and the floor below already absorbs a
+gateway restart pushing the next one a full interval out. Every state only a
+completed turn writes is measured against this same deadline."""
 
 LOOPING_RESTARTS = 3
 RECENT_RESTART = 600.0
 """A unit restarted this many times whose latest start is this recent is
 crash-looping. The start limit does not catch one that runs for more than a
 moment before dying, and it reads as active or activating on every sample."""
-
-CREDENTIAL_SETTLE = 1800.0
-"""Seconds after the gateway starts before a missing credential is a failure.
-The runtime writes its auth store when it first resolves auth, which is a turn
-rather than a startup, so a rebuilt host legitimately holds none for a while."""
-
-BUSY_TIMEOUT_MS = 5000
-"""Milliseconds a read waits on a writer holding the file, matching what
-`fantasy_state` opens its own read-only connections with."""
 
 RUNNING = frozenset({"active", "activating", "reloading", "deactivating"})
 """Unit states that are not a failure. The two transitions are what a restart
@@ -134,6 +132,11 @@ class Tick:
     alone says a turn was attempted rather than that one finished. A session
     carrying token counts has reached the model at least once, which is what
     makes its writes evidence.
+
+    Any turn counts, not only the wake's. What is being asked is whether the
+    runtime can still finish one, and an owner's turn answers that as well as a
+    scheduled one does. The wake is what puts a floor under how long the
+    question can go unanswered.
     """
 
     interval: float | None
@@ -279,15 +282,23 @@ def read_last_activity(state_dir: Path, config: Path | None) -> float | None:
     return _newest(arrived, "lastInteractionAt")
 
 
+def _configured(config: Path | None) -> dict[str, Any]:
+    """The configuration as a mapping, or an empty one where there is nothing
+    readable there. A collector that raised on a malformed configuration would
+    push nothing at all, which is worse than reporting less."""
+    if config is None:
+        return {}
+    try:
+        payload = json.loads(config.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
 def read_channels(config: Path | None) -> tuple[str, ...]:
     """The channels the configuration enables, so the line above follows the
     configuration rather than a second list of channel names kept here."""
-    if config is None:
-        return ()
-    try:
-        channels = json.loads(config.read_text(encoding="utf-8"))["channels"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return ()
+    channels = _configured(config).get("channels")
     if not isinstance(channels, dict):
         return ()
     return tuple(
@@ -303,7 +314,7 @@ def read_tick(state_dir: Path, config: Path | None) -> Tick:
     completed = [
         entry
         for key, entry in _named_sessions(state_dir)
-        if not key.startswith(f"agent:{AGENT}:deploy-") and _reached_the_model(entry)
+        if not key.startswith(PROBE_SESSION) and _reached_the_model(entry)
     ]
     return Tick(
         interval=read_tick_interval(config),
@@ -327,7 +338,7 @@ def read_credential(state_dir: Path, config: Path | None) -> Credential:
         return Credential(provider, None, absent="no auth store")
     try:
         expires = _stored_expiry(store, provider)
-    except (sqlite3.Error, ValueError, AttributeError) as failure:
+    except (sqlite3.Error, ValueError, TypeError) as failure:
         return Credential(provider, None, unreadable=str(failure))
     if expires is None:
         return Credential(provider, None, absent=f"no {provider} profile")
@@ -338,12 +349,12 @@ def _stored_expiry(store: Path, provider: str) -> float | None:
     """The furthest access-token expiry across this provider's profiles.
 
     Read-only, because the gateway owns this file and writes to it whenever it
-    renews, and with the same wait every other read-only open in this project
-    takes so that a writer holding the file is waited on rather than reported.
+    renews. Through the project's own opener, which waits on a writer holding
+    the file rather than reporting it busy; the runtime owns this schema, so
+    there are no migrations of ours to hand it.
     """
-    connection = sqlite3.connect(f"file:{store}?mode=ro", uri=True)
+    connection = open_database(store, (), readonly=True)
     try:
-        connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
         rows = connection.execute(
             "select store_json from auth_profile_store"
         ).fetchall()
@@ -371,28 +382,26 @@ def _stored_expiry(store: Path, provider: str) -> float | None:
 def read_model_provider(config: Path | None) -> str | None:
     """The provider half of the configured model, so the alarm and the runtime
     cannot disagree about which credential matters."""
-    if config is None:
+    model = _agent_default(config, "model")
+    if not isinstance(model, str):
         return None
-    try:
-        payload = json.loads(config.read_text(encoding="utf-8"))
-        model = payload["agents"]["defaults"]["model"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    provider, _, _ = str(model).partition("/")
+    provider, _, _ = model.partition("/")
     return provider or None
 
 
 def read_tick_interval(config: Path | None) -> float | None:
     """The configured wake cadence, from the file that configures it, so the
     alarm cannot be measuring against a second copy of the value."""
-    if config is None:
+    heartbeat = _agent_default(config, "heartbeat")
+    if not isinstance(heartbeat, dict):
         return None
-    try:
-        payload = json.loads(config.read_text(encoding="utf-8"))
-        every = payload["agents"]["defaults"]["heartbeat"]["every"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    return _seconds(every)
+    return _seconds(heartbeat.get("every"))
+
+
+def _agent_default(config: Path | None, key: str) -> Any:
+    defaults = _configured(config).get("agents", {})
+    defaults = defaults.get("defaults") if isinstance(defaults, dict) else None
+    return defaults.get(key) if isinstance(defaults, dict) else None
 
 
 def _seconds(value: object) -> float | None:
@@ -493,12 +502,22 @@ def tick_overdue(facts: Facts) -> float | None:
     gateway that has just come up owes nothing for a full interval, so a
     reboot and a deploy pass without paging the owner.
     """
+    return _overdue_since(facts, facts.tick.last_run)
+
+
+def _overdue_since(facts: Facts, *stamps: float | None) -> float | None:
+    """How far past the wake deadline the latest of these stamps is.
+
+    The deadline is one cadence and its grace, measured from the later of the
+    stamps and the gateway's own start, because a restart pushes the next wake
+    a full interval out. Given no stamp at all this answers how long a wake has
+    been owed since the gateway came up, which is what a state only a turn
+    writes is waiting on.
+    """
     interval = facts.tick.interval
     if interval is None:
         return None
-    candidates = [
-        stamp for stamp in (facts.tick.last_run, _gateway_started(facts)) if stamp
-    ]
+    candidates = [stamp for stamp in (*stamps, _gateway_started(facts)) if stamp]
     if not candidates:
         return None
     age = facts.collected_at - max(candidates)
@@ -509,11 +528,12 @@ def credential_failures(facts: Facts) -> list[str]:
     """Whether the agent still holds a model credential, and whether the
     runtime is still renewing it.
 
-    A missing profile is reported at once: it is the state the runtime reaches
-    when it has no credential to offer, and no waiting makes it better. A
-    stored expiry in the past is only a failure once it is older than the wake
-    cadence, because renewal happens on the next turn rather than on a clock,
-    and a host between wakes is legitimately carrying one.
+    Both states wait on the same deadline the wake does, because the runtime
+    writes this store on a turn rather than on a clock. A host that has just
+    come up has not owed one yet, whether the store is missing entirely or
+    holds an expiry the next turn will renew. Where the gateway's start is not
+    known, which is a run given no units rather than the timer's, nothing is
+    owed and these report without alarming.
     """
     credential = facts.credential
     if credential.unreadable is not None:
@@ -524,10 +544,8 @@ def credential_failures(facts: Facts) -> list[str]:
                 " journalctl -u agm-health.service, then redeploy"
             )
         ]
-    started = _gateway_started(facts)
-    settled = started is None or facts.collected_at - started > CREDENTIAL_SETTLE
     if credential.absent is not None:
-        if not settled:
+        if _overdue_since(facts) is None:
             return []
         return [
             (
@@ -537,14 +555,7 @@ def credential_failures(facts: Facts) -> list[str]:
                 " again"
             )
         ]
-    interval = facts.tick.interval
-    if credential.expires is None or interval is None:
-        return []
-    # From the later of the expiry and the gateway's start, because a restart
-    # pushes the wake that renews it a full interval out.
-    floor = max([credential.expires, *([started] if started else [])])
-    stale = facts.collected_at - floor
-    if stale <= interval + TICK_GRACE:
+    if credential.expires is None or _overdue_since(facts, credential.expires) is None:
         return []
     stale = facts.collected_at - credential.expires
     return [
@@ -617,7 +628,9 @@ def _credential_line(facts: Facts) -> str:
         return f"model: {credential.provider}, auth store unreadable"
     if credential.absent is not None:
         return f"model: no credential ({credential.absent})"
-    remaining = (credential.expires or 0) - facts.collected_at
+    if credential.expires is None:
+        return f"model: {credential.provider}, expiry unknown"
+    remaining = credential.expires - facts.collected_at
     if remaining < 0:
         return f"model: {credential.provider}, renewal due {_duration(-remaining)} ago"
     return f"model: {credential.provider}, renews in {_duration(remaining)}"

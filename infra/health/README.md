@@ -44,9 +44,9 @@ quiet: quiet is normal on a bye and in February.
 | no ESPN read has succeeded | six of the events service's polls since the newest read, or since the league was bound where nothing has been read yet. Only while a league is bound with a pair | check the events service; if ESPN refuses the pair, rotate the cookies through `owner_setup` |
 | the read cache cannot be read | any error opening or querying it | read the collector's journal, then redeploy |
 | the reconciliation wake is overdue | an hour past its configured cadence, measured from the later of its last run and the gateway's own start | read the gateway's journal, then restart it or redeploy |
-| the agent holds no model credential | no profile for the configured provider, or no auth store, once the gateway has been up half an hour. The runtime writes that store on a turn rather than at startup, so a rebuilt host holds none for a while | redeploy, which seeds one; if it stays absent, replace `CODEX_AUTH_JSON`, delete the auth store, and deploy again |
+| the agent holds no model credential | no profile for the configured provider, or no auth store, once a wake has been owed since the gateway started. The runtime writes that store on a turn rather than at startup, so a rebuilt host holds none until one runs | redeploy, which seeds one; if it stays absent, replace `CODEX_AUTH_JSON`, delete the auth store, and deploy again |
 | the collector cannot read the auth store | any error opening or querying it | read the collector's journal, then redeploy. Never the remedy above: the credential may be perfectly good |
-| the model credential is not being renewed | its stored expiry is older than the wake cadence plus the same hour of grace, measured from the later of that expiry and the gateway's own start | read the gateway's journal for the refresh failure, then replace `CODEX_AUTH_JSON`, delete the auth store, and deploy again |
+| the model credential is not being renewed | its stored expiry is past the same deadline, measured from the later of that expiry and the gateway's own start | read the gateway's journal for the refresh failure, then replace `CODEX_AUTH_JSON`, delete the auth store, and deploy again |
 
 The two transitions are not failures because they are what a restart looks
 like for a few seconds, and a deploy restarts the gateway. A crash loop is
@@ -77,6 +77,12 @@ a restart pushes the next wake a full interval out. Without that, every deploy
 and every reboot would page an hour after the cadence elapsed. Nothing here
 raises the cadence to shorten detection: the wake does real work, and what it
 costs is a scheduling decision rather than a monitoring one.
+
+Both credential alarms are measured against the wake's own deadline rather than
+against a window of their own. The runtime writes that store on a turn, so the
+question each of them is really asking is whether a turn should have happened by
+now, which is the question the cadence already answers. A second window here
+would be a copy of the cadence that nothing keeps in step with it.
 
 The owner-or-channel turn line is carried but never alarmed: those turns follow
 the owner and have no promised cadence, so any window wide enough to avoid a
