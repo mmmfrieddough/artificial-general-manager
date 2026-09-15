@@ -6,6 +6,7 @@ already reached where it must not. None of these leaves another trace.
 import importlib.util
 import json
 import os
+import sqlite3
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -84,6 +85,7 @@ def _facts(collect: ModuleType, **overrides: Any) -> Any:
         "files": collect.read_file_sizes(),
         "units": (collect.Unit(GATEWAY, "active", "running", 0, 86000.0),),
         "espn": collect.read_espn(),
+        "credential": collect.Credential(provider="openai", expires=NOW + 9 * 86400),
         "last_activity": NOW - 600,
         "tick": collect.Tick(interval=SIX_HOURS, last_run=NOW - 600),
         "gateway_unit": GATEWAY,
@@ -186,6 +188,157 @@ def test_the_cadence_is_read_from_the_configuration_that_sets_it(
     assert collect._seconds("30m") == 1800
     assert collect._seconds("1d") == 86400
     assert collect._seconds("later") is None
+
+
+def _sessions(tmp_path: Path, index: dict[str, Any]) -> Path:
+    state_dir = tmp_path / "state"
+    sessions = state_dir / "agents" / "main" / "sessions"
+    sessions.mkdir(parents=True)
+    (sessions / "sessions.json").write_text(json.dumps(index), encoding="utf-8")
+    return state_dir
+
+
+def test_a_turn_that_reached_no_model_is_not_evidence_the_wake_ran(
+    collect: ModuleType, tmp_path: Path
+) -> None:
+    """The failure this alarm exists for writes `updatedAt` on its way past.
+    Reading that field alone reports a healthy wake for as long as the turns
+    keep failing, which is exactly as long as nobody is being told."""
+    state_dir = _sessions(
+        tmp_path,
+        {
+            "agent:main:main": {
+                "updatedAt": (NOW - 60) * 1000,
+                "totalTokens": 0,
+                "model": None,
+            },
+            "agent:main:telegram:1": {
+                "updatedAt": (NOW - 20 * 3600) * 1000,
+                "totalTokens": 41576,
+                "model": "gpt-5.6-sol",
+            },
+        },
+    )
+
+    assert collect.read_tick(state_dir, None).last_run == NOW - 20 * 3600
+
+
+def test_the_owner_turn_line_reads_an_arriving_message_not_the_deploy_probe(
+    collect: ModuleType, tmp_path: Path
+) -> None:
+    """The probe is the deployment talking to itself, so counting it reports
+    the last deploy as owner traffic and hides how long the owner has been
+    unanswered."""
+    state_dir = _sessions(
+        tmp_path,
+        {
+            "agent:main:deploy-20260909-235951": {
+                "lastInteractionAt": (NOW - 60) * 1000
+            },
+            "agent:main:telegram:1": {"lastInteractionAt": (NOW - 900) * 1000},
+        },
+    )
+
+    assert collect.read_last_activity(state_dir) == NOW - 900
+
+
+def _auth_store(tmp_path: Path, profiles: dict[str, Any]) -> Path:
+    state_dir = tmp_path / "state"
+    agent = state_dir / "agents" / "main" / "agent"
+    agent.mkdir(parents=True)
+    connection = sqlite3.connect(agent / "openclaw-agent.sqlite")
+    connection.execute("create table auth_profile_store (store_json text)")
+    connection.execute(
+        "insert into auth_profile_store values (?)",
+        (json.dumps({"version": 1, "profiles": profiles}),),
+    )
+    connection.commit()
+    connection.close()
+    return state_dir
+
+
+def _config(tmp_path: Path) -> Path:
+    config = tmp_path / "openclaw.json"
+    config.write_text(
+        json.dumps(
+            {
+                "agents": {
+                    "defaults": {
+                        "model": "openai/gpt-5.6-sol",
+                        "heartbeat": {"every": "6h"},
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    return config
+
+
+def test_the_stored_model_credential_is_read_and_its_absence_is_alarmed_at_once(
+    collect: ModuleType, tmp_path: Path, home: None
+) -> None:
+    """No profile is the state the runtime reaches when it has nothing to
+    authenticate with, and every turn from that point fails while the units
+    stay up and the disk stays empty."""
+    config = _config(tmp_path)
+    expires = NOW + 9 * 86400
+    held = _auth_store(
+        tmp_path,
+        {
+            "openai:default": {
+                "type": "oauth",
+                "provider": "openai",
+                "expires": expires * 1000,
+            }
+        },
+    )
+
+    assert collect.read_credential(held, config) == collect.Credential(
+        provider="openai", expires=expires
+    )
+    assert (
+        collect.failures(
+            _facts(collect, credential=collect.Credential("openai", expires))
+        )
+        == []
+    )
+
+    empty = collect.read_credential(_auth_store(tmp_path / "other", {}), config)
+    assert empty.absent == "no openai profile"
+    reasons = collect.failures(_facts(collect, credential=empty))
+    assert reasons == [
+        (
+            "the agent holds no model credential (no openai profile): the deploy"
+            " seeds one, so redeploy, and if that leaves it absent replace"
+            " CODEX_AUTH_JSON and delete the auth store"
+        )
+    ]
+
+
+def test_a_credential_renewed_on_the_next_turn_is_not_a_failure_between_wakes(
+    collect: ModuleType, tmp_path: Path, home: None
+) -> None:
+    """Renewal happens on a turn rather than on a clock, so a quiet host
+    legitimately carries an expiry that has just passed. Alarming there would
+    fire on every wake interval and teach the owner to dismiss it."""
+    quiet = _facts(
+        collect, credential=collect.Credential("openai", NOW - SIX_HOURS + 60)
+    )
+    assert collect.failures(quiet) == []
+    assert "renewal due" in collect.render(quiet, [])
+
+    stuck = _facts(
+        collect, credential=collect.Credential("openai", NOW - 2 * SIX_HOURS)
+    )
+    assert collect.failures(stuck) == [
+        (
+            "the model credential expired 12h 0m ago and has not been renewed:"
+            " read the gateway's journal on the host with journalctl -u"
+            f" {GATEWAY} for the refresh failure, then replace CODEX_AUTH_JSON"
+            " and delete the auth store"
+        )
+    ]
 
 
 def test_a_restart_that_is_old_or_alone_is_not_a_loop(

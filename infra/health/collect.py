@@ -91,14 +91,34 @@ class Espn:
 
 
 @dataclass(frozen=True)
+class Credential:
+    """The model credential in the runtime's own auth store: which provider it
+    is for and when its access token expires.
+
+    The runtime renews it and writes the renewal back to that store, so an
+    expiry is a renewal deadline rather than a replacement deadline. Renewal is
+    lazy, which is why an expiry a little way past means nothing on a host that
+    has simply been quiet. `absent` says why there is no credential at all.
+
+    Nothing here is secret. Only the provider name and the expiry are read, and
+    the token material beside them in that store is never opened.
+    """
+
+    provider: str | None
+    expires: float | None
+    absent: str | None = None
+
+
+@dataclass(frozen=True)
 class Tick:
     """The reconciliation wake: how often it is configured to run, and when a
-    turn last wrote to one of this agent's sessions.
+    turn last wrote to a session of this agent's that has completed one.
 
-    That write is the evidence a turn completed end to end, which is the
-    deepest liveness signal available. The runtime records no last-run time
-    for the wake itself, and the field that names completed activity is
-    documented not to move on one.
+    The runtime records no last-run time for the wake itself, and `updatedAt`
+    moves on a turn that failed before it reached the model, so that field
+    alone says a turn was attempted rather than that one finished. A session
+    carrying token counts has reached the model at least once, which is what
+    makes its writes evidence.
     """
 
     interval: float | None
@@ -113,6 +133,7 @@ class Facts:
     files: dict[str, int | None]
     units: tuple[Unit, ...]
     espn: Espn
+    credential: Credential
     last_activity: float | None
     tick: Tick
     gateway_unit: str | None
@@ -218,6 +239,15 @@ def _sessions(state_dir: Path) -> list[dict[str, Any]]:
     return [entry for entry in sessions.values() if isinstance(entry, dict)]
 
 
+def _named_sessions(state_dir: Path) -> list[tuple[str, dict[str, Any]]]:
+    index = state_dir / "agents" / AGENT / "sessions" / "sessions.json"
+    try:
+        sessions = json.loads(index.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [(key, entry) for key, entry in sessions.items() if isinstance(entry, dict)]
+
+
 def _newest(sessions: list[dict[str, Any]], field: str) -> float | None:
     stamps = [
         entry[field] for entry in sessions if isinstance(entry.get(field), int | float)
@@ -226,20 +256,96 @@ def _newest(sessions: list[dict[str, Any]], field: str) -> float | None:
 
 
 def read_last_activity(state_dir: Path) -> float | None:
-    """The last completed run the runtime counts as activity worth reading.
+    """When a message last arrived for this agent to answer.
 
-    Owner and channel turns only: the wake is documented not to move this, so
-    it answers what the owner last saw rather than whether the system is
-    working.
+    The probe the deploy runs is excluded by its session key, since it is the
+    deployment talking to itself rather than anything the owner sent. This
+    answers what the owner last saw and is never alarmed on: owner and channel
+    turns follow the owner and promise no cadence.
     """
-    return _newest(_sessions(state_dir), "lastActivityAt")
+    sent = [
+        entry
+        for key, entry in _named_sessions(state_dir)
+        if not key.startswith(f"agent:{AGENT}:deploy-")
+    ]
+    return _newest(sent, "lastInteractionAt")
 
 
 def read_tick(state_dir: Path, config: Path | None) -> Tick:
+    completed = [entry for entry in _sessions(state_dir) if _reached_the_model(entry)]
     return Tick(
         interval=read_tick_interval(config),
-        last_run=_newest(_sessions(state_dir), "updatedAt"),
+        last_run=_newest(completed, "updatedAt"),
     )
+
+
+def _reached_the_model(session: dict[str, Any]) -> bool:
+    """Token counts are written from a model reply, so a session holding none
+    has never had a turn get that far however recently it was written to."""
+    total = session.get("totalTokens")
+    return isinstance(total, int | float) and total > 0
+
+
+def read_credential(state_dir: Path, config: Path | None) -> Credential:
+    provider = read_model_provider(config)
+    if provider is None:
+        return Credential(None, None, absent="no model provider configured")
+    store = state_dir / "agents" / AGENT / "agent" / "openclaw-agent.sqlite"
+    if not store.is_file():
+        return Credential(provider, None, absent="no auth store")
+    try:
+        expires = _stored_expiry(store, provider)
+    except sqlite3.Error as failure:
+        return Credential(provider, None, absent=f"auth store unreadable ({failure})")
+    if expires is None:
+        return Credential(provider, None, absent=f"no {provider} profile")
+    return Credential(provider, expires)
+
+
+def _stored_expiry(store: Path, provider: str) -> float | None:
+    """The furthest access-token expiry across this provider's profiles.
+
+    Read-only, because the gateway owns this file and writes to it whenever it
+    renews.
+    """
+    connection = sqlite3.connect(f"file:{store}?mode=ro", uri=True)
+    try:
+        rows = connection.execute(
+            "select store_json from auth_profile_store"
+        ).fetchall()
+    finally:
+        connection.close()
+    expiries = []
+    for (blob,) in rows:
+        try:
+            profiles = json.loads(blob).get("profiles")
+        except ValueError:
+            continue
+        if not isinstance(profiles, dict):
+            continue
+        for credential in profiles.values():
+            if not isinstance(credential, dict):
+                continue
+            if credential.get("provider") != provider:
+                continue
+            expires = credential.get("expires")
+            if isinstance(expires, int | float):
+                expiries.append(expires / 1000.0)
+    return max(expiries) if expiries else None
+
+
+def read_model_provider(config: Path | None) -> str | None:
+    """The provider half of the configured model, so the alarm and the runtime
+    cannot disagree about which credential matters."""
+    if config is None:
+        return None
+    try:
+        payload = json.loads(config.read_text(encoding="utf-8"))
+        model = payload["agents"]["defaults"]["model"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    provider, _, _ = str(model).partition("/")
+    return provider or None
 
 
 def read_tick_interval(config: Path | None) -> float | None:
@@ -287,6 +393,7 @@ def collect(
         files=read_file_sizes(),
         units=read_units(units),
         espn=read_espn(),
+        credential=read_credential(state_dir, config),
         last_activity=read_last_activity(state_dir),
         tick=read_tick(state_dir, config),
         gateway_unit=gateway_unit,
@@ -326,6 +433,7 @@ def failures(facts: Facts) -> list[str]:
             " gateway's journal on the host with journalctl -u"
             f" {facts.gateway_unit}, then restart it or redeploy"
         )
+    reasons.extend(credential_failures(facts))
     espn = facts.espn
     if espn.unreadable is not None:
         reasons.append(
@@ -363,6 +471,41 @@ def tick_overdue(facts: Facts) -> float | None:
     return age if age > interval + TICK_GRACE else None
 
 
+def credential_failures(facts: Facts) -> list[str]:
+    """Whether the agent still holds a model credential, and whether the
+    runtime is still renewing it.
+
+    A missing profile is reported at once: it is the state the runtime reaches
+    when it has no credential to offer, and no waiting makes it better. A
+    stored expiry in the past is only a failure once it is older than the wake
+    cadence, because renewal happens on the next turn rather than on a clock,
+    and a host between wakes is legitimately carrying one.
+    """
+    credential = facts.credential
+    if credential.absent is not None:
+        return [
+            (
+                f"the agent holds no model credential ({credential.absent}): the"
+                " deploy seeds one, so redeploy, and if that leaves it absent"
+                " replace CODEX_AUTH_JSON and delete the auth store"
+            )
+        ]
+    interval = facts.tick.interval
+    if credential.expires is None or interval is None:
+        return []
+    stale = facts.collected_at - credential.expires
+    if stale <= interval + TICK_GRACE:
+        return []
+    return [
+        (
+            f"the model credential expired {_duration(stale)} ago and has not"
+            " been renewed: read the gateway's journal on the host with"
+            f" journalctl -u {facts.gateway_unit} for the refresh failure, then"
+            " replace CODEX_AUTH_JSON and delete the auth store"
+        )
+    ]
+
+
 def _gateway_started(facts: Facts) -> float | None:
     for unit in facts.units:
         if unit.name == facts.gateway_unit and unit.active_for is not None:
@@ -392,6 +535,7 @@ def render(facts: Facts, reasons: Sequence[str]) -> str:
             f"unit {unit.name}: {unit.active} ({unit.sub}), {unit.restarts} restarts"
         )
     lines.append(_espn_line(facts))
+    lines.append(_credential_line(facts))
     lines.append(_tick_line(facts))
     if facts.last_activity is None:
         lines.append("agent: nothing the owner has not seen")
@@ -412,6 +556,16 @@ def _tick_line(facts: Facts) -> str:
         return f"tick: no turn recorded, cadence {cadence}"
     since = _duration(facts.collected_at - tick.last_run)
     return f"tick: last completed turn {since} ago, cadence {cadence}"
+
+
+def _credential_line(facts: Facts) -> str:
+    credential = facts.credential
+    if credential.absent is not None:
+        return f"model: no credential ({credential.absent})"
+    remaining = (credential.expires or 0) - facts.collected_at
+    if remaining < 0:
+        return f"model: {credential.provider}, renewal due {_duration(-remaining)} ago"
+    return f"model: {credential.provider}, renews in {_duration(remaining)}"
 
 
 def _espn_line(facts: Facts) -> str:
