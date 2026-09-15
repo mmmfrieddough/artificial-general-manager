@@ -48,8 +48,7 @@ failing to work: six polls lost in a row rather than one slow one."""
 TICK_GRACE = 3600.0
 """Seconds past the reconciliation cadence before a turn that should have run
 counts as overdue. A turn takes minutes, and the floor below already absorbs a
-gateway restart pushing the next one a full interval out. Every state only a
-completed turn writes is measured against this same deadline."""
+gateway restart pushing the next one a full interval out."""
 
 LOOPING_RESTARTS = 3
 RECENT_RESTART = 600.0
@@ -99,21 +98,12 @@ class Espn:
 
 @dataclass(frozen=True)
 class Credential:
-    """The model credential in the runtime's own auth store: which provider it
-    is for and when its access token expires.
+    """The model credential in the runtime's own auth store.
 
-    The runtime renews it and writes the renewal back to that store, so an
-    expiry is a renewal deadline rather than a replacement deadline. Renewal is
-    lazy, which is why an expiry a little way past means nothing on a host that
-    has simply been quiet. `absent` says why there is no credential at all, and
-    `unreadable` is the collector's own failure to look, which carries a
-    different owner action because the credential may be perfectly good.
-
-    A `provider` of `None` means the configuration names no model, so there is
-    nothing to report on and nothing to alarm.
-
-    Nothing here is secret. Only the provider name and the expiry are read, and
-    the token material beside them in that store is never opened.
+    `absent` says there is none, and `unreadable` is the collector's own
+    failure to look, which carries a different owner action because the
+    credential may be perfectly good. A `provider` of `None` is a
+    configuration naming no model, which is neither reported nor alarmed.
     """
 
     provider: str | None
@@ -124,19 +114,11 @@ class Credential:
 
 @dataclass(frozen=True)
 class Tick:
-    """The reconciliation wake: how often it is configured to run, and when a
-    turn last wrote to a session of this agent's that has completed one.
+    """The reconciliation wake's cadence, and when a turn last completed.
 
-    The runtime records no last-run time for the wake itself, and `updatedAt`
-    moves on a turn that failed before it reached the model, so that field
-    alone says a turn was attempted rather than that one finished. A session
-    carrying token counts has reached the model at least once, which is what
-    makes its writes evidence.
-
-    Any turn counts, not only the wake's. What is being asked is whether the
-    runtime can still finish one, and an owner's turn answers that as well as a
-    scheduled one does. The wake is what puts a floor under how long the
-    question can go unanswered.
+    The runtime records no last-run time for the wake itself. Any completed
+    turn counts, since what is being asked is whether the runtime can still
+    finish one; the wake is what bounds how long that can go unanswered.
     """
 
     interval: float | None
@@ -268,10 +250,8 @@ def read_last_activity(state_dir: Path, config: Path | None) -> float | None:
     """When a message last arrived on a channel for this agent to answer.
 
     Channel sessions only. The wake, the agent's own scheduled jobs, and the
-    probe the deploy runs each write this field on sessions of their own, so
-    counting those reports the deployment talking to itself as owner traffic
-    and the line can never read older than one cadence. Never alarmed on:
-    channel turns follow the owner and promise no cadence.
+    deploy's probe each write this field on sessions of their own, so counting
+    those would report the deployment talking to itself as owner traffic.
     """
     prefixes = tuple(f"agent:{AGENT}:{channel}:" for channel in read_channels(config))
     if not prefixes:
@@ -296,8 +276,8 @@ def _configured(config: Path | None) -> dict[str, Any]:
 
 
 def read_channels(config: Path | None) -> tuple[str, ...]:
-    """The channels the configuration enables, so the line above follows the
-    configuration rather than a second list of channel names kept here."""
+    """The channels the configuration enables, rather than a second list of
+    channel names kept here."""
     channels = _configured(config).get("channels")
     if not isinstance(channels, dict):
         return ()
@@ -309,8 +289,6 @@ def read_channels(config: Path | None) -> tuple[str, ...]:
 
 
 def read_tick(state_dir: Path, config: Path | None) -> Tick:
-    # The deploy's probe is a completed turn that the wake did not run, so
-    # counting it would reset this clock on every deploy.
     completed = [
         entry
         for key, entry in _named_sessions(state_dir)
@@ -496,12 +474,7 @@ def failures(facts: Facts) -> list[str]:
 
 
 def tick_overdue(facts: Facts) -> float | None:
-    """How long the wake has been overdue, or `None` where it is not.
-
-    Measured from the later of the last run and the gateway's own start: a
-    gateway that has just come up owes nothing for a full interval, so a
-    reboot and a deploy pass without paging the owner.
-    """
+    """How long the wake has been overdue, or `None` where it is not."""
     return _overdue_since(facts, facts.tick.last_run)
 
 
@@ -528,12 +501,10 @@ def credential_failures(facts: Facts) -> list[str]:
     """Whether the agent still holds a model credential, and whether the
     runtime is still renewing it.
 
-    Both states wait on the same deadline the wake does, because the runtime
-    writes this store on a turn rather than on a clock. A host that has just
-    come up has not owed one yet, whether the store is missing entirely or
-    holds an expiry the next turn will renew. Where the gateway's start is not
-    known, which is a run given no units rather than the timer's, nothing is
-    owed and these report without alarming.
+    Both wait on the deadline the wake does, because the runtime writes this
+    store on a turn rather than on a clock. Where the gateway's start is not
+    known, which is a run given no units, nothing is owed and these report
+    without alarming.
     """
     credential = facts.credential
     if credential.unreadable is not None:
@@ -576,8 +547,8 @@ def _gateway_started(facts: Facts) -> float | None:
 
 
 def render(facts: Facts, reasons: Sequence[str]) -> str:
-    """The compact status the dashboard shows. Facts only: no credential, no
-    session, and nothing that names the league or the owner."""
+    """The compact status the dashboard shows. Facts only: no credential
+    material, no session, and nothing that names the league or the owner."""
     lines = [f"status: {'failing' if reasons else 'ok'}"]
     lines.extend(f"- {reason}" for reason in reasons)
     lines.append(f"host: up {_duration(facts.uptime)}")

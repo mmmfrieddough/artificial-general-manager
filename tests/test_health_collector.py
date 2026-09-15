@@ -233,10 +233,9 @@ def test_a_turn_that_reached_no_model_is_not_evidence_the_wake_ran(
 def test_the_owner_turn_line_counts_channel_sessions_and_nothing_else(
     collect: ModuleType, tmp_path: Path
 ) -> None:
-    """The wake, the agent's own scheduled jobs, and the deploy probe all write
-    this field on sessions of their own. Counting them reports the deployment
-    talking to itself as owner traffic, and the line can then never read older
-    than one wake cadence however long the owner has gone unanswered."""
+    """Counting the sessions the deployment writes to itself leaves this line
+    unable to read older than one wake cadence, however long the owner has gone
+    unanswered."""
     state_dir = _sessions(
         tmp_path,
         {
