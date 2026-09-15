@@ -300,7 +300,7 @@ def _config(tmp_path: Path) -> Path:
     return config
 
 
-def test_the_stored_model_credential_is_read_and_its_absence_is_alarmed_at_once(
+def test_the_stored_model_credential_is_read_and_its_absence_is_alarmed_on(
     collect: ModuleType, tmp_path: Path, home: None
 ) -> None:
     """No profile is the state the runtime reaches when it has nothing to
@@ -340,8 +340,9 @@ def test_the_stored_model_credential_is_read_and_its_absence_is_alarmed_at_once(
         )
     ]
 
-    # A gateway that has just come up may not have written its store yet, and
-    # a rebuild would otherwise push a failure on its first collection.
+    # The runtime writes that store on a turn, so a gateway that has not owed
+    # one yet has not failed to write it. A rebuild would otherwise push a
+    # failure on its first collection.
     starting = _facts(
         collect,
         credential=empty,
