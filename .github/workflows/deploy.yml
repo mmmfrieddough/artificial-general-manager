@@ -50,7 +50,8 @@ jobs:
             exit 1
           fi
           if ! printf '%s' "$CODEX_AUTH_JSON" \
-            | jq -e '(.tokens.access_token | type == "string") and (.tokens.refresh_token | type == "string")' \
+            | jq -e '((.tokens.access_token | strings | length) > 0)
+                     and ((.tokens.refresh_token | strings | length) > 0)' \
               > /dev/null 2>&1; then
             echo "CODEX_AUTH_JSON carries no tokens.access_token and tokens.refresh_token pair."
             echo "Run codex login and set the secret from ~/.codex/auth.json again."

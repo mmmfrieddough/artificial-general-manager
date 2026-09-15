@@ -290,6 +290,13 @@
     codex_tokens: "{{ (agm_codex_auth_json | from_json).tokens }}"
   no_log: true
 
+# Nothing reads this any more, so a host converged from an earlier run would
+# otherwise keep a complete Codex credential at rest with no reader.
+- name: Retire the Codex home an earlier release was seeded through
+  ansible.builtin.file:
+    path: "{{ agm_state_dir }}/codex"
+    state: absent
+
 - name: Install the workspace assembly script
   ansible.builtin.copy:
     src: "{{ agm_source_dir }}/infra/host/assemble-workspace.sh"

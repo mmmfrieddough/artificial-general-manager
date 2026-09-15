@@ -1,7 +1,7 @@
 # ADR 0071: The release owns the model credential, seeded once by the deploy
 
-**Status:** Accepted; supersedes the credential-delivery half of ADR 0031's
-single-action deploy as `infra/host/README.md` described it
+**Status:** Accepted; holds ADR 0031's single-action deploy intact, which is
+what rules out the alternative below
 **Date:** September 15, 2026
 **Evidence:** measured against the pinned release on the deployed host after the
 model route failed in service
@@ -41,14 +41,15 @@ time has now happened, and the answer is that renewal never occurs on this path.
 
 **The deploy delivers a seed in the release's own credential format, and the
 release owns the credential from then on.** The role writes the token pair from
-`CODEX_AUTH_JSON` to `credentials/oauth.json` under the state directory. The
+the secret to the credential file the release imports from. The
 first start that finds no auth store copies the pair into that store and saves
 it; every later start reads the store and does not open the file again. The
 release then refreshes the access token, rotates the refresh token, and writes
 both back to the store without help.
 
-`CODEX_HOME` is removed from the gateway unit and the context probe. There is one
-credential path on the host, not two.
+The variable that pointed the release at the Codex CLI's home is removed
+wherever the deployment set it. There is one credential path on the host, not
+two.
 
 **No expiry is carried in the seed.** Absent one the first turn takes the refresh
 path, so the access token in the secret is allowed to be stale and only the
@@ -78,12 +79,12 @@ archived record established is not a valid instrument here.
   logging in on the host, which is otherwise the supported path.
 - Replacing the credential now means replacing the secret and deleting the auth
   store, since a store that exists is what the release reads. Deleting the
-  delivered file achieves nothing. `infra/README.md` carries the sequence.
+  delivered file achieves nothing, and the deployment's own documentation
+  carries the sequence.
 - The seed sits unused in the secret until a rebuild needs it, so its health is
   unobservable until that moment. The failure is loud rather than silent: the
   turn at the end of the deploy fails the run red, on a host that is already
-  provisioned, and `openclaw models auth login --provider openai --device-code`
-  is the recovery.
+  provisioned, and logging in on the host is the recovery.
 - A local run is deliberately left on the Codex CLI path, because a developer's
   machine has the CLI that keeps that file current. It fails the same way on a
   machine that has not run `codex` in about ten days, and `README.md` says so.
@@ -95,8 +96,8 @@ archived record established is not a valid instrument here.
 
 Revisit this decision if:
 
-- the pinned release stops adopting `credentials/oauth.json`, which it treats as
-  a legacy import path and reads only when no auth store exists;
+- the pinned release stops adopting that credential file, which it treats as a
+  legacy import path and reads only when no auth store exists;
 - a deploy onto a rebuilt host fails its closing turn with a refused refresh
   token, which is the observable form of the parent being invalidated after all;
   or

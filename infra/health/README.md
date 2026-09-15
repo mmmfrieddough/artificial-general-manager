@@ -26,8 +26,8 @@ that layout.
 | state file sizes | the read cache and the observations file, each with its write-ahead log |
 | whether a league is bound with a credential pair | the ESPN profile names a league and the credential file is there. The pair is never opened; its presence is the only fact needed |
 | last successful ESPN read per dataset | `cached_reads.retrieved_at` in the read cache, opened read-only. Both a new document and one ESPN confirmed still stands stamp the row |
-| last owner or channel turn | the newest `lastInteractionAt` in the runtime's session index, which is when a message last arrived. The deploy's own probe sessions are excluded by their key, so this answers what the owner last saw rather than whether the system works |
-| the reconciliation wake's last run | the newest `updatedAt` among sessions in that index that carry token counts. The runtime keeps no last-run time for the wake itself, and the wake promises one turn per cadence, so the newest write is the evidence it is still running |
+| last owner or channel turn | the newest `lastInteractionAt` across the sessions of the channels the configuration enables, which is when a message last arrived on one. The wake, the agent's own scheduled jobs, and the deploy's probe each write that field on sessions of their own, so counting those would report the deployment talking to itself as owner traffic |
+| the reconciliation wake's last run | the newest `updatedAt` among sessions in that index that carry token counts, the deploy's probe sessions excluded. The runtime keeps no last-run time for the wake itself, and the wake promises one turn per cadence, so the newest write is the evidence it is still running |
 | whether the agent holds a model credential, and when it expires | the `provider` and `expires` of the matching profile in the runtime's auth store, opened read-only. The token material beside them is never read |
 | the wake's cadence and the model's provider | `agents.defaults.heartbeat.every` and the provider half of `agents.defaults.model`, in the configuration named by `--config`, so neither alarm is measured against a second copy of the value |
 
@@ -44,8 +44,9 @@ quiet: quiet is normal on a bye and in February.
 | no ESPN read has succeeded | six of the events service's polls since the newest read, or since the league was bound where nothing has been read yet. Only while a league is bound with a pair | check the events service; if ESPN refuses the pair, rotate the cookies through `owner_setup` |
 | the read cache cannot be read | any error opening or querying it | read the collector's journal, then redeploy |
 | the reconciliation wake is overdue | an hour past its configured cadence, measured from the later of its last run and the gateway's own start | read the gateway's journal, then restart it or redeploy |
-| the agent holds no model credential | no profile for the configured provider, no auth store, or a store that cannot be read. At once, with no grace | redeploy, which seeds one; if it stays absent, replace `CODEX_AUTH_JSON` and delete the auth store |
-| the model credential is not being renewed | its stored expiry is older than the wake cadence plus the same hour of grace | read the gateway's journal for the refresh failure, then replace `CODEX_AUTH_JSON` and delete the auth store |
+| the agent holds no model credential | no profile for the configured provider, or no auth store, once the gateway has been up half an hour. The runtime writes that store on a turn rather than at startup, so a rebuilt host holds none for a while | redeploy, which seeds one; if it stays absent, replace `CODEX_AUTH_JSON`, delete the auth store, and deploy again |
+| the collector cannot read the auth store | any error opening or querying it | read the collector's journal, then redeploy. Never the remedy above: the credential may be perfectly good |
+| the model credential is not being renewed | its stored expiry is older than the wake cadence plus the same hour of grace, measured from the later of that expiry and the gateway's own start | read the gateway's journal for the refresh failure, then replace `CODEX_AUTH_JSON`, delete the auth store, and deploy again |
 
 The two transitions are not failures because they are what a restart looks
 like for a few seconds, and a deploy restarts the gateway. A crash loop is
@@ -130,5 +131,7 @@ $ uv run python infra/health/collect.py --state-dir ~/.openclaw \
 ```
 
 With no `--unit` it asks systemd nothing, so that runs anywhere. With no
-`--config` no wake is configured as far as it knows, and the wake is neither
-reported nor alarmed on.
+`--config` no wake, no model, and no channel is configured as far as it knows,
+so all three go unreported and unalarmed rather than reading as missing. The
+credential alarm in particular would otherwise print a remedy that deletes a
+working auth store, for a flag that is optional.

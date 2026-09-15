@@ -50,6 +50,15 @@ RECENT_RESTART = 600.0
 crash-looping. The start limit does not catch one that runs for more than a
 moment before dying, and it reads as active or activating on every sample."""
 
+CREDENTIAL_SETTLE = 1800.0
+"""Seconds after the gateway starts before a missing credential is a failure.
+The runtime writes its auth store when it first resolves auth, which is a turn
+rather than a startup, so a rebuilt host legitimately holds none for a while."""
+
+BUSY_TIMEOUT_MS = 5000
+"""Milliseconds a read waits on a writer holding the file, matching what
+`fantasy_state` opens its own read-only connections with."""
+
 RUNNING = frozenset({"active", "activating", "reloading", "deactivating"})
 """Unit states that are not a failure. The two transitions are what a restart
 looks like for a few seconds, and a deploy restarts the gateway."""
@@ -98,7 +107,12 @@ class Credential:
     The runtime renews it and writes the renewal back to that store, so an
     expiry is a renewal deadline rather than a replacement deadline. Renewal is
     lazy, which is why an expiry a little way past means nothing on a host that
-    has simply been quiet. `absent` says why there is no credential at all.
+    has simply been quiet. `absent` says why there is no credential at all, and
+    `unreadable` is the collector's own failure to look, which carries a
+    different owner action because the credential may be perfectly good.
+
+    A `provider` of `None` means the configuration names no model, so there is
+    nothing to report on and nothing to alarm.
 
     Nothing here is secret. Only the provider name and the expiry are read, and
     the token material beside them in that store is never opened.
@@ -107,6 +121,7 @@ class Credential:
     provider: str | None
     expires: float | None
     absent: str | None = None
+    unreadable: str | None = None
 
 
 @dataclass(frozen=True)
@@ -230,15 +245,6 @@ def read_last_reads() -> dict[str, float]:
         cache.close()
 
 
-def _sessions(state_dir: Path) -> list[dict[str, Any]]:
-    index = state_dir / "agents" / AGENT / "sessions" / "sessions.json"
-    try:
-        sessions = json.loads(index.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    return [entry for entry in sessions.values() if isinstance(entry, dict)]
-
-
 def _named_sessions(state_dir: Path) -> list[tuple[str, dict[str, Any]]]:
     index = state_dir / "agents" / AGENT / "sessions" / "sessions.json"
     try:
@@ -255,24 +261,50 @@ def _newest(sessions: list[dict[str, Any]], field: str) -> float | None:
     return max(stamps) / 1000.0 if stamps else None
 
 
-def read_last_activity(state_dir: Path) -> float | None:
-    """When a message last arrived for this agent to answer.
+def read_last_activity(state_dir: Path, config: Path | None) -> float | None:
+    """When a message last arrived on a channel for this agent to answer.
 
-    The probe the deploy runs is excluded by its session key, since it is the
-    deployment talking to itself rather than anything the owner sent. This
-    answers what the owner last saw and is never alarmed on: owner and channel
-    turns follow the owner and promise no cadence.
+    Channel sessions only. The wake, the agent's own scheduled jobs, and the
+    probe the deploy runs each write this field on sessions of their own, so
+    counting those reports the deployment talking to itself as owner traffic
+    and the line can never read older than one cadence. Never alarmed on:
+    channel turns follow the owner and promise no cadence.
     """
-    sent = [
-        entry
-        for key, entry in _named_sessions(state_dir)
-        if not key.startswith(f"agent:{AGENT}:deploy-")
+    prefixes = tuple(f"agent:{AGENT}:{channel}:" for channel in read_channels(config))
+    if not prefixes:
+        return None
+    arrived = [
+        entry for key, entry in _named_sessions(state_dir) if key.startswith(prefixes)
     ]
-    return _newest(sent, "lastInteractionAt")
+    return _newest(arrived, "lastInteractionAt")
+
+
+def read_channels(config: Path | None) -> tuple[str, ...]:
+    """The channels the configuration enables, so the line above follows the
+    configuration rather than a second list of channel names kept here."""
+    if config is None:
+        return ()
+    try:
+        channels = json.loads(config.read_text(encoding="utf-8"))["channels"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ()
+    if not isinstance(channels, dict):
+        return ()
+    return tuple(
+        name
+        for name, settings in channels.items()
+        if isinstance(settings, dict) and settings.get("enabled")
+    )
 
 
 def read_tick(state_dir: Path, config: Path | None) -> Tick:
-    completed = [entry for entry in _sessions(state_dir) if _reached_the_model(entry)]
+    # The deploy's probe is a completed turn that the wake did not run, so
+    # counting it would reset this clock on every deploy.
+    completed = [
+        entry
+        for key, entry in _named_sessions(state_dir)
+        if not key.startswith(f"agent:{AGENT}:deploy-") and _reached_the_model(entry)
+    ]
     return Tick(
         interval=read_tick_interval(config),
         last_run=_newest(completed, "updatedAt"),
@@ -289,14 +321,14 @@ def _reached_the_model(session: dict[str, Any]) -> bool:
 def read_credential(state_dir: Path, config: Path | None) -> Credential:
     provider = read_model_provider(config)
     if provider is None:
-        return Credential(None, None, absent="no model provider configured")
+        return Credential(None, None)
     store = state_dir / "agents" / AGENT / "agent" / "openclaw-agent.sqlite"
     if not store.is_file():
         return Credential(provider, None, absent="no auth store")
     try:
         expires = _stored_expiry(store, provider)
-    except sqlite3.Error as failure:
-        return Credential(provider, None, absent=f"auth store unreadable ({failure})")
+    except (sqlite3.Error, ValueError, AttributeError) as failure:
+        return Credential(provider, None, unreadable=str(failure))
     if expires is None:
         return Credential(provider, None, absent=f"no {provider} profile")
     return Credential(provider, expires)
@@ -306,10 +338,12 @@ def _stored_expiry(store: Path, provider: str) -> float | None:
     """The furthest access-token expiry across this provider's profiles.
 
     Read-only, because the gateway owns this file and writes to it whenever it
-    renews.
+    renews, and with the same wait every other read-only open in this project
+    takes so that a writer holding the file is waited on rather than reported.
     """
     connection = sqlite3.connect(f"file:{store}?mode=ro", uri=True)
     try:
+        connection.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
         rows = connection.execute(
             "select store_json from auth_profile_store"
         ).fetchall()
@@ -317,10 +351,10 @@ def _stored_expiry(store: Path, provider: str) -> float | None:
         connection.close()
     expiries = []
     for (blob,) in rows:
-        try:
-            profiles = json.loads(blob).get("profiles")
-        except ValueError:
+        stored = json.loads(blob)
+        if not isinstance(stored, dict):
             continue
+        profiles = stored.get("profiles")
         if not isinstance(profiles, dict):
             continue
         for credential in profiles.values():
@@ -394,7 +428,7 @@ def collect(
         units=read_units(units),
         espn=read_espn(),
         credential=read_credential(state_dir, config),
-        last_activity=read_last_activity(state_dir),
+        last_activity=read_last_activity(state_dir, config),
         tick=read_tick(state_dir, config),
         gateway_unit=gateway_unit,
     )
@@ -482,26 +516,43 @@ def credential_failures(facts: Facts) -> list[str]:
     and a host between wakes is legitimately carrying one.
     """
     credential = facts.credential
+    if credential.unreadable is not None:
+        return [
+            (
+                "the collector could not read the auth store"
+                f" ({credential.unreadable}): read its journal on the host with"
+                " journalctl -u agm-health.service, then redeploy"
+            )
+        ]
+    started = _gateway_started(facts)
+    settled = started is None or facts.collected_at - started > CREDENTIAL_SETTLE
     if credential.absent is not None:
+        if not settled:
+            return []
         return [
             (
                 f"the agent holds no model credential ({credential.absent}): the"
                 " deploy seeds one, so redeploy, and if that leaves it absent"
-                " replace CODEX_AUTH_JSON and delete the auth store"
+                " replace CODEX_AUTH_JSON, delete the auth store, and deploy"
+                " again"
             )
         ]
     interval = facts.tick.interval
     if credential.expires is None or interval is None:
         return []
-    stale = facts.collected_at - credential.expires
+    # From the later of the expiry and the gateway's start, because a restart
+    # pushes the wake that renews it a full interval out.
+    floor = max([credential.expires, *([started] if started else [])])
+    stale = facts.collected_at - floor
     if stale <= interval + TICK_GRACE:
         return []
+    stale = facts.collected_at - credential.expires
     return [
         (
             f"the model credential expired {_duration(stale)} ago and has not"
             " been renewed: read the gateway's journal on the host with"
             f" journalctl -u {facts.gateway_unit} for the refresh failure, then"
-            " replace CODEX_AUTH_JSON and delete the auth store"
+            " replace CODEX_AUTH_JSON, delete the auth store, and deploy again"
         )
     ]
 
@@ -560,6 +611,10 @@ def _tick_line(facts: Facts) -> str:
 
 def _credential_line(facts: Facts) -> str:
     credential = facts.credential
+    if credential.provider is None:
+        return "model: no model configured"
+    if credential.unreadable is not None:
+        return f"model: {credential.provider}, auth store unreadable"
     if credential.absent is not None:
         return f"model: no credential ({credential.absent})"
     remaining = (credential.expires or 0) - facts.collected_at

@@ -48,13 +48,14 @@ refreshes the access token, rotates the refresh token, and writes both back to
 the store on its own, so nothing here has to be replaced on a schedule.
 
 Replacing it is therefore rarer than rotation used to be, and needed only when
-the refresh token itself stops working. It is two acts: replace
-`CODEX_AUTH_JSON`, then delete the auth store at
-`/var/lib/openclaw/agents/main/agent/openclaw-agent.sqlite` on the host so the
-next start adopts the replacement (`infra/host/README.md`). Deleting the
-delivered file achieves nothing, because a store that already exists is what the
-release reads. The turn at the end of the run is what says whether it
-authenticates.
+the refresh token itself stops working. It is three acts, in this order: replace
+`CODEX_AUTH_JSON`; delete the auth store at
+`/var/lib/openclaw/agents/main/agent/openclaw-agent.sqlite` on the host, since a
+store that exists is what the release reads and the delivered file is not
+consulted while it does; then dispatch `deploy`, which is the only thing that
+writes the replacement to the host. Deleting the delivered file on its own
+achieves nothing, and neither does replacing the secret on its own. The turn at
+the end of that run is what says whether the replacement authenticates.
 
 Where a replacement seed is refused as well, logging in on the host is the way
 back. Over SSH, as the gateway's own user and with its environment:
