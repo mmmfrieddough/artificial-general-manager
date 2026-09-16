@@ -10,7 +10,6 @@ as_agent() {
         OPENCLAW_CONFIG_PATH={{ agm_config_dir }}/openclaw.json \
         OPENCLAW_NIX_MODE=1 \
         OPENCLAW_STATE_DIR={{ agm_state_dir }} \
-        CODEX_HOME={{ agm_state_dir }}/codex \
         PATH={{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin \
         openclaw "$@"
 }

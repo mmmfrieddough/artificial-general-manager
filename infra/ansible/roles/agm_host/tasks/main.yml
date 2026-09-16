@@ -108,7 +108,7 @@
   loop:
     - "{{ agm_state_dir }}"
     - "{{ agm_state_dir }}/logs"
-    - "{{ agm_state_dir }}/codex"
+    - "{{ agm_state_dir }}/credentials"
 
 # Traversable, unlike the directories in it: the gateway reaches its workspace
 # as its own user, and a parent it cannot enter reads to the release as a
@@ -271,18 +271,29 @@
     content: "HEALTHCHECKS_PING_URL={{ agm_check.json.ping_url }}\n"
   no_log: true
 
-# The release reads this file rather than persisting what it holds, so a
-# replacement is picked up on the next read. `force: false` is what makes
-# rotation deleting the copy the way to replace it.
-- name: Seed the model credential where the agent's own user reads it
+# The release adopts this into its own auth store on the first start that finds
+# no store, and refreshes and rotates the credential from then on. Carrying no
+# expiry sends the first turn down the refresh path, so the access token
+# delivered here does not have to be fresh.
+- name: Deliver the model credential the release adopts as its own
   ansible.builtin.copy:
-    dest: "{{ agm_state_dir }}/codex/auth.json"
+    dest: "{{ agm_state_dir }}/credentials/oauth.json"
     owner: "{{ agm_user }}"
     group: "{{ agm_group }}"
     mode: "0600"
-    force: false
-    content: "{{ agm_codex_auth_json }}"
+    content: >-
+      {{ {"openai": {"access": codex_tokens.access_token,
+                     "refresh": codex_tokens.refresh_token}} | to_json }}
+  vars:
+    codex_tokens: "{{ (agm_codex_auth_json | from_json).tokens }}"
   no_log: true
+
+# A host converged from an earlier run would otherwise keep a complete Codex
+# credential at rest with nothing that reads it.
+- name: Retire the Codex home an earlier release was seeded through
+  ansible.builtin.file:
+    path: "{{ agm_state_dir }}/codex"
+    state: absent
 
 - name: Install the workspace assembly script
   ansible.builtin.copy:

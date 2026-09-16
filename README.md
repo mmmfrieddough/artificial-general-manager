@@ -23,7 +23,12 @@ Two credentials and one identifier, all read from outside the working tree,
 where `.envrc` is committed and a token written there is a token committed.
 
 `codex login` writes the model credential where the OpenAI subscription route
-reads it.
+reads it. A local run borrows that file rather than owning a credential of its
+own, and the release ignores it once the access token in it expires, reporting
+no credential at all. The Codex CLI rewrites the file whenever it refreshes, so
+running `codex` for anything at all is what keeps a local run working; a machine
+that has not used it in about ten days needs `codex login` again. The deployed
+host is not on this path, and `infra/host/README.md` says what it is on instead.
 
 The other two sit in one file at
 `${XDG_CONFIG_HOME:-$HOME/.config}/agm/secrets.env`. `TELEGRAM_BOT_TOKEN` is

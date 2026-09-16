@@ -41,11 +41,20 @@ jobs:
             echo "The deployment has no:$missing"
             exit 1
           fi
-          # A credential that is not JSON passes the check above and fails
-          # nothing until the turn at the end of the run. `jq`'s stderr goes
-          # nowhere so a parse error cannot echo the credential into the log.
+          # A credential that is not JSON, or that is JSON without the pair the
+          # host is seeded from, fails nothing until the turn at the end of the
+          # run. `jq`'s stderr goes nowhere so an error cannot echo the
+          # credential into the log.
           if ! printf '%s' "$CODEX_AUTH_JSON" | jq empty > /dev/null 2>&1; then
             echo "CODEX_AUTH_JSON is not JSON, so nothing on the host would authenticate."
+            exit 1
+          fi
+          if ! printf '%s' "$CODEX_AUTH_JSON" \
+            | jq -e '((.tokens.access_token | strings | length) > 0)
+                     and ((.tokens.refresh_token | strings | length) > 0)' \
+              > /dev/null 2>&1; then
+            echo "CODEX_AUTH_JSON carries no tokens.access_token and tokens.refresh_token pair."
+            echo "Run codex login and set the secret from ~/.codex/auth.json again."
             exit 1
           fi
           # The role checks this too, but only after the server exists.

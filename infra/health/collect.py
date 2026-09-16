@@ -29,8 +29,14 @@ from fantasy_state import (
     profile_path,
     state_path,
 )
+from fantasy_state.store import open_database
 
 AGENT = "main"
+
+PROBE_SESSION = f"agent:{AGENT}:deploy-"
+"""Prefix of the session keys the deploy's own context probe opens. Its turns
+complete like any other, so counting them would let a deploy stand in for the
+wake it restarted."""
 
 DISK_ALARM = 0.90
 """Fraction of the filesystem in use past which the owner is paged."""
@@ -40,9 +46,9 @@ STALE_AFTER = 6 * POLL_INTERVAL
 failing to work: six polls lost in a row rather than one slow one."""
 
 TICK_GRACE = 3600.0
-"""Seconds past the reconciliation cadence before the tick counts as overdue.
-A tick's own turn takes minutes, and the floor below already absorbs a gateway
-restart pushing the next one a full interval out."""
+"""Seconds past the reconciliation cadence before a turn that should have run
+counts as overdue. A turn takes minutes, and the floor below already absorbs a
+gateway restart pushing the next one a full interval out."""
 
 LOOPING_RESTARTS = 3
 RECENT_RESTART = 600.0
@@ -91,14 +97,28 @@ class Espn:
 
 
 @dataclass(frozen=True)
-class Tick:
-    """The reconciliation wake: how often it is configured to run, and when a
-    turn last wrote to one of this agent's sessions.
+class Credential:
+    """The model credential in the runtime's own auth store.
 
-    That write is the evidence a turn completed end to end, which is the
-    deepest liveness signal available. The runtime records no last-run time
-    for the wake itself, and the field that names completed activity is
-    documented not to move on one.
+    `absent` says there is none, and `unreadable` is the collector's own
+    failure to look, which carries a different owner action because the
+    credential may be perfectly good. A `provider` of `None` is a
+    configuration naming no model, which is neither reported nor alarmed.
+    """
+
+    provider: str | None
+    expires: float | None
+    absent: str | None = None
+    unreadable: str | None = None
+
+
+@dataclass(frozen=True)
+class Tick:
+    """The reconciliation wake's cadence, and when a turn last completed.
+
+    The runtime records no last-run time for the wake itself. Any completed
+    turn counts, since what is being asked is whether the runtime can still
+    finish one; the wake is what bounds how long that can go unanswered.
     """
 
     interval: float | None
@@ -113,6 +133,7 @@ class Facts:
     files: dict[str, int | None]
     units: tuple[Unit, ...]
     espn: Espn
+    credential: Credential
     last_activity: float | None
     tick: Tick
     gateway_unit: str | None
@@ -209,13 +230,13 @@ def read_last_reads() -> dict[str, float]:
         cache.close()
 
 
-def _sessions(state_dir: Path) -> list[dict[str, Any]]:
+def _named_sessions(state_dir: Path) -> list[tuple[str, dict[str, Any]]]:
     index = state_dir / "agents" / AGENT / "sessions" / "sessions.json"
     try:
         sessions = json.loads(index.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    return [entry for entry in sessions.values() if isinstance(entry, dict)]
+    return [(key, entry) for key, entry in sessions.items() if isinstance(entry, dict)]
 
 
 def _newest(sessions: list[dict[str, Any]], field: str) -> float | None:
@@ -225,34 +246,140 @@ def _newest(sessions: list[dict[str, Any]], field: str) -> float | None:
     return max(stamps) / 1000.0 if stamps else None
 
 
-def read_last_activity(state_dir: Path) -> float | None:
-    """The last completed run the runtime counts as activity worth reading.
+def read_last_activity(state_dir: Path, config: Path | None) -> float | None:
+    """When a message last arrived on a channel for this agent to answer.
 
-    Owner and channel turns only: the wake is documented not to move this, so
-    it answers what the owner last saw rather than whether the system is
-    working.
+    Channel sessions only. The wake, the agent's own scheduled jobs, and the
+    deploy's probe each write this field on sessions of their own, so counting
+    those would report the deployment talking to itself as owner traffic.
     """
-    return _newest(_sessions(state_dir), "lastActivityAt")
+    prefixes = tuple(f"agent:{AGENT}:{channel}:" for channel in read_channels(config))
+    if not prefixes:
+        return None
+    arrived = [
+        entry for key, entry in _named_sessions(state_dir) if key.startswith(prefixes)
+    ]
+    return _newest(arrived, "lastInteractionAt")
+
+
+def _configured(config: Path | None) -> dict[str, Any]:
+    """The configuration as a mapping, or an empty one where there is nothing
+    readable there. A collector that raised on a malformed configuration would
+    push nothing at all, which is worse than reporting less."""
+    if config is None:
+        return {}
+    try:
+        payload = json.loads(config.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def read_channels(config: Path | None) -> tuple[str, ...]:
+    """The channels the configuration enables, rather than a second list of
+    channel names kept here."""
+    channels = _configured(config).get("channels")
+    if not isinstance(channels, dict):
+        return ()
+    return tuple(
+        name
+        for name, settings in channels.items()
+        if isinstance(settings, dict) and settings.get("enabled")
+    )
 
 
 def read_tick(state_dir: Path, config: Path | None) -> Tick:
+    completed = [
+        entry
+        for key, entry in _named_sessions(state_dir)
+        if not key.startswith(PROBE_SESSION) and _reached_the_model(entry)
+    ]
     return Tick(
         interval=read_tick_interval(config),
-        last_run=_newest(_sessions(state_dir), "updatedAt"),
+        last_run=_newest(completed, "updatedAt"),
     )
+
+
+def _reached_the_model(session: dict[str, Any]) -> bool:
+    """Token counts are written from a model reply, so a session holding none
+    has never had a turn get that far however recently it was written to."""
+    total = session.get("totalTokens")
+    return isinstance(total, int | float) and total > 0
+
+
+def read_credential(state_dir: Path, config: Path | None) -> Credential:
+    provider = read_model_provider(config)
+    if provider is None:
+        return Credential(None, None)
+    store = state_dir / "agents" / AGENT / "agent" / "openclaw-agent.sqlite"
+    if not store.is_file():
+        return Credential(provider, None, absent="no auth store")
+    try:
+        expires = _stored_expiry(store, provider)
+    except (sqlite3.Error, ValueError, TypeError) as failure:
+        return Credential(provider, None, unreadable=str(failure))
+    if expires is None:
+        return Credential(provider, None, absent=f"no {provider} profile")
+    return Credential(provider, expires)
+
+
+def _stored_expiry(store: Path, provider: str) -> float | None:
+    """The furthest access-token expiry across this provider's profiles.
+
+    Read-only, because the gateway owns this file and writes to it whenever it
+    renews. Through the project's own opener, which waits on a writer holding
+    the file rather than reporting it busy; the runtime owns this schema, so
+    there are no migrations of ours to hand it.
+    """
+    connection = open_database(store, (), readonly=True)
+    try:
+        rows = connection.execute(
+            "select store_json from auth_profile_store"
+        ).fetchall()
+    finally:
+        connection.close()
+    expiries = []
+    for (blob,) in rows:
+        stored = json.loads(blob)
+        if not isinstance(stored, dict):
+            continue
+        profiles = stored.get("profiles")
+        if not isinstance(profiles, dict):
+            continue
+        for credential in profiles.values():
+            if not isinstance(credential, dict):
+                continue
+            if credential.get("provider") != provider:
+                continue
+            expires = credential.get("expires")
+            if isinstance(expires, int | float):
+                expiries.append(expires / 1000.0)
+    return max(expiries) if expiries else None
+
+
+def read_model_provider(config: Path | None) -> str | None:
+    """The provider half of the configured model, so the alarm and the runtime
+    cannot disagree about which credential matters."""
+    model = _agent_default(config, "model")
+    if not isinstance(model, str):
+        return None
+    provider, _, _ = model.partition("/")
+    return provider or None
 
 
 def read_tick_interval(config: Path | None) -> float | None:
     """The configured wake cadence, from the file that configures it, so the
     alarm cannot be measuring against a second copy of the value."""
-    if config is None:
+    heartbeat = _agent_default(config, "heartbeat")
+    if not isinstance(heartbeat, dict):
         return None
-    try:
-        payload = json.loads(config.read_text(encoding="utf-8"))
-        every = payload["agents"]["defaults"]["heartbeat"]["every"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    return _seconds(every)
+    return _seconds(heartbeat.get("every"))
+
+
+def _agent_default(config: Path | None, key: str) -> Any:
+    defaults = _configured(config).get("agents", {})
+    defaults = defaults.get("defaults") if isinstance(defaults, dict) else None
+    return defaults.get(key) if isinstance(defaults, dict) else None
 
 
 def _seconds(value: object) -> float | None:
@@ -287,7 +414,8 @@ def collect(
         files=read_file_sizes(),
         units=read_units(units),
         espn=read_espn(),
-        last_activity=read_last_activity(state_dir),
+        credential=read_credential(state_dir, config),
+        last_activity=read_last_activity(state_dir, config),
         tick=read_tick(state_dir, config),
         gateway_unit=gateway_unit,
     )
@@ -326,6 +454,7 @@ def failures(facts: Facts) -> list[str]:
             " gateway's journal on the host with journalctl -u"
             f" {facts.gateway_unit}, then restart it or redeploy"
         )
+    reasons.extend(credential_failures(facts))
     espn = facts.espn
     if espn.unreadable is not None:
         reasons.append(
@@ -345,22 +474,69 @@ def failures(facts: Facts) -> list[str]:
 
 
 def tick_overdue(facts: Facts) -> float | None:
-    """How long the wake has been overdue, or `None` where it is not.
+    """How long the wake has been overdue, or `None` where it is not."""
+    return _overdue_since(facts, facts.tick.last_run)
 
-    Measured from the later of the last run and the gateway's own start: a
-    gateway that has just come up owes nothing for a full interval, so a
-    reboot and a deploy pass without paging the owner.
+
+def _overdue_since(facts: Facts, *stamps: float | None) -> float | None:
+    """How far past the wake deadline the latest of these stamps is.
+
+    The deadline is one cadence and its grace, measured from the later of the
+    stamps and the gateway's own start, because a restart pushes the next wake
+    a full interval out. Given no stamp at all this answers how long a wake has
+    been owed since the gateway came up, which is what a state only a turn
+    writes is waiting on.
     """
     interval = facts.tick.interval
     if interval is None:
         return None
-    candidates = [
-        stamp for stamp in (facts.tick.last_run, _gateway_started(facts)) if stamp
-    ]
+    candidates = [stamp for stamp in (*stamps, _gateway_started(facts)) if stamp]
     if not candidates:
         return None
     age = facts.collected_at - max(candidates)
     return age if age > interval + TICK_GRACE else None
+
+
+def credential_failures(facts: Facts) -> list[str]:
+    """Whether the agent still holds a model credential, and whether the
+    runtime is still renewing it.
+
+    Both wait on the deadline the wake does, because the runtime writes this
+    store on a turn rather than on a clock. Where the gateway's start is not
+    known, which is a run given no units, nothing is owed and these report
+    without alarming.
+    """
+    credential = facts.credential
+    if credential.unreadable is not None:
+        return [
+            (
+                "the collector could not read the auth store"
+                f" ({credential.unreadable}): read its journal on the host with"
+                " journalctl -u agm-health.service, then redeploy"
+            )
+        ]
+    if credential.absent is not None:
+        if _overdue_since(facts) is None:
+            return []
+        return [
+            (
+                f"the agent holds no model credential ({credential.absent}): the"
+                " deploy seeds one, so redeploy, and if that leaves it absent"
+                " replace CODEX_AUTH_JSON, delete the auth store, and deploy"
+                " again"
+            )
+        ]
+    if credential.expires is None or _overdue_since(facts, credential.expires) is None:
+        return []
+    stale = facts.collected_at - credential.expires
+    return [
+        (
+            f"the model credential expired {_duration(stale)} ago and has not"
+            " been renewed: read the gateway's journal on the host with"
+            f" journalctl -u {facts.gateway_unit} for the refresh failure, then"
+            " replace CODEX_AUTH_JSON, delete the auth store, and deploy again"
+        )
+    ]
 
 
 def _gateway_started(facts: Facts) -> float | None:
@@ -371,8 +547,8 @@ def _gateway_started(facts: Facts) -> float | None:
 
 
 def render(facts: Facts, reasons: Sequence[str]) -> str:
-    """The compact status the dashboard shows. Facts only: no credential, no
-    session, and nothing that names the league or the owner."""
+    """The compact status the dashboard shows. Facts only: no credential
+    material, no session, and nothing that names the league or the owner."""
     lines = [f"status: {'failing' if reasons else 'ok'}"]
     lines.extend(f"- {reason}" for reason in reasons)
     lines.append(f"host: up {_duration(facts.uptime)}")
@@ -392,6 +568,7 @@ def render(facts: Facts, reasons: Sequence[str]) -> str:
             f"unit {unit.name}: {unit.active} ({unit.sub}), {unit.restarts} restarts"
         )
     lines.append(_espn_line(facts))
+    lines.append(_credential_line(facts))
     lines.append(_tick_line(facts))
     if facts.last_activity is None:
         lines.append("agent: nothing the owner has not seen")
@@ -412,6 +589,22 @@ def _tick_line(facts: Facts) -> str:
         return f"tick: no turn recorded, cadence {cadence}"
     since = _duration(facts.collected_at - tick.last_run)
     return f"tick: last completed turn {since} ago, cadence {cadence}"
+
+
+def _credential_line(facts: Facts) -> str:
+    credential = facts.credential
+    if credential.provider is None:
+        return "model: no model configured"
+    if credential.unreadable is not None:
+        return f"model: {credential.provider}, auth store unreadable"
+    if credential.absent is not None:
+        return f"model: no credential ({credential.absent})"
+    if credential.expires is None:
+        return f"model: {credential.provider}, expiry unknown"
+    remaining = credential.expires - facts.collected_at
+    if remaining < 0:
+        return f"model: {credential.provider}, renewal due {_duration(-remaining)} ago"
+    return f"model: {credential.provider}, renews in {_duration(remaining)}"
 
 
 def _espn_line(facts: Facts) -> str:
