@@ -72,10 +72,9 @@ a file's own headings are indistinguishable from the one delimiting it.
   reading is one figure for every contribution rather than one per block, which
   is what the runtime records; a second contribution therefore goes into the
   number the plugin prints, not into a second argument here, or an absent block
-  would pass on the strength of the other one. What none of it covers is the
-  Gateway declining to start the hook at all, since the turn below runs locally
-  and a local run always fires it; the plugin's manifest is what holds that, and
-  a test holds the manifest.
+  would pass on the strength of the other one. The turn runs through the
+  Gateway, so this also covers the Gateway declining to start the hook at all,
+  which it does for a non-bundled plugin not granted conversation access.
 
 - **The measured total sits within the route's prompt budget**, which is the
   budget minus the reserve the runtime applies before compaction.
