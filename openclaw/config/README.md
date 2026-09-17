@@ -204,7 +204,7 @@ authorized sender and cannot be turned off at all.
 | `OPENCLAW_STATE_DIR` | writable directory for sessions, transcripts, and auth profiles | state lands under the invoking user's home directory |
 | `OPENCLAW_GATEWAY_TOKEN` | the Gateway auth token | the Gateway has no token to authenticate operator connections with |
 | `TELEGRAM_BOT_TOKEN` | the bot token | the Gateway refuses to start and names the variable |
-| `CODEX_HOME` | the directory holding the `auth.json` the OpenAI subscription route authenticates with | the route looks under the invoking user's `~/.codex`, and a turn finding nothing there fails with `ProviderAuthError` having issued no request |
+| `CODEX_HOME` | the Codex CLI home a local run borrows its model credential from | the route looks under the invoking user's `~/.codex`, which is where `codex login` writes. A turn finding nothing there, or finding an access token that has expired, fails with `ProviderAuthError` having issued no request |
 
 Two installations must not share a bot token. Two long pollers on one token
 contend for the same update stream.

@@ -1,4 +1,4 @@
-# ADR 0071: Move the pinned release to 2026.9.3, and take its defaults where they moved
+# ADR 0072: Move the pinned release to 2026.9.3, and take its defaults where they moved
 
 **Status:** Accepted; amends ADR 0018 and ADR 0055 on the compaction reserve,
 ADR 0059 on where the wake's procedure lives, and ADR 0047 on the scheduler the

@@ -82,6 +82,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0068](0068-strategy-in-every-prompt.md) | The common strategy is in every prompt, and the contract keeps the state-refresh rule | Accepted |
 | [0069](0069-no-trade-review-mode-and-no-hidden-veto-tool.md) | ESPN has no trade-review mode, and the veto tool is not hidden when one is not configured | Accepted |
 | [0070](0070-no-hard-conflict-alert.md) | The hard-conflict alert is not built, because ESPN suppresses almost every conflict itself | Accepted |
-| [0071](0071-openclaw-2026-9-3-pin.md) | The pinned release moves to 2026.9.3, and its moved defaults are taken rather than worked around | Accepted |
+| [0071](0071-the-release-owns-the-model-credential.md) | The release owns the model credential, seeded once by the deploy | Accepted |
+| [0072](0072-openclaw-2026-9-3-pin.md) | The pinned release moves to 2026.9.3, and its moved defaults are taken rather than worked around | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

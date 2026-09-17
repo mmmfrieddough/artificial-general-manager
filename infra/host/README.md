@@ -17,13 +17,22 @@ authenticates with. The host's one is the ping URL of the external liveness
 check, in `/etc/openclaw/health.env`, which only the collector below reads. The
 deploy writes all four on every run.
 
-The Codex credential is delivered rather than installed. `secrets.env` is read
-by systemd as root before the service drops privileges, so root may keep it; the
-credential is read by the agent's own process and has to reach the `openclaw`
-user. So it is copied into a Codex home under the state directory the unit
-already owns, and only where none is there. That suits a file the release reads
-and never writes back: the copy stays what the deployment delivered until
-someone deletes it, and `infra/README.md` carries what rotating it takes.
+The model credential is delivered as a seed rather than as the thing that
+authenticates. `secrets.env` is read by systemd as root before the service drops
+privileges, so root may keep it; the credential is read by the agent's own
+process and has to reach the `openclaw` user. So the token pair is written to
+`credentials/oauth.json` under the state directory the unit already owns, in the
+release's own credential format. The first start that finds no auth store copies
+it into that store and saves; every later start reads the store and never opens
+the file again, so the release owns the renewal from then on and the delivered
+copy can be overwritten freely.
+
+Handing over the Codex CLI's `auth.json` itself does not work here, and the
+failure is silent rather than loud. The release admits another CLI's credential
+only while the access token inside it is unexpired, and never writes a renewed
+one back, so a host with no Codex CLI of its own to rewrite that file reports no
+credential at all once the token lapses. `infra/README.md` carries what
+replacing the seed takes.
 
 ## The configuration and its include
 

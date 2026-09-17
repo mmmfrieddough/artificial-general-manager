@@ -1,7 +1,7 @@
 # ADR 0064: A repository-shipped plugin carries what has to be in every prompt
 
 **Status:** Accepted; amends ADR 0020  
-**Amended by:** ADR 0068, and ADR 0071 for the config line the release now
+**Amended by:** ADR 0068, and ADR 0072 for the config line the release now
 requires before the hook runs at all  
 **Date:** September 6, 2026  
 **Relates to:** ADR 0012 (the replaceable current reference), ADR 0013 (the

@@ -35,4 +35,4 @@ configuration:
 
 The band is 90 to 95% of the route's active budget. That is what the pinned
 release's own reserve produces against this route rather than a figure this
-project chose; ADR 0071 records why it is accepted.
+project chose; ADR 0072 records why it is accepted.

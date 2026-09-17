@@ -41,16 +41,34 @@ ends red having installed and converged everything before it.
 
 ### Rotating the model credential
 
-The model credential is delivered on every run and installed once. It is
-written under the agent's own user, and only where none is there, so a converge
-does not overwrite what an earlier one delivered.
+The model credential is delivered on every run, and the release adopts it into
+its own auth store the first time it starts with no store there. From that point
+the store is what authenticates and the delivered file is inert: the release
+refreshes the access token, rotates the refresh token, and writes both back to
+the store on its own, so nothing here has to be replaced on a schedule.
 
-Rotating it is therefore two acts: replace `CODEX_AUTH_JSON`, then delete
-`/var/lib/openclaw/codex/auth.json` on the host so the next deploy seeds the
-replacement (`infra/host/README.md`). No restart belongs in that sequence. The pinned release reads this
-file rather than persisting what it holds, through a cache keyed on the file's
-own modification time, so a replacement is picked up on the next read. The turn
-at the end of the run is what says whether it authenticates.
+Replacing it is therefore rarer than rotation used to be, and needed only when
+the refresh token itself stops working. It is three acts, in this order: replace
+`CODEX_AUTH_JSON`; delete the auth store at
+`/var/lib/openclaw/agents/main/agent/openclaw-agent.sqlite` on the host, since a
+store that exists is what the release reads and the delivered file is not
+consulted while it does; then dispatch `deploy`, which is the only thing that
+writes the replacement to the host. Deleting the delivered file on its own
+achieves nothing, and neither does replacing the secret on its own. The turn at
+the end of that run is what says whether the replacement authenticates.
+
+Where a replacement seed is refused as well, logging in on the host is the way
+back. Over SSH, as the gateway's own user and with its environment:
+
+```console
+$ openclaw models auth --agent main login --provider openai --device-code
+```
+
+It prints a URL and a short code to enter in a browser anywhere, and waits
+fifteen minutes. It persists the credential and then exits non-zero, because the
+last thing it tries is to record the provider in `openclaw.json`, which
+`OPENCLAW_NIX_MODE=1` refuses. That failure is after the write, so check the
+auth store rather than the exit status.
 
 ## Teardown
 
@@ -75,7 +93,7 @@ in run logs.
 | `DEPLOY_SSH_PRIVATE_KEY` | Secret | The key deploy installs and converges the host as root over. Its public half is derived from this on every run and registered with the provider, so there is no second copy to drift from it | `ssh-keygen -t ed25519`, kept out of the working tree |
 | `TELEGRAM_BOT_TOKEN` | Secret | The bot the assistant answers as. Written to the host, and a second installation must never share one | BotFather's `/newbot`, which answers with the token |
 | `AGM_OWNER_TELEGRAM_ID` | Secret | The owner's numeric Telegram user id, which is the only account the assistant answers. Written into the host's `installation.json` on every run | Message the bot once and read the sender back from the Bot API, which `openclaw/config/README.md` covers. Held as a secret rather than a variable so that a run log on a public repository does not carry it (ADR 0057) |
-| `CODEX_AUTH_JSON` | Secret | Contents of the Codex CLI's `auth.json`, which is what the model route authenticates with. Delivered on every run, installed once | `codex login` on a machine with a browser, then the contents of `~/.codex/auth.json`. That file is rewritten whenever the CLI refreshes, so a copy taken here goes stale on its own schedule |
+| `CODEX_AUTH_JSON` | Secret | Contents of the Codex CLI's `auth.json`. The deploy takes the token pair out of it and delivers them in the release's own credential format, which the release then adopts and keeps renewed | `codex login` on a machine with a browser, then the contents of `~/.codex/auth.json`. Only the refresh token in it has to still work; the access token beside it is allowed to be stale |
 | `HEALTHCHECKS_API_KEY` | Secret | Read-write key for the Healthchecks.io project. Deploy registers the check with it and teardown retires it; the host never holds it | The project's API key under its settings on Healthchecks.io. The project's own integrations are what the check alerts through, so Telegram and email are added there before the first deploy |
 | `DEPLOY_OVERRIDES` | Variable, optional | JSON object of Ansible variables, passed to every playbook as extra vars, which outrank the defaults `infra/ansible/README.md` documents | Written by hand where an installation wants something other than what ships. Unset means the defaults |
 
