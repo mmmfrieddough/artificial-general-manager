@@ -1,9 +1,9 @@
 # ADR 0047: Use the native scheduler, with the heartbeat as the declared tick
 
 **Status:** Accepted; where the reconciliation procedure is carried amended by
-ADR 0059, which moves it out of the workspace file and into a skill; the owner
-gate this record rests on no longer grants a scheduled turn the scheduler, as
-ADR 0072 observes and issue #411 carries
+ADR 0059, which moves it out of the workspace file and into a skill; the
+wildcard owner entry replaced by the named owner, and the scheduled turn found
+to have no scheduler, by ADR 0072, with issue #411 carrying the replacement
 **Date:** August 19, 2026
 **Amends:** ADR 0016 (settles its direct-native-or-adapter question, and accepts
 two authority classes it ruled instructions insufficient for)

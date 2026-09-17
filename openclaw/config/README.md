@@ -8,7 +8,8 @@ belong to one installation:
 {
   "agents": { "defaults": { "workspace": "<absolute path to the assembled workspace>" } },
   "plugins": { "load": { "paths": ["<absolute path to openclaw/plugin>"] } },
-  "channels": { "telegram": { "allowFrom": ["<owner telegram user id>"] } }
+  "channels": { "telegram": { "allowFrom": ["<owner telegram user id>"] } },
+  "commands": { "ownerAllowFrom": ["telegram:<owner telegram user id>"] }
 }
 ```
 
@@ -58,10 +59,7 @@ A wrong or absent id presents as a bot that does not answer.
 nothing outward. It is set rather than left off: the release's default is
 `owner`, and an `owner` target with no resolvable owner DM does not fall back
 to running quietly, it abandons the wake with `heartbeat skipped: no-route` and
-records the tick as a skip. A wildcard `commands.ownerAllowFrom` is not a
-resolvable owner either, since the release takes the first *concrete* entry, so
-the declared tick would rest on the Telegram allowlist alone. The value to also
-avoid is `last`, which resolves to whichever external channel was used most
+records the tick as a skip. The value to also avoid is `last`, which resolves to whichever external channel was used most
 recently and is the reason a session's stored delivery context can decide where
 a reply goes. A heartbeat here is a reconciliation tick rather than something
 with an audience, so it wants no destination at all, and the agent's own
@@ -84,21 +82,22 @@ release resolves a different body for a run woken by an event, so anything only
 this value carries is missing from exactly the wakes the draft's own jobs
 trigger.
 
-`commands.ownerAllowFrom` is a wildcard in `openclaw.json` and names no
-installation, so it is portable rather than an installation value. It is not a
-second access control: `channels.telegram.allowFrom` above is what decides who
-can reach the agent, and the wildcard only says that whoever gets through is
-treated as the owner.
+`commands.ownerAllowFrom` names the owner's own Telegram entry, which is why it
+is an installation value. It is not a second access control:
+`channels.telegram.allowFrom` above is what decides who can reach the agent,
+and this entry says which sender is the owner. The scheduler tool,
+`automations`, is withheld from any turn whose sender is not, so this entry is
+what gives the owner's own conversation a scheduler. A wildcard grants it to
+nobody on this release, owner included.
 
-**It no longer buys what it was set for, and nothing here does.** The wildcard
-was chosen because the scheduler tool is withheld from a turn without an
-owner-flagged sender, and on the previous release the wildcard was what flagged
-a scheduled main-session turn. Observed on this one, a heartbeat turn receives
-no scheduler under either the wildcard or a concrete entry, so the tick can
-read and report but cannot create, retime, or retire a job. The tool is
-`automations` and it is in `tools.alsoAllow`, which is what an owner's own
-conversational turn needs; the gap is the scheduled turn, and what replaces it
-is an open decision rather than a setting missing from this file.
+It is set only in `installation.json`, and `openclaw.json` must not carry the
+key at all: an include concatenates arrays rather than replacing them, so a
+value here would be added to every installation's own entry rather than
+overridden by it.
+
+A scheduled turn has no owner sender under any entry, so the wake can read and
+report but cannot create, retime, or retire a job. What replaces that is an
+open decision rather than a setting missing from this file.
 
 ## Where an unaddressed message goes
 

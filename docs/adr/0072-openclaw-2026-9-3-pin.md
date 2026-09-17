@@ -1,8 +1,9 @@
 # ADR 0072: Move the pinned release to 2026.9.3, and take its defaults where they moved
 
 **Status:** Accepted; amends ADR 0018 and ADR 0055 on the compaction reserve,
-ADR 0059 on where the wake's procedure lives, ADR 0047 on the scheduler the
-tick reconciles with, and ADR 0071 on how the delivered credential is adopted
+ADR 0059 on where the wake's procedure lives, ADR 0047 on the owner entry and
+the scheduler the tick reconciles with, and ADR 0071 on how the delivered
+credential is adopted
 **Date:** September 9, 2026
 **Evidence:** observed against `openclaw` 2026.9.3 from a local run while
 answering issue #408
@@ -86,9 +87,6 @@ value moved to one this project does not want. None announces itself.
 - `agents.defaults.heartbeat.target` is `none`. The default moved from `none`
   to `owner`, and an `owner` target with no resolvable owner does not fall back
   to running quietly: it abandons the wake with `heartbeat skipped: no-route`.
-  A wildcard `commands.ownerAllowFrom` resolves no owner, because the release
-  takes the first concrete entry, so the declared tick would have rested on the
-  Telegram allowlist alone.
 - `plugins.entries.agm-context.hooks.allowConversationAccess` is `true`. A
   non-bundled plugin's conversation hooks are refused without it, and
   `before_prompt_build` is the hook ADR 0064 relies on, so the mechanics core
@@ -101,7 +99,7 @@ value moved to one this project does not want. None announces itself.
   capability is an ADR-level decision under ADR 0020 rather than a default to
   inherit.
 
-### The scheduler tool was renamed, and the tick lost it
+### The scheduler tool was renamed, the owner is named, and the tick lost it
 
 The agent-facing tool is `automations`. `cron` is the CLI command's name and
 was the tool's own until this release. An allowlist naming `cron` passes
@@ -109,20 +107,34 @@ validation and produces no tool, which is why the capability-surface check now
 rejects the old id as well as requiring the new one.
 
 The rename is not the whole of it. `automations` is an owner-gated
-control-plane tool, and ADR 0047 rests on `commands.ownerAllowFrom` giving a
-scheduled main-session turn the owner flag that grants it. **Observed on this
-release, it does not**, under a wildcard or a concrete entry: a heartbeat turn
-carries 46 tools and `automations` is not among them. The release's one
-exception retains the tool for a non-owner sender holding a Control UI admin
-grant, which a scheduled turn is not.
+control-plane tool, withheld from any turn whose sender is not the owner, and
+ADR 0047 set `commands.ownerAllowFrom` to a wildcard so that every turn would
+count. Observed on this release through a Telegram test bot:
 
-So the tick can read and report and cannot maintain a job, which is most of
-what the `scheduled_jobs` skill directs it to do. That is ADR 0047's own
+| Turn | Owner entry | `automations` |
+| --- | --- | --- |
+| the owner's direct message | wildcard | absent |
+| the owner's direct message | the owner's Telegram entry alone | present, and used |
+| a heartbeat on the main session | the owner's Telegram entry alone | absent |
+| a heartbeat on the main session | wildcard and the owner's entry | absent |
+
+**Name the owner instead of using a wildcard.** A wildcard now grants the
+scheduler to nobody, so the owner's own conversation had none either. The
+entry names one installation's owner, so it becomes an installation value
+again, reversing ADR 0047's move to portable configuration. The portable
+configuration must not carry the key at all: an include concatenates arrays,
+so a value there is added to each installation's entry rather than overridden
+by it, and the wildcard-plus-owner list is the one combination not observed on
+a direct message.
+
+**The tick still has no scheduler.** No entry tried gives a scheduled turn the
+owner flag, and the release's one exception retains the tool only for a
+non-owner sender holding a Control UI admin grant, which a scheduled turn is
+not. So the wake can read and report and cannot maintain a job, which is most
+of what the `scheduled_jobs` skill directs it to do. That is ADR 0047's own
 reconsideration trigger, and the replacement is a decision rather than
-something to settle inside a release move: issue #411 carries it. The
-configuration is left naming `automations`, which is what an owner's own
-conversational turn needs, and the configuration's own notes record that the
-scheduled turn is the gap.
+something to settle inside a release move: issue #411 carries it. Until then a
+schedule changes when the owner asks for it in conversation.
 
 ### Retention still means something against a database
 
@@ -214,6 +226,8 @@ Revisit when:
   or a post-compaction baseline lands close enough to repeat;
 - a release restores a scheduler grant to a scheduled turn, which would make
   issue #411's replacement unnecessary;
+- a release changes how an owner entry is matched, since a wildcard stopped
+  matching once already;
 - a release moves the reserve again, in either direction;
 - a release ships a migration path that works under the immutable
   configuration mode, which would remove the need to unset it;

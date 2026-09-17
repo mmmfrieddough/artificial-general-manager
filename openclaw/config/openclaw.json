@@ -255,7 +255,6 @@
     }
   },
   "commands": {
-    "restart": false,
-    "ownerAllowFrom": ["*"]
+    "restart": false
   }
 }

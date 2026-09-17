@@ -49,8 +49,9 @@ replacing the seed takes.
 beside it, which holds what belongs to one installation. Its workspace value is
 rendered from the same variable the assembly unit is given, so the configuration
 cannot name a directory nothing assembles; the owner's numeric Telegram id is
-the only half the deployment carries, and a wrong or absent one presents as a
-bot that does not answer.
+the only half the deployment carries. It is rendered twice, as the one sender
+the bot admits and as the one sender treated as the owner, and a wrong or
+absent one presents as a bot that does not answer.
 
 Both files are 0644 in a directory that is 0755, which is load-bearing rather
 than incidental. The Gateway opens its configuration as its own user, and a
