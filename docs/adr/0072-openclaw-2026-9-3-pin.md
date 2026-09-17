@@ -1,8 +1,8 @@
 # ADR 0072: Move the pinned release to 2026.9.3, and take its defaults where they moved
 
 **Status:** Accepted; amends ADR 0018 and ADR 0055 on the compaction reserve,
-ADR 0059 on where the wake's procedure lives, and ADR 0047 on the scheduler the
-tick reconciles with
+ADR 0059 on where the wake's procedure lives, ADR 0047 on the scheduler the
+tick reconciles with, and ADR 0071 on how the delivered credential is adopted
 **Date:** September 9, 2026
 **Evidence:** observed against `openclaw` 2026.9.3 from a local run while
 answering issue #408
@@ -105,9 +105,8 @@ value moved to one this project does not want. None announces itself.
 
 The agent-facing tool is `automations`. `cron` is the CLI command's name and
 was the tool's own until this release. An allowlist naming `cron` passes
-validation and produces no tool, which is why
-`tools/check-agent-catalog/check.py` now rejects the old id as well as
-requiring the new one.
+validation and produces no tool, which is why the capability-surface check now
+rejects the old id as well as requiring the new one.
 
 The rename is not the whole of it. `automations` is an owner-gated
 control-plane tool, and ADR 0047 rests on `commands.ownerAllowFrom` giving a
@@ -122,7 +121,7 @@ what the `scheduled_jobs` skill directs it to do. That is ADR 0047's own
 reconsideration trigger, and the replacement is a decision rather than
 something to settle inside a release move: issue #411 carries it. The
 configuration is left naming `automations`, which is what an owner's own
-conversational turn needs, and `openclaw/config/README.md` records that the
+conversational turn needs, and the configuration's own notes record that the
 scheduled turn is the gap.
 
 ### Retention still means something against a database
@@ -136,6 +135,46 @@ file, and the files in the agent's sessions directory, with the release's own
 a hard ceiling, since protected history and unreclaimable pages can hold usage
 above the target, which is what ADR 0050 already assumed of a rolling window.
 
+### The deploy migrates the state on every run, and old sessions are dropped
+
+This release refuses to start at all on state written by the previous one. The
+shared state database needs a schema migration, the agent database moves from
+its first schema to its nineteenth, and the auth profiles move out of the
+agent database into the shared one. Observed on a copy of the deployed host's
+shape: the gateway exits at startup naming the migration it needs. The only
+migration the release ships is its doctor's repair, which the immutable
+configuration mode disables.
+
+**Run that repair on every deploy, with the mode unset and the gateway
+stopped.** What the mode protects is the configuration, and the host's is
+owned by root where the gateway's user cannot write it; the repair declines to
+flatten its include regardless. A policy the release provides keeps the repair
+off the service definition the deploy owns. Running it on every deploy rather
+than once means a later release move needs nothing beyond the pin, and a
+failed run is retried by deploying again, which is how every other step here
+is repaired.
+
+**Discard session history rather than import it.** The repair would import the
+retired file store; the owner chose to lose that history instead, so the
+deploy removes it first. The agent's curated memory lives in the workspace and
+is untouched, which a replay confirmed: a fact the agent had written to its
+memory survived while the conversation it came from did not.
+
+**The delivered credential is adopted by that same repair.** ADR 0071 relied
+on the release adopting the seed at its first start. This release reads the
+seed only as a legacy import, so without the repair a rebuilt host comes up
+with no credential. A stored profile takes precedence over the seed, observed
+on a first and a second adoption against a populated store, so delivering the
+seed on every deploy never displaces a live, rotated credential. Replacing a
+credential therefore means removing the stored profile, which the release's
+own command does under the immutable mode, and then deploying. Each adoption
+archives the seed beside the original, and the deploy removes those copies.
+
+The workspace file this release no longer reads is still present, held
+immutable, when the new gateway first starts, since the workspace is
+reassembled afterwards. Neither the repair nor startup touches it or objects
+to it.
+
 ## Consequences
 
 - Two messages on one session no longer destroy the run. The second is steered
@@ -147,17 +186,19 @@ above the target, which is what ADR 0050 already assumed of a rolling window.
   both being answered: the first task is abandoned at the boundary where the
   second arrives. That is the release's queue semantics rather than a
   configuration choice, and it is what issue #409 is about.
-- The deploy carries a one-time session import, guarded on legacy transcripts
-  existing, so it is a no-op on every later deploy and on a rebuilt host and
-  needs no follow-up removal. Startup refuses readiness on a legacy store
-  rather than serving empty history, so a missed import fails loudly.
-- `infra/assembled-context/emit.py` reads the database rather than
-  `sessions.json` and a `.jsonl` trajectory. Two of its sources moved rather
-  than merely relocating: the injection report is on the session row because
-  the trajectory truncates the block that used to carry it, and the plugin's
-  contribution is no longer the difference between the compiled prompt and that
-  report, since both are now pre-plugin. What shows it is the prompt the
-  release records observing itself send.
+- Conversation history from before the move is gone on the deployed host.
+- The deploy stops the gateway on every run for the length of the repair.
+- The repair exits non-zero on every run, because it declines to rewrite the
+  configuration, and exits the same way when it never ran. Only its own report
+  of finishing distinguishes the two.
+- The assembled-context artifact and the liveness collector read the runtime's
+  databases rather than its retired files. Two of the artifact's sources moved
+  rather than merely relocating: the injection report is on the session row
+  because the trajectory truncates the block that used to carry it, and the
+  plugin's contribution is no longer the difference between the compiled prompt
+  and that report, since both are now pre-plugin. What shows it is the prompt
+  the release records observing itself send, and a turn without that record
+  now stops the artifact rather than passing it.
 - The credential search in that artifact covers less than it did. The compiled
   prompt is under the trajectory's cap now that the plugin's block is outside
   it, so the comparisons hold, but the plugin's own block reaches the wire
@@ -174,5 +215,7 @@ Revisit when:
 - a release restores a scheduler grant to a scheduled turn, which would make
   issue #411's replacement unnecessary;
 - a release moves the reserve again, in either direction;
+- a release ships a migration path that works under the immutable
+  configuration mode, which would remove the need to unset it;
 - the plugin hook gate or the autonomous-skills default changes shape, since
   both are held by one line each.

@@ -41,21 +41,28 @@ ends red having installed and converged everything before it.
 
 ### Rotating the model credential
 
-The model credential is delivered on every run, and the release adopts it into
-its own auth store the first time it starts with no store there. From that point
-the store is what authenticates and the delivered file is inert: the release
-refreshes the access token, rotates the refresh token, and writes both back to
-the store on its own, so nothing here has to be replaced on a schedule.
+The model credential is delivered on every run, and the deploy's state
+migration adopts it into the release's own auth store whenever the store holds
+no profile for that provider. A stored profile takes precedence, so from the
+first adoption the store is what authenticates and every later delivery is
+inert: the release refreshes the access token, rotates the refresh token, and
+writes both back to the store on its own, so nothing here has to be replaced on
+a schedule.
 
 Replacing it is therefore rarer than rotation used to be, and needed only when
 the refresh token itself stops working. It is three acts, in this order: replace
-`CODEX_AUTH_JSON`; delete the auth store at
-`/var/lib/openclaw/agents/main/agent/openclaw-agent.sqlite` on the host, since a
-store that exists is what the release reads and the delivered file is not
-consulted while it does; then dispatch `deploy`, which is the only thing that
-writes the replacement to the host. Deleting the delivered file on its own
-achieves nothing, and neither does replacing the secret on its own. The turn at
-the end of that run is what says whether the replacement authenticates.
+`CODEX_AUTH_JSON`; remove the stored profile on the host, as the gateway's own
+user and with its environment, since a stored profile is what the release reads
+and the delivered seed does not displace it:
+
+```console
+$ openclaw models auth --agent main list
+$ openclaw models auth --agent main logout openai:default --yes
+```
+
+then dispatch `deploy`, which is the only thing that writes the replacement to
+the host and adopts it. Replacing the secret on its own achieves nothing. The
+turn at the end of that run is what says whether the replacement authenticates.
 
 Where a replacement seed is refused as well, logging in on the host is the way
 back. Over SSH, as the gateway's own user and with its environment:

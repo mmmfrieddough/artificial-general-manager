@@ -22,10 +22,19 @@ authenticates. `secrets.env` is read by systemd as root before the service drops
 privileges, so root may keep it; the credential is read by the agent's own
 process and has to reach the `openclaw` user. So the token pair is written to
 `credentials/oauth.json` under the state directory the unit already owns, in the
-release's own credential format. The first start that finds no auth store copies
-it into that store and saves; every later start reads the store and never opens
-the file again, so the release owns the renewal from then on and the delivered
-copy can be overwritten freely.
+release's own credential format. This release reads that file only as a legacy
+import, which its doctor performs and which `OPENCLAW_NIX_MODE` disables, so the
+deploy runs that migration itself with the mode unset, against a configuration
+the `openclaw` user cannot write. The import happens only where the store holds
+no profile for the provider; a stored one takes precedence, so the release owns
+the renewal from then on and the delivered copy can be overwritten freely. The
+migration archives each seed it reads beside the original, and the deploy
+removes those copies rather than leave the credential at rest.
+
+The same migration is what moves this state across a release change: the
+release refuses to start on a shared state or an agent database in an older
+shape. Session history in the file store the release retired is discarded
+before it runs rather than imported.
 
 Handing over the Codex CLI's `auth.json` itself does not work here, and the
 failure is silent rather than loud. The release admits another CLI's credential

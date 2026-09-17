@@ -368,64 +368,78 @@
     state: started
     daemon_reload: true
 
-# The release moved sessions from per-agent `.jsonl` transcripts into a
-# per-agent SQLite database, and refuses readiness when it finds the old store
-# rather than serving empty history. `doctor --fix` cannot do it here, because
-# `OPENCLAW_NIX_MODE` holds the configuration immutable and disables it, so the
-# targeted mode is what runs. The find below is the guard: a host with no
-# legacy transcripts skips every task in this block, which is every deploy
-# after this one and every rebuilt host, so none of it needs removing later.
-- name: Look for a legacy session store
+# The release keeps sessions, its shared state, and the model credential in
+# SQLite, and refuses to start while any of them is in an older shape. Doctor's
+# repair is the only migration it ships, and it adopts the seed delivered
+# above, where a stored profile takes precedence over the seed. It runs on
+# every converge, so a release move needs nothing beyond the pin and a failed
+# run is retried by deploying again.
+- name: Stop the gateway for the state migration
+  ansible.builtin.systemd_service:
+    name: openclaw-gateway.service
+    state: stopped
+  # A fresh host has no unit to stop yet.
+  failed_when: false
+
+# History kept in the retired file store is discarded rather than imported.
+# The release writes no `sessions.json`, so this finds nothing after the first
+# converge on this release and nothing on a rebuilt host.
+- name: Find session history in the retired file store
   ansible.builtin.find:
     paths: "{{ agm_state_dir }}/agents"
-    patterns: "*.jsonl"
+    patterns: sessions.json
     recurse: true
-    file_type: file
-  register: agm_legacy_sessions
+    depth: 3
+  register: agm_retired_sessions
 
-- name: Import the legacy session store
-  when: agm_legacy_sessions.matched > 0
-  block:
-    # The import rewrites the store the gateway holds open, so it runs against
-    # a stopped one rather than beside a live writer.
-    - name: Stop the gateway for the import
-      ansible.builtin.systemd_service:
-        name: openclaw-gateway.service
-        state: stopped
-      failed_when: false
+- name: Discard session history in the retired file store
+  ansible.builtin.file:
+    path: "{{ item.path | dirname }}"
+    state: absent
+  loop: "{{ agm_retired_sessions.files }}"
+  loop_control:
+    label: "{{ item.path | dirname }}"
 
-    # Whole-directory and outside it, because the import is the one step here
-    # whose failure is not repaired by converging again.
-    - name: Back up the state directory
-      ansible.builtin.command:
-        cmd: >-
-          tar --create --gzip
-          --file {{ agm_session_backup }}
-          --directory {{ agm_state_dir | dirname }}
-          {{ agm_state_dir | basename }}
-        creates: "{{ agm_session_backup }}"
+# `OPENCLAW_NIX_MODE` disables doctor's repair, so it is left unset here. What
+# it protects is the configuration, which is root-owned and which this user
+# cannot write; doctor declines to flatten its include anyway, and says so by
+# exiting 1 on every run. A doctor that never ran exits 1 as well, so a run
+# counts only where it reports finishing. The service policy keeps doctor off
+# the unit this role installs.
+- name: Migrate the state to this release
+  become: true
+  become_user: "{{ agm_user }}"
+  ansible.builtin.command:
+    cmd: /usr/bin/openclaw doctor --fix --non-interactive
+  environment:
+    OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
+    OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
+    OPENCLAW_SERVICE_REPAIR_POLICY: external
+    PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+  register: agm_state_migration
+  changed_when: >-
+    'Migrated' in agm_state_migration.stdout
+    or 'Upgraded' in agm_state_migration.stdout
+    or 'Relocated' in agm_state_migration.stdout
+  failed_when: >-
+    agm_state_migration.rc != 0
+    and 'Doctor finished' not in agm_state_migration.stdout
 
-    - name: Import the sessions into SQLite
-      become: true
-      become_user: "{{ agm_user }}"
-      ansible.builtin.command:
-        cmd: /usr/bin/openclaw doctor --session-sqlite import --session-sqlite-all-agents
-      environment:
-        OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
-        OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
-        OPENCLAW_NIX_MODE: "1"
-      changed_when: true
+# Each adoption archives the seed beside itself, which would leave a copy of
+# the credential at rest for every converge.
+- name: Find the seed copies the migration archived
+  ansible.builtin.find:
+    paths: "{{ agm_state_dir }}/credentials"
+    patterns: oauth.json.migrated-*
+  register: agm_archived_seeds
 
-    - name: Confirm the import left nothing behind
-      become: true
-      become_user: "{{ agm_user }}"
-      ansible.builtin.command:
-        cmd: /usr/bin/openclaw doctor --session-sqlite validate --session-sqlite-all-agents
-      environment:
-        OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
-        OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
-        OPENCLAW_NIX_MODE: "1"
-      changed_when: false
+- name: Remove the seed copies the migration archived
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ agm_archived_seeds.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
 
 # A gateway that failed five times two seconds apart is no longer startable at
 # all, whatever put it there, and a converge is the thing that repairs it.

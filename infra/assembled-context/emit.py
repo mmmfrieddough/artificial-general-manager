@@ -117,14 +117,6 @@ def _records(state_dir: Path, agent: str, session_id: str) -> list[dict[str, Any
     ]
 
 
-def _optional(records: list[dict[str, Any]], kind: str) -> dict[str, Any] | None:
-    for record in reversed(records):
-        if record.get("type") == kind:
-            data: dict[str, Any] = record["data"]
-            return data
-    return None
-
-
 def _last(records: list[dict[str, Any]], kind: str) -> dict[str, Any]:
     for record in reversed(records):
         if record.get("type") == kind:
@@ -261,18 +253,13 @@ def _assembled_assertion(workspace: Path, installed: Path) -> Assertion:
     )
 
 
-def _plugin_context_assertion(contributed: int | None, expected: int) -> Assertion:
+def _plugin_context_assertion(contributed: int, expected: int) -> Assertion:
     """`before_prompt_build` fails open on its own budget, so a block that never
     arrived is the expected silent failure rather than a hypothetical one.
     """
-    name = "the plugin's system context reached the prompt"
-    if contributed is None:
-        return Assertion(
-            name, None, ["the runtime recorded no prompt it observed sending"]
-        )
     passed = contributed >= expected
     return Assertion(
-        name,
+        "the plugin's system context reached the prompt",
         passed,
         []
         if passed
@@ -298,7 +285,7 @@ def _components(
     compiled: dict[str, Any],
     report: dict[str, Any],
     files: list[InjectedFile],
-    contributed: int | None,
+    contributed: int,
 ) -> list[Component]:
     system_prompt_chars = report["systemPrompt"]["chars"]
     injected = sum(
@@ -312,7 +299,7 @@ def _components(
         Component(
             "platform material and framing", system_prompt_chars - injected - skills
         ),
-        Component("plugin system context", contributed or 0),
+        Component("plugin system context", contributed),
     ]
     for entry in files:
         if entry.reported["missing"]:
@@ -506,7 +493,7 @@ def main() -> int:
         records = _records(arguments.state_dir, arguments.agent, entry["sessionId"])
         compiled = _last(records, "context.compiled")
         metadata = _last(records, "trace.metadata")
-        observed = _optional(records, "provider.prompt.observed")
+        observed = _last(records, "provider.prompt.observed")
         report = entry["systemPromptReport"]
         budget = entry["contextBudgetStatus"]
         usage = _last(records, "model.completed").get("usage") or {}
@@ -540,14 +527,8 @@ def main() -> int:
     assembled = None if cut else _assembled_text(compiled)
     # Both the compiled record and the report describe the prompt the runtime
     # built, before a plugin prepends to it. Only the prompt the release records
-    # observing itself send carries the contribution, so that is what it is
-    # measured against; its absence leaves the reading unestablished rather
-    # than failed.
-    contributed = (
-        None
-        if observed is None
-        else observed["observedChars"] - report["systemPrompt"]["chars"]
-    )
+    # observing itself send carries the contribution.
+    contributed = observed["observedChars"] - report["systemPrompt"]["chars"]
     assertions = [
         _workspace_assertion(report["workspaceDir"], arguments.workspace),
         _installed_assertion(files, arguments.installed),

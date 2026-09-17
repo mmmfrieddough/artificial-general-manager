@@ -65,9 +65,9 @@ a file's own headings are indistinguishable from the one delimiting it.
   the runtime built, before a plugin prepends to it, so neither one shows the
   contribution and the difference between them is only the trajectory's own
   redaction. What shows it is the prompt the release records observing itself
-  send, and `--plugin-system-chars` is what that is held against. Where the
-  release recorded no observed prompt, the reading is reported as not
-  established rather than as passing. That number comes from the
+  send, and `--plugin-system-chars` is what that is held against. A turn
+  whose observed prompt was not recorded stops the emitter rather than
+  passing, since this reading is the only one that covers the plugin's block. That number comes from the
   plugin itself, which is the only thing that knows what its hook returns. The
   reading is one figure for every contribution rather than one per block, which
   is what the runtime records; a second contribution therefore goes into the

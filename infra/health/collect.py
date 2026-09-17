@@ -230,13 +230,33 @@ def read_last_reads() -> dict[str, float]:
         cache.close()
 
 
+def _agent_store(state_dir: Path) -> Path:
+    return state_dir / "agents" / AGENT / "agent" / "openclaw-agent.sqlite"
+
+
 def _named_sessions(state_dir: Path) -> list[tuple[str, dict[str, Any]]]:
-    index = state_dir / "agents" / AGENT / "sessions" / "sessions.json"
-    try:
-        sessions = json.loads(index.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    store = _agent_store(state_dir)
+    if not store.is_file():
         return []
-    return [(key, entry) for key, entry in sessions.items() if isinstance(entry, dict)]
+    try:
+        connection = open_database(store, (), readonly=True)
+        try:
+            rows = connection.execute(
+                "select session_key, entry_json from session_nodes"
+            ).fetchall()
+        finally:
+            connection.close()
+    except sqlite3.Error:
+        return []
+    named = []
+    for key, blob in rows:
+        try:
+            entry = json.loads(blob)
+        except ValueError:
+            continue
+        if isinstance(entry, dict):
+            named.append((key, entry))
+    return named
 
 
 def _newest(sessions: list[dict[str, Any]], field: str) -> float | None:
@@ -311,7 +331,7 @@ def read_credential(state_dir: Path, config: Path | None) -> Credential:
     provider = read_model_provider(config)
     if provider is None:
         return Credential(None, None)
-    store = state_dir / "agents" / AGENT / "agent" / "openclaw-agent.sqlite"
+    store = state_dir / "state" / "openclaw.sqlite"
     if not store.is_file():
         return Credential(provider, None, absent="no auth store")
     try:
@@ -326,6 +346,7 @@ def read_credential(state_dir: Path, config: Path | None) -> Credential:
 def _stored_expiry(store: Path, provider: str) -> float | None:
     """The furthest access-token expiry across this provider's profiles.
 
+    The runtime keeps its shared auth profiles as one row of its shared state.
     Read-only, because the gateway owns this file and writes to it whenever it
     renews. Through the project's own opener, which waits on a writer holding
     the file rather than reporting it busy; the runtime owns this schema, so
@@ -334,7 +355,8 @@ def _stored_expiry(store: Path, provider: str) -> float | None:
     connection = open_database(store, (), readonly=True)
     try:
         rows = connection.execute(
-            "select store_json from auth_profile_store"
+            "select value_json from config_machine_state"
+            " where state_key = 'authProfiles.store'"
         ).fetchall()
     finally:
         connection.close()
@@ -501,10 +523,11 @@ def credential_failures(facts: Facts) -> list[str]:
     """Whether the agent still holds a model credential, and whether the
     runtime is still renewing it.
 
-    Both wait on the deadline the wake does, because the runtime writes this
-    store on a turn rather than on a clock. Where the gateway's start is not
-    known, which is a run given no units, nothing is owed and these report
-    without alarming.
+    Both wait on the deadline the wake does. Renewal is written on a turn
+    rather than on a clock; absence waits too, since the deploy's own probe
+    turn is what reports a store it failed to seed. Where the gateway's start
+    is not known, which is a run given no units, nothing is owed and these
+    report without alarming.
     """
     credential = facts.credential
     if credential.unreadable is not None:
@@ -522,8 +545,7 @@ def credential_failures(facts: Facts) -> list[str]:
             (
                 f"the agent holds no model credential ({credential.absent}): the"
                 " deploy seeds one, so redeploy, and if that leaves it absent"
-                " replace CODEX_AUTH_JSON, delete the auth store, and deploy"
-                " again"
+                " replace CODEX_AUTH_JSON and deploy again"
             )
         ]
     if credential.expires is None or _overdue_since(facts, credential.expires) is None:
@@ -534,7 +556,9 @@ def credential_failures(facts: Facts) -> list[str]:
             f"the model credential expired {_duration(stale)} ago and has not"
             " been renewed: read the gateway's journal on the host with"
             f" journalctl -u {facts.gateway_unit} for the refresh failure, then"
-            " replace CODEX_AUTH_JSON, delete the auth store, and deploy again"
+            " replace CODEX_AUTH_JSON, remove the stored profile with"
+            " openclaw models auth --agent main logout <id> --yes, and deploy"
+            " again"
         )
     ]
 

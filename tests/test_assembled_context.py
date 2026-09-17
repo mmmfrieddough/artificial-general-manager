@@ -77,6 +77,7 @@ def _state(
     injected_files: bool = True,
     missing: bool = False,
     prepended: str = "",
+    observed: bool = True,
 ) -> Path:
     """A workspace and the records one turn leaves behind it."""
     workspace = tmp_path / WORKSPACE
@@ -141,18 +142,21 @@ def _state(
             "type": "context.compiled",
             "data": _compiled(system_prompt, trigger, cut_field),
         },
-        {
-            # What the release records observing itself send, which is the only
-            # place the contribution is visible.
-            "type": "provider.prompt.observed",
-            "data": {
-                "expectedChars": len(prepended) + len(system_prompt),
-                "observedChars": len(prepended) + len(system_prompt),
-                "matchesAssembledPrompt": True,
-            },
-        },
         {"type": "model.completed", "data": {"usage": {"input": measured}}},
     ]
+    if observed:
+        # What the release records observing itself send, which is the only
+        # place the contribution is visible.
+        records.append(
+            {
+                "type": "provider.prompt.observed",
+                "data": {
+                    "expectedChars": len(prepended) + len(system_prompt),
+                    "observedChars": len(prepended) + len(system_prompt),
+                    "matchesAssembledPrompt": True,
+                },
+            }
+        )
     entry = {
         "sessionId": SESSION_ID,
         "systemPromptReport": report,
@@ -350,6 +354,17 @@ def test_a_report_naming_no_file_stops_rather_than_passing(tmp_path: Path) -> No
 
     assert result.returncode == 2
     assert "named no injected file" in result.stderr
+
+
+def test_a_turn_without_its_observed_prompt_stops_rather_than_passing(
+    tmp_path: Path,
+) -> None:
+    """The plugin's block is visible nowhere else, so reporting the reading as
+    unestablished would pass every deploy that lost it."""
+    result = _emit(_state(tmp_path, observed=False), tmp_path / "artifact.md")
+
+    assert result.returncode == 2
+    assert "provider.prompt.observed" in result.stderr
 
 
 @pytest.mark.parametrize("field", ["prompt", "messages", "tools"])
