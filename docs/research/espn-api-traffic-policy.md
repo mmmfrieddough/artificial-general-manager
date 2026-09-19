@@ -196,6 +196,12 @@ page. `lm-api-reads.fantasy.espn.com`, `sports.core.api.espn.com`,
 `site.web.api.espn.com`, and `www.espn.com` all answer normally from that
 address, so nothing is blocked and the discriminator is the string alone.
 
+**"The string alone" is wrong, and the correction below retracts it.** A browser
+sending one of the refused strings, byte for byte, is served. So is a request
+whose `User-Agent` is one of the client-library names the edge recognizes, which
+`Python-urllib/3.12` and `curl/8.7.1` happen to be and an honest name of this
+project's own does not.
+
 The Fantasy read path this policy governs is unaffected. What the observation
 reaches is the `FR-DATA-008` general NFL enrichments, which are all on the
 refused host and would inherit the browser string from the shared adapter.
@@ -204,6 +210,19 @@ than an implementation default, and it is not decided here.
 
 Full evidence, including the one-variable-at-a-time table:
 `docs/research/nfl-com-source-review.md` §4.7.
+
+**Corrected September 19, 2026.** Every probe behind the paragraph above came
+from a command-line HTTP client, and varying the client instead of the string
+inverts the conclusion. `docs/research/nfl-com-source-review.md` §4.7.1 carries
+the table and the rule it supports.
+
+The operational consequence for this policy is unchanged: the pinned browser
+`User-Agent` sent over `httpx` is precisely the combination that host refuses,
+so `FR-DATA-008`'s enrichments on it still fail deterministically. The repair is
+narrower than it looks. A name of this project's own is refused, so what is
+served is one the edge already recognizes, and whether `httpx`'s own default is
+among them is untested. Fabricating `sec-ch-ua` to pass as a browser is rejected
+under this policy's own rule against inventing browser-generated headers.
 
 ## Sources
 

@@ -332,7 +332,7 @@ all, and whether an abandoned team that once had an owner keeps the keys.
 
 **Observed September 6, 2026**, from the deployed installation's read cache
 rather than a live call: the `mTeam` document of the production league
-(`2000722017`, eight members), two minutes old, beside the September 5
+(eight members), two minutes old, beside the September 5
 capture of a completed-draft test league (four members). `mTeam` carries
 `members[].firstName` and `members[].lastName` on every member. The view-less
 body carries `members[].displayName` and `members[].isLeagueManager` and no
@@ -1525,3 +1525,162 @@ Revisit this record when the season starts and the unobserved rows above become
 reachable, when a view returns something other than what §3 records, when the
 `X-Fantasy-Filter` contract in §5 changes, or when a `401` classification built
 on §6.1 misfires in operation.
+
+## 11. Additions observed September 19, 2026
+
+**Method for this section:** the same test league, season 2026 at
+`scoringPeriodId` 2 with one week played, read with the cookies from a logged-in
+browser profile: `tools/espn-draft-harness/src/session.js` exports `readCookies`
+for exactly that, beside the `espnFetch` header set these reads need. View names
+were recovered by reading the Kona page bundles a DevTools capture stored, then
+requested directly. A trade
+proposal and a waiver claim were filed against this league to create pending
+state, as §7 did before.
+
+Everything below was absent from this record before. Where an observation
+refines a row that already exists, §11.6 says so rather than restating it.
+
+### 11.1 Fourteen view names §3 does not list
+
+Each was requested alone against the league document and measured against the
+944 byte baseline an unrecognized name returns.
+
+| View | Size | Adds beyond baseline |
+|---|---|---|
+| `mRosterRecommends` | 758 KB | `teams[].roster` with full player records, including `outlooks`, `seasonOutlook`, `rankings`, `lastNewsDate` |
+| `kona_playercard` | 291 KB | `players[]` with `ratings`, `keeperValue`, `keeperValueFuture`, `draftAuctionValue`, `transactions` |
+| `mPositionalRatingsStats` | 270 KB | `positionAgainstOpponent` |
+| `kona_communication_league_index` | 178 KB | `communication` |
+| `kona_league_messageboard` | 117 KB | `communication` |
+| `kona_communication_topic` | 35 KB | `communication` |
+| `kona_draft_detail` | 15 KB | `draftDetail` |
+| `kona_playerAvailability` | 14 KB | `players[]` reduced to `{id, onTeamId, status, lineupLocked, rosterLocked, tradeLocked}` and a minimal `player` |
+| `kona_history_standings` | 6.0 KB | `draftDetail` |
+| `mMatchupScoreLite` | 4.4 KB | `schedule[]`, `draftDetail` |
+| `mTopPerformers` | 3.1 KB | `schedule[]`, whose entries carried only `away` and `home` in this state |
+| `mProjectedPlayoffMatchups` | 1.9 KB | `schedule[]` where every entry carries a `projected` boolean |
+| `mStatCorrections` | 1.1 KB | nothing at league level: 117 bytes over baseline and no new top-level key |
+
+All thirteen returned `200`. A fourteenth, `chat_unreads`, belongs to
+`GET lm-api-communication.fantasy.espn.com/apis/v3/communication/lastReadByMember`
+rather than to the league document; `docs/research/espn-session-scoped-endpoints.md`
+§1 owns that endpoint and does not record the view name.
+
+**`mProjectedPlayoffMatchups` is what the `/football/league/playoffs` page
+requests**, alongside `mMatchupScore`, `mScoreboard`, `mSettings`, `mTeam`,
+`mNav` and `modular`. **Untested:** every `projected` value read `false` here.
+A four team league two weeks into the season has no projected bracket, so a
+`true` was never seen and the shape of a projected entry is unknown.
+
+**Untested for the rest:** these were measured for size and top-level shape
+only. `mRosterRecommends` is named for a recommendation this record did not find
+in it; what it returns is a roster read.
+
+### 11.2 Query parameters and filter keys not in §2 or §5
+
+Observed on the requests the first-party pages send.
+
+| Carried as | Name | Observed value and effect |
+|---|---|---|
+| query parameter | `rosterForTeamId` | `3` on the team page. Scopes the roster the league document returns |
+| query parameter | `peek` | `true` on the fantasy home page, alongside a one team schedule filter |
+| query parameter | `rand` | An epoch milliseconds value, a cache buster |
+| query parameter | `filter` | The same JSON `X-Fantasy-Filter` carries, sent in the URL instead. Observed on the fantasy home page |
+| `schedule` filter | `filterCurrentMatchupPeriod` | `{"value":true}`. Sent by fantasycast, league, scoreboard and standings |
+| `schedule` filter | `filterTeamIds` | `{"value":[3]}`, with `filterCurrentMatchupPeriod`, to fetch **one matchup** |
+| `players` filter | `filterStatsForSourceIds` | `{"value":[0]}` on the standings page |
+| `players` filter | `filterStatsForSplitTypeIds` | `{"value":[1]}` on the standings page |
+| `transactions` filter | `filterType` | `{"value":["WAIVER","WAIVER_ERROR"]}` on the waiver report page. §5 records that transaction filtering exists and was not exercised; this is it exercised |
+
+**Observed.** `filterType` on `transactions` returned `0` rows while the league
+held no waiver transaction and `1` immediately after a claim was filed, so the
+filter works and an empty result means no matching record rather than an
+unrecognized key. That distinction matters because §5.1 records that an
+unrecognized key inside `players` is dropped in silence.
+
+**A sort key that is not recognized reveals itself.** Because a `limit` without
+a sort is refused, sending one with a candidate sort distinguishes the two
+cases: `sortLastNewsDate` and `sortNewsDate` both answered
+`400 FILTER_LIMIT_MISSING_SORT`, so neither is a sort ESPN knows, while
+`sortDraftRanks` answered `400 FILTER_MISSING_VALUE` and therefore is one.
+
+### 11.3 Fields §4 does not carry
+
+| Field | View | Authoritative for |
+|---|---|---|
+| `positionAgainstOpponent.positionalRatings[{positionId}].ratingsByOpponent[{proTeamId}]` | `mPositionalRatings` | `{average, rank}`. The `rank` is the **OPRK** the lineup page shows against each player |
+| `player.ownership.percentChange` | `mRoster`, `kona_player_info` | The **+/-** column. §4.3 records `percentOwned` and `percentStarted` beside it and not this one |
+| `teams[].playoffClinchType` | `mTeam` | Clinch state. Read `PLAYOFFS` on all four teams inside `currentSimulationResults` |
+| `teams[].valuesByStat` | `mTeam` | Present, contents not decoded here |
+| `teams[].pointsAdjusted`, `…pointsDelta` | `mTeam` | Present, contents not decoded here |
+| `teams[].rankFinal` | `mTeam` | Read `0` throughout a season in progress |
+| `player.outlooks.outlooksByWeek[{week}]` | `mRoster`, `kona_player_info`, `mRosterRecommends` | Per-week analyst prose. §4.3 records `seasonOutlook` and not this one. `docs/research/espn-live-game-and-news-surface.md` §5 covers both and their coverage across the pool |
+
+### 11.4 The notification catalogue
+
+§3 records that `mTeam` carries `members[].notificationSettings` and does not say
+what is in it. **Observed**, fifteen entries per member, each
+`{id, type, enabled, forId}` where `forId` is the team id:
+
+`TEAM_PLAYER_INJURY`, `TEAM_PLAYER_AVAILABILITY`, `TEAM_PLAYER_NEWS`,
+`TEAM_PLAYER_STARTBENCH`, `TEAM_TRADE_OFFER`, `DRAFT`, `TEAM_MATCHUP_SCORE`,
+`KEY_PLAY`, `ACHIEVEMENT`, `REDZONE`, `ADD_DROP`, `WEEKLY_RECAP`, `WAIVERS`,
+`CELEBRATION_SHARE`, `TEAM_LIVE_ACTIVITY`.
+
+All read `enabled: true` except `TEAM_LIVE_ACTIVITY`. **These are subscription
+preferences, not a delivery channel.** `docs/research/espn-live-game-and-news-surface.md`
+§6 records that no Kona bundle contains any web-push registration, so nothing in
+a browser consumes them.
+
+### 11.5 The activity feed emits ids the client's own table cannot name
+
+§8 records that the bundle carries the whole `messageTypeId` table, 140 entries
+spanning 100 to 239. **Observed:** the table is still exactly that, 140 entries
+from 100 to 239, and the live feed emits seven ids outside it.
+
+Reading fifty topics from this league, every id present, with the bundle's name
+where it has one:
+
+| Id | Name | Id | Name |
+|---|---|---|---|
+| 103 | `ACQUISITION_SETTINGS_TYPE_CHANGE` | 178 | `TRANSACTION_FREEAGENT_ADD` |
+| 105 | `DIVISION_ADD` | 179 | `TRANSACTION_FREEAGENT_DROP` |
+| 106 | `DIVISION_MODIFY` | 180 | `TRANSACTION_WAIVER_ADD` |
+| 107 | `DIVISION_REMOVE` | 181 | `TRANSACTION_WAIVER_DROP` |
+| 111 | `DRAFT_SETTINGS_DATE_CHANGE` | 188 | `TRANSACTION_ROSTER` |
+| 119 | `DRAFT_STATUS_DRAFT_COMPLETE` | 219 | `ACQUISITION_SETTINGS_WAIVER_ORDER_RESET_ENABLED` |
+| 120 | `DRAFT_STATUS_IN_PROGRESS` | 220 | `ACQUISITION_SETTINGS_WAIVER_ORDER_RESET_DISABLED` |
+| 121 | `DRAFT_STATUS_RESET` | 224 | `TRANSACTION_TRADE_ACCEPT_TRADE` |
+| 163 | `TEAM_DIVISION_CHANGE` | 230 | `TRANSACTION_TRADE_PROPOSAL_TRADE` |
+| 176 | `TRADE_SETTINGS_REVISION_HOURS_CHANGE` | 236 | `TRANSACTION_TRADE_VETO_TRADE` |
+| 177 | `TRADE_SETTINGS_VOTES_REQ_CHANGE` | | |
+
+`244`, `266`, `270`, `271`, `272`, `273` and `281` carry 17 messages between
+them and appear in no table the client ships.
+
+
+**Derived.** A reader that decodes this feed from the bundle's table leaves
+seventeen of these messages unnamed, and has no way to learn what they are from
+anything the client ships. **Untested:** what the seven are. Nothing observed
+here creates one on demand.
+
+**Observed.** A trade proposal filed during this session produced its topic
+within one minute, carrying `messageTypeId` 230 once per traded player, which
+reproduces §8's note that 230 rather than 184 is what this league emits.
+
+### 11.6 Two refinements to rows that already exist
+
+**The power rankings the league home page renders are `mTeam` fields.** §4.2
+records `teams[].draftDayProjectedRank` and `…currentProjectedRank` as ESPN's own
+projection of finish. They are also exactly what the league home page's Power
+Rankings widget draws: the two ends of each row, with the difference between
+them as the trending up or down figure. Nothing else is fetched for it, and no
+bundle contains the string `powerRank`.
+
+**`waiverProcessDate` and a pending claim's `processDate` read the same
+instant.** §4.3 records `playerPoolEntry.waiverProcessDate` as when an unclaimed
+player clears to free agency. Observed here: thirty four players carried
+`waiverProcessDate: 2026-09-23T07:00:00.000Z`, and a waiver claim filed against
+one of them came back with `processDate: 2026-09-23T07:00:00.000Z`. Whether
+these are one nightly run doing both jobs or two descriptions that happen to
+coincide is **untested**; nothing here separates them.
