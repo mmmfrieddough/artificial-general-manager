@@ -199,6 +199,14 @@ to it.
   second arrives. That is the release's queue semantics rather than a
   configuration choice, and it is what issue #409 is about.
 - Conversation history from before the move is gone on the deployed host.
+- **The move is one way.** The repair raises the shared state database to
+  schema 16, and `2026.7.1` refuses to start against it, reporting `uses newer
+  schema version 16; this OpenClaw build supports 1` before it reads the
+  configuration at all. Reverting the pin by itself leaves a host that does not
+  come up. A rollback is the pin and the state directory together: the old
+  release starts on a state directory it rebuilds, and the model credential
+  returns from the seed the role writes. The history a rollback would cost is
+  the history this move already discards.
 - The deploy stops the gateway on every run for the length of the repair.
 - The repair exits non-zero on every run, because it declines to rewrite the
   configuration, and exits the same way when it never ran. Only its own report
