@@ -137,6 +137,11 @@
 # Traversable, unlike the directories above: the gateway opens its configuration
 # as its own user, and a directory it cannot enter reads to the release as a
 # missing configuration, which the gateway refuses to start on.
+# Group-writable because the repair that installs the credential locks the
+# configuration by creating a file beside it and removing it again, and stops
+# before it reaches the credential where it cannot. The files in it stay
+# root-owned, and `OPENCLAW_NIX_MODE` on the unit is what keeps the gateway
+# from rewriting its own configuration.
 - name: Create the configuration directory
   ansible.builtin.file:
     path: "{{ agm_config_dir }}"
@@ -145,15 +150,6 @@
     group: "{{ agm_group }}"
     mode: "0775"
   notify: Restart the gateway
-
-# The repair locks the configuration by creating a file beside it and removing
-# it again, which the directory above has to allow or maintenance stops before
-# the migration. The files in it stay root-owned, and `OPENCLAW_NIX_MODE` on
-# the unit is what keeps the gateway from rewriting its own configuration.
-- name: Discard a configuration lock no run still holds
-  ansible.builtin.file:
-    path: "{{ agm_config_dir }}/openclaw.json.lock"
-    state: absent
 
 - name: Copy the workspace and the packages the adapters come from
   ansible.posix.synchronize:
@@ -297,13 +293,6 @@
     codex_tokens: "{{ (agm_codex_auth_json | from_json).tokens }}"
   no_log: true
 
-# A host converged from an earlier run would otherwise keep a complete Codex
-# credential at rest with nothing that reads it.
-- name: Retire the Codex home an earlier release was seeded through
-  ansible.builtin.file:
-    path: "{{ agm_state_dir }}/codex"
-    state: absent
-
 - name: Install the workspace assembly script
   ansible.builtin.copy:
     src: "{{ agm_source_dir }}/infra/host/assemble-workspace.sh"
@@ -377,132 +366,62 @@
     state: started
     daemon_reload: true
 
-# The release keeps sessions, its shared state, and the model credential in
-# SQLite, and refuses to start while any of them is in an older shape. Doctor's
-# repair is the only migration it ships, and it adopts the seed delivered
-# above, where a stored profile takes precedence over the seed. It runs on
-# every converge, so a release move needs nothing beyond the pin and a failed
-# run is retried by deploying again.
-# Everything from here to the gateway starting again runs with it stopped,
-# so a failure in between would leave the host without one. The start is in
-# `always`, which runs whether the migration succeeded or not; a failure
-# inside the block still fails the play, with the host answering.
-- name: Migrate the state with the gateway down
-  block:
-    - name: Stop the gateway for the state migration
-      ansible.builtin.systemd_service:
-        name: openclaw-gateway.service
-        state: stopped
-      # A fresh host has no unit to stop yet.
-      failed_when: false
+# A host whose store holds no credential cannot start: the release refuses
+# while a delivered seed sits unadopted beside an empty store. Adopting it is
+# what the repair does, so this is how a credential is installed rather than a
+# step a converged host repeats. A store that already holds one is left alone,
+# which is also what keeps the repair away from a configuration it declines to
+# rewrite.
+- name: Read whether the store already holds a credential
+  become: true
+  become_user: "{{ agm_user }}"
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: |
+      python3 - <<'PY'
+      import sqlite3
+      database = "{{ agm_state_dir }}/state/openclaw.sqlite"
+      try:
+          connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+          held = connection.execute(
+              "select 1 from config_machine_state"
+              " where state_key = 'authProfiles.store'"
+          ).fetchone()
+      except sqlite3.Error:
+          held = None
+      print("held" if held else "empty")
+      PY
+  register: agm_credential_store
+  changed_when: false
 
-    # History kept in the retired file store is discarded rather than imported.
-    # The release writes no `sessions.json`, so this finds nothing after the first
-    # converge on this release and nothing on a rebuilt host.
-    - name: Find session history in the retired file store
-      ansible.builtin.find:
-        paths: "{{ agm_state_dir }}/agents"
-        patterns: sessions.json
-        recurse: true
-        depth: 3
-      register: agm_retired_sessions
+- name: Adopt the delivered credential on a host that holds none
+  become: true
+  become_user: "{{ agm_user }}"
+  ansible.builtin.command:
+    cmd: /usr/bin/openclaw doctor --fix --non-interactive
+  environment:
+    OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
+    OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
+    OPENCLAW_SERVICE_REPAIR_POLICY: external
+    PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+  when: agm_credential_store.stdout == "empty"
+  register: agm_credential_adoption
+  changed_when: "'Relocated' in agm_credential_adoption.stdout"
+  # It declines to rewrite the configuration and exits 1 saying so, and a run
+  # that never happened exits 1 as well, so only its own report of finishing
+  # separates them.
+  failed_when: >-
+    agm_credential_adoption.rc != 0
+    and 'Doctor finished' not in agm_credential_adoption.stdout
 
-    - name: Discard session history in the retired file store
-      ansible.builtin.file:
-        path: "{{ item.path | dirname }}"
-        state: absent
-      loop: "{{ agm_retired_sessions.files }}"
-      loop_control:
-        label: "{{ item.path | dirname }}"
+# The adoption archives the seed beside itself, which would otherwise leave a
+# copy of the credential at rest.
+- name: Discard the seed copies the adoption archived
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: rm -f -- "{{ agm_state_dir }}"/credentials/oauth.json.migrated-*
+  changed_when: false
 
-    # `OPENCLAW_NIX_MODE` disables doctor's repair, so it is left unset here. What
-    # it protects is the configuration, which is root-owned and which this user
-    # cannot write; doctor declines to flatten its include anyway, and says so by
-    # exiting 1 on every run. A doctor that never ran exits 1 as well, so a run
-    # counts only where it reports finishing. The service policy keeps doctor off
-    # the unit this role installs.
-    - name: Migrate the state to this release
-      become: true
-      become_user: "{{ agm_user }}"
-      ansible.builtin.command:
-        cmd: /usr/bin/openclaw doctor --fix --non-interactive
-      environment:
-        OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
-        OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
-        OPENCLAW_SERVICE_REPAIR_POLICY: external
-        PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
-      register: agm_state_migration
-      changed_when: >-
-        'Migrated' in agm_state_migration.stdout
-        or 'Upgraded' in agm_state_migration.stdout
-        or 'Relocated' in agm_state_migration.stdout
-      failed_when: >-
-        agm_state_migration.rc != 0
-        and 'Doctor finished' not in agm_state_migration.stdout
-
-    # Each adoption archives the seed beside itself, which would leave a copy of
-    # the credential at rest for every converge.
-    - name: Find the seed copies the migration archived
-      ansible.builtin.find:
-        paths: "{{ agm_state_dir }}/credentials"
-        patterns: oauth.json.migrated-*
-      register: agm_archived_seeds
-
-    - name: Remove the seed copies the migration archived
-      ansible.builtin.file:
-        path: "{{ item.path }}"
-        state: absent
-      loop: "{{ agm_archived_seeds.files }}"
-      loop_control:
-        label: "{{ item.path | basename }}"
-  always:
-    # The seed is delivered for a first adoption and nothing reads it after
-    # one. This release treats a seed it has not adopted as a migration still
-    # pending and refuses every turn while one is on disk, so a seed left
-    # beside a store that already owns a credential is worse than inert. In
-    # `always`, because a repair that failed is exactly when one is left
-    # behind, and before the start below, which is what the runtime reads it
-    # on. Replacing a credential therefore stays what `infra/README.md`
-    # describes: retire the stored profile first, then deploy.
-    - name: Read whether the store already owns a credential
-      become: true
-      become_user: "{{ agm_user }}"
-      ansible.builtin.shell:
-        executable: /bin/bash
-        cmd: |
-          python3 - <<'PY'
-          import sqlite3
-          database = "{{ agm_state_dir }}/state/openclaw.sqlite"
-          try:
-              connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
-              owned = connection.execute(
-                  "select 1 from config_machine_state"
-                  " where state_key = 'authProfiles.store'"
-              ).fetchone()
-          except sqlite3.Error:
-              owned = None
-          print("owned" if owned else "empty")
-          PY
-      register: agm_credential_store
-      changed_when: false
-
-    - name: Retire a seed the store has made redundant
-      ansible.builtin.file:
-        path: "{{ agm_state_dir }}/credentials/oauth.json"
-        state: absent
-      when: agm_credential_store.stdout == "owned"
-
-    - name: Clear a start limit the stopped unit may have accumulated
-      ansible.builtin.command:
-        cmd: systemctl reset-failed openclaw-gateway.service
-      changed_when: false
-      failed_when: false
-
-    - name: Start the gateway the migration stopped
-      ansible.builtin.systemd_service:
-        name: openclaw-gateway.service
-        state: started
-        daemon_reload: true
 
 # A gateway that failed five times two seconds apart is no longer startable at
 # all, whatever put it there, and a converge is the thing that repairs it.

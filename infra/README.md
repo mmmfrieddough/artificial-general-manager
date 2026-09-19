@@ -41,21 +41,24 @@ ends red having installed and converged everything before it.
 
 ### Rotating the model credential
 
-The model credential is delivered on every run, and the deploy's state
-migration adopts it into the release's own auth store whenever the store holds
-no profile for that provider. A stored profile takes precedence, so from the
-first adoption the store is what authenticates: the release refreshes the access
-token, rotates the refresh token, and writes both back to the store on its own,
-so nothing here has to be replaced on a schedule.
+The model credential is delivered on every run, and a host whose store holds
+none adopts it: the release refuses to start while a delivered seed sits beside
+an empty store, so the adoption is how a credential is installed rather than a
+step a converged host repeats. The deploy reads the store and runs the adoption
+only where it is empty, which is a first build or a host whose profile has been
+retired by hand.
 
-A delivered seed the store has made redundant is not inert on this release. The
-runtime counts a seed it has not adopted as a legacy migration still pending and
-refuses every turn while one is on disk, and it will not adopt one over a stored
-profile, which is a standoff no further deploy resolves. The deploy therefore
-removes the seed once the store owns a credential, before it starts the gateway.
-A host whose store is still empty keeps its seed for that start to adopt.
+From that adoption the store is what authenticates, and the release refreshes
+the access token, rotates the refresh token, and writes both back to the store
+on its own, so nothing here has to be replaced on a schedule. A seed delivered
+later is ignored, with a line in the journal saying so.
 
-Replacing it is therefore rarer than rotation used to be, and needed only when
+Never run the repair against a store that already holds a profile. It will try
+to adopt the seed, decline to displace the stored profile, and then fail its own
+verification because the two differ, and a failed adoption is remembered and
+refuses every turn until the seed is off disk.
+
+Replacing the credential is therefore rarer than rotation used to be, and needed only when
 the refresh token itself stops working. It is three acts, in this order: replace
 `CODEX_AUTH_JSON`; remove the stored profile on the host, as the gateway's own
 user and with its environment, since a stored profile is what the release reads

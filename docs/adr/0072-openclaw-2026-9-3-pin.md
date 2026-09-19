@@ -147,45 +147,43 @@ file, and the files in the agent's sessions directory, with the release's own
 a hard ceiling, since protected history and unreclaimable pages can hold usage
 above the target, which is what ADR 0050 already assumed of a rolling window.
 
-### The deploy migrates the state on every run, and old sessions are dropped
+### The repository carries no migration, and the deploy builds from nothing
 
-This release refuses to start at all on state written by the previous one. The
-shared state database needs a schema migration, the agent database moves from
-its first schema to its nineteenth, and the auth profiles move out of the
-agent database into the shared one. Observed on a copy of the deployed host's
-shape: the gateway exits at startup naming the migration it needs. The only
-migration the release ships is its doctor's repair, which the immutable
-configuration mode disables.
+This release refuses to start on state written by the previous one. The shared
+state database needs a schema migration, the agent database moves from its
+first schema to its nineteenth, and the auth profiles move out of the agent
+database into the shared one. The only migration the release ships is its
+doctor's repair.
 
-**Run that repair on every deploy, with the mode unset and the gateway
-stopped.** What the mode protects is the configuration, and the host's is
-owned by root where the gateway's user cannot write it; the repair declines to
-flatten its include regardless. A policy the release provides keeps the repair
-off the service definition the deploy owns. Running it on every deploy rather
-than once means a later release move needs nothing beyond the pin, and a
-failed run is retried by deploying again, which is how every other step here
-is repaired.
+**The deployed host was migrated once, on September 19, 2026, and nothing here
+repeats it.** The repository describes a host built from nothing on this
+release. There is one installation, it is disposable, and a second host doing
+this move is not a case worth carrying code for. Session history was discarded
+rather than imported, which the owner chose; the agent's curated memory lives
+in the workspace and was untouched.
 
-**Discard session history rather than import it.** The repair would import the
-retired file store; the owner chose to lose that history instead, so the
-deploy removes it first. The agent's curated memory lives in the workspace and
-is untouched, which a replay confirmed: a fact the agent had written to its
-memory survived while the conversation it came from did not.
+**Standing a host up from nothing is the requirement the deploy keeps.** A
+store that holds no credential is the one thing a fresh host cannot resolve by
+itself: the release refuses to start while a delivered seed sits beside an
+empty store, and it offers no other automated way to install an OAuth
+credential. `models auth paste-token` takes a single token with no refresh
+token, which expires within hours and is the failure ADR 0071 records.
+`models auth login --device-code` needs a browser. So the deploy reads the
+store and runs the repair only where it is empty. That is how a credential is
+installed, not a step a converged host repeats.
 
-**The delivered credential is adopted by that same repair.** ADR 0071 relied
-on the release adopting the seed at its first start. This release reads the
-seed only as a legacy import, so without the repair a rebuilt host comes up
-with no credential. A stored profile takes precedence over the seed, observed
-on a first and a second adoption against a populated store, so delivering the
-seed on every deploy never displaces a live, rotated credential. Replacing a
-credential therefore means removing the stored profile, which the release's
-own command does under the immutable mode, and then deploying. Each adoption
-archives the seed beside the original, and the deploy removes those copies.
+**Never run that repair against a store that already holds a profile.** It
+attempts the seed, correctly declines to displace the stored profile, then
+fails its own verification because the two differ, since the release has been
+rotating the stored one since it was adopted. The failure is remembered and
+every turn is refused until the seed is off disk. Running the repair
+unconditionally is what took the deployed host down on September 19 for
+fifteen minutes; the condition on an empty store is what rules it out.
 
-The workspace file this release no longer reads is still present, held
-immutable, when the new gateway first starts, since the workspace is
-reassembled afterwards. Neither the repair nor startup touches it or objects
-to it.
+A seed delivered to a host that already holds a credential is ignored, with a
+line in the journal saying so. The adoption archives the seed beside the
+original, and the deploy removes those copies so no credential is left at rest.
+
 
 ## Consequences
 
@@ -198,19 +196,15 @@ to it.
   both being answered: the first task is abandoned at the boundary where the
   second arrives. That is the release's queue semantics rather than a
   configuration choice, and it is what issue #409 is about.
-- Conversation history from before the move is gone on the deployed host.
-- **The move is one way.** The repair raises the shared state database to
-  schema 16, and `2026.7.1` refuses to start against it, reporting `uses newer
+- **Going back means rebuilding, not reverting.** The state database is at
+  schema 16 and `2026.7.1` refuses to start against it, reporting `uses newer
   schema version 16; this OpenClaw build supports 1` before it reads the
-  configuration at all. Reverting the pin by itself leaves a host that does not
-  come up. A rollback is the pin and the state directory together: the old
-  release starts on a state directory it rebuilds, and the model credential
-  returns from the seed the role writes. The history a rollback would cost is
-  the history this move already discards.
-- The deploy stops the gateway on every run for the length of the repair.
-- The repair exits non-zero on every run, because it declines to rewrite the
-  configuration, and exits the same way when it never ran. Only its own report
-  of finishing distinguishes the two.
+  configuration at all. With no migration in the repository either direction,
+  an older pin is a host built from nothing on that pin.
+- The configuration directory is writable by the agent's group, because the
+  repair that installs a credential locks the configuration by creating a file
+  beside it. The files stay root-owned and `OPENCLAW_NIX_MODE` on the unit is
+  what keeps the gateway from rewriting its own configuration.
 - The assembled-context artifact and the liveness collector read the runtime's
   databases rather than its retired files. Two of the artifact's sources moved
   rather than merely relocating: the injection report is on the session row
