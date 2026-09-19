@@ -22,10 +22,19 @@ authenticates. `secrets.env` is read by systemd as root before the service drops
 privileges, so root may keep it; the credential is read by the agent's own
 process and has to reach the `openclaw` user. So the token pair is written to
 `credentials/oauth.json` under the state directory the unit already owns, in the
-release's own credential format. The first start that finds no auth store copies
-it into that store and saves; every later start reads the store and never opens
-the file again, so the release owns the renewal from then on and the delivered
-copy can be overwritten freely.
+release's own credential format. This release reads that file only as a legacy
+import, which its doctor performs and which `OPENCLAW_NIX_MODE` disables, so the
+deploy runs that migration itself with the mode unset, against a configuration
+the `openclaw` user cannot write. The import happens only where the store holds
+no profile for the provider; a stored one takes precedence, so the release owns
+the renewal from then on and the delivered copy can be overwritten freely. The
+migration archives each seed it reads beside the original, and the deploy
+removes those copies rather than leave the credential at rest.
+
+The same migration is what moves this state across a release change: the
+release refuses to start on a shared state or an agent database in an older
+shape. Session history in the file store the release retired is discarded
+before it runs rather than imported.
 
 Handing over the Codex CLI's `auth.json` itself does not work here, and the
 failure is silent rather than loud. The release admits another CLI's credential
@@ -40,18 +49,18 @@ replacing the seed takes.
 beside it, which holds what belongs to one installation. Its workspace value is
 rendered from the same variable the assembly unit is given, so the configuration
 cannot name a directory nothing assembles; the owner's numeric Telegram id is
-the only half the deployment carries, and a wrong or absent one presents as a
-bot that does not answer.
+the only half the deployment carries. It is rendered twice, as the one sender
+the bot admits and as the one sender treated as the owner, and a wrong or
+absent one presents as a bot that does not answer.
 
 Both files are 0644 in a directory that is 0755, which is load-bearing rather
 than incidental. The Gateway opens its configuration as its own user, and a
 directory it cannot enter reads to the release as a configuration that is not
-there. The Gateway refuses to start on that and names it, which is the loud
-half. `openclaw agent --local`, which the context probe runs, is the quiet one:
-it proceeds on the release's own defaults, on a model nothing here chose, and
-fails at that model's missing credential rather than at the configuration
-nothing loaded. The probe validates the configuration before it spends a turn
-for that reason. The bot token beside them keeps its own 0600, since systemd is
+there. The Gateway refuses to start on that and names it. A command run as that
+user does not refuse: it proceeds on the release's own defaults, so the context
+probe validates the configuration before it asks the Gateway for a turn, and an
+unreadable one is named there rather than reported as a Gateway it cannot
+reach. The bot token beside them keeps its own 0600, since systemd is
 what reads that one.
 
 ## The agent's workspace

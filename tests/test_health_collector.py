@@ -191,10 +191,21 @@ def test_the_cadence_is_read_from_the_configuration_that_sets_it(
 
 
 def _sessions(tmp_path: Path, index: dict[str, Any]) -> Path:
+    """The runtime's session rows as it lays them out, keyed as it keys them."""
     state_dir = tmp_path / "state"
-    sessions = state_dir / "agents" / "main" / "sessions"
-    sessions.mkdir(parents=True)
-    (sessions / "sessions.json").write_text(json.dumps(index), encoding="utf-8")
+    agent = state_dir / "agents" / "main" / "agent"
+    agent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(agent / "openclaw-agent.sqlite")
+    connection.execute(
+        "create table session_nodes (session_key text primary key,"
+        " current_session_id text not null, entry_json text not null)"
+    )
+    connection.executemany(
+        "insert into session_nodes values (?, ?, ?)",
+        [(key, key, json.dumps(entry)) for key, entry in index.items()],
+    )
+    connection.commit()
+    connection.close()
     return state_dir
 
 
@@ -261,12 +272,15 @@ def _auth_store(
     row, for the shapes the runtime would not write but the collector still has
     to survive."""
     state_dir = tmp_path / "state"
-    agent = state_dir / "agents" / "main" / "agent"
-    agent.mkdir(parents=True)
-    connection = sqlite3.connect(agent / "openclaw-agent.sqlite")
-    connection.execute("create table auth_profile_store (store_json text)")
+    shared = state_dir / "state"
+    shared.mkdir(parents=True)
+    connection = sqlite3.connect(shared / "openclaw.sqlite")
     connection.execute(
-        "insert into auth_profile_store values (?)",
+        "create table config_machine_state (state_key text primary key,"
+        " value_json text not null, updated_at_ms integer not null)"
+    )
+    connection.execute(
+        "insert into config_machine_state values ('authProfiles.store', ?, 0)",
         (
             json.dumps(
                 {"version": 1, "profiles": profiles} if stored is None else stored
@@ -336,13 +350,12 @@ def test_the_stored_model_credential_is_read_and_its_absence_is_alarmed_on(
         (
             "the agent holds no model credential (no openai profile): the deploy"
             " seeds one, so redeploy, and if that leaves it absent replace"
-            " CODEX_AUTH_JSON, delete the auth store, and deploy again"
+            " CODEX_AUTH_JSON and deploy again"
         )
     ]
 
-    # The runtime writes that store on a turn, so a gateway that has not owed
-    # one yet has not failed to write it. A rebuild would otherwise push a
-    # failure on its first collection.
+    # The deploy's probe turn reports a store it failed to seed, so a gateway
+    # that has not owed a wake yet is left to that report.
     starting = _facts(
         collect,
         credential=empty,
@@ -354,12 +367,12 @@ def test_the_stored_model_credential_is_read_and_its_absence_is_alarmed_on(
 def test_the_collectors_own_failure_to_read_the_store_is_not_a_missing_credential(
     collect: ModuleType, tmp_path: Path, home: None
 ) -> None:
-    """The remedy for an absent credential deletes the auth store. Printing it
-    for a store the collector merely could not open tells the owner to destroy
-    a credential that was working."""
+    """The remedy for a stale credential removes the stored profile. Printing
+    it for a store the collector merely could not open tells the owner to
+    destroy a credential that was working."""
     config = _config(tmp_path)
     store = _auth_store(tmp_path, {})
-    database = store / "agents" / "main" / "agent" / "openclaw-agent.sqlite"
+    database = store / "state" / "openclaw.sqlite"
     database.write_text("not a database at all", encoding="utf-8")
 
     unreadable = collect.read_credential(store, config)
@@ -369,7 +382,7 @@ def test_the_collectors_own_failure_to_read_the_store_is_not_a_missing_credentia
     assert len(reasons) == 1
     assert reasons[0].startswith("the collector could not read the auth store")
     assert "journalctl -u agm-health.service" in reasons[0]
-    assert "delete the auth store" not in reasons[0]
+    assert "logout" not in reasons[0]
 
 
 def test_a_store_holding_something_other_than_an_object_does_not_kill_the_push(
@@ -418,7 +431,8 @@ def test_a_credential_renewed_on_the_next_turn_is_not_a_failure_between_wakes(
             "the model credential expired 12h 0m ago and has not been renewed:"
             " read the gateway's journal on the host with journalctl -u"
             f" {GATEWAY} for the refresh failure, then replace CODEX_AUTH_JSON,"
-            " delete the auth store, and deploy again"
+            " remove the stored profile with openclaw models auth --agent main"
+            " logout <id> --yes, and deploy again"
         )
     ]
 

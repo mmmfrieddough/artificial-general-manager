@@ -23,8 +23,15 @@ Everything comes from the records the runtime writes for a turn, under
 
 | Record | What it supplies |
 | --- | --- |
-| `agents/<agent>/sessions/sessions.json` | the session's id, the runtime's own report of what it injected, and the token budget it planned against |
-| `agents/<agent>/sessions/<id>.trajectory.jsonl` | the compiled system prompt, messages, tool schemas, trigger, and the provider-reported input tokens |
+| `agents/<agent>/agent/openclaw-agent.sqlite`, `session_nodes` | the session's id, the runtime's own report of what it injected, and the token budget it planned against |
+| the same database, `trajectory_runtime_events` | the compiled system prompt, messages, tool schemas, trigger, the provider-reported input tokens, and the size of the prompt the release records observing itself send |
+
+The database is opened read-only and not immutable: the store runs in WAL mode,
+and an immutable open ignores the write-ahead log, which is where the turn just
+taken still is. A WAL reader does not block the Gateway writing.
+
+The injection report is read from the session row rather than from the
+trajectory, which truncates the block carrying it.
 
 The report names each injected workspace file, its length on disk, and the
 length of the copy that went into the prompt, so the injected copy is cut out
@@ -54,17 +61,20 @@ a file's own headings are indistinguishable from the one delimiting it.
   mechanics core and the strategy fails open on a budget of its own, so an
   absent block is the expected silent failure rather than a hypothetical one,
   and the agent then answers fluently and wrongly about a rule it no longer
-  holds. The runtime reports the prompt it built before a plugin prepends to it,
-  so what the compiled prompt carries beyond that report is the contribution, and
-  `--plugin-system-chars` is what it is held against. That number comes from the
+  holds. The compiled record and the injection report both describe the prompt
+  the runtime built, before a plugin prepends to it, so neither one shows the
+  contribution and the difference between them is only the trajectory's own
+  redaction. What shows it is the prompt the release records observing itself
+  send, and `--plugin-system-chars` is what that is held against. A turn
+  whose observed prompt was not recorded stops the emitter rather than
+  passing, since this reading is the only one that covers the plugin's block. That number comes from the
   plugin itself, which is the only thing that knows what its hook returns. The
   reading is one figure for every contribution rather than one per block, which
   is what the runtime records; a second contribution therefore goes into the
   number the plugin prints, not into a second argument here, or an absent block
-  would pass on the strength of the other one. What none of it covers is the
-  Gateway declining to start the hook at all, since the turn below runs locally
-  and a local run always fires it; the plugin's manifest is what holds that, and
-  a test holds the manifest.
+  would pass on the strength of the other one. The turn runs through the
+  Gateway, so this also covers the Gateway declining to start the hook at all,
+  which it does for a non-bundled plugin not granted conversation access.
 
 - **The measured total sits within the route's prompt budget**, which is the
   budget minus the reserve the runtime applies before compaction.
@@ -75,21 +85,20 @@ a file's own headings are indistinguishable from the one delimiting it.
   because a short one matches ordinary prose.
 
 The runtime stops recording a string past a size cap of its own and leaves a
-marker in its place. This installation's system prompt is three times that cap
-with the handbook in it, so two of the readings above lose the text they compare
-against. The marker still carries the length it replaced, which is what the
-handbook reading needs and all it needs. The bootstrap reading holds on the runtime's counts
-alone, without the comparison against the files on disk. The credential search
-has nothing left to search, and reports as not established rather than as
-passing. The artifact carries no assembled text, and the summary names the
-marker and both sizes. Recovering either reading needs a source the runtime has
-not truncated, which is a capture of the request itself
+marker in its place, carrying the length it replaced. The compiled prompt now
+sits under that cap, because the plugin's contribution is no longer inside it,
+so the readings that compare text hold rather than degrade. What that costs is
+reach: the credential search covers the half the runtime assembled and not the
+plugin's block, which reaches the wire without being recorded as text anywhere.
+Where the marker does appear, the bootstrap reading holds on the runtime's
+counts alone, the credential search reports as not established rather than as
+passing, and the artifact carries no assembled text. Searching the plugin's
+block, or a prompt past the cap, needs a capture of the request itself
 (`docs/archive/openclaw-assembled-context-and-route-budget.md` §2.1).
 
-`HEARTBEAT.md` is outside all of that. It is deliberately kept off an ordinary
-turn, which is what this runs, so the runtime never names it and every assertion
-above skips it rather than failing; `openclaw/config/README.md` carries the
-setting and why. A wake is what would cover it.
+There is no wake file to account for. The release stopped reading one, so
+nothing names it on any turn and the wake's procedure is a skill any turn can
+read; `openclaw/config/README.md` carries what carries the wake instead.
 
 Whether the context is coherent is not asserted, and is the reading the
 artifact exists to make possible.

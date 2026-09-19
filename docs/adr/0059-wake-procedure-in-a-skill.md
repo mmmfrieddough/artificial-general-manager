@@ -2,7 +2,8 @@
 
 **Status:** Accepted; amends ADR 0047's placement of the reconciliation
 procedure; extends ADR 0020's skill allowlist by one entry and removes the two
-memory retrieval tools under it  
+memory retrieval tools under it; the wake file and the flag that excluded it
+are retired by the release, and ADR 0072 records what carries the wake now  
 **Date:** September 5, 2026
 **Relates to:** ADR 0019 (purpose-built workspace), ADR 0039 (the tick's
 six-hourly cadence), ADR 0049 (workspace-scoped memory write path)

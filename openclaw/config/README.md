@@ -8,7 +8,8 @@ belong to one installation:
 {
   "agents": { "defaults": { "workspace": "<absolute path to the assembled workspace>" } },
   "plugins": { "load": { "paths": ["<absolute path to openclaw/plugin>"] } },
-  "channels": { "telegram": { "allowFrom": ["<owner telegram user id>"] } }
+  "channels": { "telegram": { "allowFrom": ["<owner telegram user id>"] } },
+  "commands": { "ownerAllowFrom": ["telegram:<owner telegram user id>"] }
 }
 ```
 
@@ -54,30 +55,25 @@ curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates"
 
 A wrong or absent id presents as a bot that does not answer.
 
-`agents.defaults.heartbeat` carries no `target`, so it keeps the release's
-default of `none`: the turn runs and delivers nothing outward. The value to
-avoid is `last`, which resolves to whichever external channel was used most
+`agents.defaults.heartbeat.target` is `none`, so the turn runs and delivers
+nothing outward. It is set rather than left off: the release's default is
+`owner`, and an `owner` target with no resolvable owner DM does not fall back
+to running quietly, it abandons the wake with `heartbeat skipped: no-route` and
+records the tick as a skip. The value to also avoid is `last`, which resolves to whichever external channel was used most
 recently and is the reason a session's stored delivery context can decide where
 a reply goes. A heartbeat here is a reconciliation tick rather than something
 with an audience, so it wants no destination at all, and the agent's own
 messaging tool is what speaks when a turn has something to say.
 
-`agents.defaults.heartbeat.includeSystemPromptSection` is what keeps
-`HEARTBEAT.md` off an ordinary turn. Left at its default the file is injected
-into the system prompt of every conversational turn rather than only heartbeat
-ones, and the three adjacent levers do not reach it: `contextInjection` is all
-or nothing, `heartbeat.lightContext` narrows what a heartbeat run carries rather
-than what an ordinary turn carries, and `skipBootstrap` above drops the
-release's starter files rather than the workspace's own. This one does, because
-the same flag that suppresses the release's `## Heartbeats` section also
-excludes the file from bootstrap for every run the release does not class as a
-heartbeat. A wake is classed as one, so it still receives the file whole.
-
-What that flag cannot do is reach a turn that needs the wake's procedure without
-being a wake, and `owner_setup` is one: it connects an installation and then
-works the wake through in the same turn, because the next one may be hours away.
-So the procedure is the `scheduled_jobs` skill, which any turn can read, rather
-than prose in a file only some turns carry.
+There is no wake file and no flag holding one off an ordinary turn. The release
+retired `HEARTBEAT.md`: it neither creates one nor reads one, heartbeat runs
+take the same system prompt as any other turn, and the section that used to
+carry heartbeat guidance is gone with the flag that suppressed it. What the
+release offers in its place is a per-job scratch document in its own database,
+appended to the wake prompt. Nothing here writes one, deliberately: the prompt
+below already carries the instruction, and a scratch that exists but reads as
+empty makes the release skip the wake outright, where no scratch at all leaves
+it running.
 
 `agents.defaults.heartbeat.prompt` replaces the release's prompt body outright
 rather than adding to it, and it names that skill so the wake arrives as an
@@ -86,21 +82,22 @@ release resolves a different body for a run woken by an event, so anything only
 this value carries is missing from exactly the wakes the draft's own jobs
 trigger.
 
-`HEARTBEAT.md` keeps one line, which names the same skill. It cannot be emptied
-instead: the release skips the poll outright, and silently, once the file reads
-as empty to it. That line is also the one thing every wake receives whatever
-body it resolved.
+`commands.ownerAllowFrom` names the owner's own Telegram entry, which is why it
+is an installation value. It is not a second access control:
+`channels.telegram.allowFrom` above is what decides who can reach the agent,
+and this entry says which sender is the owner. The scheduler tool,
+`automations`, is withheld from any turn whose sender is not, so this entry is
+what gives the owner's own conversation a scheduler. A wildcard grants it to
+nobody on this release, owner included.
 
-`commands.ownerAllowFrom` is a wildcard in `openclaw.json` and names no
-installation, so it is portable rather than an installation value. It is not a
-second access control: `channels.telegram.allowFrom` above is what decides who
-can reach the agent, and the wildcard only says that whoever gets through is
-treated as the owner. It is set that way because the scheduler tool is withheld
-from any turn without an owner-flagged sender, which would otherwise include
-every scheduled turn, and no narrower entry was found to satisfy that path.
-Narrowing it silently disables scheduling rather than failing loudly. The
-wildcard gates nothing on its own: `cron` also has to be in `tools.alsoAllow`,
-or the owner-flagged turn has no scheduler to be granted.
+It is set only in `installation.json`, and `openclaw.json` must not carry the
+key at all: an include concatenates arrays rather than replacing them, so a
+value here would be added to every installation's own entry rather than
+overridden by it.
+
+A scheduled turn has no owner sender under any entry, so the wake can read and
+report but cannot create, retime, or retire a job. What replaces that is an
+open decision rather than a setting missing from this file.
 
 ## Where an unaddressed message goes
 
@@ -271,22 +268,27 @@ either limit is injected truncated while the file on disk stays whole, so the
 numbers are held still rather than allowed to move under the workspace with a
 release upgrade.
 
-`compaction.mode` reads as redundant and is not. The release picks `safeguard`
-for a new configuration, and `default` here is an explicit opt-out rather than
-a restatement, so deleting the line changes behaviour instead of leaving it
-alone. Only `default` carries a post-turn compaction trigger: `safeguard` takes
-ownership of compaction and switches the runtime's own post-turn check off,
-which leaves every compaction happening in front of an incoming message. What
-the lighter mode gives up is chunked summarization of a long history, summary
-quality audits, recent turns held verbatim outside the summary, and a stronger
+`compaction.mode` is `default`, and this release resolves an absent mode to
+`default` too, so the line is a pin rather than an opt-out. It is kept because
+the previous release resolved an absent mode to `safeguard`, which is the value
+to stay off: `safeguard` takes ownership of compaction and switches the
+runtime's own post-turn check off, leaving every compaction happening in front
+of an incoming message. A default that has moved once can move back, and
+`tools/check-compaction-threshold/` is what would notice. What the lighter mode
+gives up is chunked summarization of a long history, summary quality audits,
+recent turns held verbatim outside the summary, and a stronger
 identifier-preservation instruction. The token-based recent tail and the
 tool-call pairing at the cut point survive either way.
 
-`compaction.reserveTokensFloor` is deliberately absent for the same reason in
-reverse. It is a floor under `reserveTokens` rather than a separate threshold,
-and raising it moves the pre-run check below the post-turn one, which would
-take the compaction back off the boundary and put it in front of the owner
-again.
+There is no reserve to set. The release stopped accepting
+`compaction.reserveTokens`, raises the runtime's own figure to a floor of
+20,000, and caps it at a quarter of the route budget, so the post-turn check
+fires at 252,000 of 272,000 rather than at the 222,000 a 50,000 reserve used to
+produce. `reserveTokensFloor` is gone with it. Understating `contextTokens` is
+what would move the trigger back down, and it is not done here: the ratio is
+the budget less 20,000 over the budget, so an 85% trigger needs a declared
+budget near half the route's, which buys the number by making the field stop
+meaning what it says.
 
 ## What writes nothing, and what stops it
 
@@ -393,10 +395,13 @@ edits to them look harmless and are not:
   agent unable to write either memory file. Deny beats allow, so the allowlist
   does not save them, and the edit reads as a correction restoring a denial that
   belongs beside the others.
-- adding `group:automation` back to `tools.deny` removes `cron`, leaving the
-  reconciliation tick with no way to create, converge, or retire a job. It is
-  the same trap, and the edit reads as tidying `gateway` and
-  `heartbeat_respond` back into the entry they were named out of.
+- adding `group:automation` back to `tools.deny` removes `automations`, leaving
+  an owner's turn with no way to create, converge, or retire a job. It is the
+  same trap, and the edit reads as tidying `gateway` and `heartbeat_respond`
+  back into the entry they were named out of. Naming `cron` in `tools.alsoAllow`
+  instead of `automations` is the quieter version of the same loss: `cron` is
+  the CLI command's name, it was the tool's own until this release, and an
+  allowlist naming it passes every validation while the tool never appears.
 
 The last two of those are enforced. `tools/check-agent-catalog` covers the
 edits whose damage is silent, and the first two announce themselves on the

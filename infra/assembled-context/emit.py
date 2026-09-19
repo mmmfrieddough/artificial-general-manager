@@ -9,8 +9,10 @@ is absent does not, and needs a capture of the request itself.
 """
 
 import argparse
+import contextlib
 import json
 import os
+import sqlite3
 import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -74,17 +76,45 @@ def _truncation(value: Any) -> dict[str, Any] | None:
     return None
 
 
+def _database(state_dir: Path, agent: str) -> Path:
+    path = state_dir / "agents" / agent / "agent" / "openclaw-agent.sqlite"
+    if not path.exists():
+        _fail(f"{path} does not exist, so the agent has recorded no session")
+    return path
+
+
+def _query(database: Path, statement: str, parameters: tuple[str, ...]) -> list[Any]:
+    # Read-only, and not immutable: the store is in WAL mode, and an immutable
+    # open ignores the write-ahead log, which is where a live Gateway's most
+    # recent turn still is. WAL readers do not block its writer.
+    uri = f"file:{database}?mode=ro"
+    with contextlib.closing(sqlite3.connect(uri, uri=True)) as connection:
+        return [row[0] for row in connection.execute(statement, parameters)]
+
+
 def _session_entry(state_dir: Path, agent: str, key: str) -> dict[str, Any]:
-    index = state_dir / "agents" / agent / "sessions" / "sessions.json"
-    sessions: dict[str, Any] = json.loads(index.read_text(encoding="utf-8"))
-    entry = sessions.get(key)
-    if entry is None:
-        _fail(f"{index} carries no session {key}")
+    database = _database(state_dir, agent)
+    rows = _query(
+        database,
+        "select entry_json from session_nodes where session_key = ?",
+        (key,),
+    )
+    if not rows:
+        _fail(f"{database} carries no session {key}")
+    entry: dict[str, Any] = json.loads(rows[0])
     return entry
 
 
-def _records(path: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+def _records(state_dir: Path, agent: str, session_id: str) -> list[dict[str, Any]]:
+    return [
+        json.loads(row)
+        for row in _query(
+            _database(state_dir, agent),
+            "select event_json from trajectory_runtime_events "
+            "where session_id = ? order by seq",
+            (session_id,),
+        )
+    ]
 
 
 def _last(records: list[dict[str, Any]], kind: str) -> dict[str, Any]:
@@ -460,11 +490,11 @@ def main() -> int:
     entry = _session_entry(arguments.state_dir, arguments.agent, arguments.session_key)
     cut: dict[str, Any] | None = None
     try:
-        trajectory = Path(entry["sessionFile"]).with_suffix(".trajectory.jsonl")
-        records = _records(trajectory)
+        records = _records(arguments.state_dir, arguments.agent, entry["sessionId"])
         compiled = _last(records, "context.compiled")
         metadata = _last(records, "trace.metadata")
-        report = metadata["prompting"]["systemPromptReport"]
+        observed = _last(records, "provider.prompt.observed")
+        report = entry["systemPromptReport"]
         budget = entry["contextBudgetStatus"]
         usage = _last(records, "model.completed").get("usage") or {}
         for field, kind in COMPILED_FIELDS.items():
@@ -495,10 +525,10 @@ def main() -> int:
     measured = usage["input"]
     files = _injected_files(None if cut else compiled["systemPrompt"], report)
     assembled = None if cut else _assembled_text(compiled)
-    compiled_chars = cut["originalChars"] if cut else len(compiled["systemPrompt"])
-    # The report is the runtime's accounting of its own prompt, taken before a
-    # plugin prepends to it, so the difference is what the plugins contributed.
-    contributed = compiled_chars - report["systemPrompt"]["chars"]
+    # Both the compiled record and the report describe the prompt the runtime
+    # built, before a plugin prepends to it. Only the prompt the release records
+    # observing itself send carries the contribution.
+    contributed = observed["observedChars"] - report["systemPrompt"]["chars"]
     assertions = [
         _workspace_assertion(report["workspaceDir"], arguments.workspace),
         _installed_assertion(files, arguments.installed),

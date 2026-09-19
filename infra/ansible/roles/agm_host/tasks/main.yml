@@ -137,13 +137,18 @@
 # Traversable, unlike the directories above: the gateway opens its configuration
 # as its own user, and a directory it cannot enter reads to the release as a
 # missing configuration, which the gateway refuses to start on.
+# Group-writable because the repair that installs the credential locks the
+# configuration by creating a file beside it and removing it again, and stops
+# before it reaches the credential where it cannot. The files in it stay
+# root-owned, and `OPENCLAW_NIX_MODE` on the unit is what keeps the gateway
+# from rewriting its own configuration.
 - name: Create the configuration directory
   ansible.builtin.file:
     path: "{{ agm_config_dir }}"
     state: directory
     owner: root
-    group: root
-    mode: "0755"
+    group: "{{ agm_group }}"
+    mode: "0775"
   notify: Restart the gateway
 
 - name: Copy the workspace and the packages the adapters come from
@@ -288,13 +293,6 @@
     codex_tokens: "{{ (agm_codex_auth_json | from_json).tokens }}"
   no_log: true
 
-# A host converged from an earlier run would otherwise keep a complete Codex
-# credential at rest with nothing that reads it.
-- name: Retire the Codex home an earlier release was seeded through
-  ansible.builtin.file:
-    path: "{{ agm_state_dir }}/codex"
-    state: absent
-
 - name: Install the workspace assembly script
   ansible.builtin.copy:
     src: "{{ agm_source_dir }}/infra/host/assemble-workspace.sh"
@@ -367,6 +365,56 @@
     enabled: true
     state: started
     daemon_reload: true
+
+# A host that holds no credential cannot start: the release refuses while a
+# delivered seed sits beside an empty store. Adopting it is what the repair
+# does, so this is how a credential is installed rather than a step a converged
+# host repeats. Asked of the release rather than of a table, because the store
+# moves between the agent database and the shared one, and because a refusal to
+# answer is itself a host that needs the repair.
+- name: Read whether the agent already holds a credential
+  become: true
+  become_user: "{{ agm_user }}"
+  ansible.builtin.command:
+    cmd: /usr/bin/openclaw models auth --agent main list
+  environment:
+    OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
+    OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
+    PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+  register: agm_credential_list
+  changed_when: false
+  failed_when: false
+
+- name: Adopt the delivered credential on a host that holds none
+  become: true
+  become_user: "{{ agm_user }}"
+  ansible.builtin.command:
+    cmd: /usr/bin/openclaw doctor --fix --non-interactive
+  environment:
+    OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
+    OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
+    OPENCLAW_SERVICE_REPAIR_POLICY: external
+    PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+  when: >-
+    agm_credential_list.rc != 0
+    or 'Profiles: (none)' in agm_credential_list.stdout
+  register: agm_credential_adoption
+  changed_when: "'Relocated' in agm_credential_adoption.stdout"
+  # It declines to rewrite the configuration and exits 1 saying so, and a run
+  # that never happened exits 1 as well, so only its own report of finishing
+  # separates them.
+  failed_when: >-
+    agm_credential_adoption.rc != 0
+    and 'Doctor finished' not in agm_credential_adoption.stdout
+
+# The adoption archives the seed beside itself, which would otherwise leave a
+# copy of the credential at rest.
+- name: Discard the seed copies the adoption archived
+  ansible.builtin.shell:
+    executable: /bin/bash
+    cmd: rm -f -- "{{ agm_state_dir }}"/credentials/oauth.json.migrated-*
+  changed_when: false
+
 
 # A gateway that failed five times two seconds apart is no longer startable at
 # all, whatever put it there, and a converge is the thing that repairs it.

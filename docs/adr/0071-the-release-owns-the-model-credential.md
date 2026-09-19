@@ -1,7 +1,8 @@
 # ADR 0071: The release owns the model credential, seeded once by the deploy
 
 **Status:** Accepted; holds ADR 0031's single-action deploy intact, which is
-what rules out the alternative below
+what rules out the alternative below; how the seed is adopted, and how a stored
+credential is replaced, amended by ADR 0072
 **Date:** September 15, 2026
 **Evidence:** measured against the pinned release on the deployed host after the
 model route failed in service

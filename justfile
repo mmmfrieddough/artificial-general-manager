@@ -154,6 +154,7 @@ agent:
       "agents": { "defaults": { "workspace": "{{ agm_workspace }}" } },
       "plugins": { "load": { "paths": ["{{ justfile_directory() }}/openclaw/plugin"] } },
       "channels": { "telegram": { "allowFrom": ["$AGM_OWNER_TELEGRAM_ID"] } },
+      "commands": { "ownerAllowFrom": ["telegram:$AGM_OWNER_TELEGRAM_ID"] },
       "mcp": { "servers": {
         "espn-fantasy": { "env": {
           "AGM_ESPN_WRITE_MODE": "${AGM_ESPN_WRITE_MODE:-disabled}",

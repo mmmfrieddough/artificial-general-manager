@@ -10,39 +10,83 @@ const repo = path.resolve(here, "..", "..");
 const dist = path.join(repo, "node_modules", "openclaw", "dist");
 const configPath = path.join(repo, "openclaw", "config", "openclaw.json");
 
-const LOWER_BAND = 0.8;
-const UPPER_BAND = 0.85;
+const LOWER_BAND = 0.9;
+const UPPER_BAND = 0.95;
 
-const {
-  a: resolveEffectiveCompactionMode,
-  i: isSilentOverflowProneModel,
-  n: applyAgentAutoCompactionGuard,
-} = await import(path.join(dist, "agent-settings-D4-WKHhs.js"));
-const { M: shouldCompact } = await import(path.join(dist, "proxy-BzhBz8iM.js"));
+// The release ships one hashed chunk filename per build, so the modules are
+// found by the source they contain rather than by a name that moves.
+function loadModule(marker) {
+  const matches = fs.readdirSync(dist)
+    .filter((entry) => entry.endsWith(".mjs"))
+    .filter((entry) => fs.readFileSync(path.join(dist, entry), "utf8").includes(marker));
+  if (matches.length !== 1) {
+    console.error(
+      `compaction threshold: ${matches.length} release modules contain ${JSON.stringify(marker)}, expected 1. ` +
+      "The release moved the predicate this check runs.",
+    );
+    process.exit(1);
+  }
+  return import(path.join(dist, matches[0]));
+}
+
+// Exports are single letters that change per build, so each one is picked by
+// the body of the function rather than by the name it was exported under.
+function pickExport(module, marker, label) {
+  const matches = Object.values(module)
+    .filter((value) => typeof value === "function" && value.toString().includes(marker));
+  if (matches.length !== 1) {
+    console.error(
+      `compaction threshold: ${matches.length} exports match ${label}, expected 1. ` +
+      "The release changed the predicate this check runs.",
+    );
+    process.exit(1);
+  }
+  return matches[0];
+}
+
+const settingsModule = await loadModule("function resolveEffectiveCompactionMode");
+const compactionModule = await loadModule("function shouldCompact");
+
+const resolveEffectiveCompactionMode = pickExport(
+  settingsModule, 'compaction?.mode === "safeguard"', "resolveEffectiveCompactionMode",
+);
+const applyAgentCompactionSettingsFromConfig = pickExport(
+  settingsModule, "getCompactionReserveTokens()", "applyAgentCompactionSettingsFromConfig",
+);
+const isSilentOverflowProneModel = pickExport(
+  settingsModule, "zai-native", "isSilentOverflowProneModel",
+);
+const applyAgentAutoCompactionGuard = pickExport(
+  settingsModule, "shouldDisableAgentAutoCompaction({", "applyAgentAutoCompactionGuard",
+);
+const shouldCompact = pickExport(
+  compactionModule, "contextWindow - settings.reserveTokens", "shouldCompact",
+);
 
 const cfg = JSON.parse(fs.readFileSync(configPath, "utf8"));
 const defaults = cfg.agents?.defaults ?? {};
 const compaction = defaults.compaction ?? {};
 const failures = [];
 
-// The release rewrites an absent mode to "safeguard" before the runtime sees
-// it, so the line being there is part of what this check asserts.
-if (compaction.mode === undefined) {
+// The reserve stopped being configurable in 2026.9: the release raises the
+// runtime's own value to a floor of its own and caps it at a quarter of the
+// window, so a value here is rejected by config validation rather than read.
+if (compaction.reserveTokens !== undefined) {
   failures.push(
-    "compaction.mode is absent. The release rewrites an absent mode to \"safeguard\", " +
-    "which switches the runtime's post-turn compaction off.",
-  );
-}
-if (compaction.reserveTokensFloor !== undefined) {
-  failures.push(
-    "compaction.reserveTokensFloor is set. It is a floor under reserveTokens, and raising it " +
-    "moves the pre-run check below the post-turn one, taking compaction back off the turn boundary.",
+    "compaction.reserveTokens is set. The release no longer accepts it, and config validation " +
+    "rejects the whole configuration rather than ignoring the key.",
   );
 }
 if (defaults.contextEngine !== undefined) {
   failures.push(
     "a context engine is configured. One that owns compaction switches the runtime's post-turn " +
     "check off the same way safeguard does.",
+  );
+}
+if (compaction.provider !== undefined) {
+  failures.push(
+    "a compaction provider is configured. Setting one forces safeguard mode, which switches the " +
+    "runtime's post-turn compaction off.",
   );
 }
 
@@ -55,7 +99,6 @@ if (!modelCfg) {
   process.exit(1);
 }
 const budget = modelCfg.contextTokens;
-const reserveTokens = compaction.reserveTokens;
 
 if (isSilentOverflowProneModel({ provider, modelId, baseUrl: providerCfg.baseUrl })) {
   failures.push(
@@ -77,6 +120,21 @@ if (!enabled) {
     "post-turn compaction off. Every compaction then runs in front of an incoming message.",
   );
 }
+
+// The effective reserve comes from the release against this route's budget,
+// which is the quantity the threshold is actually computed from.
+let stored = {};
+const settingsManager = {
+  getCompactionReserveTokens: () => stored.reserveTokens ?? 16384,
+  getCompactionKeepRecentTokens: () => stored.keepRecentTokens ?? 20000,
+  getCompactionEnabled: () => stored.enabled ?? true,
+  setCompactionEnabled: (value) => { stored.enabled = value; },
+  applyOverrides: ({ compaction: overrides }) => { stored = { ...stored, ...overrides }; },
+};
+const applied = applyAgentCompactionSettingsFromConfig({
+  cfg, settingsManager, contextTokenBudget: budget,
+});
+const reserveTokens = applied.compaction.reserveTokens;
 
 let firesAt = null;
 if (enabled) {
@@ -101,5 +159,6 @@ if (failures.length > 0) {
 }
 console.log(
   `compaction threshold: ${defaults.model} mode=${mode}, post-turn check enabled, ` +
-  `fires at ${firesAt} of ${budget} tokens (${((firesAt / budget) * 100).toFixed(1)}%).`,
+  `reserve ${reserveTokens}, fires at ${firesAt} of ${budget} tokens ` +
+  `(${((firesAt / budget) * 100).toFixed(1)}%).`,
 );
