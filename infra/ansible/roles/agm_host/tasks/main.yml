@@ -366,33 +366,24 @@
     state: started
     daemon_reload: true
 
-# A host whose store holds no credential cannot start: the release refuses
-# while a delivered seed sits unadopted beside an empty store. Adopting it is
-# what the repair does, so this is how a credential is installed rather than a
-# step a converged host repeats. A store that already holds one is left alone,
-# which is also what keeps the repair away from a configuration it declines to
-# rewrite.
-- name: Read whether the store already holds a credential
+# A host that holds no credential cannot start: the release refuses while a
+# delivered seed sits beside an empty store. Adopting it is what the repair
+# does, so this is how a credential is installed rather than a step a converged
+# host repeats. Asked of the release rather than of a table, because the store
+# moves between the agent database and the shared one, and because a refusal to
+# answer is itself a host that needs the repair.
+- name: Read whether the agent already holds a credential
   become: true
   become_user: "{{ agm_user }}"
-  ansible.builtin.shell:
-    executable: /bin/bash
-    cmd: |
-      python3 - <<'PY'
-      import sqlite3
-      database = "{{ agm_state_dir }}/state/openclaw.sqlite"
-      try:
-          connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
-          held = connection.execute(
-              "select 1 from config_machine_state"
-              " where state_key = 'authProfiles.store'"
-          ).fetchone()
-      except sqlite3.Error:
-          held = None
-      print("held" if held else "empty")
-      PY
-  register: agm_credential_store
+  ansible.builtin.command:
+    cmd: /usr/bin/openclaw models auth --agent main list
+  environment:
+    OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
+    OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
+    PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+  register: agm_credential_list
   changed_when: false
+  failed_when: false
 
 - name: Adopt the delivered credential on a host that holds none
   become: true
@@ -404,7 +395,9 @@
     OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
     OPENCLAW_SERVICE_REPAIR_POLICY: external
     PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
-  when: agm_credential_store.stdout == "empty"
+  when: >-
+    agm_credential_list.rc != 0
+    or 'Profiles: (none)' in agm_credential_list.stdout
   register: agm_credential_adoption
   changed_when: "'Relocated' in agm_credential_adoption.stdout"
   # It declines to rewrite the configuration and exits 1 saying so, and a run
