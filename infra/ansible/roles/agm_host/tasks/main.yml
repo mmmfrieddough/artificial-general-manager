@@ -456,6 +456,42 @@
       loop_control:
         label: "{{ item.path | basename }}"
   always:
+    # The seed is delivered for a first adoption and nothing reads it after
+    # one. This release treats a seed it has not adopted as a migration still
+    # pending and refuses every turn while one is on disk, so a seed left
+    # beside a store that already owns a credential is worse than inert. In
+    # `always`, because a repair that failed is exactly when one is left
+    # behind, and before the start below, which is what the runtime reads it
+    # on. Replacing a credential therefore stays what `infra/README.md`
+    # describes: retire the stored profile first, then deploy.
+    - name: Read whether the store already owns a credential
+      become: true
+      become_user: "{{ agm_user }}"
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: |
+          python3 - <<'PY'
+          import sqlite3
+          database = "{{ agm_state_dir }}/state/openclaw.sqlite"
+          try:
+              connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
+              owned = connection.execute(
+                  "select 1 from config_machine_state"
+                  " where state_key = 'authProfiles.store'"
+              ).fetchone()
+          except sqlite3.Error:
+              owned = None
+          print("owned" if owned else "empty")
+          PY
+      register: agm_credential_store
+      changed_when: false
+
+    - name: Retire a seed the store has made redundant
+      ansible.builtin.file:
+        path: "{{ agm_state_dir }}/credentials/oauth.json"
+        state: absent
+      when: agm_credential_store.stdout == "owned"
+
     - name: Clear a start limit the stopped unit may have accumulated
       ansible.builtin.command:
         cmd: systemctl reset-failed openclaw-gateway.service

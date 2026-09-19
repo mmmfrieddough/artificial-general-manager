@@ -44,10 +44,16 @@ ends red having installed and converged everything before it.
 The model credential is delivered on every run, and the deploy's state
 migration adopts it into the release's own auth store whenever the store holds
 no profile for that provider. A stored profile takes precedence, so from the
-first adoption the store is what authenticates and every later delivery is
-inert: the release refreshes the access token, rotates the refresh token, and
-writes both back to the store on its own, so nothing here has to be replaced on
-a schedule.
+first adoption the store is what authenticates: the release refreshes the access
+token, rotates the refresh token, and writes both back to the store on its own,
+so nothing here has to be replaced on a schedule.
+
+A delivered seed the store has made redundant is not inert on this release. The
+runtime counts a seed it has not adopted as a legacy migration still pending and
+refuses every turn while one is on disk, and it will not adopt one over a stored
+profile, which is a standoff no further deploy resolves. The deploy therefore
+removes the seed once the store owns a credential, before it starts the gateway.
+A host whose store is still empty keeps its seed for that start to adopt.
 
 Replacing it is therefore rarer than rotation used to be, and needed only when
 the refresh token itself stops working. It is three acts, in this order: replace
