@@ -142,9 +142,18 @@
     path: "{{ agm_config_dir }}"
     state: directory
     owner: root
-    group: root
-    mode: "0755"
+    group: "{{ agm_group }}"
+    mode: "0775"
   notify: Restart the gateway
+
+# The repair locks the configuration by creating a file beside it and removing
+# it again, which the directory above has to allow or maintenance stops before
+# the migration. The files in it stay root-owned, and `OPENCLAW_NIX_MODE` on
+# the unit is what keeps the gateway from rewriting its own configuration.
+- name: Discard a configuration lock no run still holds
+  ansible.builtin.file:
+    path: "{{ agm_config_dir }}/openclaw.json.lock"
+    state: absent
 
 - name: Copy the workspace and the packages the adapters come from
   ansible.posix.synchronize:
@@ -405,19 +414,6 @@
       loop: "{{ agm_retired_sessions.files }}"
       loop_control:
         label: "{{ item.path | dirname }}"
-
-    # The repair takes a lock beside the configuration before it evaluates
-    # anything, and the directory is root-owned so the agent user cannot create
-    # one. Without it the repair abandons maintenance before the migration,
-    # reporting EACCES on this path. The configuration itself stays root-owned.
-    - name: Give the repair a lock it can take beside the configuration
-      ansible.builtin.file:
-        path: "{{ agm_config_dir }}/openclaw.json.lock"
-        state: touch
-        owner: "{{ agm_user }}"
-        group: "{{ agm_group }}"
-        mode: "0644"
-      changed_when: false
 
     # `OPENCLAW_NIX_MODE` disables doctor's repair, so it is left unset here. What
     # it protects is the configuration, which is root-owned and which this user
