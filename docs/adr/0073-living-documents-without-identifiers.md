@@ -1,4 +1,4 @@
-# ADR 0072: The documents are living again, and the identifier system is retired
+# ADR 0073: The documents are living again, and the identifier system is retired
 
 **Status:** Accepted; supersedes ADR 0060 (frozen specifications)
 **Date:** September 20, 2026
