@@ -73,7 +73,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0057](0057-owner-telegram-id-held-as-a-secret.md) | The owner's Telegram id is held as a deployment secret rather than a variable | Accepted |
 | [0058](0058-one-player-one-team-correlation.md) | A move is one player and one team, matched inside a window | Accepted |
 | [0059](0059-wake-procedure-in-a-skill.md) | The wake's procedure is a skill, and the wake file leaves ordinary turns | Accepted |
-| [0060](0060-frozen-specifications.md) | The specifications are frozen and the queue carries the obligations they held | Superseded by ADR 0072 |
+| [0060](0060-frozen-specifications.md) | The specifications are frozen and the queue carries the obligations they held | Superseded by ADR 0073 |
 | [0061](0061-liveness-check-registered-by-the-deploy.md) | The liveness check is registered by the deploy, matched by the installation's name | Accepted |
 | [0062](0062-fantasy-data-tool-surface.md) | The Fantasy Data surface is domain-named, scope-bound, and admitted one consumer at a time | Accepted |
 | [0063](0063-composed-tools-read-their-own-sources.md) | Composed manager tools read their own sources; the platform adapter keeps reads and writes | Accepted |
@@ -85,7 +85,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0069](0069-no-trade-review-mode-and-no-hidden-veto-tool.md) | ESPN has no trade-review mode, and the veto tool is not hidden when one is not configured | Accepted |
 | [0070](0070-no-hard-conflict-alert.md) | The hard-conflict alert is not built, because ESPN suppresses almost every conflict itself | Accepted |
 | [0071](0071-the-release-owns-the-model-credential.md) | The release owns the model credential, seeded once by the deploy | Accepted |
-| [0072](0072-living-documents-without-identifiers.md) | The documents are living again, and the identifier system is retired | Accepted |
 | [0072](0072-openclaw-2026-9-3-pin.md) | The pinned release moves to 2026.9.3, and its moved defaults are taken rather than worked around | Accepted |
+| [0073](0073-living-documents-without-identifiers.md) | The documents are living again, and the identifier system is retired | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

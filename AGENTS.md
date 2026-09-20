@@ -205,7 +205,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   owns it.
 
 - **There are no requirement identifiers.** `FR-`, `NFR-`, `OQ-` and the rest
-  were retired by ADR 0072. Refer to things by name. Records under `docs/adr/`
+  were retired by ADR 0073. Refer to things by name. Records under `docs/adr/`
   keep the ids they were written with, because a decision record is not edited
   after the fact; those resolve against this repository's history.
 
