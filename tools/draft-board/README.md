@@ -113,7 +113,7 @@ back filling two slots, and systematically flatters exactly the position-hoarded
 roster shape a value-only board encourages. Comparing teams means scoring each
 one's optimal starting lineup in availability-adjusted projected points, with
 bench at a discount and no replacement subtraction at all (it is a per-position
-constant that cancels between teams). See ADR 0037 and `FR-REASON-022`.
+constant that cancels between teams). See ADR 0037.
 
 ## Inputs
 

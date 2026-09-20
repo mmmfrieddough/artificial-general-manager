@@ -36,9 +36,9 @@ with the consequence it carries.
 | every `mcp.servers` entry excludes `prompts_*` and `resources_*` | admits four tools the server never declared |
 | the sandbox gate repeats the allowlist, when sandboxing is on | leaves a sandboxed turn with one tool, succeeding and doing nothing |
 
-`NFR-SEC-015` names each prohibited capability, `FR-MEM-012` the memory pair,
-`FR-SCHED-010` the scheduler, and `NFR-SEC-014` the messaging tool's targeting,
-so none of them moves when a capability decision moves. What is deliberately
+The product specification names each prohibited capability, the memory pair,
+the scheduler, and the messaging tool's targeting, so none of them moves when
+a capability decision moves. What is deliberately
 unasserted is which semantic tools the agent holds and the rest of the deny
 list, both of which do.
 

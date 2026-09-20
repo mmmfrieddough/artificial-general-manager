@@ -1,6 +1,6 @@
 # ADR 0060: The specifications are frozen and the queue carries the obligations they held
 
-**Status:** Accepted  
+**Status:** Superseded by [ADR 0072](0072-living-documents-without-identifiers.md)
 **Date:** September 6, 2026
 **Relates to:** ADR 0040 (verification scoped to silent failures), ADR 0044
 (hand-written fixtures)

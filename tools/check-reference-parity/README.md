@@ -1,7 +1,7 @@
 # Reference parity check
 
 Fails when the current fantasy reference assembles a source read that no MCP
-adapter makes, which is the operation half of `FR-CONTEXT-020`.
+adapter makes.
 
 ```bash
 python3 check.py

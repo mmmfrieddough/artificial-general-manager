@@ -54,7 +54,7 @@ them wrong:
 ## 3. What confirmation means
 
 A §4 tactic requires the owner's confirmation before pursuit, even where the
-underlying transaction category is otherwise on the `FR-AUTO-003` autonomous-
+underlying transaction category is otherwise on the autonomous-
 write allowlist. The request must disclose the competitive theory, the likely
 effect, the conduct concern, and any enforcement or commissioner risk.
 
@@ -79,7 +79,7 @@ sweep. Pursuit confirmation substitutes for nothing, so it needs none of that.
 
 The same distinction separates the two kinds of standing owner input:
 
-- **Substitutive authority** removes the per-move ask — the `FR-AUTO-003`
+- **Substitutive authority** removes the per-move ask — the autonomous-write
   allowlist and ADR 0034 plans. It is expensive because it carries authority
   into a moment with no human in it.
 - **Dispositional preference** states what the owner is open to and removes no
@@ -103,7 +103,7 @@ narrowing stays visible.
 Each entry carries the league setting that makes it reachable. Where the
 precondition does not hold, the entry is not merely inert: it is outside the
 selected branch and must not be reasoned about, on the same principle as
-`FR-SKILL-008`'s acquisition branches.
+the acquisition skill's branches.
 
 ### 4.0 When these become live
 
@@ -205,7 +205,7 @@ Collusion in any form, bye-week trade-and-trade-back, a second team or proxy
 manager, co-manager abuse, mid-season rule changes, and abusive communication
 are prohibited, and the agent has no means to attempt any of them: it cannot
 communicate with another manager, hold another account, or reach a commissioner
-control. Under `NFR-SEC-013` a prohibited capability must be **absent** from the
+control. A prohibited capability must be **absent** from the
 effective tool catalog rather than rejected at invocation, so these are enforced
 by the write surface and not by prompt text. They are recorded here for
 completeness and must not be expanded into always-present instructions.

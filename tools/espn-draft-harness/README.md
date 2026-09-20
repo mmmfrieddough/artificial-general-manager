@@ -66,7 +66,7 @@ src/state.js        draft state derived from frames
 src/controller.js   safety controller — never miss a pick, never latch autopick
 src/experiments.js  the experiment battery
 src/session.js      credential bootstrap from a Playwright profile
-src/init.js         partial INIT decoder (unreliable — see OQ-DRAFT-13)
+src/init.js         partial INIT decoder (unreliable)
 data/player-index.json  compact player index, derived from captures
 ```
 

@@ -67,7 +67,7 @@ Three checks run on every change:
 - **`mypy`** on public and cross-package interfaces.
 
 Secret scanning is the one genuinely silent and permanent failure in the
-project. `OQ-PUBLISH-01` intends publication, and a leaked `espn_s2` in git
+project. Publication is intended, and a leaked `espn_s2` in git
 history is not repairable by a later commit. It runs as a pre-commit hook as
 well, because the cheapest place to stop a credential is before the commit
 exists, and its patterns are asserted against the values this project holds:
@@ -124,7 +124,7 @@ Automated project tests do not invoke an LLM.
 Two things about a deployed agent are invisible from anywhere else, and both
 fail silently. They are inspected at deployment and the result is recorded.
 
-**Capability absence.** `NFR-SEC-013` requires prohibited capabilities to be
+**Capability absence.** Prohibited capabilities must be
 **absent** rather than rejected at invocation. Absence is established by
 inspecting the effective provider, agent, channel, and sandbox catalog. A
 rejected call proves nothing, because a capability present but denied still
@@ -133,13 +133,13 @@ consumes schema, still appears to the model, and still changes behavior.
 The same applies to the workspace boundary: that repository-controlled paths
 are not writable, and that `USER.md` and `MEMORY.md` are. Both halves are
 inspected against the assembled workspace rather than against file modes,
-because `FR-MEM-013` records that a read-only mode does not stop the
+because a read-only mode does not stop the
 workspace-scoped tools. A third assertion belongs with them: that no new path
 can be created in the workspace root. Nothing the agent holds should be able
 to, and a dated `memory/` note that appeared there would be retrievable by the
 retained memory tools and would grow unnoticed.
 
-**Context composition.** `NFR-OBS-013` requires the deploy to emit the
+**Context composition.** The deploy must emit the
 complete assembled context with component boundaries and token counts. Four
 assertions run against that artifact, each catching a failure that would
 otherwise pass unnoticed:
@@ -213,7 +213,7 @@ particular league's configured values.
 
 Two test accounts hold teams in it, one league commissioner and one ordinary
 manager. That pair is what makes the ordinary-manager surface checkable, which
-is the question `AS-ESPN-04` records about the `draftStrategy` board write, and
+is the open question about the `draftStrategy` board write, and
 it makes the whole trade proposal path stageable rather than waited for: one
 team proposes, the other declines or lets the offer expire.
 
@@ -230,7 +230,7 @@ as a record of ESPN's defaults.
 
 **A default matters only for a setting ESPN does not expose.** Where the value
 is readable, the league's own state answers the question and what ESPN defaults
-to changes nothing: `FR-REASON-014` already makes current state the source for
+to changes nothing: current state is already the source for
 what a league has set. Check exposure before treating a default as worth
 establishing, because most are not.
 
@@ -280,7 +280,7 @@ and each entry has been exercised.
 ### Write-path safety is a product feature
 
 Dry-run, response classification, and the global write disable are runtime
-behavior required by `NFR-REL-004`.
+behavior the reliability rules require.
 
 They appear here only because this document once described them. Reducing
 verification does not remove them.
