@@ -510,7 +510,12 @@ Other ESPN hosts from the same address at the same time:
 
 **Derived:** nothing is banned. The address reaches every ESPN host including
 the refused one, and the discriminator is the `User-Agent` string alone, not the
-address, the client, the TLS or HTTP version, or the request rate. The refusal
+address, the client, the TLS or HTTP version, or the request rate.
+
+**That last clause is wrong, and §4.7.1 below retracts it.** Every probe in this
+section came from a command-line client. A browser sending one of the refused
+strings, byte for byte, is served. The rows above stand; what they measured is
+the mapping among command-line clients. The refusal
 body is an Akamai `Access Denied` page citing `errors.edgesuite.net`. The burst
 was a coincidence of timing, and "still refused two days later" recorded nothing
 but the same browser string being sent again.
@@ -548,6 +553,83 @@ not of the caller, and nothing about this address is special.
 
 **Untested:** whether the allowlist is stable over time. Both readings are from
 September 5.
+
+### 4.7.1 The discriminator is not the string alone: a browser sends it and is served
+
+**Observed, September 19, 2026.** Every probe in §4.7 was issued by a
+command-line HTTP client. None came from a browser. Running the same
+one-variable test with the client varied instead of the string inverts the
+conclusion:
+
+| Client | `User-Agent` sent | Status |
+|---|---|---|
+| `curl/8.7.1` | `Mozilla/5.0 … Chrome/151.0.0.0 Safari/537.36` | `403` |
+| Chromium 151, headed | the same string, byte for byte | `200` |
+| `curl/8.7.1` | `curl/8.7.1` | `200` |
+| Chromium 151, old headless | `Mozilla/5.0 … Chrome/151.0.0.0 Safari/537.36` | `403` |
+| Chromium 151, new headless | the same string | `200` |
+
+Same address, same minute, against
+`site.api.espn.com/apis/fantasy/v2/content?key=espn-en-ffl-index`.
+
+**The string is therefore not the discriminator on its own.** One string
+produces both statuses depending on what sends it, which no property of the
+string can explain. The §4.7 table stays correct: what it measured was the
+mapping among command-line clients, and "not the client, the TLS or HTTP
+version" generalized from an instrument that was never varied.
+
+**Observed.** Adding the browser's navigation headers to `curl` does not lift
+the refusal. `Origin`, `Referer`, `sec-ch-ua`, `sec-ch-ua-mobile`,
+`sec-ch-ua-platform` and the three `Sec-Fetch-*` values alongside the Chrome
+string still answer `403`. The check is not satisfied by headers a caller can
+set, which leaves the TLS or HTTP/2 fingerprint as what separates the two.
+
+**Observed, and it is why the two headless rows differ.** Chromium's old
+headless mode declares itself in the client hint rather than in the
+`User-Agent`:
+
+```
+sec-ch-ua: "Not=A?Brand";v="99", "HeadlessChrome";v="151", "Chromium";v="151"
+```
+
+**The marker appears in two independent places, and clearing either one alone
+is still refused.** Overriding `navigator.userAgent` leaves the client hint
+saying `HeadlessChrome`, and answers `403`. Playwright's `channel: "chromium"`
+runs the new headless mode, which sends
+`sec-ch-ua: "Chromium";v="151", "Not=A?Brand";v="99"`, but its `User-Agent`
+string still reads `HeadlessChrome/151.0.0.0`, and that answers `403` too.
+Setting `navigator.webdriver` to false changes neither. Only both together are
+served `200`. A capture tool therefore runs new headless **and** replaces
+`HeadlessChrome` with `Chrome` in the `User-Agent`, which keeps the browser's
+real version rather than pinning one. Fabricating `sec-ch-ua` by hand also
+works and is rejected here, because
+`docs/research/espn-api-traffic-policy.md` forbids inventing
+browser-generated headers; the channel makes the browser emit an honest one
+instead.
+
+**Derived, and it takes both halves.** The client alone cannot be the rule
+either: §4.7 varied only the string from one `curl` and flipped the answer seven
+times. What fits every row is two conditions, either of which is served:
+
+- the client really is a browser and its `User-Agent` says so; or
+- the `User-Agent` is one of a set of client-library names the edge recognizes.
+  `curl`, `Python-urllib`, `okhttp` and `python-requests` are observed in that
+  set.
+
+Everything else is refused: a command-line client claiming to be a browser, a
+browser declaring automation, and any name outside that set. `Wget/1.21.4`,
+`MyApp/2.0` and `agm-research/1.0` are refused under the third, which is why
+"an honest tool string" is **not** the criterion. `agm-research/1.0` is as honest
+as `curl/8.7.1` and is refused.
+
+**What this does not resolve.** The September 3 anomaly above stays unexplained.
+Nothing here distinguishes a rule that tightened from an edge cache hit.
+
+**What it changes for this project** is a policy question rather than a finding,
+and `docs/research/espn-api-traffic-policy.md` owns it. The short version: the
+practical conclusion in §4.7 holds and its stated reason does not, and the repair
+excludes a name of this project's own, because `agm-research/1.0` was refused on
+its first request before any volume.
 
 ## 5. Inactive publication (`OQ-DATA-05`)
 
