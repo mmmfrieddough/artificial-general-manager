@@ -1,11 +1,8 @@
 # System Architecture
 
-**Status:** Design intent, frozen on September 6, 2026. Not updated when
-something here is built, changed, or dropped: what is built is what the code and
-the deployed workspace say, and a decision taken since the freeze is an ADR
-under `docs/adr/`. Instructions in the body about keeping this or another document
-current, and claims that it controls over implementation, are frozen text and
-no longer apply.
+**Status:** Living. Tense carries what is built and what is planned, so a
+change fixes the prose it made untrue and leaves the rest alone. The code
+remains authoritative for what exists.
 
 ## 1. Architectural drivers
 
@@ -111,7 +108,7 @@ Constraints:
   necessities, and reviewed project skills. Tool search, skill workshop,
   plugin administration, gateway/configuration/self-update, and subagent/swarm
   facilities are absent. Filesystem mutation is absent except for the
-  workspace-scoped memory tools `NFR-SEC-013` admits.
+  workspace-scoped memory tools that are admitted.
 - The host messaging tool is allowlisted so the agent can speak from
   suppressed-delivery turns. Its targeting must be confined to the owner's
   conversation. No synchronous question tool is allowlisted, because such a
@@ -352,7 +349,7 @@ clock — is what activates any dependent work.
 
 Covering the full window is affordable and requires no prior observation: at a
 roughly ninety-second cadence it is on the order of eighty additional requests
-per night, small against the budget governed by `OQ-ESPN-04`. Narrowing the
+per night, small against the request budget. Narrowing the
 window to an observed band is a later request-economy optimization and is not
 a prerequisite for the capability.
 
@@ -364,7 +361,7 @@ prior outcomes, so an ordering exists; whether it is externally observable is
 not established. Events records the timestamps of waiver-related state
 transitions across the window from first operation so that the question is
 answerable from the first weeks of real data. This is instrumentation only; no
-initial behavior depends on the answer. Tracked as `OQ-ESPN-05`.
+initial behavior depends on the answer.
 
 ### 3.7 Versioned OpenClaw workspace
 
@@ -398,8 +395,7 @@ openclaw/workspace/
 This `AGENTS.md` is not the repository's own agent guidance file, which sits at
 the repository root and addresses maintainers and coding agents. The two share
 a name, have different audiences, and carry different trust levels: this one is
-repository-controlled content the deployed agent must never modify
-(`FR-SKILL-013`, `NFR-SEC-011`), while the root file is ordinary developer
+repository-controlled content the deployed agent must never modify, while the root file is ordinary developer
 documentation that no deployed component reads. An edit landing on the wrong
 path is security-relevant rather than cosmetic, and neither file may absorb the
 mechanics handbook.
@@ -443,16 +439,16 @@ Ownership rules:
 
 The installed OpenClaw workspace is a mixed-permission namespace. Repository
 bootstrap files, mechanics, strategy, and skills are read-only to the
-deployed agent, enforced per file under `FR-MEM-013` rather than by mode bits.
+deployed agent, enforced per file rather than by mode bits.
 Root `USER.md` and `MEMORY.md` are individually writable installation files,
-written through the workspace-scoped tools of `FR-MEM-012`; no dated `memory/`
+written through the workspace-scoped tools; no dated `memory/`
 journal, `DREAMS.md`, or other writable workspace knowledge path exists. They
 are not part of the versioned tree above, which holds only what is read-only to
 the agent: their placeholder content is seeded from beside it, so that a
 checkout is never itself a workspace and the agent's own memory cannot land in
 version control. OpenClaw runtime/index state is a separate
-mutable installation component. The exact pinned mount/sandbox mechanism
-remains `OQ-STATE-02`.
+mutable installation component. The exact pinned mount/sandbox mechanism is
+verified against the deployed host.
 
 ### 3.8 Current fantasy reference renderer
 
@@ -620,15 +616,14 @@ knowledge-graph store.
 
 Dated notes, the session-memory hook, dreaming, and `DREAMS.md` are absent
 through configuration and filesystem lockdown rather than prompt instruction,
-and the prompt content this project authors does not enumerate them
-(`FR-COMPACT-009`). Memory search uses deliberate keyword-only mode initially,
+and the prompt content this project authors does not enumerate them. Memory search uses deliberate keyword-only mode initially,
 without an embedding API dependency. Budgets are set from measured seed output
 rather than chosen in advance, governed by attention hygiene rather than token
 cost.
 
 Pre-compaction memory flush is disabled. It was intended as a
 context-usage-triggered safety net writing only `MEMORY.md`, and the pinned
-release cannot be pointed at that file; `FR-COMPACT-010` carries the reason and
+release cannot be pointed at that file; the safety-net rule carries the reason and
 what re-enabling would require.
 
 ### 3.12 `fantasy-data` library
@@ -661,9 +656,9 @@ Responsibilities:
 It must not become a generic web-search, arbitrary URL, article-retrieval, or
 provider-request facility. ADRs 0025–0026 select the initial source set. Exact
 canonical records, identity confidence/fallback behavior, and first
-source-neutral MCP schemas remain blocked by `OQ-DATA-02` and `OQ-DATA-03`;
+source-neutral MCP schemas remain blocked;
 the dated public-access/terms and fixture-use release check is recorded for
-NFL.com and remains open for ESPN under `OQ-DATA-04`.
+NFL.com and remains open for ESPN.
 Official and provisional attributed records remain distinct; there is no
 initial social-reporting adapter.
 
@@ -740,7 +735,7 @@ appear; a free-text message is not scanned, so keeping a credential out of one
 stays the producer's job. And informational records from outside this
 repository's own packages are dropped rather than recorded, because a
 dependency narrating its own work is unreviewed and names URLs, headers, and
-bodies that `NFR-OBS-006` excludes. A warning or an error from one is kept,
+bodies that the logging rules exclude. A warning or an error from one is kept,
 since that is what an operator is looking for.
 
 Records go to a file under installation state rather than to standard error,
@@ -779,11 +774,10 @@ does not enforce itself. Two constraints matter most, because violating either
 would move credentials or provider wire details across a boundary the security
 model depends on:
 
-- `fantasy-events` and `fantasy-reference` must not import any MCP package
-  (`NFR-MNT-013`, `FR-CONTEXT-019`);
+- `fantasy-events` and `fantasy-reference` must not import any MCP package;
 - `fantasy-engine` and `fantasy-tools-mcp` must not import `espn-fantasy` or
   `fantasy-data`, since Fantasy Tools performs no source reads and holds no
-  credentials (§3.5, `NFR-SEC-004`).
+  credentials (§3.5).
 
 All of the direction above, including those two, is reviewed rather than
 enforced (ADR 0043).
@@ -808,7 +802,7 @@ Fantasy Data MCP is packaged and enabled only when its NFL.com weekly-report
 capability is released. `fantasy-events.service` is installed with the host and
 starts with it; before connection setup it remains idle rather than polling
 without a league or credentials. Once it delivers anything, its injections name
-their delivery channel and recipient (`FR-EVENT-026`). Shared server
+their delivery channel and recipient. Shared server
 scaffolding is encouraged so long as the services retain distinct tool
 namespaces and responsibilities.
 
@@ -1173,13 +1167,13 @@ Four properties of this derivation are load-bearing:
   may move the draft until the room opens, and ESPN deletes `date` and
   `availableDate` outright — rather than restoring a prior value — when the
   league is not full sixty minutes ahead. A job anchored to a date read once can
-  fire against a draft that has moved or that no longer exists (`FR-SCHED-016`).
+  fire against a draft that has moved or that no longer exists.
 - **`availableDate` is read, never computed as `date − 1h`.** That offset holds
   for `type: SNAKE` and not for `type: AUTOPICK`, where it equals `date`.
 - **The final write is guarded by a fresh read**, not by elapsed time. The
   server-side boundary that locks `draftStrategy` is uncharacterized, so the
   earlier bound is treated as operative and the flag is checked immediately
-  before writing (`FR-WRITE-014`).
+  before writing.
 - **The recap is anchored ahead of the draft rather than triggered by its
   end**, since nothing watches for an end ESPN does not publish. It is arranged
   only while the draft is still ahead, where creating it again under the same
@@ -1286,7 +1280,7 @@ question about a week that has passed are not. The logical model includes:
   returning it, kept where it differs from the one before and never revised.
   It is written under the read cache rather than by any consumer, so what a
   component reads is recorded and what nothing reads is not. This is where the
-  `OQ-ESPN-03` projection values and the `OQ-ESPN-05` waiver timestamps
+  projection values and the waiver timestamps
   accumulate, and it belongs with the durable half. It is capped, and
   eviction takes from the dataset using the most space, since nothing depends
   on it and it must not be what fills a disk.
@@ -1370,7 +1364,7 @@ Implementation sequence for each write:
 6. Add verification reads and document observed behavior.
 
 Step 6 assumes a read reflects the write. Two measured ESPN behaviours defeat
-that, and `FR-WRITE-013` governs both. Some writes are **silently reverted by a
+that, and the write-verification rules govern both. Some writes are **silently reverted by a
 background process** — a draft schedule set inside ESPN's fullness window
 returns `200`, echoes the value, survives an immediate read-back, and is erased
 later — so verification for that class must be **delayed rather than immediate**.
@@ -1398,7 +1392,7 @@ commissioner-owned league must be treated as league-destroying rather than
 read-exposing.
 
 It is the severe end of a boundary that holds for the whole administrative
-surface. `FR-WRITE-016` excludes every commissioner-owned write, league and
+surface. The product excludes every commissioner-owned write, league and
 draft settings included, and the research records that measure them are
 measuring what ESPN permits a commissioner in a test league rather than
 proposing a tool. The draft `date` and `availableDate` are the ones that
@@ -1430,8 +1424,8 @@ The initial host still needs a BotFather token before Telegram can start. The
 first command owner arrives in that allowlist rather than through OpenClaw's
 native DM pairing. Holding the configuration immutable is this installation's
 own choice, and pairing's approval is a write to that configuration, so pairing
-cannot complete here (`AS-OPENCLAW-06`). The owner's numeric Telegram user id is
-therefore one of the installation-specific values `NFR-OPS-011` keeps outside
+cannot complete here. The owner's numeric Telegram user id is
+therefore one of the installation-specific values kept outside
 the repository, and obtaining it before the host is configured is an operator
 step `openclaw/config/README.md` carries. Exact pinned
 authorization, private-chat, forwarded-message, and deletion fields must be
@@ -1450,7 +1444,7 @@ and produces a full transcript, but nothing reaches Telegram unless the agent
 explicitly invokes the host messaging tool. The trigger sets the default and
 the agent overrides upward once it knows what it found, because no injecting
 component can know in advance whether an outcome deserves a message. This is
-what makes `FR-EVENT-014`'s notification policy implementable.
+what makes the notification policy implementable.
 
 When the agent does send, it chooses loudness. A message carrying an action
 deadline alerts normally; a routine informational message is sent silently and
@@ -1480,7 +1474,7 @@ unacceptable for an assistant that must stay responsive to game-day events.
 Approvals therefore remain conversational, which is inherently non-blocking:
 the turn ends and the owner's reply begins a new one.
 
-The identity `FR-CONV-016` requires is carried by Telegram's own account
+The identity the product requires is carried by Telegram's own account
 record rather than by any configuration file, so it is applied to the bot
 instead of being deployed with the host, and a rewrite that is never pushed
 leaves no trace on either side. `tools/telegram-identity/` holds the copy and
@@ -1614,8 +1608,7 @@ unknown. The candidate remedies — keyword-matching headline templates, capping
 one item per team, or detecting a bumped tracker by watching an identifier
 recur — are respectively fragile, wrong in the observed case, and dependent on
 the retained state this design declines. Tracker dominance is therefore
-recorded as the first thing to evaluate against in-season data under
-`OQ-DATA-06` rather than pre-emptively engineered against a single offseason
+recorded as the first thing to evaluate against in-season data rather than pre-emptively engineered against a single offseason
 sample.
 
 ESPN IDs are preferred for ESPN-to-ESPN joins. NFL.com records use normalized
@@ -1798,7 +1791,7 @@ anything else in §8.3.
   that matter here: template injection, dangerous triggers, and unpinned
   references.
 - No workflow holding deploy secrets may become reachable from an untrusted
-  pull request. There are none today, and publication under `OQ-PUBLISH-01` is
+  pull request. There are none today, and publication is
   what creates the exposure, so the control must be in place before
   publication rather than added after it.
 - Secret scanning runs on every change and as a local hook
@@ -1843,13 +1836,13 @@ rebuild yields a new IPv4, which must never be hardcoded.
 
 The ADR 0039 external check is deliberately not a provider resource and not
 per-server console configuration. It is identified by its ping URL, which lives
-in the deploy secret set under `NFR-SEC-005`, so a rebuild inherits the existing
+in the deploy secret set, so a rebuild inherits the existing
 check without reconfiguration and the disposable-host model is preserved.
 
 ### 9.3 Configuration and host ownership
 
 The agent's own configuration is portable and lives in the repository under
-`openclaw/config/`, carrying the contents `NFR-OPS-011` enumerates (ADR 0042).
+`openclaw/config/`, carrying the contents ADR 0042 enumerates.
 Installation-specific values are supplied to it rather than written into it,
 which keeps §6.1's Git authority over OpenClaw declarative configuration and
 §8.3's externally held values consistent with one another.
@@ -1920,7 +1913,7 @@ went unrecorded cannot be observed again, so what it holds is worth exactly the
 season it has accumulated. Nothing depends on it, which is why its loss costs a
 question rather than a capability.
 
-The `NFR-OBS-014` activity record is copied off the same way and needs no
+The activity record is copied off the same way and needs no
 tooling either, but it is not cheap to lose in the way the rest of this list
 is. A short setup conversation reproduces the memory files and an unattended
 turn recomposes a plan; a season of transcripts has no second source and gains
@@ -1995,8 +1988,8 @@ uses a **distinct Telegram bot**: two long pollers on one token contend for the
 same update stream, and the losing transport enters the restart loop ADR 0039
 declined an external probe in order to avoid. And its secrets reach it as
 environment values that must not land in the working tree — `.envrc` is
-committed, so a token written there is a token committed, which `NFR-SEC-005`
-forbids in a repository intended for publication.
+committed, so a token written there is a token committed, which the secret rules forbid
+in a repository intended for publication.
 
 Concurrency against ESPN is the owner's to avoid rather than the design's to
 solve. Two installations sharing one ESPN account coordinate nothing: the
@@ -2066,7 +2059,7 @@ repository policy and strategy, generated mechanics, activated skill bodies,
 two installation memory files, conversation history, and the rendered current
 reference. Nothing else in the system observes them together.
 
-`NFR-OBS-013` requires the deployment to produce that assembly as an
+The deployment must produce that assembly as an
 inspectable artifact carrying component boundaries and measured token counts,
 and the manually triggered deploy to emit one.
 
@@ -2078,14 +2071,13 @@ that failed to insert. What the deploy reads is the runtime's own record of a
 turn on the host: the compiled prompt, its accounting of every file it injected,
 and the budget it planned against. That record is not the bytes on the wire, so
 it settles composition and size and leaves the absence assertion above to a
-capture of the request itself; `OQ-CONTEXT-07` carries the difference.
+capture of the request itself, which is the difference.
 
 Production is host-side and asks nothing of the model. The deploy triggers one
 turn so that a context is assembled and recorded, then builds the artifact from
 that record rather than from anything the agent reports about itself, and the
-artifact does not enter the deployed agent's context or capability surface — the same boundary
-`NFR-OBS-009` draws for health. It carries assembled prompt material and is
-therefore governed by `NFR-SEC-006` wherever it is stored or transferred.
+artifact does not enter the deployed agent's context or capability surface — the same boundary drawn for health. It carries assembled prompt material and is
+therefore governed by the redaction discipline wherever it is stored or transferred.
 
 `docs/testing-strategy.md` §2.5 states the invariants asserted against it;
 `docs/context-plan.md` §3 is the inventory it is compared to.
@@ -2141,8 +2133,8 @@ tokens, memory-flush outcome, and queued-message delay.
 
 ### 10.4 External liveness and alerting
 
-Everything in §§10.1–10.3 requires someone to look. Because `FR-CONV-010`
-makes silence the normal output of a healthy system, a dead deployment and a
+Everything in §§10.1–10.3 requires someone to look. Because silence is the normal
+output of a healthy system, a dead deployment and a
 quiet week produce identical evidence to the owner. ADR 0039 closes that gap
 from outside.
 
@@ -2162,7 +2154,7 @@ state and restart counts, disk usage, SQLite size, per-dataset last successful
 fetch and freshness, source health, event cursor positions, typed ESPN
 credential health, and journald error and Telegram polling-watchdog restart
 patterns. It performs no synthetic probing, so it consumes no ESPN request
-budget; the `NFR-REL-007` credential probe stays suspicion-triggered.
+budget; the credential probe stays suspicion-triggered.
 
 Three boundaries hold. The collector is invisible to the model — no health
 capability enters the agent's catalog, and a failing agent is never asked to
@@ -2180,7 +2172,7 @@ state and watchdog restarts; this is accepted rather than solved.
 Whether the tick needs a check of its own depends on whether the pinned release
 exposes readable last-run state. If it does, one check carries everything and
 `tick overdue` is a failure reason like any other; if it does not, the tick pings
-a second check with its own period and grace. `OQ-OPS-05` holds the contingency.
+a second check with its own period and grace.
 
 Checks are configured by period and grace, never by expected clock time. The
 tick's hour is arbitrary under ADR 0029 and its cadence is configuration, so an
@@ -2189,7 +2181,7 @@ grace fail safe: a more frequent tick merely pings early.
 
 ### 10.5 Activity record and retention
 
-`NFR-OBS-014` requires a durable record of what the assistant did, for owner
+A durable record of what the assistant did is required, for owner
 review and end-of-season reconstruction. It is assembled from two existing
 sources rather than a new one:
 
@@ -2222,12 +2214,11 @@ its own MCP runtime by session and never passes that key to a child: a
 `tools/call` carries the tool name and its arguments and nothing else, and a
 child's environment is resolved once from its server definition rather than per
 turn. Adapter records are joined by timestamp and operation alone, which is
-unambiguous while one session is active at a time. `OQ-OBS-01` carries what
-would close it.
+unambiguous while one session is active at a time.
 
 Nothing here involves the model. There is no logging tool, no catalog entry,
 and no workflow that depends on the agent recording its own behavior — the same
-boundary `NFR-OBS-009` draws for health, for the same reason.
+boundary drawn for health, for the same reason.
 
 Retention is three settings rather than one. The pinned release runs its own
 session-store retention policy whether or not it is configured, so the
@@ -2239,8 +2230,8 @@ of their own, set to the same 2 GiB and enforced by rotation count times size
 in §9.3. Observability therefore holds 10 GiB of the host's 40 rather than the
 8 GiB ADR 0050 names, and that record's first reconsideration trigger is the
 one this answers.
-`NFR-OBS-014` requires that sizing be deliberate rather than defaulted, and
-`AS-INFRA-01` identifies disk as the binding constraint on the selected host
+Sizing must be deliberate rather than defaulted, and
+disk is the binding constraint on the selected host
 size; full transcripts include tool results, and ESPN payloads are not small.
 
 The runtime's own per-turn record of what it assembled is outside what this
@@ -2249,10 +2240,10 @@ the session is still live, so §10.2's artifact is produced at the turn it
 describes rather than recoverable afterwards.
 
 Redaction is best effort at capture, under the §10.1 never-log discipline. The
-transcript necessarily retains the `NFR-SEC-006` credential exception — the
+transcript necessarily retains the credential exception — the
 owner's own ESPN setup and rotation messages — and no retroactive scrubbing is
 planned. This is an accepted single-owner, single-machine risk recorded in
-ADR 0022 rather than a control gap; what changes under `NFR-OBS-014` is
+ADR 0022 rather than a control gap; what changes with the durable record is
 duration, since a submitted value now persists on the host across the season
 rather than incidentally.
 
@@ -2366,7 +2357,7 @@ rather than incidentally.
     session-memory hook, and dreaming are disabled.
 26. The deployed model-visible tool, skill, and plugin surface is a positive
     allowlist. Prohibited capabilities are absent before model invocation,
-    with the single exception `NFR-SEC-013` bounds; sandboxing and permissions
+    with the single permitted exception; sandboxing and permissions
     independently limit blast radius.
 27. Cron is absent from the first slice. The scheduling slice uses the native
     agent-facing surface (ADR 0047), opened by a wildcard owner entry, with
@@ -2381,7 +2372,7 @@ rather than incidentally.
     (ADR 0053). A rebuild therefore depends on the package indexes those
     versions are published on, which is the cost of retiring the closure.
 30. The agent's configuration is one repository file consumed by both the
-    deployed host and a local checkout (ADR 0042, ADR 0052, `NFR-OPS-011`),
+    deployed host and a local checkout (ADR 0042, ADR 0052),
     which is
     where item 26's positive allowlist lives. Running locally is documented and
     kept small; it never acquires a second configuration or a local-only

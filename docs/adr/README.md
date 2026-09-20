@@ -2,13 +2,15 @@
 
 ADRs preserve significant decisions and the rationale available when they were made. They do not record ordinary implementation details such as exact filenames, table names, helper libraries, or formatting tools.
 
+A record ships in the pull request that carries the decision. State what was decided and why, and name rejected alternatives only where something real was rejected rather than to fill a heading. Records 0001 to 0010 run about thirty lines and are good records: length is not a measure of rigour. A record is not edited after the fact except to add a supersession pointer, which is what makes the collection trustworthy.
+
 Statuses:
 
 - **Proposed:** under consideration or dependent on unresolved evidence.
 - **Accepted:** authoritative unless superseded.
 - **Superseded:** replaced by a later ADR.
 
-A record that supersedes or amends an earlier one names it in its own status line, and the earlier record gains the pointer back, in its status line or an `**Amended by:**` line: a reader who arrives at the older record has no other way to learn that a later one changed it. That pointer is the whole obligation. Which requirements or sections a decision rewrote is not recorded, because the specifications are frozen and the record itself is the current statement. Add the row to the table below at the same time.
+A record that supersedes or amends an earlier one names it in its own status line, and the earlier record gains the pointer back, in its status line or an `**Amended by:**` line: a reader who arrives at the older record has no other way to learn that a later one changed it. That pointer is the whole obligation. Which sections a decision rewrote is not recorded; the record itself is the current statement. Add the row to the table below at the same time.
 
 | ADR | Decision | Status |
 |---|---|---|
@@ -71,7 +73,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0057](0057-owner-telegram-id-held-as-a-secret.md) | The owner's Telegram id is held as a deployment secret rather than a variable | Accepted |
 | [0058](0058-one-player-one-team-correlation.md) | A move is one player and one team, matched inside a window | Accepted |
 | [0059](0059-wake-procedure-in-a-skill.md) | The wake's procedure is a skill, and the wake file leaves ordinary turns | Accepted |
-| [0060](0060-frozen-specifications.md) | The specifications are frozen and the queue carries the obligations they held | Accepted |
+| [0060](0060-frozen-specifications.md) | The specifications are frozen and the queue carries the obligations they held | Superseded by ADR 0072 |
 | [0061](0061-liveness-check-registered-by-the-deploy.md) | The liveness check is registered by the deploy, matched by the installation's name | Accepted |
 | [0062](0062-fantasy-data-tool-surface.md) | The Fantasy Data surface is domain-named, scope-bound, and admitted one consumer at a time | Accepted |
 | [0063](0063-composed-tools-read-their-own-sources.md) | Composed manager tools read their own sources; the platform adapter keeps reads and writes | Accepted |
@@ -83,6 +85,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0069](0069-no-trade-review-mode-and-no-hidden-veto-tool.md) | ESPN has no trade-review mode, and the veto tool is not hidden when one is not configured | Accepted |
 | [0070](0070-no-hard-conflict-alert.md) | The hard-conflict alert is not built, because ESPN suppresses almost every conflict itself | Accepted |
 | [0071](0071-the-release-owns-the-model-credential.md) | The release owns the model credential, seeded once by the deploy | Accepted |
+| [0072](0072-living-documents-without-identifiers.md) | The documents are living again, and the identifier system is retired | Accepted |
 | [0072](0072-openclaw-2026-9-3-pin.md) | The pinned release moves to 2026.9.3, and its moved defaults are taken rather than worked around | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

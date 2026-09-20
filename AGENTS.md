@@ -43,13 +43,12 @@ them as a set is not the intended entry point.
 
 | Open when | File |
 | --- | --- |
-| the change touches a product requirement — anything with an `FR-` or `NFR-` id | `docs/product-spec.md` (find by id; don't read whole) |
+| the change touches what the product does, or refuses to do | `docs/product-spec.md` (find by section; don't read whole) |
 | the change touches system structure, components, or constraints | `docs/architecture.md` (find by section; don't read whole) |
+| the change touches what reaches the agent's prompt | `docs/context-plan.md` |
 | the change touches verification, release gates, or live-write rollout | `docs/testing-strategy.md` — §1 is the rule that decides whether a test is worth writing, §4 is the write-enablement order |
 | the change touches fantasy strategy or procedure — anything with a `STR-` id | `docs/strategy-spec.md` (find by id; don't read whole) |
-| you need the assumption an `OQ-` id proceeded under; a question that is open now is an issue, not a row there | `docs/open-questions.md` |
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
-| you need the sequencing the plan set or a release gate it named; current delivery order is the GitHub milestones | `docs/roadmap.md` |
 | you are working in `tools/` | that tool's own README, and the research document it cites |
 | you are touching ESPN wire behaviour, football data, or draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts. `docs/research/README.md` carries how to investigate and record one, and a wire fact you learn while implementing is appended to the document that owns it |
 | the change touches the mechanics handbook, its modules, or its evidence | `knowledge/espn-mechanics/README.md` — canonical source; `openclaw/plugin/README.md` covers the core it puts in every prompt and the modules the workspace installs, and `just mechanics` rewrites the second |
@@ -64,16 +63,17 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
 - **`AGENTS.md` means two different things here.** This file is repository
   guidance for coding agents. The `AGENTS.md` named throughout
   `docs/product-spec.md` and `docs/architecture.md` is a *different, deployed*
-  artifact — the operating contract shipped in the OpenClaw workspace
-  (`FR-SKILL-011`, `FR-SKILL-012`). Requirements about that file do not describe
-  this one. Neither may absorb the mechanics handbook (`OQ-CONTEXT-03`).
+  artifact — the operating contract shipped in the OpenClaw workspace. What
+  those documents say about that file does not describe this one, and neither
+  file may absorb the mechanics handbook.
 
-- **A document's authority is declared in its own status line.** Read it before
-  trusting the contents. A frozen specification is design intent: where one
-  conflicts with the code, the deployed workspace, or a later ADR, the code and
-  the ADR win. A design that has not been applied is not current structure,
-  however finished it reads. `docs/testing-strategy.md` and
-  `docs/conduct-policy.md` are not frozen: they state rules that still apply.
+- **A document's authority is declared in its own status line.** Read it
+  before trusting the contents. A living document carries both what is built
+  and what is planned, and tense is what separates them: "the engine ranks"
+  is a claim about now, "the engine will rank" is not. Where one conflicts
+  with the code, the deployed workspace, or a later ADR, those win.
+  `docs/roadmap.md` and `docs/open-questions.md` are archived and not
+  maintained; read one when a decision record cites it.
 
 - **`docs/archive/` is history and is not extended.** It holds what was
   observed about the OpenClaw release the project runs on. Read a record there
@@ -105,7 +105,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
 - **The product writes the owner's team and never the league.** The owner is a
   manager, not the commissioner. League and draft settings, the draft `date` and
   `availableDate`, a draft reset, and member or scoring administration are
-  excluded permanently by `FR-WRITE-016`, and no MCP tool exposes one. The
+  excluded permanently, and no MCP tool exposes one. The
   research records these because ESPN accepted them from a commissioner account
   in a test league; that is a fact about ESPN, not a capability to design
   around. The draft `date` is the one that keeps resurfacing, since the draft
@@ -119,9 +119,8 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
 
 - **The deployed agent's capability surface is deliberately minimal.** No
   generic web search or browser (ADR 0015), and absence from the model-visible
-  catalog is the primary control for anything unsupported (ADR 0020). Adding a
-  tool, plugin, or skill to that surface is an ADR-level decision, not an
-  implementation convenience.
+  catalog is the primary control for anything unsupported (ADR 0020). Widening
+  that surface needs the argument written down in the same pull request.
 
 - **A running gateway keeps the adapter code it started with.** The release
   caches each MCP server's runtime, so editing anything under `packages/` and
@@ -159,12 +158,12 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   | Namespace | Values | Meaning |
   | --- | --- | --- |
   | `area:` | `espn`, `engine`, `data`, `state`, `reference`, `agent`, `events`, `infra`, `tools`, `docs` | which area of `docs/architecture.md` §4.3 the work lands in |
-  | `type:` | `task`, `decision`, `research` | `decision` resolves into an ADR; `research` produces dated evidence under `docs/research/` |
+  | `type:` | `task`, `research` | `research` produces dated evidence under `docs/research/`; everything else is a task |
   | `execution:` | `live-espn`, `in-season` | needs a live ESPN league, or a particular season phase. Absent means fixtures suffice |
   | `verification:` | `live-espn` | buildable and testable against fixtures, but needs a controlled live check before the capability is enabled |
 
-- **When choosing the next issue**, take a `type: task`, `type: decision`, or
-  `type: research` issue in the active milestone that is attached to its tracker
+- **When choosing the next issue**, take a `type: task` or `type: research`
+  issue in the active milestone that is attached to its tracker
   and has no open blockers. Treat an issue missing that metadata as intake
   rather than as available work. An `execution:` label means the work cannot be
   finished without that access. A `verification:` label means it can be built
@@ -192,23 +191,34 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
 
 - **Research is not authority until it is reviewed.** A `type: research` issue
   ends in a dated evidence record, not in a capability. Turning that evidence
-  into behaviour is a separate `type: task` or `type: decision` issue.
+  into behaviour is a separate `type: task` issue.
 
-- **The specifications are frozen; the code and the deployed workspace are
-  what is built.** `docs/product-spec.md`, `docs/architecture.md`,
-  `docs/strategy-spec.md`, `docs/roadmap.md`, `docs/context-plan.md`, and
-  `docs/open-questions.md` are not edited when something they describe is
-  built, changed, or dropped. A decision that departs from one is an ADR, and
-  the specification is left as it was. An observation about an external system
-  is a dated record under `docs/research/`: a `type: research` issue produces
-  one, and a wire fact learned while implementing is appended to the document
-  that owns it. Beyond those two a change writes nothing into `docs/`, except to
-  `docs/testing-strategy.md` and `docs/conduct-policy.md`, which state rules
-  rather than design and are edited when a rule changes.
+- **Fix the sentence, not the document.** `docs/product-spec.md`,
+  `docs/architecture.md`, and `docs/context-plan.md` are living. If your change
+  makes a sentence in one untrue, fix that sentence. Do not audit the document,
+  do not hunt for everything the change might touch, and do not add detail
+  because it seems thorough. Some drift is expected and is not a defect to
+  file. `docs/testing-strategy.md` and `docs/conduct-policy.md` state rules and
+  are edited when a rule changes. An observation about an external system is a
+  dated record under `docs/research/`, produced by a `type: research` issue,
+  and a wire fact learned while implementing is appended to the document that
+  owns it.
 
-- **Adding an ADR means adding its row** to the table in `docs/adr/README.md`,
-  and a record it supersedes or amends gains the pointer back in its own status
-  line.
+- **There are no requirement identifiers.** `FR-`, `NFR-`, `OQ-` and the rest
+  were retired by ADR 0072. Refer to things by name. Records under `docs/adr/`
+  keep the ids they were written with, because a decision record is not edited
+  after the fact; those resolve against this repository's history.
+
+- **A decision record ships with the change it justifies.** Write it in the
+  same pull request rather than opening an issue, holding a session, or raising
+  a separate pull request for it. Adding one means adding its row to the table
+  in `docs/adr/README.md`, and a record it supersedes or amends gains the
+  pointer back in its own status line.
+
+- **Keep a decision record short.** State what was decided and why. Name
+  rejected alternatives only where something real was rejected. The early
+  records run about thirty lines and are good records; length is not a measure
+  of rigour.
 
 - **ADRs record decisions and rationale, not implementation detail** — no
   filenames, table names, helper libraries, or formatting tools

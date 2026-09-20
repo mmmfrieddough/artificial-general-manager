@@ -1,10 +1,10 @@
 # Open Questions and Assumptions
 
-**Status:** The questions that were open on September 6, 2026, frozen with the
-assumption each proceeded under. Not updated: a question raised or answered since
-is an issue, and the answer is in the pull request or ADR that settled it. Instructions in the body about keeping this or another document
-current, and claims that it controls over implementation, are frozen text and
-no longer apply.
+**Status:** Archived. GitHub issues own unresolved choices, and this document
+is not maintained. It records the questions that were open on September 6, 2026
+and the assumption each proceeded under, and is kept because decision records
+cite it; read it when one does. Instructions in the body about keeping this or
+another document current no longer apply.
 
 This file contains only unresolved questions and assumptions. Resolved
 decisions belong in `docs/adr/`; requirements belong in
