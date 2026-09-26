@@ -404,11 +404,14 @@ def test_a_short_file_fails_even_where_the_prompt_was_not_recorded(
     assert "FAIL injected size equals raw size" in result.stdout
 
 
-def test_a_handbook_the_hook_failed_to_prepend_fails(tmp_path: Path) -> None:
+@pytest.mark.parametrize("cut_field", [None, "systemPrompt"])
+def test_a_handbook_the_hook_failed_to_prepend_fails(
+    tmp_path: Path, cut_field: str | None
+) -> None:
     """`before_prompt_build` fails open on its own budget, so a turn that lost
     the handbook completes normally and leaves one log line behind it.
     """
-    state = _state(tmp_path)
+    state = _state(tmp_path, cut_field=cut_field)
 
     result = _emit(state, tmp_path / "artifact.md", plugin_system=71_406)
 

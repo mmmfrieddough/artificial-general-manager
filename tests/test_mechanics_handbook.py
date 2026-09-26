@@ -10,6 +10,7 @@ from the summary anyway.
 
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -179,6 +180,35 @@ def test_the_plugin_entry_loads() -> None:
 
     assert loaded.returncode == 0, loaded.stderr
     assert loaded.stdout.strip() == "agm-context"
+
+
+def test_the_hook_reads_the_repository_from_a_copy_of_the_plugin(
+    tmp_path: Path,
+) -> None:
+    """The Gateway runs a copy of the plugin's directory and nothing beside it,
+    and the hook fails open, so a path worked out from the module's own
+    location empties every Gateway turn while a checkout reads everything.
+    """
+    copy = tmp_path / "plugin"
+    shutil.copytree(PLUGIN, copy)
+    entry = (
+        f"const plugin = (await import({str(copy / 'index.mjs')!r})).default;\n"
+        "let hook;\n"
+        f"plugin.register({{ rootDir: {str(PLUGIN)!r}, on: (_, run) => {{ hook = run; }} }});\n"
+        "process.stdout.write(String(hook().prependSystemContext.length));\n"
+    )
+    ran = subprocess.run(
+        ["node", "--input-type=module", "-e", entry],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    expected = subprocess.run(
+        ["node", str(PLUGIN / "index.mjs")], check=True, capture_output=True, text=True
+    )
+
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout == expected.stdout.strip()
 
 
 def test_the_manifest_declares_the_capability_the_gateway_starts_hooks_for() -> None:

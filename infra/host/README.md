@@ -36,12 +36,11 @@ release refuses to start on a shared state or an agent database in an older
 shape. Session history in the file store the release retired is discarded
 before it runs rather than imported.
 
-Handing over the Codex CLI's `auth.json` itself does not work here, and the
-failure is silent rather than loud. The release admits another CLI's credential
-only while the access token inside it is unexpired, and never writes a renewed
-one back, so a host with no Codex CLI of its own to rewrite that file reports no
-credential at all once the token lapses. `infra/README.md` carries what
-replacing the seed takes.
+Handing over the Codex CLI's `auth.json` itself does not work here. The release
+no longer reads that file on its own, and a profile pointed at the access token
+in it is never renewed, so a host with no Codex CLI of its own to rewrite the
+file reports an authentication failure once the token lapses.
+`infra/README.md` carries what replacing the seed takes.
 
 ## The configuration and its include
 
