@@ -873,19 +873,6 @@ explicit workflow. It is not a miscellaneous on-demand category.
   refresh of ESPN Fantasy state, but must not cause a model-invented or
   hand-tuned numerical D/ST adjustment. ESPN's current league-applied
   projection remains the sole numerical forecast.
-- The initial renderer must emit a compact hard-conflict
-  alert only for a small deterministic rule set:
-  - explicitly sourced official inactive, out, suspended, reserve-list, or
-    released status with a positive projection for a game the player cannot
-    play;
-  - a bye, canceled game, or no applicable scheduled game with a positive
-    projection; or
-  - a material identity or NFL-team mismatch between the authoritative roster
-    record and projection record.
-- A conflict alert states the attributed facts, applicable
-  game, sources, and times. It must not infer why ESPN differs or construct a
-  replacement forecast. If no defined deterministic incompatibility exists,
-  omit the alert.
 - After a material availability event, refresh ESPN and
   preserve the event time plus any nullable locally observed projection-change
   time. An unchanged projection does not prove the event was incorporated and
@@ -905,7 +892,7 @@ explicit workflow. It is not a miscellaneous on-demand category.
 
 ##### Initial positional scarcity calculation
 
-Scarcity is referenced by WF-04, `STR-WF-ROSTER`, and the reference alert set.
+Scarcity is referenced by WF-04 and `STR-WF-ROSTER`.
 Its initial definition is:
 
 ```text

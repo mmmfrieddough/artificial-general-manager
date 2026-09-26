@@ -520,8 +520,7 @@ acquisition decisions, and must not be resourced as though it were.
 
 10. **Handcuff at the draft.** Contradicted: 51.04% against 50.56%, statistically
     indistinguishable, across ~12,000 teams. Recorded explicitly because the
-    advice is widely repeated and handcuff coverage appears elsewhere in the
-    product's alerts.
+    advice is widely repeated.
 11. **Apply player-cohort rules.** The RB dead zone was real across 2018–2022 and
     is reported closing because the market repriced. Cohort inefficiencies in a
     public market are arbitraged away; structural facts are not.

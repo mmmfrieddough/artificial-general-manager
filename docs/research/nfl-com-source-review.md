@@ -614,7 +614,9 @@ times. What fits every row is two conditions, either of which is served:
 - the client really is a browser and its `User-Agent` says so; or
 - the `User-Agent` is one of a set of client-library names the edge recognizes.
   `curl`, `Python-urllib`, `okhttp`, `python-requests` and `python-httpx` are
-  observed in that set, the last as `python-httpx/0.28.1` on September 25, 2026.
+  observed in that set, the last as `python-httpx/0.28.1` on September 25, 2026,
+  and on September 26 by `lm-api-reads.fantasy.espn.com` for a public read and a
+  cookie-authenticated league read alike.
 
 Everything else is refused: a command-line client claiming to be a browser, a
 browser declaring automation, and any name outside that set. `Wget/1.21.4`,

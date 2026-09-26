@@ -906,7 +906,7 @@ outer-turn preparation
   -> refresh only those datasets through shared source libraries
   -> canonical identity/league/player/game joins
   -> deterministic relevance and retention filters
-  -> approved deterministic summaries and hard-conflict alerts
+  -> approved deterministic summaries
   -> slow-to-volatile labelled-fact blocks
   -> final freshness and exceptional-health ledger
   -> insertion after completed history and before the latest trigger
@@ -947,9 +947,6 @@ report does not silently replace an applicable official fact, missing or
 incomplete publication is not active, and a prior game's inactive status has no
 authority over a later game.
 
-Hard projection-conflict alerts are deterministic renderer outputs over the
-canonical records. They are limited to the rules in `docs/product-spec.md`
-§5.4.1 and do not invoke an LLM reconciliation or projection adjustment.
 Defensive inactive rows may be rendered for D/ST awareness, but they do not
 authorize an independent numerical D/ST adjustment. After inactive publication,
 the shared ESPN application may refresh current Fantasy state so any
