@@ -25,6 +25,18 @@ set -a
 . {{ agm_config_dir }}/secrets.env
 set +a
 
+# The deploy restarts the gateway as it ends, and on this host it takes half a
+# minute to come up. A turn sent before then is refused with nothing to say why.
+tries=0
+until as_agent gateway health > /dev/null 2>&1; do
+    tries=$((tries + 1))
+    if [ "$tries" -ge 60 ]; then
+        echo "the gateway did not come up within two minutes" >&2
+        exit 1
+    fi
+    sleep 2
+done
+
 # The runtime records what it assembled only while assembling it, so a turn has
 # to run. Through the Gateway, which holds the state directory and refuses a
 # local turn beside it; the token comes from the environment sourced above
