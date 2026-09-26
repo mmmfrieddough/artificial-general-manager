@@ -36,3 +36,7 @@ weekly plan is not carried.
   budget.
 - Every field added to the reference has to reach a tool as well, and
   `just parity` sees new reads but not new fields.
+- ADR 0012's cache boundary does not exist in the slot the reference occupies.
+  It is sent uncached on the first model call of every turn and cached for the
+  rest of that turn. Placing it earlier, in the system prompt, would cost more,
+  because each change would re-send the whole conversation history uncached.

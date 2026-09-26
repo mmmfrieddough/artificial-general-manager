@@ -468,8 +468,6 @@ Responsibilities:
 - keep the reference outside transcript persistence, memory, and compaction;
 - order blocks from slow-changing configuration through volatile state and a
   final freshness/health ledger;
-- establish a genuine prompt/cache boundary where the selected OpenClaw/model
-  stack supports one;
 - apply deterministic player relevance, event materiality, retention, and
   omission rules;
 - emit every raw fact canonically once and add only approved non-obvious

@@ -754,9 +754,11 @@ These names are planned contracts. Bounds and exact schemas must be settled befo
   tokens on alignment or decoration. External text is untrusted data and must
   be clearly delimited from instructions.
 - Order reference blocks from slowest-changing to most
-  volatile and preserve a real prompt-cache boundary where the selected model
-  and OpenClaw support one. Dataset freshness and exceptional health appear in
-  a final ledger.
+  volatile. Dataset freshness and exceptional health appear in a final ledger.
+  The reference is not reused from the prompt cache across turns: it sits
+  after the conversation history, which is what stops a block that changes
+  every turn from invalidating the history's cache. Within one turn it is
+  unchanged, so every model call after the first reads it from the cache.
 - Routine successful fetch times are telemetry. Show a
   genuine provider update time when available and the nullable time when the
   system first observed a changed ESPN projection value. Do not label a fetch
