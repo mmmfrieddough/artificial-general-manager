@@ -209,7 +209,7 @@ list are read as the continuous-waiver schedule.
 | `settings.acquisitionSettings.acquisitionType` | `mSettings` | yes | always | **The only field that establishes whether the league has waivers at all.** Three writable values, and the waiver fields below stay populated under all of them: §4.7 |
 | `…waiverOrderReset` | `mSettings` | yes | always | **The waiver order model.** `true` = order regenerated each period; `false` = mover goes to last. Both observed: §7.1 |
 | `…waiverHours` | `mSettings` | yes | always | Waiver period length, `24` observed |
-| `…waiverProcessDays`, `…waiverProcessHour` | `mSettings` | yes | always | When a waiver run is scheduled. Day names and an integer hour; the hour is **derived** to be Eastern in `docs/research/espn-scheduling-inputs.md` §2, under the fixed-offset limit §7.7 names. Under Standard waivers claims run in the nightly task instead (§11.9), so these are read as the continuous-waiver schedule |
+| `…waiverProcessDays`, `…waiverProcessHour` | `mSettings` | yes | always | When a waiver run is scheduled. Day names and an integer hour; the hour is **derived** to be Eastern in `docs/research/espn-scheduling-inputs.md` §2, under the fixed-offset limit §7.7 names. Read as the continuous-waiver schedule: see above |
 | `…isUsingAcquisitionBudget`, `…acquisitionBudget`, `…minimumBid` | `mSettings` | yes | always | FAAB. `false`/`100`/`1` observed; a budget league was not exercised |
 | `…acquisitionLimit`, `…matchupAcquisitionLimit` | `mSettings` | yes | always | Transaction limits. `-1` observed for no limit |
 | `…transactionLockingEnabled`, `…finalPlaceTransactionEligible` | `mSettings` | yes | always | Absent from the write echo |
@@ -232,7 +232,7 @@ list are read as the continuous-waiver schedule.
 | `status.currentMatchupPeriod`, `…latestScoringPeriod` | *(no view)* | yes | always | Current period, and **Derived** in `docs/research/espn-scheduling-inputs.md` §1: neither says the season has started |
 | `status.waiverLastExecutionDate` | expanded `status` | yes | always | Last waiver run (epoch ms). **Derived** in `docs/research/espn-scheduling-inputs.md` §3 to be ESPN's nightly league task finishing, which advances daily whether or not a claim was resolved |
 | `status.waiverNextExecutionDate` | expanded `status` | yes | **once a waiver run has been scheduled**; the traditional-waiver format defaults omit the key | The waiver run ESPN last **scheduled**, not a maintained next-run time: under traditional waivers it is a completed one-shot's due time and reads in the past. What schedules one is **untested**: `docs/research/espn-scheduling-inputs.md` §4 |
-| `status.waiverProcessStatus` | expanded `status` | yes | **only once a run processes something** | Waiver run history, as `{ISO-8601 run time: count}`. It stayed `{}` through a run with nothing to do and read `{"2026-08-19T07:00:49.760+00:00": 1}` after one that had a claim. That entry is the 03:00 nightly rather than a run at `waiverProcessHour`: `docs/research/espn-scheduling-inputs.md` §4 |
+| `status.waiverProcessStatus` | expanded `status` | yes | **only once a run processes something** | The latest run that processed a claim, as `{ISO-8601 run time: count}`, not a history: §11.9. It stayed `{}` through a run with nothing to do and read `{"2026-08-19T07:00:49.760+00:00": 1}` after one that had a claim. That entry is the 03:00 nightly rather than a run at `waiverProcessHour`: `docs/research/espn-scheduling-inputs.md` §4 |
 | `status.isWaiverOrderEdited` | expanded `status` | yes | always | Whether a commissioner has hand-edited the order. Stayed `false` across a model flip |
 | `status.transactionScoringPeriod` | expanded `status` | yes | always | Which period a transaction is filed under |
 | `status.isActive`, `…isFull`, `…isExpired`, `…isViewable`, `…teamsJoined` | expanded `status` | yes | always | League lifecycle |
@@ -1477,7 +1477,7 @@ each message carries `author`, `date`, and `creationInfo.platform`
 (`espn-fantasy-web` on messages this battery generated, `null` on older ones).
 
 **Observed, and it matters because §7 makes the feed the obvious workaround.**
-The feed is **not** session-scoped: read as team 4 and as team 1 it returned
+The feed is **not** session-scoped, except for trade offers (§11.9): read as team 4 and as team 1 it returned
 byte-identical bodies, including the topic for team 4's own executed add and
 drop. It is not a way around §7 either, because **the pending waiver claim
 produced no topic at all**, for anyone, including the team that filed it. So the
@@ -1765,9 +1765,12 @@ withdrawals, several of each, produced no feed message at all.
 **A lapsed offer leaves a record.** Team 3's offer of September 19, with
 `expirationDate` 21:18:48 UTC on September 21, gained a `TRADE_PROPOSAL`
 `CANCELED` mirror with `executionType: CANCEL` and the offer's id as
-`relatedTransactionId`, written at 21:19:39 UTC, 51 seconds after expiry. That
-is the shape a withdrawal takes, so the two are told apart by the mirror's time
-against the offer's expiry.
+`relatedTransactionId`, written at 21:19:39 UTC by `TradeTaskProcessor`, which
+stands where a member's SWID goes. That is the shape a withdrawal takes except
+for the author: §7.3.1's withdrawal carries the owner's SWID. The expiry task
+was due at 21:18:00, the expiry truncated to the minute as
+`docs/research/espn-scheduling-inputs.md` §5 records, and completed 99.5 s
+later rather than within the 0.2 to 1.7 s seen there.
 
 **A claim under Standard waivers is scheduled for the nightly task.** A claim
 filed on Saturday September 26 came back with `processDate` Wednesday September
@@ -1777,6 +1780,7 @@ while `waiverProcessHour` read `11`. No task was scheduled at 11:00 and
 league to `WAIVERS_CONTINUOUS` to see the hour act was refused with
 `AUTH_NOT_LEAGUE_MANAGER`, since this account is not the league's manager.
 
-**`waiverProcessStatus` holds only runs that processed a claim.** After nightly
-runs on September 24, 25 and 26 that processed nothing, it still held only the
-September 23 run, `{"2026-09-23T07:27:26.924+00:00": 1}`.
+**`waiverProcessStatus` holds the latest run that processed a claim, not a
+history.** After nightly runs on September 24, 25 and 26 that processed nothing,
+it held only the September 23 run, `{"2026-09-23T07:27:26.924+00:00": 1}`. The
+August 19 entry §4.1 recorded, also a run that processed a claim, was gone.

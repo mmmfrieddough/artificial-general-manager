@@ -412,17 +412,14 @@ being asked first.
      deadline is the season's first week rather than the milestone's.
    - SQLite checkpoints, thin Gateway events, best-effort retry, bounded
      material event tape, and smallest-workflow routing.
-   - The events ADR 0076 lists, as labelled text with one message per poll:
-     league activity from the activity feed, the owner's trade lifecycle,
-     watched players' ESPN status, NFL.com designations and game-day
-     inactives, and credential refusal and recovery.
    - Prove the suppressed-delivery model before enabling monitoring: an
      injection without the delivery flag runs a turn without speaking, the
      messaging tool delivers from within that turn, and an event concluding
      nothing notable produces no Telegram message.
-   - Confirm injections name their delivery channel rather than relying on
-     the last-channel fallback. Every event is handled the same way, with no
-     priority.
+   - Select queue mode from event priority. Test `interrupt` for
+     partial-output leakage and next-turn state stability, and confirm
+     injections name their delivery channel rather than relying on the
+     last-channel fallback.
 7. **External football-status data**
    - Enable Fantasy Data MCP first with NFL.com's latest published weekly
      injury report: practice participation, injury reason, and game
@@ -465,9 +462,9 @@ being asked first.
      reference alert set already depend on a "scarcity" concept that has no
      contract. The current-period version needs only weekly projections and
      structural facts, so it does not wait on `OQ-ESPN-03`.
-   - Wake the agent once when a waiver run processes a claim, raising the
-     Events cadence across the nightly processing band so the run is seen
-     soon after it completes rather than at a clock time. The timestamp instrumentation `OQ-ESPN-05` needs ships with the
+   - Raise the Events cadence across the whole nightly waiver processing
+     window and activate dependent work on observed completion rather than a
+     clock. The timestamp instrumentation `OQ-ESPN-05` needs ships with the
      service in item 6; the season begins before any observation is possible,
      so the initial design must not depend on the answer.
    - Build the ADR 0034 plan artifact store, its Fantasy Tools write path, the

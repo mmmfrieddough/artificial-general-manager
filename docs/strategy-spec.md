@@ -1401,14 +1401,14 @@ skill.
 **Triggers:** normalized event delivery/retry; callback/action result;
 explicit reconciliation event; missed-change recovery.
 
-**Required inputs:** the event message;
+**Required inputs:** versioned thin envelope; event/correlation metadata;
 current affected league/roster/lineup/transaction/trade/waiver/player/
 projection/health/phase state; pending workflow/action fingerprints;
 notification and action policy.
 
 **Ordered procedure:**
 
-1. Confirm the league, season, entities, and time the event names.
+1. Validate schema, event type, league/season, entities, ID, and timestamp.
 2. Handle authentication/source failure first; suppress fantasy writes.
 3. Establish the smallest complete current state needed.
 4. Classify expected action, user/manager action, correction, duplicate, or

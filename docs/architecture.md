@@ -323,20 +323,17 @@ current fantasy reference.
 #### One source per event
 
 ADR 0076 lists the events and where each is read. Every event has exactly one
-source, so no two views of the same move are ever matched. Roster moves come
-from the activity feed, which is the same for every member. The transaction
-history is read only for the owner's own offers, because it is scoped to the
-reading account and answers for one scoring period per request.
+detected from one source, so no two views of the same move are ever matched.
+The transaction history is read only for the outcomes of offers to or by the
+owner, which never reach the feed; it answers for one scoring period per
+request, where the feed has no week boundary.
 
 #### Waiver processing window
 
 Under Standard waivers ESPN processes claims in a nightly task due at 03:00
 Eastern, which finishes anywhere from seconds to about half an hour later;
-`docs/research/espn-scheduling-inputs.md` carries the measured band. A claim's
-own `processDate` names that run. The league's `waiverProcessHour` does not
-schedule anything under Standard waivers and is read as the schedule of
-continuous waivers. A run that processed a claim adds an entry to
-`status.waiverProcessStatus`, and that entry, not a clock, is the event. Events
+`docs/research/espn-scheduling-inputs.md` carries the measured band. `status.waiverProcessStatus` holds the latest run that processed a claim, and a
+change in it, not a clock, is the event. Events
 polls at a raised cadence across the band so the entry is seen soon after it
 appears.
 
@@ -1007,9 +1004,7 @@ load last successful source snapshot/cursor
   -> on ordinary failure, retain checkpoint and retry later
 ```
 
-Every event is handled the same way. The message carries no priority and no
-queue mode is selected per injection, so an injection joins an active turn the
-way any input to the session does.
+No queue mode is chosen per injection; an injection meets an active turn under the session's own queue behaviour.
 
 Injection names the channel and recipient it delivers to. Delivery otherwise
 resolves to the last external channel the session used, so one first created by
@@ -1036,7 +1031,7 @@ On delivery, the agent validates league/season identity, establishes current
 state, collapses superseded transitions, and routes to the smallest workflow
 whose decision can change. Event delivery accelerates awareness; it is not the
 only reliability path. A dedicated projection-change event is not in the
-initial registry because decision-timed state establishment is the first
+list ADR 0076 sets because decision-timed state establishment is the first
 backstop.
 
 ### 5.5 Scheduled work
@@ -1286,7 +1281,7 @@ The domain model will be defined progressively from the owner's actual league an
   value-change time, and current/latest-cached state;
 - transaction, waiver claim/FAAB bid, trade offer, and lifecycle status;
 - normalized relevant source state and versioned fingerprint;
-- event envelope and stable event ID;
+- event message and idempotency key;
 - phase snapshot and transition fingerprint;
 - schedule ownership plus league/season/purpose/instance identity;
 - configured acquisition branch;
@@ -2263,7 +2258,7 @@ rather than incidentally.
    released capabilities are enabled.
 4. MCP is not the internal protocol; Events and reference preparation import
    the same source application libraries used by the data MCP adapters.
-5. Events enter OpenClaw through Gateway `chat.send` as labelled text with no priority, never MCP resources.
+5. Events enter OpenClaw through Gateway `chat.send` as labelled text, never MCP resources.
 6. The initial system uses no custom debounce and no transactional outbox.
 7. Shared canonical/cache and operational event state use SQLite; portable
    repository knowledge uses Markdown/YAML; owner/league-specific knowledge

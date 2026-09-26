@@ -12,12 +12,13 @@ alerts, which the league data lists as fifteen notification types.
 
 Three things turned up in the sandbox league. The transaction history answers
 for one scoring period per request, the current one unless another is named,
-and a second value is ignored. It is scoped to the reading account, so it never
-shows a trade offer between two other teams and cannot be relied on for another
-team's moves. The league activity feed is the same for every member and carries
-every team's adds, drops, granted claims, trade acceptances, veto votes, trade
-executions and settings changes, while an offer appears there only for its two
-parties and a decline or withdrawal never appears.
+and a second value is ignored. It hides pending items and the records of a trade
+the reader is not party to until it executes, and it carries no settings
+changes. The league activity feed carries every team's adds, drops, granted
+claims, trade acceptances, veto votes, trade executions and settings changes,
+with no week boundary. It is the same for every member except that an offer
+appears there only for its two parties, and a decline or withdrawal never
+appears.
 
 The waiver setting that reads `11` does not schedule anything under Standard
 waivers. A claim filed on September 26 was scheduled for the 3 a.m. Eastern
@@ -32,12 +33,12 @@ The agent is woken for these, and nothing else:
 | Event | Source |
 |---|---|
 | A player added or dropped by any team, the owner's included | activity feed |
-| A waiver run that processed a claim | a new entry in `status.waiverProcessStatus` |
-| A trade offered to or by the owner | activity feed, pending transactions |
-| The owner's offer declined, withdrawn or lapsed, or an offer to the owner withdrawn or lapsed | the owner's transaction history and pending transactions |
-| Any trade accepted, with when its review ends; a veto vote; a trade vetoed or executed | activity feed, pending transactions |
+| A waiver run that processed a claim | a change in `status.waiverProcessStatus`, which holds the latest such run |
+| A trade offered to or by the owner | activity feed |
+| The owner's offer declined, withdrawn or lapsed, or an offer to the owner withdrawn or lapsed | the owner's transaction history |
+| Any trade accepted, with when its review ends; a veto vote; a trade vetoed or executed | activity feed, with the review end from pending transactions |
 | A league setting changed | activity feed |
-| An ESPN status change for a player the owner holds or has in a pending trade or claim | ESPN player status, every poll |
+| An ESPN status change for a watched player: one the owner holds, one on either side of a pending trade the owner is party to, or the target of the owner's pending claim | ESPN player status, every poll |
 | A designation or practice-participation change for those players | NFL.com weekly injury report, at its scheduled checks |
 | Those players declared inactive, or active while questionable | NFL.com game-day inactives, before each kickoff |
 | ESPN refusing the stored credentials, and accepting them again | any poll read |
@@ -50,21 +51,20 @@ An event is labelled text in the reference's format, naming what changed with
 the names and ids the tools take, and carrying no analysis and no league state.
 Each poll sends at most one message, listing everything it found.
 
-Every event is handled the same way. The envelope carries no priority, and no
+Every event is handled the same way. The message carries no priority, and no
 queue mode is selected per event.
 
 ## Consequences
 
 - A roster snapshot is never compared for moves, since every move reaches the
-  feed. Each event has one source, so ADR 0058's matching of four views is not
-  needed.
+  feed. Each event is detected from one source, so ADR 0058's matching of four
+  views is not needed.
 - The three injury sources fail independently. When a second one confirms what
   the first reported, the agent spends one short turn that sends nothing.
-- A waiver run's claims reach the agent only through the run event, and what
-  ESPN leaves for a claim that fails has not been observed.
-- The `waiverProcessStatus` rule rests on two observations: an empty history
-  through a run with nothing to do, and an entry after each run that processed a
-  claim.
+- What ESPN leaves for a claim that fails has not been observed.
+- The `waiverProcessStatus` rule rests on few observations: it stayed empty
+  through runs with nothing to do, and after the September 23 run it held that
+  run alone, the August 19 entry gone.
 - `waiverProcessHour` and `waiverProcessDays` are read as the schedule of
-  continuous waivers. The sandbox account is not its league's manager, so the
-  switch that would confirm this directly could not be made.
+  continuous waivers, unconfirmed: the sandbox account is not its league's
+  manager, so the league could not be switched to see the hour act.
