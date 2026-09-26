@@ -31,9 +31,10 @@ renewal from then on. The seed and the copy the migration archives beside it
 are both removed afterwards, since a seed left beside a stored profile makes
 the release refuse every turn.
 
-A release change migrates this state on the gateway's first start, writing a
-backup of each database beside it first, and nothing in the deploy runs for it.
-The move is one way: an older release refuses a database a newer one has
+The deploy converges a host on the release it installs and carries none across
+a release change: there is one installation and it is disposable. The release
+migrates its own state on a gateway's first start, writing a backup of each
+database beside it, and an older release refuses a database a newer one has
 migrated, so going back means the pin and those backups together.
 
 Handing over the Codex CLI's `auth.json` itself does not work here. The release

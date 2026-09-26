@@ -43,10 +43,10 @@ ends red having installed and converged everything before it.
 
 The model credential reaches the host only when its store holds none, which is
 a first build or a host whose profile has been retired by hand. The deploy asks
-the release once the gateway is running what it installed, and only then stops
-the gateway, writes the credential as a seed, runs the repair that adopts it,
-removes the seed, and starts the gateway again. The repair refuses to run while
-the gateway holds the state, which is why the stop is part of it.
+the release, and only where the store is empty stops the gateway, writes the
+credential as a seed, runs the repair that adopts it, and removes the seed; the
+gateway starts again with the rest of the converge. The repair refuses to run
+while the gateway holds the state, which is why the stop is part of it.
 
 From that adoption the store is what authenticates, and the release refreshes
 the access token, rotates the refresh token, and writes both back to the store
@@ -55,7 +55,7 @@ on its own, so nothing here has to be replaced on a schedule.
 Never leave a seed on disk beside a store that already holds a profile. The
 release reads it as a migration still pending and refuses every turn until it
 is gone, and the repair that would consume it declines to displace the stored
-profile. The deploy removes one wherever it finds it.
+profile.
 
 Replacing the credential is therefore rarer than rotation used to be, and needed only when
 the refresh token itself stops working. It is three acts, in this order: replace

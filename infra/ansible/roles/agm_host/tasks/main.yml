@@ -69,7 +69,6 @@
     version: "{{ agm_openclaw_version }}"
     global: true
     state: present
-  notify: Restart the gateway
 
 - name: Install uv
   ansible.builtin.get_url:
@@ -277,15 +276,6 @@
     content: "HEALTHCHECKS_PING_URL={{ agm_check.json.ping_url }}\n"
   no_log: true
 
-# The release treats a seed beside a store that already holds a profile as a
-# pending migration and refuses turns until it is gone, so the seed is on disk
-# only while the adoption below runs.
-- name: Keep the model credential's seed off disk
-  ansible.builtin.file:
-    path: "{{ agm_state_dir }}/credentials/oauth.json"
-    state: absent
-  notify: Restart the gateway
-
 - name: Install the workspace assembly script
   ansible.builtin.copy:
     src: "{{ agm_source_dir }}/infra/host/assemble-workspace.sh"
@@ -359,28 +349,6 @@
     state: started
     daemon_reload: true
 
-# A gateway that failed five times two seconds apart is no longer startable at
-# all, whatever put it there, and a converge is the thing that repairs it.
-- name: Clear a start limit that would refuse the unit below
-  ansible.builtin.command:
-    cmd: systemctl reset-failed openclaw-gateway.service
-  changed_when: false
-  # A fresh host has no loaded unit to clear, which systemctl calls an error.
-  # Anything else it could report is reported again by the task below.
-  failed_when: false
-
-- name: Enable the gateway
-  ansible.builtin.systemd_service:
-    name: openclaw-gateway.service
-    enabled: true
-    state: started
-    daemon_reload: true
-
-# The CLI of a new release refuses to read state an older gateway still holds,
-# so the gateway has to be running the installed release before it is asked.
-- name: Restart the gateway onto what this run installed
-  ansible.builtin.meta: flush_handlers
-
 # Asked of the release rather than of a table, because the store moves between
 # the agent database and the shared one.
 - name: Read whether the agent already holds a credential
@@ -397,7 +365,9 @@
 
 # A first build, or a host whose profile was retired by hand. The repair is the
 # only automated way the release installs an OAuth credential, and it refuses
-# to run while the gateway holds the state.
+# to run while the gateway holds the state. The release treats a seed beside a
+# store that already holds a profile as a pending migration and refuses turns,
+# so the seed is on disk only while the repair runs.
 - name: Adopt the delivered credential on a host that holds none
   when: "'Profiles: (none)' in agm_credential_list.stdout"
   block:
@@ -448,10 +418,22 @@
         cmd: rm -f -- "{{ agm_state_dir }}"/credentials/oauth.json*
       changed_when: false
 
-    - name: Start the gateway after the repair
-      ansible.builtin.systemd_service:
-        name: openclaw-gateway.service
-        state: started
+# A gateway that failed five times two seconds apart is no longer startable at
+# all, whatever put it there, and a converge is the thing that repairs it.
+- name: Clear a start limit that would refuse the unit below
+  ansible.builtin.command:
+    cmd: systemctl reset-failed openclaw-gateway.service
+  changed_when: false
+  # A fresh host has no loaded unit to clear, which systemctl calls an error.
+  # Anything else it could report is reported again by the task below.
+  failed_when: false
+
+- name: Enable the gateway
+  ansible.builtin.systemd_service:
+    name: openclaw-gateway.service
+    enabled: true
+    state: started
+    daemon_reload: true
 
 - name: Enable Fantasy Events
   ansible.builtin.systemd_service:
