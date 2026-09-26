@@ -12,9 +12,9 @@ from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parent.parent.parent
 CONFIG = REPOSITORY / "openclaw/config/openclaw.json"
 
-# `NFR-SEC-015` prohibits each of these. The `minimal` profile holds out all
-# but `gateway`, so most of these denials read as dead configuration and
-# removing one costs nothing visible until the profile widens.
+# `NFR-SEC-015` prohibits each of these. The `minimal` profile holds out all of
+# these but `gateway`, so the rest read as dead configuration and removing one
+# of them costs nothing visible until the profile widens.
 PROHIBITED = {
     "group:runtime": "generic shell and elevated execution",
     "group:web": "web search and fetch",

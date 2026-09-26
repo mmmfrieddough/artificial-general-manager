@@ -277,9 +277,9 @@
     content: "HEALTHCHECKS_PING_URL={{ agm_check.json.ping_url }}\n"
   no_log: true
 
-# The release reads a seed beside a store that already holds a profile as a
-# migration still pending, and refuses turns until it is gone, so the seed is on
-# disk only while the adoption below runs.
+# The release treats a seed beside a store that already holds a profile as a
+# pending migration and refuses turns until it is gone, so the seed is on disk
+# only while the adoption below runs.
 - name: Keep the model credential's seed off disk
   ansible.builtin.file:
     path: "{{ agm_state_dir }}/credentials/oauth.json"

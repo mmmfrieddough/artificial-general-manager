@@ -24,12 +24,13 @@ export default {
   name: "AGM context",
   description: "Puts the strategy and the ESPN mechanics core in front of every turn.",
   register(api) {
+    // The release runs a copy of this directory and nothing beside it, so the
+    // repository is found from `api.rootDir`, the directory the plugin was
+    // configured from, rather than from this module's own location.
+    const repository = join(api.rootDir, "..", "..");
     // Assembled per turn rather than once: it takes under a millisecond against
     // a 15,000 ms budget, and reading from disk each time means a corrected
     // module reaches the next turn rather than the next restart.
-    // The release runs a copy of this directory and nothing beside it, so the
-    // knowledge is found from where the plugin was loaded rather than from here.
-    const repository = join(api.rootDir, "..", "..");
     api.on("before_prompt_build", () => ({
       prependSystemContext: systemContext(repository),
     }));

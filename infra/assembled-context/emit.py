@@ -527,8 +527,7 @@ def main() -> int:
     files = _injected_files(None if cut else compiled["systemPrompt"], report)
     assembled = None if cut else _assembled_text(compiled)
     # The report describes the prompt before a plugin prepends to it, and the
-    # compiled record describes it after. The prompt the release records sending
-    # is shorter than either by the boundary markers the transport strips.
+    # compiled record describes it after.
     compiled_chars = cut["originalChars"] if cut else len(compiled["systemPrompt"])
     contributed = compiled_chars - report["systemPrompt"]["chars"]
     assertions = [
