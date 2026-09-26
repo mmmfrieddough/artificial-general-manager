@@ -12,8 +12,6 @@ import { fileURLToPath } from "node:url";
 
 const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-const source = (repository) => join(repository, "knowledge", "espn-mechanics");
-
 // A claim id resolves only in the evidence table `withoutEvidence` cuts, so an
 // id reaching the agent points at nothing it holds. The state word stays: it
 // marks its rule as disputed, observed, or inferred rather than documented.
@@ -61,7 +59,7 @@ function withoutEvidence(module) {
  * on; no sentence is rewritten, which is what makes the result trustworthy
  * without anyone reading it. */
 export function shippedModules(repository = REPOSITORY) {
-  const from = source(repository);
+  const from = join(repository, "knowledge", "espn-mechanics");
   return manifest(from).map(({ id, file }) => ({
     id,
     file,

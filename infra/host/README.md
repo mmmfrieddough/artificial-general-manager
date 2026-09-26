@@ -24,17 +24,17 @@ process and has to reach the `openclaw` user. So the token pair is written to
 `credentials/oauth.json` under the state directory the unit already owns, in the
 release's own credential format. This release reads that file only as a legacy
 import, which its doctor performs and which `OPENCLAW_NIX_MODE` disables, so the
-deploy runs that migration itself with the mode unset, against a configuration
-the `openclaw` user cannot write. The import happens only where the store holds
-no profile for the provider; a stored one takes precedence, so the release owns
-the renewal from then on and the delivered copy can be overwritten freely. The
-migration archives each seed it reads beside the original, and the deploy
-removes those copies rather than leave the credential at rest.
+deploy runs that migration itself with the mode unset and the gateway stopped,
+against a configuration the `openclaw` user cannot write. The import happens
+only where the store holds no profile for the provider, so the release owns the
+renewal from then on. The seed and the copy the migration archives beside it
+are both removed afterwards, since a seed left beside a stored profile makes
+the release refuse every turn.
 
-The same migration is what moves this state across a release change: the
-release refuses to start on a shared state or an agent database in an older
-shape. Session history in the file store the release retired is discarded
-before it runs rather than imported.
+A release change migrates this state on the gateway's first start, writing a
+backup of each database beside it first, and nothing in the deploy runs for it.
+The move is one way: an older release refuses a database a newer one has
+migrated, so going back means the pin and those backups together.
 
 Handing over the Codex CLI's `auth.json` itself does not work here. The release
 no longer reads that file on its own, and a profile pointed at the access token

@@ -209,7 +209,6 @@ agent:
     {"version": 1, "protocolVersion": 1, "targets": [{
       "type": "auth-profiles.token.token",
       "path": "profiles.openai:codex-cli.token",
-      "pathSegments": ["profiles", "openai:codex-cli", "token"],
       "agentId": "main",
       "authProfileProvider": "openai",
       "ref": { "source": "file", "provider": "codex", "id": "/tokens/access_token" }

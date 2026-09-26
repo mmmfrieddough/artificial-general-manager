@@ -69,6 +69,7 @@
     version: "{{ agm_openclaw_version }}"
     global: true
     state: present
+  notify: Restart the gateway
 
 - name: Install uv
   ansible.builtin.get_url:
@@ -276,22 +277,14 @@
     content: "HEALTHCHECKS_PING_URL={{ agm_check.json.ping_url }}\n"
   no_log: true
 
-# The release adopts this into its own auth store on the first start that finds
-# no store, and refreshes and rotates the credential from then on. Carrying no
-# expiry sends the first turn down the refresh path, so the access token
-# delivered here does not have to be fresh.
-- name: Deliver the model credential the release adopts as its own
-  ansible.builtin.copy:
-    dest: "{{ agm_state_dir }}/credentials/oauth.json"
-    owner: "{{ agm_user }}"
-    group: "{{ agm_group }}"
-    mode: "0600"
-    content: >-
-      {{ {"openai": {"access": codex_tokens.access_token,
-                     "refresh": codex_tokens.refresh_token}} | to_json }}
-  vars:
-    codex_tokens: "{{ (agm_codex_auth_json | from_json).tokens }}"
-  no_log: true
+# The release reads a seed beside a store that already holds a profile as a
+# migration still pending, and refuses turns until it is gone, so the seed is on
+# disk only while the adoption below runs.
+- name: Keep the model credential's seed off disk
+  ansible.builtin.file:
+    path: "{{ agm_state_dir }}/credentials/oauth.json"
+    state: absent
+  notify: Restart the gateway
 
 - name: Install the workspace assembly script
   ansible.builtin.copy:
@@ -366,56 +359,6 @@
     state: started
     daemon_reload: true
 
-# A host that holds no credential cannot start: the release refuses while a
-# delivered seed sits beside an empty store. Adopting it is what the repair
-# does, so this is how a credential is installed rather than a step a converged
-# host repeats. Asked of the release rather than of a table, because the store
-# moves between the agent database and the shared one, and because a refusal to
-# answer is itself a host that needs the repair.
-- name: Read whether the agent already holds a credential
-  become: true
-  become_user: "{{ agm_user }}"
-  ansible.builtin.command:
-    cmd: /usr/bin/openclaw models auth --agent main list
-  environment:
-    OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
-    OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
-    PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
-  register: agm_credential_list
-  changed_when: false
-  failed_when: false
-
-- name: Adopt the delivered credential on a host that holds none
-  become: true
-  become_user: "{{ agm_user }}"
-  ansible.builtin.command:
-    cmd: /usr/bin/openclaw doctor --fix --non-interactive
-  environment:
-    OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
-    OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
-    OPENCLAW_SERVICE_REPAIR_POLICY: external
-    PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
-  when: >-
-    agm_credential_list.rc != 0
-    or 'Profiles: (none)' in agm_credential_list.stdout
-  register: agm_credential_adoption
-  changed_when: "'Relocated' in agm_credential_adoption.stdout"
-  # It declines to rewrite the configuration and exits 1 saying so, and a run
-  # that never happened exits 1 as well, so only its own report of finishing
-  # separates them.
-  failed_when: >-
-    agm_credential_adoption.rc != 0
-    and 'Doctor finished' not in agm_credential_adoption.stdout
-
-# The adoption archives the seed beside itself, which would otherwise leave a
-# copy of the credential at rest.
-- name: Discard the seed copies the adoption archived
-  ansible.builtin.shell:
-    executable: /bin/bash
-    cmd: rm -f -- "{{ agm_state_dir }}"/credentials/oauth.json.migrated-*
-  changed_when: false
-
-
 # A gateway that failed five times two seconds apart is no longer startable at
 # all, whatever put it there, and a converge is the thing that repairs it.
 - name: Clear a start limit that would refuse the unit below
@@ -432,6 +375,83 @@
     enabled: true
     state: started
     daemon_reload: true
+
+# The CLI of a new release refuses to read state an older gateway still holds,
+# so the gateway has to be running the installed release before it is asked.
+- name: Restart the gateway onto what this run installed
+  ansible.builtin.meta: flush_handlers
+
+# Asked of the release rather than of a table, because the store moves between
+# the agent database and the shared one.
+- name: Read whether the agent already holds a credential
+  become: true
+  become_user: "{{ agm_user }}"
+  ansible.builtin.command:
+    cmd: /usr/bin/openclaw models auth --agent main list
+  environment:
+    OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
+    OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
+    PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+  register: agm_credential_list
+  changed_when: false
+
+# A first build, or a host whose profile was retired by hand. The repair is the
+# only automated way the release installs an OAuth credential, and it refuses
+# to run while the gateway holds the state.
+- name: Adopt the delivered credential on a host that holds none
+  when: "'Profiles: (none)' in agm_credential_list.stdout"
+  block:
+    - name: Stop the gateway for the repair
+      ansible.builtin.systemd_service:
+        name: openclaw-gateway.service
+        state: stopped
+
+    # Carrying no expiry sends the first turn down the refresh path, so the
+    # access token delivered here does not have to be fresh.
+    - name: Deliver the seed the repair adopts
+      ansible.builtin.copy:
+        dest: "{{ agm_state_dir }}/credentials/oauth.json"
+        owner: "{{ agm_user }}"
+        group: "{{ agm_group }}"
+        mode: "0600"
+        content: >-
+          {{ {"openai": {"access": codex_tokens.access_token,
+                         "refresh": codex_tokens.refresh_token}} | to_json }}
+      vars:
+        codex_tokens: "{{ (agm_codex_auth_json | from_json).tokens }}"
+      no_log: true
+
+    - name: Adopt the seed
+      become: true
+      become_user: "{{ agm_user }}"
+      ansible.builtin.command:
+        cmd: /usr/bin/openclaw doctor --fix --non-interactive
+      environment:
+        OPENCLAW_CONFIG_PATH: "{{ agm_config_dir }}/openclaw.json"
+        OPENCLAW_STATE_DIR: "{{ agm_state_dir }}"
+        OPENCLAW_SERVICE_REPAIR_POLICY: external
+        PATH: "{{ agm_source_dir }}/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+      register: agm_credential_adoption
+      changed_when: "'Migrated shared legacy OAuth' in agm_credential_adoption.stdout"
+      # It declines to rewrite the configuration and exits 1 saying so, and a
+      # run that never happened exits 1 as well, so only its own report of
+      # finishing separates them.
+      failed_when: >-
+        agm_credential_adoption.rc != 0
+        and 'Doctor finished' not in agm_credential_adoption.stdout
+  always:
+    # The adoption archives the seed beside itself, and a failed one leaves it
+    # in place; either would otherwise leave a copy of the credential at rest.
+    - name: Discard the seed and the copies the adoption archived
+      ansible.builtin.shell:
+        executable: /bin/bash
+        cmd: rm -f -- "{{ agm_state_dir }}"/credentials/oauth.json*
+      changed_when: false
+
+    - name: Start the gateway after the repair
+      ansible.builtin.systemd_service:
+        name: openclaw-gateway.service
+        state: started
 
 - name: Enable Fantasy Events
   ansible.builtin.systemd_service:
