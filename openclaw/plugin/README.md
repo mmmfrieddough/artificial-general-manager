@@ -86,3 +86,10 @@ The plugin itself is never in the workspace: it arrives in the prompt, and on
 disk it sits only where the Gateway runs. It also ships without dependencies,
 because the deploy copies the repository and excludes `node_modules`, and
 nothing installs any here.
+
+The Gateway does not run the files it finds there. It copies the plugin's own
+directory aside and runs the copy, which holds nothing from `knowledge/`, so a
+path worked out from the module's own location reads nothing on a Gateway turn
+while `node index.mjs` from a checkout still reads everything. The hook finds
+the repository from the directory the Gateway says it loaded the plugin from
+instead.

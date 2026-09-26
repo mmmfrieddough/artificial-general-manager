@@ -107,6 +107,7 @@
       "node_inference"
     ],
     "toolSearch": false,
+    "codeMode": false,
     "fs": {
       "workspaceOnly": true
     },
@@ -149,6 +150,7 @@
   "agents": {
     "defaults": {
       "model": "openai/gpt-5.6-sol",
+      "utilityModel": "",
       "thinkingDefault": "medium",
       "skills": ["audit_lineup", "draft_prep", "draft_recap", "owner_setup", "scheduled_jobs"],
       "skipBootstrap": true,

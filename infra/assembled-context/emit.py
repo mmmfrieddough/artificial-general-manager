@@ -371,7 +371,7 @@ def _summary(
         "",
         "| Measure | Tokens |",
         "| --- | ---: |",
-        f"| Provider-reported input | {measured:,} |",
+        f"| Provider-reported prompt, cache included | {measured:,} |",
         f"| Runtime pre-prompt estimate | {budget['estimatedPromptTokens']:,} |",
         f"| Prompt budget before reserve | {budget['promptBudgetBeforeReserve']:,} |",
         f"| Reserve applied | {budget['effectiveReserveTokens']:,} |",
@@ -493,7 +493,6 @@ def main() -> int:
         records = _records(arguments.state_dir, arguments.agent, entry["sessionId"])
         compiled = _last(records, "context.compiled")
         metadata = _last(records, "trace.metadata")
-        observed = _last(records, "provider.prompt.observed")
         report = entry["systemPromptReport"]
         budget = entry["contextBudgetStatus"]
         usage = _last(records, "model.completed").get("usage") or {}
@@ -522,13 +521,16 @@ def main() -> int:
     if not report.get("injectedWorkspaceFiles"):
         _fail("the runtime named no injected file, so nothing would be compared")
 
-    measured = usage["input"]
+    # The release counts a cached prefix apart from `input`, and the whole
+    # prompt is the three together.
+    measured = usage["input"] + usage.get("cacheRead", 0) + usage.get("cacheWrite", 0)
     files = _injected_files(None if cut else compiled["systemPrompt"], report)
     assembled = None if cut else _assembled_text(compiled)
-    # Both the compiled record and the report describe the prompt the runtime
-    # built, before a plugin prepends to it. Only the prompt the release records
-    # observing itself send carries the contribution.
-    contributed = observed["observedChars"] - report["systemPrompt"]["chars"]
+    # The report describes the prompt before a plugin prepends to it, and the
+    # compiled record describes it after. The prompt the release records sending
+    # is shorter than either by the boundary markers the transport strips.
+    compiled_chars = cut["originalChars"] if cut else len(compiled["systemPrompt"])
+    contributed = compiled_chars - report["systemPrompt"]["chars"]
     assertions = [
         _workspace_assertion(report["workspaceDir"], arguments.workspace),
         _installed_assertion(files, arguments.installed),

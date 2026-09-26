@@ -30,6 +30,7 @@ def test_every_rule_fires(tmp_path: Path) -> None:
         "tools": {
             "profile": "coding",
             "toolSearch": True,
+            "codeMode": True,
             "alsoAllow": ["bundle-mcp", "message", "cron"],
             "deny": ["group:fs", "group:automation"],
             "sandbox": {"tools": {"alsoAllow": ["message"]}},
@@ -51,6 +52,7 @@ def test_every_rule_fires(tmp_path: Path) -> None:
     assert result.returncode == 1, result.stdout
     assert "tools.profile is not minimal" in result.stdout
     assert "tools.toolSearch is not false" in result.stdout
+    assert "tools.codeMode is not false" in result.stdout
     for entry in ("group:runtime", "group:web", "group:ui", "group:agents"):
         assert f"tools.deny is missing {entry}," in result.stdout
     for entry in ("gateway", "subagents", "sessions_spawn", "write", "apply_patch"):
@@ -74,9 +76,9 @@ def test_every_rule_fires(tmp_path: Path) -> None:
     assert "channels.telegram.groupPolicy is not disabled" in result.stdout
     # Nine prohibitions, the two group denials, two memory tools, the scheduler
     # named twice over, once absent and once by its stale id, the profile, tool
-    # search, workspaceOnly, the hooks switch, the five messaging rules, the one
-    # server, and the two sandbox entries the gate does not repeat.
-    assert "27 violation(s) found." in result.stdout
+    # search, code mode, workspaceOnly, the hooks switch, the five messaging
+    # rules, the one server, and the two sandbox entries the gate does not repeat.
+    assert "28 violation(s) found." in result.stdout
 
 
 def test_the_sandbox_gate_is_checked_only_when_sandboxing_is_on(tmp_path: Path) -> None:

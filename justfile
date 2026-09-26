@@ -181,17 +181,43 @@ agent:
     else
         telegram_enabled=false
     fi
+    codex_auth="${CODEX_HOME:-$HOME/.codex}/auth.json"
+    if [ ! -f "$codex_auth" ]; then
+        echo "no model credential at $codex_auth; run: codex login" >&2
+        exit 1
+    fi
     cat >"{{ agm_config }}" <<EOF
     {
       "\$include": "./openclaw.json",
       "logging": { "file": "{{ agm_gateway_log }}" },
-      "channels": { "telegram": { "enabled": $telegram_enabled } }
+      "channels": { "telegram": { "enabled": $telegram_enabled } },
+      "secrets": { "providers": { "codex": {
+        "source": "file", "path": "$codex_auth", "mode": "json"
+      } } }
     }
     EOF
     export OPENCLAW_CONFIG_PATH="{{ agm_config }}"
     export OPENCLAW_STATE_DIR="{{ agm_run }}/openclaw"
-    export OPENCLAW_NIX_MODE=1
     export PATH="{{ justfile_directory() }}/.venv/bin:$PATH"
+    # The release no longer reads the Codex CLI's login by itself, so the
+    # checkout's store gets a profile that points at the access token in that
+    # file rather than a copy of it. Pointing rather than importing leaves the
+    # refresh token to the Codex CLI alone. `secrets apply` is a configuration
+    # write, which the immutable mode refuses, so it runs before that is set.
+    if ! npx openclaw models auth --agent main list | grep -q 'openai:codex-cli'; then
+        cat >"{{ agm_run }}/codex-auth-plan.json" <<EOF
+    {"version": 1, "protocolVersion": 1, "targets": [{
+      "type": "auth-profiles.token.token",
+      "path": "profiles.openai:codex-cli.token",
+      "pathSegments": ["profiles", "openai:codex-cli", "token"],
+      "agentId": "main",
+      "authProfileProvider": "openai",
+      "ref": { "source": "file", "provider": "codex", "id": "/tokens/access_token" }
+    }]}
+    EOF
+        npx openclaw secrets apply --from "{{ agm_run }}/codex-auth-plan.json"
+    fi
+    export OPENCLAW_NIX_MODE=1
     # The release exits 0 when the gateway fails to start, so a run that never
     # reaches `ready` has to be turned into a failure here.
     npx openclaw gateway run --port "$port" 2>&1 |

@@ -203,7 +203,6 @@ authorized sender and cannot be turned off at all.
 | `OPENCLAW_STATE_DIR` | writable directory for sessions, transcripts, and auth profiles | state lands under the invoking user's home directory |
 | `OPENCLAW_GATEWAY_TOKEN` | the Gateway auth token | the Gateway has no token to authenticate operator connections with |
 | `TELEGRAM_BOT_TOKEN` | the bot token | the Gateway refuses to start and names the variable |
-| `CODEX_HOME` | the Codex CLI home a local run borrows its model credential from | the route looks under the invoking user's `~/.codex`, which is where `codex login` writes. A turn finding nothing there, or finding an access token that has expired, fails with `ProviderAuthError` having issued no request |
 
 Two installations must not share a bot token. Two long pollers on one token
 contend for the same update stream.
@@ -382,6 +381,12 @@ route resolved to `low` against the release's own target of `medium`. A declared
 value is returned before any of that runs, and `params.thinking` under
 `agents.defaults.models` outranks it.
 
+`agents.defaults.utilityModel` is the empty string, which the release reads as
+no utility model at all. Unset, it routes side work to the provider's small
+model: progress narration in Telegram, session titles, and a recap of each
+conversation after every turn, which sends excerpts of it to a second model
+nobody chose. Naming none also covers side work a later release adds.
+
 ## Changing the capability surface
 
 `tools`, `plugins`, and `mcp.servers` decide what the model can call. Four
@@ -430,10 +435,12 @@ edit, and admitting this one was recorded as a decision.
 `openclaw/plugin/README.md` carries what it contributes and the two ways it
 stops working quietly.
 
-`tools.deny` matches nothing today, since the `minimal` profile admits far less
-than the denials exclude. It is there for the edit that widens the profile or
-the plugin allowlist without meaning to widen these. Widening the profile to
-`coding` was captured to prove it does that, and the catalog did not move.
+`tools.deny` is mostly there for the edit that widens the profile or the plugin
+allowlist without meaning to widen these, since the `minimal` profile admits far
+less than the denials exclude. Widening the profile to `coding` was captured to
+prove it does that, and the catalog did not move. One entry does bite today:
+the release added `gateway` to the `minimal` profile, so that denial is what
+keeps configuration and self-update out of the catalog.
 
 Four sets of entries name tools instead of groups, each for its own reason.
 The `sessions` group holds `session_status`, which the `minimal` profile carries
@@ -448,6 +455,12 @@ exactly where the group had them. And `dir_fetch`, `dir_list`, `file_fetch`,
 core group at all: the file-transfer plugin contributes a filesystem write path
 that is not in `group:fs`, so no denial written against the core groups reaches
 it.
+
+`tools.codeMode` is `false` because unset now means automatic, and the route's
+model is one the release prefers it for. Code Mode hides the whole catalog
+behind `exec` and `wait` and reaches every tool by running code the model writes,
+so the model stops seeing the tools this section decides on, and every turn
+succeeds either way.
 
 `tools.fs.workspaceOnly` is what makes `read` and `edit` a bounded capability
 rather than generic filesystem access: it defaults to `false`, and turning it on

@@ -77,7 +77,7 @@ def _state(
     injected_files: bool = True,
     missing: bool = False,
     prepended: str = "",
-    observed: bool = True,
+    cached: int = 0,
 ) -> Path:
     """A workspace and the records one turn leaves behind it."""
     workspace = tmp_path / WORKSPACE
@@ -137,26 +137,16 @@ def _state(
             },
         },
         {
-            # Neither the compiled record nor the report carries a plugin's
-            # contribution: both describe the prompt the runtime built.
+            # The report describes the prompt before the plugin prepends to it,
+            # and this record after.
             "type": "context.compiled",
-            "data": _compiled(system_prompt, trigger, cut_field),
+            "data": _compiled(f"{prepended}{system_prompt}", trigger, cut_field),
         },
-        {"type": "model.completed", "data": {"usage": {"input": measured}}},
+        {
+            "type": "model.completed",
+            "data": {"usage": {"input": measured - cached, "cacheRead": cached}},
+        },
     ]
-    if observed:
-        # What the release records observing itself send, which is the only
-        # place the contribution is visible.
-        records.append(
-            {
-                "type": "provider.prompt.observed",
-                "data": {
-                    "expectedChars": len(prepended) + len(system_prompt),
-                    "observedChars": len(prepended) + len(system_prompt),
-                    "matchesAssembledPrompt": True,
-                },
-            }
-        )
     entry = {
         "sessionId": SESSION_ID,
         "systemPromptReport": report,
@@ -330,8 +320,9 @@ def test_a_credential_in_the_prompt_fails_without_repeating_it(
     assert TOKEN not in result.stdout
 
 
-def test_a_prompt_over_the_route_budget_fails(tmp_path: Path) -> None:
-    state = _state(tmp_path, measured=260_000)
+@pytest.mark.parametrize("cached", [0, 250_000])
+def test_a_prompt_over_the_route_budget_fails(tmp_path: Path, cached: int) -> None:
+    state = _state(tmp_path, measured=260_000, cached=cached)
 
     result = _emit(state, tmp_path / "artifact.md")
 
@@ -354,17 +345,6 @@ def test_a_report_naming_no_file_stops_rather_than_passing(tmp_path: Path) -> No
 
     assert result.returncode == 2
     assert "named no injected file" in result.stderr
-
-
-def test_a_turn_without_its_observed_prompt_stops_rather_than_passing(
-    tmp_path: Path,
-) -> None:
-    """The plugin's block is visible nowhere else, so reporting the reading as
-    unestablished would pass every deploy that lost it."""
-    result = _emit(_state(tmp_path, observed=False), tmp_path / "artifact.md")
-
-    assert result.returncode == 2
-    assert "provider.prompt.observed" in result.stderr
 
 
 @pytest.mark.parametrize("field", ["prompt", "messages", "tools"])
