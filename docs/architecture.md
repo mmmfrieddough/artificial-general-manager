@@ -62,7 +62,7 @@ OpenClaw Gateway and main agent session
  │                                      └── approved non-ESPN-Fantasy sources
  └── MCP stdio ──> Fantasy Tools MCP ──> fantasy-engine
  ▲
- │ Gateway chat.send(queueMode from event priority), best effort
+ │ Gateway chat.send(one labelled-text message per poll), best effort
 Fantasy Events ──> shared source libraries and canonical state
        ├── espn-fantasy ──> ESPN Fantasy league API
        └── fantasy-data ──> NFL.com weekly reports/current inactives
@@ -301,13 +301,13 @@ Responsibilities:
 
 - import and call `espn-fantasy` and, when released, `fantasy-data` directly;
   it does not call MCP;
-- poll ESPN state, activity, richer transactions, and pending transactions;
-- later consume NFL.com weekly injury reports, current game-day inactives, and
-  released ESPN general NFL transaction, roster/list, listed-depth,
-  availability, or game-status fields;
-- normalize source state, compare snapshots, and manage activity cursors;
-- produce stable, thin, versioned event envelopes;
-- deliver events directly to OpenClaw Gateway with `chat.send`, selecting queue mode from event priority;
+- poll the league activity feed, the owner's pending transactions and
+  transaction history, the league status, and the ESPN status of watched
+  players, and read NFL.com's weekly injury report and game-day inactives at
+  their scheduled checks;
+- compare watched state and manage activity cursors;
+- write what each poll found as one labelled-text message;
+- deliver events directly to OpenClaw Gateway with `chat.send`;
 - retain the affected source checkpoint after an ordinary delivery failure and retry later;
 - persist canonical source state and health through the shared repository and
   keep event cursors/delivery checkpoints in SQLite;
@@ -320,32 +320,22 @@ Events monitors only source surfaces required by defined event logic. It does
 not refresh every dataset merely because that dataset may appear in the
 current fantasy reference.
 
-#### Correlating the views
+#### One source per event
 
-ADR 0058 records the reasoning. The same move reaches Events through as many as
-four views and no two of them share an identifier, so records are matched on the
-move itself: one player, the single team a view commits to, whether the player
-joined that team or left it, and whether the move is filed or done. Both ends of
-a move are not usable as a key, because the activity feed names only where a
-player is going and leaves free agency and the counterparty unsaid.
-
-Observations matching inside a window wide enough to cover the slowest poll
-collapse to the view carrying most, in the order richer transactions, pending
-transactions, activity, snapshot. Filing a claim and its execution stay
-separate changes. Ordering across sources is not reconstructed, and two
-identical moves made inside that window collapse into one, accepted for the
-same reason the delivery path accepts a rare duplicate.
+ADR 0076 lists the events and where each is read. Every event has exactly one
+detected from one source, so no two views of the same move are ever matched.
+The transaction history is read only for the outcomes of offers to or by the
+owner, which never reach the feed; it answers for one scoring period per
+request, where the feed has no week boundary.
 
 #### Waiver processing window
 
-ESPN runs waiver processing in a nightly window whose completion time varies
-between leagues and between runs, and it schedules a second run at the league's
-configured hour; `docs/research/espn-scheduling-inputs.md` carries both
-schedules and the measured band. The window sized here is the nightly one and
-does not reach the configured hour. Events polls transaction and
-pending-transaction state at a raised cadence across the whole window rather
-than firing at a configured time, and the completion of processing — not a
-clock — is what activates any dependent work.
+Under Standard waivers ESPN processes claims in a nightly task due at 03:00
+Eastern, which finishes anywhere from seconds to about half an hour later;
+`docs/research/espn-scheduling-inputs.md` carries the measured band. `status.waiverProcessStatus` holds the latest run that processed a claim, and a
+change in it, not a clock, is the event. Events
+polls at a raised cadence across the band so the entry is seen soon after it
+appears.
 
 Covering the full window is affordable and requires no prior observation: at a
 roughly ninety-second cadence it is on the order of eighty additional requests
@@ -1007,30 +997,14 @@ and enforcement risk rather than concealing them.
 load last successful source snapshot/cursor
   -> fetch only the monitored ESPN Fantasy or external source through its shared library
   -> normalize and diff/process oldest unseen activity
-  -> build thin event(s) with stable IDs and priority
-  -> Gateway chat.send(main session, queueMode from priority, no deliver flag,
-                       idempotency key)
+  -> write everything the poll found as one labelled-text message
+  -> Gateway chat.send(main session, no deliver flag, idempotency key)
   -> agent reloads state, decides, and speaks only if warranted
   -> on ordinary acknowledgement, advance affected checkpoint
   -> on ordinary failure, retain checkpoint and retry later
 ```
 
-Queue mode is selected per injection from the event's priority rather than
-always steering. Urgent events use `interrupt`, aborting the active run so the
-newest work begins immediately; routine events use `followup`; native
-coalescing is available if volume warrants it. Mid-turn steering is not
-assumed to work — current releases serialize messages so they arrive after the
-active turn has ended, one report of this is closed as not planned, and
-upstream documentation has drifted toward the degraded behavior. Even when
-healthy, steering only acts at model boundaries and never interrupts a running
-tool call.
-
-Interrupting ends the current turn, so the replacing turn assembles a fresh
-current fantasy reference instead of continuing against the turn-start
-snapshot. For an event whose whole content is "state changed," that is the
-correct footing. The agent states what work it dropped. An aborted run may
-leave an in-flight ESPN write with an unknown outcome, which the existing
-unknown-outcome reconciliation handles.
+No queue mode is chosen per injection; an injection meets an active turn under the session's own queue behaviour.
 
 Injection names the channel and recipient it delivers to. Delivery otherwise
 resolves to the last external channel the session used, so one first created by
@@ -1046,28 +1020,18 @@ The precise Gateway acknowledgement and idempotency behavior must be verified fo
 
 No custom debounce or transactional outbox is present initially. Reconsider an outbox only for demonstrated backlog, replay, independent cursor-advancement, or strict-ordering needs.
 
-A planned event envelope contains:
-
-```text
-schema_version
-type
-priority
-event_id
-observed_at
-league_id
-scoring_period when relevant
-entity identifiers and previous/current values needed to identify the change
-requested_workflow when useful
-instruction to reload authoritative state
-```
-
-The initial planned event registry includes `STARTER_STATUS_CHANGED`, `ROSTER_CHANGED`, `LINEUP_CHANGED`, `TRADE_RECEIVED`, `TRADE_STATUS_CHANGED`, `PLAYER_ADDED`, `PLAYER_DROPPED`, `WAIVER_PROCESSED`, `TRADE_COMPLETED`, `AUTH_FAILED`, and `RECONCILE_LINEUP_STATE`. Exact fields and compatibility rules become authoritative only with a versioned schema and tests.
+An event is labelled text in the current fantasy reference's format: when it
+was seen, then one line per change naming the team, the player, his position,
+NFL team and ESPN id, and the previous and new value where there is one. It
+carries no analysis and no league state, and it ends by telling the agent to
+work from current state rather than from the message. The idempotency key is
+built from what the message names and is not shown to the agent.
 
 On delivery, the agent validates league/season identity, establishes current
 state, collapses superseded transitions, and routes to the smallest workflow
 whose decision can change. Event delivery accelerates awareness; it is not the
 only reliability path. A dedicated projection-change event is not in the
-initial registry because decision-timed state establishment is the first
+list ADR 0076 sets because decision-timed state establishment is the first
 backstop.
 
 ### 5.5 Scheduled work
@@ -1317,7 +1281,7 @@ The domain model will be defined progressively from the owner's actual league an
   value-change time, and current/latest-cached state;
 - transaction, waiver claim/FAAB bid, trade offer, and lifecycle status;
 - normalized relevant source state and versioned fingerprint;
-- event envelope and stable event ID;
+- event message and idempotency key;
 - phase snapshot and transition fingerprint;
 - schedule ownership plus league/season/purpose/instance identity;
 - configured acquisition branch;
@@ -2294,7 +2258,7 @@ rather than incidentally.
    released capabilities are enabled.
 4. MCP is not the internal protocol; Events and reference preparation import
    the same source application libraries used by the data MCP adapters.
-5. Events enter OpenClaw through Gateway `chat.send`, with queue mode selected from event priority, never MCP resources.
+5. Events enter OpenClaw through Gateway `chat.send` as labelled text, never MCP resources.
 6. The initial system uses no custom debounce and no transactional outbox.
 7. Shared canonical/cache and operational event state use SQLite; portable
    repository knowledge uses Markdown/YAML; owner/league-specific knowledge

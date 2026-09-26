@@ -3,6 +3,7 @@
 **Status:** Accepted; notification threshold, priority assignment, and rate limits filled in by ADR 0056
 **Date:** July 31, 2026
 **Amends:** ADR 0006 (queue mode and delivery semantics)
+**Amended by:** ADR 0076
 **Evidence:** `docs/archive/openclaw-telegram-delivery-and-interaction.md`
 
 ## Context

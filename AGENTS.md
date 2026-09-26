@@ -35,8 +35,7 @@ directory. Each tool's README carries its worked invocation.
 
 ## Where to look
 
-`docs/adr/` holds why a choice was made, and for a decision taken since the
-specifications were frozen it is also where the decision is stated. Open a
+`docs/adr/` holds why a choice was made. Open a
 record when the reasoning behind a constraint matters, before changing or
 re-litigating one, rather than as background reading. There are dozens; reading
 them as a set is not the intended entry point.

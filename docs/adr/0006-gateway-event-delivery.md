@@ -1,6 +1,7 @@
 # ADR 0006: Deliver events directly to OpenClaw Gateway with best-effort checkpoints
 
 **Status:** Accepted; queue mode and delivery semantics amended by ADR 0032  
+**Amended by:** ADR 0076  
 **Date:** July 22, 2026
 
 ## Context

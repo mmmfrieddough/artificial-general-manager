@@ -29,8 +29,8 @@ which `docs/research/espn-draft-api.md` §3 owns.
 | --- | --- | --- | --- |
 | `weekly_plan` | when the period's decisions start binding | the period's kickoffs, from `proTeamSchedules_wl` joined to `mRoster`, skipping games `startTimeTBD` or `validForLocking` excludes. A waiver run or the trade deadline can fall earlier in a period, and which counts as first is `docs/strategy-spec.md` §8's to say | Derived, §6 |
 | `lineup-initial-audit`, `lineup-decision-recheck` | when a started player locks | that player's kickoff, same two reads and same two guards, with granularity from `rosterSettings.lineupLocktimeType`. Which of a period's locks earn a job is `STR-WF-LINEUP`'s | Derived, §6 |
-| `acquisition-primary-review`, `acquisition-secondary-review` | the next waiver run | `acquisitionSettings.waiverProcessDays` and `…waiverProcessHour`, read in Eastern per §2. A claim's own `processDate` carries the same instant and is the read to prefer; `waiverNextExecutionDate` carries it too but goes stale, and `processorTasks` only under the widest read there is | Derived, §4 |
-| `acquisition-result-verification` | completion of the nightly run | `status.waiverLastExecutionDate` and `…waiverProcessStatus`, both in the expanded status `mSettings` already returns. **Neither covers the run at the configured hour**, whose completion no cheap field publishes | Observed, §3 and §4 |
+| `acquisition-primary-review`, `acquisition-secondary-review` | the next waiver run | Under Standard waivers, the nightly task at 03:00 Eastern that a claim's own `processDate` and a waiver player's `waiverProcessDate` name. Under continuous waivers, `acquisitionSettings.waiverProcessDays` and `…waiverProcessHour`, read in Eastern per §2 | Observed, §4 |
+| `acquisition-result-verification` | completion of the nightly run | `status.waiverLastExecutionDate`, which advances every night, and `…waiverProcessStatus`, which holds the latest run that processed a claim. Both are in the expanded status `mSettings` already returns | Observed, §3 and §4 |
 | `trade-status-verification` | when an accepted trade resolves | the transaction's own `processDate`, truncated to the minute. It equals `acceptedDate` plus `tradeSettings.revisionHours` | Derived, §5 |
 | | when an unanswered offer lapses | the transaction's own `expirationDate` | Observed, §5 |
 | | the trade deadline | `tradeSettings.deadlineDate`, epoch ms | Observed, §2 |
@@ -106,7 +106,8 @@ seasons, `8` being absent in 2025. Both test leagues have been written to,
 `espn-read-capability-matrix.md` §4.1 and §4.7 saying where, so what matters is
 what was in force here: both carried `waiverProcessHour: 11`, those same six
 days, `waiverHours: 24`, `revisionHours: 24` and
-`acquisitionType: WAIVERS_TRADITIONAL` throughout.
+`acquisitionType: WAIVERS_TRADITIONAL` apart from the switch to continuous
+waivers `espn-read-capability-matrix.md` §7.7 made in `2078126874` on August 21.
 
 ## 3. The league publishes its own scheduled work
 
@@ -132,7 +133,7 @@ against a fact recorded elsewhere in the league:
 | `typeId` | What its `dateToProcess` is | Rows |
 | --- | --- | --- |
 | `8` | 03:00:00.000 Eastern, every day | 31 in `2078126874` from August 2, 14 in `1612301858` from August 19, both to September 1, no missing day and no row off that wall clock |
-| `1` | the waiver run at `waiverProcessHour` on a `waiverProcessDays` day | 1 per league, §4 |
+| `1` | the waiver run at `waiverProcessHour` on a `waiverProcessDays` day. In `2078126874` it was created while the league was set to continuous waivers; what was in force for `1612301858`'s is not recorded | 1 per league, §4 |
 | `14` | a trade deadline or an offer expiry, truncated to the minute | 6 in `2078126874`, §5 |
 
 **Derived: `waiverLastExecutionDate` is the nightly task finishing.** The latest
@@ -213,10 +214,10 @@ is that day's `typeId: 8` completion and the only entry in
 `status.waiverProcessStatus`. `espn-read-capability-matrix.md` §7 records the
 mirror carrying `NightlyLeagueUpdateTaskProcessor` where a member's `SWID` goes.
 
-**Untested: which of the two acts on a given claim.** Nothing has been seen
-processing at the configured hour. The league's only other claim was cancelled
-37 s after it was filed, and the 11:00 task that morning ran with nothing left
-to do. Read the outcome from the mirror rather than from the claim: an original
+**Observed: under Standard waivers the nightly task is the run.** Nothing has
+been seen processing at the configured hour, and the one 11:00 task ran for a
+claim staged under continuous waivers (`espn-read-capability-matrix.md` §7.7
+and §11.9). Read the outcome from the mirror rather than from the claim: an original
 keeps reading `PENDING` whatever happens to it, which is `espn-read-capability-matrix.md`
 §7.5, and taking that at face value here produced a claim that appeared to
 survive eleven nightly runs and had in fact been cancelled on the first
@@ -293,8 +294,9 @@ running to 18 has no checkpoint anywhere in its final week yet.
 computable, reserving owner input for one that is not. There is none, and the
 ADR 0028 setup coverage list is unchanged by this record.
 
-Two of these are readable only after the fact: which of ESPN's two jobs
-resolved a given claim, §4, and whether a trade survived to its deadline, §5.
+Two of these are readable only after the fact: when the nightly run resolved a
+given claim, read from the mirror it writes, §4, and whether a trade survived to
+its deadline, §5.
 Neither is owner input, because the owner does not know them either. Both are
 answered by observing completion, and `docs/architecture.md` §3.6 already reads
 them that way.
@@ -310,7 +312,7 @@ window is polled is `docs/architecture.md` §3.6.
 | --- | --- |
 | Any lock actually taking effect | Preseason: no 2026 game has started, and `espn-read-capability-matrix.md` §9 records the same gap in the lock flags |
 | A `processorTasks` row before it ran | Every dated row in both leagues has completed, though `dateScheduled` precedes `dateToProcess` on the waiver and trade rows, so those existed while pending |
-| What schedules a waiver task, and which job resolves a claim | §4 |
+| What schedules a waiver task under continuous waivers | §4 |
 | What moves `scoringPeriodId` off zero | §1, and the opener does not answer it: it had already moved in preseason |
 | Any alternative to `INDIVIDUAL_GAME` | `FIRST_GAME_OF_DAY`, `FIRST_GAME_OF_WEEK`, `NONE` and `GAMEDAY` were each written and refused `400 Invalid Input.`, identically to a value invented as the control, so the refusal names nothing |
 | Whether the day list filters the derived next run | §4 |

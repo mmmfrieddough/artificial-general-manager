@@ -19,7 +19,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0003](0003-native-nixos-vps.md) | Native NixOS VPS provisioned with OpenTofu | Superseded by ADR 0030 |
 | [0004](0004-custom-semantic-espn-integration.md) | Custom semantic ESPN integration hiding undocumented wire details | Accepted |
 | [0005](0005-agent-facing-mcp-boundaries.md) | Separate agent-facing MCP services; shared libraries internally | Superseded by ADR 0021 |
-| [0006](0006-gateway-event-delivery.md) | Direct best-effort Gateway event delivery with simple checkpoints | Accepted |
+| [0006](0006-gateway-event-delivery.md) | Direct best-effort Gateway event delivery with simple checkpoints | Accepted; amended by ADR 0076 |
 | [0007](0007-storage-model.md) | Git/OpenClaw/SQLite storage split; no Postgres | Superseded by ADR 0014 |
 | [0008](0008-conversational-approval-and-autonomy.md) | Conversational approval plus a committed autonomous-write allowlist | Accepted |
 | [0009](0009-openclaw-scheduling.md) | OpenClaw cron for assistant work; long-running service for monitoring | Superseded by ADR 0016 |
@@ -45,7 +45,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0029](0029-declared-reconciliation-tick.md) | One declared reconciliation tick owns schedule correctness | Accepted |
 | [0030](0030-hetzner-vps-stateless-ansible-provisioning.md) | Hetzner VPS provisioned with stateless Ansible | Accepted |
 | [0031](0031-manual-github-actions-deployment.md) | Manual GitHub Actions deployment with externally-held secrets | Accepted |
-| [0032](0032-telegram-delivery-and-turn-discipline.md) | Suppressed-by-default delivery, explicit notification, and short turns | Accepted |
+| [0032](0032-telegram-delivery-and-turn-discipline.md) | Suppressed-by-default delivery, explicit notification, and short turns | Accepted; amended by ADR 0076 |
 | [0033](0033-multi-game-availability-conversion.md) | Published flat availability factor converts ESPN multi-game projections to expected points | Accepted |
 | [0034](0034-pre-approved-unattended-plans.md) | Expiring purpose-built artifacts carry pre-approved authority for unattended overnight work | Accepted |
 | [0035](0035-measured-availability-factors.md) | Availability factor derived by measurement over public game logs rather than inherited from the publisher | Accepted |
@@ -69,9 +69,9 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0053](0053-remove-nix.md) | Nix removed: toolchain from the workspace lockfile and pinned hooks, OpenClaw from npm, host configured with Ansible | Accepted |
 | [0054](0054-hand-written-telegram-command-menu.md) | The Telegram command menu is written by hand rather than registered natively | Accepted |
 | [0055](0055-post-turn-compaction-mode.md) | Compaction runs at the post-turn threshold, in the lighter mode that carries one | Accepted |
-| [0056](0056-notification-threshold-and-rate.md) | A changed action is the notification threshold, and a transition is the rate limit | Accepted |
+| [0056](0056-notification-threshold-and-rate.md) | A changed action is the notification threshold, and a transition is the rate limit | Accepted; amended by ADR 0076 |
 | [0057](0057-owner-telegram-id-held-as-a-secret.md) | The owner's Telegram id is held as a deployment secret rather than a variable | Accepted |
-| [0058](0058-one-player-one-team-correlation.md) | A move is one player and one team, matched inside a window | Accepted |
+| [0058](0058-one-player-one-team-correlation.md) | A move is one player and one team, matched inside a window | Superseded by ADR 0076 |
 | [0059](0059-wake-procedure-in-a-skill.md) | The wake's procedure is a skill, and the wake file leaves ordinary turns | Accepted |
 | [0060](0060-frozen-specifications.md) | The specifications are frozen and the queue carries the obligations they held | Superseded by ADR 0073 |
 | [0061](0061-liveness-check-registered-by-the-deploy.md) | The liveness check is registered by the deploy, matched by the installation's name | Accepted |
@@ -89,5 +89,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0073](0073-living-documents-without-identifiers.md) | The documents are living again, and the identifier system is retired | Accepted |
 | [0074](0074-opinion-and-ownership-as-counterparty-evidence.md) | Analyst opinion and ESPN's ownership figures are admitted as evidence about managers, never about players | Accepted |
 | [0075](0075-whole-league-reference-in-labelled-facts.md) | The current fantasy reference covers the whole league, written as labelled facts | Accepted |
+| [0076](0076-what-wakes-the-agent.md) | What wakes the agent, from which source, and in what words | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

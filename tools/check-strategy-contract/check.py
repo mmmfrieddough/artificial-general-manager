@@ -12,8 +12,7 @@ specification still describes a rule that reaches nobody.
 
 Coverage runs one way. Depth is compared as well as title, since a subsection
 standing alone reads as a rule of the same standing as the one it qualifies. A
-rendering carrying more than the specification does is the code moving ahead of
-a frozen document, which is what that freeze exists to allow.
+rendering carrying more than the specification does passes.
 """
 
 import re

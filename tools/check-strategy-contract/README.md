@@ -41,8 +41,7 @@ in the rendering. Depth counts because a subsection standing on its own reads as
 a rule of the same standing as the one it qualifies.
 
 Coverage runs one way, as the parity check next door does. A rendering carrying
-a section the specification does not is the code moving ahead of a frozen
-document, which is what the freeze exists to allow, so it passes. The sections
+a section the specification does not passes. The sections
 the rendering carries and the specification does not are still listed when
 something is missing, because a retitled section is a miss and an addition, and
 the pair is what says so.

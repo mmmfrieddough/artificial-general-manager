@@ -1,11 +1,8 @@
 # Fantasy Strategy and Procedure Specification
 
-**Status:** Design intent, frozen on September 6, 2026. Not updated when
-something here is built, changed, or dropped: what is built is what the code and
-the deployed workspace say, and a decision taken since the freeze is an ADR
-under `docs/adr/`. Instructions in the body about keeping this or another document
-current, and claims that it controls over implementation, are frozen text and
-no longer apply.
+**Status:** Living. A change fixes the prose it made untrue and leaves the rest
+alone. The code and the deployed workspace remain authoritative for what exists.
+It keeps its `STR-` identifiers, which the strategy contract check reads.
 
 ## 1. Purpose and authority
 
@@ -1401,14 +1398,14 @@ skill.
 **Triggers:** normalized event delivery/retry; callback/action result;
 explicit reconciliation event; missed-change recovery.
 
-**Required inputs:** versioned thin envelope; event/correlation metadata;
+**Required inputs:** the event message;
 current affected league/roster/lineup/transaction/trade/waiver/player/
 projection/health/phase state; pending workflow/action fingerprints;
 notification and action policy.
 
 **Ordered procedure:**
 
-1. Validate schema, event type, league/season, entities, ID, and timestamp.
+1. Confirm the league, season, entities, and time the event names.
 2. Handle authentication/source failure first; suppress fantasy writes.
 3. Establish the smallest complete current state needed.
 4. Classify expected action, user/manager action, correction, duplicate, or
