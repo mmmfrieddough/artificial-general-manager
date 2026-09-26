@@ -153,7 +153,7 @@ that a honoured view changes the response.
 | `mScoreboard` | `schedule[]` with `totalPointsLive`, `winner` | 146 KB | Live matchup state |
 | `mStandings` | `teams[].currentSimulationResults`, reduced `schedule[]` | 6 KB | Standings and playoff simulation |
 | `mDraftDetail` | `draftDetail.picks[]`, `settings.draftSettings` | 17 KB | Completed draft record (`docs/research/espn-draft-api.md` §4) |
-| `mTransactions2` | `transactions[]` | 30 KB | Transaction history and pending items, **session-scoped**: §7 |
+| `mTransactions2` | `transactions[]` | 30 KB | Transaction history and pending items, **session-scoped**, one scoring period per request: §7, §11.9 |
 | `mPendingTransactions` | `pendingTransactions[]` | 1 KB with items, 0.7 KB without | Pending items only, **session-scoped**: §7 |
 | `mStatus` | `status.creationInfo`, `status.lastUpdateInfo` | 0.9 KB | League lifecycle and waiver processing state |
 | `mNav` | `members[].isLeagueCreator`, `teams[].name`, partial settings | 3 KB | Which member is the league creator |
@@ -195,21 +195,21 @@ which the no-view baseline returns, so a league overview naming its teams or
 their owners does need a second read. It also carries `settings.draftSettings`
 and a `draftDetail` reduced to `{drafted, inProgress}`, with no `picks`.
 
-**Two jobs touch waivers, which is why the hour looked wrong here.**
-`waiverProcessHour` read `11` while the one observed claim processed at
-`07:00:49 UTC`, a Wednesday, which is `03:00` Eastern.
-`docs/research/espn-scheduling-inputs.md` §3 and §4 separate them: the hour is
-Eastern and schedules a real waiver run at `11:00`, while `03:00` Eastern is a
-nightly league task that runs every day and can resolve a claim itself. Which
-one acts on a given claim is unestablished, and `waiverLastExecutionDate` is
-that nightly task finishing.
+**The hour does not schedule claims under Standard waivers.**
+`waiverProcessHour` read `11` while every claim observed under
+`WAIVERS_TRADITIONAL` was scheduled for, or processed by, the nightly task at
+`03:00` Eastern (§11.9). The only task ESPN set at `11:00` in this league was created
+while it was switched to `WAIVERS_CONTINUOUS` for §7.7, so the hour and the day
+list are read as the continuous-waiver schedule.
+`docs/research/espn-scheduling-inputs.md` §3 and §4 carry the tasks, and
+`waiverLastExecutionDate` is the nightly task finishing.
 
 | Field | View | Present | Populated when | Authoritative for |
 |---|---|---|---|---|
 | `settings.acquisitionSettings.acquisitionType` | `mSettings` | yes | always | **The only field that establishes whether the league has waivers at all.** Three writable values, and the waiver fields below stay populated under all of them: §4.7 |
 | `…waiverOrderReset` | `mSettings` | yes | always | **The waiver order model.** `true` = order regenerated each period; `false` = mover goes to last. Both observed: §7.1 |
 | `…waiverHours` | `mSettings` | yes | always | Waiver period length, `24` observed |
-| `…waiverProcessDays`, `…waiverProcessHour` | `mSettings` | yes | always | When a waiver run is scheduled. Day names and an integer hour; the hour is **derived** to be Eastern in `docs/research/espn-scheduling-inputs.md` §2, under the fixed-offset limit §7.7 names, and §4 there records the nightly task resolving a claim outside it |
+| `…waiverProcessDays`, `…waiverProcessHour` | `mSettings` | yes | always | When a waiver run is scheduled. Day names and an integer hour; the hour is **derived** to be Eastern in `docs/research/espn-scheduling-inputs.md` §2, under the fixed-offset limit §7.7 names. Under Standard waivers claims run in the nightly task instead (§11.9), so these are read as the continuous-waiver schedule |
 | `…isUsingAcquisitionBudget`, `…acquisitionBudget`, `…minimumBid` | `mSettings` | yes | always | FAAB. `false`/`100`/`1` observed; a budget league was not exercised |
 | `…acquisitionLimit`, `…matchupAcquisitionLimit` | `mSettings` | yes | always | Transaction limits. `-1` observed for no limit |
 | `…transactionLockingEnabled`, `…finalPlaceTransactionEligible` | `mSettings` | yes | always | Absent from the write echo |
@@ -1484,9 +1484,8 @@ produced no topic at all**, for anyone, including the team that filed it. So the
 feed carries executed transactions and trade proposals, and a pending claim is
 visible only through `mPendingTransactions`, only to its owner.
 
-Both accounts were party to the trade, so whether a team outside one sees its
-topic `230` is untested, and the feed needs checking alongside the transaction
-views when `OQ-ESPN-06` is answered.
+Both accounts were party to the trade. §11.9 answers what a team outside one
+sees: the acceptance, the veto votes and the execution, never the offer.
 
 `AS-ESPN-02` assumes activity ids are stable and ordered enough. Ids were stable
 across repeated reads within this session. Ordering was requested through
@@ -1504,7 +1503,7 @@ Named so none of it is mistaken for established.
 | Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape |
 | A `DOUBTFUL` value of `player.injuryStatus` | Read a week out from the first game, before any club files one | Whether ESPN spells that designation the way it spells the three beside it (§4.3.1) |
 | A claim processing under `waiverOrderReset: false` | One has now processed under `true`, and moved no team's rank (§7.1) | Proof that the two waiver models differ in effect at all. Processing behaviour is `OQ-ESPN-05` |
-| A trade expiring unanswered, and one a league manager upheld | Every other outcome is now observed (§7.5, §7.6). No offer was left to lapse, and `TRADE_UPHOLD` has still never been sent | Whether either produces a record shape the observed paths do not |
+| A trade a league manager upheld | Every other outcome is now observed (§7.5, §7.6, and a lapse in §11.9). `TRADE_UPHOLD` has still never been sent | Whether it produces a record shape the observed paths do not |
 | A claim carrying a bid, processed | §7.7 cancelled its claim rather than leave it to run, so that the settings it needed could be restored the same day | Whether `transactionCounter.acquisitionBudgetSpent` advances, and what a losing bid leaves behind |
 | A veto tally needing three or more votes | Four teams cap `vetoVotesRequired` at 2 (§4.9), so this league cannot stage one | Nothing: §7.6 answers how a tally reads. What stays open is what the ceiling is a function of, which needs a league of another size |
 | The withdraw and veto paths | Their shapes are recovered in §7.3 but were not sent | Nothing here; they belong to `OQ-ESPN-02` |
@@ -1747,3 +1746,37 @@ projection; the other 16 sat between 1.52 and 1.70 times and are not a fixed
 multiple of the spread their `variance` implies. How ESPN derives it is not
 recoverable from the payload.
 
+### 11.9 What each transaction view shows, a lapse, and the waiver hour
+
+**Observed**, September 26, 2026, reading as team 3.
+
+**`mTransactions2` answers for one scoring period.** With no `scoringPeriodId`
+it returned the current period's 2 records; with `scoringPeriodId=1` it
+returned 83, the draft among them. A list of periods returned the first period
+alone, and a `filterScoringPeriodIds` filter was ignored, so reading several
+weeks takes one request per week.
+
+**The activity feed shows another team's trade from acceptance onwards.** The
+trade between teams 1 and 4 in August reads in team 3's feed as its acceptances
+(`224`), veto votes (`236`) and execution (`244`), and never as an offer
+(`230`), though the feed reached back to August 2. Team 3's own declines and
+withdrawals, several of each, produced no feed message at all.
+
+**A lapsed offer leaves a record.** Team 3's offer of September 19, with
+`expirationDate` 21:18:48 UTC on September 21, gained a `TRADE_PROPOSAL`
+`CANCELED` mirror with `executionType: CANCEL` and the offer's id as
+`relatedTransactionId`, written at 21:19:39 UTC, 51 seconds after expiry. That
+is the shape a withdrawal takes, so the two are told apart by the mirror's time
+against the offer's expiry.
+
+**A claim under Standard waivers is scheduled for the nightly task.** A claim
+filed on Saturday September 26 came back with `processDate` Wednesday September
+30 03:00 Eastern, the `waiverProcessDate` every player then on waivers carried,
+while `waiverProcessHour` read `11`. No task was scheduled at 11:00 and
+`waiverNextExecutionDate` did not move. The claim was cancelled. Switching the
+league to `WAIVERS_CONTINUOUS` to see the hour act was refused with
+`AUTH_NOT_LEAGUE_MANAGER`, since this account is not the league's manager.
+
+**`waiverProcessStatus` holds only runs that processed a claim.** After nightly
+runs on September 24, 25 and 26 that processed nothing, it still held only the
+September 23 run, `{"2026-09-23T07:27:26.924+00:00": 1}`.

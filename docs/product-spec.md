@@ -1401,40 +1401,41 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 ### 5.7 Events and notifications
 
-- A long-running watcher must monitor relevant ESPN state, recent activity, richer transaction data, and pending transactions.
-- Later event sources include NFL.com weekly injury-report and
-  current official-inactive changes and may include bounded ESPN general NFL
-  transaction, roster/list, listed-depth, attributed availability, and
-  game-status changes. Weather, betting, independent projection, social
-  reporting, Sleeper, and nflverse feeds are not planned runtime inputs.
-- Snapshot monitoring must emit no event when normalized relevant state has not changed.
+- A long-running watcher wakes the agent for these, and nothing else (ADR 0076):
+  - a player added or dropped by any team, the owner's included, read from the
+    league activity feed;
+  - a waiver run that processed a claim, seen as a new entry in the league
+    status's waiver run history. Claims the run granted are not reported one
+    by one;
+  - a trade offered to or by the owner; the owner's offer declined, withdrawn
+    or lapsed; an offer to the owner withdrawn or lapsed;
+  - any trade accepted, with when its review ends, a veto vote, and a trade
+    vetoed or executed;
+  - a league setting changed;
+  - an ESPN status change for a watched player, read every poll. A watched
+    player is one the owner holds or has in a pending trade or claim;
+  - a designation or practice-participation change for a watched player in
+    NFL.com's weekly injury report, read at fixed afternoon checks in game
+    weeks;
+  - a watched player declared inactive, or active while questionable, in
+    NFL.com's game-day inactives, read at fixed times before each kickoff;
+  - ESPN refusing the stored credentials, and accepting them again.
+- Other teams' lineup changes, trade offers between two other teams, player
+  news, editorial content and in-game plays wake nothing. Weather, betting,
+  independent projection, social reporting, Sleeper, and nflverse feeds are not
+  planned runtime inputs.
+- Roster moves are read from the activity feed and never from a roster
+  snapshot or the transaction history, which is scoped to the reading account.
+- Comparing watched state must emit no event when nothing it watches has changed.
 - Activity entries should be processed oldest-unseen-first using a stable source ID when available or a stable normalized hash otherwise.
-- Events must be thin, versioned envelopes that identify what changed and instruct the agent to reload authoritative state.
-- Initial event types must cover roster, lineup, starter status, trade receipt/status/completion, player adds/drops, waiver processing, authentication failure, and reconciliation.
+- An event is labelled text in the reference's format, naming what changed
+  with the names and ids the tools take. It carries no analysis and no league
+  state. Each poll sends at most one message, listing everything it found.
 - The event watcher must deliver directly to the OpenClaw
   Gateway main session using `chat.send`; it must not use MCP resource
-  notifications. Each injection selects its queue mode from the event's
-  priority rather than always steering: urgent events interrupt the active run
-  so the newest work starts immediately, routine events run as followups, and
-  native coalescing remains available if volume warrants it. Mid-turn steering
-  must not be assumed to work.
-- The event envelope's `priority` field governs queue-mode
-  selection. It is an inbound property determining how urgently the event is
-  handled and must not be used to control outbound notification loudness, which
-  is decided after reasoning. An event is urgent when
-  handling it after the current turn would cost something unrecoverable: a lock
-  or deadline passing, a bounded window closing, or a write leaving on
-  authority that has just become invalid. Over the event registry that
-  is an authentication failure, waiver processing completing, and a
-  starter-status change for a player on the owner's roster whose lock has not
-  passed. Everything else is routine, and each urgent case must be decided from
-  state the watcher already holds rather than from a configured clock.
-- Interrupting an active run ends the current turn, so the
-  replacing turn assembles a fresh current fantasy reference rather than
-  continuing against the turn-start snapshot. When the agent handles an
-  interrupt it must state what work was dropped. An aborted run may leave an
-  in-flight ESPN write with an unknown outcome, handled by the unknown-outcome
-  write rules rather than by additional machinery.
+  notifications.
+- Every event is handled the same way. The envelope carries no priority and no
+  queue mode is selected per event.
 - Event injection must name the channel and recipient it
   delivers to, rather than leaving delivery to resolve to the last external
   channel a session used, so replies cannot be routed where nothing is

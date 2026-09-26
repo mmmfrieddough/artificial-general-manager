@@ -1,6 +1,6 @@
 # ADR 0058: A move is one player and one team, matched inside a window
 
-**Status:** Accepted; resolves `OQ-EVENT-03`; adds the correlation subsection to `docs/architecture.md` §3.6  
+**Status:** Superseded by ADR 0076; resolves `OQ-EVENT-03`; adds the correlation subsection to `docs/architecture.md` §3.6  
 **Date:** September 2, 2026  
 **Relates to:** ADR 0006 (event delivery and checkpoints), ADR 0032 (queue mode and delivery semantics), ADR 0056 (notification threshold and rate)
 
