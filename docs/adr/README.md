@@ -25,7 +25,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0009](0009-openclaw-scheduling.md) | OpenClaw cron for assistant work; long-running service for monitoring | Superseded by ADR 0016 |
 | [0010](0010-configurable-flagship-model.md) | Configurable flagship model through OpenClaw | Superseded by ADR 0017 |
 | [0011](0011-espn-projection-authority.md) | ESPN league-applied pregame projection as the sole numerical player forecast | Accepted |
-| [0012](0012-replaceable-current-fantasy-reference.md) | Replaceable lower-trust current fantasy reference on every outer turn | Accepted |
+| [0012](0012-replaceable-current-fantasy-reference.md) | Replaceable lower-trust current fantasy reference on every outer turn | Accepted; amended by ADR 0075 |
 | [0013](0013-curated-mechanics-context.md) | Curated modular mechanics handbook with full-first context inclusion and bounded file fallback | Accepted |
 | [0014](0014-portable-baseline-and-installation-state.md) | Portable repository baseline separated from mutable owner/league installation state | Accepted |
 | [0015](0015-disable-deployed-agent-web-access.md) | No generic web-search or browser capability for the deployed fantasy agent | Accepted |
@@ -87,5 +87,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0071](0071-the-release-owns-the-model-credential.md) | The release owns the model credential, seeded once by the deploy | Accepted |
 | [0072](0072-openclaw-2026-9-3-pin.md) | The pinned release moves to 2026.9.3, and its moved defaults are taken rather than worked around | Accepted |
 | [0073](0073-living-documents-without-identifiers.md) | The documents are living again, and the identifier system is retired | Accepted |
+| [0074](0074-opinion-and-ownership-as-counterparty-evidence.md) | Analyst opinion and ESPN's ownership figures are admitted as evidence about managers, never about players | Accepted |
+| [0075](0075-whole-league-reference-in-labelled-facts.md) | The current fantasy reference covers the whole league, written as labelled facts | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

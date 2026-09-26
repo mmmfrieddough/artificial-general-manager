@@ -187,30 +187,36 @@ a normalized surprise score, because a composite figure is one step from the
 player-value index §12 excludes and would obscure the positional context that
 makes the number readable.
 
-#### External news as background context
+#### News, opinion, and ownership as background context
 
-The reference carries a small block of current NFL headlines. This is the only
-editorial prose in the system: every other input is a number, a status value,
-or a factual transaction description. Human-written copy carries its author's
-opinions, and those opinions are competing forecasts arriving by a route
-STR-EDGE-03 would refuse if they arrived directly.
+Current NFL headlines, ESPN's player notes with the analysis the site labels
+"Spin", ESPN's outlooks, and ESPN's ownership, start, and ownership-change
+figures, wherever they reach the agent, are the only inputs written by people or
+measuring people: everything else is a number from the game, a status value, or
+a factual transaction description. Each is admissible for two uses and no
+third.
 
-Headlines may establish **role and availability facts** — a signing, a
-suspension, a coaching or coordinator change, a depth-chart move, an injury
-description. Facts of that kind are about the world and are the reason the
-block exists.
+Headlines and notes may establish **role and availability facts**: a signing,
+a suspension, a coaching or coordinator change, a depth-chart move, an injury
+description. Facts of that kind are about the world. Label anything drawn from
+them as an attributed external fact under STR-PRIN-08, distinct from
+authoritative platform state. Where one appears to conflict with authoritative
+availability or projection state, the authoritative field governs and the
+conflict is reported rather than resolved by preferring the prose.
 
-Headlines may never adjust or dispute a projection, motivate a valuation
-claim, or supply a reason to prefer a player that the authoritative fields do
-not already support. An analyst's confidence, a ranking, a start-or-sit
-recommendation, and a characterization of a player's outlook are all
-inadmissible whatever their prominence.
+An analyst's confidence, a ranking, a start-or-sit call, a characterization of
+a player's outlook, and how widely a player is rostered and how fast that is
+moving are **evidence about managers**. The other managers in this league read
+the same analysis and watch the same numbers, so these support a claim about a
+manager under STR-EDGE-04: who is likely to claim a player, who may be
+overvaluing one, what a counterparty will expect in return.
 
-Label anything drawn from this block as an attributed external fact under
-STR-PRIN-08, distinct from authoritative platform state. Where a headline
-appears to conflict with authoritative availability or projection state, the
-authoritative field governs and the conflict is reported rather than resolved
-by preferring the prose.
+They are never evidence about the player. None of them may adjust or dispute a
+projection, value a player, or supply a reason to prefer one player to another
+that the authoritative fields do not already support; that is a competing
+forecast under STR-EDGE-03 however it arrives. The step from "his manager has
+read that he is breaking out" to "he is breaking out" is the same prohibited
+step the surprise block warns against, and prose makes it easier to take.
 
 ## 3. Canonical principles
 
@@ -514,8 +520,7 @@ acquisition decisions, and must not be resourced as though it were.
 
 10. **Handcuff at the draft.** Contradicted: 51.04% against 50.56%, statistically
     indistinguishable, across ~12,000 teams. Recorded explicitly because the
-    advice is widely repeated and handcuff coverage appears elsewhere in the
-    product's alerts.
+    advice is widely repeated.
 11. **Apply player-cohort rules.** The RB dead zone was real across 2018–2022 and
     is reported closing because the market repriced. Cohort inefficiencies in a
     public market are arbitraged away; structural facts are not.
@@ -958,8 +963,9 @@ above — the line is between how a true thing is described and whether a stated
 thing is true.
 
 **Attribution.** The agent may cite an external claim only where that claim is
-actually present in its context — a headline in the news block, an attributed
-availability note, a dated transaction description. Citing one of those is
+actually present in its context: a headline in the news block, a player note,
+an ESPN outlook or ownership figure, an attributed availability note, a dated
+transaction description. Citing one of those is
 honest reporting rather than invention, and the source must be named as what it
 is. Everything else remains prohibited: the agent may not report what analysts,
 reporters, or markets think in general, may not characterize a consensus it
@@ -967,11 +973,11 @@ cannot observe, and may not attribute a claim to a named outlet it did not
 read. Conventional reasoning in its own voice stays permitted and needs no
 source at all.
 
-This permission is narrower than it appears. A headline may be cited for the
-role or availability fact it carries; it may not be cited as authority for a
-valuation, because the agent may not hold that view itself and repeating it in
-a counterparty's direction would launder a competing forecast through the
-brief.
+This permission is narrower than it appears. A headline, note, or outlook may
+be cited for the role or availability fact it carries; none may be cited as
+authority for a valuation, because the agent may not hold that view itself and repeating it in a counterparty's
+direction would launder a competing forecast through the brief. Reading them to
+judge what a counterparty believes is reasoning, not citation.
 
 **Separate checkable content from framing** so the owner knows what they are
 standing behind and can edit accordingly. This also preserves STR-PRIN-08:
@@ -1865,7 +1871,7 @@ The following remain open in `docs/open-questions.md`:
 | FAB policy | July 2026 design sessions | Product WF-04 and §5.4 |
 | Waiver-priority policy | Newly authored August 1, 2026; no design-session antecedent beyond a single branch note | Product WF-04 and §5.4; `OQ-ESPN-01` |
 | Processing run, post-clear window, and unattended plans | Newly authored August 1, 2026 from ESPN waiver documentation capture; no design-session antecedent | ADR 0034; Product WF-04, §5.6; `OQ-ESPN-01`, `OQ-ESPN-05` |
-| Recent-result surprise and external news as background context | Newly authored August 1, 2026 from projection-accuracy research and a measured ESPN news endpoint capture; no design-session antecedent | Product §5.4 `FR-REASON-020`/`FR-REASON-021` and §7; Architecture §§3.4, 3.12, 7.4; Context plan §3.1; `OQ-ESPN-03`, `OQ-DATA-06` |
+| Recent-result surprise, and news, opinion, and ownership as background context | Newly authored August 1, 2026 from projection-accuracy research and a measured ESPN news endpoint capture; opinion and ownership admitted September 24, 2026 | Product §5.4 `FR-REASON-020`/`FR-REASON-021` and §7; Architecture §§3.4, 3.12, 7.4; Context plan §3.1; ADR 0074; `OQ-ESPN-03` |
 | Multi-game availability conversion | ESPN published projection guide, July 31 2026 capture; injury-predictability literature | ADR 0033; ADR 0011; Product WF-06 and `FR-REASON-018`; `OQ-ESPN-03`; RM-02 |
 | Shared and acquisition procedures | July 2026 design sessions | Product WF-04; Architecture §§3.4–3.5 |
 | Lineup procedure | July 2026 design sessions | Product WF-02/WF-03; Roadmap §1 |

@@ -220,9 +220,9 @@ The operational consequence for this policy is unchanged: the pinned browser
 `User-Agent` sent over `httpx` is precisely the combination that host refuses,
 so `FR-DATA-008`'s enrichments on it still fail deterministically. The repair is
 narrower than it looks. A name of this project's own is refused, so what is
-served is one the edge already recognizes, and whether `httpx`'s own default is
-among them is untested. Fabricating `sec-ch-ua` to pass as a browser is rejected
-under this policy's own rule against inventing browser-generated headers.
+served is one the edge already recognizes, and `httpx`'s own default is one of
+them (`docs/research/nfl-com-source-review.md` §4.7.1). Fabricating `sec-ch-ua`
+to pass as a browser is rejected under this policy's own rule against inventing browser-generated headers.
 
 ## Sources
 

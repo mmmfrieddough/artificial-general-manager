@@ -456,7 +456,7 @@ record:
 | Does a club's bye suppress the weekly projection? | **Everywhere except D/ST.** Read for the bye week of thirteen rostered players: every offensive one returned the weekly row with an empty component map, leaving the total unknown rather than zero, while `Broncos D/ST` returned `7.42` over 47 components in Denver's bye week and `Rams D/ST` returned `7.46` over 46 in the Rams'. The emptiness discriminator above cannot null a defence, because a D/ST row accrues yards-allowed and points-allowed components whatever it scores. A consumer reading a projection beside a bye gets a positive figure for a unit with no game | Observed, September 8, 2026. Read as future periods from week 1; whether the figure survives into the bye week itself is untested |
 | Does an excluding designation suppress it? | **Nearly always, and not reliably.** Over 1,036 pool players, 64 carried `OUT`, `INJURY_RESERVE` or `SUSPENSION`, and 62 of those carried no projection value, through an absent weekly row or an empty component map. Two carried a positive one: `0.43` over 23 components and `0.01` over 4. ESPN does almost all of this work itself, so a projection sitting beside an exclusion is rare and small rather than routine | Observed, September 8, 2026 |
 | Is `statsOfficial` usable as a game-state signal? | Not yet. It is **absent from every record**, not `false`, so preseason cannot distinguish "ESPN says these are unofficial" from "ESPN has not said". §9 keeps the row | Observed |
-| Does a past period preserve the in-force projection? | **Not addressed here.** That is the other half of `OQ-ESPN-03` and needs two reads of the same week separated by that week | Untested |
+| Does a past period preserve the in-force projection? | **Yes, to within ESPN's small updates before kickoff.** §11.7 carries the before-and-after reads | Observed |
 
 ### 4.5 NFL games, byes and locks
 
@@ -1503,7 +1503,6 @@ Named so none of it is mistaken for established.
 | Live game state, and any value of `statsOfficial` at all | Same. The field is absent from every record rather than `false` | The live half of `FR-REASON-011`. Game state is currently carried by the three lock flags alone, and none of those has been seen `true` either |
 | Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape |
 | A `DOUBTFUL` value of `player.injuryStatus` | Read a week out from the first game, before any club files one | Whether ESPN spells that designation the way it spells the three beside it (§4.3.1) |
-| Whether a past period's stored projection is the in-force one | Needs two reads of one week separated by that week | The other half of `OQ-ESPN-03` and `FR-REASON-020` |
 | A claim processing under `waiverOrderReset: false` | One has now processed under `true`, and moved no team's rank (§7.1) | Proof that the two waiver models differ in effect at all. Processing behaviour is `OQ-ESPN-05` |
 | A trade expiring unanswered, and one a league manager upheld | Every other outcome is now observed (§7.5, §7.6). No offer was left to lapse, and `TRADE_UPHOLD` has still never been sent | Whether either produces a record shape the observed paths do not |
 | A claim carrying a bid, processed | §7.7 cancelled its claim rather than leave it to run, so that the settings it needed could be restored the same day | Whether `transactionCounter.acquisitionBudgetSpent` advances, and what a losing bid leaves behind |
@@ -1661,8 +1660,29 @@ them and appear in no table the client ships.
 
 **Derived.** A reader that decodes this feed from the bundle's table leaves
 seventeen of these messages unnamed, and has no way to learn what they are from
-anything the client ships. **Untested:** what the seven are. Nothing observed
-here creates one on demand.
+anything the client ships.
+
+#### 11.5.1 What the seven are
+
+Read September 24, 2026: every topic type at once, 117 topics, and each unnamed
+message placed beside what else happened at the same moment. Six of the seven
+are ESPN posting into league chat as `LM`, the league manager account. They
+carry no `content`, except one, so the id is the whole message and the client
+renders the text itself.
+
+| Id | Topic | Written by | What it is | Evidence |
+|---|---|---|---|---|
+| `244` | `ACTIVITY_TRANSACTIONS` | `TradeTaskProcessor`, platform `lm-processor` | A trade executing once review ends. One message per player, with `from`, `to` and `targetId` like the other transaction types | Only the one accepted trade that was not vetoed got them, 24 hours after its acceptance, which is the league's review window. The three vetoed trades got none |
+| `271` | `CHAT_DIRECT_MESSAGE` | `LM` | The notice to both parties that a trade was offered. The topic's `viewableBy` names the two members | One landed at the second the trade this record's session proposed was filed |
+| `272` | `CHAT_ALL_MEMBERS` | `LM` | The announcement to the league that a trade was accepted | Four of four at exactly the instant of a `224` acceptance |
+| `273` | `CHAT_ALL_MEMBERS` | `LM` | The waiver results post | Two of two, each 2 to 3 ms after a processed claim's `180` and `181` pair, which `NightlyLeagueUpdateTaskProcessor` writes |
+| `270` | `CHAT_ALL_MEMBERS` | `LM` | The weekly recap post, and the one carrying text: "What a matchup! Check out your league's recap in the Fantasy app." | Two Tuesdays, each paired with a `281` at the same millisecond |
+| `281` | `CHAT_ALL_MEMBERS` | `LM` | The recap's companion, with no text | Always beside a `270` |
+| `266` | `CHAT_ALL_MEMBERS` | `LM` | **Unknown** | Twice. One is the instant the league's chat topic was created; the other lines up with nothing else in the feed |
+
+The meanings are **Derived** from timing, apart from `244`, which the payload
+itself ties to a trade. Everything but `244` sits in a chat topic, so reading it
+means reading league chat.
 
 **Observed.** A trade proposal filed during this session produced its topic
 within one minute, carrying `messageTypeId` 230 once per traded player, which
@@ -1683,4 +1703,47 @@ player clears to free agency. Observed here: thirty four players carried
 `waiverProcessDate: 2026-09-23T07:00:00.000Z`, and a waiver claim filed against
 one of them came back with `processDate: 2026-09-23T07:00:00.000Z`. Whether
 these are one nightly run doing both jobs or two descriptions that happen to
-coincide is **untested**; nothing here separates them.
+coincide is **untested**; nothing here separates them. That claim executed at
+`07:27:26Z`, so `processDate` names the scheduled run and not the moment the
+claim is decided.
+
+### 11.7 A past week's stored projection is the pregame one
+
+**Observed.** The 64 players rostered in the test league were read on
+September 16, 2026, before week 2 was played, and again on September 25, after
+it. For the 58 who played and stayed projected, the stored week 2 projection
+moved a median of 0.06 points, against a median gap between projection and
+result of 5.03. The moves carried 1.3% of the result's surprise: Jaxon
+Smith-Njigba went from 18.46 to 18.49 and scored 42.50. The week 1 projection,
+already played on September 16, did not move at all between then and
+September 25.
+
+**Observed.** Projections do move before a game. Between the same two reads,
+the week 3 projection changed for all 56 players whose game had not been played,
+by a median of 0.80. The small week 2 moves are that pregame drift. **Untested:**
+a read at kickoff against one after the game, which would show whether the
+value is exactly unchanged across the game itself.
+
+**Derived.** ESPN does not revise a projection toward the result, so a past
+week's stored projection is the one in force before its games.
+
+**Observed.** Last season's weekly projections are still served: the
+league-independent read `…/seasons/2025/segments/0/leaguedefaults/3` with
+`view=kona_player_info` returns both the projection and the result for every
+week. Those lines carry no `appliedTotalCeiling` and no `variance`.
+
+### 11.8 Live matchup totals and the projection's spread
+
+**Observed**, September 25, 2026. While a period is being played, `mMatchupScore`
+carries `totalPointsLive`, `totalProjectedPointsLive` and `winProbability` on
+each side and leaves `totalPoints` at zero until the period is scored: after the
+Thursday game one test-league side read `totalPoints` 0.0 and `totalPointsLive`
+63.7. §4.8's view table lists the fields; this is what they hold mid-period.
+
+**Observed.** The projected stat line on `mMatchupScore` and `mRoster` carries
+`appliedTotalCeiling` and a per-stat `variance` map, which `kona_player_info`
+does not. For 43 of 59 rostered players the ceiling was exactly 1.7 times the
+projection; the other 16 sat between 1.52 and 1.70 times and are not a fixed
+multiple of the spread their `variance` implies. How ESPN derives it is not
+recoverable from the payload.
+
