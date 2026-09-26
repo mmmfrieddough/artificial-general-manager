@@ -134,11 +134,150 @@ baseball. General scoreboard topics are `event-{sport}-{league}`, with
 | `scoreboard-flb-fantasycast` | `rc: 200` | 1 in 50 s | 1 MLB game in progress |
 | `scoreboard-ffl-fantasycast` | `rc: 200` | **none** | no NFL game in progress |
 
-**Untested:** whether the football topic emits a patch touching
-`/statistics/{playerId}/…`, which is what would move a fantasy score live.
-Every patch observed here touched `/events/…`. The football topic was subscribed
-successfully and its checkpoint fetched, so the path was proved healthy in both
-directions before this was recorded as absent.
+### 1.4.1 The Fantasy topic carries every player's live stat line
+
+Recorded September 24, 2026, at 11:35 PM EDT, minutes after the Thursday game
+(Green Bay at Atlanta) went final. No other NFL game was in progress.
+
+**Observed.** The football checkpoint's `statistics`, in the shape §2
+records, held 71 entries, every one from the game just played, beside the
+week's sixteen `events`. Both clubs' D/ST entries were present under their
+negative ids, and so were individual defensive positions no standard lineup
+starts.
+
+**Observed.** Those stat ids are the Fantasy API's own. The league read returned
+26 of the 71, and for 25 of them the checkpoint's `stats` matched the player's
+weekly actual line (`statSourceId` 0, `statSplitTypeId` 1, scoring period 3) id
+for id and value for value. The 26th carried one stat id, `39`, that the league
+read's line lacked. Applying the test league's `scoringItems` to the
+checkpoint's stats reproduced ESPN's `appliedTotal` exactly for all 26.
+
+**Observed.** The same night, during live MLB games, the Fantasy baseball topic
+pushed 15 patches in 90 seconds. Most touched `/events/…`, and 32 operations
+were `replace /statistics/{playerId}/stats/{statId}`, a stat changing in play.
+
+**Derived.** A consumer holding the football checkpoint and the league's
+scoring settings can keep every player's league-scored points current from this
+topic alone, with no call to the league API. **Untested:** the football topic
+itself pushing a `/statistics` patch during play, since no NFL game was live when
+it was read. The checkpoint's shape and the baseball topic's behaviour are the
+evidence it will.
+
+**Derived, from the page bundle read September 25, 2026.** This is how the
+FantasyCast page keeps its matchups live. It reads the league once on load, in
+one request carrying `mMatchup`, `mMatchupScore`, `mRoster`, `mScoreboard`,
+`mSettings`, `mStandings`, `mStatus` and `mTeam`, reads the week's games and
+their `statistics` from the §2 feed, and subscribes to the topic. Its
+`fastcastCB` handler takes each patched document and recomputes every matchup
+in the browser. None of the bundle's timers re-read the league: they drive
+socket reconnection, a check for the machine having slept, and animation.
+**Untested:** watching the page do this during an NFL game.
+
+**Observed.** The league read serves the same figures the page computes;
+`docs/research/espn-read-capability-matrix.md` §11.8 records which. The page's
+own arithmetic exists so it can move on every push without asking the server.
+
+**The page's calculation**, from the bundle, per starter and then per team:
+
+| Figure | How it is computed |
+|---|---|
+| Live points | The player's actual stat line scored with the league's rules. A D/ST's is scaled by the fraction of its game played, because its points-allowed scoring starts high at kickoff. |
+| Remaining points | Fraction of the player's game left, from `percentComplete`, times ESPN's pregame projection. Nothing for a player marked `OUT`. |
+| Team projected | Sum over starters of live plus remaining. |
+| Team ceiling | Sum over starters of live plus fraction left times the player's `appliedTotalCeiling`, a figure ESPN serves on each projected stat line. |
+| Win probability | The margin is treated as normal, with mean equal to the difference in team projections and standard deviation `sqrt(((ceilingA - projectedA)^2 + (ceilingB - projectedB)^2) / 2)`, read from a two-decimal z-table and held between 1% and 99% while any starter has a game left. |
+
+**Observed.** Reimplemented from that description and run against the test
+league's two matchups the same night, the team projections matched ESPN's
+`totalProjectedPointsLive` to the cent on all four sides. ESPN's own function,
+main bundle module 276, loaded through the bundle's module graph and called on
+the same inputs, returned the same two win probabilities to four places, 0.7580
+and 0.4562. The server's `winProbability` for the same sides was 0.75 and 0.46,
+so the page and the league read disagree by up to a point, and the server's
+calculation is not visible.
+
+**Observed.** The page scores a stat line itself. `updatePlayerStats` sums, over
+the league's `scoringItems`, each stat times the item's `pointsOverrides` entry
+for the player's default position or else its `points`. That plain weighted sum
+is complete for a points league because ESPN delivers bonuses and D/ST
+points-allowed tiers as stat ids of their own in the raw line.
+
+**Observed, from last season's results.** ESPN's spread is about two and a half
+times too wide, so its probabilities sit too close to 50%. The per-player
+ceiling is not the fault: a real one-standard-deviation miss is 0.47 to 0.75
+times the projection for QB, RB, WR, TE and K, close to the 0.7 the ceiling
+adds. The fault is adding the ceilings up, which treats every starter on a team
+as booming in the same week.
+
+Method: ESPN's 2025 weekly projections and results for the 450 most-rostered
+players, 5,370 player-weeks with a positive projection, through the read
+`docs/research/espn-read-capability-matrix.md` §11.7 records. A player's
+variance was modelled as a constant per position times his projection, fitted
+on even weeks. On odd weeks, 20,000 matchups
+between random lineups in the test league's slots, drawn from each week's
+startable players, were scored both ways against the actual winner:
+
+| Favourite's stated chance | ESPN's formula: games, favourite won | Variance-based: games, favourite won |
+|---|---|---|
+| 50 to 55% | 11,443, 55.3% | 4,984, 52.5% |
+| 55 to 60% | 6,308, 64.7% | 4,542, 56.3% |
+| 60 to 65% | 1,959, 76.7% | 3,858, 60.0% |
+| 65 to 70% | 275, 84.0% | 2,819, 65.3% |
+| 70 to 75% | 12, 91.7% | 1,959, 70.0% |
+| 75 to 80% | none | 1,149, 77.5% |
+| 80 to 85% | none | 488, 79.9% |
+| 85 to 90% | none | 172, 84.3% |
+
+The real margin wandered 30.2 points from the projected one. ESPN's spread for
+the same games had a median of 77.6, the variance-based one 31.0. The
+variance-based model runs two or three points overconfident in places, which is
+where the correlation between teammates it ignores shows. For this week's
+matchups it gives 93.3% and 38.8% where ESPN served 75% and 46%.
+
+Limits: lineups drawn at random rather than as managers build them, and ESPN's
+ceiling taken as 1.7 times the projection throughout, since past seasons' lines
+carry none.
+
+**Observed, across five seasons.** ESPN still serves weekly projections and
+results for 2021 to 2024 through the same read. Rescored with the test league's
+own `scoringItems`, a rescoring that reproduced ESPN's `appliedTotal` on 128 of
+128 of the league's own lines, the five seasons give 26,848 player-weeks. Fitted
+season by season, the constants stayed within about 10% of one another with no
+trend, and ESPN's typical miss per player was between 6.74 and 6.88 points in
+every season, so its projections have not become more accurate. Pooled: QB
+3.37, RB 4.23, WR 4.73, TE 4.53, K 2.79, D/ST 6.81. Fitted on four seasons and
+tested on the fifth, in turn, over 40,000 simulated matchups, the stated chance
+and the favourite's actual win rate agreed within half a point up to 75%, and
+the model ran about two points overconfident from 75% to 90%. Variance grew in
+proportion to the projection for players projected at 5 or more, and ran higher
+per point below that.
+
+**Observed, under other scoring rules.** The test league scores standard PPR.
+Rescored under standard, half PPR, a 6-point passing touchdown, a TE premium,
+doubled yardage, and D/ST without points-allowed tiers, the constants moved
+only where the change touched: QB 4.38 with the 6-point touchdown, TE 4.91 with
+the premium, D/ST 3.40 without tiers, and every skill position up by a third or
+more with doubled yardage. Applying the PPR constants unchanged under each rule
+set, the stated chance stayed within about two points of the result for every
+set except doubled yardage, which ran about four points overconfident at 80%.
+
+**Observed, late in a week.** The same model was tested with only a few players
+left to play and the rest of the score already settled, using leads chosen to
+give the leader a stated chance. With players left on both sides it stayed
+within two points of the result down to one player each, from 60% to 98%. With
+players left on the opponent's side only, the normal curve underrated the
+leader in close positions, by five to eight points at 30 to 60%, because one
+player's score is lopsided: usually under his projection, occasionally far
+over. Near-safe leads were right, 95.7% stated against 95.2% held, though a
+stated 98% held 96.7% with one player left. Drawing the remaining players'
+outcomes from last season's results instead of the normal curve removed most of
+the close-position error. **Untested:** a player whose game is in progress,
+where his remaining variance is scaled by the fraction of the game left.
+
+**Observed.** Missed patches cannot be fetched afterwards. The checkpoint URL
+names a message id, and requesting `…/message/{id}` without `/checkpoint` answers
+`404` for that id and for earlier ones. A consumer that drops the socket
+re-subscribes and starts again from a fresh checkpoint.
 
 ### 1.5 When the client connects
 
@@ -346,7 +485,7 @@ absence of Fantasy payload rather than an unread channel.
 
 ## 7. Limits
 
-One league, one account, one capture date, and no endpoint probed for a rate
+One league, one account, captures on September 19 and 24, 2026, and no endpoint probed for a rate
 limit or a blocking threshold. The football topic was never observed carrying a
 push, because no NFL game was in progress; college football and baseball stood in
 for it, and of those two only the baseball topic shares the Fantasy topic naming

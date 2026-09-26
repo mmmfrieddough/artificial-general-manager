@@ -22,12 +22,13 @@ const topic = process.argv[2];
 const seconds = parseInt(process.argv[3] || '60', 10);
 if (!topic) throw new Error('usage: node fastcast.js <topic> [seconds]');
 
-/** A push payload is base64 of a zlib stream whenever the envelope sets `~c`. */
+/**
+ * A push payload is base64 of a zlib stream whenever the envelope sets `~c`.
+ * An uncompressed one can arrive as the JSON itself rather than as its text.
+ */
 function decode(payload, compressed) {
-  const text = compressed
-    ? zlib.inflateSync(Buffer.from(payload, 'base64')).toString()
-    : payload;
-  return JSON.parse(text);
+  if (compressed) return JSON.parse(zlib.inflateSync(Buffer.from(payload, 'base64')).toString());
+  return typeof payload === 'string' ? JSON.parse(payload) : payload;
 }
 
 function describe(patch) {
@@ -35,8 +36,9 @@ function describe(patch) {
   return patch
     .slice(0, 8)
     .map((op) =>
+      // A remove op has no value, and JSON.stringify(undefined) returns undefined, not a string.
       op && op.op
-        ? `  ${op.op} ${String(op.path).slice(0, 96)} = ${JSON.stringify(op.value).slice(0, 56)}`
+        ? `  ${op.op} ${String(op.path).slice(0, 96)} = ${String(JSON.stringify(op.value)).slice(0, 56)}`
         : `  ${JSON.stringify(op).slice(0, 140)}`,
     )
     .join('\n');

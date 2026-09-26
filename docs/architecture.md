@@ -463,7 +463,7 @@ Responsibilities:
   outer agent turn;
 - read shared canonical state locally and refresh only missing or
   unacceptably stale datasets through the shared application libraries;
-- render compact English after completed conversation history and before the
+- render labelled facts after completed conversation history and before the
   latest user, schedule, event, or callback input;
 - keep the reference outside transcript persistence, memory, and compaction;
 - order blocks from slow-changing configuration through volatile state and a
@@ -907,7 +907,7 @@ outer-turn preparation
   -> canonical identity/league/player/game joins
   -> deterministic relevance and retention filters
   -> approved deterministic summaries and hard-conflict alerts
-  -> slow-to-volatile English blocks
+  -> slow-to-volatile labelled-fact blocks
   -> final freshness and exceptional-health ledger
   -> insertion after completed history and before the latest trigger
 ```
@@ -1585,9 +1585,11 @@ assume is permanent:
   timestamps out of order, so ESPN is applying its own ranking, and the block
   therefore takes the top N in returned order rather than imposing a sort.
 
-Because a multi-day window is unreachable at any limit, the block is rendered
-from a single call per reference build and no news state is retained. The
-week-scale picture is already carried by the event tape and the surprise
+The block is rendered from a single call per reference build and no news
+state is retained. The feed's NFL-only address, `/v1/sports/football/nfl/news`,
+does page back a week and more, but nothing in it ranks a week's items by
+importance, so ESPN's current order is kept. The week-scale picture is carried
+by each player's designation and injury-report status and by the surprise
 block, so accumulation would buy little for the persistence it costs.
 
 Filtering removes only what is structurally unusable — `type: Media`, which is
@@ -1598,18 +1600,10 @@ worth having, and would drop team-level items such as coaching and coordinator
 changes that carry no athlete tag and are among the most decision-relevant
 things the block can supply.
 
-Two known limitations are accepted rather than solved. ESPN ranks for general
+One known limitation is accepted rather than solved. ESPN ranks for general
 NFL audience interest, so the block delivers prominence and not fantasy
 importance; the fantasy-scoped per-player endpoint covers depth on demand
-instead. And an August 1 sample was dominated by recurring evergreen team
-training-camp trackers, seven of the top ten, with only two items of the
-discrete role-relevant kind the block exists for. In-season composition is
-unknown. The candidate remedies — keyword-matching headline templates, capping
-one item per team, or detecting a bumped tracker by watching an identifier
-recur — are respectively fragile, wrong in the observed case, and dependent on
-the retained state this design declines. Tracker dominance is therefore
-recorded as the first thing to evaluate against in-season data rather than pre-emptively engineered against a single offseason
-sample.
+instead.
 
 ESPN IDs are preferred for ESPN-to-ESPN joins. NFL.com records use normalized
 team/name/position evidence with explicit ambiguous and unmatched outcomes;

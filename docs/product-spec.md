@@ -622,11 +622,11 @@ Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modi
   rather than a normalized surprise score. It is a counterparty signal only:
   it must never adjust, dispute, or supersede the current projection, and a
   large surprise must never become a claim about the player's value.
-- Headlines in the current reference may establish role and
-  availability facts. They must never adjust or dispute a projection, motivate
-  a valuation claim, or supply a preference the authoritative fields do not
-  support. Analyst confidence, rankings, start-or-sit advice, and outlook
-  characterizations are inadmissible regardless of prominence. Where a
+- Headlines and player notes may establish role and availability facts.
+  Analyst opinion in them, ESPN's outlooks, and ESPN's ownership, start, and
+  ownership-change figures may serve as evidence about how managers value a
+  player. None of them may adjust or dispute a projection, value a player, or
+  supply a preference the authoritative fields do not support. Where a
   headline conflicts with authoritative availability or projection state, the
   authoritative field governs and the conflict is reported.
 - Value above replacement prices a **selection**; projected
@@ -747,9 +747,12 @@ These names are planned contracts. Bounds and exact schemas must be settled befo
   Views may select or reference canonical records; duplication is allowed only
   for an approved, non-obvious deterministic calculation with a visible
   formula and sample size.
-- Render the reference in compact English optimized for
-  model comprehension rather than exposing internal JSON. External text is
-  untrusted data and must be clearly delimited from instructions.
+- Render the reference as labelled facts rather than sentences or internal
+  JSON: a list of like things is one header line and one line per item with
+  values separated by ` | `, a single fact is `Label: value`, and meaning a
+  label does not carry is stated once per block in a legend line. Spend no
+  tokens on alignment or decoration. External text is untrusted data and must
+  be clearly delimited from instructions.
 - Order reference blocks from slowest-changing to most
   volatile and preserve a real prompt-cache boundary where the selected model
   and OpenClaw support one. Dataset freshness and exceptional health appear in
@@ -780,50 +783,65 @@ These names are planned contracts. Bounds and exact schemas must be settled befo
 
 The target current fantasy reference includes:
 
-- one normalized run time, season, NFL week, fantasy scoring period, and
-  actionable deadlines;
+- one normalized run time, season, NFL week, and fantasy scoring period, and
+  the actionable deadlines as exact times: the owner's first and last lineup
+  lock, each pending offer's lapse, the next waiver run, and the trade deadline;
 - this league's active scoring, roster/slot, eligibility, lock, waiver/FAAB,
   waiver order model, acquisition, trade, playoff, keeper, and matchup-period
   configuration when applicable;
-- canonical fantasy rosters and lineup-slot assignments, current matchup
-  state, standings, remaining fantasy schedule, current league-wide waiver
-  order and the owner's position within it, FAAB state where applicable,
-  pending transactions, and a fantasy-relevant available-player pool;
-- canonical player identity, ESPN-reported NFL team, position and eligibility,
-  available source-reported roster/list status, optional descriptive listed
-  depth relationship, bye, next opponent, kickoff, game state, and lock;
-- ESPN's current league-applied pregame projection, the previous three or four
-  actual league-scored weekly results, a nullable last-observed projection
-  value-change time, and a current/latest-cached indicator;
-- ESPN's current operational injury/availability designation; the latest
-  published official NFL.com weekly practice status, injury reason, and game
-  designation when available; a compact game/team-grouped current official
-  inactive block including defensive and special-teams rows; explicitly
-  sourced canonical active/inactive or roster-list state; and material
-  non-injury unavailability;
-- canonical future NFL games needed to establish opponent, kickoff, bye, lock,
-  postponement, cancellation, relocation, and rescheduling;
+- standings: each team's ESPN team id, record, games back, streak, points for
+  and against, ESPN's playoff chance and most likely final record, ESPN's
+  projected finish now and on draft day, ESPN's clinch status, waiver order
+  position, FAAB state where applicable, and manager;
 - current-season weekly fantasy-team scores plus code-computed season mean,
   season median, last-three mean, all-play record, and past/remaining
   fantasy-league strength of schedule when released;
+- the league's full regular-season schedule, and the playoff bracket once ESPN
+  draws it;
+- every matchup of the current period: each side's live score and live
+  projection, how many starters are in play and still to play, ESPN's win
+  chance, and the calculated win chance beside it with its formula version;
+- every rostered player exactly once, under his team: lineup slot, name and
+  ESPN player id, position and eligibility, ESPN-reported NFL team, his club's
+  bye week and next week's opponent, ESPN's injury/availability designation,
+  the latest published NFL.com weekly practice status, injury reason and game
+  designation when available, ESPN's league-applied projection for this week,
+  next week and the season, the three or four most recent actual league-scored
+  results from this season only, a nullable last-observed projection
+  value-change time, a current/latest-cached indicator, lock, the share of
+  ESPN leagues rostering him and its change this week, and his game's state
+  including possession and red zone while it is live. Player notes, their
+  analysis, outlooks and depth charts are on demand, not carried;
+- the relevant available players, each once and with the same fields plus
+  free-agent or waiver status: per position, the larger of the best few by this
+  week's projection and those within the league's starter pool scaled by a
+  tunable multiplier;
+- every game of the current NFL week with its kickoff and state, including the
+  score, quarter, clock, possession and red zone while live, and the clubs on
+  bye;
+- a compact game/team-grouped current official inactive block including
+  defensive and special-teams rows; explicitly sourced canonical active/inactive
+  state; and material non-injury unavailability;
+- pending transactions, naming who sends which player to whom, with each
+  offer's lapse and each claim's scheduled run;
 - a bounded two-tailed recent-result surprise block giving, for the largest
   departures in each direction, the player's actual league-scored result, the
   projection in force for that period, the difference, and ownership;
 - a small block of current NFL headlines with publication time and any
-  ESPN-tagged athlete and team, presented as attributed external facts;
-- compact deterministic alerts for hard projection incompatibilities,
-  roster availability/bye exposure, handcuff coverage, scarcity, and other
-  explicitly approved league-relative calculations; and
-- a bounded material event tape for ESPN league transactions, material dated
-  real-NFL transaction descriptions, weekly injury-report changes,
-  source-listed starter/depth changes, suspensions, stat corrections, observed
-  game-status changes, and concise attributed availability facts, followed by
-  source freshness and exceptional health.
+  ESPN-tagged athlete and team, presented as attributed external facts,
+  carrying NFL signings, releases and trades that concern a player or club the
+  reference shows;
+- a bounded league activity tape: completed moves, accepted trades awaiting
+  review with the time review ends, vetoes, the owner's declined, cancelled or
+  lapsed offers, and commissioner settings changes;
+- the agent's scheduled jobs with their next run times; and
+- source freshness and exceptional health.
 
 Workflow-specific data such as trade history, draft/acquisition history,
 manager negotiation evidence, keeper assets, legal alternative lineups,
-replacement value, roster surplus, and playoff probabilities is loaded only
-by its explicit workflow. It is not a miscellaneous on-demand category.
+replacement value, roster surplus, playoff probabilities computed here rather
+than served by ESPN, and the agent's own weekly plan are loaded only by their
+explicit workflow. It is not a miscellaneous on-demand category.
 
 ##### Availability and projection-conflict semantics
 
