@@ -97,10 +97,19 @@ With a Gateway running in that checkout, from a second terminal:
 just message "what does my roster look like?"
 ```
 
-That sends one turn and prints the reply. It talks only to the Gateway this
-checkout started, and refuses when there is none rather than answering from an
-embedded agent, which would report on code the Gateway under test is not
-running.
+That sends one turn as the owner, into the same conversation a Telegram message
+from them joins, and prints the reply without sending it to Telegram. It talks
+only to the Gateway this checkout started, and refuses when there is none.
+
+An event reaches that conversation the way the events service delivers one,
+given a transaction id from the connected league:
+
+```console
+just event 4ff66285-2706-4ec7-a9ce-303f55c96ecd
+```
+
+The service keys a repeat on the transaction, so the same id again within a few
+minutes answers with the earlier turn rather than starting another.
 
 Telegram is off in a local run. It reaches the same agent and is the owner's
 route into it, but one bot token polls exclusively, so a checkout that enabled
