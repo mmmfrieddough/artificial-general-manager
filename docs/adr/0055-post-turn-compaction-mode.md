@@ -1,7 +1,7 @@
 # ADR 0055: Compact at the post-turn threshold, in the mode that has one
 
-**Status:** Accepted; amends ADR 0018; the reserve it kept is no longer
-configurable, and ADR 0072 settles the threshold that replaced it
+**Status:** Superseded by ADR 0077; amended ADR 0018; the reserve it kept is no
+longer configurable, and ADR 0072 settles the threshold that replaced it
 **Date:** August 30, 2026
 **Evidence:** measured against the pinned release while answering issue #300
 

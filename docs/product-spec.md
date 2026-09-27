@@ -1004,17 +1004,16 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 #### 5.4.3 Session history, compaction, and open memory
 
 - OpenClaw must use post-turn threshold compaction after successful
-  completed turns with enough reserved headroom for a representative new task.
+  completed turns, once the reply has been delivered, with enough reserved
+  headroom for a representative new task.
   The initial target is 50,000 reserved tokens, or the pinned-release
   equivalent of triggering near 80–85% of the selected route's active window.
   The configured compaction mode must be one that carries a post-turn
   trigger.
 - Keep the pinned release's default recent-tail behavior
   when verified: approximately 20,000 transcript tokens and tool-call/result
-  pairing remain verbatim across compaction. Recent-turn preservation outside
-  summarization and the stronger identifier-preservation instruction belong to
-  the summarization mode this installation does not run, and are not in
-  force.
+  pairing remain verbatim across compaction, and the summarization mode keeps
+  recent turns verbatim outside the summary.
 - Compaction summaries are low-authority conversational
   continuity. No correctness-critical, authorization-relevant, current-state,
   pending-action, scheduler, event-checkpoint, or write-result fact may exist

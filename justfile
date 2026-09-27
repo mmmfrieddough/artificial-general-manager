@@ -58,7 +58,7 @@ parity:
 strategy:
     uv run python tools/check-strategy-contract/check.py
 
-# Fail when the agent's configuration stops compacting at the turn boundary.
+# Fail when the agent's configuration compacts inside the turn rather than after delivery.
 compaction:
     node tools/check-compaction-threshold/check.mjs
 

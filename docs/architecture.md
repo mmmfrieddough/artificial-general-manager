@@ -539,9 +539,8 @@ successful completed turn and retains a verbatim recent tail. The summary
 supports conversational continuity only.
 
 Use the pinned release's default recent-tail, tool-pairing, and primary-model
-behavior when verified. Recent-turn preservation, the stronger
-identifier-preservation instruction, and the quality guard belong to safeguard
-summarization, which ADR 0055 does not run. Configure approximately 50,000 tokens of reserve on the expected
+behavior when verified. Compaction runs in safeguard mode (ADR 0077), after the
+reply is delivered, with its recent-turn preservation and quality guard. Configure approximately 50,000 tokens of reserve on the expected
 272,000-token GPT subscription route, or the smallest pinned-release
 equivalent that triggers compaction near 80–85% active-window utilization.
 This leaves room for a meaningful next task without compacting after every

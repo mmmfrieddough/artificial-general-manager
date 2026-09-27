@@ -1,6 +1,7 @@
-// Asserts that the agent configuration still produces a post-turn compaction
-// trigger inside the intended utilization band, by running the pinned
-// release's own predicates rather than restating its arithmetic.
+// Asserts that the agent configuration still compacts after the reply is
+// delivered rather than inside the turn, at a threshold inside the intended
+// utilization band, by running the pinned release's own predicates rather than
+// restating its arithmetic.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -79,14 +80,14 @@ if (compaction.reserveTokens !== undefined) {
 }
 if (defaults.contextEngine !== undefined) {
   failures.push(
-    "a context engine is configured. One that owns compaction switches the runtime's post-turn " +
-    "check off the same way safeguard does.",
+    "a context engine is configured. One that owns compaction takes it away from the release's " +
+    "maintenance after delivery.",
   );
 }
-if (compaction.provider !== undefined) {
+if (compaction.enabled === false) {
   failures.push(
-    "a compaction provider is configured. Setting one forces safeguard mode, which switches the " +
-    "runtime's post-turn compaction off.",
+    "compaction.enabled is false, which turns off compaction after delivery. Every compaction then " +
+    "waits for the next message and runs in front of it.",
   );
 }
 
@@ -100,13 +101,6 @@ if (!modelCfg) {
 }
 const budget = modelCfg.contextTokens;
 
-if (isSilentOverflowProneModel({ provider, modelId, baseUrl: providerCfg.baseUrl })) {
-  failures.push(
-    `the active model ${defaults.model} is silent-overflow-prone, which switches the runtime's ` +
-    "post-turn check off regardless of mode.",
-  );
-}
-
 const mode = resolveEffectiveCompactionMode(cfg);
 let enabled = true;
 applyAgentAutoCompactionGuard({
@@ -114,10 +108,14 @@ applyAgentAutoCompactionGuard({
   compactionMode: mode,
   silentOverflowProneProvider: isSilentOverflowProneModel({ provider, modelId, baseUrl: providerCfg.baseUrl }),
 });
-if (!enabled) {
+// The check inside the turn runs after the answer is written but before it is
+// delivered, and under the model idle watchdog, so a slow summary holds the
+// reply or loses it. Safeguard mode switches it off and leaves compaction to
+// the maintenance that runs once the reply is out.
+if (enabled) {
   failures.push(
-    `compaction.mode "${compaction.mode}" resolves to "${mode}", which switches the runtime's ` +
-    "post-turn compaction off. Every compaction then runs in front of an incoming message.",
+    `compaction.mode "${compaction.mode}" resolves to "${mode}", which compacts inside the turn, ` +
+    "in front of the reply, instead of after delivery.",
   );
 }
 
@@ -136,21 +134,22 @@ const applied = applyAgentCompactionSettingsFromConfig({
 });
 const reserveTokens = applied.compaction.reserveTokens;
 
+// Maintenance compacts at the window less the same reserve. Its own threshold
+// function is not exported, so the agent core's predicate supplies the
+// arithmetic they share.
 let firesAt = null;
-if (enabled) {
-  const settings = { enabled, reserveTokens };
-  for (let tokens = 0; tokens <= budget; tokens += 1) {
-    if (shouldCompact(tokens, budget, settings)) { firesAt = tokens; break; }
-  }
-  const ratio = firesAt === null ? null : firesAt / budget;
-  if (ratio === null) {
-    failures.push("the post-turn check never fires below the route budget.");
-  } else if (ratio < LOWER_BAND || ratio > UPPER_BAND) {
-    failures.push(
-      `the post-turn check fires at ${firesAt} of ${budget} tokens (${(ratio * 100).toFixed(1)}%), ` +
-      `outside the intended ${LOWER_BAND * 100} to ${UPPER_BAND * 100}% band.`,
-    );
-  }
+const settings = { enabled: true, reserveTokens };
+for (let tokens = 0; tokens <= budget; tokens += 1) {
+  if (shouldCompact(tokens, budget, settings)) { firesAt = tokens; break; }
+}
+const ratio = firesAt === null ? null : firesAt / budget;
+if (ratio === null) {
+  failures.push("compaction never fires below the route budget.");
+} else if (ratio < LOWER_BAND || ratio > UPPER_BAND) {
+  failures.push(
+    `compaction fires at ${firesAt} of ${budget} tokens (${(ratio * 100).toFixed(1)}%), ` +
+    `outside the intended ${LOWER_BAND * 100} to ${UPPER_BAND * 100}% band.`,
+  );
 }
 
 if (failures.length > 0) {
@@ -158,7 +157,7 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `compaction threshold: ${defaults.model} mode=${mode}, post-turn check enabled, ` +
+  `compaction threshold: ${defaults.model} mode=${mode}, compacts after delivery, ` +
   `reserve ${reserveTokens}, fires at ${firesAt} of ${budget} tokens ` +
   `(${((firesAt / budget) * 100).toFixed(1)}%).`,
 );

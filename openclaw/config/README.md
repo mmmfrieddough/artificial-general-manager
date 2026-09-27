@@ -267,22 +267,27 @@ either limit is injected truncated while the file on disk stays whole, so the
 numbers are held still rather than allowed to move under the workspace with a
 release upgrade.
 
-`compaction.mode` is `default`, and this release resolves an absent mode to
-`default` too, so the line is a pin rather than an opt-out. It is kept because
-the previous release resolved an absent mode to `safeguard`, which is the value
-to stay off: `safeguard` takes ownership of compaction and switches the
-runtime's own post-turn check off, leaving every compaction happening in front
-of an incoming message. A default that has moved once can move back, and
-`tools/check-compaction-threshold/` is what would notice. What the lighter mode
-gives up is chunked summarization of a long history, summary quality audits,
-recent turns held verbatim outside the summary, and a stronger
-identifier-preservation instruction. The token-based recent tail and the
-tool-call pairing at the cut point survive either way.
+## Compaction runs after the reply
+
+`compaction.mode` is `safeguard`, which is not the release's default. In
+`default` mode the release also compacts inside the turn: after the answer is
+written but before it is delivered, so the owner waits for the whole summary,
+and under the model idle watchdog, which can abort a slow summary and take the
+finished answer with it. `safeguard` switches that off and leaves compaction to
+the maintenance the release runs once the reply has been delivered. A message
+that arrives while that maintenance is running cancels it, and the session is
+compacted before that message is answered instead, so that message waits.
+`tools/check-compaction-threshold/` fails if the mode moves back or
+`compaction.enabled` turns the maintenance off.
+
+`safeguard` also re-distills the previous summary rather than appending to it,
+fits the result to a budget, and audits that its required sections survive,
+where `default` accumulates until a hard cut drops whatever comes last.
 
 There is no reserve to set. The release stopped accepting
 `compaction.reserveTokens`, raises the runtime's own figure to a floor of
-20,000, and caps it at a quarter of the route budget, so the post-turn check
-fires at 252,000 of 272,000 rather than at the 222,000 a 50,000 reserve used to
+20,000, and caps it at a quarter of the route budget, so compaction fires at
+252,000 of 272,000 rather than at the 222,000 a 50,000 reserve used to
 produce. `reserveTokensFloor` is gone with it. Understating `contextTokens` is
 what would move the trigger back down, and it is not done here: the ratio is
 the budget less 20,000 over the budget, so an 85% trigger needs a declared
