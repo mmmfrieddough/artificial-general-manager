@@ -41,22 +41,21 @@ ends red having installed and converged everything before it.
 
 ### Rotating the model credential
 
-The model credential is delivered on every run, and a host whose store holds
-none adopts it: the release refuses to start while a delivered seed sits beside
-an empty store, so the adoption is how a credential is installed rather than a
-step a converged host repeats. The deploy reads the store and runs the adoption
-only where it is empty, which is a first build or a host whose profile has been
-retired by hand.
+The model credential reaches the host only when its store holds none, which is
+a first build or a host whose profile has been retired by hand. The deploy asks
+the release, and only where the store is empty stops the gateway, writes the
+credential as a seed, runs the repair that adopts it, and removes the seed; the
+gateway starts again with the rest of the converge. The repair refuses to run
+while the gateway holds the state, which is why the stop is part of it.
 
 From that adoption the store is what authenticates, and the release refreshes
 the access token, rotates the refresh token, and writes both back to the store
-on its own, so nothing here has to be replaced on a schedule. A seed delivered
-later is ignored, with a line in the journal saying so.
+on its own, so nothing here has to be replaced on a schedule.
 
-Never run the repair against a store that already holds a profile. It will try
-to adopt the seed, decline to displace the stored profile, and then fail its own
-verification because the two differ, and a failed adoption is remembered and
-refuses every turn until the seed is off disk.
+Never leave a seed on disk beside a store that already holds a profile. The
+release reads it as a migration still pending and refuses every turn until it
+is gone, and the repair that would consume it declines to displace the stored
+profile.
 
 Replacing the credential is therefore rarer than rotation used to be, and needed only when
 the refresh token itself stops working. It is three acts, in this order: replace

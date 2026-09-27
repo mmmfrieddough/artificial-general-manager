@@ -24,7 +24,7 @@ Everything comes from the records the runtime writes for a turn, under
 | Record | What it supplies |
 | --- | --- |
 | `agents/<agent>/agent/openclaw-agent.sqlite`, `session_nodes` | the session's id, the runtime's own report of what it injected, and the token budget it planned against |
-| the same database, `trajectory_runtime_events` | the compiled system prompt, messages, tool schemas, trigger, the provider-reported input tokens, and the size of the prompt the release records observing itself send |
+| the same database, `trajectory_runtime_events` | the compiled system prompt, messages, tool schemas, trigger, and the provider-reported prompt tokens |
 
 The database is opened read-only and not immutable: the store runs in WAL mode,
 and an immutable open ignores the write-ahead log, which is where the turn just
@@ -61,13 +61,12 @@ a file's own headings are indistinguishable from the one delimiting it.
   mechanics core and the strategy fails open on a budget of its own, so an
   absent block is the expected silent failure rather than a hypothetical one,
   and the agent then answers fluently and wrongly about a rule it no longer
-  holds. The compiled record and the injection report both describe the prompt
-  the runtime built, before a plugin prepends to it, so neither one shows the
-  contribution and the difference between them is only the trajectory's own
-  redaction. What shows it is the prompt the release records observing itself
-  send, and `--plugin-system-chars` is what that is held against. A turn
-  whose observed prompt was not recorded stops the emitter rather than
-  passing, since this reading is the only one that covers the plugin's block. That number comes from the
+  holds. The injection report describes the prompt before a plugin prepends to
+  it and the compiled record describes it after, so the difference between the
+  two is the contribution, and `--plugin-system-chars` is what that is held
+  against. The prompt the release records observing itself send is not used:
+  the transport strips boundary markers the other two count, which leaves it
+  short of the block by a few dozen characters. That number comes from the
   plugin itself, which is the only thing that knows what its hook returns. The
   reading is one figure for every contribution rather than one per block, which
   is what the runtime records; a second contribution therefore goes into the
@@ -77,7 +76,8 @@ a file's own headings are indistinguishable from the one delimiting it.
   which it does for a non-bundled plugin not granted conversation access.
 
 - **The measured total sits within the route's prompt budget**, which is the
-  budget minus the reserve the runtime applies before compaction.
+  budget minus the reserve the runtime applies before compaction. The release
+  reports a cached prefix apart from its input tokens, so the total counts both.
 - **No credential value or fragment appears in the assembled text**, where
   there is assembled text to search. Values come from environment variables
   named on the command line, and only the names are ever printed or written. A
@@ -85,16 +85,12 @@ a file's own headings are indistinguishable from the one delimiting it.
   because a short one matches ordinary prose.
 
 The runtime stops recording a string past a size cap of its own and leaves a
-marker in its place, carrying the length it replaced. The compiled prompt now
-sits under that cap, because the plugin's contribution is no longer inside it,
-so the readings that compare text hold rather than degrade. What that costs is
-reach: the credential search covers the half the runtime assembled and not the
-plugin's block, which reaches the wire without being recorded as text anywhere.
-Where the marker does appear, the bootstrap reading holds on the runtime's
-counts alone, the credential search reports as not established rather than as
-passing, and the artifact carries no assembled text. Searching the plugin's
-block, or a prompt past the cap, needs a capture of the request itself
-(`docs/archive/openclaw-assembled-context-and-route-budget.md` §2.1).
+marker in its place, carrying the length it replaced. The compiled prompt is
+past that cap on every turn, because it carries the plugin's block, so the
+bootstrap reading holds on the runtime's counts alone, the credential search
+reports as not established rather than as passing, and the artifact carries no
+assembled text. Searching a prompt past the cap needs a capture of the request
+itself (`docs/archive/openclaw-assembled-context-and-route-budget.md` §2.1).
 
 There is no wake file to account for. The release stopped reading one, so
 nothing names it on any turn and the wake's procedure is a skill any turn can

@@ -3,12 +3,12 @@
   "private": true,
   "description": "Pins the OpenClaw release the deployed host and a local run both install.",
   "dependencies": {
-    "openclaw": "2026.9.3"
+    "openclaw": "2026.9.6"
   },
   "allowScripts": {
-    "openclaw@2026.9.3": true,
+    "openclaw@2026.9.6": true,
     "@google/genai": false,
-    "protobufjs": false,
-    "tree-sitter-bash": false
+    "koffi": false,
+    "protobufjs": false
   }
 }

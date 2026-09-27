@@ -22,13 +22,21 @@ just install
 Two credentials and one identifier, all read from outside the working tree,
 where `.envrc` is committed and a token written there is a token committed.
 
-`codex login` writes the model credential where the OpenAI subscription route
-reads it. A local run borrows that file rather than owning a credential of its
-own, and the release ignores it once the access token in it expires, reporting
-no credential at all. The Codex CLI rewrites the file whenever it refreshes, so
-running `codex` for anything at all is what keeps a local run working; a machine
-that has not used it in about ten days needs `codex login` again. The deployed
-host is not on this path, and `infra/host/README.md` says what it is on instead.
+`codex login` writes the model credential to `~/.codex/auth.json`, or under
+`CODEX_HOME` where that is set. A local run borrows that file rather than owning
+a credential of its own. The release no longer reads it by itself, so the first
+`just agent` in a checkout gives the checkout's store a profile that points at
+the access token in it, and nothing asks anything. Pointing rather than
+importing leaves the refresh token to the Codex CLI alone, which is what keeps a
+run from invalidating the login it borrowed.
+
+The token is read when the Gateway starts and held until it stops. The Codex
+CLI rewrites the file whenever it refreshes, so running `codex` for anything at
+all and then restarting `just agent` is what keeps a local run working; a
+Gateway left up past the token's expiry answers with an authentication error
+until it is restarted, and a machine that has not used `codex` in about ten
+days needs `codex login` again. The deployed host is not on this path, and
+`infra/host/README.md` says what it is on instead.
 
 The other two sit in one file at
 `${XDG_CONFIG_HOME:-$HOME/.config}/agm/secrets.env`. `TELEGRAM_BOT_TOKEN` is

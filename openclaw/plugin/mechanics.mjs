@@ -10,13 +10,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "nod
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SOURCE = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "..",
-  "knowledge",
-  "espn-mechanics",
-);
+const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 // A claim id resolves only in the evidence table `withoutEvidence` cuts, so an
 // id reaching the agent points at nothing it holds. The state word stays: it
@@ -32,10 +26,10 @@ const EVIDENCE = "\n## Evidence and unknowns\n";
 /** The `modules:` sequence of `manifest.yaml`, in the order it concatenates.
  * Hand-parsed because nothing installs dependencies for this plugin on the
  * host: the deploy copies the tree and excludes `node_modules`. */
-function manifest() {
+function manifest(from) {
   const listed = [];
   let inside = false;
-  for (const line of readFileSync(join(SOURCE, "manifest.yaml"), "utf8").split("\n")) {
+  for (const line of readFileSync(join(from, "manifest.yaml"), "utf8").split("\n")) {
     if (!/^\s/.test(line) && line.trim()) inside = line.startsWith("modules:");
     if (!inside) continue;
     const named = line.match(/^\s+- id:\s*(\S+)$/);
@@ -43,7 +37,7 @@ function manifest() {
     const file = line.match(/^\s+file:\s*(\S+)$/);
     if (file) listed[listed.length - 1].file = file[1];
   }
-  if (!listed.length) throw new Error(`${SOURCE}/manifest.yaml names no modules`);
+  if (!listed.length) throw new Error(`${from}/manifest.yaml names no modules`);
   return listed;
 }
 
@@ -64,12 +58,13 @@ function withoutEvidence(module) {
 /** Each module as the agent reads it. Whole spans come out and one label goes
  * on; no sentence is rewritten, which is what makes the result trustworthy
  * without anyone reading it. */
-export function shippedModules() {
-  return manifest().map(({ id, file }) => ({
+export function shippedModules(repository = REPOSITORY) {
+  const from = join(repository, "knowledge", "espn-mechanics");
+  return manifest(from).map(({ id, file }) => ({
     id,
     file,
     text:
-      withoutEvidence(withoutFrontmatter(readFileSync(join(SOURCE, file), "utf8"), file))
+      withoutEvidence(withoutFrontmatter(readFileSync(join(from, file), "utf8"), file))
         .replace(CLAIM, (_whole, lead, state) => (state ? `${lead}[${state}]` : ""))
         .trim()
         // Modules cross-refer by this id, which is otherwise only in the
@@ -81,8 +76,8 @@ export function shippedModules() {
 
 /** What every turn carries: each module's authored core section, and nothing
  * below it. */
-export function assembleCore() {
-  return shippedModules()
+export function assembleCore(repository = REPOSITORY) {
+  return shippedModules(repository)
     .map(({ text }) => {
       const start = text.indexOf(CORE);
       if (start < 0) throw new Error(`${text.match(TITLE)?.[1]} has no core section`);
