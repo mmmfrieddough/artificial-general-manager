@@ -68,7 +68,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0052](0052-local-execution-is-documented.md) | Local execution is a documented way to run the installation | Accepted |
 | [0053](0053-remove-nix.md) | Nix removed: toolchain from the workspace lockfile and pinned hooks, OpenClaw from npm, host configured with Ansible | Accepted |
 | [0054](0054-hand-written-telegram-command-menu.md) | The Telegram command menu is written by hand rather than registered natively | Accepted |
-| [0055](0055-post-turn-compaction-mode.md) | Compaction runs at the post-turn threshold, in the lighter mode that carries one | Accepted |
+| [0055](0055-post-turn-compaction-mode.md) | Compaction runs at the post-turn threshold, in the lighter mode that carries one | Superseded by ADR 0077 |
 | [0056](0056-notification-threshold-and-rate.md) | A changed action is the notification threshold, and a transition is the rate limit | Accepted; amended by ADR 0076 |
 | [0057](0057-owner-telegram-id-held-as-a-secret.md) | The owner's Telegram id is held as a deployment secret rather than a variable | Accepted |
 | [0058](0058-one-player-one-team-correlation.md) | A move is one player and one team, matched inside a window | Superseded by ADR 0076 |
@@ -90,5 +90,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0074](0074-opinion-and-ownership-as-counterparty-evidence.md) | Analyst opinion and ESPN's ownership figures are admitted as evidence about managers, never about players | Accepted |
 | [0075](0075-whole-league-reference-in-labelled-facts.md) | The current fantasy reference covers the whole league, written as labelled facts | Accepted |
 | [0076](0076-what-wakes-the-agent.md) | What wakes the agent, from which source, and in what words | Accepted |
+| [0077](0077-compact-after-delivery.md) | Compaction runs after the reply is delivered, in safeguard mode | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
