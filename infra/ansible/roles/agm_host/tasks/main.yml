@@ -176,6 +176,7 @@
     # the script or a unit happened to change too.
     - Reassemble the workspace
     - Restart Fantasy Events
+    - Restart the projection log
     - Restart the gateway
 
 # The copy above carries the uid of the checkout it came from, which on a
@@ -438,6 +439,13 @@
 - name: Enable Fantasy Events
   ansible.builtin.systemd_service:
     name: fantasy-events.service
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Enable the projection log
+  ansible.builtin.systemd_service:
+    name: projection-log.service
     enabled: true
     state: started
     daemon_reload: true

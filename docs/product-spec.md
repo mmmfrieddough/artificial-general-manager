@@ -759,9 +759,10 @@ These names are planned contracts. Bounds and exact schemas must be settled befo
   system first observed a changed ESPN projection value. Do not label a fetch
   time or observed-change time as ESPN's projection-generation time.
 - Cached projection values remain usable and must be
-  marked when the latest refresh failed. Optional local projection state is
-  limited initially to the last full-precision value and its nullable
-  last-observed numerical-change time; a clean startup must work without it.
+  marked when the latest refresh failed. The reference's optional local
+  projection state is limited initially to the last full-precision value and
+  its nullable last-observed numerical-change time; a clean startup must work
+  without it.
 - Filtering, materiality, and retention must be
   deterministic and observable rather than delegated to an LLM.
 - Reference assembly must run on demand during outer-turn

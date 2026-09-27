@@ -742,6 +742,7 @@ fantasy-data-mcp ───imports──> fantasy-data + fantasy-state compositio
 fantasy-tools-mcp ─imports──> fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
 fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
+projection-log ────imports──> espn-fantasy + fantasy-state
 every service ─────imports──> fantasy-telemetry
 
 OpenClaw ──MCP stdio──> espn-fantasy-mcp
@@ -774,6 +775,7 @@ enforced (ADR 0043).
 Persistent systemd services:
   openclaw-gateway.service
   fantasy-events.service
+  projection-log.service       # the owner's projection record, ADR 0079
 
 OpenClaw-owned stdio children:
   espn-fantasy-mcp
@@ -808,7 +810,8 @@ packages/
 ├── fantasy-data-mcp/
 └── fantasy-tools-mcp/
 services/
-└── fantasy-events/
+├── fantasy-events/
+└── projection-log/
 openclaw/
 ├── config/               # portable agent configuration; see §9.3
 └── workspace/

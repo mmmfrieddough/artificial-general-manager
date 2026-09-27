@@ -92,5 +92,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0076](0076-what-wakes-the-agent.md) | What wakes the agent, from which source, and in what words | Accepted |
 | [0077](0077-compact-after-delivery.md) | Compaction runs after the reply is delivered, in safeguard mode | Accepted |
 | [0078](0078-one-session-final-reply-only.md) | Every input reaches one session, and the final reply is the only voice | Accepted |
+| [0079](0079-projection-change-log-for-the-owner.md) | A projection change log kept for the owner, out of the agent's reach | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
