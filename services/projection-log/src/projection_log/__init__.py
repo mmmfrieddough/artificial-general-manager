@@ -1,7 +1,4 @@
-"""Records when ESPN changes each player's weekly projection.
-
-The record is for the owner's own analysis: nothing the agent reads carries it.
-"""
+"""Records when ESPN changes each player's weekly projection."""
 
 import asyncio
 import logging
@@ -86,7 +83,8 @@ class ProjectionLog:
         at: float,
     ) -> int:
         """Keep one poll of a week, returning how many projections changed."""
-        # A player never projected reads as None, so it is not a withdrawal.
+        # An unseen player compares as None, so one first seen unprojected keeps
+        # no row.
         changed = [
             (player_id, value)
             for player_id, value in points.items()
@@ -127,7 +125,7 @@ async def poll(http: EspnHttpClient, log: ProjectionLog) -> None:
     league = await read_league(http, season=season, league_id=league_id, max_age=FRESH)
     first = league.current_scoring_period
     for week in range(first, min(first + WEEKS, LAST_PROJECTED_WEEK + 1)):
-        # The smallest window ESPN accepts: it refuses a request for none.
+        # Results are unused here, and ESPN refuses a request for none.
         read = await read_players(
             http,
             season=season,
@@ -155,8 +153,8 @@ async def poll(http: EspnHttpClient, log: ProjectionLog) -> None:
 
 
 async def serve() -> None:
-    # No shared cache: nothing else makes these requests, ESPN never answers
-    # them 304, and the observation record beneath it would keep every pool.
+    # No shared cache: ESPN never answers these reads 304, and the cache's
+    # observation record would keep every pool.
     http = EspnHttpClient(credentials=read_credentials)
     log: ProjectionLog | None = None
     try:
