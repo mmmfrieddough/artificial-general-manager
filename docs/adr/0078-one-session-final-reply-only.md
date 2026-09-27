@@ -2,7 +2,8 @@
 
 **Status:** Accepted; supersedes ADR 0032's delivery and speech decision and ADR
 0066; amends ADR 0006 on the session and queue mode an injection uses, and ADR
-0056 on inbound queue mode and loudness  
+0056 on inbound queue mode and loudness; amended by ADR 0080, which puts the
+wake and the agent's jobs on this path  
 **Date:** September 27, 2026  
 **Evidence:** measured against a local gateway on the pinned release, and read
 from the deployed host's store, while answering issue #409

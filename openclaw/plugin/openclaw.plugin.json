@@ -1,13 +1,20 @@
 {
   "id": "agm-context",
   "name": "AGM context",
-  "description": "Puts the strategy and the ESPN mechanics core in front of every turn.",
+  "description": "Puts the strategy and the ESPN mechanics core in front of every turn, and keeps the agent's scheduled jobs.",
   "activation": {
     "onStartup": true,
-    "onCapabilities": ["hook"]
+    "onCapabilities": ["hook", "tool"]
+  },
+  "contracts": {
+    "tools": ["jobs"]
   },
   "configSchema": {
     "type": "object",
-    "additionalProperties": false
+    "additionalProperties": false,
+    "properties": {
+      "wakeEveryHours": { "type": "integer", "minimum": 1 }
+    },
+    "required": ["wakeEveryHours"]
   }
 }

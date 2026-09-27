@@ -8,8 +8,8 @@ capability surface is otherwise kept as small as the product allows.
 It contributes one block of system context, which the release places at the
 very top of the system prompt under a header naming it plugin-injected rather
 than workspace content. Two things are in it: the ESPN mechanics core, and then
-the common strategy. Nothing here is model-visible. It registers no tool,
-command, skill, or channel, and the release reports its shape as `hook-only`.
+the common strategy. It also carries the agent's scheduled jobs, which is the
+one model-visible thing here: the `jobs` tool.
 
 ## The strategy it carries
 
@@ -75,6 +75,19 @@ not there it guesses, fails, and answers from the core without saying it failed,
 which reads as verified. Two tests hold that: the contract's list against the
 installed directory, and the installed directory against the canonical source.
 `just mechanics` is what repairs the second.
+
+## The jobs it keeps
+
+`jobs.mjs` holds the `jobs` tool and the reconciliation wake. Both live in the
+release's own scheduler as command jobs that run `fantasy-events-inject`, and
+`openclaw/config/README.md` covers how such a job reaches the owner.
+
+The release hands its scheduler only to a plugin service, and builds a turn's
+tools from another load of this module than the one whose service it started.
+The handle is therefore kept on the process rather than in the module, and a
+tool holding it in a closure reports a scheduler that is not running. The wake
+is converged when the scheduler reports itself reconciled, at every Gateway
+start, so a changed cadence or message reaches the job on the next restart.
 
 ## Where it is installed from
 

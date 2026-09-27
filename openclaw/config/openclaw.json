@@ -80,7 +80,7 @@
       "bundle-mcp",
       "read",
       "edit",
-      "automations"
+      "jobs"
     ],
     "deny": [
       "group:runtime",
@@ -89,8 +89,7 @@
       "group:nodes",
       "group:agents",
       "group:media",
-      "gateway",
-      "heartbeat_respond",
+      "group:automation",
       "message",
       "write",
       "apply_patch",
@@ -118,6 +117,9 @@
       "agm-context": {
         "hooks": {
           "allowConversationAccess": true
+        },
+        "config": {
+          "wakeEveryHours": 6
         }
       },
       "openai": {
@@ -152,9 +154,7 @@
         "enabled": false
       },
       "heartbeat": {
-        "every": "6h",
-        "target": "none",
-        "prompt": "This is a reconciliation wake. Read the `scheduled_jobs` skill first, with the `read` tool, and work through it. Create, retime, or retire nothing before you have read it: a job derived from memory is worse than no job at all. If the read itself fails, say so rather than ending the wake quietly."
+        "every": "0m"
       },
       "compaction": {
         "mode": "safeguard",

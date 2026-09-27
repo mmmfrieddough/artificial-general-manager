@@ -27,6 +27,10 @@ URL_VARIABLE = "OPENCLAW_GATEWAY_URL"
 """The release's own name for it. A Gateway run locally listens on a port of its
 own."""
 
+PORT_VARIABLE = "OPENCLAW_GATEWAY_PORT"
+"""Set by the Gateway in its own environment as it starts, so a command its
+scheduler runs finds the port without being told."""
+
 TOKEN_VARIABLE = "OPENCLAW_GATEWAY_TOKEN"
 """The release's own name for it, and the same value the Gateway authenticates
 operator connections against. Unset, each Gateway start mints a token written
@@ -75,7 +79,7 @@ def _message(event: Event) -> str:
 
 
 class GatewayDelivery:
-    """One connection, opened to carry one event and closed after it."""
+    """One connection, opened to carry one message and closed after it."""
 
     def __init__(self, *, token: str, owner: str, url: str) -> None:
         self._token = token
@@ -85,18 +89,27 @@ class GatewayDelivery:
     async def __call__(self, event: Event) -> None:
         """Inject `event` into the owner's session, returning once the Gateway
         has admitted it."""
+        admitted = await self._send(self._event_injection(event))
+        _logger.info(
+            "event delivered", extra={"event": asdict(event), "admitted": admitted}
+        )
+
+    async def inject(self, message: str, *, source: str, key: str, steer: bool) -> None:
+        """Inject `message` into the owner's session as `source` speaking,
+        returning once the Gateway has admitted it. Retrying under the same
+        `key` collapses onto a turn an earlier attempt already started."""
+        await self._send(self._injection(message, source=source, key=key, steer=steer))
+
+    async def _send(self, injection: dict[str, Any]) -> Any:
         try:
             async with connect(self._url) as socket:
                 await _request(socket, "connect", self._hello())
-                admitted = await _request(socket, "chat.send", self._injection(event))
+                return await _request(socket, "chat.send", injection)
         # ValueError covers a frame that is not the JSON text this expects,
         # which arrives here as a decoding failure rather than as a protocol
         # error and would otherwise leave the poll loop with the process.
         except (WebSocketException, OSError, TimeoutError, ValueError) as failure:
             raise DeliveryFailed(str(failure)) from failure
-        _logger.info(
-            "event delivered", extra={"event": asdict(event), "admitted": admitted}
-        )
 
     def _hello(self) -> dict[str, Any]:
         return {
@@ -113,13 +126,26 @@ class GatewayDelivery:
             "auth": {"token": self._token},
         }
 
-    def _injection(self, event: Event) -> dict[str, Any]:
-        return {
+    def _event_injection(self, event: Event) -> dict[str, Any]:
+        return self._injection(
+            _message(event),
+            source=SERVICE,
+            # Collapses a repeat while the run is live and returns the finished
+            # result afterwards. It does not survive a Gateway restart, so a
+            # retry spanning one runs the turn a second time.
+            key=f"{event.kind}:{event.subject}",
+            steer=True,
+        )
+
+    def _injection(
+        self, message: str, *, source: str, key: str, steer: bool
+    ) -> dict[str, Any]:
+        injection = {
             # The release's alias for the agent's main session, which is where
             # the owner's own messages land, so an event joins that conversation
             # rather than starting a second one beside it.
             "sessionKey": "main",
-            "message": _message(event),
+            "message": message,
             # Without `deliver` the Gateway replies down this connection, which
             # has closed by then. The channel and recipient are where it goes
             # instead.
@@ -129,16 +155,15 @@ class GatewayDelivery:
             # Marks the turn as the system speaking rather than the owner, which
             # is what lets it end in silence: the Gateway otherwise requires a
             # visible answer and writes one itself when the agent declines.
-            "systemInputProvenance": {"kind": "internal_system", "sourceTool": SERVICE},
-            # Joins a turn already running in the session. `chat.send` steers
-            # only on this explicit request; left out, the event waits for that
-            # turn to end.
-            "queueMode": "steer",
-            # Collapses a repeat while the run is live and returns the finished
-            # result afterwards. It does not survive a Gateway restart, so a
-            # retry spanning one runs the turn a second time.
-            "idempotencyKey": f"{event.kind}:{event.subject}",
+            "systemInputProvenance": {"kind": "internal_system", "sourceTool": source},
+            "idempotencyKey": key,
         }
+        if steer:
+            # Joins a turn already running in the session. `chat.send` steers
+            # only on this explicit request; left out, the message waits for
+            # that turn to end.
+            injection["queueMode"] = "steer"
+        return injection
 
 
 async def _request(
@@ -176,6 +201,8 @@ def configured_delivery() -> GatewayDelivery:
     owner = os.environ.get(OWNER_VARIABLE)
     if not owner:
         raise NotConfigured(f"{OWNER_VARIABLE} is unset")
-    return GatewayDelivery(
-        token=token, owner=owner, url=os.environ.get(URL_VARIABLE) or GATEWAY_URL
+    port = os.environ.get(PORT_VARIABLE)
+    url = os.environ.get(URL_VARIABLE) or (
+        f"ws://127.0.0.1:{port}/" if port else GATEWAY_URL
     )
+    return GatewayDelivery(token=token, owner=owner, url=url)

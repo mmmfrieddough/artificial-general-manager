@@ -33,13 +33,13 @@ def delivery() -> GatewayDelivery:
 def test_the_injection_joins_the_owners_conversation() -> None:
     # Any other key starts a second session beside the owner's, where the agent
     # reasons without the conversation and an approval lands nowhere.
-    assert delivery()._injection(EVENT)["sessionKey"] == "main"
+    assert delivery()._event_injection(EVENT)["sessionKey"] == "main"
 
 
 def test_the_injection_delivers_its_reply_to_the_owner() -> None:
     # Without `deliver` the reply goes back down this connection, which has
     # closed, and the owner never hears it.
-    injection = delivery()._injection(EVENT)
+    injection = delivery()._event_injection(EVENT)
 
     assert injection["deliver"] is True
     assert injection["originatingChannel"] == "telegram"
@@ -48,17 +48,25 @@ def test_the_injection_delivers_its_reply_to_the_owner() -> None:
 
 def test_the_injection_steers_into_a_running_turn() -> None:
     # Left out, the event waits behind whatever turn is running.
-    assert delivery()._injection(EVENT)["queueMode"] == "steer"
+    assert delivery()._event_injection(EVENT)["queueMode"] == "steer"
+
+
+def test_a_message_asked_to_wait_does_not_join_a_running_turn() -> None:
+    # Steering anyway would land it in the middle of the owner's conversation,
+    # and nothing would show that it had.
+    injection = delivery()._injection("a message", source="s", key="k", steer=False)
+
+    assert "queueMode" not in injection
 
 
 def test_the_injection_carries_an_idempotency_key_naming_the_event() -> None:
-    assert delivery()._injection(EVENT)["idempotencyKey"] == (
+    assert delivery()._event_injection(EVENT)["idempotencyKey"] == (
         f"{TRANSACTION_EXECUTED}:{EVENT.subject}"
     )
 
 
 def test_the_message_carries_the_envelope_and_the_instruction_to_reload() -> None:
-    message = delivery()._injection(EVENT)["message"]
+    message = delivery()._event_injection(EVENT)["message"]
 
     assert json.dumps(EVENT.subject)[1:-1] in message
     assert "Reload the authoritative state" in message

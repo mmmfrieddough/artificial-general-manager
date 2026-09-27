@@ -10,11 +10,11 @@ Nothing here decides whether the owner hears from you; the operating contract do
 
 Where this installation has no ESPN connection yet, nothing below can be derived. End the wake without saying anything: an installation still waiting on its credentials is not a fault to report four times a day. Credentials that have stopped working are the other case, and are never reported as a lost or unscheduled draft.
 
-Name every job you own `agm.<league>.<season>.<purpose>`. The name is the job's identity rather than a label, so creating it again under the same name carries the one job to a new time instead of leaving the old one behind. It is also the only thing that marks it as yours: the scheduler shows you every job under this installation's agent, including ones you did not create, and those are not yours to retime or retire.
+Name every job `agm.<league>.<season>.<purpose>`. The name is the job's identity rather than a label, so scheduling it again under the same name carries the one job to a new time instead of leaving the old one behind.
 
-A job that name marks as yours, whose purpose is none of those below, was placed for a need this wake cannot see. Preserve it rather than deriving it again, which is only how it would acquire a time nothing justifies.
+A job whose purpose is none of those below was placed for a need this wake cannot see. Preserve it rather than deriving it again, which is only how it would acquire a time nothing justifies.
 
-Never place a job at a past instant. It fires at once, and again every time it is derived.
+Never place a job at a past instant. The `jobs` tool refuses one.
 
 Retiring a job is a separate question from deriving one, because a job outlives the phase that placed it. Each purpose below says when what it owns is spent.
 

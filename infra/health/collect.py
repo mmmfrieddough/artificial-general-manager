@@ -48,7 +48,7 @@ failing to work: six polls lost in a row rather than one slow one."""
 TICK_GRACE = 3600.0
 """Seconds past the reconciliation cadence before a turn that should have run
 counts as overdue. A turn takes minutes, and the floor below already absorbs a
-gateway restart pushing the next one a full interval out."""
+gateway restart."""
 
 LOOPING_RESTARTS = 3
 RECENT_RESTART = 600.0
@@ -116,9 +116,9 @@ class Credential:
 class Tick:
     """The reconciliation wake's cadence, and when a turn last completed.
 
-    The runtime records no last-run time for the wake itself. Any completed
-    turn counts, since what is being asked is whether the runtime can still
-    finish one; the wake is what bounds how long that can go unanswered.
+    Any completed turn counts, since what is being asked is whether the runtime
+    can still finish one; the wake is what bounds how long that can go
+    unanswered.
     """
 
     interval: float | None
@@ -269,9 +269,9 @@ def _newest(sessions: list[dict[str, Any]], field: str) -> float | None:
 def read_last_activity(state_dir: Path, config: Path | None) -> float | None:
     """When a message last arrived on a channel for this agent to answer.
 
-    Channel sessions only. The wake, the agent's own scheduled jobs, and the
-    deploy's probe each write this field on sessions of their own, so counting
-    those would report the deployment talking to itself as owner traffic.
+    Channel sessions only. The deploy's probe writes this field on a session of
+    its own, so counting it would report the deployment talking to itself as
+    owner traffic.
     """
     prefixes = tuple(f"agent:{AGENT}:{channel}:" for channel in read_channels(config))
     if not prefixes:
@@ -392,32 +392,18 @@ def read_model_provider(config: Path | None) -> str | None:
 def read_tick_interval(config: Path | None) -> float | None:
     """The configured wake cadence, from the file that configures it, so the
     alarm cannot be measuring against a second copy of the value."""
-    heartbeat = _agent_default(config, "heartbeat")
-    if not isinstance(heartbeat, dict):
-        return None
-    return _seconds(heartbeat.get("every"))
+    plugins = _configured(config).get("plugins", {})
+    entries = plugins.get("entries") if isinstance(plugins, dict) else None
+    plugin = entries.get("agm-context") if isinstance(entries, dict) else None
+    settings = plugin.get("config") if isinstance(plugin, dict) else None
+    hours = settings.get("wakeEveryHours") if isinstance(settings, dict) else None
+    return float(hours) * 3600 if isinstance(hours, int | float) else None
 
 
 def _agent_default(config: Path | None, key: str) -> Any:
     defaults = _configured(config).get("agents", {})
     defaults = defaults.get("defaults") if isinstance(defaults, dict) else None
     return defaults.get(key) if isinstance(defaults, dict) else None
-
-
-def _seconds(value: object) -> float | None:
-    """A duration as the runtime takes it, where a bare number means minutes."""
-    if isinstance(value, int | float):
-        return float(value) * 60
-    if not isinstance(value, str) or not value.strip():
-        return None
-    text = value.strip().lower()
-    units = {"s": 1, "m": 60, "h": 3600, "d": 86400}
-    scale = units.get(text[-1], 60)
-    number = text[:-1] if text[-1] in units else text
-    try:
-        return float(number) * scale
-    except ValueError:
-        return None
 
 
 def collect(
@@ -504,10 +490,10 @@ def _overdue_since(facts: Facts, *stamps: float | None) -> float | None:
     """How far past the wake deadline the latest of these stamps is.
 
     The deadline is one cadence and its grace, measured from the later of the
-    stamps and the gateway's own start, because a restart pushes the next wake
-    a full interval out. Given no stamp at all this answers how long a wake has
-    been owed since the gateway came up, which is what a state only a turn
-    writes is waiting on.
+    stamps and the gateway's own start, because a gateway that has only just
+    started has not yet run the wake it owes. Given no stamp at all this answers
+    how long a wake has been owed since the gateway came up, which is what a
+    state only a turn writes is waiting on.
     """
     interval = facts.tick.interval
     if interval is None:

@@ -55,39 +55,17 @@ curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates"
 
 A wrong or absent id presents as a bot that does not answer.
 
-`agents.defaults.heartbeat.target` is `none`, so the turn runs and delivers
-nothing outward. It is set rather than left off: the release's default is
-`owner`, and an `owner` target with no resolvable owner DM does not fall back
-to running quietly, it abandons the wake with `heartbeat skipped: no-route` and
-records the tick as a skip. The value to also avoid is `last`, which resolves to whichever external channel was used most
-recently and is the reason a session's stored delivery context can decide where
-a reply goes. A heartbeat here is a reconciliation tick rather than something
-with an audience, so it wants no destination at all. With the messaging tool
-denied, that also leaves a wake no way to reach the owner.
-
-There is no wake file and no flag holding one off an ordinary turn. The release
-retired `HEARTBEAT.md`: it neither creates one nor reads one, heartbeat runs
-take the same system prompt as any other turn, and the section that used to
-carry heartbeat guidance is gone with the flag that suppressed it. What the
-release offers in its place is a per-job scratch document in its own database,
-appended to the wake prompt. Nothing here writes one, deliberately: the prompt
-below already carries the instruction, and a scratch that exists but reads as
-empty makes the release skip the wake outright, where no scratch at all leaves
-it running.
-
-`agents.defaults.heartbeat.prompt` replaces the release's prompt body outright
-rather than adding to it, and it names that skill so the wake arrives as an
-instruction rather than as context to notice. It is short deliberately. The
-release resolves a different body for a run woken by an event, so anything only
-this value carries is missing from exactly the wakes the draft's own jobs
-trigger.
+`agents.defaults.heartbeat.every` is `0m`, which turns the release's own
+heartbeat off: left unset it wakes the agent every thirty minutes. The
+reconciliation wake is a scheduled job instead, which the section below covers.
 
 `commands.ownerAllowFrom` names the owner's own Telegram entry, which is why it
 is an installation value. It is not a second access control:
 `channels.telegram.allowFrom` above is what decides who can reach the agent,
-and this entry says which sender is the owner. The scheduler tool,
-`automations`, is withheld from any turn whose sender is not, so this entry is
-what gives the owner's own conversation a scheduler. A wildcard grants it to
+and this entry says which sender is the owner. It is what makes the owner's
+messages owner turns. An injection is an owner turn by its connection's scope,
+and a turn joins another only when their tool authority matches, so without
+this entry an event could not join a turn the owner started. A wildcard names
 nobody on this release, owner included.
 
 It is set only in `installation.json`, and `openclaw.json` must not carry the
@@ -95,9 +73,26 @@ key at all: an include concatenates arrays rather than replacing them, so a
 value here would be added to every installation's own entry rather than
 overridden by it.
 
-A scheduled turn has no owner sender under any entry, so the wake can read and
-report but cannot create, retime, or retire a job. What replaces that is an
-open decision rather than a setting missing from this file.
+## Scheduled jobs and the wake
+
+The release's scheduler keeps the agent's jobs, and every one is a command job:
+when it comes due, the scheduler runs `fantasy-events-inject` on the host, which
+sends the job into the owner's session with the same `chat.send` an event uses.
+The command inherits the Gateway's environment, which is where it finds the
+token, the owner, and the port. A job the agent schedules steers into a running
+turn. The wake waits for one to end instead, since nothing in reconciliation is
+urgent enough to interrupt the owner.
+
+The agent makes its jobs with the `jobs` tool, which `agm-context` contributes
+and `tools.alsoAllow` names. The same plugin keeps the wake in the scheduler,
+converging it at every Gateway start, and
+`plugins.entries.agm-context.config.wakeEveryHours` is its cadence. The health
+collector reads the cadence from there too, so the alarm and the wake cannot
+disagree.
+
+The release's own scheduler tool is denied with the rest of
+`group:automation`. It cannot make a command job, and an owner turn holding it
+could rewrite what an existing one runs.
 
 ## How a turn reaches the owner
 
@@ -129,8 +124,10 @@ client's id. Steering skips the running turn's unstarted tool calls, and the
 release records each skip as a failed tool, so an injection steered into
 another injection's turn has a reply forced out of it.
 
-`delivery.mode: "none"` on a scheduled job suppresses the runner's delivery of
-its final reply, and with the messaging tool denied nothing else speaks for it.
+A scheduled job's own delivery is `none`, since the turn its command starts
+does the talking. What it keeps is a failure alert to the owner: a one-shot
+whose command fails is disabled rather than retried, and nothing else would say
+so.
 
 ## How the conversation reads
 
@@ -152,7 +149,7 @@ and enabling groups would need it stated outright, since a Telegram reaction
 persists with nothing to remove it.
 
 Two further things are deliberately not set. The typing indicator keeps its
-default, which is already silent on heartbeat and injected turns, and
+default, which is already silent on injected turns, and
 `agents.defaults.typingMode: "never"` is the lever if the release's
 stuck-indicator defects appear. Rich messages stay off, which is what fixes the
 markup the agent can actually use, and the release holds them off by default
@@ -408,13 +405,9 @@ edits to them look harmless and are not:
   agent unable to write either memory file. Deny beats allow, so the allowlist
   does not save them, and the edit reads as a correction restoring a denial that
   belongs beside the others.
-- adding `group:automation` back to `tools.deny` removes `automations`, leaving
-  an owner's turn with no way to create, converge, or retire a job. It is the
-  same trap, and the edit reads as tidying `gateway` and `heartbeat_respond`
-  back into the entry they were named out of. Naming `cron` in `tools.alsoAllow`
-  instead of `automations` is the quieter version of the same loss: `cron` is
-  the CLI command's name, it was the tool's own until this release, and an
-  allowlist naming it passes every validation while the tool never appears.
+- dropping `jobs` from `tools.alsoAllow` removes the scheduling tool. A
+  plugin's tool reaches the catalog only when the allowlist names it, so the
+  agent and the wake lose every job with nothing reporting it.
 
 The last two of those are enforced. `tools/check-agent-catalog` covers the
 edits whose damage is silent, and the first two announce themselves on the
@@ -433,8 +426,8 @@ reconciling anything. The memory layer the agent actually writes is `read` and
 
 `plugins.allow` is a positive allowlist and names two things. `openai` is the
 provider plugin the route needs. `agm-context` is this repository's own, which
-puts the mechanics core and the strategy at the head of the system prompt and is
-the only plugin here that a `plugins.load.paths` entry has to find. The memory
+puts the mechanics core and the strategy at the head of the system prompt,
+carries the scheduling tool and the wake, and is the only plugin here that a `plugins.load.paths` entry has to find. The memory
 plugin loads because it owns the memory slot, and the Telegram plugin because
 its channel is enabled, so neither appears there and neither is optional.
 
@@ -447,18 +440,17 @@ stops working quietly.
 allowlist without meaning to widen these, since the `minimal` profile admits far
 less than the denials exclude. Widening the profile to `coding` was captured to
 prove it does that, and the catalog did not move. One entry does bite today:
-the release added `gateway` to the `minimal` profile, so that denial is what
-keeps configuration and self-update out of the catalog.
+the release added `gateway` to the `minimal` profile, so denying
+`group:automation`, which holds it, is what keeps configuration and self-update
+out of the catalog.
 
-Four sets of entries name tools instead of groups, each for its own reason.
+Three sets of entries name tools instead of groups, each for its own reason.
 The `sessions` group holds `session_status`, which the `minimal` profile carries
 and the agent keeps, so denying the group would take that with it; all six
 siblings are named, because a profile widened to `coding` admitted four of them
 that only the profile had been holding out. The filesystem group is the case
 above, where the group denial cannot be used at all, so `write` and
-`apply_patch` are named in its place. The automation group is the same case, so
-`gateway` and `heartbeat_respond` are named in its place, which leaves both
-exactly where the group had them. And `dir_fetch`, `dir_list`, `file_fetch`,
+`apply_patch` are named in its place. And `dir_fetch`, `dir_list`, `file_fetch`,
 `file_write`, and `node_inference` belong to bundled plugins rather than to a
 core group at all: the file-transfer plugin contributes a filesystem write path
 that is not in `group:fs`, so no denial written against the core groups reaches

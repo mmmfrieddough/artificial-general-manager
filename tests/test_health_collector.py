@@ -25,7 +25,9 @@ from fantasy_state import (
     state_path,
 )
 
-COLLECT = Path(__file__).resolve().parent.parent / "infra" / "health" / "collect.py"
+REPOSITORY = Path(__file__).resolve().parent.parent
+COLLECT = REPOSITORY / "infra" / "health" / "collect.py"
+SHIPPED_CONFIG = REPOSITORY / "openclaw" / "config" / "openclaw.json"
 
 SWID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}"
 ESPN_S2 = "SECRETESPNS2VALUESECRETESPNS2VALUE"
@@ -152,8 +154,7 @@ def test_a_wake_that_stopped_running_is_alarmed_on(
 def test_a_gateway_that_just_started_owes_no_wake_yet(
     collect: ModuleType, home: None
 ) -> None:
-    """Otherwise every deploy and every reboot pages the owner, since a restart
-    pushes the next wake a full interval out."""
+    """Otherwise every deploy and every reboot pages the owner."""
     restarted = _facts(
         collect,
         units=(collect.Unit(GATEWAY, "active", "running", 0, 120.0),),
@@ -174,20 +175,10 @@ def test_the_cadence_is_read_from_the_configuration_that_sets_it(
     collect: ModuleType, tmp_path: Path
 ) -> None:
     """A second copy of the interval would be measured against a value nothing
-    keeps in step with the wake it describes."""
-    config = tmp_path / "openclaw.json"
-    config.write_text(
-        json.dumps({"agents": {"defaults": {"heartbeat": {"every": "6h"}}}}),
-        encoding="utf-8",
-    )
-
-    assert collect.read_tick_interval(config) == SIX_HOURS
+    keeps in step with the wake it describes. Read from the shipped file, since
+    losing it there also silences both credential alarms, which wait on it."""
+    assert collect.read_tick_interval(SHIPPED_CONFIG) == SIX_HOURS
     assert collect.read_tick_interval(tmp_path / "absent.json") is None
-    # A bare number is minutes, which is the runtime's own default unit.
-    assert collect._seconds("90") == 5400
-    assert collect._seconds("30m") == 1800
-    assert collect._seconds("1d") == 86400
-    assert collect._seconds("later") is None
 
 
 def _sessions(tmp_path: Path, index: dict[str, Any]) -> Path:
@@ -250,8 +241,6 @@ def test_the_owner_turn_line_counts_channel_sessions_and_nothing_else(
     state_dir = _sessions(
         tmp_path,
         {
-            "agent:main:main:heartbeat": {"lastInteractionAt": (NOW - 60) * 1000},
-            "agent:main:cron:8271bb2c": {"lastInteractionAt": (NOW - 70) * 1000},
             "agent:main:deploy-20260909-235951": {
                 "lastInteractionAt": (NOW - 80) * 1000
             },
@@ -300,8 +289,10 @@ def _config(tmp_path: Path) -> Path:
                 "agents": {
                     "defaults": {
                         "model": "openai/gpt-5.6-sol",
-                        "heartbeat": {"every": "6h"},
                     }
+                },
+                "plugins": {
+                    "entries": {"agm-context": {"config": {"wakeEveryHours": 6}}}
                 },
                 "channels": {
                     "telegram": {"enabled": True},
@@ -436,8 +427,8 @@ def test_a_credential_renewed_on_the_next_turn_is_not_a_failure_between_wakes(
         )
     ]
 
-    # A reboot pushes the wake that renews it a full interval out, so without
-    # this floor every restart pages the owner once the cadence elapses.
+    # A rebooted gateway has not yet run the wake that renews it, so without
+    # this floor every restart after an outage pages the owner at once.
     rebooted = _facts(
         collect,
         credential=collect.Credential("openai", NOW - 2 * SIX_HOURS),

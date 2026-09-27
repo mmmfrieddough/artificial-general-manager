@@ -1175,9 +1175,8 @@ owned scheduler inventory; prior operational plan results.
     and authorization for retained work.
 12. Derive runtime jobs from actual dates, rules, preferences, phase, and the
     non-exhaustive baseline purpose catalog.
-13. Reconcile only installation-owned jobs: repair missing baseline-purpose
-    work; preserve valid additional agent-created work; retire obsolete or
-    duplicate owned work; preserve unowned jobs.
+13. Reconcile the agent's jobs: repair missing baseline-purpose work; preserve
+    valid additional agent-created work; retire obsolete or duplicate work.
 14. Verify next runs, timezone, purposes, payload minimality, enabled state,
     and duplication. Ensure the next weekly planner exists.
 15. Communicate only useful plan changes, decisions, failures, deadlines, and
@@ -1621,8 +1620,8 @@ draft-board-final
 draft-recap
 ```
 
-Concrete jobs include installation ownership, league, season, purpose,
-instance/scoring period or transaction, timezone, and next run. The agent may
+Concrete jobs include league, season, purpose, instance/scoring period or
+transaction, timezone, and next run. The agent may
 create additional justified recurring or one-shot purposes. Reconciliation
 does not delete one merely because it is absent from the baseline catalog.
 

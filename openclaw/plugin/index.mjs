@@ -6,7 +6,10 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { TOOL, convergeWake, jobsTool } from "./jobs.mjs";
 import { assembleCore } from "./mechanics.mjs";
+
+const SCHEDULER = Symbol.for("agm-context.scheduler");
 
 const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -22,7 +25,8 @@ export function systemContext(repository = REPOSITORY) {
 export default {
   id: "agm-context",
   name: "AGM context",
-  description: "Puts the strategy and the ESPN mechanics core in front of every turn.",
+  description:
+    "Puts the strategy and the ESPN mechanics core in front of every turn, and keeps the agent's scheduled jobs.",
   register(api) {
     // The release runs a copy of this directory and nothing beside it, so the
     // repository is found from `api.rootDir`, the directory the plugin was
@@ -34,6 +38,31 @@ export default {
     api.on("before_prompt_build", () => ({
       prependSystemContext: systemContext(repository),
     }));
+
+    // A service is what the release hands its scheduler to, and only while it
+    // runs. The release builds a turn's tools from another load of this module
+    // than the one whose service it started, so the handle is kept on the
+    // process rather than in this closure, where the tool would never see it.
+    api.registerService({
+      id: "agm-jobs",
+      start(ctx) {
+        globalThis[SCHEDULER] = () => ctx.getCron?.();
+      },
+      stop() {
+        delete globalThis[SCHEDULER];
+      },
+    });
+    const scheduler = () => globalThis[SCHEDULER]?.();
+    api.on("cron_reconciled", async (event) => {
+      if (!event.enabled) return;
+      const cron = scheduler();
+      if (!cron) {
+        api.logger.warn("agm-context: no scheduler to keep the reconciliation wake in");
+        return;
+      }
+      await convergeWake(cron, api.pluginConfig.wakeEveryHours);
+    });
+    api.registerTool(jobsTool(scheduler), { name: TOOL });
   },
 };
 
