@@ -99,9 +99,9 @@ class Recorder:
         lines: Mapping[int, Line],
         at: float,
     ) -> int:
-        # The team is kept with a change rather than being one. An unseen
-        # player compares as no projection, so one first seen unprojected
-        # keeps no row.
+        # Only points and stats decide a change; the team is stored with one
+        # but never makes one. An unseen player compares as no projection, so
+        # one first seen unprojected keeps no row.
         changed = [
             (player_id, line)
             for player_id, line in lines.items()
@@ -215,8 +215,8 @@ def poll(recorder: Recorder, league: int | None, cookie: str | None) -> None:
             season=season, scoring_period=week, lines=lines, at=time.time()
         )
         print(f"week {week}: {len(lines)} players, {changed} changed", flush=True)
-    # After every projection, which needs no login, so cookies ESPN stops
-    # accepting cost the ratings alone.
+    # Last, because the projections need no login: cookies ESPN has stopped
+    # accepting then fail only the ratings.
     if league is not None and cookie is not None:
         for week in weeks:
             answer = fetch(

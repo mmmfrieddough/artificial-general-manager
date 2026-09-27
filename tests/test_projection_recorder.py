@@ -40,7 +40,6 @@ def test_keeps_a_row_only_where_a_projection_changed(
     log = recorder.Recorder(str(path))
     assert log.record(**WEEK, lines={10: (1, 12.5, "a"), 11: NONE}, at=1.0) == 1
     assert log.record(**WEEK, lines={10: (1, 12.5, "a"), 11: NONE}, at=2.0) == 0
-    # A new team alone is not a change; new components alone are.
     assert log.record(**WEEK, lines={10: (2, 12.5, "a"), 11: NONE}, at=3.0) == 0
     assert (
         log.record(**WEEK, lines={10: (2, 12.5, "b"), 11: (1, 4.0, "c")}, at=4.0) == 2
