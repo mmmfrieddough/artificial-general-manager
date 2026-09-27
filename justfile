@@ -222,7 +222,15 @@ agent:
         awk '{ print; fflush() } /\[gateway\] ready/ { ready = 1 } END { exit ready ? 0 : 1 }'
 
 # Send one message to the agent this checkout is running, and print its reply.
-message text:
+message text: (_gateway "message" text)
+
+# The service keys a repeat on the transaction, so the same one again within
+# minutes answers with the earlier turn rather than starting another.
+# Deliver one executed transaction to the agent this checkout is running, as the events service would.
+event transaction period="3": (_gateway "event" transaction period)
+
+[private]
+_gateway kind subject period="":
     #!/usr/bin/env bash
     set -euo pipefail
     if [ ! -f "{{ agm_gateway_port }}" ] || [ ! -f "{{ agm_gateway_token }}" ]; then
@@ -230,16 +238,90 @@ message text:
         exit 1
     fi
     port="$(cat "{{ agm_gateway_port }}")"
-    # `openclaw agent` answers from an embedded agent when the Gateway is
-    # unreachable, which would report on code the gateway under test is not
-    # running. Refusing here is what keeps a reply evidence of this checkout.
     if ! python3 -c 'import socket, sys; socket.create_connection(("127.0.0.1", int(sys.argv[1])), 2).close()' "$port" 2>/dev/null; then
         echo "nothing is listening on 127.0.0.1:$port; start the gateway with: just agent" >&2
         exit 1
     fi
+    if [ -f "{{ agm_secrets }}" ]; then
+        set -a
+        . "{{ agm_secrets }}"
+        set +a
+    fi
+    : "${AGM_OWNER_TELEGRAM_ID:?not found in {{ agm_secrets }}; README.md says what goes in it}"
     export OPENCLAW_GATEWAY_TOKEN="$(cat "{{ agm_gateway_token }}")"
-    export OPENCLAW_GATEWAY_URL="ws://127.0.0.1:$port"
-    export OPENCLAW_CONFIG_PATH="{{ agm_config }}"
-    export OPENCLAW_STATE_DIR="{{ agm_run }}/openclaw"
-    export PATH="{{ justfile_directory() }}/.venv/bin:$PATH"
-    npx openclaw agent --agent main --session-key agent:main:local --message "{{ text }}"
+    export OPENCLAW_GATEWAY_URL="ws://127.0.0.1:$port/"
+    python="{{ justfile_directory() }}/.venv/bin/python"
+    if [ "{{ kind }}" = message ]; then
+    "$python" - "{{ subject }}" <<'ASK'
+    import asyncio
+    import json
+    import os
+    import sys
+    import uuid
+
+    from websockets.asyncio.client import connect
+
+
+    async def request(socket, method, params, seconds=30):
+        request_id = str(uuid.uuid4())
+        await socket.send(json.dumps({"type": "req", "id": request_id, "method": method, "params": params}))
+        async with asyncio.timeout(seconds):
+            while True:
+                frame = json.loads(await socket.recv())
+                if isinstance(frame, dict) and frame.get("type") == "res" and frame.get("id") == request_id:
+                    if not frame.get("ok"):
+                        sys.exit(f"{method}: {frame.get('error')}")
+                    return frame.get("payload")
+
+
+    async def main():
+        async with connect(os.environ["OPENCLAW_GATEWAY_URL"], max_size=None) as socket:
+            await request(socket, "connect", {
+                "minProtocol": 1,
+                "maxProtocol": 4,
+                "client": {"id": "gateway-client", "version": "0.1.0", "platform": "python", "mode": "backend"},
+                "role": "operator",
+                # Only an admin connection may set the originating route below.
+                "scopes": ["operator.admin"],
+                "auth": {"token": os.environ["OPENCLAW_GATEWAY_TOKEN"]},
+            })
+            sent = await request(socket, "chat.send", {
+                "sessionKey": "main",
+                "message": sys.argv[1],
+                # Makes the turn the owner's Telegram message; without `deliver`
+                # the reply is not sent to Telegram.
+                "originatingChannel": "telegram",
+                "originatingTo": os.environ["AGM_OWNER_TELEGRAM_ID"],
+                "idempotencyKey": f"message:{uuid.uuid4()}",
+            })
+            run_id = sent["runId"]
+            await request(socket, "agent.wait", {"runId": run_id, "timeoutMs": 600_000}, seconds=630)
+            history = await request(socket, "chat.history", {"sessionKey": "main", "limit": 50})
+        replies = [
+            block["text"]
+            for message in history["messages"]
+            if message.get("role") == "assistant" and (message.get("__openclaw") or {}).get("runId") == run_id
+            for block in message.get("content") or []
+            if isinstance(block, dict) and block.get("type") == "text"
+        ]
+        print(replies[-1] if replies else "(no reply)")
+
+
+    asyncio.run(main())
+    ASK
+    else
+    # Returns once the Gateway admits the event; the turn's reply, if it has one,
+    # goes to the owner's Telegram chat rather than here.
+    "$python" - "{{ subject }}" "{{ period }}" <<'DELIVER'
+    import asyncio
+    import sys
+
+    from fantasy_events.events import TRANSACTION_EXECUTED, Event
+    from fantasy_events.gateway import configured_delivery
+
+    subject, period = sys.argv[1], int(sys.argv[2])
+    event = Event(kind=TRANSACTION_EXECUTED, subject=subject, scoring_period=period)
+    asyncio.run(configured_delivery()(event))
+    print(f"delivered {subject}")
+    DELIVER
+    fi
