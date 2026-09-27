@@ -4,7 +4,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from .players import Player, StatLine, parse_player, weekly_projection
+from .players import (
+    Player,
+    StatLine,
+    parse_player,
+    weekly_projection,
+    weekly_result,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +29,10 @@ class RosterEntry:
     """The projection ESPN attaches to a roster unasked, for the week the read
     named. Nothing where no week was named, and nothing where ESPN attached
     none for it."""
+
+    result: StatLine | None
+    """What he has scored in that same week so far. Nothing where no week was
+    named, and nothing before his game starts."""
 
 
 @dataclass(frozen=True)
@@ -45,6 +55,11 @@ def _entry(
             if scoring_period is None
             else weekly_projection(entry, season=season, scoring_period=scoring_period)
         ),
+        result=(
+            None
+            if scoring_period is None
+            else weekly_result(entry, season=season, scoring_period=scoring_period)
+        ),
     )
 
 
@@ -54,8 +69,9 @@ def parse_roster(
     """Build one team's roster from its own sub-resource, which answers with
     the team alone rather than with a league document.
 
-    `scoring_period` is the week a projection is kept for; without one no
-    projection is read, since the set ESPN attaches here is its own choice.
+    `scoring_period` is the week a projection and a result are kept for;
+    without one neither is read, since the set ESPN attaches here is its own
+    choice.
     """
     payload = payload or {}
     roster = payload.get("roster")

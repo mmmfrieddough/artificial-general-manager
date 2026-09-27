@@ -132,7 +132,7 @@ async def test_a_week_with_no_data_is_unknown_and_a_scoreless_game_is_zero() -> 
     )
 
     (player,) = players
-    scoreless, unplayed = player.recent_results()
+    scoreless, unplayed = player.recent_results(season=2026, scoring_period=1)
     assert unplayed.surface.scoring_period == 7
     # Both arrive as `appliedTotal: 0.0`, and only the component map separates
     # them.
@@ -162,7 +162,7 @@ async def test_surfaces_are_identified_rather_than_conflated() -> None:
     # The window reaches back across the season boundary, so week 1 alone names
     # two different games.
     assert player.pregame_projection(season=2025, scoring_period=1) is None
-    last_season = player.recent_results()[-1]
+    last_season = player.recent_results(season=2026, scoring_period=1)[-1]
     assert last_season.surface.season == 2025
     assert last_season.surface.scoring_period == 1
     assert last_season.points == pytest.approx(18.4)

@@ -98,6 +98,33 @@ def test_each_slot_carries_the_player_assigned_to_it() -> None:
     assert all(entry.player.stats == () for entry in roster.entries)
 
 
+def test_a_played_game_carries_the_week_s_points() -> None:
+    # The result is keyed by the NFL game rather than the week, so a lookup by
+    # a week id finds nothing and reports a played game as one still to come.
+    body = roster_body(4)
+    entries = body["entries"]
+    assert isinstance(entries, list)
+    entries[0]["playerPoolEntry"]["player"]["stats"].append(
+        {
+            "id": "01401872948",
+            "statSourceId": 0,
+            "statSplitTypeId": 1,
+            "seasonId": 2026,
+            "scoringPeriodId": 1,
+            "externalId": "401872948",
+            "appliedTotal": 35.3,
+            "stats": {"53": 6.0},
+        }
+    )
+
+    roster = parse_roster({"id": 4, "roster": body}, season=SEASON, scoring_period=1)
+
+    played, waiting, _ = roster.entries
+    assert played.result is not None
+    assert played.result.points == 35.3
+    assert waiting.result is None
+
+
 def test_every_team_keeps_its_own_roster() -> None:
     rosters = parse_rosters(
         {

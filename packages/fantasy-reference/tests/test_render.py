@@ -4,7 +4,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import sample_league
-from espn_fantasy import Transaction
+from espn_fantasy import StatKind, Transaction
 from fantasy_data import InactiveState
 from fantasy_reference import (
     CLOSING,
@@ -179,7 +179,7 @@ def test_a_clean_installation_shows_espn_figures_and_claims_no_times() -> None:
 
     text = render(turn)
 
-    assert "proj 18.8," in text
+    assert "pregame proj 18.8," in text
     assert "first seen here" not in text
     assert "last retrieved value" not in text
 
@@ -194,8 +194,8 @@ def test_a_cached_projection_is_marked_where_the_value_is_read() -> None:
         )
     )
 
-    assert "proj 18.8 (last retrieved value)" in text
-    assert text.count("proj 18.8 (last retrieved value)") == 4
+    assert "pregame proj 18.8 (last retrieved value)" in text
+    assert text.count("pregame proj 18.8 (last retrieved value)") == 4
     assert "players: HTTP 503. What appears above was retrieved earlier" in text
 
 
@@ -204,7 +204,7 @@ def test_a_changed_projection_carries_when_this_system_first_saw_it() -> None:
 
     text = render(replace(snapshot(), projection_changes={11: first_seen}))
 
-    assert "proj 18.8 (first seen here Wed 2026-09-23 11:00 UTC)" in text
+    assert "pregame proj 18.8 (first seen here Wed 2026-09-23 11:00 UTC)" in text
     # Every other player's figure is unmarked, so the time is the player's
     # rather than the turn's.
     assert text.count("first seen here") == 1
@@ -236,7 +236,7 @@ def test_a_cached_projection_that_has_moved_says_both() -> None:
     )
 
     assert (
-        "proj 18.8 (last retrieved value,"
+        "pregame proj 18.8 (last retrieved value,"
         " first seen here Wed 2026-09-23 11:00 UTC)" in text
     )
 
@@ -419,3 +419,30 @@ def test_a_trade_carries_no_winning_bid() -> None:
 
 def test_no_block_at_all_where_the_history_was_never_read() -> None:
     assert "MATERIAL EVENTS" not in render(snapshot())
+
+
+def test_the_period_in_play_is_scored_apart_from_the_weeks_before_it() -> None:
+    # Listed among the recent results, this week's points read as a week
+    # already closed, and the projection beside them reads as a live one.
+    turn = snapshot()
+    assert turn.figures is not None
+    played = replace(
+        turn.figures,
+        players=tuple(
+            replace(
+                one,
+                stats=(
+                    *one.stats,
+                    sample_league.weekly_line(
+                        StatKind.ACTUAL, sample_league.SCORING_PERIOD, 35.3
+                    ),
+                ),
+            )
+            for one in turn.figures.players
+        ),
+    )
+
+    text = render(replace(turn, figures=played))
+
+    assert "pregame proj 18.8, scored 35.3 so far, recent p2 21.0" in text
+    assert "p3 35.3" not in text

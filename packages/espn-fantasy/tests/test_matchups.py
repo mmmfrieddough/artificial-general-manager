@@ -4,11 +4,22 @@ import pytest
 from espn_fantasy.matchups import parse_league_schedule
 
 
-def side(team_id: int, *, projected: float | None = None) -> dict[str, object]:
-    entry: dict[str, object] = {"teamId": team_id, "totalPoints": 0.0}
-    if projected is not None:
-        entry["totalProjectedPoints"] = projected
-    return entry
+def side(team_id: int, *, points: float = 0.0) -> dict[str, object]:
+    return {"teamId": team_id, "totalPoints": points}
+
+
+def in_play(
+    team_id: int, *, pregame: float, scored: float, projected: float
+) -> dict[str, object]:
+    """A side of the period in progress, as ESPN serves it before the period
+    is scored."""
+    return {
+        "teamId": team_id,
+        "totalPoints": 0.0,
+        "totalPointsLive": scored,
+        "totalProjectedPoints": pregame,
+        "totalProjectedPointsLive": projected,
+    }
 
 
 def payload() -> dict[str, object]:
@@ -24,15 +35,15 @@ def payload() -> dict[str, object]:
             {
                 "id": 1,
                 "matchupPeriodId": 1,
-                "home": side(1),
-                "away": side(2),
-                "winner": "UNDECIDED",
+                "home": side(1, points=110.4),
+                "away": side(2, points=96.3),
+                "winner": "HOME",
             },
             {
                 "id": 2,
                 "matchupPeriodId": 2,
-                "home": side(1, projected=124.4),
-                "away": side(2, projected=118.2),
+                "home": in_play(1, pregame=115.3, scored=63.7, projected=144.1),
+                "away": in_play(2, pregame=102.6, scored=0.0, projected=102.6),
                 "winner": "UNDECIDED",
             },
             {
@@ -50,10 +61,24 @@ def test_a_period_espn_does_not_project_carries_no_projection() -> None:
     schedule = parse_league_schedule(payload())
 
     (current,) = schedule.current()
-    assert current.home.projected_points == 124.4
+    assert current.home.projected_points == 144.1
     # Zero here would be indistinguishable from a team ESPN projects to score none.
     (future,) = schedule.for_matchup_period(3)
     assert future.home.projected_points is None
+    assert future.home.pregame_projected_points is None
+
+
+def test_a_period_in_play_reports_the_running_score_rather_than_the_zero() -> None:
+    # ESPN leaves `totalPoints` at zero and the pregame projection standing
+    # until the period is scored, which reads as a week nobody has played.
+    schedule = parse_league_schedule(payload())
+
+    (current,) = schedule.current()
+    assert current.home.points == 63.7
+    assert current.home.projected_points == 144.1
+    assert current.home.pregame_projected_points == 115.3
+    (past,) = schedule.for_matchup_period(1)
+    assert past.home.points == 110.4
 
 
 def test_a_matchup_period_can_cover_more_than_one_week() -> None:
