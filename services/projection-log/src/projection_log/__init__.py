@@ -6,7 +6,7 @@ The record is for the owner's own analysis: nothing the agent reads carries it.
 import asyncio
 import logging
 import sqlite3
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from time import time
 
@@ -86,18 +86,14 @@ class ProjectionLog:
         at: float,
     ) -> int:
         """Keep one poll of a week, returning how many projections changed."""
-        changed = []
-        for player_id, value in points.items():
-            key = (season, league_id, scoring_period, player_id)
-            if key in self._latest:
-                if self._latest[key] == value:
-                    continue
-            elif value is None:
-                # Never projected is not a withdrawal.
-                continue
-            changed.append((player_id, value))
-        self._connection.execute("BEGIN")
-        try:
+        # A player never projected reads as None, so it is not a withdrawal.
+        changed = [
+            (player_id, value)
+            for player_id, value in points.items()
+            if self._latest.get((season, league_id, scoring_period, player_id)) != value
+        ]
+        with self._connection:
+            self._connection.execute("BEGIN")
             self._connection.executemany(
                 "INSERT INTO projections"
                 " (seen_at, season, league_id, scoring_period, player_id, points)"
@@ -113,10 +109,6 @@ class ProjectionLog:
                 " VALUES (?, ?, ?, ?, ?)",
                 (at, season, league_id, scoring_period, len(points)),
             )
-            self._connection.execute("COMMIT")
-        except BaseException:
-            self._connection.execute("ROLLBACK")
-            raise
         for player_id, value in changed:
             self._latest[(season, league_id, scoring_period, player_id)] = value
         return len(changed)
@@ -162,16 +154,11 @@ async def poll(http: EspnHttpClient, log: ProjectionLog) -> None:
         )
 
 
-async def serve(
-    *,
-    polls: int | None = None,
-    sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
-) -> None:
-    # No shared cache: every read here is fresh, and the observation record
-    # beneath that cache would keep each multi-megabyte pool it saw.
+async def serve() -> None:
+    # No shared cache: nothing else makes these requests, ESPN never answers
+    # them 304, and the observation record beneath it would keep every pool.
     http = EspnHttpClient(credentials=read_credentials)
     log: ProjectionLog | None = None
-    attempts = 0
     try:
         while True:
             try:
@@ -191,10 +178,7 @@ async def serve(
                 sqlite3.Error,
             ) as failure:
                 _logger.warning("poll failed", extra={"detail": str(failure)})
-            attempts += 1
-            if polls is not None and attempts >= polls:
-                return
-            await sleep(POLL_INTERVAL)
+            await asyncio.sleep(POLL_INTERVAL)
     finally:
         await http.aclose()
         if log is not None:
