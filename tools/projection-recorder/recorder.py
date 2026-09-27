@@ -17,6 +17,8 @@ GAME = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl"
 DEFAULTS = GAME + "/seasons/{season}/segments/0/leaguedefaults/3"
 """ESPN's PPR league template, readable without logging in. Its projections
 share their stat lines with every league's, so they change at the same moment."""
+LEAGUE = GAME + "/seasons/{season}/segments/0/leagues/{league}"
+"""Opponent ratings come only from a league, and only to one of its members."""
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -38,26 +40,54 @@ CREATE TABLE IF NOT EXISTS projections (
     season         INTEGER NOT NULL,
     scoring_period INTEGER NOT NULL,
     player_id      INTEGER NOT NULL,
-    points         REAL
+    points         REAL,
+    pro_team_id    INTEGER,
+    stats          TEXT
+);
+CREATE TABLE IF NOT EXISTS ratings (
+    seen_at        REAL NOT NULL,
+    season         INTEGER NOT NULL,
+    scoring_period INTEGER NOT NULL,
+    ratings        TEXT NOT NULL
 );
 """
+ADDED_COLUMNS = {"pro_team_id": "INTEGER", "stats": "TEXT"}
+
+type Line = tuple[int | None, float | None, str | None]
+"""A player's NFL team, projected points, and projected stat components as
+JSON, at one read."""
 
 
 class Recorder:
-    """A row per week read, and a row only where a projection changed.
+    """A row per week read, and a row only where a projection or the ratings
+    changed.
 
-    Null is a projection ESPN withdrew.
+    Null points are a projection ESPN withdrew.
     """
 
     def __init__(self, path: str) -> None:
         self._connection = sqlite3.connect(path, isolation_level=None)
         self._connection.execute("PRAGMA journal_mode = WAL")
         self._connection.executescript(SCHEMA)
-        self._latest: dict[tuple[int, int, int], float | None] = {
-            (season, period, player_id): points
-            for season, period, player_id, points in self._connection.execute(
-                "SELECT season, scoring_period, player_id, points"
+        present = {
+            row[1] for row in self._connection.execute("PRAGMA table_info(projections)")
+        }
+        for column, kind in ADDED_COLUMNS.items():
+            if column not in present:
+                self._connection.execute(
+                    f"ALTER TABLE projections ADD COLUMN {column} {kind}"
+                )
+        self._latest: dict[tuple[int, int, int], tuple[float | None, str | None]] = {
+            (season, period, player_id): (points, stats)
+            for season, period, player_id, points, stats in self._connection.execute(
+                "SELECT season, scoring_period, player_id, points, stats"
                 " FROM projections ORDER BY rowid"
+            )
+        }
+        self._ratings: dict[tuple[int, int], str] = {
+            (season, period): ratings
+            for season, period, ratings in self._connection.execute(
+                "SELECT season, scoring_period, ratings FROM ratings ORDER BY rowid"
             )
         }
 
@@ -66,35 +96,50 @@ class Recorder:
         *,
         season: int,
         scoring_period: int,
-        points: Mapping[int, float | None],
+        lines: Mapping[int, Line],
         at: float,
     ) -> int:
-        # An unseen player compares as None, so one first seen unprojected
-        # keeps no row.
+        # Only points and stats decide a change; the team is stored with one
+        # but never makes one. An unseen player compares as no projection, so
+        # one first seen unprojected keeps no row.
         changed = [
-            (player_id, value)
-            for player_id, value in points.items()
-            if self._latest.get((season, scoring_period, player_id)) != value
+            (player_id, line)
+            for player_id, line in lines.items()
+            if self._latest.get((season, scoring_period, player_id), (None, None))
+            != line[1:]
         ]
         with self._connection:
             self._connection.execute("BEGIN")
             self._connection.executemany(
-                "INSERT INTO projections"
-                " (seen_at, season, scoring_period, player_id, points)"
-                " VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO projections (seen_at, season, scoring_period,"
+                " player_id, points, pro_team_id, stats)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
                 [
-                    (at, season, scoring_period, player_id, value)
-                    for player_id, value in changed
+                    (at, season, scoring_period, player_id, points, team, stats)
+                    for player_id, (team, points, stats) in changed
                 ],
             )
             self._connection.execute(
                 "INSERT INTO polls (polled_at, season, scoring_period, players)"
                 " VALUES (?, ?, ?, ?)",
-                (at, season, scoring_period, len(points)),
+                (at, season, scoring_period, len(lines)),
             )
-        for player_id, value in changed:
-            self._latest[(season, scoring_period, player_id)] = value
+        for player_id, line in changed:
+            self._latest[(season, scoring_period, player_id)] = line[1:]
         return len(changed)
+
+    def record_ratings(
+        self, *, season: int, scoring_period: int, ratings: str, at: float
+    ) -> bool:
+        if self._ratings.get((season, scoring_period)) == ratings:
+            return False
+        self._connection.execute(
+            "INSERT INTO ratings (seen_at, season, scoring_period, ratings)"
+            " VALUES (?, ?, ?, ?)",
+            (at, season, scoring_period, ratings),
+        )
+        self._ratings[(season, scoring_period)] = ratings
+        return True
 
     def close(self) -> None:
         self._connection.close()
@@ -117,25 +162,37 @@ def fetch(url: str, headers: Mapping[str, str] | None = None) -> Any:
     return json.loads(body)
 
 
-def projections(payload: Any, stat_id: str) -> dict[int, float | None]:
-    """Each player's projection under `stat_id`, None where ESPN has none.
+def projections(payload: Any, stat_id: str) -> dict[int, Line]:
+    """Each player's line under `stat_id`, with no projection where ESPN has none.
 
     A record with no stat components carries a total of zero that means no
     projection rather than a projected zero.
     """
-    points: dict[int, float | None] = {}
+    lines: dict[int, Line] = {}
     for entry in payload["players"]:
         player = entry["player"]
-        line = next((s for s in player.get("stats") or () if s["id"] == stat_id), None)
-        points[player["id"]] = line["appliedTotal"] if line and line["stats"] else None
-    return points
+        record = next(
+            (s for s in player.get("stats") or () if s["id"] == stat_id), None
+        )
+        if record and record["stats"]:
+            points, stats = record["appliedTotal"], canonical(record["stats"])
+        else:
+            points, stats = None, None
+        lines[player["id"]] = (player.get("proTeamId"), points, stats)
+    return lines
 
 
-def poll(recorder: Recorder) -> None:
+def canonical(value: Any) -> str:
+    """One spelling per value, so an unchanged block compares equal."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"))
+
+
+def poll(recorder: Recorder, league: int | None, cookie: str | None) -> None:
     game = fetch(GAME)
     season = game["currentSeason"]["id"]
     first = game["currentSeason"]["currentScoringPeriod"]["id"]
-    for week in range(first, min(first + WEEKS, LAST_PROJECTED_WEEK + 1)):
+    weeks = range(first, min(first + WEEKS, LAST_PROJECTED_WEEK + 1))
+    for week in weeks:
         # Source 1 (projected), split 1 (one week), then season and week.
         stat_id = f"11{season}{week}"
         # ESPN refuses a recent-results window of zero, and naming the
@@ -153,11 +210,27 @@ def poll(recorder: Recorder) -> None:
             + f"?view=kona_player_info&scoringPeriodId={week}",
             {"X-Fantasy-Filter": json.dumps(fantasy_filter)},
         )
-        points = projections(payload, stat_id)
+        lines = projections(payload, stat_id)
         changed = recorder.record(
-            season=season, scoring_period=week, points=points, at=time.time()
+            season=season, scoring_period=week, lines=lines, at=time.time()
         )
-        print(f"week {week}: {len(points)} players, {changed} changed", flush=True)
+        print(f"week {week}: {len(lines)} players, {changed} changed", flush=True)
+    # Last, because the projections need no login: cookies ESPN has stopped
+    # accepting then fail only the ratings.
+    if league is not None and cookie is not None:
+        for week in weeks:
+            answer = fetch(
+                LEAGUE.format(season=season, league=league)
+                + f"?view=mPositionalRatings&scoringPeriodId={week}",
+                {"Cookie": cookie},
+            )
+            if recorder.record_ratings(
+                season=season,
+                scoring_period=week,
+                ratings=canonical(answer["positionAgainstOpponent"]),
+                at=time.time(),
+            ):
+                print(f"week {week}: ratings changed", flush=True)
 
 
 def main() -> None:
@@ -167,12 +240,23 @@ def main() -> None:
         "--ping", default=os.environ.get("PING_URL"), help="Healthchecks ping URL"
     )
     parser.add_argument("--once", action="store_true", help="poll once and exit")
+    parser.add_argument("--league", type=int, help="league to read ratings from")
+    parser.add_argument(
+        "--cookies", help='JSON file of a member\'s {"swid": ..., "espn_s2": ...}'
+    )
     args = parser.parse_args()
+    if (args.league is None) != (args.cookies is None):
+        parser.error("--league and --cookies go together")
+    cookie = None
+    if args.cookies:
+        with open(args.cookies, encoding="utf-8") as file:
+            pair = json.load(file)
+        cookie = f"SWID={pair['swid']}; espn_s2={pair['espn_s2']}"
 
     recorder = Recorder(args.database)
     while True:
         try:
-            poll(recorder)
+            poll(recorder, args.league, cookie)
             if args.ping:
                 urllib.request.urlopen(args.ping, timeout=10).close()
         except (

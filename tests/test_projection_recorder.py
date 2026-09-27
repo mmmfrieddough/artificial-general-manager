@@ -23,11 +23,14 @@ def recorder() -> ModuleType:
     return module
 
 
-def rows(path: Path) -> list[tuple[float, int, float | None]]:
+def rows(path: Path) -> list[tuple[float, int, float | None, str | None]]:
     with sqlite3.connect(path) as connection:
         return connection.execute(
-            "SELECT seen_at, player_id, points FROM projections ORDER BY rowid"
+            "SELECT seen_at, player_id, points, stats FROM projections ORDER BY rowid"
         ).fetchall()
+
+
+NONE = (1, None, None)
 
 
 def test_keeps_a_row_only_where_a_projection_changed(
@@ -35,17 +38,20 @@ def test_keeps_a_row_only_where_a_projection_changed(
 ) -> None:
     path = tmp_path / "log.sqlite3"
     log = recorder.Recorder(str(path))
-    assert log.record(**WEEK, points={10: 12.5, 11: None}, at=1.0) == 1
-    assert log.record(**WEEK, points={10: 12.5, 11: None}, at=2.0) == 0
-    assert log.record(**WEEK, points={10: 13.0, 11: 4.0}, at=3.0) == 2
-    assert log.record(**WEEK, points={10: None, 11: 4.0}, at=4.0) == 1
+    assert log.record(**WEEK, lines={10: (1, 12.5, "a"), 11: NONE}, at=1.0) == 1
+    assert log.record(**WEEK, lines={10: (1, 12.5, "a"), 11: NONE}, at=2.0) == 0
+    assert log.record(**WEEK, lines={10: (2, 12.5, "a"), 11: NONE}, at=3.0) == 0
+    assert (
+        log.record(**WEEK, lines={10: (2, 12.5, "b"), 11: (1, 4.0, "c")}, at=4.0) == 2
+    )
+    assert log.record(**WEEK, lines={10: NONE, 11: (1, 4.0, "c")}, at=5.0) == 1
     log.close()
 
     assert rows(path) == [
-        (1.0, 10, 12.5),
-        (3.0, 10, 13.0),
-        (3.0, 11, 4.0),
-        (4.0, 10, None),
+        (1.0, 10, 12.5, "a"),
+        (4.0, 10, 12.5, "b"),
+        (4.0, 11, 4.0, "c"),
+        (5.0, 10, None, None),
     ]
 
 
@@ -54,18 +60,22 @@ def test_a_restart_compares_against_what_was_kept(
 ) -> None:
     path = tmp_path / "log.sqlite3"
     first = recorder.Recorder(str(path))
-    first.record(**WEEK, points={10: 12.5}, at=1.0)
+    first.record(**WEEK, lines={10: (1, 12.5, "a")}, at=1.0)
+    first.record_ratings(**WEEK, ratings="r", at=1.0)
     first.close()
 
     second = recorder.Recorder(str(path))
-    assert second.record(**WEEK, points={10: 12.5}, at=2.0) == 0
-    assert (
-        second.record(**{**WEEK, "scoring_period": 5}, points={10: 12.5}, at=2.0) == 1
-    )
+    assert second.record(**WEEK, lines={10: (1, 12.5, "a")}, at=2.0) == 0
+    week5 = {**WEEK, "scoring_period": 5}
+    assert second.record(**week5, lines={10: (1, 12.5, "a")}, at=2.0) == 1
+    assert not second.record_ratings(**WEEK, ratings="r", at=2.0)
+    assert second.record_ratings(**week5, ratings="r", at=2.0)
+    assert second.record_ratings(**WEEK, ratings="s", at=3.0)
     second.close()
 
     with sqlite3.connect(path) as connection:
         assert connection.execute("SELECT COUNT(*) FROM polls").fetchone() == (3,)
+        assert connection.execute("SELECT COUNT(*) FROM ratings").fetchone() == (3,)
 
 
 def test_an_empty_line_is_no_projection(recorder: ModuleType) -> None:
@@ -95,4 +105,8 @@ def test_an_empty_line_is_no_projection(recorder: ModuleType) -> None:
             },
         ]
     }
-    assert recorder.projections(payload, "1120264") == {1: 9.5, 2: None, 3: None}
+    assert recorder.projections(payload, "1120264") == {
+        1: (None, 9.5, '{"53":4.0}'),
+        2: (None, None, None),
+        3: (None, None, None),
+    }
