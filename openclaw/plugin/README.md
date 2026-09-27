@@ -87,9 +87,7 @@ tools from another load of this module than the one whose service it started.
 The handle is therefore kept on the process rather than in the module, and a
 tool holding it in a closure reports a scheduler that is not running. The wake
 is converged when the scheduler reports itself reconciled, at every Gateway
-start, so a changed cadence or message reaches the job on the next restart. The
-same moment carries over any job the release's own scheduler tool made before
-it was denied.
+start, so a changed cadence or message reaches the job on the next restart.
 
 ## Where it is installed from
 

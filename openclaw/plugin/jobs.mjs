@@ -51,29 +51,22 @@ async function owned(cron) {
   return (await cron.list({ includeDisabled: true })).filter((job) => job.declarationKey?.startsWith(JOB_KEY));
 }
 
-// A job the release's own scheduler tool made runs detached under the tool list
-// it was made with, and since that tool is denied nothing can list or retire
-// it. One still ahead is carried over under its name, and the rest removed.
-export async function adoptNativeJobs(cron) {
-  const native = (await cron.list({ includeDisabled: true })).filter(
-    (job) => job.scheduledToolPolicy?.mode === "account",
-  );
-  for (const job of native) {
-    const at = job.schedule?.kind === "at" ? job.schedule.at : undefined;
-    if (job.enabled !== false && at && Date.parse(at) > Date.now() && job.payload?.message) {
-      await schedule(cron, { name: job.name, at, instruction: job.payload.message });
-    }
-    await cron.remove(job.id);
+async function schedule(cron, { name, at, cron: expr, tz, instruction }) {
+  if (!name || !instruction) throw new Error("schedule needs a name and an instruction");
+  if (Boolean(at) === Boolean(expr)) throw new Error("schedule needs either an at or a cron, not both");
+  let when;
+  if (at) {
+    const due = Date.parse(at);
+    if (Number.isNaN(due)) throw new Error(`at is not an instant: ${at}`);
+    // The scheduler runs a past instant at once, so an anchor already passed
+    // would fire again every time a wake schedules it.
+    if (due <= Date.now()) throw new Error(`at is already past: ${at}`);
+    when = { schedule: { kind: "at", at }, deleteAfterRun: true, text: `due ${at}` };
+  } else {
+    // Without a zone the expression is read in the host's, which is not the owner's.
+    if (!tz) throw new Error("a cron needs a tz");
+    when = { schedule: { kind: "cron", expr, tz }, text: `recurring ${expr} (${tz})` };
   }
-}
-
-async function schedule(cron, { name, at, instruction }) {
-  if (!name || !at || !instruction) throw new Error("schedule needs a name, an at, and an instruction");
-  const due = Date.parse(at);
-  if (Number.isNaN(due)) throw new Error(`at is not an instant: ${at}`);
-  // The scheduler runs a past instant at once, so an anchor already passed would
-  // fire again every time a wake schedules it.
-  if (due <= Date.now()) throw new Error(`at is already past: ${at}`);
   // Replaced outright rather than converged by its key, which would keep a
   // failed job disabled and list the instruction it was first given.
   const existing = (await owned(cron)).find((job) => job.name === name);
@@ -82,20 +75,22 @@ async function schedule(cron, { name, at, instruction }) {
     declarationKey: `${JOB_KEY}${name}`,
     name,
     description: instruction,
-    schedule: { kind: "at", at },
-    deleteAfterRun: true,
-    ...command([INJECT, `Scheduled job ${name}, due ${at}: ${instruction}`]),
+    schedule: when.schedule,
+    ...(when.deleteAfterRun ? { deleteAfterRun: true } : {}),
+    ...command([INJECT, `Scheduled job ${name}, ${when.text}: ${instruction}`]),
   });
-  return { scheduled: name, at };
+  return { scheduled: name, ...(at ? { at } : { cron: expr, tz }) };
 }
 
 async function list(cron) {
   return {
     jobs: (await owned(cron)).map((job) => ({
       name: job.name,
-      at: job.schedule?.at,
+      ...(job.schedule?.kind === "cron"
+        ? { cron: job.schedule.expr, tz: job.schedule.tz }
+        : { at: job.schedule?.at }),
       instruction: job.description,
-      // A one-shot left disabled is one whose delivery failed.
+      // A job left disabled is one whose delivery kept failing.
       ...(job.enabled === false ? { failed: job.state?.lastError ?? true } : {}),
     })),
   };
@@ -115,7 +110,7 @@ export function jobsTool(scheduler) {
   return {
     name: TOOL,
     description:
-      "Schedule, list, or cancel a job that brings an instruction back to this conversation at a set instant. A job's name is its identity: scheduling a name that already exists moves that job to the new instant and instruction rather than adding a second one. A job that comes due while a turn is running joins that turn.",
+      "Schedule, list, or cancel a job that brings an instruction back to this conversation, once at an instant or on a recurring schedule. A job's name is its identity: scheduling a name that already exists replaces that job rather than adding a second one. A job that comes due while a turn is running joins that turn.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -124,8 +119,13 @@ export function jobsTool(scheduler) {
         name: { type: "string", description: "The job's identity, for schedule and cancel." },
         at: {
           type: "string",
-          description: "For schedule: the instant it comes due, as ISO 8601 with an offset. Not in the past.",
+          description: "For a one-off job: the instant it comes due, as ISO 8601 with an offset. Not in the past.",
         },
+        cron: {
+          type: "string",
+          description: "For a recurring job, instead of at: a five-field cron expression, such as 0 9 * * 2 for Tuesdays at 9:00.",
+        },
+        tz: { type: "string", description: "With cron: the IANA time zone it is read in." },
         instruction: { type: "string", description: "For schedule: what the turn it starts should do." },
       },
       required: ["action"],

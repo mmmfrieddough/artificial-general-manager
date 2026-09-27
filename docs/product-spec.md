@@ -1538,11 +1538,11 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   one-shot jobs that are absent from the baseline purpose catalog. It must
   record their purpose and retire them when expired, duplicated, or no longer
   useful.
-- The native scheduler tool must not be exposed to the deployed
-  agent. The agent schedules through the context plugin's `jobs` tool, which
-  schedules, lists, and cancels one-shots at an instant, holds each job by
-  name, and is not owner-gated (ADR 0080). The release's scheduler keeps the
-  timing and runs every job as a command that injects it into the main session.
+- The native scheduler tool must not be exposed to the deployed agent. The agent
+  schedules through the context plugin's `jobs` tool, which schedules, lists,
+  and cancels jobs, once at an instant or recurring, holds each job by name, and
+  is not owner-gated (ADR 0080). The release's scheduler keeps the timing and
+  runs every job as a command that injects it into the main session.
 - `commands.ownerAllowFrom` must name the owner, which makes the owner's
   Telegram messages owner turns. An injection is an owner turn by its
   connection's scope, and a turn joins another only when their tool authority

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { TOOL, adoptNativeJobs, convergeWake, jobsTool } from "./jobs.mjs";
+import { TOOL, convergeWake, jobsTool } from "./jobs.mjs";
 import { assembleCore } from "./mechanics.mjs";
 
 const SCHEDULER = Symbol.for("agm-context.scheduler");
@@ -61,7 +61,6 @@ export default {
         return;
       }
       await convergeWake(cron, api.pluginConfig.wakeEveryHours);
-      await adoptNativeJobs(cron);
     });
     api.registerTool(jobsTool(scheduler), { name: TOOL });
   },

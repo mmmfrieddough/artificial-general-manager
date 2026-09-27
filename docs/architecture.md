@@ -1039,11 +1039,12 @@ backstop.
 
 The agent schedules through `jobs`, a narrow tool the repository's context
 plugin contributes, and the native scheduler tool is denied (ADR 0080). `jobs`
-schedules, lists, and cancels one-shots at an instant. A job's name is its
-identity, so scheduling the same name again moves that job, and the tool shows
-and changes only the jobs it made. It is not owner-gated, so the reconciliation
-wake has it. The model sets a job's name, instant, and instruction, and nothing
-about what the job runs or where it delivers.
+schedules, lists, and cancels jobs, once at an instant or recurring on a cron
+expression. A job's name is its identity, so scheduling the same name again
+moves that job, and the tool shows and changes only the jobs it made. It is not
+owner-gated, so the reconciliation wake has it. The model sets a job's name,
+schedule, and instruction, and nothing about what the job runs or where it
+delivers.
 
 The release's scheduler keeps timing, persistence, restart catch-up, run
 history, and failure alerts. Every job is a command job: when it comes due the

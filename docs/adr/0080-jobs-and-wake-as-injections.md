@@ -42,9 +42,10 @@ does is urgent enough to interrupt the owner's conversation, and waiting keeps
 the slot a busy skip would lose.
 
 **A narrow tool from the repository's plugin replaces the native one.** It
-schedules, lists, and cancels, holds jobs by name, and is not owner-gated, so
-the wake has it. The plugin also keeps the wake itself in the scheduler,
-converging it at every start, and its cadence is plugin configuration.
+schedules one-off and recurring jobs, lists and cancels them, holds jobs by
+name, and is not owner-gated, so the wake has it. The plugin also keeps the wake
+itself in the scheduler, converging it at every start, and its cadence is plugin
+configuration.
 
 **The heartbeat is off, and the native scheduler is denied.** The native tool
 cannot make a command job, and an owner turn holding it could rewrite what an
@@ -58,14 +59,11 @@ existing one runs.
   failure alert to the owner, and the injector retries for a minute first to
   cover a job caught up before the gateway accepts connections.
 - A job due while the gateway was down fires on the next start however late.
-  Its message carries the instant it was due.
+  A one-off job's message carries the instant it was due.
 - The plugin now contributes a model-visible tool, which ADR 0064 admitted it
   without.
-- The tool makes one-shots only, which is all anything schedules today. The
-  weekly plan the specifications still describe would bring recurrence with it.
-- A job the native tool made before this runs the old way and nothing can reach
-  it, so the plugin carries each one still ahead over under its name at the next
-  start and removes the rest.
+- Jobs the native tool made before this run the old way until they are spent.
+  Nothing carries them over.
 
 ## Alternatives rejected
 
