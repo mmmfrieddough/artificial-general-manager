@@ -158,10 +158,20 @@ were `replace /statistics/{playerId}/stats/{statId}`, a stat changing in play.
 
 **Derived.** A consumer holding the football checkpoint and the league's
 scoring settings can keep every player's league-scored points current from this
-topic alone, with no call to the league API. **Untested:** the football topic
-itself pushing a `/statistics` patch during play, since no NFL game was live when
-it was read. The checkpoint's shape and the baseball topic's behaviour are the
-evidence it will.
+topic alone, with no call to the league API.
+
+**Observed**, September 27, 2026, across the 1:00 PM and 4:05 PM EDT games.
+In five minutes of the first, the football topic pushed 63 patches, 1,191 operations, and 246 of them
+touched `/statistics/{playerId}/stats/{statId}`: 221 `replace`, 23 `copy`, one
+`move` and one `remove`. A player's first statistic of the game arrived as an
+`add` of his whole `/statistics/{playerId}` entry, five times. A consumer needs
+all of RFC 6902 rather than `replace` alone. A play's statistics arrived in the
+same push as its `lastPlay/text` or up to about ten seconds after it, in steps
+of the roughly three seconds between pushes: over 665 plays in the 4:05 PM
+games, 205 in the same push, 227 one push later, 134 two later and 40 three
+later. The kickoff itself arrives as a patch: `/events/{n}/status` to `"in"`
+with `fullStatus/type/name` `STATUS_IN_PROGRESS`, at 4:05:33 PM for a game
+scheduled for 4:05.
 
 **Derived, from the page bundle read September 25, 2026.** This is how the
 FantasyCast page keeps its matchups live. It reads the league once on load, in
@@ -333,6 +343,33 @@ fields zeroed: `period: 0`, `clock: "0:00"`, `percentComplete: 0`,
 `status: "pre"`. A finished one carries `status: "post"` with `lastPlay`,
 `drive` and `scoringPlays` fully populated. The feed is therefore not dormant
 between games; the client is.
+
+**Observed**, September 27, 2026, during play: **`pbpOnly=true` empties
+`statistics`.** The request above returned `"statistics": {}` with nine games in
+progress. The same request without `pbpOnly` returned 634 entries, 466 KB
+against 346 KB. Dropping `useMap=true` as well returned `statistics` as a list
+rather than an object keyed by player id; that body was not kept. Whether the
+page's own request always carries `pbpOnly` is **untested**; the stat lines
+§1.4.1 matched against the league read came from the FastCast checkpoint, not
+this request.
+
+**Observed**, the same afternoon, over 46 reads two minutes apart without
+`pbpOnly`: **the feed runs about one read behind.** Where a player's points on
+this feed differed from the league read made the same second, 150 of 152 times
+the feed held a figure the league had already shown at an earlier read. No `Age`
+header came back beside `max-age=1`.
+
+**Observed, the same reads: `drive` is the latest drive, not necessarily the
+current possession.**
+
+| `drive` state | In-progress readings | What `teamId` and `isRedZone` mean |
+|---|---|---|
+| No `end` | 282 | `teamId` is the team with the ball and `isRedZone` agrees with `lastPlay.end.yardsToEndzone` of 20 or less, both at once on 278 of 282. The four exceptions each came at a change of possession: after a punt and a lost fumble `teamId` still named the team that gave up the ball while `lastPlay.end.team` named the next one; after a made field goal `isRedZone` read `false` at `yardsToEndzone` 0; and before the opening kickoff there was no drive at all |
+| `end` set | 99, and 48 of 50 at halftime | The drive has finished and no new one has begun. Both fields describe the finished drive: 15 halftime readings carried `isRedZone: true` from a drive that had already ended |
+
+`lastPlay.end` carries `team`, `yardsToEndzone`, `possessionText` (`NYJ 17`)
+and `downDistanceText` (`2nd & 4 at NYJ 17`), so where they differ it is the
+fresher statement of who has the ball and where.
 
 `cache-control: max-age=1` says the origin expects this to be re-read often. It
 is not a pacing signal, and no `Polling-Interval` accompanies it, so there is no
