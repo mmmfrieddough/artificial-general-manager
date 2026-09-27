@@ -1322,7 +1322,8 @@ def build_server(
         `scoring_period` names, which it does not revise as games are played.
         It is null where ESPN published no figure, which is never the same as
         zero. `current_period_points` is what the player has scored in that
-        period so far, and it is null until his game starts. Any other
+        period so far. It is null before his game and wherever ESPN has posted
+        no score for it yet, which is not a score of zero. Any other
         period, and every other figure, comes from `espn_get_players`.
         """
         installation = read_installation()
@@ -1489,10 +1490,11 @@ def build_server(
         only forecast there is: where it is absent nothing may stand in for it.
         ESPN does not revise it as games are played.
         `current_period_points` is what the player has scored so far in the
-        period the league is on, whichever period was asked for, and it is
-        null until his game starts. `season_projected_points` is a full-season
-        total carrying no injury discount. `season_points` is what the player
-        has actually scored this season, the period in progress included.
+        period the league is on, whichever period was asked for. It is null
+        before his game and wherever ESPN has posted no score for it yet.
+        `season_projected_points` is a full-season total carrying no injury
+        discount. `season_points` is what the player has actually scored this
+        season, a game already played in the period in progress included.
         `recent` is the periods before the one the league is on, newest first,
         reaching into last season to fill the window, which is why each one
         names its season.

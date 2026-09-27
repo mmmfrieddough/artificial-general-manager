@@ -375,7 +375,7 @@ here, and whether a member can lack `firstName` and `lastName` in `mTeam`.
 | `player.lastNewsDate`, `…lastVideoDate` | both | yes | always | Freshness of ESPN's own coverage |
 | `player.draftRanksByRankType` | `kona_player_info` | yes | always | Format-keyed ranks, not league-computed (`espn-draft-api.md` §9) |
 | `player.stats[]` | both | yes | see §4.4 | Projections and actuals |
-| `player.stats[]` under `mRoster` | `mRoster` | yes | always | **The set is ESPN's choice, not the caller's.** No `X-Fantasy-Filter` applies to this view, and it returned 318 records across four 16-player rosters in preseason: season actual and season projection for 2025 and 2026, and a weekly projection whose `externalId` is the `{season}{period}` form rather than the game id §4.4 records for a weekly actual. Whether an in-season weekly actual arrives here keyed by game id is **unobserved** |
+| `player.stats[]` under `mRoster` | `mRoster` | yes | always | **The set is ESPN's choice, not the caller's.** No `X-Fantasy-Filter` applies to this view, and it returned 318 records across four 16-player rosters in preseason: season actual and season projection for 2025 and 2026, and a weekly projection whose `externalId` is the `{season}{period}` form rather than the game id §4.4 records for a weekly actual. In season a weekly actual arrives here keyed by game id once the player's game has been played (§11.8) |
 
 #### 4.3.1 The availability tokens, and the two flags beside them
 
@@ -1500,7 +1500,7 @@ Named so none of it is mistaken for established.
 |---|---|---|
 | Any `true` value of `lineupLocked`, `rosterLocked`, `tradeLocked`, or `isTransactionLocked` | Preseason: no game had started | Confidence that the lock fields are the ones that move |
 | Live game state, and any value of `statsOfficial` at all | Same. The field is absent from every record rather than `false` | The live half of `FR-REASON-011`. Game state is currently carried by the three lock flags alone, and none of those has been seen `true` either |
-| Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape |
+| Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape. Since observed, §11.8 |
 | A `DOUBTFUL` value of `player.injuryStatus` | Read a week out from the first game, before any club files one | Whether ESPN spells that designation the way it spells the three beside it (§4.3.1) |
 | A claim processing under `waiverOrderReset: false` | One has now processed under `true`, and moved no team's rank (§7.1) | Proof that the two waiver models differ in effect at all. Processing behaviour is `OQ-ESPN-05` |
 | A trade a league manager upheld | Every other outcome is now observed (§7.5, §7.6, and a lapse in §11.9). `TRADE_UPHOLD` has still never been sent | Whether it produces a record shape the observed paths do not |
@@ -1745,6 +1745,18 @@ does not. For 43 of 59 rostered players the ceiling was exactly 1.7 times the
 projection; the other 16 sat between 1.52 and 1.70 times and are not a fixed
 multiple of the spread their `variance` implies. How ESPN derives it is not
 recoverable from the payload.
+
+**Observed**, September 26, 2026, after the Thursday game. `mRoster` and
+`kona_player_info` both carry the week's actual line for each player whose game
+had been played (`statSourceId` 0, `statSplitTypeId` 1, `scoringPeriodId` 3,
+`id` `01` and the NFL game id, `externalId` the game id), and none for a player
+whose game had not kicked off: 3 of the league's 64 rostered players had one.
+It is the same line `filterStatsForTopScoringPeriodIds` returns as the newest
+recent result, and the 2026 season actual already counted it. The side reading
+`totalProjectedPointsLive` 144.08 had a pregame `totalProjectedPoints` of
+115.31, and two starters who had played, projected 19.54 and 15.39 and scoring
+35.3 and 28.4: 115.31 - 19.54 - 15.39 + 35.3 + 28.4 = 144.08. **Untested:**
+whether the line appears, and how it moves, while a game is in progress.
 
 ### 11.9 What each transaction view shows, a lapse, and the waiver hour
 

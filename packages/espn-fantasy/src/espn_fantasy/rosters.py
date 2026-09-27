@@ -32,7 +32,8 @@ class RosterEntry:
 
     result: StatLine | None
     """What he has scored in that same week so far. Nothing where no week was
-    named, and nothing before his game starts."""
+    named, and nothing before his game or wherever ESPN has posted no score
+    for it yet."""
 
 
 @dataclass(frozen=True)
