@@ -8,11 +8,15 @@ runs off the host and reads without credentials.
 python3 recorder.py projections.sqlite3 --once   # one poll
 python3 recorder.py projections.sqlite3          # poll every five minutes
 PING_URL=https://hc-ping.com/<uuid> python3 recorder.py projections.sqlite3
+python3 recorder.py projections.sqlite3 --league <id> --cookies cookies.json
 ```
 
 Python standard library only. It reads ESPN's PPR league template, which
 serves the same projections as a league scored the same way, and the current
-season and week from the game endpoint; neither needs a login.
+season and week from the game endpoint; neither needs a login. Opponent
+ratings come only from a league, read as one of its members: `--league` names
+it and `--cookies` is a JSON file holding that member's `swid` and `espn_s2`.
+Any league serves for when the ratings change, whatever its scoring.
 `docs/research/espn-read-capability-matrix.md` §4.4 has the observations.
 
 ## What it records
@@ -20,8 +24,14 @@ season and week from the game endpoint; neither needs a login.
 - `polls`: a row for each week read, every poll, with the time and how many
   players the read returned. A gap in these is time nothing was observed.
 - `projections`: a row only where a player's projection for a week differs
-  from the last one kept. `points` is null where ESPN withdrew a projection; a
-  player never projected gets no row.
+  from the last one kept, in its points or any projected stat. `points` is null
+  where ESPN withdrew a projection; a player never projected gets no row.
+  `stats` is the projection's stat components as JSON, keyed by ESPN stat id
+  (`23` carries, `58` targets, `53` receptions), and `pro_team_id` is the
+  player's NFL team at that read. A team change alone adds no row.
+- `ratings`: with `--league`, the league's `positionAgainstOpponent` block as
+  JSON, kept for each week read wherever it differs from the last one kept for
+  that week.
 
 A change row stamped `seen_at` happened after the latest poll of the same week
 before it:
@@ -46,7 +56,7 @@ After=network-online.target
 
 [Service]
 EnvironmentFile=%h/projection-recorder/env
-ExecStart=/usr/bin/python3 %h/projection-recorder/recorder.py %h/projection-recorder/projections.sqlite3
+ExecStart=/usr/bin/python3 %h/projection-recorder/recorder.py %h/projection-recorder/projections.sqlite3 --league <id> --cookies %h/projection-recorder/espn-cookies.json
 Restart=always
 RestartSec=30
 
@@ -62,5 +72,5 @@ journalctl --user -u projection-recorder -f
 
 `env` holds `PING_URL=`, the ping URL of a Healthchecks check with a
 five-minute period and a fifteen-minute grace. The recorder pings it after
-every poll that read all three weeks, so the check alerts once polls stop
-succeeding.
+every poll that read all three weeks and their ratings, so the check alerts
+once polls stop succeeding, including when ESPN stops accepting the cookies.
