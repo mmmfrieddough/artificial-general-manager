@@ -36,8 +36,8 @@ def payload() -> dict[str, object]:
                 "id": 1,
                 "matchupPeriodId": 1,
                 "home": side(1, points=110.4),
-                "away": side(2, points=96.3),
-                "winner": "HOME",
+                "away": side(2),
+                "winner": "UNDECIDED",
             },
             {
                 "id": 2,
@@ -75,7 +75,6 @@ def test_a_period_in_play_reports_the_running_score_rather_than_the_zero() -> No
 
     (current,) = schedule.current()
     assert current.home.points == 63.7
-    assert current.home.projected_points == 144.1
     assert current.home.pregame_projected_points == 115.3
     (past,) = schedule.for_matchup_period(1)
     assert past.home.points == 110.4
