@@ -5,6 +5,7 @@ Supplies the observations behind ADR 0080.
 
 import argparse
 import gzip
+import http.client
 import json
 import os
 import sqlite3
@@ -176,10 +177,18 @@ def main() -> None:
             poll(recorder)
             if args.ping:
                 urllib.request.urlopen(args.ping, timeout=10).close()
-        except (OSError, ValueError, KeyError, TypeError, sqlite3.Error):
-            # Network failures, an unreadable answer, or a changed shape: logged
-            # and retried on the next poll. A silence long enough to matter is
-            # what the ping check is for.
+        except (
+            OSError,
+            http.client.HTTPException,
+            EOFError,
+            ValueError,
+            KeyError,
+            TypeError,
+            sqlite3.Error,
+        ):
+            # Network failures, a cut-off or unreadable answer, or a changed
+            # shape: logged and retried on the next poll. A silence long enough
+            # to matter is what the ping check is for.
             traceback.print_exc(file=sys.stdout)
             sys.stdout.flush()
         if args.once:
