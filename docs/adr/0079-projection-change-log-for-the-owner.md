@@ -1,6 +1,6 @@
 # ADR 0079: A projection change log kept for the owner, out of the agent's reach
 
-**Status:** Accepted; amends ADR 0012
+**Status:** Superseded by ADR 0081; amended ADR 0012
 **Date:** September 27, 2026
 
 ## Context

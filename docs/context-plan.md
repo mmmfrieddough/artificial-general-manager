@@ -223,8 +223,9 @@ introduces no historical projection, and requires no new retention. Anything
 needing a stored history of what ESPN projected in a past week remains
 rejected.
 
-The projection change log of ADR 0079 is kept for the owner's own analysis and
-reaches nothing the agent reads, so it is outside this rejection.
+The projection recorder of ADR 0081 is a standalone tool kept for the owner's
+own analysis, off the host and out of the product, so it is outside this
+rejection.
 
 ### 5.4 Injury and availability overreach
 
