@@ -1,7 +1,7 @@
 # Projection recorder
 
 Records when ESPN changes each player's weekly projection, for the current
-scoring period and the two after it, every five minutes. ADR 0080 is why it
+scoring period and the two after it, every five minutes. ADR 0081 is why it
 runs off the host and reads without credentials.
 
 ```bash
