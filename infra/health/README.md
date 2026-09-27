@@ -26,10 +26,10 @@ that layout.
 | state file sizes | the read cache and the observations file, each with its write-ahead log |
 | whether a league is bound with a credential pair | the ESPN profile names a league and the credential file is there. The pair is never opened; its presence is the only fact needed |
 | last successful ESPN read per dataset | `cached_reads.retrieved_at` in the read cache, opened read-only. Both a new document and one ESPN confirmed still stands stamp the row |
-| last owner or channel turn | the newest `lastInteractionAt` across the sessions of the channels the configuration enables, which is when a message last arrived on one. The wake, the agent's own scheduled jobs, and the deploy's probe each write that field on sessions of their own, so counting those would report the deployment talking to itself as owner traffic |
-| the reconciliation wake's last run | the newest `updatedAt` among the runtime's session rows that carry token counts, the deploy's probe sessions excluded. The runtime keeps no last-run time for the wake itself, and the wake promises one turn per cadence, so the newest write is the evidence it is still running |
+| last owner or channel turn | the newest `lastInteractionAt` across the sessions of the channels the configuration enables, which is when a message last arrived on one. The deploy's probe writes that field on a session of its own, so counting it would report the deployment talking to itself as owner traffic |
+| the reconciliation wake's last run | the newest `updatedAt` among the runtime's session rows that carry token counts, the deploy's probe sessions excluded. Any completed turn counts, and the wake promises one per cadence, so the newest write is the evidence the runtime is still finishing them |
 | whether the agent holds a model credential, and when it expires | the `provider` and `expires` of the matching profile in the runtime's shared auth store, which it keeps as one row of its shared state, opened read-only. The token material beside them is never read |
-| the wake's cadence and the model's provider | `agents.defaults.heartbeat.every` and the provider half of `agents.defaults.model`, in the configuration named by `--config`, so neither alarm is measured against a second copy of the value |
+| the wake's cadence and the model's provider | `plugins.entries.agm-context.config.wakeEveryHours` and the provider half of `agents.defaults.model`, in the configuration named by `--config`, so neither alarm is measured against a second copy of the value |
 
 ## What it alarms on
 
@@ -73,8 +73,9 @@ nothing here covers a route that breaks for some other reason inside a session
 with a history.
 
 Its floor is the later of the wake's last run and the gateway's start, because
-a restart pushes the next wake a full interval out. Without that, every deploy
-and every reboot would page an hour after the cadence elapsed. Nothing here
+a gateway that has only just started has not yet run the wake it owes. Without
+that, a deploy or reboot after an outage would page before the wake had a chance
+to run. Nothing here
 raises the cadence to shorten detection: the wake does real work, and what it
 costs is a scheduling decision rather than a monitoring one.
 

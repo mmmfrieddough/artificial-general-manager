@@ -14,6 +14,7 @@ dependencies = [
 
 [project.scripts]
 fantasy-events = "fantasy_events:main"
+fantasy-events-inject = "fantasy_events.inject:main"
 
 [build-system]
 requires = ["hatchling"]

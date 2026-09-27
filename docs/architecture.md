@@ -53,7 +53,7 @@ Owner
 OpenClaw Gateway and main agent session
  ├── embedded OpenClaw agent runtime
  │    └── OpenAI flagship GPT through subscription-backed auth
- ├── OpenClaw cron                    # agent-facing from the scheduling slice
+ ├── OpenClaw scheduler               # command jobs set through the plugin's jobs tool
  ├── read-only workspace policy, strategy, mechanics, and skills
  ├── directive and observational installation memory
  ├── current fantasy reference renderer
@@ -85,7 +85,7 @@ Responsibilities:
 - per-request queue behavior for user messages and event delivery;
 - MCP client/tool filtering;
 - skills and native commands;
-- assistant-level cron and one-off reminders.
+- timing, persistence, and run history for scheduled jobs.
 
 Constraints:
 
@@ -360,7 +360,6 @@ Planned content:
 openclaw/workspace/
 ├── AGENTS.md
 ├── SOUL.md
-├── HEARTBEAT.md
 ├── IDENTITY.md                 # optional if a product identity is selected
 ├── fantasy-strategy.md
 ├── mechanics/
@@ -398,10 +397,10 @@ recognized bootstrap set composes into every run, so a separate policy file
 would depend on the unresolved stable-context mechanism that carries strategy
 and mechanics, and safety and authorization rules that might not be present are
 worse than none. `USER.md` is the writable directive memory layer described in
-§3.11. `HEARTBEAT.md` points a wake at the skill carrying the
-reconciliation tick from the scheduling slice (ADR 0047). `TOOLS.md` is unused
-initially, and `BOOTSTRAP.md` is absent. Blank read-only placeholders may be
-packaged only if the pinned release otherwise emits missing-file markers.
+§3.11. `HEARTBEAT.md` is absent, since the heartbeat is off (ADR 0080).
+`TOOLS.md` is unused initially, and `BOOTSTRAP.md` is absent. Blank read-only
+placeholders may be packaged only if the pinned release otherwise emits
+missing-file markers.
 
 Total bootstrap injection is capped, and files exceeding budget are truncated
 silently in the injected copy. `agents.defaults.bootstrapMaxChars` and
@@ -1038,36 +1037,37 @@ backstop.
 
 ### 5.5 Scheduled work
 
-Cron is absent from the first vertical slice. From the scheduling slice the
-agent uses the native scheduler directly (ADR 0047). The declared tick is the
-heartbeat cadence rather than a scheduled job, so nothing in the scheduler holds
-the entry that owns schedule correctness. The tool is owner-gated, and a
-wildcard `commands.ownerAllowFrom` is what admits it to a scheduled turn; an
-isolated cron run is restricted by the release to reading and removing its own
-job, so anything that maintains the schedule runs as a main-session job, which
-runs on the heartbeat.
-The release refuses host commands, watched-process schedules, cross-agent
-targets, and tool escalation on its own. Arbitrary webhook delivery and per-job
-model overrides remain, are not removable by configuration, and are accepted
-rather than mitigated.
+The agent schedules through `jobs`, a narrow tool the repository's context
+plugin contributes, and the native scheduler tool is denied (ADR 0080). `jobs`
+schedules, lists, and cancels one-shots at an instant. A job's name is its
+identity, so scheduling the same name again moves that job, and the tool shows
+and changes only the jobs it made. It is not owner-gated, so the reconciliation
+wake has it. The model sets a job's name, instant, and instruction, and nothing
+about what the job runs or where it delivers.
+
+The release's scheduler keeps timing, persistence, restart catch-up, run
+history, and failure alerts. Every job is a command job: when it comes due the
+scheduler runs `fantasy-events-inject` on the host, which sends it into
+`agent:main:main` with the same `chat.send` an event uses. A job steers into a
+running turn as an event does and works with that turn's tools and context.
 
 ```text
 repository schedule policy and non-exhaustive baseline purpose catalog
   + current date, league rules, season phase, deadlines, preferences, plan
-  + installation-owned scheduler inventory
-  -> agent derives ownership-aware job diff
-  -> OpenClaw cron mutations from a main-session turn
-  -> main-session system event or intentionally isolated run
+  + the agent's job inventory from `jobs`
+  -> agent derives the job diff
+  -> `jobs` schedule and cancel calls
+  -> scheduler runs the injector when a job comes due
+  -> main-session turn
   -> named workflow
   -> main Telegram conversation
 ```
 
 Concrete job times and active-season bounds are runtime installation state,
-not version-controlled declarations. Jobs carry installation ownership plus
-league, season, purpose, instance, and timezone identity. Reconciliation
-repairs missing baseline-purpose work, preserves still-useful additional
-agent-created jobs, retires expired or duplicate owned jobs, and never mutates
-unowned jobs.
+not version-controlled declarations. Jobs carry league, season, purpose,
+instance, and timezone identity. Reconciliation repairs missing baseline-purpose
+work, preserves still-useful additional agent-created jobs, and retires expired
+or duplicate jobs.
 
 ### 5.6 Periodic full-state reconciliation
 
@@ -1090,12 +1090,15 @@ horizon, and creates decision-timed one-shots. It does not reconcile owned jobs
 or ensure its own next run.
 
 Schedule correctness belongs to a single declared reconciliation tick: the only
-scheduling entry that exists by configuration rather than derivation. It
-defaults to daily at an arbitrary early-morning host-local time, derives which
+scheduling entry that exists by configuration rather than derivation. It is a
+recurring job the context plugin converges in the scheduler at every Gateway
+start, every six hours by plugin configuration (ADR 0080). It waits for a
+running turn to end rather than joining it, and derives which
 baseline-purpose jobs should exist, creates missing ones, retires expired and
 duplicate owned jobs, preserves still-useful agent-created jobs, invokes
 anything overdue, removes expired pre-approved plan artifacts under ADR 0034,
-and performs no fantasy strategy. It is not agent-modifiable. The plan sweep
+and performs no fantasy strategy. It is not agent-modifiable: `jobs` never
+lists or changes it. The plan sweep
 belongs here rather than in agent behavior for the same reason the rest of the
 tick does: an authority that expires only when the agent remembers to retire it
 has not expired.
@@ -1137,7 +1140,7 @@ Four properties of this derivation are load-bearing:
   before writing.
 - **The recap is anchored ahead of the draft rather than triggered by its
   end**, since nothing watches for an end ESPN does not publish. It is arranged
-  only while the draft is still ahead, where creating it again under the same
+  only while the draft is still ahead, where scheduling it again under the same
   name carries it to a moved draft rather than duplicating it.
 
 The board write is idempotent and team-scoped, so running it three times costs
@@ -1405,8 +1408,8 @@ injection marks it as system input and the Gateway then treats a reply as
 optional; an owner message always gets an answer. The agent decides once it
 knows what it found, because no injecting component can know in advance whether
 an outcome deserves a message. This is what makes the notification policy
-implementable. Scheduled work will move onto the same path; until it does, the
-reconciliation wake delivers nothing.
+implementable. Scheduled jobs and the reconciliation wake arrive the same way
+(ADR 0080), so their turns may also end in `NO_REPLY`.
 
 Every message the agent sends alerts, since a final reply has no quiet form.
 Errors and degraded-source conditions are never suppressed, and silent turns
@@ -1709,8 +1712,8 @@ they add egress and untrusted-input boundaries but no deployment secret.
   workshop/creation, plugin administration, gateway/configuration/self-update,
   and subagent/swarm facilities absent, and filesystem mutation absent beyond
   the workspace-scoped memory tools;
-- keep cron absent until the scheduling slice, which then admits it whole,
-  since the release offers no smaller unit;
+- keep the native scheduler tool denied, with the plugin's narrow `jobs` tool
+  in its place;
 - expose bounded read-only mechanics files when the core-plus-detail mode is
   selected;
 - apply filtering for the effective provider, agent, channel, sandbox, and
@@ -2062,9 +2065,8 @@ journalctl -u <service>
 Basic useful metrics include poll success/latency, last successful fetch, upstream failures, cursor lag, Gateway acknowledgement latency, event attempts, write outcomes, SQLite size, CPU, memory, and disk. Elaborate SLOs are not required initially. These are also the §10.4 collector's inputs, so each must be readable from persisted state rather than reconstructable only by reading logs.
 
 Scheduler visibility additionally includes the current phase, next weekly
-planner run, owned job inventory, reconciliation diff, preserved unowned jobs,
-and recovery actions. Bounded trade/claim generation reports configured caps,
-pruning, and truncation.
+planner run, job inventory, reconciliation diff, and recovery actions. Bounded
+trade/claim generation reports configured caps, pruning, and truncation.
 
 Reference-rendering telemetry additionally includes tokens/bytes by block,
 canonical and omitted record counts, omission reasons, render latency,
@@ -2215,10 +2217,8 @@ rather than incidentally.
 | Several state changes during outage | Latest snapshot transition may collapse intermediate changes; activity cursors preserve observed chronological entries when available. |
 | Incremental event missed or never delivered | Periodic comprehensive reviews reload full current state and eventually surface actionable current conditions; missed historical transitions may remain unreported. |
 | Any baseline job missing, overdue, or lost | The declared reconciliation tick recreates or invokes it on its next run; a never-created job is indistinguishable from a lost one. |
-| Heartbeat disabled while main-session jobs exist | Those jobs record skipped with a disabled error and never run, and skipped runs do not alert by default. The tick is the heartbeat, so disabling it stops the schedule rather than degrading it. |
-| Schedule reconciliation sees an unowned job | Preserve it and report any material collision; never mutate it. Instruction-enforced only: the scheduler's caller scope does not separate owned from unowned. |
-| Two owned jobs share one declaration identity | Report the ambiguity; never guess which one to keep. |
-| Owned job is out of phase or from another season | Exit quietly or retire it through the ownership-aware diff; never perform stale fantasy work. |
+| A job's injector cannot reach the Gateway | The injector retries for about a minute; the one-shot is then disabled rather than retried, and its failure alert reaches the owner on Telegram. |
+| A job is out of phase or from another season | Exit quietly or retire it through the job diff; never perform stale fantasy work. |
 | Comparison-relevant projection unavailable at deadline | Preserve a legal safe state, expose the unknown, and request owner direction unless a separately approved degraded-data policy applies. |
 | Trade counter operation unsupported | Recommend the counter only; do not improvise a write sequence. |
 | Malformed persistent source entry | Bound retries and prevent one entry from blocking all monitoring; exact quarantine mechanism is implementation-time. |
@@ -2310,9 +2310,9 @@ rather than incidentally.
     allowlist. Prohibited capabilities are absent before model invocation,
     with the single permitted exception; sandboxing and permissions
     independently limit blast radius.
-27. Cron is absent from the first slice. The scheduling slice uses the native
-    agent-facing surface (ADR 0047), opened by a wildcard owner entry, with
-    scheduling work carried by main-session jobs.
+27. The native scheduler tool is denied. The agent schedules through the
+    plugin's `jobs` tool, and every job, the reconciliation wake included, is a
+    command job that injects into the main session (ADR 0080).
 28. Liveness is proved by an outbound push to an external check, never by an
     inbound probe, a provider console, or an on-host monitoring stack. The
     health collector is invisible to the model, derives health from real work

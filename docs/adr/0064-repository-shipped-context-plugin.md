@@ -1,8 +1,9 @@
 # ADR 0064: A repository-shipped plugin carries what has to be in every prompt
 
 **Status:** Accepted; amends ADR 0020  
-**Amended by:** ADR 0068, and ADR 0072 for the config line the release now
-requires before the hook runs at all  
+**Amended by:** ADR 0068, ADR 0072 for the config line the release now
+requires before the hook runs at all, and ADR 0080, under which the plugin also
+contributes the scheduling tool and keeps the wake  
 **Date:** September 6, 2026  
 **Relates to:** ADR 0012 (the replaceable current reference), ADR 0013 (the
 curated mechanics handbook)

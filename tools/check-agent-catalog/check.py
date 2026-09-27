@@ -13,16 +13,18 @@ REPOSITORY = Path(__file__).resolve().parent.parent.parent
 CONFIG = REPOSITORY / "openclaw/config/openclaw.json"
 
 # `NFR-SEC-015` prohibits each of these. The `minimal` profile holds out all of
-# these but `gateway` and `message`, so the rest read as dead configuration and
-# removing one of them costs nothing visible until the profile widens.
+# these but `message` and the Gateway tool in `group:automation`, so the rest
+# read as dead configuration and removing one of them costs nothing visible
+# until the profile widens.
 PROHIBITED = {
     "group:runtime": "generic shell and elevated execution",
     "group:web": "web search and fetch",
     "group:ui": "the browser and canvas",
     "group:agents": "the skill workshop and the goal and plan tools",
-    # `group:automation` cannot be used here, because the scheduler belongs to
-    # it and is admitted.
-    "gateway": "configuration and self-update through the Gateway",
+    "group:automation": (
+        "configuration and self-update through the Gateway, and the native "
+        "scheduler, which would schedule a second kind of job beside the agent's own"
+    ),
     "subagents": "subagent creation",
     "sessions_spawn": "session spawning",
     # `group:fs` cannot be used for these two, so they are named instead.
@@ -76,22 +78,10 @@ def _rules(config: dict):
         if entry not in allow:
             yield f"tools.alsoAllow is missing {entry}, which the memory layer needs"
 
-    if "group:automation" in deny:
-        yield "tools.deny names group:automation, which removes automations with it"
-
-    # The tool is `automations`. `cron` is the CLI command's name and was the
-    # tool's own until the release renamed it, and an allowlist naming the old
-    # id passes every validation while the tool never reaches the catalog.
-    if "automations" not in allow:
-        yield (
-            "tools.alsoAllow is missing automations, which the tick reconciles "
-            "jobs with"
-        )
-    if "cron" in allow:
-        yield (
-            "tools.alsoAllow names cron, which is the CLI command rather than "
-            "the tool, so the scheduler would be absent from the catalog"
-        )
+    # A plugin's tool reaches the catalog only when the allowlist names it, and
+    # nothing reports its absence.
+    if "jobs" not in allow:
+        yield "tools.alsoAllow is missing jobs, which every scheduled job is made with"
 
     if tools.get("fs", {}).get("workspaceOnly") is not True:
         yield "tools.fs.workspaceOnly is not true, which is what confines read and edit"

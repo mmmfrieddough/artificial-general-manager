@@ -31,8 +31,8 @@ def test_every_rule_fires(tmp_path: Path) -> None:
             "profile": "coding",
             "toolSearch": True,
             "codeMode": True,
-            "alsoAllow": ["bundle-mcp", "message", "cron"],
-            "deny": ["group:fs", "group:automation"],
+            "alsoAllow": ["bundle-mcp", "message"],
+            "deny": ["group:fs"],
             "sandbox": {"tools": {"alsoAllow": ["message"]}},
         },
         "mcp": {
@@ -52,10 +52,15 @@ def test_every_rule_fires(tmp_path: Path) -> None:
     assert "tools.profile is not minimal" in result.stdout
     assert "tools.toolSearch is not false" in result.stdout
     assert "tools.codeMode is not false" in result.stdout
-    for entry in ("group:runtime", "group:web", "group:ui", "group:agents"):
+    for entry in (
+        "group:runtime",
+        "group:web",
+        "group:ui",
+        "group:agents",
+        "group:automation",
+    ):
         assert f"tools.deny is missing {entry}," in result.stdout
     for entry in (
-        "gateway",
         "subagents",
         "sessions_spawn",
         "write",
@@ -64,23 +69,20 @@ def test_every_rule_fires(tmp_path: Path) -> None:
     ):
         assert f"tools.deny is missing {entry}," in result.stdout
     assert "tools.deny names group:fs" in result.stdout
-    assert "tools.deny names group:automation" in result.stdout
     assert "tools.alsoAllow is missing read" in result.stdout
     assert "tools.alsoAllow is missing edit" in result.stdout
-    assert "tools.alsoAllow is missing automations" in result.stdout
-    assert "tools.alsoAllow names cron" in result.stdout
+    assert "tools.alsoAllow is missing jobs" in result.stdout
     assert "tools.fs.workspaceOnly is not true" in result.stdout
     assert "hooks.internal.enabled is not false" in result.stdout
     assert "mcp.servers.espn-fantasy does not exclude" in result.stdout
     assert "tools.sandbox.tools.alsoAllow is missing bundle-mcp" in result.stdout
     assert "channels.telegram.dmPolicy is not allowlist" in result.stdout
     assert "channels.telegram.groupPolicy is not disabled" in result.stdout
-    # Ten prohibitions, the two group denials, two memory tools, the scheduler
-    # named twice over, once absent and once by its stale id, the profile, tool
-    # search, code mode, workspaceOnly, the hooks switch, the two Telegram
-    # policies, the one server, and the two sandbox entries the gate does not
-    # repeat.
-    assert "26 violation(s) found." in result.stdout
+    # Ten prohibitions, the filesystem group denial, two memory tools, the
+    # scheduling tool, the profile, tool search, code mode, workspaceOnly, the
+    # hooks switch, the two Telegram policies, the one server, and the one
+    # sandbox entry the gate does not repeat.
+    assert "23 violation(s) found." in result.stdout
 
 
 def test_the_sandbox_gate_is_checked_only_when_sandboxing_is_on(tmp_path: Path) -> None:

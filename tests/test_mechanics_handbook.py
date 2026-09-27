@@ -194,7 +194,9 @@ def test_the_hook_reads_the_repository_from_a_copy_of_the_plugin(
     entry = (
         f"const plugin = (await import({str(copy / 'index.mjs')!r})).default;\n"
         "let hook;\n"
-        f"plugin.register({{ rootDir: {str(PLUGIN)!r}, on: (_, run) => {{ hook = run; }} }});\n"
+        f"plugin.register({{ rootDir: {str(PLUGIN)!r}, "
+        "on: (name, run) => { if (name === 'before_prompt_build') hook = run; }, "
+        "registerService: () => {}, registerTool: () => {} });\n"
         "process.stdout.write(String(hook().prependSystemContext.length));\n"
     )
     ran = subprocess.run(

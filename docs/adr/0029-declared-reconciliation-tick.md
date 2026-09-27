@@ -1,7 +1,8 @@
 # ADR 0029: One declared reconciliation tick owns schedule correctness
 
 **Status:** Accepted; cadence default amended by ADR 0039; the declared entry
-is made the heartbeat cadence by ADR 0047  
+is made the heartbeat cadence by ADR 0047, and a recurring job the plugin
+converges by ADR 0080  
 **Date:** July 31, 2026  
 **Amends:** ADR 0016
 

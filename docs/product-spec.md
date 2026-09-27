@@ -1217,12 +1217,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Use a concise immutable `AGENTS.md` for the operating
   contract and standing authority, plus a short immutable `SOUL.md` for
   conversational posture. `IDENTITY.md` is optional. `USER.md` is the writable
-  directive memory layer defined in §5.4.4. `HEARTBEAT.md` is immutable too and
-  names what a wake works through, since ADR 0047 made the heartbeat the reconciliation tick; it must not read as empty to the release, which skips
-  the wake outright when the file carries only headings, comments, or bare list
-  stubs. `TOOLS.md` and `BOOTSTRAP.md` are unused initially; detailed
-  procedures remain in skills and mechanics must not be copied into bootstrap
-  files.
+  directive memory layer defined in §5.4.4. `HEARTBEAT.md` is absent, since the
+  heartbeat is off (ADR 0080). `TOOLS.md` and `BOOTSTRAP.md` are unused
+  initially; detailed procedures remain in skills and mechanics must not be
+  copied into bootstrap files.
 - The deployed agent must not edit, replace, rename, or
   delete repository-controlled bootstrap files, policy, strategy,
   mechanics, skills, configuration, or documentation. Prompt instructions are
@@ -1485,20 +1483,22 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   of recurring workflow purposes and deadline constraints, including weekly
   planning/full-state reconciliation, acquisition review, lineup audits,
   decision rechecks, and transaction verification.
-- Routine jobs should target the main session; intentionally large analyses may use isolated runs that report to the main conversation.
+- Every job must arrive as an injected turn in the main session and steer into a
+  turn already running, as an event does (ADR 0080). The reconciliation tick
+  waits for a running turn to end instead of joining it.
 - Concrete recurring and one-off jobs must be derived and
   maintained at runtime from the authoritative date, league/season phase,
   rules, deadlines, owner preferences, and current weekly plan. The repository
   does not contain a manifest of concrete league-season jobs.
-- Every installation-owned job must have league, season,
-  purpose, instance, timezone, and ownership identity sufficient for
-  idempotent reconciliation. Reconciliation must preserve valid agent-created
-  jobs beyond the baseline catalog and must not mutate unowned jobs.
+- Every job must have league, season, purpose, instance, and
+  timezone identity sufficient for idempotent reconciliation. Reconciliation
+  must preserve valid agent-created jobs beyond the baseline catalog.
 - Systemd timers are for infrastructure tasks, not core
   fantasy monitoring. Backups are provider-native and require no timer.
 - Exactly one scheduling entry must exist by configuration:
-  a recurring reconciliation tick defaulting to every six hours, carried by the
-  heartbeat cadence rather than by a scheduled job (ADR 0047). It owns
+  a recurring reconciliation tick defaulting to every six hours, carried by a
+  recurring job the context plugin converges in the scheduler at every Gateway
+  start, with its cadence in plugin configuration (ADR 0080). It owns
   schedule correctness — deriving which baseline-purpose jobs should exist,
   creating missing ones, retiring expired or duplicate owned jobs, preserving
   still-useful agent-created jobs, and invoking anything overdue. The cadence
@@ -1509,11 +1509,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   It reconciles baseline purposes through mechanical derivation from declared
   policy and current state, and preserves rather than recreates agent-created
   jobs beyond the catalog.
-- The tick must not be agent-modifiable, which the heartbeat
-  satisfies by construction: it is a configuration value rather than a job, so
-  the scheduler holds nothing for the agent to remove. This is why the tick is
-  not itself a scheduled job, since the agent can remove any job under its own
-  agent id. Cadence is a configuration value, and the tick performs no
+- The tick must not be agent-modifiable, which holds by
+  construction: the `jobs` tool shows and changes only the jobs it made, never
+  the tick, and the native scheduler tool is denied. Cadence is a configuration
+  value, and the tick performs no
   time-sensitive work. Any work with real
   timing requirements must become a baseline purpose with derived timing
   rather than tick logic.
@@ -1539,22 +1538,19 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   one-shot jobs that are absent from the baseline purpose catalog. It must
   record their purpose and retire them when expired, duplicated, or no longer
   useful.
-- Cron must not be exposed to the deployed agent in the
-  first vertical slice. From the scheduling slice the native scheduler is used
-  directly, per ADR 0047, and `commands.ownerAllowFrom` must carry a wildcard,
-  which is what admits the tool to a scheduled turn. The channel allowlist, not
-  that flag, is what restricts who can reach the agent.
-- Any job that creates, converges, or retires other jobs must
-  run as a main-session job. The release restricts an isolated cron run to
-  reading and removing its own job, and refuses the rest at runtime. A
-  main-session job runs on the heartbeat, so the heartbeat must stay enabled:
-  with it disabled such a job is recorded skipped and no turn happens, and
-  skipped runs raise no alert by default.
-- Purpose and lifecycle limits are instruction-enforced, and
-  so is the rule that reconciliation never mutates a job outside the owned
-  namespace. The scheduler's caller scope is per agent rather than per creator,
-  so every job sharing the agent's identity is reachable and nothing mechanical
-  separates owned from unowned.
+- The native scheduler tool must not be exposed to the deployed
+  agent. The agent schedules through the context plugin's `jobs` tool, which
+  schedules, lists, and cancels one-shots at an instant, holds each job by
+  name, and is not owner-gated (ADR 0080). The release's scheduler keeps the
+  timing and runs every job as a command that injects it into the main session.
+- `commands.ownerAllowFrom` must name the owner, which makes the owner's
+  Telegram messages owner turns. An injection is an owner turn by its
+  connection's scope, and a turn joins another only when their tool authority
+  matches. The channel allowlist, not that flag, is what restricts who can
+  reach the agent.
+- Every job must carry a failure alert to the owner, because a one-shot whose
+  injector fails is disabled rather than retried.
+- Purpose and lifecycle limits are instruction-enforced.
 
 ## 6. Nonfunctional requirements
 
@@ -1651,14 +1647,13 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   tool profile with a positive per-agent allowlist of required semantic tools,
   bounded knowledge/memory access, and minimal runtime necessities. Explicit
   denials must protect against dangerous groups and configuration drift, with
-  two exceptions that must not be corrected: `group:fs` must not appear in the
+  one exception that must not be corrected: `group:fs` must not appear in the
   deny list, because deny beats allow and denying the group removes the `read`
-  and `edit` with it, and `group:automation` must not appear
-  either, because it holds `cron`. The unwanted members
-  of both groups are denied by name instead, which ADR 0049 records as
-  sufficient and ADR 0047 relies on for `gateway`. The host messaging tool is
-  denied, so a turn's final reply is the agent's only voice. No synchronous
-  question tool is allowlisted.
+  and `edit` with it. Its unwanted members are denied by name instead, which
+  ADR 0049 records as sufficient. `group:automation` is denied whole, which
+  removes both `gateway` and the native scheduler (ADR 0080). The host
+  messaging tool is denied, so a turn's final reply is the agent's only voice.
+  No synchronous question tool is allowlisted.
 - The pinned OpenClaw release must be 2026.2.23 or later.
   Earlier releases carry a published permission auto-approval bypass in which
   tool calls were approved from untrusted call metadata.
@@ -2154,10 +2149,8 @@ The first useful end-to-end release is accepted when all of the following are de
 19. The pre-seeded workspace uses the project `AGENTS.md`/`SOUL.md`, disables
     starter bootstrap, denies all repository-controlled mutations, and allows
     workspace writes only to `USER.md` and `MEMORY.md` with
-    dated/session/dreaming memory absent. The heartbeat is enabled rather than
-    disabled, being the reconciliation tick, and its `HEARTBEAT.md` is one of
-    the immutable files. The first workflow remains correct when either memory
-    file is empty or unavailable.
+    dated/session/dreaming memory absent and the heartbeat off. The first
+    workflow remains correct when either memory file is empty or unavailable.
 20. The deployed ESPN adapter uses the reviewed browser-compatible request
     profile, demonstrates ETag/`304` behavior on a supported read, applies
     bounded retry/cooldown without a request storm, and completes a low-volume
@@ -2173,9 +2166,9 @@ The first useful end-to-end release is accepted when all of the following are de
 
 Phase-aware scheduled reconciliation is the next vertical slice, followed by
 the event watcher acceleration path. Neither blocks this initial
-conversational read/recommend/write proof. Cron is absent from the first
-slice; the scheduling slice first proves whether the pinned native
-agent-facing surface is narrow enough before introducing any adapter.
+conversational read/recommend/write proof. The native agent-facing scheduler
+is denied, and the scheduling slice uses the context plugin's narrow `jobs`
+tool in its place (ADR 0080).
 
 ### 8.2 Capability release gates
 
