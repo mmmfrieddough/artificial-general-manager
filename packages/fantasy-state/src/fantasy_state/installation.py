@@ -30,6 +30,7 @@ PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
 CREDENTIALS_PATH_VARIABLE = "AGM_ESPN_CREDENTIALS"
 STATE_PATH_VARIABLE = "AGM_STATE_DB"
 OBSERVATIONS_PATH_VARIABLE = "AGM_OBSERVATIONS_DB"
+PROJECTION_LOG_PATH_VARIABLE = "AGM_PROJECTION_LOG_DB"
 
 
 class NotConfigured(Exception):
@@ -63,6 +64,10 @@ def state_path() -> Path:
 
 def observations_path() -> Path:
     return _state_path(OBSERVATIONS_PATH_VARIABLE, "observations.sqlite3")
+
+
+def projection_log_path() -> Path:
+    return _state_path(PROJECTION_LOG_PATH_VARIABLE, "projection-log.sqlite3")
 
 
 @dataclass(frozen=True, slots=True)

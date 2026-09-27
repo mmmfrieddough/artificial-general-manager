@@ -89,7 +89,8 @@ auth store rather than the exit status.
 
 `teardown` asks for the host name to be typed back before it does anything, and
 then destroys rather than archives. `USER.md` and `MEMORY.md`, which sit in the
-workspace under `/var/lib/agm/`, and the activity record are the owner's to copy
+workspace under `/var/lib/agm/`, the activity record, and the projection log
+(`projection-log.sqlite3` beside the other state files) are the owner's to copy
 off over SSH first; nothing here does it for them.
 
 It also retires the external liveness check. A dead man's switch that outlives

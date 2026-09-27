@@ -458,6 +458,15 @@ record:
 | Is `statsOfficial` usable as a game-state signal? | Not yet. It is **absent from every record**, not `false`, so preseason cannot distinguish "ESPN says these are unofficial" from "ESPN has not said". §9 keeps the row | Observed |
 | Does a past period preserve the in-force projection? | **Yes, to within ESPN's small updates before kickoff.** §11.7 carries the before-and-after reads | Observed |
 
+**Observed September 27, 2026**, against the local installation's league through the
+project's own transport: naming the weekly projection ids of weeks 3, 4 and 5 in
+`additionalValue` with `scoringPeriodId=3` returned week 3's alone, so a read
+covers one week whatever ids it names. `filterStatsForTopScoringPeriodIds` with
+a `value` of `0` is refused with `400`. An unbounded pool read returned 1,044
+players and about 4 MB decoded, of which the stat records are about a seventh
+and `rankings` the largest part; `filterActive` did not narrow it. Two
+identical reads a second apart both returned `200`, never `304`.
+
 ### 4.5 NFL games, byes and locks
 
 **Observed.** This is a season-level read, not a league one, and it is where
