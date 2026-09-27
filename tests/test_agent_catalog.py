@@ -34,7 +34,6 @@ def test_every_rule_fires(tmp_path: Path) -> None:
             "alsoAllow": ["bundle-mcp", "message", "cron"],
             "deny": ["group:fs", "group:automation"],
             "sandbox": {"tools": {"alsoAllow": ["message"]}},
-            "message": {"allowCrossContextSend": True},
         },
         "mcp": {
             "servers": {"espn-fantasy": {"toolFilter": {"exclude": ["prompts_*"]}}}
@@ -55,7 +54,14 @@ def test_every_rule_fires(tmp_path: Path) -> None:
     assert "tools.codeMode is not false" in result.stdout
     for entry in ("group:runtime", "group:web", "group:ui", "group:agents"):
         assert f"tools.deny is missing {entry}," in result.stdout
-    for entry in ("gateway", "subagents", "sessions_spawn", "write", "apply_patch"):
+    for entry in (
+        "gateway",
+        "subagents",
+        "sessions_spawn",
+        "write",
+        "apply_patch",
+        "message",
+    ):
         assert f"tools.deny is missing {entry}," in result.stdout
     assert "tools.deny names group:fs" in result.stdout
     assert "tools.deny names group:automation" in result.stdout
@@ -67,18 +73,14 @@ def test_every_rule_fires(tmp_path: Path) -> None:
     assert "hooks.internal.enabled is not false" in result.stdout
     assert "mcp.servers.espn-fantasy does not exclude" in result.stdout
     assert "tools.sandbox.tools.alsoAllow is missing bundle-mcp" in result.stdout
-    assert "tools.message.actions.allow is not exactly [send]" in result.stdout
-    assert (
-        "tools.message.crossContext.allowWithinProvider is not false" in result.stdout
-    )
-    assert "tools.message.allowCrossContextSend is true" in result.stdout
     assert "channels.telegram.dmPolicy is not allowlist" in result.stdout
     assert "channels.telegram.groupPolicy is not disabled" in result.stdout
-    # Nine prohibitions, the two group denials, two memory tools, the scheduler
+    # Ten prohibitions, the two group denials, two memory tools, the scheduler
     # named twice over, once absent and once by its stale id, the profile, tool
-    # search, code mode, workspaceOnly, the hooks switch, the five messaging
-    # rules, the one server, and the two sandbox entries the gate does not repeat.
-    assert "28 violation(s) found." in result.stdout
+    # search, code mode, workspaceOnly, the hooks switch, the two Telegram
+    # policies, the one server, and the two sandbox entries the gate does not
+    # repeat.
+    assert "26 violation(s) found." in result.stdout
 
 
 def test_the_sandbox_gate_is_checked_only_when_sandboxing_is_on(tmp_path: Path) -> None:
@@ -95,4 +97,4 @@ def test_the_sandbox_gate_is_checked_only_when_sandboxing_is_on(tmp_path: Path) 
     assert result.returncode == 1, result.stdout
     assert "tools.sandbox.tools.alsoAllow is missing read" in result.stdout
     # One per entry in tools.alsoAllow, which the sandbox gate does not repeat.
-    assert "5 violation(s) found." in result.stdout
+    assert "4 violation(s) found." in result.stdout

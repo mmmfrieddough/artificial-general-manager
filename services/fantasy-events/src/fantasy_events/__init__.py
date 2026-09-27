@@ -30,9 +30,7 @@ from fantasy_state import (
 from fantasy_telemetry import configure, log_file
 
 from .events import Deliver, executed_transactions
-from .gateway import DeliveryFailed, configured_delivery
-
-SERVICE = "fantasy-events"
+from .gateway import SERVICE, DeliveryFailed, configured_delivery
 
 TRANSACTIONS = "espn.transactions"
 

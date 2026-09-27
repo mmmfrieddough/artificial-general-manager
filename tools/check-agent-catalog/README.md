@@ -29,19 +29,16 @@ with the consequence it carries.
 | `cron` is allowlisted | the same, from the other side |
 | `tools.fs.workspaceOnly` is true | lets `read` and `edit` reach the whole filesystem |
 | `hooks.internal.enabled` is false | lets the release decide which bundled hooks run, and a per-hook entry map is not the same switch |
-| `tools.message.actions.allow` is exactly `[send]` | restores the per-provider id parameters and the delete, edit, poll, react, and topic actions |
-| `tools.message.crossContext.allowWithinProvider` is false | lets a turn bound to the owner's conversation send to any other chat the bot is in |
-| `tools.message.allowCrossContextSend` is **not** true | returns from the cross-context guard before it reads the rule above, from one deprecated key away |
-| `channels.telegram.dmPolicy` is `allowlist` | admits a turn from a stranger, which is what would carry a chat id the messaging tool could then be pointed at |
-| `channels.telegram.groupPolicy` is `disabled` | admits a turn from a group, carrying that group's chat id the same way |
+| `message` is denied | gives the agent a second way to speak beside its final reply; the runtime adds it back to some turns unless it is denied |
+| `channels.telegram.dmPolicy` is `allowlist` | admits a turn from a stranger |
+| `channels.telegram.groupPolicy` is `disabled` | admits a turn from a group |
 | every `mcp.servers` entry excludes `prompts_*` and `resources_*` | admits four tools the server never declared |
 | the sandbox gate repeats the allowlist, when sandboxing is on | leaves a sandboxed turn with one tool, succeeding and doing nothing |
 
 The product specification names each prohibited capability, the memory pair,
-the scheduler, and the messaging tool's targeting, so none of them moves when
-a capability decision moves. What is deliberately
-unasserted is which semantic tools the agent holds and the rest of the deny
-list, both of which do.
+and the scheduler, so none of them moves when a capability decision moves. What
+is deliberately unasserted is which semantic tools the agent holds and the rest
+of the deny list, both of which do.
 
 ## Why
 

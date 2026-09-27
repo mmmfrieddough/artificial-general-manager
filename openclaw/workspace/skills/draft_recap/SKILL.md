@@ -44,6 +44,6 @@ Yours is whether a baseline error is big enough to matter next preseason, how to
 
 ## Reporting
 
-Nothing here carries a deadline, so an ordinary run is quiet. A record that is not yet complete, a projection set too thin to rank on, and a calibration you could not write down are the loud ones: each leaves the recap unfinished, and the record is only there to be read once.
+Nothing here carries a deadline. A record that is not yet complete, a projection set too thin to rank on, and a calibration you could not write down each leave the recap unfinished, so say which one stopped it: the record is only there to be read once.
 
 What a finished run has to say: the filled and unfilled slot counts; the owner's roster; the baseline error per position, with its direction and size; the deviation log; both rankings with their point gaps and whatever they disagree about; that no grade is being issued; and what was written down for next preseason.

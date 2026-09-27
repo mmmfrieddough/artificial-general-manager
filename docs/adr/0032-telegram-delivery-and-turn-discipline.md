@@ -1,6 +1,6 @@
 # ADR 0032: Suppressed-by-default delivery, explicit notification, and short turns
 
-**Status:** Accepted; notification threshold, priority assignment, and rate limits filled in by ADR 0056
+**Status:** Accepted; notification threshold, priority assignment, and rate limits filled in by ADR 0056; delivery and speech superseded by ADR 0078
 **Date:** July 31, 2026
 **Amends:** ADR 0006 (queue mode and delivery semantics)
 **Amended by:** ADR 0076
