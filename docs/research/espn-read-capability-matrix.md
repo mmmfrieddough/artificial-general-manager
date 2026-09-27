@@ -467,6 +467,18 @@ players and about 4 MB decoded, of which the stat records are about a seventh
 and `rankings` the largest part; `filterActive` did not narrow it. Two
 identical reads a second apart both returned `200`, never `304`.
 
+**Observed the same day**, without credentials: the league's own pool read
+answers `401` ("You are not authorized to view this League."), while
+`leaguedefaults/1` and `leaguedefaults/3` answer the same pool read with `200`
+and the same 1,044 players (`/2` and `/4` answer `404`). For weeks 3, 4 and 5,
+every weekly projection record in the league's read carried exactly the stat
+components of the same record in both templates. Totals matched `/3` for every
+player and `/1` for about half, so a projection is one set of stat lines that
+each league scores. The template answers with `Cache-Control: max-age=5`
+against the league's `must-revalidate`. `GET /apis/v3/games/ffl`, also without
+credentials, names the current season and scoring period under
+`currentSeason`.
+
 ### 4.5 NFL games, byes and locks
 
 **Observed.** This is a season-level read, not a league one, and it is where

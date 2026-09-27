@@ -1,0 +1,66 @@
+# Projection recorder
+
+Records when ESPN changes each player's weekly projection, for the current
+scoring period and the two after it, every five minutes. ADR 0080 is why it
+runs off the host and reads without credentials.
+
+```bash
+python3 recorder.py projections.sqlite3 --once   # one poll
+python3 recorder.py projections.sqlite3          # poll every five minutes
+PING_URL=https://hc-ping.com/<uuid> python3 recorder.py projections.sqlite3
+```
+
+Python standard library only. It reads ESPN's PPR league template, which
+serves the same projections as a league scored the same way, and the current
+season and week from the game endpoint; neither needs a login.
+`docs/research/espn-read-capability-matrix.md` §4.4 has the observations.
+
+## What it records
+
+- `polls`: a row for each week read, every poll, with the time and how many
+  players the read returned. A gap in these is time nothing was observed.
+- `projections`: a row only where a player's projection for a week differs
+  from the last one kept. `points` is null where ESPN withdrew a projection; a
+  player never projected gets no row.
+
+A change row stamped `seen_at` happened after the latest poll of the same week
+before it:
+
+```sql
+SELECT p.*, (SELECT MAX(q.polled_at) FROM polls q
+              WHERE q.season = p.season AND q.scoring_period = p.scoring_period
+                AND q.polled_at < p.seen_at) AS not_before
+FROM projections p;
+```
+
+## Running it as a service
+
+On a Linux machine whose user has lingering enabled, a user unit starts at
+boot and restarts after a failure:
+
+```ini
+# ~/.config/systemd/user/projection-recorder.service
+[Unit]
+Description=ESPN projection recorder
+After=network-online.target
+
+[Service]
+EnvironmentFile=%h/projection-recorder/env
+ExecStart=/usr/bin/python3 %h/projection-recorder/recorder.py %h/projection-recorder/projections.sqlite3
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now projection-recorder.service
+journalctl --user -u projection-recorder -f
+```
+
+`env` holds `PING_URL=`, the ping URL of a Healthchecks check with a
+five-minute period and a fifteen-minute grace. The recorder pings it after
+every poll that read all three weeks, so the check alerts once polls stop
+succeeding.

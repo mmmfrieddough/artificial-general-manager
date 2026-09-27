@@ -37,7 +37,7 @@ _NEVER_LOGGED = frozenset(
 # Every package in this repository imports under one of these. An informational
 # record from anywhere else is a dependency narrating itself, free to name a
 # URL, a header, or a request body.
-_PROJECT_PREFIXES = ("espn_fantasy", "fantasy_", "projection_log")
+_PROJECT_PREFIXES = ("espn_fantasy", "fantasy_")
 
 # What `logging` puts on every record itself, so that whatever a caller passed
 # through `extra` is the remainder.
