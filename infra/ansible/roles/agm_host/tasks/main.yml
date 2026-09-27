@@ -207,6 +207,7 @@
   # ones and restarts nothing leaves both answering from the old code.
   notify:
     - Restart Fantasy Events
+    - Restart the projection log
     - Restart the gateway
 
 - name: Install the portable agent configuration
@@ -331,6 +332,7 @@
   notify:
     - Reassemble the workspace
     - Restart Fantasy Events
+    - Restart the projection log
     - Restart the gateway
 
 - name: Install the liveness units

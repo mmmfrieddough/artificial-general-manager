@@ -14,6 +14,7 @@ from espn_fantasy import LAST_PROJECTED_WEEK, read_league, read_players
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from fantasy_state import (
     NotConfigured,
+    UnknownSchema,
     projection_log_path,
     read_credentials,
     read_installation,
@@ -169,17 +170,26 @@ async def serve(
     # No shared cache: every read here is fresh, and the observation record
     # beneath that cache would keep each multi-megabyte pool it saw.
     http = EspnHttpClient(credentials=read_credentials)
-    log = open_projection_log(projection_log_path())
+    log: ProjectionLog | None = None
     attempts = 0
     try:
         while True:
             try:
+                # Here rather than before the loop, because systemd stops
+                # restarting a unit that keeps failing at start.
+                if log is None:
+                    log = open_projection_log(projection_log_path())
                 await poll(http, log)
             except NotConfigured as absent:
                 _logger.info(
                     "waiting for an installation", extra={"detail": absent.detail}
                 )
-            except (EspnTransportError, OSError, sqlite3.Error) as failure:
+            except (
+                EspnTransportError,
+                OSError,
+                UnknownSchema,
+                sqlite3.Error,
+            ) as failure:
                 _logger.warning("poll failed", extra={"detail": str(failure)})
             attempts += 1
             if polls is not None and attempts >= polls:
@@ -187,7 +197,8 @@ async def serve(
             await sleep(POLL_INTERVAL)
     finally:
         await http.aclose()
-        log.close()
+        if log is not None:
+            log.close()
 
 
 def main() -> None:
