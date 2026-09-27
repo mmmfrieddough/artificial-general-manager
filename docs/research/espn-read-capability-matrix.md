@@ -1500,7 +1500,7 @@ Named so none of it is mistaken for established.
 |---|---|---|
 | Any `true` value of `lineupLocked`, `rosterLocked`, `tradeLocked`, or `isTransactionLocked` | Preseason: no game had started | Confidence that the lock fields are the ones that move |
 | Live game state, and any value of `statsOfficial` at all | Same. The field is absent from every record rather than `false` | The live half of `FR-REASON-011`. Game state is currently carried by the three lock flags alone, and none of those has been seen `true` either |
-| Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape. Since observed, §11.8 |
+| Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape. **Taken up on September 26, 2026** in §11.8 |
 | A `DOUBTFUL` value of `player.injuryStatus` | Read a week out from the first game, before any club files one | Whether ESPN spells that designation the way it spells the three beside it (§4.3.1) |
 | A claim processing under `waiverOrderReset: false` | One has now processed under `true`, and moved no team's rank (§7.1) | Proof that the two waiver models differ in effect at all. Processing behaviour is `OQ-ESPN-05` |
 | A trade a league manager upheld | Every other outcome is now observed (§7.5, §7.6, and a lapse in §11.9). `TRADE_UPHOLD` has still never been sent | Whether it produces a record shape the observed paths do not |
@@ -1752,7 +1752,8 @@ had been played (`statSourceId` 0, `statSplitTypeId` 1, `scoringPeriodId` 3,
 `id` `01` and the NFL game id, `externalId` the game id), and none for a player
 whose game had not kicked off: 3 of the league's 64 rostered players had one.
 It is the same line `filterStatsForTopScoringPeriodIds` returns as the newest
-recent result, and the 2026 season actual already counted it. The side reading
+recent result, whichever `scoringPeriodId` the query names (2 and 4 were read
+beside 3), and the 2026 season actual already counted it. The side reading
 `totalProjectedPointsLive` 144.08 had a pregame `totalProjectedPoints` of
 115.31, and two starters who had played, projected 19.54 and 15.39 and scoring
 35.3 and 28.4: 115.31 - 19.54 - 15.39 + 35.3 + 28.4 = 144.08. **Untested:**

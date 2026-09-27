@@ -1320,10 +1320,9 @@ def build_server(
 
         `projected_points` is ESPN's pregame projection for the scoring period
         `scoring_period` names, which it does not revise as games are played.
-        It is null where ESPN published no figure, which is never the same as
-        zero. `current_period_points` is what the player has scored in that
-        period so far. It is null before his game and wherever ESPN has posted
-        no score for it yet, which is not a score of zero. Any other
+        `current_period_points` is what the player has scored in that period
+        so far, and is null before his game. Either is null where ESPN
+        published no figure, which is never the same as zero. Any other
         period, and every other figure, comes from `espn_get_players`.
         """
         installation = read_installation()

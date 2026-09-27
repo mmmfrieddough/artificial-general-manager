@@ -291,7 +291,7 @@ def weekly_result(scoring_period: int, points: float) -> dict[str, Any]:
 @pytest.mark.usefixtures("configured")
 def test_the_period_in_play_is_scored_once_whichever_period_is_projected() -> None:
     # Keyed off the period asked for, a look ahead would report next week's
-    # points as none scored, and a week still being played would appear again
+    # points as none scored, and a week still being played would appear
     # among the recent results as though it were closed.
     read = call(
         league_or_players(
