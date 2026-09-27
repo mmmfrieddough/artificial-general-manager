@@ -21,7 +21,11 @@ from websockets.exceptions import WebSocketException
 from .events import Event
 
 GATEWAY_URL = "ws://127.0.0.1:18789/"
-"""The Gateway runs beside this service on the same host."""
+"""The deployed Gateway, which runs beside this service on the same host."""
+
+URL_VARIABLE = "OPENCLAW_GATEWAY_URL"
+"""The release's own name for it. A Gateway run locally listens on a port of its
+own."""
 
 TOKEN_VARIABLE = "OPENCLAW_GATEWAY_TOKEN"
 """The release's own name for it, and the same value the Gateway authenticates
@@ -31,6 +35,8 @@ nowhere, and nothing can connect."""
 OWNER_VARIABLE = "AGM_OWNER_TELEGRAM_ID"
 
 CHANNEL = "telegram"
+
+SERVICE = "fantasy-events"
 
 PROTOCOL = 4
 """The newest gateway protocol this client was written against."""
@@ -71,15 +77,16 @@ def _message(event: Event) -> str:
 class GatewayDelivery:
     """One connection, opened to carry one event and closed after it."""
 
-    def __init__(self, *, token: str, owner: str) -> None:
+    def __init__(self, *, token: str, owner: str, url: str) -> None:
         self._token = token
         self._owner = owner
+        self._url = url
 
     async def __call__(self, event: Event) -> None:
         """Inject `event` into the owner's session, returning once the Gateway
         has admitted it."""
         try:
-            async with connect(GATEWAY_URL) as socket:
+            async with connect(self._url) as socket:
                 await _request(socket, "connect", self._hello())
                 admitted = await _request(socket, "chat.send", self._injection(event))
         # ValueError covers a frame that is not the JSON text this expects,
@@ -108,13 +115,25 @@ class GatewayDelivery:
 
     def _injection(self, event: Event) -> dict[str, Any]:
         return {
-            "sessionKey": f"{CHANNEL}:{self._owner}",
+            # The release's alias for the agent's main session, which is where
+            # the owner's own messages land, so an event joins that conversation
+            # rather than starting a second one beside it.
+            "sessionKey": "main",
             "message": _message(event),
-            # Without these the Gateway resolves the turn's source, which for
-            # an injection is this connection, and the agent's reply arrives
-            # back here while the owner hears nothing.
+            # Without `deliver` the Gateway replies down this connection, which
+            # has closed by then. The channel and recipient are where it goes
+            # instead.
             "originatingChannel": CHANNEL,
             "originatingTo": self._owner,
+            "deliver": True,
+            # Marks the turn as the system speaking rather than the owner, which
+            # is what lets it end in silence: the Gateway otherwise requires a
+            # visible answer and writes one itself when the agent declines.
+            "systemInputProvenance": {"kind": "internal_system", "sourceTool": SERVICE},
+            # Joins a turn already running in the session. `chat.send` steers
+            # only on this explicit request; left out, the event waits for that
+            # turn to end.
+            "queueMode": "steer",
             # Collapses a repeat while the run is live and returns the finished
             # result afterwards. It does not survive a Gateway restart, so a
             # retry spanning one runs the turn a second time.
@@ -157,4 +176,6 @@ def configured_delivery() -> GatewayDelivery:
     owner = os.environ.get(OWNER_VARIABLE)
     if not owner:
         raise NotConfigured(f"{OWNER_VARIABLE} is unset")
-    return GatewayDelivery(token=token, owner=owner)
+    return GatewayDelivery(
+        token=token, owner=owner, url=os.environ.get(URL_VARIABLE) or GATEWAY_URL
+    )

@@ -1678,10 +1678,9 @@ it clears if the owner was told about it, rather than on every poll between.
 "Already said" covers conclusions and never covers an action taken, which
 always speaks once.
 
-Loudness follows `FR-CONV-013`: alert for an action deadline, an action already
-taken for the owner, or something broken that stops the agent working, and send
-everything else silently. There are no quiet hours, so no message waits on a
-clock; the silent send is what keeps a routine one from interrupting.
+Every message alerts, since the agent speaks only through its final reply and a
+final reply has no quiet form. There are no quiet hours either, so no message
+waits on a clock.
 
 ## 9. Artifact and responsibility map
 

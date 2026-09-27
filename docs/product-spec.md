@@ -304,14 +304,13 @@ Applicable only where the configured review mode is a league vote.
 #### 5.1.1 Delivery, silence, and turn discipline
 
 - A turn triggered by anything other than an owner message
-  must not deliver its output to Telegram automatically. Event injections omit
-  the Gateway delivery flag and scheduled jobs use the no-delivery mode; the
-  turn still runs and produces a complete transcript. The agent speaks by
-  explicitly invoking the messaging tool when it has something worth reporting.
-  A triggering component cannot know in advance whether an outcome merits a
-  message, so the decision must follow reasoning rather than precede it.
-- The primary weekly plan may use fallback delivery, which
-  sends the final text only when the agent did not already send.
+  must reach the owner only when the agent has something worth reporting, and
+  otherwise end in the silent reply. Its final reply is the only thing
+  delivered: event injections request delivery and mark themselves as system
+  input, which makes the Gateway treat a reply as optional, while an owner
+  message always receives an answer. A triggering component cannot know in
+  advance whether an outcome merits a message, so the decision must follow
+  reasoning rather than precede it.
 - Errors and degraded-source conditions must never be
   suppressed by the silence mechanism. Silent turns must remain observable
   through structured logs. The product must not add a heartbeat, status ping,
@@ -321,18 +320,14 @@ Applicable only where the configured review mode is a league vote.
   deployment, ADR 0039 requires an out-of-band liveness signal that pushes to an
   external monitor rather than to the owner; only its absence reaches the owner,
   and it reaches them through a different system.
-- The agent selects notification loudness when it sends, using
-  the platform's silent-send option to distinguish a message that should alert
-  the owner from one that should appear quietly. Loudness is a conclusion about
-  what was found, not a property of the triggering event. Three classes alert:
-  a notification carrying an action deadline, which must never be sent silently
-  and which no clock may defer; one reporting an action already taken for the
-  owner; and one reporting something broken that stops the agent working.
-  Everything else is sent silently.
+- Every message the agent sends alerts. Its final reply is its
+  only voice and has no quiet form, so what the agent decides is whether to
+  speak, not how loudly, and no clock defers a message carrying an action
+  deadline.
 - Agent turns must stay short. A turn spans one input through
   its final output, including internal tool calls and model continuations.
-  Short turns are what make queue serialization, unreliable mid-turn steering,
-  and single-lane session operation acceptable. No facility may park a turn
+  Short turns are what make single-lane session operation acceptable, since an
+  owner message waits for a running injected turn to end. No facility may park a turn
   awaiting human input, and workflows must be bounded with this in mind.
 - The Telegram transport must use outbound long polling. No
   webhook, inbound port, TLS certificate, or public DNS name is required or
@@ -1446,7 +1441,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   rather than when a value moves, under the two closed lists and the quiet
   default that `docs/strategy-spec.md` §8 states and ADR 0056 reasons for. The
   mechanism that makes this implementable is simple: an event turn
-  concluding that nothing is notable simply does not invoke the messaging tool.
+  concluding that nothing is notable ends in the silent reply.
 - Independent periodic reconciliation triggers must make the agent reload and analyze the complete relevant current league state, so missed or collapsed incremental updates are eventually reconciled into current recommendations and notifications.
 - Periodic reconciliation is required to recover useful current-state awareness, but it does not promise reconstruction or notification of every missed historical transition.
 - Event routing must establish current league/season state,
@@ -1661,9 +1656,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   either, because it holds `cron`. The unwanted members
   of both groups are denied by name instead, which ADR 0049 records as
   sufficient and ADR 0047 relies on for `gateway`. The host messaging tool is
-  allowlisted because suppressed-delivery turns require it to speak; its
-  targeting scope must be confirmed and confined to the owner's conversation,
-  since arbitrary channel addressing would exceed intent. No synchronous
+  denied, so a turn's final reply is the agent's only voice. No synchronous
   question tool is allowlisted.
 - The pinned OpenClaw release must be 2026.2.23 or later.
   Earlier releases carry a published permission auto-approval bypass in which
@@ -1994,11 +1987,9 @@ The initial system will not:
 - continuously poll and rewrite a rendered reference file solely to keep
   ambient context warm;
 - use MCP resources/subscriptions for league-event delivery;
-- assume mid-turn queue steering works, or depend on it for event urgency;
 - use a synchronous question facility that parks a turn awaiting human input,
   including for approvals and owner setup;
 - add a permanent background session lane separate from the conversation;
-- rely on a silent-reply sentinel token for turn suppression;
 - add a custom approval classifier or an LLM review layer over typed writes;
 - emit mid-turn progress narration for work the typing indicator already
   signals;

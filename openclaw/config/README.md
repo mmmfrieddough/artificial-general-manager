@@ -62,8 +62,8 @@ to running quietly, it abandons the wake with `heartbeat skipped: no-route` and
 records the tick as a skip. The value to also avoid is `last`, which resolves to whichever external channel was used most
 recently and is the reason a session's stored delivery context can decide where
 a reply goes. A heartbeat here is a reconciliation tick rather than something
-with an audience, so it wants no destination at all, and the agent's own
-messaging tool is what speaks when a turn has something to say.
+with an audience, so it wants no destination at all. With the messaging tool
+denied, that also leaves a wake no way to reach the owner.
 
 There is no wake file and no flag holding one off an ordinary turn. The release
 retired `HEARTBEAT.md`: it neither creates one nor reads one, heartbeat runs
@@ -99,35 +99,38 @@ A scheduled turn has no owner sender under any entry, so the wake can read and
 report but cannot create, retime, or retire a job. What replaces that is an
 open decision rather than a setting missing from this file.
 
-## Where an unaddressed message goes
+## How a turn reaches the owner
 
-Most turns here deliver nothing of their own, so the messaging tool is what
-speaks, and the agent calls it without naming a recipient. What it resolves is
-the turn's own source rather than the session's, and that is what decides
-whether the owner hears anything.
+A turn's final reply is the only thing that reaches the owner. The messaging
+tool is denied rather than merely left off the allowlist, because the release
+adds it back to some turns.
 
-An inbound Telegram message is a source, and so is a scheduled job carrying
-`delivery.channel` and `delivery.to`: an unaddressed send on either reaches the
-owner. A Gateway `chat.send` is a source too, and the source is the connection
-that called it, so a turn injected that way answers back to the caller and
-records that it sent something. Nothing reaches Telegram, and the only sign is
-the tool naming `internal-ui` as the conversation it replied to. An injection
-that wants the owner sets `originatingChannel` and `originatingTo` on the call,
-which the Gateway accepts only from a connection holding `operator.admin`.
+An owner message on Telegram answers back to Telegram. A Gateway `chat.send`
+answers back to the connection that called it, which for the events service
+has already closed, so an event reaches the owner only because the call sets
+`deliver` together with `originatingChannel` and `originatingTo`. The Gateway
+accepts those only from a connection holding `operator.admin`. Without
+`deliver` the reply is dropped, unless the call happened to queue behind a busy
+turn, when the follow-up runner routes it to the originating channel instead.
 
-A wake has no source and falls back to the delivery context the session stored,
-which the owner's first inbound message is what writes. Before that there is
-nothing to fall back to, and the send fails naming the run rather than a chat:
-`Telegram recipient @heartbeat could not be resolved to a numeric chat ID`. So
-the setup order in `README.md`, where the owner messages the bot before anything
-else, is what gives the reconciliation tick a voice, rather than only a way to
-read an id back.
+The Gateway requires a visible reply on any turn it treats as the owner
+speaking. When the agent ends such a turn in `NO_REPLY` after calling a tool,
+the release runs a finalization with no system prompt and no tools, and sends
+what that writes. `systemInputProvenance` with kind `internal_system` marks an
+injection as the system speaking, which makes the reply optional, so a
+`NO_REPLY` ending sends nothing.
 
-`delivery.mode: "none"` on a scheduled job suppresses the runner's fallback
-delivery and nothing else. The job's own `channel` and `to` stay the tool's
-route, so a quiet job still speaks when the agent decides it has something to
-say. A job that omits them leaves an unaddressed send with nowhere to go, and it
-fails with `Action send requires a target`.
+`queueMode: "steer"` is what lets an injection join a turn already running in
+the session; only the explicit request takes `chat.send`'s steering path.
+Steering does not run the other way: an owner message arriving during an
+injected turn waits for it to end, because the two turns' tool authority
+differs in the runtime policy key, which `chat.send` derives from the calling
+client's id. Steering skips the running turn's unstarted tool calls, and the
+release records each skip as a failed tool, so an injection steered into
+another injection's turn has a reply forced out of it.
+
+`delivery.mode: "none"` on a scheduled job suppresses the runner's delivery of
+its final reply, and with the messaging tool denied nothing else speaks for it.
 
 ## How the conversation reads
 
@@ -137,7 +140,7 @@ release's own default is something else.
 | Setting | Why it moves |
 | --- | --- |
 | `channels.telegram.streaming.mode` | `progress` puts a temporary draft above the answer carrying what the agent says it is about to do and the tools it calls, then deletes it and sends the answer as its own message. `partial` instead streams the answer itself and cannot carry the commentary at all, which is a mode check in the release rather than a setting. Approvals, media, and errors deliver normally under either |
-| `channels.telegram.reactionLevel` | the default of `minimal` both permits the agent to react and appends a `## Reactions` section to the system prompt telling it to, which the send-only message tool cannot act on. `off` clears both |
+| `channels.telegram.reactionLevel` | the default of `minimal` both permits the agent to react and appends a `## Reactions` section to the system prompt telling it to, which the agent has no tool to act on. `off` clears both |
 | `channels.telegram.linkPreview` | a preview card is larger than most of what the agent says, and turning it off also skips entity detection on every outbound message |
 | `channels.telegram.markdown.tables` | the Telegram default resolves to a monospace block, which does not wrap and scrolls sideways on a phone. `bullets` flattens each row into a bold label with one bullet per remaining column |
 | `channels.telegram.errorPolicy` | `once` sends each distinct channel error one time per cooldown, so an outage does not repeat itself into the conversation. The cooldown stays at the release's four hours |

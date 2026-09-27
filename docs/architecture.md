@@ -36,13 +36,13 @@ The architecture must preserve these boundaries:
   prohibited tools and skills are removed before model invocation rather than
   left visible behind permission failures.
 - Agent turns stay short. A turn spans one input through its final output,
-  including internal tool calls and model continuations. Because the session
-  processes work in one lane and mid-turn steering is unreliable, turn length
-  governs how quickly an urgent event can be handled. Nothing may park a turn
-  awaiting human input.
-- Outside conversation, delivery is suppressed by default and speech is an
-  explicit act. Scheduled and event turns run silently unless the agent decides
-  the outcome is worth reporting.
+  including internal tool calls and model continuations. An event joins a turn
+  already running, but an owner message waits for a running injected turn to
+  end, so turn length governs how quickly the owner is answered. Nothing may
+  park a turn awaiting human input.
+- A turn's final reply is the only thing that reaches the owner, and silence is
+  an explicit act. A turn that did not begin with an owner message ends in
+  silence unless the agent decides the outcome is worth reporting.
 
 ## 2. System context
 
@@ -109,9 +109,8 @@ Constraints:
   plugin administration, gateway/configuration/self-update, and subagent/swarm
   facilities are absent. Filesystem mutation is absent except for the
   workspace-scoped memory tools that are admitted.
-- The host messaging tool is allowlisted so the agent can speak from
-  suppressed-delivery turns. Its targeting must be confined to the owner's
-  conversation. No synchronous question tool is allowlisted, because such a
+- The host messaging tool is denied, so a turn's final reply is the agent's
+  only voice. No synchronous question tool is allowlisted, because such a
   tool pauses the turn while incoming work queues behind it.
 - The pinned release must be 2026.2.23 or later, which excludes a published
   permission auto-approval bypass driven by untrusted tool-call metadata.
@@ -997,13 +996,14 @@ load last successful source snapshot/cursor
   -> fetch only the monitored ESPN Fantasy or external source through its shared library
   -> normalize and diff/process oldest unseen activity
   -> write everything the poll found as one labelled-text message
-  -> Gateway chat.send(main session, no deliver flag, idempotency key)
+  -> Gateway chat.send(main session, deliver, system provenance, steer,
+     idempotency key)
   -> agent reloads state, decides, and speaks only if warranted
   -> on ordinary acknowledgement, advance affected checkpoint
   -> on ordinary failure, retain checkpoint and retry later
 ```
 
-No queue mode is chosen per injection; an injection meets an active turn under the session's own queue behaviour.
+Every injection asks to steer, so one arriving during a turn joins it rather than waiting for it to end.
 
 Injection names the channel and recipient it delivers to. Delivery otherwise
 resolves to the last external channel the session used, so one first created by
@@ -1396,23 +1396,19 @@ key-only administrative access described in §9.
 
 #### Delivery and silence
 
-Owner messages deliver their replies normally. Every other trigger — event
-injection and scheduled work — runs with delivery suppressed: the turn executes
-and produces a full transcript, but nothing reaches Telegram unless the agent
-explicitly invokes the host messaging tool. The trigger sets the default and
-the agent overrides upward once it knows what it found, because no injecting
-component can know in advance whether an outcome deserves a message. This is
-what makes the notification policy implementable.
+An owner message and an event injection both deliver their final reply to the
+owner. An event turn may end in `NO_REPLY`, which sends nothing, because the
+injection marks it as system input and the Gateway then treats a reply as
+optional; an owner message always gets an answer. The agent decides once it
+knows what it found, because no injecting component can know in advance whether
+an outcome deserves a message. This is what makes the notification policy
+implementable. Scheduled work will move onto the same path; until it does, the
+reconciliation wake delivers nothing.
 
-When the agent does send, it chooses loudness. A message carrying an action
-deadline alerts normally; a routine informational message is sent silently and
-appears without alerting. Errors and degraded-source conditions are never
-suppressed, and silent turns remain visible in structured logs rather than
-being compensated for with a periodic status message.
-
-A silent-reply sentinel token exists in the platform but is not used: its
-suppression fails when the model emits reasoning alongside the token, which
-would deliver raw reasoning to the owner's chat.
+Every message the agent sends alerts, since a final reply has no quiet form.
+Errors and degraded-source conditions are never suppressed, and silent turns
+remain visible in structured logs rather than being compensated for with a
+periodic status message.
 
 #### Interaction surface
 

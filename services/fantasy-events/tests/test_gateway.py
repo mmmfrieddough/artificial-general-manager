@@ -6,6 +6,7 @@ import pytest
 from fantasy_events.events import TRANSACTION_EXECUTED, Event
 from fantasy_events.gateway import (
     ADMIN_SCOPE,
+    GATEWAY_URL,
     OWNER_VARIABLE,
     TOKEN_VARIABLE,
     DeliveryFailed,
@@ -26,23 +27,28 @@ def anyio_backend() -> str:
 
 
 def delivery() -> GatewayDelivery:
-    return GatewayDelivery(token="a-token", owner=OWNER)
+    return GatewayDelivery(token="a-token", owner=OWNER, url=GATEWAY_URL)
 
 
-def test_the_injection_names_the_channel_and_recipient_it_answers_on() -> None:
-    # Without these the Gateway resolves the turn's source, which is this
-    # connection, and the agent reports a send the owner never receives.
+def test_the_injection_joins_the_owners_conversation() -> None:
+    # Any other key starts a second session beside the owner's, where the agent
+    # reasons without the conversation and an approval lands nowhere.
+    assert delivery()._injection(EVENT)["sessionKey"] == "main"
+
+
+def test_the_injection_delivers_its_reply_to_the_owner() -> None:
+    # Without `deliver` the reply goes back down this connection, which has
+    # closed, and the owner never hears it.
     injection = delivery()._injection(EVENT)
 
+    assert injection["deliver"] is True
     assert injection["originatingChannel"] == "telegram"
     assert injection["originatingTo"] == OWNER
-    assert injection["sessionKey"] == f"telegram:{OWNER}"
 
 
-def test_the_injection_leaves_delivery_suppressed() -> None:
-    # The turn runs and says nothing of its own; the agent speaks by calling
-    # its messaging tool once it knows whether it found anything worth saying.
-    assert "deliver" not in delivery()._injection(EVENT)
+def test_the_injection_steers_into_a_running_turn() -> None:
+    # Left out, the event waits behind whatever turn is running.
+    assert delivery()._injection(EVENT)["queueMode"] == "steer"
 
 
 def test_the_injection_carries_an_idempotency_key_naming_the_event() -> None:
@@ -82,12 +88,12 @@ def test_delivery_without_an_owner_is_refused_rather_than_attempted(
         configured_delivery()
 
 
-async def test_a_gateway_that_is_not_listening_fails_delivery_rather_than_the_poll(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+async def test_a_gateway_that_is_not_listening_fails_delivery_rather_than_the_poll() -> (
+    None
+):
     # Everything the poll loop does not catch takes the process with it, so
     # the connection's own failures have to arrive as this one.
-    monkeypatch.setattr("fantasy_events.gateway.GATEWAY_URL", "ws://127.0.0.1:1/")
+    unreachable = GatewayDelivery(token="a-token", owner=OWNER, url="ws://127.0.0.1:1/")
 
     with pytest.raises(DeliveryFailed):
-        await delivery()(EVENT)
+        await unreachable(EVENT)

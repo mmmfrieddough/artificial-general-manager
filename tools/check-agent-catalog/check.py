@@ -13,8 +13,8 @@ REPOSITORY = Path(__file__).resolve().parent.parent.parent
 CONFIG = REPOSITORY / "openclaw/config/openclaw.json"
 
 # `NFR-SEC-015` prohibits each of these. The `minimal` profile holds out all of
-# these but `gateway`, so the rest read as dead configuration and removing one
-# of them costs nothing visible until the profile widens.
+# these but `gateway` and `message`, so the rest read as dead configuration and
+# removing one of them costs nothing visible until the profile widens.
 PROHIBITED = {
     "group:runtime": "generic shell and elevated execution",
     "group:web": "web search and fetch",
@@ -28,6 +28,9 @@ PROHIBITED = {
     # `group:fs` cannot be used for these two, so they are named instead.
     "write": "a tool that can create the `memory/` note the retrieval tools index",
     "apply_patch": "a tool that can create and delete workspace paths",
+    # Leaving `message` out of the allowlist is not enough: the runtime adds it
+    # back to some turns.
+    "message": "a second way to speak beside the final reply",
 }
 
 # `read` and `edit` are the agent's only write path to its memory files
@@ -102,30 +105,7 @@ def _rules(config: dict):
             "bundled hook out of the gateway"
         )
 
-    message = tools.get("message", {})
-
-    if message.get("actions", {}).get("allow") != ["send"]:
-        yield (
-            "tools.message.actions.allow is not exactly [send], which is what "
-            "drops the per-provider id parameters and every other action"
-        )
-
-    if message.get("crossContext", {}).get("allowWithinProvider") is not False:
-        yield (
-            "tools.message.crossContext.allowWithinProvider is not false, which "
-            "is what refuses a redirected send on a turn bound to a conversation"
-        )
-
-    # Deprecated but still read.
-    if message.get("allowCrossContextSend") is True:
-        yield (
-            "tools.message.allowCrossContextSend is true, which returns from the "
-            "cross-context guard before it reads crossContext"
-        )
-
-    # A turn is the only thing that hands the model a chat id it did not already
-    # have, so these two bound what the messaging tool can be pointed at as much
-    # as they bound what the agent reads.
+    # These two bound who can start a turn at all.
     telegram = config.get("channels", {}).get("telegram", {})
 
     if telegram.get("dmPolicy") != "allowlist":

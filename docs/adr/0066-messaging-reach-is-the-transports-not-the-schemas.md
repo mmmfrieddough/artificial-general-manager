@@ -1,6 +1,6 @@
 # ADR 0066: The messaging tool's reach is the transport's, and the addressing parameters advertise a capability the bot does not have
 
-**Status:** Accepted  
+**Status:** Superseded by ADR 0078, which removes the messaging tool  
 **Date:** September 6, 2026
 
 ## Context

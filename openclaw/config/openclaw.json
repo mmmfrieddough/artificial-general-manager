@@ -78,7 +78,6 @@
     "profile": "minimal",
     "alsoAllow": [
       "bundle-mcp",
-      "message",
       "read",
       "edit",
       "automations"
@@ -92,6 +91,7 @@
       "group:media",
       "gateway",
       "heartbeat_respond",
+      "message",
       "write",
       "apply_patch",
       "subagents",
@@ -110,14 +110,6 @@
     "codeMode": false,
     "fs": {
       "workspaceOnly": true
-    },
-    "message": {
-      "actions": {
-        "allow": ["send"]
-      },
-      "crossContext": {
-        "allowWithinProvider": false
-      }
     }
   },
   "plugins": {
