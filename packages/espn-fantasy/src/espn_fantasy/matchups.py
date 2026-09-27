@@ -9,8 +9,18 @@ from typing import Any
 class MatchupSide:
     team_id: int
     points: float
+    """Scored so far while the period is played, and the final score after.
+    ESPN holds `totalPoints` at zero until a period is scored and serves the
+    running score beside it."""
+
     projected_points: float | None
-    """ESPN projects the matchup period in progress and no other."""
+    """ESPN's projection as play stands: the points already scored plus the
+    pregame projection for the part of the period still to be played. ESPN
+    projects the matchup period in progress and no other."""
+
+    pregame_projected_points: float | None
+    """ESPN's projection from before the period's first game, which it does
+    not revise as games are played."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,8 +76,9 @@ class LeagueSchedule:
 def _side(payload: Mapping[str, Any]) -> MatchupSide:
     return MatchupSide(
         team_id=payload["teamId"],
-        points=payload["totalPoints"],
-        projected_points=payload.get("totalProjectedPoints"),
+        points=payload.get("totalPointsLive", payload["totalPoints"]),
+        projected_points=payload.get("totalProjectedPointsLive"),
+        pregame_projected_points=payload.get("totalProjectedPoints"),
     )
 
 

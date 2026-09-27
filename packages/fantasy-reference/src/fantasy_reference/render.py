@@ -255,7 +255,7 @@ def _projection(
         marks.append("last retrieved value")
     if changed_at is not None:
         marks.append(f"first seen here {_when(changed_at)}")
-    figure = f"proj {_points(line.points)}"
+    figure = f"pregame proj {_points(line.points)}"
     return figure if not marks else f"{figure} ({', '.join(marks)})"
 
 
@@ -269,17 +269,21 @@ def _figures(
 ) -> str:
     if player is None or scoring_period is None:
         return "no figures read"
-    projected = _projection(
-        player, season, scoring_period, changed_at=changed_at, stored=stored
-    )
+    parts = [
+        _projection(
+            player, season, scoring_period, changed_at=changed_at, stored=stored
+        )
+    ]
+    current = player.weekly_result(season=season, scoring_period=scoring_period)
+    if current is not None and current.points is not None:
+        parts.append(f"scored {_points(current.points)} so far")
     scored = [
         f"{_result_label(line, season)} {_points(line.points)}"
-        for line in player.recent_results()
+        for line in player.recent_results(season=season, scoring_period=scoring_period)
         if line.points is not None
     ]
-    return f"{projected}, " + (
-        "no results yet" if not scored else "recent " + ", ".join(scored)
-    )
+    parts.append("no earlier results" if not scored else "recent " + ", ".join(scored))
+    return ", ".join(parts)
 
 
 def _roster_line(

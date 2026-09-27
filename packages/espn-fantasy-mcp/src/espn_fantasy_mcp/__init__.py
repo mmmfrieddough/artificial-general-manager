@@ -201,6 +201,7 @@ class PlayerRow:
     eligible: tuple[str, ...]
     locks: tuple[str, ...]
     projected_points: float | None
+    current_period_points: float | None
     season_projected_points: float | None
     season_points: float | None
     recent: tuple[RecentGame, ...]
@@ -237,6 +238,7 @@ class RosterSlot:
     eligible: tuple[str, ...]
     locks: tuple[str, ...]
     projected_points: float | None
+    current_period_points: float | None
 
 
 @dataclass(frozen=True)
@@ -355,6 +357,7 @@ def _roster_slot(entry: RosterEntry, names: _LeagueNames) -> RosterSlot:
         eligible=_eligible(player, names),
         locks=_locks(player),
         projected_points=None if entry.projection is None else entry.projection.points,
+        current_period_points=None if entry.result is None else entry.result.points,
     )
 
 
@@ -363,6 +366,9 @@ def _player_row(
 ) -> PlayerRow:
     team = names.teams.get(player.on_team_id)
     weekly = player.pregame_projection(season=season, scoring_period=scoring_period)
+    current = player.weekly_result(
+        season=season, scoring_period=names.current_scoring_period
+    )
     projected = player.season_projection(season=season)
     scored = player.season_result(season=season)
     return PlayerRow(
@@ -378,13 +384,16 @@ def _player_row(
         eligible=_eligible(player, names),
         locks=_locks(player),
         projected_points=None if weekly is None else weekly.points,
+        current_period_points=None if current is None else current.points,
         season_projected_points=None if projected is None else projected.points,
         season_points=None if scored is None else scored.points,
         recent=tuple(
             RecentGame(
                 season=line.surface.season, scoring_period=period, points=line.points
             )
-            for line in player.recent_results()
+            for line in player.recent_results(
+                season=season, scoring_period=names.current_scoring_period
+            )
             if (period := line.surface.scoring_period) is not None
         ),
     )
@@ -511,6 +520,7 @@ class MatchupSideRow:
     is_yours: bool
     points: float
     projected_points: float | None
+    pregame_projected_points: float | None
 
 
 @dataclass(frozen=True)
@@ -617,6 +627,7 @@ def _matchup_side(
         is_yours=side.team_id == your_team_id,
         points=side.points,
         projected_points=side.projected_points,
+        pregame_projected_points=side.pregame_projected_points,
     )
 
 
@@ -1026,11 +1037,15 @@ def build_server(
         `espn_get_league_overview` as `current_scoring_period` rather than
         from here.
 
-        `points` is what a side has scored in this period, and a period whose
-        games have not started is a real zero rather than a figure nobody
-        published. `projected_points` is a figure ESPN attaches to the period
-        in progress and to no other, so a null on any other period says
-        nothing about the team.
+        `points` is what a side has scored in this period, kept current while
+        the period is played, and a period whose games have not started is a
+        real zero rather than a figure nobody published.
+        `projected_points` is ESPN's projection as play stands: the points
+        already scored plus the pregame projection for what is still to be
+        played. `pregame_projected_points` is ESPN's projection from before
+        the period's first game, which it does not revise as games are played.
+        ESPN projects the period in progress and no other, so a null on any
+        other period says nothing about the team.
 
         `away` is null where the period left a team unpaired. That is a
         fantasy bye, meaning a week with no opponent and nothing to do with
@@ -1303,10 +1318,12 @@ def build_server(
         last weeks of the season until the NFL sets them. A game with no
         kickoff is still a game he plays.
 
-        `projected_points` is the projection ESPN attaches to a roster
-        unasked, for the scoring period `scoring_period` names. It is null
-        where ESPN published no figure, which is never the same as zero. Any
-        other period, and every other figure, comes from `espn_get_players`.
+        `projected_points` is ESPN's pregame projection for the scoring period
+        `scoring_period` names, which it does not revise as games are played.
+        `current_period_points` is what the player has scored in that period
+        so far, and is null before his game. Either is null where ESPN
+        published no figure, which is never the same as zero. Any other
+        period, and every other figure, comes from `espn_get_players`.
         """
         installation = read_installation()
         names = await league_names(installation)
@@ -1466,15 +1483,20 @@ def build_server(
         `status` is where the player is, and `fantasy_team` names the team
         holding him where one does.
 
-        Four figures come back and they answer different questions.
+        Five figures come back and they answer different questions.
         `projected_points` is ESPN's pregame forecast for the scoring period
         `scoring_period` names, applied to this league's scoring, and it is the
         only forecast there is: where it is absent nothing may stand in for it.
+        ESPN does not revise it as games are played.
+        `current_period_points` is what the player has scored so far in the
+        period the league is on, whichever period was asked for. It is null
+        before his game and wherever ESPN has posted no score for it yet.
         `season_projected_points` is a full-season total carrying no injury
         discount. `season_points` is what the player has actually scored this
-        season. `recent` is the most recent periods ESPN has scored, newest
-        first, reaching into last season to fill the window, which is why each
-        one names its season.
+        season, a game already played in the period in progress included.
+        `recent` is the periods before the one the league is on, newest first,
+        reaching into last season to fill the window, which is why each one
+        names its season.
 
         **A figure of null is unknown, never zero.** ESPN sends a total of zero
         for a figure it holds no data for, and this reports that as null. A

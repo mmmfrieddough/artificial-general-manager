@@ -136,7 +136,7 @@ def player(
     )
 
 
-def _weekly(kind: StatKind, scoring_period: int, points: float | None) -> StatLine:
+def weekly_line(kind: StatKind, scoring_period: int, points: float | None) -> StatLine:
     return StatLine(
         surface=StatSurface(
             kind=kind,
@@ -154,10 +154,10 @@ def _weekly(kind: StatKind, scoring_period: int, points: float | None) -> StatLi
 def figures(*players: Player, projection: float | None = 18.75) -> PlayerRead:
     """The same players again, carrying the figures a stat read asked for."""
     stats = (
-        _weekly(StatKind.PROJECTION, SCORING_PERIOD, projection),
-        _weekly(StatKind.ACTUAL, SCORING_PERIOD - 1, 21.0),
+        weekly_line(StatKind.PROJECTION, SCORING_PERIOD, projection),
+        weekly_line(StatKind.ACTUAL, SCORING_PERIOD - 1, 21.0),
         # A week ESPN scored nothing in, which is not a week worth nothing.
-        _weekly(StatKind.ACTUAL, SCORING_PERIOD - 2, None),
+        weekly_line(StatKind.ACTUAL, SCORING_PERIOD - 2, None),
     )
     return PlayerRead(
         players=tuple(replace(one, stats=stats) for one in players),
@@ -191,8 +191,18 @@ def schedule() -> LeagueSchedule:
         return Matchup(
             matchup_id=period,
             matchup_period=period,
-            home=MatchupSide(team_id=1, points=points, projected_points=110.5),
-            away=MatchupSide(team_id=2, points=points + 1, projected_points=None),
+            home=MatchupSide(
+                team_id=1,
+                points=points,
+                projected_points=110.5,
+                pregame_projected_points=98.0,
+            ),
+            away=MatchupSide(
+                team_id=2,
+                points=points + 1,
+                projected_points=None,
+                pregame_projected_points=None,
+            ),
             winner="UNDECIDED",
         )
 
@@ -292,6 +302,7 @@ def _entry(slot: int, one: Player) -> RosterEntry:
         injury_status=None,
         player=one,
         projection=None,
+        result=None,
     )
 
 

@@ -259,7 +259,9 @@ def test_a_week_nobody_played_reaches_the_agent_as_unknown_rather_than_zero() ->
 
 
 @pytest.mark.usefixtures("configured")
-def test_the_four_figures_stay_apart_rather_than_answering_for_each_other() -> None:
+def test_the_season_and_week_figures_stay_apart_rather_than_answering_for_each_other() -> (
+    None
+):
     # ESPN separates them by two numeric fields nobody reading the row can see,
     # and a season total read as a week is what a lineup is set on.
     read = call(league_or_players(WEEK_PROJECTION, SEASON_PROJECTION, SEASON_RESULT))
@@ -270,6 +272,37 @@ def test_the_four_figures_stay_apart_rather_than_answering_for_each_other() -> N
     assert player["season_projected_points"] == 365.66727684
     assert player["season_points"] == 88.4
     assert player["recent"] == []
+
+
+def weekly_result(scoring_period: int, points: float) -> dict[str, Any]:
+    return {
+        "id": f"0140187294{scoring_period}",
+        "statSourceId": 0,
+        "statSplitTypeId": 1,
+        "externalId": f"40187294{scoring_period}",
+        "scoringPeriodId": scoring_period,
+        "seasonId": SEASON,
+        "appliedTotal": points,
+        "appliedAverage": None,
+        "stats": {"24": points},
+    }
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_period_in_play_is_scored_once_whichever_period_is_projected() -> None:
+    # Keyed off the period asked for, a look ahead would report next week's
+    # points as none scored, and a week still being played would appear
+    # among the recent results as though it were closed.
+    read = call(
+        league_or_players(
+            weekly_result(CURRENT_WEEK, 35.3), weekly_result(CURRENT_WEEK - 1, 11.1)
+        ),
+        arguments={"player_ids": [4429795], "scoring_period": CURRENT_WEEK + 1},
+    )
+
+    (player,) = read["players"]
+    assert player["current_period_points"] == 35.3
+    assert [game["scoring_period"] for game in player["recent"]] == [CURRENT_WEEK - 1]
 
 
 @pytest.mark.usefixtures("configured")

@@ -171,10 +171,29 @@ class Player:
             )
         )
 
-    def recent_results(self) -> tuple[StatLine, ...]:
-        """Weekly results, most recent first, across whatever seasons ESPN
-        reached back into to fill the window."""
-        weekly = [line for line in self.stats if line.surface.is_weekly_result]
+    def weekly_result(self, *, season: int, scoring_period: int) -> StatLine | None:
+        """What he has scored in one week so far."""
+        return self.line(
+            StatSurface(
+                kind=StatKind.ACTUAL,
+                horizon=StatHorizon.WEEK,
+                season=season,
+                scoring_period=scoring_period,
+            )
+        )
+
+    def recent_results(
+        self, *, season: int, scoring_period: int
+    ) -> tuple[StatLine, ...]:
+        """Weekly results before the week named, most recent first, across
+        whatever seasons ESPN reached back into to fill the window."""
+        weekly = [
+            line
+            for line in self.stats
+            if line.surface.is_weekly_result
+            and (line.surface.season, line.surface.scoring_period or 0)
+            < (season, scoring_period)
+        ]
         weekly.sort(
             key=lambda line: (line.surface.season, line.surface.scoring_period or 0),
             reverse=True,
@@ -263,6 +282,25 @@ def weekly_projection(
     ).stat_id()
     for stat in entry["player"].get("stats") or ():
         if stat.get("id") == wanted:
+            return _stat_line(stat)
+    return None
+
+
+def weekly_result(
+    entry: Mapping[str, Any], *, season: int, scoring_period: int
+) -> StatLine | None:
+    """What a pool entry has scored in one week, where ESPN attached it.
+
+    A weekly result is keyed by its NFL game rather than by the week, so it is
+    found by the fields that place it instead of by an id built here.
+    """
+    for stat in entry["player"].get("stats") or ():
+        if (
+            stat.get("statSourceId") == _SOURCE_IDS[StatKind.ACTUAL]
+            and stat.get("statSplitTypeId") == _SPLIT_IDS[StatHorizon.WEEK]
+            and stat.get("seasonId") == season
+            and stat.get("scoringPeriodId") == scoring_period
+        ):
             return _stat_line(stat)
     return None
 

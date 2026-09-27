@@ -22,11 +22,22 @@ OPPONENT = 7
 BYSTANDER = 1
 
 
-def side(team_id: int, points: float, projected: float | None = None) -> dict[str, Any]:
-    entry: dict[str, Any] = {"teamId": team_id, "totalPoints": points}
-    if projected is not None:
-        entry["totalProjectedPoints"] = projected
-    return entry
+def side(team_id: int, points: float) -> dict[str, Any]:
+    return {"teamId": team_id, "totalPoints": points}
+
+
+def in_play(
+    team_id: int, points: float, *, pregame: float, projected: float
+) -> dict[str, Any]:
+    """A side of the period in progress, which ESPN scores in fields of their
+    own and leaves `totalPoints` at zero until the period is settled."""
+    return {
+        "teamId": team_id,
+        "totalPoints": 0.0,
+        "totalPointsLive": points,
+        "totalProjectedPoints": pregame,
+        "totalProjectedPointsLive": projected,
+    }
 
 
 SCHEDULE_BODY: dict[str, Any] = {
@@ -50,15 +61,15 @@ SCHEDULE_BODY: dict[str, Any] = {
         {
             "id": 31,
             "matchupPeriodId": CURRENT_MATCHUP,
-            "home": side(TEAM_ID, 40.0, 124.4),
-            "away": side(BYSTANDER, 50.0, 118.2),
+            "home": in_play(TEAM_ID, 40.0, pregame=110.0, projected=124.4),
+            "away": in_play(BYSTANDER, 50.0, pregame=118.2, projected=118.2),
             "winner": "UNDECIDED",
         },
         # A team the period left unpaired, which ESPN sends without an away side.
         {
             "id": 32,
             "matchupPeriodId": CURRENT_MATCHUP,
-            "home": side(OPPONENT, 0.0, 101.0),
+            "home": in_play(OPPONENT, 0.0, pregame=101.0, projected=101.0),
             "winner": "UNDECIDED",
         },
         # Drawn the other way round from period 3, so reading the opponent off
@@ -151,8 +162,10 @@ def test_only_the_period_in_progress_carries_the_projection_espn_publishes() -> 
     assert current["matchup_period"] == CURRENT_MATCHUP
     (settled,) = played["matchups"]
     assert settled["home"]["projected_points"] is None
+    assert settled["home"]["pregame_projected_points"] is None
     live = current["matchups"][0]
     assert (live["home"]["projected_points"], live["home"]["points"]) == (124.4, 40.0)
+    assert live["home"]["pregame_projected_points"] == 110.0
 
 
 @pytest.mark.usefixtures("configured")
