@@ -1,7 +1,4 @@
-"""Record when ESPN changes each player's weekly projection.
-
-Supplies the observations behind ADR 0080.
-"""
+"""Record when ESPN changes each player's weekly projection."""
 
 import argparse
 import gzip
@@ -139,6 +136,7 @@ def poll(recorder: Recorder) -> None:
     season = game["currentSeason"]["id"]
     first = game["currentSeason"]["currentScoringPeriod"]["id"]
     for week in range(first, min(first + WEEKS, LAST_PROJECTED_WEEK + 1)):
+        # Source 1 (projected), split 1 (one week), then season and week.
         stat_id = f"11{season}{week}"
         # ESPN refuses a recent-results window of zero, and naming the
         # projection is what keeps it in a response the window otherwise fills.
@@ -187,8 +185,7 @@ def main() -> None:
             sqlite3.Error,
         ):
             # Network failures, a cut-off or unreadable answer, or a changed
-            # shape: logged and retried on the next poll. A silence long enough
-            # to matter is what the ping check is for.
+            # shape. The ping check is what notices these persisting.
             traceback.print_exc(file=sys.stdout)
             sys.stdout.flush()
         if args.once:
