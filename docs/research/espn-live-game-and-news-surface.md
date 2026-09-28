@@ -173,6 +173,27 @@ later. The kickoff itself arrives as a patch: `/events/{n}/status` to `"in"`
 with `fullStatus/type/name` `STATUS_IN_PROGRESS`, at 4:05:33 PM for a game
 scheduled for 4:05.
 
+**Observed**, the same day. **The topic reorders `events` without sending a
+patch for it.** An index whose `percentComplete` had reached 100 as its game
+ended at 3:57 PM received 7.72 at 4:12:45, a value only a 4:05 PM game could
+hold. A second client held the whole document from its 6:29 PM checkpoint and
+named each game by its `id`, and that was not enough: at 7:28:00 the game it
+held at index 0, already final, received `percentComplete` 97.13 and a
+fourth-quarter clock of 1:43, which belonged to another game, and at 7:28:03 a
+patch failed to apply to its document. The fresh checkpoint taken at 7:28:17
+had moved that game and its neighbour from indexes 0 and 1 to 11 and 12.
+Neither capture holds any `move`, `add` or `remove` on `/events` itself, so a
+held document assigns values to the wrong game from the reorder until
+something forces a new checkpoint. **Untested:** whether the server announces a
+reorder in any frame the client can see.
+
+**Observed.** Each player's `statistics` entry carries an `injury` object with
+ESPN's note (`shortComment`: "The Dolphins ruled Achane (knee) out for the
+remainder of Sunday's game against the Chiefs."), but it changed after the
+league read's `injuryStatus` in every case seen: by at least 2 minutes for
+Achane's ruling, 6 for Travis Etienne Jr.'s, 11 for Hall's and 16 for Jefferson
+moving back to `QUESTIONABLE` (`espn-read-capability-matrix.md` §11.8).
+
 **Derived, from the page bundle read September 25, 2026.** This is how the
 FantasyCast page keeps its matchups live. It reads the league once on load, in
 one request carrying `mMatchup`, `mMatchupScore`, `mRoster`, `mScoreboard`,

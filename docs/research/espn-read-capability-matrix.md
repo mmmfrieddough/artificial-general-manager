@@ -368,7 +368,7 @@ here, and whether a member can lack `firstName` and `lastName` in `mTeam`.
 | `player.fullName`, `…firstName`, `…lastName`, `…jersey` | `kona_player_info` | yes | `jersey` absent from `mRoster` | Player identity |
 | `player.proTeamId` | both | yes | always | NFL team. Join key to §5 |
 | `player.defaultPositionId`, `…eligibleSlots[]` | both | yes | always | **Eligibility.** `eligibleSlots` is the authoritative list |
-| `player.injuryStatus` | both | **not always** | absent on defences, and on some players ESPN carries as free agents | Six tokens observed, `DOUBTFUL` not among them. Distinct from the entry-level field. §4.3.1 carries the distribution and retracts the August 19 reading of what the absence means |
+| `player.injuryStatus` | both | **not always** | absent on defences, and on some players ESPN carries as free agents | Six tokens observed in preseason, and `DOUBTFUL` since (§4.3.1). Distinct from the entry-level field. §4.3.1 carries the distribution and retracts the August 19 reading of what the absence means |
 | `player.injured`, `…active`, `…droppable` | both | yes | always | `droppable: false` observed on three players, which is the undroppable list. `active` is true on out, injured-reserve and suspended rows alike, so it separates nothing about availability; `injured` is true on only two of the six tokens (§4.3.1) |
 | `player.ownership.percentOwned`, `…percentStarted`, `…averageDraftPosition`, `…auctionValueAverage` | both | yes | always | Market signal, league-independent |
 | `player.seasonOutlook` | both | yes | always | ESPN prose |
@@ -394,7 +394,8 @@ pool, 1,036 entries, `scoringPeriodId` 1 and no 2026 NFL game played.
 | `SUSPENSION` | 1 | false | true | WR |
 
 `DOUBTFUL` was not observed, a week out from the first game and with no club
-having filed one. `DAY_TO_DAY` is not an NFL game designation, and the one row
+having filed one. **Observed September 27, 2026:** Puka Nacua read `DOUBTFUL`,
+with `injured: false` and `active: true`. `DAY_TO_DAY` is not an NFL game designation, and the one row
 carrying it read `injured: false`.
 
 **Retracted:** the August 19 reading that the field is absent on exactly the
@@ -1522,7 +1523,7 @@ Named so none of it is mistaken for established.
 | Any `true` value of `lineupLocked`, `rosterLocked`, `tradeLocked`, or `isTransactionLocked` | Preseason: no game had started | Confidence that the lock fields are the ones that move. **Taken up on September 27, 2026** in §11.8: the first two turn `true` by the scheduled kickoff, before the game starts, and the last two stayed `false` with games in progress |
 | Live game state, and any value of `statsOfficial` at all | Same. The field is absent from every record rather than `false` | The live half of `FR-REASON-011`. **Taken up on September 27, 2026** in §11.8: still absent from every stat record during and after play, while the game-level field on `proTeamSchedules_wl` turns `true` some time after a game ends |
 | Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape. **Taken up on September 26, 2026** in §11.8 |
-| A `DOUBTFUL` value of `player.injuryStatus` | Read a week out from the first game, before any club files one | Whether ESPN spells that designation the way it spells the three beside it (§4.3.1) |
+| A `DOUBTFUL` value of `player.injuryStatus` | Read a week out from the first game, before any club files one | Whether ESPN spells that designation the way it spells the three beside it (§4.3.1). **Taken up on September 27, 2026** in §4.3.1: it does |
 | A claim processing under `waiverOrderReset: false` | One has now processed under `true`, and moved no team's rank (§7.1) | Proof that the two waiver models differ in effect at all. Processing behaviour is `OQ-ESPN-05` |
 | A trade a league manager upheld | Every other outcome is now observed (§7.5, §7.6, and a lapse in §11.9). `TRADE_UPHOLD` has still never been sent | Whether it produces a record shape the observed paths do not |
 | A claim carrying a bid, processed | §7.7 cancelled its claim rather than leave it to run, so that the settings it needed could be restored the same day | Whether `transactionCounter.acquisitionBudgetSpent` advances, and what a losing bid leaves behind |
@@ -1811,13 +1812,33 @@ and a subscription to the football FastCast topic (§1.4.1 there).
   starter's live points plus the fraction of his game left, from
   `percentComplete`, times his pregame projection, with a D/ST's live points
   scaled by the fraction of its game played and nothing left for a player
-  marked `OUT`. Two starters were ruled `OUT` during their games, De'Von Achane
-  at the 2:54 PM read and Breece Hall at 3:31, and `injuryStatus` changed on the
-  roster read at the same moment the projection dropped their remaining share:
-  without that rule the recomputation missed by up to 9.2, with it by up to 2.1
-  on the games feed's lagging `percentComplete` and 0.35 on FastCast's, through
-  3:47 PM. After the 4:05 PM kickoffs residuals of 0.4 to 4.5, and one of 18.75
-  at 4:13, are **unexplained**.
+  marked `OUT`. With FastCast's `percentComplete` for each game, the first
+  capture matched within 0.05 on 177 of 196 side readings through 4:12 PM, and
+  on 58 without the D/ST scaling. A second capture from 6:29 to 7:57 PM read
+  the league every 30 seconds beside a FastCast client holding the topic's
+  whole document: over 708 side readings the recomputation matched within 0.05
+  on 689 and within 0.28 on all, the misses being a game clock that moved
+  between ESPN's computation and the read. No D/ST started in a game live
+  during that window, so it tests the rest of the rule and not the scaling.
+- **A player ruled out during his game drops out of the projection at the
+  ruling, not at the injury.** De'Von Achane was hurt on a first-quarter carry
+  at 1:12 PM with 1.7 points, and Miami ruled him out at about 2:52. Until the
+  2:54:59 read his share of the projection was 1.7 plus 19.42 times the
+  fraction of his game left, 9.85 at 2:50:57, and from that read to his game's
+  end it was 1.70 on 28 of 33 reads and within 0.35 on the rest: the team's
+  `totalProjectedPointsLive` fell from 108.00 to 98.77 with its live points
+  unchanged at 48.1. Breece Hall's share dropped the same way at the 3:31 read.
+  Justin Jefferson was ruled out between the captures, and throughout the
+  second his share was his points alone; without the rule its recomputation
+  missed by up to 5.6.
+- **`injuryStatus` follows the game.** Achane went `QUESTIONABLE` to `OUT` and
+  Hall `ACTIVE` to `OUT` at their rulings, and both moved to `QUESTIONABLE`,
+  next week's status, at the 4:11 PM read once their games had ended. Zay
+  Flowers and Brock Bowers went `QUESTIONABLE` to `ACTIVE` between 2:59 and
+  3:03 PM for 4:25 PM kickoffs, within minutes of the 90-minute inactives
+  deadline. Each change reached this read before FastCast's `injury.status`,
+  by at least 2 minutes for Achane and 11 for Hall; two-minute reads make those
+  lower bounds.
 - **The pregame projection does not move during a game.** No rostered player's
   weekly projection changed across the 50 reads while his game was in progress
   or after it ended.
