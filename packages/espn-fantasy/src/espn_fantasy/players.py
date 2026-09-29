@@ -232,6 +232,10 @@ def _stat_line(payload: Mapping[str, Any]) -> StatLine:
     )
 
 
+def _instant(value: Any) -> datetime | None:
+    return None if value is None else datetime.fromtimestamp(value / 1000, UTC)
+
+
 def parse_player(entry: Mapping[str, Any], *, stats: bool = True) -> Player:
     """Build a player from a pool entry, the shape a roster entry nests too.
 
@@ -249,11 +253,7 @@ def parse_player(entry: Mapping[str, Any], *, stats: bool = True) -> Player:
         injury_status=player.get("injuryStatus"),
         injured=player["injured"],
         pool_status=entry["status"],
-        waiver_clears_at=(
-            None
-            if (clears := entry.get("waiverProcessDate")) is None
-            else datetime.fromtimestamp(clears / 1000, UTC)
-        ),
+        waiver_clears_at=_instant(entry.get("waiverProcessDate")),
         on_team_id=entry["onTeamId"],
         lineup_locked=entry["lineupLocked"],
         roster_locked=entry["rosterLocked"],

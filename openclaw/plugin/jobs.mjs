@@ -61,14 +61,15 @@ async function schedule(cron, { name, at, offsetMinutes = 0, cron: expr, tz, ins
   if (offsetMinutes && !at) throw new Error("offsetMinutes applies to an at, not a cron");
   let when;
   if (at) {
-    const anchor = at === "now" ? Date.now() : Date.parse(at);
-    if (at !== "now" && (!OFFSET.test(at) || Number.isNaN(anchor))) throw new Error(`at is not an instant with an offset: ${at}`);
+    const anchor = at === "now" ? Date.now() : OFFSET.test(at) ? Date.parse(at) : NaN;
+    if (Number.isNaN(anchor)) throw new Error(`at is not an instant with an offset: ${at}`);
     if (!Number.isInteger(offsetMinutes)) throw new Error(`offsetMinutes is not a whole number: ${offsetMinutes}`);
-    const due = new Date(anchor + offsetMinutes * 60 * 1000).toISOString();
+    const dueMs = anchor + offsetMinutes * 60 * 1000;
+    const due = new Date(dueMs).toISOString();
     // The scheduler runs a past instant at once, so an anchor already passed
     // would fire again every time a wake schedules it.
-    if (Date.parse(due) <= Date.now()) throw new Error(`the job would be due at ${due}, which is already past`);
-    when = { schedule: { kind: "at", at: due }, deleteAfterRun: true, text: `due ${due}`, due };
+    if (dueMs <= Date.now()) throw new Error(`the job would be due at ${due}, which is already past`);
+    when = { schedule: { kind: "at", at: due }, deleteAfterRun: true, text: `due ${due}` };
   } else {
     // Without a zone the expression is read in the host's, which is not the owner's.
     if (!tz) throw new Error("a cron needs a tz");
@@ -86,7 +87,7 @@ async function schedule(cron, { name, at, offsetMinutes = 0, cron: expr, tz, ins
     ...(when.deleteAfterRun ? { deleteAfterRun: true } : {}),
     ...command([INJECT, `Scheduled job ${name}, ${when.text}: ${instruction}`]),
   });
-  return { scheduled: name, ...(at ? { due: when.due, anchor: at, offsetMinutes } : { cron: expr, tz }) };
+  return { scheduled: name, ...(at ? { due: when.schedule.at, anchor: at, offsetMinutes } : { cron: expr, tz }) };
 }
 
 async function list(cron) {

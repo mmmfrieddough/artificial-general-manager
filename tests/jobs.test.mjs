@@ -5,13 +5,9 @@ import test from "node:test";
 
 import { jobsTool } from "../openclaw/plugin/jobs.mjs";
 
-function scheduler() {
-  const jobs = [];
-  return { jobs, cron: { list: async () => jobs, add: async (job) => jobs.push(job), remove: async () => {} } };
-}
-
 async function schedule(params) {
-  const { jobs, cron } = scheduler();
+  const jobs = [];
+  const cron = { list: async () => jobs, add: async (job) => jobs.push(job), remove: async () => {} };
   const result = await jobsTool(() => cron).execute("call", { action: "schedule", name: "job", instruction: "do it", ...params });
   return { due: result.details.due, stored: jobs[0].schedule.at };
 }
