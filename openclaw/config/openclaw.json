@@ -60,7 +60,8 @@
             "fantasy_calculate_waiver_priority_context",
             "fantasy_calculate_fab_context",
             "fantasy_calculate_roster_surplus",
-            "fantasy_evaluate_trade"
+            "fantasy_evaluate_trade",
+            "fantasy_enumerate_trade_packages"
           ],
           "exclude": ["prompts_*", "resources_*"]
         }
