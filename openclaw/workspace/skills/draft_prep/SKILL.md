@@ -1,6 +1,6 @@
 ---
 name: draft_prep
-description: Build the draft value board and write it to ESPN as the team's draft list, and in the final run deliver the tier sheet. Runs a week out, a day out, and just before the room opens.
+description: Build the draft value board and write it to ESPN as the team's draft list, and in the final run deliver the tier sheet.
 user-invocable: true
 ---
 
@@ -10,11 +10,11 @@ One procedure across three modes. The mode changes what you produce and what you
 
 ## Modes
 
-`rehearsal` runs a week out. It builds and writes the board. It is the run where a league you cannot rank, an empty projection set, or a write you are not permitted to make surfaces with a week left to do something about it.
+`rehearsal` builds and writes the board. It is the run where a league you cannot rank, an empty projection set, or a write you are not permitted to make surfaces while there is still time to do something about it.
 
-`primary` runs a day out. This is the write that has to land.
+`primary` is the write that has to land.
 
-`final` runs just before the draft room opens and delivers the tier sheet, leaving room for one verification and one retry ahead of a wall nothing moves.
+`final` is the last write before the draft room opens, and delivers the tier sheet.
 
 The mode arrives with the invocation. Where the owner asks and names no mode, run `rehearsal`; where they ask for the tier sheet, run `final` whatever the clock says.
 
@@ -26,28 +26,26 @@ Writing the board replaces the list whole and touches nothing but the owner's ow
 
 2. **A missing start time and a missing room-open time are a report, not a quiet exit.** ESPN deletes both outright when the league is not full sixty minutes ahead, rather than restoring what was there before, and a draft nobody has scheduled arrives looking exactly the same. Say the draft is lost or unscheduled, and stop. Where the flags you just read say the draft is running or finished, the same absence is instead a schedule cleared from behind a draft that has already begun: report the window as closed rather than the draft as lost, and stop there too.
 
-3. Re-time the remaining preparation runs from the settings you just read, as the draft section of the `scheduled_jobs` skill states, and retire the ones that no longer match. Schedule only the anchors still ahead of you and say which have gone by: the `jobs` tool refuses one already behind. The owner may move the draft until the room opens, so a run anchored to a time read last week fires against a draft that has moved or that no longer exists.
+3. Refuse a lineup that can start a second quarterback, which is what superflex and two-quarterback leagues do, rather than ranking it badly. The settings read names the lineup's slots and says which of them a quarterback starts in. Refuse a lineup fielding a slot that read does not name for the same reason: what it starts is unknown. The board reads the draft's expected order from a rank published for one-quarterback lineups, and a second startable slot moves both that order and where replacement sits. Nothing about the board that came out would look wrong; the quarterbacks on it would simply be far too low. Say what makes the league unsupported and stop. In `rehearsal` this is the early warning the run exists for, not an error.
 
-4. Refuse a lineup that can start a second quarterback, which is what superflex and two-quarterback leagues do, rather than ranking it badly. The settings read names the lineup's slots and says which of them a quarterback starts in. Refuse a lineup fielding a slot that read does not name for the same reason: what it starts is unknown. The board reads the draft's expected order from a rank published for one-quarterback lineups, and a second startable slot moves both that order and where replacement sits. Nothing about the board that came out would look wrong; the quarterbacks on it would simply be far too low. Say what makes the league unsupported and stop. In `rehearsal` this is the early warning the run exists for, not an error.
+4. Read the league-applied season projections for every eligible player, with the health of that source, and ESPN's draft rank for the league's scoring. Separate what is absent from what is zero and from what is stale. Then judge whether what you have is complete enough to build on, and refuse an unpopulated set rather than emitting a partial board: a short board looks finished. Never substitute another forecast and never fill a hole with an estimate of your own. Missing stays missing.
 
-5. Read the league-applied season projections for every eligible player, with the health of that source, and ESPN's draft rank for the league's scoring. Separate what is absent from what is zero and from what is stale. Then judge whether what you have is complete enough to build on, and refuse an unpopulated set rather than emitting a partial board: a short board looks finished. Never substitute another forecast and never fill a hole with an estimate of your own. Missing stays missing.
-
-6. Convert the projections to expected points, price each position against the best player the draft is expected to leave undrafted, and order the board by what each player is worth above that. ESPN's rank is a price signal for who goes when, never a forecast of what anyone scores.
+5. Convert the projections to expected points, price each position against the best player the draft is expected to leave undrafted, and order the board by what each player is worth above that. ESPN's rank is a price signal for who goes when, never a forecast of what anyone scores.
 
    This arithmetic is not yours to adjust, and neither is the order that comes out of it. The board carries value alone: roster need is the owner's to apply in the room, and encoding it here would count it twice.
 
-7. This write is yours to make without asking, which is what lets a run with nobody watching finish. It is the whole reason these runs are scheduled where they are. Nothing about the board's order becomes yours with it.
+6. This write is yours to make without asking, which is what lets a run with nobody watching finish. Nothing about the board's order becomes yours with it.
 
-8. Read the in-progress and drafted flags again immediately before submitting. If either is set, do not write, and report the window as closed. Elapsed time is not the guard: ESPN has been seen setting the in-progress flag ahead of the scheduled start, and where the server stops accepting the board is not characterized.
+7. Read the in-progress and drafted flags again immediately before submitting. If either is set, do not write, and report the window as closed. Elapsed time is not the guard: ESPN has been seen setting the in-progress flag ahead of the scheduled start, and where the server stops accepting the board is not characterized.
 
-9. Where the window is open, submit once. Four outcomes come back, and they ask for different things of you.
+8. Where the window is open, submit once. Four outcomes come back, and they ask for different things of you.
 
    - **Accepted.** ESPN stored the list and said so.
    - **Refused.** It did not land, and the board is as it was. Report the reason you are given rather than reading one off the status: one status covers both a draft still to come and a draft already over. An unclassified refusal is reported as unclassified.
    - **Unacknowledged.** It may have landed. Settle it by reading the board back, never by sending it again. Never read state out of an answer that refused: a response that omits the board is not evidence the board was cleared.
    - **Not submitted.** It never reached ESPN, and it is the only outcome a resend is safe for. Writes being switched off arrives this way, and it is still an unwritten board.
 
-10. In `final`, cut the board into tiers and build the tier sheet, then deliver it.
+9. In `final`, cut the board into tiers and build the tier sheet, then deliver it.
 
 ## What is yours
 

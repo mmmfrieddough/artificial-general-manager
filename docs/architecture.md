@@ -1127,7 +1127,8 @@ owner-side policy they serve is `STR-WF-DRAFT`.
 
 Four properties of this derivation are load-bearing:
 
-- **Every run re-reads the settings and re-derives its successors.** The owner
+- **Every wake re-reads the settings and re-times the draft jobs, and every
+  run re-reads them before acting.** The owner
   may move the draft until the room opens, and ESPN deletes `date` and
   `availableDate` outright — rather than restoring a prior value — when the
   league is not full sixty minutes ahead. A job anchored to a date read once can

@@ -152,8 +152,8 @@ def _league_block(league: League) -> list[str]:
     )
     waivers = (
         f"A player sits on waivers {acquisition.waiver_hours} hours, and a claim"
-        " on him processes at the waiver run he clears at, which"
-        " `espn_get_available_players` reports for each player on waivers."
+        " on him processes at the waiver run he clears at."
+        " `espn_get_league_overview` reports the next run."
         f" The order {order}."
     )
     votes = "vote" if trade.veto_votes_required == 1 else "votes"

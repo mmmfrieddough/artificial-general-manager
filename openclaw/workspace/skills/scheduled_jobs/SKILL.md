@@ -1,6 +1,6 @@
 ---
 name: scheduled_jobs
-description: Every job this installation schedules, the instant each is timed from, and when each is spent. Work through it on every wake, and read it whenever you schedule a follow-up.
+description: Every job this installation schedules, the instant each is timed from, the instruction each carries, and when each is spent. Work through it on every wake, and read it whenever you schedule a follow-up.
 user-invocable: false
 ---
 
@@ -18,13 +18,15 @@ Every job is timed from an instant a tool reported, plus the offset given for it
 
 These are the instants, and where each is read:
 
-- A kickoff is the `kickoff` on a player's game, from `espn_get_roster` or `espn_get_players`. A game without one has not been timed yet and gets no job until it is.
-- The week's waiver run is the `waiver_clears_at` that most of the players on waivers in `espn_get_available_players` share. The few clearing at other times were dropped midweek, and they get no jobs here.
-- A pending claim's run and an accepted trade's end of review are `processes_at` in `espn_get_pending_transactions`, and an offer nobody has answered lapses at `expires_at`.
+- The NFL kickoffs of the week before the league's current one, the current one, and the one after are `weeks` in `espn_get_league_overview`, each with the number of games starting then. A game the NFL has not timed yet has no kickoff and gets no job until it does.
+- The next waiver run is `next_waiver_run` in `espn_get_league_overview`. It is empty when nobody is on waivers.
+- An offer nobody has answered lapses at `expires_at` in `espn_get_pending_transactions`.
 - The trade deadline is `trade.deadline`, and the review window `trade.review_window_hours`, in `espn_get_league_settings`.
 - The draft's start and the room's opening are `date` and `available_date` in `espn_get_draft_schedule`.
 
-Name every job `agm.<league>.<season>.<purpose>.<instance>`, where the instance tells one occurrence of a purpose from another and is left off a purpose that happens once a season. The name is the job's identity rather than a label, so scheduling it again under the same name carries the one job to a new time instead of leaving a second behind.
+Name every job `agm.<league id>.<season>.<purpose>.<instance>`, where the instance tells one occurrence of a purpose from another and is left off a purpose that happens once a season. The name is the job's identity rather than a label, so scheduling it again under the same name carries the one job to a new time instead of leaving a second behind.
+
+Give every job the instruction written for its purpose below, word for word, filling in only what is in angle brackets. Where the instruction is a skill's name alone, the job runs that skill.
 
 Where a job would be due in the past, the occasion it served has gone. `jobs` refuses it; leave it unscheduled and move on.
 
@@ -34,24 +36,25 @@ A job whose purpose is none of those below was placed for a need this wake canno
 
 The season runs from its first kickoff to the last kickoff of the league's final scoring period, which `espn_get_league_overview` reports. Outside it, schedule nothing from this section.
 
-Each week's jobs prepare for one scoring period's games, and their instance is that period, as `p5`. Read your roster for the period whose games are still ahead: where every kickoff it reports is already behind you, the league has not moved on yet, so read your players with `espn_get_players` for the next period instead.
+The coming week is the first in `weeks` whose first kickoff is still ahead of you. Its jobs carry its scoring period as their instance, as `p5`. Its main kickoff is the one the most games share, the earlier where two tie.
 
-Your main kickoff for a period is the kickoff most of your rostered players share, the earlier one where two tie.
+- `weekly-plan`, 16 hours after the last kickoff of the week before the coming one. Instruction: "Plan the weeks ahead: byes, the playoff picture, key matchups and the trade deadline. Then review the roster, work out the claims for the next waiver run, and look for trades worth offering." Spent once it has run.
+- `waiver-check`, 6 hours before the next waiver run. Instruction: "Go over the claims for the next waiver run with the owner." Spent at the run.
+- `final-waiver-check`, 30 minutes before the next waiver run. Instruction: "Check the claims for the next waiver run once more against anything that has changed. Act only within authority you already hold, and otherwise say what should change." Spent at the run.
+- `waiver-post-run`, 30 minutes after the next waiver run. Instruction: "Read what the waiver run did, act on the players who have just cleared to free agency, and look for trades worth offering." Spent once it has run.
+- `trade-search`, the main kickoff less the review window less 48 hours: the last point an offer can stand its full 48 hours and still be through review before the main kickoff. Instruction: "Look for trades worth offering." Spent once it has run.
+- `weekend-prep`, 41 hours before the main kickoff, once the game designations for it are out. Instruction: "The game designations for the main kickoff are out. Cover any player ruled out, and make any last trade offers involving players who play then." Spent once it has run.
 
-- `weekly-plan`, 15 hours before the week's waiver run: plan the weeks ahead, meaning byes, the playoff picture, key matchups and the trade deadline; review the roster; work out the claims for the run; then look for trades worth offering. Spent at the run.
-- `waiver-check`, 6 hours before the waiver run: go over the claims for the run with the owner while they can still answer. Spent at the run.
-- `final-waiver-check`, 30 minutes before the waiver run: check the claims once more against anything that has changed since. Act only within authority you already hold, and otherwise say what should change. Spent at the run.
-- `waiver-post-run`, 30 minutes after the waiver run: read what the run did, act on the players who have just cleared to free agency, and look for trades again. Spent once it has run.
-- `trade-search`, your main kickoff less the review window less 48 hours: look for trades again. It is the last point an offer can stand its full 48 hours and still be through review before your main kickoff. Spent once it has run.
-- `weekend-prep`, 41 hours before your main kickoff: the designations for those games are out. Cover any player ruled out, and make any last offers involving players who play then. Spent once it has run.
-- `lineup-check`, 30 minutes before the first kickoff of each kickoff group: read the game-day inactives yourself with `football_get_game_day_inactives` and set the best lineup for everyone still to play. Kickoffs less than 60 minutes apart form one group, since by then the inactives for all of them are out. Schedule one only for a group in which you have a starter or a player who could be seated, and add the group's first kickoff to its instance, as `p5.2026-10-04T17:00:00Z`. One whose kickoff no longer starts any of your players' games is stale. Spent at that kickoff.
+Schedule the three waiver jobs only while there is a next waiver run.
+
+- `lineup-check`, 30 minutes before the first kickoff of each kickoff group still ahead in `weeks`, whoever plays in it. Kickoffs less than 60 minutes apart form one group, since by then the game-day inactives for all of them are out. Its instance is its week and the group's first kickoff, as `p5.2026-10-04T17:00:00Z`. Instruction: "audit_lineup". A check whose kickoff is no longer in `weeks` is stale. Spent at that kickoff.
 
 ## Follow-ups a turn places
 
 Some jobs exist because a turn did something that needs one. The turn that did it schedules the job then, and a wake preserves it.
 
-- `offer-withdrawal`, whenever you send a trade offer, with the offer's transaction id as its instance. Time it from the earliest kickoff among the players in the offer, less the review window, or from the trade deadline where that comes first. Withdraw the offer if it is still unanswered then, which the owner approved along with the offer: accepted any later, it could not be through review before one of its players plays. Spent once the offer is answered, withdrawn, or lapsed.
-- `write-readback`, whenever a write's outcome never came back, with what the write changed as its instance. Time it from `now`, ten minutes on, and read back what the write left. Spent once the outcome is established.
+- `offer-withdrawal`, whenever you send a trade offer, with the offer's transaction id as its instance. Time it from the earliest kickoff among the players in the offer, less the review window, or from the trade deadline where that comes first; a player's kickoff is on his game in `espn_get_players`. Instruction: "Withdraw offer <transaction id> if it is still unanswered." The owner approved that along with the offer: accepted any later, it could not be through review before one of its players plays. Spent once the offer is answered, withdrawn, or lapsed.
+- `write-readback`, whenever a write's outcome never came back, with what the write changed as its instance. Time it from `now`, ten minutes on. Instruction: "Read back <what the write changed> and settle whether the write landed." Spent once the outcome is established.
 
 ## The draft
 
@@ -59,5 +62,10 @@ The draft is still ahead of you while its schedule reads neither in progress nor
 
 **Where either the start or the room-open time is missing while the draft is still ahead**, cancel the draft jobs you own, and say the draft is lost or unscheduled rather than ending the wake quietly. Neither is computed from the other, so one without the other is still a schedule you cannot time from. Once the draft is running or finished, the same absence is a schedule cleared from behind a draft that has already begun rather than one that was lost.
 
-- `draft-board-rehearsal`, 7 days before the start; `draft-board-primary`, 24 hours before the start; and `draft-board-final`, 30 minutes before the room opens. Each runs `draft_prep` in the mode its name ends with. Spent once the draft is running or finished.
-- `draft-recap`, after the start by the slot count at the seconds per pick, the longest the room can run: it runs `draft_recap`. Schedule it only while the draft is still ahead, which is what carries it when the owner moves the draft. Once the draft is running or finished leave it alone, since a time worked out then can already be behind you. It is the one draft job that has to outlive the phase that placed it in order to fire at all.
+- `draft-board-rehearsal`, 7 days before the start. Instruction: "draft_prep rehearsal".
+- `draft-board-primary`, 24 hours before the start. Instruction: "draft_prep primary".
+- `draft-board-final`, 30 minutes before the room opens. Instruction: "draft_prep final".
+
+Those three are spent once the draft is running or finished.
+
+- `draft-recap`, after the start by the slot count at the seconds per pick, the longest the room can run. Instruction: "draft_recap". Schedule it only while the draft is still ahead, which is what carries it when the owner moves the draft. Once the draft is running or finished leave it alone, since a time worked out then can already be behind you. It is the one draft job that has to outlive the phase that placed it in order to fire at all.
