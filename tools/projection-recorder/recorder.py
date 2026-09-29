@@ -25,8 +25,11 @@ UA = (
     "(KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36"
 )
 POLL_INTERVAL = 300
-WEEKS = 3
+WEEKS = 4
 LAST_PROJECTED_WEEK = 18
+REST_OF_SEASON = 0
+"""The scoring period ESPN files the rest-of-season projection under, and the
+one it is recorded under here."""
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS polls (
@@ -192,16 +195,20 @@ def poll(recorder: Recorder, league: int | None, cookie: str | None) -> None:
     season = game["currentSeason"]["id"]
     first = game["currentSeason"]["currentScoringPeriod"]["id"]
     weeks = range(first, min(first + WEEKS, LAST_PROJECTED_WEEK + 1))
+    # Source 1 (projected), split 2 (rest of season), then season. Every read
+    # carries the same one when asked, so the first week's asks.
+    rest_of_season = f"12{season}"
     for week in weeks:
         # Source 1 (projected), split 1 (one week), then season and week.
         stat_id = f"11{season}{week}"
+        wanted = [stat_id, rest_of_season] if week == first else [stat_id]
         # ESPN refuses a recent-results window of zero, and naming the
         # projection is what keeps it in a response the window otherwise fills.
         fantasy_filter = {
             "players": {
                 "filterStatsForTopScoringPeriodIds": {
                     "value": 1,
-                    "additionalValue": [stat_id],
+                    "additionalValue": wanted,
                 }
             }
         }
@@ -215,6 +222,15 @@ def poll(recorder: Recorder, league: int | None, cookie: str | None) -> None:
             season=season, scoring_period=week, lines=lines, at=time.time()
         )
         print(f"week {week}: {len(lines)} players, {changed} changed", flush=True)
+        if week == first:
+            lines = projections(payload, rest_of_season)
+            changed = recorder.record(
+                season=season,
+                scoring_period=REST_OF_SEASON,
+                lines=lines,
+                at=time.time(),
+            )
+            print(f"rest of season: {changed} changed", flush=True)
     # Last, because the projections need no login: cookies ESPN has stopped
     # accepting then fail only the ratings.
     if league is not None and cookie is not None:
