@@ -25,6 +25,8 @@ TRADED = 3116385
 CLAIM_FILED = datetime(2026, 10, 7, 14, 30, tzinfo=UTC)
 OFFER_FILED = datetime(2026, 10, 8, 9, 15, tzinfo=UTC)
 OFFER_DECLINED = datetime(2026, 10, 8, 9, 40, tzinfo=UTC)
+CLAIM_RUNS = datetime(2026, 10, 14, 7, 0, tzinfo=UTC)
+OFFER_LAPSES = datetime(2026, 10, 10, 9, 15, tzinfo=UTC)
 
 SLOTS = {"0": 1, "2": 2, "16": 1, "20": 7}
 
@@ -103,14 +105,16 @@ PENDING_BODY: dict[str, Any] = {
                 item(ADDED, "ADD", sender=0, receiver=TEAM_ID),
                 item(DROPPED, "DROP", sender=TEAM_ID, receiver=0),
             ],
-        ),
+        )
+        | {"processDate": int(CLAIM_RUNS.timestamp() * 1000)},
         filed(
             "31d4e1c2-0000-4000-8000-000000000002",
             team_id=COUNTERPARTY,
             stage="TRADE_PROPOSAL",
             at=OFFER_FILED,
             items=[item(TRADED, "TRADE", sender=COUNTERPARTY, receiver=TEAM_ID)],
-        ),
+        )
+        | {"expirationDate": int(OFFER_LAPSES.timestamp() * 1000)},
     ]
 }
 
@@ -168,6 +172,22 @@ def test_a_league_that_takes_no_bids_reports_none_rather_than_zero() -> None:
 
     assert [record["bid_amount"] for record in without_budget] == [None, None]
     assert [record["bid_amount"] for record in with_budget] == [0, 0]
+
+
+@pytest.mark.usefixtures("configured")
+def test_each_outstanding_record_says_when_espn_acts_on_it() -> None:
+    # A claim's run and an offer's lapse are what the jobs around them are
+    # timed from, and a unit slip moves every one of them silently.
+    claim, offer = outstanding()
+
+    assert (claim["processes_at"], claim["expires_at"]) == (
+        "2026-10-14T07:00:00Z",
+        None,
+    )
+    assert (offer["processes_at"], offer["expires_at"]) == (
+        None,
+        "2026-10-10T09:15:00Z",
+    )
 
 
 @pytest.mark.usefixtures("configured")

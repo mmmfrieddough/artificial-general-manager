@@ -122,10 +122,11 @@ class Transaction:
 
     accepted_at: datetime | None
     """When the counterparty accepted. The review window runs from here for the
-    league's configured revision hours, and nothing exposes that sum."""
+    league's configured revision hours."""
 
     processed_at: datetime | None
-    """When ESPN's own job acted on it."""
+    """When ESPN's own job acted on it or, on a record still outstanding, when
+    it is due to: the run a claim waits for, or the end of a trade's review."""
 
     related_transaction_id: str | None
     """The record this one answers."""

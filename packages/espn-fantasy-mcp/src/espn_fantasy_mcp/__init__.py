@@ -194,6 +194,7 @@ class PlayerRow:
     position: str
     pro_team: str
     status: str
+    waiver_clears_at: datetime | None
     fantasy_team: str | None
     injury: str | None
     bye_week: int | None
@@ -377,6 +378,7 @@ def _player_row(
         position=_position(player.default_position_id),
         pro_team=_abbrev(names, player.pro_team_id),
         status=STATUS_NAMES.get(player.pool_status, player.pool_status),
+        waiver_clears_at=player.waiver_clears_at,
         fantasy_team=None if team is None else team.name,
         injury=player.injury_status,
         bye_week=_bye_week(player, names),
@@ -580,6 +582,8 @@ class PendingTransaction:
     scoring_period: int
     bid_amount: int | None
     proposed_at: datetime
+    processes_at: datetime | None
+    expires_at: datetime | None
     moves: tuple[TransactionMove, ...]
 
 
@@ -678,6 +682,8 @@ def _pending_transaction(
         # rather than the amount.
         bid_amount=transaction.bid_amount if bids else None,
         proposed_at=transaction.proposed_at,
+        processes_at=transaction.processed_at,
+        expires_at=transaction.expires_at,
         moves=_moves(transaction),
     )
 
@@ -950,9 +956,9 @@ def build_server(
         other field in the block stays populated either way, the budget and
         the minimum bid included where `uses_acquisition_budget` is false, so
         a figure there is no evidence the league spends one. `waiver_hours` is
-        how long a player sits, a duration and not an hour of day, while
-        `waiver_process_hour` is an hour in a zone ESPN does not state and so
-        yields no moment on its own. `waiver_order_reset` false is not a fixed
+        how long a player sits, a duration and not an hour of day. When a
+        claim processes is not a setting: `espn_get_available_players` reports
+        the waiver run each player on waivers clears at. `waiver_order_reset` false is not a fixed
         order: it is the setting under which a claiming team drops to last.
         `matchup_limit_per_scoring_period` says which of the two windows an
         acquisition cap is spent over, and they differ wherever a matchup
@@ -1165,10 +1171,11 @@ def build_server(
         one a league with no minimum accepts. ESPN carries the field on every
         record including a trade, where it is always zero and means nothing.
 
-        `proposed_at` is when the transaction was filed. Nothing here says
-        when it resolves: a claim waits for the waiver run
-        `espn_get_league_settings` describes, and an accepted trade waits out
-        that league's review window, neither of which this reports.
+        `proposed_at` is when the transaction was filed. `processes_at` is when
+        ESPN is due to act on it: on a waiver claim the run it processes at,
+        and on an accepted trade the end of its review, when it executes
+        unless a veto ends it first. `expires_at` is when an offer nobody has
+        answered lapses. Each is null where ESPN publishes none.
         """
         installation = read_installation()
         season, league_id = installation.season, installation.league_id
@@ -1481,7 +1488,9 @@ def build_server(
         large for one reply is cut, and what is missing is not marked.
 
         `status` is where the player is, and `fantasy_team` names the team
-        holding him where one does.
+        holding him where one does. `waiver_clears_at` is set on a player on
+        waivers alone: the waiver run he clears to free agency at, which is
+        also when a claim on him processes.
 
         Five figures come back and they answer different questions.
         `projected_points` is ESPN's pregame forecast for the scoring period
@@ -1788,9 +1797,9 @@ def build_server(
         to refuse, and that refusal is the only legality check on this path.
 
         The offer stands until the other team answers it or ESPN expires it,
-        which it has been seen to do 48 hours after it is made. Nothing here
-        reports that deadline; `espn_get_pending_transactions` carries the
-        offer once it is filed.
+        which it has been seen to do 48 hours after it is made.
+        `espn_get_pending_transactions` carries the offer once it is filed,
+        with the moment it lapses as `expires_at`.
 
         `offer` is what the trade moves, and a dry run reports it having sent
         nothing. It is empty where this installation permits no writes.

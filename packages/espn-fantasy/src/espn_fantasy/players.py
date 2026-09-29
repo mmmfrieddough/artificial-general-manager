@@ -7,6 +7,7 @@ and kept beside the value.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
@@ -116,6 +117,10 @@ class Player:
     injured: bool
     pool_status: str
     """ESPN's own token. `ONTEAM`, `FREEAGENT` and `WAIVERS` are observed."""
+
+    waiver_clears_at: datetime | None
+    """The waiver run a player on waivers clears to free agency at, which is
+    also the run a claim on him processes at. Nothing on any other status."""
 
     on_team_id: int
     lineup_locked: bool
@@ -244,6 +249,11 @@ def parse_player(entry: Mapping[str, Any], *, stats: bool = True) -> Player:
         injury_status=player.get("injuryStatus"),
         injured=player["injured"],
         pool_status=entry["status"],
+        waiver_clears_at=(
+            None
+            if (clears := entry.get("waiverProcessDate")) is None
+            else datetime.fromtimestamp(clears / 1000, UTC)
+        ),
         on_team_id=entry["onTeamId"],
         lineup_locked=entry["lineupLocked"],
         roster_locked=entry["rosterLocked"],

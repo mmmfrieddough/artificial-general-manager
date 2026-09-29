@@ -1604,16 +1604,15 @@ payloads stay thin and identify league, season, purpose, entities, and reason.
 The version-controlled catalog is non-exhaustive:
 
 ```text
-phase-discovery
-phase-transition
-weekly_plan
-acquisition-primary-review
-acquisition-result-verification
-acquisition-secondary-review
-lineup-initial-audit
-lineup-decision-recheck
-trade-status-verification
-post-transaction-impact
+weekly-plan
+waiver-check
+final-waiver-check
+waiver-post-run
+trade-search
+weekend-prep
+lineup-check
+offer-withdrawal
+write-readback
 draft-board-rehearsal
 draft-board-primary
 draft-board-final
@@ -1627,17 +1626,33 @@ does not delete one merely because it is absent from the baseline catalog.
 
 ### Cadence
 
-- Run one phase-guarded comprehensive weekly plan per active scoring period,
-  early enough to precede the first material decision.
-- Derive acquisition reviews from actual processing windows and current
-  roster purpose; do not analyze every low-value continuous-waiver cycle.
-- Run an initial lineup audit plus only useful final/fallback rechecks derived
-  from actual locks.
-- Evaluate incoming offers promptly and pending trades at lifecycle
-  transitions. Trade discovery has no universal recurrence; an owner may
-  configure a weekly challenge.
-- Evaluate phase cheaply in weekly planning, use one-shots for known
-  transitions, and use guarded low-frequency discovery when timing is unknown.
+- Time every job from an instant ESPN publishes and the agent reads again at
+  each wake, plus a fixed offset: a kickoff, the week's waiver run, a pending
+  transaction's processing or expiry, the trade deadline, or the draft's start
+  or opening. No job is timed from a wall-clock hour or a named zone.
+- Plan the week 15 hours before its waiver run: the weeks ahead first (byes,
+  the playoff picture, key matchups, the trade deadline), then the claims for
+  the run, then a trade search. The offset stands until the recorded
+  projection history shows when the coming week's projections settle.
+- Check the claims with the owner 6 hours before the run and once more 30
+  minutes before it, the second acting only within standing authority. Review
+  the run 30 minutes after it, acting on the players who cleared to free agency
+  and searching for trades again.
+- Search for trades again at the owner's main kickoff, the one most of their
+  rostered players share, less the review window less 48 hours: the last point
+  an offer can stand its full 48 hours and still be through review before that
+  kickoff. Prepare for the main kickoff 41 hours before it, once the NFL's game
+  designations for it are out.
+- Check the lineup 30 minutes before each group of kickoffs less than 60
+  minutes apart in which the owner has a starter or a player who could be
+  seated. By then the game-day inactives for the whole group are published, so
+  an unresolved starter needs no recheck of his own.
+- An offer is useful for the week only while it can be through review before
+  the earliest kickoff among its players. Every offer carries a withdrawal at
+  that point, or at the trade deadline where that comes first, scheduled when
+  the offer is sent.
+- The season's first and final scoring periods bound every weekly job, and the
+  weekly plan evaluates phase.
 - Derive every draft purpose from the league's live draft settings on each run
   rather than from a time an earlier run established, and confirm the schedule
   still exists before acting on it. The draft time is owner-mutable until the
@@ -1647,8 +1662,8 @@ does not delete one merely because it is absent from the baseline catalog.
 - The declared reconciliation tick owns schedule correctness and performs no
   fantasy strategy itself. The weekly plan neither reconciles owned jobs nor
   ensures its own next run.
-- Events accelerate awareness. Weekly planning remains the independent
-  full-state recovery path.
+- Events accelerate awareness. The scheduled checks remain the broad reviews,
+  since a turn an event woke attends to what woke it.
 
 Cadence never creates a notification obligation. The threshold is whether the
 owner's action changes rather than how far a number moved: a small change that

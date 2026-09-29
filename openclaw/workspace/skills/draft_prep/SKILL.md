@@ -10,11 +10,11 @@ One procedure across three modes. The mode changes what you produce and what you
 
 ## Modes
 
-`rehearsal` runs seven days before the draft starts. It builds and writes the board. It is the run where a league you cannot rank, an empty projection set, or a write you are not permitted to make surfaces with a week left to do something about it.
+`rehearsal` runs a week out. It builds and writes the board. It is the run where a league you cannot rank, an empty projection set, or a write you are not permitted to make surfaces with a week left to do something about it.
 
-`primary` runs twenty-four hours before the start. This is the write that has to land.
+`primary` runs a day out. This is the write that has to land.
 
-`final` runs thirty minutes before the draft room opens and delivers the tier sheet. That is room for one verification and one retry ahead of a wall nothing moves.
+`final` runs just before the draft room opens and delivers the tier sheet, leaving room for one verification and one retry ahead of a wall nothing moves.
 
 The mode arrives with the invocation. Where the owner asks and names no mode, run `rehearsal`; where they ask for the tier sheet, run `final` whatever the clock says.
 
@@ -26,7 +26,7 @@ Writing the board replaces the list whole and touches nothing but the owner's ow
 
 2. **A missing start time and a missing room-open time are a report, not a quiet exit.** ESPN deletes both outright when the league is not full sixty minutes ahead, rather than restoring what was there before, and a draft nobody has scheduled arrives looking exactly the same. Say the draft is lost or unscheduled, and stop. Where the flags you just read say the draft is running or finished, the same absence is instead a schedule cleared from behind a draft that has already begun: report the window as closed rather than the draft as lost, and stop there too.
 
-3. Re-derive the remaining preparation runs from the settings you just read, at the anchors the modes above state, and retire the ones that no longer match. Schedule only the anchors still ahead of you and say which have gone by: the `jobs` tool refuses one already behind. The owner may move the draft until the room opens, so a run anchored to a time read last week fires against a draft that has moved or that no longer exists.
+3. Re-time the remaining preparation runs from the settings you just read, as the draft section of the `scheduled_jobs` skill states, and retire the ones that no longer match. Schedule only the anchors still ahead of you and say which have gone by: the `jobs` tool refuses one already behind. The owner may move the draft until the room opens, so a run anchored to a time read last week fires against a draft that has moved or that no longer exists.
 
 4. Refuse a lineup that can start a second quarterback, which is what superflex and two-quarterback leagues do, rather than ranking it badly. The settings read names the lineup's slots and says which of them a quarterback starts in. Refuse a lineup fielding a slot that read does not name for the same reason: what it starts is unknown. The board reads the draft's expected order from a rank published for one-quarterback lineups, and a second startable slot moves both that order and where replacement sits. Nothing about the board that came out would look wrong; the quarterbacks on it would simply be far too low. Say what makes the league unsupported and stop. In `rehearsal` this is the early warning the run exists for, not an error.
 
