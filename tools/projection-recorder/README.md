@@ -1,7 +1,8 @@
 # Projection recorder
 
 Records when ESPN changes each player's weekly projection, for the current
-scoring period and the two after it, every five minutes. ADR 0081 is why it
+scoring period and the two after it, and their rest-of-season projection,
+every five minutes. ADR 0081 is why it
 runs off the host and reads without credentials.
 
 ```bash
@@ -28,7 +29,9 @@ Any league serves for when the ratings change, whatever its scoring.
   where ESPN withdrew a projection; a player never projected gets no row.
   `stats` is the projection's stat components as JSON, keyed by ESPN stat id
   (`23` carries, `58` targets, `53` receptions), and `pro_team_id` is the
-  player's NFL team at that read. A team change alone adds no row.
+  player's NFL team at that read. A team change alone adds no row. Scoring
+  period `0` is the rest-of-season projection, ESPN's `statSplitTypeId` 2,
+  which is not the full-season one; `polls` carries a row for it too.
 - `ratings`: with `--league`, the league's `positionAgainstOpponent` block as
   JSON, kept for each week read wherever it differs from the last one kept for
   that week.
