@@ -249,7 +249,7 @@ class LineupOptimum:
     total_points: float | None
     recommended_points: float | None
     current_points: float | None
-    gain: float | None
+    recommended_gain: float | None
     locked_points: float | None
     vacant: tuple[str, ...]
     unprojected: tuple[NamedPlayer, ...]
@@ -641,7 +641,7 @@ def _optimum_row(
         total_points=lineup.total_points,
         recommended_points=lineup.recommended_points,
         current_points=lineup.current_points,
-        gain=lineup.gain,
+        recommended_gain=lineup.recommended_gain,
         locked_points=lineup.locked_points,
         vacant=tuple(reads.named(slot) for slot in lineup.vacant),
         unprojected=tuple(named[player_id] for player_id in lineup.unprojected),
@@ -1896,12 +1896,12 @@ def build_server(
         for, since benching him would be an act taken on a number nobody has.
         Only the seats nobody holds that way are searched. So
         `recommended_points` and `current_points` cover those seats alone and
-        `gain` is what the changes are worth, while `locked_points` is what the
-        locked seats are projected for, which no decision now reaches, and
-        `total_points` is the whole lineup, every seat included. Any of the
-        five is withheld where a seat it covers holds a player ESPN publishes
-        no figure for: counting him as zero would answer with a number, and the
-        unknown is what there is to say instead.
+        `recommended_gain` is what the changes are worth, while `locked_points`
+        is what the locked seats are projected for, which no decision now
+        reaches, and `total_points` is the whole lineup, every seat included.
+        Any of the five is withheld where a seat it covers holds a player ESPN
+        publishes no figure for: counting him as zero would answer with a
+        number, and the unknown is what there is to say instead.
 
         `changes` is what to do and is empty where the lineup already is the
         answer. A change worth nothing in points is still recommended where it
@@ -1954,13 +1954,13 @@ def build_server(
         A scenario naming anybody ESPN publishes no projection for carries no
         `cost`, since neither answer can price what he was worth. Its lineup
         still comes back, and every total covering a seat he holds is withheld
-        along with `gain`: those seats are worth an unknown rather than the
-        zero a sum would make of him.
+        along with `recommended_gain`: those seats are worth an unknown rather
+        than the zero a sum would make of him.
 
-        Inside a scenario, `current_points` and `gain` count the seat of a
-        player it holds `without` as already empty, so the gain is what filling
-        that seat is worth rather than what losing him costs. `cost` is the
-        second of those.
+        Inside a scenario, `current_points` and `recommended_gain` count the
+        seat of a player it holds `without` as already empty, so the gain is
+        what filling that seat is worth rather than what losing him costs.
+        `cost` is the second of those.
 
         Nothing here is ranked, since a scenario is a contingency as often as a
         choice: they come back in the order they were asked.
@@ -2081,12 +2081,11 @@ def build_server(
         would answer with a number, and the unknown is what there is to say
         instead.
 
-        Inside a change's own lineup, `current_points` and `gain` are about
-        the lineup left to set once the transaction lands: the platform benches
-        what you added and empties the seat you dropped from, so the `gain`
-        there is what setting the lineup afterwards is worth and never what the
-        pair is worth. The pair's worth is the `gain` beside it, and the two
-        can carry opposite signs.
+        A change's own lineup is the one left to set once the transaction
+        lands, since the platform benches what you added and empties the seat
+        you dropped from. Its `current_points` and `recommended_gain` are about
+        setting that lineup afterwards, never about what the pair is worth, and
+        can carry the opposite sign to the `gain` beside it.
 
         A change that is not legal carries its problems and no lineup, there
         being no roster to answer about. Nothing here is ranked: a purpose
@@ -2208,7 +2207,10 @@ def build_server(
         `recommended_points` inside them, which covers the seats a decision can
         still reach and so covers different seats on each roster. Every one of
         those totals is withheld where a seat it covers holds a player ESPN
-        publishes no figure for, and `gain` with them.
+        publishes no figure for, and `gain` with them. Inside `lineup`, the
+        arrivals start on the bench, so its `current_points` and
+        `recommended_gain` are about setting that lineup once the trade lands,
+        never about what the trade is worth.
 
         A package read off the projections it moves is priced by nobody's
         lineup: the player arriving takes a seat somebody already held, and the
