@@ -66,7 +66,7 @@ async function schedule(cron, { name, at, offsetMinutes = 0, cron: expr, tz, ins
     if (!Number.isInteger(offsetMinutes)) throw new Error(`offsetMinutes is not a whole number: ${offsetMinutes}`);
     const dueMs = anchor + offsetMinutes * 60 * 1000;
     const due = new Date(dueMs).toISOString();
-    // The scheduler runs a past instant at once, so an anchor already passed
+    // The scheduler runs a past instant at once, so a due time already passed
     // would fire again every time a wake schedules it.
     if (dueMs <= Date.now()) throw new Error(`the job would be due at ${due}, which is already past`);
     when = { schedule: { kind: "at", at: due }, deleteAfterRun: true, text: `due ${due}` };
