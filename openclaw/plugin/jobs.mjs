@@ -126,7 +126,7 @@ export function jobsTool(scheduler) {
         name: { type: "string", description: "The job's identity, for schedule and cancel." },
         at: {
           type: "string",
-          description: "For a one-off job: the instant it is timed from, as ISO 8601 with an offset, such as 2026-09-30T07:00:00Z, or now. Pass the instant the league or schedule reported, unchanged.",
+          description: "For a one-off job: the instant it is timed from, as ISO 8601 with an offset, such as 2026-09-30T07:00:00Z, or now with a positive offset. Pass the instant the league or schedule reported, unchanged.",
         },
         offsetMinutes: {
           type: "integer",

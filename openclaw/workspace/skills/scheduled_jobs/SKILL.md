@@ -50,7 +50,7 @@ Your main kickoff for a period is the kickoff most of your rostered players shar
 
 Some jobs exist because a turn did something that needs one. The turn that did it schedules the job then, and a wake preserves it.
 
-- `offer-withdrawal`, whenever you send a trade offer, with the offer's transaction id as its instance. Time it from the earliest kickoff among the players in the offer, less the review window, or from the trade deadline where that comes first. Withdraw the offer if it is still unanswered then: accepted any later, it could not be through review before one of its players plays. Spent once the offer is answered, withdrawn, or lapsed.
+- `offer-withdrawal`, whenever you send a trade offer, with the offer's transaction id as its instance. Time it from the earliest kickoff among the players in the offer, less the review window, or from the trade deadline where that comes first. Withdraw the offer if it is still unanswered then, which the owner approved along with the offer: accepted any later, it could not be through review before one of its players plays. Spent once the offer is answered, withdrawn, or lapsed.
 - `write-readback`, whenever a write's outcome never came back, with what the write changed as its instance. Time it from `now`, ten minutes on, and read back what the write left. Spent once the outcome is established.
 
 ## The draft

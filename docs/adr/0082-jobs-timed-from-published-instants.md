@@ -40,7 +40,8 @@ reflect the owner's intent.
 
 **An offer is withdrawn at the last point it could still clear review before
 one of its players plays**, and the job that does it is scheduled when the
-offer is sent.
+offer is sent. The request to send the offer says so, so approving the offer
+approves the withdrawal and no new standing authority is needed.
 
 **Scheduled checks are not replaced by events.** A turn an event wakes attends
 to what woke it; the scheduled checks are the broad reviews.

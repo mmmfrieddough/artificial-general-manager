@@ -617,8 +617,8 @@ players in more restrictive fixed slots when possible and keeping later
 eligible players in FLEX.
 
 Soft availability does not authorize a hidden discount. Preserve a fallback
-and recheck at the earlier of the unresolved player's lock and the last useful
-fallback lock. A missing comparison-relevant projection prevents a supported
+and settle it at the lineup check ahead of the earlier of the unresolved
+player's lock and the last useful fallback lock. A missing comparison-relevant projection prevents a supported
 claim of optimality.
 
 An observed negative projection is a rare valid numerical case: if an empty
@@ -995,9 +995,9 @@ the procedure automatically when the skill is invoked.
 Both entry points share one procedure. Emergency mode changes urgency and
 notification behavior, not start/sit strategy.
 
-**Triggers:** owner request; initial/final scoring-period audit; roster,
-projection, availability, eligibility, schedule, or lock change; completed
-transaction; unresolved-player recheck; write recovery.
+**Triggers:** owner request; the lineup check before each group of kickoffs;
+roster, projection, availability, eligibility, schedule, or lock change;
+completed transaction; write recovery.
 
 **Required inputs:** exact league/period/timezone; roster and current
 assignments; slots, eligibility, completeness, locks; kickoff/byes/game state;
@@ -1043,8 +1043,8 @@ departure; approval/action and verification status.
 
 ### STR-SKILL-ACQUISITION — `waiver_review`
 
-**Triggers:** primary or secondary acquisition review; owner request; newly
-available/dropped player; roster/status/projection event; processing result;
+**Triggers:** the weekly plan, the waiver checks, and the review after each
+run; owner request; newly available/dropped player; roster/status/projection event; processing result;
 coverage gap; weekly plan.
 
 **Required inputs:** exact acquisition mechanics and windows; the waiver order
