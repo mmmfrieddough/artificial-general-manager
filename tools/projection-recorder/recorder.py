@@ -25,7 +25,7 @@ UA = (
     "(KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36"
 )
 POLL_INTERVAL = 300
-WEEKS = 3
+WEEKS = 4
 LAST_PROJECTED_WEEK = 18
 REST_OF_SEASON = 0
 """The scoring period ESPN files the rest-of-season projection under, and the

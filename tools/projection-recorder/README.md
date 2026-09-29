@@ -1,7 +1,7 @@
 # Projection recorder
 
 Records when ESPN changes each player's weekly projection, for the current
-scoring period and the two after it, and their rest-of-season projection,
+scoring period and the three after it, and their rest-of-season projection,
 every five minutes. ADR 0081 is why it
 runs off the host and reads without credentials.
 
@@ -75,5 +75,5 @@ journalctl --user -u projection-recorder -f
 
 `env` holds `PING_URL=`, the ping URL of a Healthchecks check with a
 five-minute period and a fifteen-minute grace. The recorder pings it after
-every poll that read all three weeks and their ratings, so the check alerts
+every poll that read every week and their ratings, so the check alerts
 once polls stop succeeding, including when ESPN stops accepting the cookies.
