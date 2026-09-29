@@ -145,9 +145,9 @@ def espn(
     leagues: tuple[tuple[int, str, int, int], ...] = LEAGUES,
     seen: list[str] | None = None,
 ) -> MockHandler:
-    """ESPN answering the three surfaces a connection touches: the presence
-    heartbeat, the account's profile, and the league itself, and the two the
-    overview reads beside the league."""
+    """ESPN answering the surfaces a connection touches: the presence
+    heartbeat, the account's profile, the league itself, and the NFL schedule
+    and player pool the overview reads beside the league."""
 
     def handle(request: httpx.Request) -> httpx.Response:
         if seen is not None:

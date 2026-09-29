@@ -191,8 +191,6 @@ def test_the_overview_counts_and_periods_are_not_each_other() -> None:
         "final_scoring_period": FINAL_WEEK,
         "playoff_team_count": PLAYOFF_TEAMS,
         "is_active": True,
-        # The time most players on waivers share, not the earliest of them:
-        # every waiver check is timed from it.
         "next_waiver_run": "2026-10-14T07:00:00Z",
         "weeks": [
             {"scoring_period": 4, "kickoffs": [], "untimed_games": 0},
@@ -229,8 +227,8 @@ def test_the_next_waiver_run_is_empty_without_waivers_and_earlier_on_a_tie() -> 
 
 @pytest.mark.usefixtures("configured")
 def test_the_weeks_stop_at_the_season_rather_than_reporting_one_outside_it() -> None:
-    # A week before the first would carry no kickoffs, and the weekly plan is
-    # timed from the week before the coming one.
+    # A week outside the season carries no kickoffs, so reporting one reads as
+    # a week without games.
     opening = league_body(
         scoring_period=FIRST_WEEK,
         first_period=FIRST_WEEK,
