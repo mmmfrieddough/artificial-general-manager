@@ -72,8 +72,8 @@ def waiver_entry(player_id: int, clears: datetime) -> dict[str, Any]:
     }
 
 
-# One player clears earlier than the rest, so the earliest time and the shared
-# one differ.
+# One player clears earlier than the rest, so the soonest run and the one most
+# players share differ.
 WAIVERS_BODY = {
     "players": [
         waiver_entry(1, MIDWEEK_RUN),
@@ -191,7 +191,7 @@ def test_the_overview_counts_and_periods_are_not_each_other() -> None:
         "final_scoring_period": FINAL_WEEK,
         "playoff_team_count": PLAYOFF_TEAMS,
         "is_active": True,
-        "next_waiver_run": "2026-10-14T07:00:00Z",
+        "next_waiver_run": "2026-10-09T07:00:00Z",
         "weeks": [
             {"scoring_period": 4, "kickoffs": [], "untimed_games": 0},
             {
@@ -208,21 +208,12 @@ def test_the_overview_counts_and_periods_are_not_each_other() -> None:
 
 
 @pytest.mark.usefixtures("configured")
-def test_the_next_waiver_run_is_empty_without_waivers_and_earlier_on_a_tie() -> None:
+def test_the_next_waiver_run_is_empty_without_anyone_on_waivers() -> None:
     # Every waiver job is timed from this, so a run invented where there is
-    # none, or the later of two, schedules checks against the wrong night.
+    # none schedules checks against a night nothing processes.
     nobody = structured("espn_get_league_overview", answering(waivers={"players": []}))
-    tied = structured(
-        "espn_get_league_overview",
-        answering(
-            waivers={
-                "players": [waiver_entry(1, WEEKLY_RUN), waiver_entry(2, MIDWEEK_RUN)]
-            }
-        ),
-    )
 
     assert nobody["next_waiver_run"] is None
-    assert tied["next_waiver_run"] == "2026-10-09T07:00:00Z"
 
 
 @pytest.mark.usefixtures("configured")

@@ -36,9 +36,9 @@ A job whose purpose is none of those below was placed for a need this wake canno
 
 The season runs from its first kickoff to the last kickoff of the league's final scoring period, which `espn_get_league_overview` reports. Outside it, schedule nothing from this section.
 
-The coming week is the first in `weeks` whose first kickoff is still ahead of you. Its jobs carry its scoring period as their instance, as `p5`. Its main kickoff is the one the most games share, the earlier where two tie.
+Every week in `weeks` gets the jobs below, apart from those already behind you, so a week's jobs appear as soon as the overview reports it and nothing turns over on any particular day. A week's jobs carry its scoring period as their instance, as `p5`, and its main kickoff is the one the most of its games share, the earlier where two tie.
 
-- `weekly-plan`, 16 hours after the last kickoff of the week before the coming one. Instruction: "Plan the weeks ahead: byes, the playoff picture, key matchups and the trade deadline. Then review the roster, work out the claims for the next waiver run, and look for trades worth offering." Spent once it has run.
+- `weekly-plan`, 16 hours after the last kickoff of the week before it, for a week whose previous week is also in `weeks`. Instruction: "Plan the weeks ahead: byes, the playoff picture, key matchups and the trade deadline. Then review the roster, work out the claims for the next waiver run, and look for trades worth offering." Spent once it has run.
 - `waiver-check`, 6 hours before the next waiver run. Instruction: "Go over the claims for the next waiver run with the owner." Spent at the run.
 - `final-waiver-check`, 30 minutes before the next waiver run. Instruction: "Check the claims for the next waiver run once more against anything that has changed. Act only within authority you already hold, and otherwise say what should change." Spent at the run.
 - `waiver-post-run`, 30 minutes after the next waiver run. Instruction: "Read what the waiver run did, act on the players who have just cleared to free agency, and look for trades worth offering." Spent once it has run.

@@ -940,9 +940,9 @@ def build_server(
         `size` is the team count the league is configured for, a cap rather
         than a count of the teams that filled it.
 
-        `next_waiver_run` is when the players now on waivers clear, the time
-        most of them share, and so when a claim on them processes. It is null
-        where nobody is on waivers or the league has none.
+        `next_waiver_run` is the soonest time any player now on waivers
+        clears, and so the next run a claim processes at. It is null where
+        nobody is on waivers or the league has none.
 
         `weeks` holds the NFL kickoffs of the week before the current one, the
         current one, and the one after, within the season. Each kickoff counts
@@ -962,11 +962,6 @@ def build_server(
             scoring_period=league.current_scoring_period,
             pool_statuses=("WAIVERS",),
         )
-        clearing = Counter(
-            player.waiver_clears_at
-            for player in waivers.players
-            if player.waiver_clears_at is not None
-        )
         current = league.current_scoring_period
         return LeagueOverview(
             league_id=league.league_id,
@@ -979,10 +974,12 @@ def build_server(
             final_scoring_period=league.final_scoring_period,
             playoff_team_count=league.playoff_team_count,
             is_active=league.is_active,
-            # Earlier on a tie, since that run comes first.
             next_waiver_run=min(
-                clearing,
-                key=lambda at: (-clearing[at], at),
+                (
+                    player.waiver_clears_at
+                    for player in waivers.players
+                    if player.waiver_clears_at is not None
+                ),
                 default=None,
             ),
             weeks=tuple(
