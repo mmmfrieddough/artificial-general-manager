@@ -1,5 +1,6 @@
 """What the two league tools could drop or transpose on the way to the agent."""
 
+from collections.abc import Callable
 from dataclasses import fields
 from datetime import UTC, datetime
 from pathlib import Path
@@ -118,13 +119,18 @@ NFL_BODY = {
 }
 
 
-def answer(request: httpx.Request) -> httpx.Response:
-    view = request.url.params.get("view")
-    if view == "kona_player_info":
-        return httpx.Response(200, json=WAIVERS_BODY)
-    if view == "proTeamSchedules_wl":
-        return httpx.Response(200, json=NFL_BODY)
-    return httpx.Response(200, json=LEAGUE_BODY)
+def answering(
+    league: dict[str, Any] = LEAGUE_BODY, waivers: dict[str, Any] = WAIVERS_BODY
+) -> Callable[[httpx.Request], httpx.Response]:
+    def answer(request: httpx.Request) -> httpx.Response:
+        view = request.url.params.get("view")
+        if view == "kona_player_info":
+            return httpx.Response(200, json=waivers)
+        if view == "proTeamSchedules_wl":
+            return httpx.Response(200, json=NFL_BODY)
+        return httpx.Response(200, json=league)
+
+    return answer
 
 
 @pytest.fixture
@@ -132,12 +138,14 @@ def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     install(tmp_path, monkeypatch)
 
 
-def structured(tool: str) -> Any:
+def structured(
+    tool: str, answer: Callable[[httpx.Request], httpx.Response] | None = None
+) -> Any:
     def connect() -> EspnHttpClient:
         return EspnHttpClient(
             credentials=read_credentials,
             policy=TransportPolicy(max_attempts=1),
-            transport=httpx.MockTransport(answer),
+            transport=httpx.MockTransport(answer or answering()),
             telemetry=lambda record: None,
         )
 
@@ -199,6 +207,43 @@ def test_the_overview_counts_and_periods_are_not_each_other() -> None:
             {"scoring_period": 6, "kickoffs": [], "untimed_games": 0},
         ],
     }
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_next_waiver_run_is_empty_without_waivers_and_earlier_on_a_tie() -> None:
+    # Every waiver job is timed from this, so a run invented where there is
+    # none, or the later of two, schedules checks against the wrong night.
+    nobody = structured("espn_get_league_overview", answering(waivers={"players": []}))
+    tied = structured(
+        "espn_get_league_overview",
+        answering(
+            waivers={
+                "players": [waiver_entry(1, WEEKLY_RUN), waiver_entry(2, MIDWEEK_RUN)]
+            }
+        ),
+    )
+
+    assert nobody["next_waiver_run"] is None
+    assert tied["next_waiver_run"] == "2026-10-09T07:00:00Z"
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_weeks_stop_at_the_season_rather_than_reporting_one_outside_it() -> None:
+    # A week before the first would carry no kickoffs, and the weekly plan is
+    # timed from the week before the coming one.
+    opening = league_body(
+        scoring_period=FIRST_WEEK,
+        first_period=FIRST_WEEK,
+        final_period=FINAL_WEEK,
+        lineup_slot_counts={"0": 1},
+    )
+
+    overview = structured("espn_get_league_overview", answering(league=opening))
+
+    assert [week["scoring_period"] for week in overview["weeks"]] == [
+        FIRST_WEEK,
+        FIRST_WEEK + 1,
+    ]
 
 
 @pytest.mark.usefixtures("configured")

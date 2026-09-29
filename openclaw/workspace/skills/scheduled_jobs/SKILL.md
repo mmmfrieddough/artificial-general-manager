@@ -45,7 +45,7 @@ The coming week is the first in `weeks` whose first kickoff is still ahead of yo
 - `trade-search`, the main kickoff less the review window less 48 hours: the last point an offer can stand its full 48 hours and still be through review before the main kickoff. Instruction: "Look for trades worth offering." Spent once it has run.
 - `weekend-prep`, 41 hours before the main kickoff, once the game designations for it are out. Instruction: "The game designations for the main kickoff are out. Cover any player ruled out, and make any last trade offers involving players who play then." Spent once it has run.
 
-Schedule the three waiver jobs only while there is a next waiver run.
+The three waiver jobs belong to one run rather than to the week: their instance is the run's instant, as `2026-09-30T07:00:00Z`, and they are scheduled only while there is a next waiver run. Once a run has passed, the next one gets its own, and a job left for the run just gone stays until it is spent.
 
 - `lineup-check`, 30 minutes before the first kickoff of each kickoff group still ahead in `weeks`, whoever plays in it. Kickoffs less than 60 minutes apart form one group, since by then the game-day inactives for all of them are out. Its instance is its week and the group's first kickoff, as `p5.2026-10-04T17:00:00Z`. Instruction: "audit_lineup". A check whose kickoff is no longer in `weeks` is stale. Spent at that kickoff.
 

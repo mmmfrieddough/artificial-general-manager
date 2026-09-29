@@ -955,20 +955,18 @@ def build_server(
         nfl = await read_nfl_season_schedule(
             espn, season=season, max_age=PRO_TEAM_MAX_AGE
         )
-        clearing: Counter[datetime] = Counter()
-        if league.acquisition.has_waivers():
-            waivers = await read_players(
-                espn,
-                season=season,
-                league_id=league_id,
-                scoring_period=league.current_scoring_period,
-                pool_statuses=("WAIVERS",),
-            )
-            clearing.update(
-                player.waiver_clears_at
-                for player in waivers.players
-                if player.waiver_clears_at is not None
-            )
+        waivers = await read_players(
+            espn,
+            season=season,
+            league_id=league_id,
+            scoring_period=league.current_scoring_period,
+            pool_statuses=("WAIVERS",),
+        )
+        clearing = Counter(
+            player.waiver_clears_at
+            for player in waivers.players
+            if player.waiver_clears_at is not None
+        )
         current = league.current_scoring_period
         return LeagueOverview(
             league_id=league.league_id,
