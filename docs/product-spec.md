@@ -1483,7 +1483,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - The portable baseline must define a non-exhaustive catalog
   of recurring workflow purposes and deadline constraints, including weekly
   planning, waiver checks and the review after each run, trade searches,
-  lineup checks before each group of kickoffs, and offer withdrawals.
+  and lineup checks before each group of kickoffs.
 - Every job must arrive as an injected turn in the main session and steer into a
   turn already running, as an event does (ADR 0080). The reconciliation tick
   waits for a running turn to end instead of joining it.

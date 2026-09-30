@@ -1609,7 +1609,6 @@ waiver-post-run
 trade-search
 weekend-prep
 lineup-check
-offer-withdrawal
 draft-board-rehearsal
 draft-board-primary
 draft-board-final
