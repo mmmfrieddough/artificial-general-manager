@@ -134,6 +134,9 @@ def fan_body(leagues: tuple[tuple[int, str, int, int], ...]) -> dict[str, Any]:
 LEAGUES = ((LEAGUE_ID, "Synthetic", TEAM_ID, SEASON),)
 
 
+NO_GAMES = {"id": 1, "abbrev": "ATL"}
+
+
 def espn(
     *,
     owned: int | None = TEAM_ID,
@@ -142,8 +145,9 @@ def espn(
     leagues: tuple[tuple[int, str, int, int], ...] = LEAGUES,
     seen: list[str] | None = None,
 ) -> MockHandler:
-    """ESPN answering the three surfaces a connection touches: the presence
-    heartbeat, the account's profile, and the league itself."""
+    """ESPN answering the surfaces a connection touches: the presence
+    heartbeat, the account's profile, the league itself, and the NFL schedule
+    and player pool the overview reads beside the league."""
 
     def handle(request: httpx.Request) -> httpx.Response:
         if seen is not None:
@@ -154,6 +158,10 @@ def espn(
             return httpx.Response(200, json=fan_body(leagues))
         if status != 200:
             return httpx.Response(status, json={"messages": ["denied"]})
+        if request.url.params.get("view") == "proTeamSchedules_wl":
+            return httpx.Response(200, json={"settings": {"proTeams": [NO_GAMES]}})
+        if request.url.params.get("view") == "kona_player_info":
+            return httpx.Response(200, json={"players": []})
         if f"/seasons/{SEASON}/" not in str(request.url):
             return httpx.Response(404, json={"messages": ["Not Found"]})
         if request.url.params.get("view") == "mSettings":

@@ -1,6 +1,6 @@
 ---
 name: owner_setup
-description: Connect this installation to the owner's ESPN league, or replace a cookie pair ESPN has stopped accepting, then read the league back to prove the connection works. Runs on the owner's request, and whenever a run finds the connection is not working.
+description: Connects this installation to the owner's ESPN league, or replaces a cookie pair ESPN has stopped accepting, then reads the league back to prove the connection works. Use it when the owner asks, and whenever a read finds the connection is not working.
 user-invocable: true
 ---
 

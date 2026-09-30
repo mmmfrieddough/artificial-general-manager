@@ -109,8 +109,9 @@ The initial product does not target multiple end users, multiple owners, or a pu
    lineup using deterministic tools.
 3. Preserve late-swap and FLEX flexibility among equal-projection assignments.
 4. Treat soft availability as uncertainty rather than a numerical projection
-   adjustment. Preserve a legal fallback and recheck at the latest useful
-   deadline, which may be the earlier fallback player's lock.
+   adjustment. Preserve a legal fallback and settle it at the lineup check
+   ahead of the latest useful deadline, which may be the earlier fallback
+   player's lock.
 5. Treat missing comparison-relevant projections as unknown and avoid claiming
    a complete optimum until resolved or handled by the approved degraded-data
    policy.
@@ -1481,8 +1482,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - OpenClaw scheduling must own assistant-level recurring work and one-off reminders.
 - The portable baseline must define a non-exhaustive catalog
   of recurring workflow purposes and deadline constraints, including weekly
-  planning/full-state reconciliation, acquisition review, lineup audits,
-  decision rechecks, and transaction verification.
+  planning, waiver checks and the review after each run, trade searches,
+  and lineup checks before each group of kickoffs.
 - Every job must arrive as an injected turn in the main session and steer into a
   turn already running, as an event does (ADR 0080). The reconciliation tick
   waits for a running turn to end instead of joining it.
@@ -1541,7 +1542,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - The native scheduler tool must not be exposed to the deployed agent. The agent
   schedules through the context plugin's `jobs` tool, which schedules, lists,
   and cancels jobs, once at an instant or recurring, holds each job by name, and
-  is not owner-gated (ADR 0080). The release's scheduler keeps the timing and
+  is not owner-gated (ADR 0080). A one-off job is given as an instant the agent
+  read and an offset from it, and the tool computes and reports when it is due
+  (ADR 0082). The release's scheduler keeps the timing and
   runs every job as a command that injects it into the main session.
 - `commands.ownerAllowFrom` must name the owner, which makes the owner's
   Telegram messages owner turns. An injection is an owner turn by its

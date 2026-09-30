@@ -1,6 +1,6 @@
 ---
 name: audit_lineup
-description: The best legal lineup ESPN's projections support, what it gains, a fallback for every starter who might not play, and the lock it has to be settled by.
+description: Works out the best legal lineup ESPN's projections support, what it gains, a fallback for every starter who might not play, and the lock each decision has to beat, then sets it with the owner's approval. Use it when the owner asks about the lineup, or when something a lineup rests on changes: a roster move, a designation, an inactive, or a projection.
 user-invocable: true
 ---
 
@@ -8,11 +8,11 @@ user-invocable: true
 
 This is the decision that expires.
 
-Run it when the owner asks, at the start of a scoring period and again before it closes, and whenever something it rests on moves: the roster, a projection, an availability, an eligibility, the schedule, a lock, a completed transaction, a player who was unresolved when you last looked, or a write whose outcome you never confirmed.
+Run it when the owner asks, when a lineup check comes due, and whenever something it rests on moves: the roster, a projection, an availability, an eligibility, the schedule, a lock, a completed transaction, a player who was unresolved when you last looked, or a write whose outcome you never confirmed.
 
 ## Procedure
 
-1. Read the scoring period in progress, the seats this league fields, the roster as it stands, and what is pending against it. A claim can change the roster this run is built on before the lock does, and nothing reports when one will process, so a pending claim is a reason to look again rather than a time you can plan around. A period boundary moves every deadline at once.
+1. Read the scoring period in progress, the seats this league fields, the roster as it stands, and what is pending against it. A claim can change the roster this run is built on before the lock does, at the run its `processes_at` names. A period boundary moves every deadline at once.
 
 2. Exclude only what makes a placement impossible, never what makes it doubtful. The optimizer scores on the projection alone and reads no availability at all, so every hard exclusion is yours to apply: a player ESPN designates out, on injured reserve, or suspended, and one his club has declared inactive, which is final for that game whatever figure is still published for him. Hold each of them out of the lineup you ask for, because nothing else will.
 
@@ -26,7 +26,7 @@ Run it when the owner asks, at the start of a scoring period and again before it
 
 5. Price the lineup you would field without each selected player who might not play, in one call alongside the optimum it prices against and any lineup the owner has directed. That is what says whether the doubt matters: where the replacement costs almost nothing, the decision is nearly free and does not need watching, and where the replacement is himself unprojected the comparison comes back unpriced rather than free.
 
-   Take the recheck time from the earlier of his own lock and the last lock at which the replacement could still be seated. The second is usually the earlier, and missing it is how a fallback quietly becomes unusable while the player it covers is still unresolved.
+   His deadline is the earlier of his own lock and the last lock at which the replacement could still be seated. The second is usually the earlier, and missing it is how a fallback quietly becomes unusable while the player it covers is still unresolved, so settle him at the lineup check ahead of that lock rather than his own.
 
 6. Report what you found before asking for anything. Where the owner has directed a lineup the numbers do not pick, give them the difference it costs: their direction stands, and what you owe them is its price.
 
@@ -36,7 +36,7 @@ Run it when the owner asks, at the start of a scoring period and again before it
 
    Read the reason before calling an unsent write a fault. The lineup already standing as you asked is one of them and needs nothing further; the adapter holding back and writes being switched off are the two that leave a lineup you still have to set.
 
-9. Leave behind only the recheck for an unresolved starter, timed ahead of the lock that binds rather than at it, and a read-back for a write whose outcome you never established. Each is spent once the period closes or the write is settled, and a follow-up that outlives the decision behind it fires against a period nobody can act on.
+9. Leave nothing scheduled behind. An unresolved starter is settled at the lineup check ahead of his deadline, and a write whose outcome you still could not establish is read again by the next one; say which it is.
 
 ## What is yours
 

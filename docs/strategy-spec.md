@@ -617,8 +617,8 @@ players in more restrictive fixed slots when possible and keeping later
 eligible players in FLEX.
 
 Soft availability does not authorize a hidden discount. Preserve a fallback
-and recheck at the earlier of the unresolved player's lock and the last useful
-fallback lock. A missing comparison-relevant projection prevents a supported
+and settle it at the lineup check ahead of the earlier of the unresolved
+player's lock and the last useful fallback lock. A missing comparison-relevant projection prevents a supported
 claim of optimality.
 
 An observed negative projection is a rare valid numerical case: if an empty
@@ -995,9 +995,9 @@ the procedure automatically when the skill is invoked.
 Both entry points share one procedure. Emergency mode changes urgency and
 notification behavior, not start/sit strategy.
 
-**Triggers:** owner request; initial/final scoring-period audit; roster,
-projection, availability, eligibility, schedule, or lock change; completed
-transaction; unresolved-player recheck; write recovery.
+**Triggers:** owner request; the lineup check before each group of kickoffs;
+roster, projection, availability, eligibility, schedule, or lock change;
+completed transaction; write recovery.
 
 **Required inputs:** exact league/period/timezone; roster and current
 assignments; slots, eligibility, completeness, locks; kickoff/byes/game state;
@@ -1043,8 +1043,8 @@ departure; approval/action and verification status.
 
 ### STR-SKILL-ACQUISITION — `waiver_review`
 
-**Triggers:** primary or secondary acquisition review; owner request; newly
-available/dropped player; roster/status/projection event; processing result;
+**Triggers:** the weekly plan, the waiver checks, and the review after each
+run; owner request; newly available/dropped player; roster/status/projection event; processing result;
 coverage gap; weekly plan.
 
 **Required inputs:** exact acquisition mechanics and windows; the waiver order
@@ -1500,39 +1500,37 @@ league's scoring archetype; repository availability factors; current
 1. Read live draft settings. Absent `date`/`availableDate` is a **lost or
    unscheduled draft** — report it and stop. It is a reportable state, not a
    no-op (`FR-SCHED-016`).
-2. Re-derive the remaining draft-day one-shots from the settings just read, and
-   retire successors that no longer match.
-3. Refuse an unsupported configuration rather than mis-rank it — superflex and
+2. Refuse an unsupported configuration rather than mis-rank it — superflex and
    2QB need the `SUPERFLEX` depth signal. A refusal in `rehearsal` is the
    intended early-warning path, not an error.
-4. Read projections and ranks; classify absent, zero, and stale values; refuse an
+3. Read projections and ranks; classify absent, zero, and stale values; refuse an
    unpopulated set rather than emit a partial board.
-5. Convert projections to expected points with the availability factors,
+4. Convert projections to expected points with the availability factors,
    including the deep-quarterback tier rule (ADR 0035).
-6. Estimate draft depth from ESPN rank **as a price signal only**, and derive the
+5. Estimate draft depth from ESPN rank **as a price signal only**, and derive the
    positional replacement baselines (VORP, ADR 0036).
-7. Order the board by value over replacement.
-8. Read `inProgress` immediately before writing. If set, do not write; report the
+6. Order the board by value over replacement.
+7. Read `inProgress` immediately before writing. If set, do not write; report the
    closed window (`FR-WRITE-014`).
-9. Write the ordered `draftStrategy.draftList`, clearing `positionStrategy` and
+8. Write the ordered `draftStrategy.draftList`, clearing `positionStrategy` and
    `roundStrategy` explicitly rather than assuming a reset cleared them.
-10. Reconcile by fresh read where the write's outcome was unacknowledged, and
+9. Reconcile by fresh read where the write's outcome was unacknowledged, and
     never read state out of a response that refused — a `409` omitting the
     object is not evidence that it was cleared (`FR-WRITE-013`). Classify a
     refusal by its typed error, never by its status: both closing conditions
     carry the same one, so a status read alone reports a draft still to come as
     a draft already over. Where ESPN sends no type, only the unparseable
     payload is recoverable from the status; report the rest unclassified.
-11. In `final` mode, cut tiers and build the tier sheet. A tier breaks where a
+10. In `final` mode, cut tiers and build the tier sheet. A tier breaks where a
     gap exceeds `k` times the median gap in a ±`W` neighbourhood within position
     (ADR 0037). Carry boundaries **with their value gaps**, the owner's pick
     numbers, tiers that cannot reach the next pick, and the largest
     board-versus-rank disagreements.
-12. Deliver the tier sheet as an explicit notification. Report refusals,
+11. Deliver the tier sheet as an explicit notification. Report refusals,
     unwritten boards, and unverified writes loudly; report an ordinary
     `rehearsal` or `primary` success quietly.
 
-**Deterministic ownership:** settings read and anchor derivation; availability
+**Deterministic ownership:** settings read; availability
 conversion; depth estimate, baselines, and value computation; board ordering;
 tier cutting and gap calculation; pick-number derivation; board-versus-rank
 diffing; typed write; write-result classification.
@@ -1604,16 +1602,13 @@ payloads stay thin and identify league, season, purpose, entities, and reason.
 The version-controlled catalog is non-exhaustive:
 
 ```text
-phase-discovery
-phase-transition
-weekly_plan
-acquisition-primary-review
-acquisition-result-verification
-acquisition-secondary-review
-lineup-initial-audit
-lineup-decision-recheck
-trade-status-verification
-post-transaction-impact
+weekly-plan
+waiver-check
+final-waiver-check
+waiver-post-run
+trade-search
+weekend-prep
+lineup-check
 draft-board-rehearsal
 draft-board-primary
 draft-board-final
@@ -1627,17 +1622,34 @@ does not delete one merely because it is absent from the baseline catalog.
 
 ### Cadence
 
-- Run one phase-guarded comprehensive weekly plan per active scoring period,
-  early enough to precede the first material decision.
-- Derive acquisition reviews from actual processing windows and current
-  roster purpose; do not analyze every low-value continuous-waiver cycle.
-- Run an initial lineup audit plus only useful final/fallback rechecks derived
-  from actual locks.
-- Evaluate incoming offers promptly and pending trades at lifecycle
-  transitions. Trade discovery has no universal recurrence; an owner may
-  configure a weekly challenge.
-- Evaluate phase cheaply in weekly planning, use one-shots for known
-  transitions, and use guarded low-frequency discovery when timing is unknown.
+- Time every job from an instant ESPN publishes and the agent reads again at
+  each wake, plus a fixed offset: a kickoff, the week's waiver run, a pending
+  transaction's processing or expiry, the trade deadline, or the draft's start
+  or opening. No job is timed from a wall-clock hour or a named zone.
+- Plan the week 16 hours after the previous week's last kickoff: the weeks
+  ahead first (byes, the playoff picture, key matchups, the trade deadline),
+  then the claims for the next waiver run, then a trade search. The offset
+  stands until the recorded projection history shows when the coming week's
+  projections settle.
+- Check the claims with the owner 6 hours before the run and once more 30
+  minutes before it, the second acting only within standing authority. Review
+  the run an hour after it, once it has finished, acting on the players who cleared to free agency
+  and searching for trades again.
+- Search for trades again at the week's main kickoff, the one the most games
+  share, less the review window less 48 hours: the last point
+  an offer can stand its full 48 hours and still be through review before that
+  kickoff. Prepare for the main kickoff 41 hours before it, once the NFL's game
+  designations for it are out.
+- Check the lineup 30 minutes before each group of kickoffs less than 60
+  minutes apart, whoever plays in it, since the roster can change between
+  wakes. By then the game-day inactives for the whole group are published, so
+  an unresolved starter needs no recheck of his own.
+- An offer is useful for the week only while it can be through review before
+  the earliest kickoff among its players. Every offer carries a withdrawal at
+  that point, or at the trade deadline where that comes first, scheduled when
+  the offer is sent.
+- The season's first and final scoring periods bound every weekly job, and the
+  weekly plan evaluates phase.
 - Derive every draft purpose from the league's live draft settings on each run
   rather than from a time an earlier run established, and confirm the schedule
   still exists before acting on it. The draft time is owner-mutable until the
@@ -1647,8 +1659,8 @@ does not delete one merely because it is absent from the baseline catalog.
 - The declared reconciliation tick owns schedule correctness and performs no
   fantasy strategy itself. The weekly plan neither reconciles owned jobs nor
   ensures its own next run.
-- Events accelerate awareness. Weekly planning remains the independent
-  full-state recovery path.
+- Events accelerate awareness. The scheduled checks remain the broad reviews,
+  since a turn an event woke attends to what woke it.
 
 Cadence never creates a notification obligation. The threshold is whether the
 owner's action changes rather than how far a number moved: a small change that

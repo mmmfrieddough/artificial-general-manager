@@ -1,6 +1,6 @@
 ---
 name: draft_recap
-description: Read the completed draft record and produce the rosters, the baseline calibration, the deviation log, and the two roster rankings. Runs once the draft is over, and issues no grade.
+description: Reads the completed draft record and produces the rosters, the baseline calibration, the deviation log, and the two roster rankings, with no grade. Use it once the draft is over, when the owner asks about the draft, or when an earlier recap did not finish.
 user-invocable: true
 ---
 

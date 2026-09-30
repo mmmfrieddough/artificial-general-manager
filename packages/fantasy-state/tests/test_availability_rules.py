@@ -77,6 +77,7 @@ def player(injury_status: str | None) -> Player:
         # ESPN sends `injured` true alongside these two tokens.
         injured=injury_status in {"OUT", "INJURY_RESERVE"},
         pool_status="ONTEAM",
+        waiver_clears_at=None,
         on_team_id=1,
         lineup_locked=False,
         roster_locked=False,

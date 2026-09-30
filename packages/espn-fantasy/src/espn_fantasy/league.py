@@ -118,13 +118,6 @@ class AcquisitionRules:
     waiver_hours: int
     """How long a player sits on waivers, a duration rather than an hour of day."""
 
-    waiver_process_days: tuple[str, ...]
-    """Day names, in ESPN's own spelling."""
-
-    waiver_process_hour: int
-    """Which hour of those days claims process, in a zone ESPN does not state,
-    so this does not yield a moment on its own."""
-
     uses_acquisition_budget: bool
     acquisition_budget: int
     minimum_bid: int
@@ -230,8 +223,6 @@ def _acquisition(payload: Mapping[str, Any]) -> AcquisitionRules:
         acquisition_type=payload["acquisitionType"],
         waiver_order_reset=payload["waiverOrderReset"],
         waiver_hours=payload["waiverHours"],
-        waiver_process_days=tuple(payload["waiverProcessDays"]),
-        waiver_process_hour=payload["waiverProcessHour"],
         uses_acquisition_budget=payload["isUsingAcquisitionBudget"],
         acquisition_budget=payload["acquisitionBudget"],
         minimum_bid=payload["minimumBid"],

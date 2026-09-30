@@ -121,6 +121,10 @@ TEAMS_BODY: dict[str, Any] = {
 }
 
 
+WAIVER_RUN_MS = 1790751600000
+"""Wednesday September 30, 2026 at 03:00 Eastern, as ESPN sends it."""
+
+
 def players_body(
     *stats: dict[str, Any],
     status: str = "ONTEAM",
@@ -136,6 +140,7 @@ def players_body(
                 "lineupLocked": False,
                 "rosterLocked": False,
                 "tradeLocked": True,
+                **({"waiverProcessDate": WAIVER_RUN_MS} if status == "WAIVERS" else {}),
                 "player": {
                     "id": 4429795 + which,
                     "fullName": "Jahmyr Gibbs",
@@ -378,6 +383,8 @@ def test_available_players_asks_for_both_pools_nobody_holds() -> None:
     assert "filterIds" not in sent
     (player,) = read["players"]
     assert (player["status"], player["fantasy_team"]) == ("waivers", None)
+    # The run a claim processes at is what every waiver check is timed from.
+    assert player["waiver_clears_at"] == "2026-09-30T07:00:00Z"
 
 
 @pytest.mark.usefixtures("configured")

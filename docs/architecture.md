@@ -330,7 +330,7 @@ request, where the feed has no week boundary.
 #### Waiver processing window
 
 Under Standard waivers ESPN processes claims in a nightly task due at 03:00
-Eastern, which finishes anywhere from seconds to about half an hour later;
+Eastern, which finishes anywhere from seconds to about three quarters of an hour later;
 `docs/research/espn-scheduling-inputs.md` carries the measured band. `status.waiverProcessStatus` holds the latest run that processed a claim, and a
 change in it, not a clock, is the event. Events
 polls at a raised cadence across the band so the entry is seen soon after it
@@ -1041,7 +1041,9 @@ expression. A job's name is its identity, so scheduling the same name again
 moves that job, and the tool shows and changes only the jobs it made. It is not
 owner-gated, so the reconciliation wake has it. The model sets a job's name,
 schedule, and instruction, and nothing about what the job runs or where it
-delivers.
+delivers. A one-off job's schedule is an instant the agent read from ESPN and
+an offset from it; the tool computes the due time and reports it back, so the
+model does no time arithmetic (ADR 0082).
 
 The release's scheduler keeps timing, persistence, restart catch-up, run
 history, and failure alerts. Every job is a command job: when it comes due the
@@ -1125,7 +1127,8 @@ owner-side policy they serve is `STR-WF-DRAFT`.
 
 Four properties of this derivation are load-bearing:
 
-- **Every run re-reads the settings and re-derives its successors.** The owner
+- **Every wake re-reads the settings and re-times the draft jobs, and every
+  run re-reads them before acting.** The owner
   may move the draft until the room opens, and ESPN deletes `date` and
   `availableDate` outright — rather than restoring a prior value — when the
   league is not full sixty minutes ahead. A job anchored to a date read once can

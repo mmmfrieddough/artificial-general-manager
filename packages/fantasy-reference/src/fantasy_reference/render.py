@@ -151,9 +151,9 @@ def _league_block(league: League) -> list[str]:
         else "sends a claiming team to last"
     )
     waivers = (
-        f"A player sits on waivers {acquisition.waiver_hours} hours. Claims process"
-        f" {', '.join(acquisition.waiver_process_days)} at hour"
-        f" {acquisition.waiver_process_hour}, in a zone ESPN does not state."
+        f"A player sits on waivers {acquisition.waiver_hours} hours, and a claim"
+        " on him processes at the waiver run he clears at."
+        " `espn_get_league_overview` reports the next run."
         f" The order {order}."
     )
     votes = "vote" if trade.veto_votes_required == 1 else "votes"

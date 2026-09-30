@@ -1,6 +1,8 @@
 """What the two league tools could drop or transpose on the way to the agent."""
 
+from collections.abc import Callable
 from dataclasses import fields
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -44,19 +46,106 @@ LEAGUE_BODY = league_body(
 )
 
 
+WEEKLY_RUN = datetime(2026, 10, 14, 7, 0, tzinfo=UTC)
+MIDWEEK_RUN = datetime(2026, 10, 9, 7, 0, tzinfo=UTC)
+EARLY_KICKOFF = datetime(2026, 10, 11, 17, 0, tzinfo=UTC)
+LATE_KICKOFF = datetime(2026, 10, 11, 20, 25, tzinfo=UTC)
+
+
+def waiver_entry(player_id: int, clears: datetime) -> dict[str, Any]:
+    return {
+        "id": player_id,
+        "status": "WAIVERS",
+        "onTeamId": 0,
+        "waiverProcessDate": int(clears.timestamp() * 1000),
+        "lineupLocked": False,
+        "rosterLocked": False,
+        "tradeLocked": False,
+        "player": {
+            "id": player_id,
+            "fullName": f"Player {player_id}",
+            "defaultPositionId": 2,
+            "eligibleSlots": [2, 23],
+            "proTeamId": 8,
+            "injured": False,
+        },
+    }
+
+
+# One player clears earlier than the rest, so the soonest run and the one most
+# players share differ.
+WAIVERS_BODY = {
+    "players": [
+        waiver_entry(1, MIDWEEK_RUN),
+        waiver_entry(2, WEEKLY_RUN),
+        waiver_entry(3, WEEKLY_RUN),
+    ]
+}
+
+
+def nfl_game(game_id: int, home: int, away: int, at: datetime | None) -> dict[str, Any]:
+    return {
+        "id": game_id,
+        "scoringPeriodId": CURRENT_WEEK,
+        "homeProTeamId": home,
+        "awayProTeamId": away,
+        "startTimeTBD": at is None,
+        "date": int((at or EARLY_KICKOFF).timestamp() * 1000),
+        "validForLocking": True,
+    }
+
+
+GAMES = [
+    nfl_game(1, 1, 2, EARLY_KICKOFF),
+    nfl_game(2, 3, 4, EARLY_KICKOFF),
+    nfl_game(3, 5, 6, LATE_KICKOFF),
+    nfl_game(4, 7, 8, None),
+]
+
+# Every game is listed under both of its teams, as ESPN sends it.
+NFL_BODY = {
+    "settings": {
+        "proTeams": [
+            {
+                "id": team,
+                "abbrev": f"T{team}",
+                "byeWeek": 9,
+                "proGamesByScoringPeriod": {str(CURRENT_WEEK): [game]},
+            }
+            for game in GAMES
+            for team in (game["homeProTeamId"], game["awayProTeamId"])
+        ]
+    }
+}
+
+
+def answering(
+    league: dict[str, Any] = LEAGUE_BODY, waivers: dict[str, Any] = WAIVERS_BODY
+) -> Callable[[httpx.Request], httpx.Response]:
+    def answer(request: httpx.Request) -> httpx.Response:
+        view = request.url.params.get("view")
+        if view == "kona_player_info":
+            return httpx.Response(200, json=waivers)
+        if view == "proTeamSchedules_wl":
+            return httpx.Response(200, json=NFL_BODY)
+        return httpx.Response(200, json=league)
+
+    return answer
+
+
 @pytest.fixture
 def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     install(tmp_path, monkeypatch)
 
 
-def structured(tool: str) -> Any:
+def structured(
+    tool: str, answer: Callable[[httpx.Request], httpx.Response] | None = None
+) -> Any:
     def connect() -> EspnHttpClient:
         return EspnHttpClient(
             credentials=read_credentials,
             policy=TransportPolicy(max_attempts=1),
-            transport=httpx.MockTransport(
-                lambda request: httpx.Response(200, json=LEAGUE_BODY)
-            ),
+            transport=httpx.MockTransport(answer or answering()),
             telemetry=lambda record: None,
         )
 
@@ -69,6 +158,9 @@ def structured(tool: str) -> Any:
 RENAMED = {"scoring_rules": "scoring", "roster": "lineup"}
 """Fields the settings tool renames on the way out."""
 
+DERIVED = {"next_waiver_run", "weeks"}
+"""Fields the overview reads from the pool and the NFL schedule, not the league."""
+
 
 @pytest.mark.usefixtures("configured")
 def test_the_league_record_reaches_the_agent_whole_across_the_two_tools() -> None:
@@ -78,7 +170,7 @@ def test_the_league_record_reaches_the_agent_whole_across_the_two_tools() -> Non
     overview = structured("espn_get_league_overview")
     settings = structured("espn_get_league_settings")
 
-    assert overview.keys() | settings.keys() == {
+    assert overview.keys() | settings.keys() == DERIVED | {
         RENAMED.get(field.name, field.name) for field in fields(League)
     }
 
@@ -99,7 +191,48 @@ def test_the_overview_counts_and_periods_are_not_each_other() -> None:
         "final_scoring_period": FINAL_WEEK,
         "playoff_team_count": PLAYOFF_TEAMS,
         "is_active": True,
+        "next_waiver_run": "2026-10-09T07:00:00Z",
+        "weeks": [
+            {"scoring_period": 4, "kickoffs": [], "untimed_games": 0},
+            {
+                "scoring_period": 5,
+                "kickoffs": [
+                    {"at": "2026-10-11T17:00:00Z", "games": 2},
+                    {"at": "2026-10-11T20:25:00Z", "games": 1},
+                ],
+                "untimed_games": 1,
+            },
+            {"scoring_period": 6, "kickoffs": [], "untimed_games": 0},
+        ],
     }
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_next_waiver_run_is_empty_without_anyone_on_waivers() -> None:
+    # Every waiver job is timed from this, so a run invented where there is
+    # none schedules checks against a night nothing processes.
+    nobody = structured("espn_get_league_overview", answering(waivers={"players": []}))
+
+    assert nobody["next_waiver_run"] is None
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_weeks_stop_at_the_season_rather_than_reporting_one_outside_it() -> None:
+    # A week outside the season carries no kickoffs, so reporting one reads as
+    # a week without games.
+    opening = league_body(
+        scoring_period=FIRST_WEEK,
+        first_period=FIRST_WEEK,
+        final_period=FINAL_WEEK,
+        lineup_slot_counts={"0": 1},
+    )
+
+    overview = structured("espn_get_league_overview", answering(league=opening))
+
+    assert [week["scoring_period"] for week in overview["weeks"]] == [
+        FIRST_WEEK,
+        FIRST_WEEK + 1,
+    ]
 
 
 @pytest.mark.usefixtures("configured")

@@ -321,3 +321,31 @@ window is polled is `docs/architecture.md` §3.6.
 Revisit this record when the season starts and the rows above become reachable,
 when the NFL publishes the times §6 lists as missing, or when a league reports
 a lock granularity `INDIVIDUAL_GAME` does not cover.
+
+## 9. The week turns over at the Tuesday nightly run
+
+**Observed**, reading `2078126874` as team 3 on September 29 and 30, 2026,
+through the project's own reads.
+
+At 01:00 Eastern on Tuesday September 29, after the week 3 Monday game, the
+league read scoring period 3 and `kona_player_info` filtered to `WAIVERS`
+returned 6 players, every one carrying `waiverProcessDate` Wednesday September
+30 03:00 Eastern. At 00:41 on Wednesday September 30 the same league read period
+4, the same filter returned 986 players, all carrying that same instant, and the
+filter for `FREEAGENT` returned none. The only league task between the two reads
+was the Tuesday nightly run, due 03:00 and completed 03:14:21, so it is inferred
+to be what advanced the period and put the whole unrostered pool on waivers
+until the Wednesday run.
+
+**Observed: a drop right after one weekly run waits for the next.** Kenneth
+Walker III, dropped Wednesday September 23 at 03:27 Eastern, as that morning's
+run completed, still read `WAIVERS` at 01:00 on September 29 with the September
+30 instant, where §4's one-day waiver period would have cleared him by the 24th.
+So in season every claim this league takes processes at the Wednesday run, which
+matches the Saturday claim `espn-read-capability-matrix.md` §11.9 records coming
+back with that run's `processDate`.
+
+**Observed: the nightly run finishes later than §3's band.** The `typeId: 8`
+completions from September 18 to 29 fell between 03:08:22 and 03:47:25 Eastern,
+against §3's 6.9 s to 1531.7 s. A check timed for after a run needs close to an
+hour's margin.

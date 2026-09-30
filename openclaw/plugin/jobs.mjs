@@ -51,17 +51,25 @@ async function owned(cron) {
   return (await cron.list({ includeDisabled: true })).filter((job) => job.declarationKey?.startsWith(JOB_KEY));
 }
 
-async function schedule(cron, { name, at, cron: expr, tz, instruction }) {
+// A timestamp with no offset is read in the host's zone, which is not the
+// zone of whatever the anchor was read from.
+const OFFSET = /(Z|[+-]\d{2}:\d{2})$/;
+
+async function schedule(cron, { name, at, offsetMinutes = 0, cron: expr, tz, instruction }) {
   if (!name || !instruction) throw new Error("schedule needs a name and an instruction");
   if (Boolean(at) === Boolean(expr)) throw new Error("schedule needs either an at or a cron, not both");
+  if (offsetMinutes && !at) throw new Error("offsetMinutes applies to an at, not a cron");
   let when;
   if (at) {
-    const due = Date.parse(at);
-    if (Number.isNaN(due)) throw new Error(`at is not an instant: ${at}`);
-    // The scheduler runs a past instant at once, so an anchor already passed
+    const anchor = OFFSET.test(at) ? Date.parse(at) : NaN;
+    if (Number.isNaN(anchor)) throw new Error(`at is not an instant with an offset: ${at}`);
+    if (!Number.isInteger(offsetMinutes)) throw new Error(`offsetMinutes is not a whole number: ${offsetMinutes}`);
+    const dueMs = anchor + offsetMinutes * 60 * 1000;
+    const due = new Date(dueMs).toISOString();
+    // The scheduler runs a past instant at once, so a due time already passed
     // would fire again every time a wake schedules it.
-    if (due <= Date.now()) throw new Error(`at is already past: ${at}`);
-    when = { schedule: { kind: "at", at }, deleteAfterRun: true, text: `due ${at}` };
+    if (dueMs <= Date.now()) throw new Error(`the job would be due at ${due}, which is already past`);
+    when = { schedule: { kind: "at", at: due }, deleteAfterRun: true, text: `due ${due}` };
   } else {
     // Without a zone the expression is read in the host's, which is not the owner's.
     if (!tz) throw new Error("a cron needs a tz");
@@ -79,7 +87,7 @@ async function schedule(cron, { name, at, cron: expr, tz, instruction }) {
     ...(when.deleteAfterRun ? { deleteAfterRun: true } : {}),
     ...command([INJECT, `Scheduled job ${name}, ${when.text}: ${instruction}`]),
   });
-  return { scheduled: name, ...(at ? { at } : { cron: expr, tz }) };
+  return { scheduled: name, ...(at ? { due: when.schedule.at, anchor: at, offsetMinutes } : { cron: expr, tz }) };
 }
 
 async function list(cron) {
@@ -119,7 +127,11 @@ export function jobsTool(scheduler) {
         name: { type: "string", description: "The job's identity, for schedule and cancel." },
         at: {
           type: "string",
-          description: "For a one-off job: the instant it comes due, as ISO 8601 with an offset. Not in the past.",
+          description: "For a one-off job: the instant it is timed from, as ISO 8601 with an offset, such as 2026-09-30T07:00:00Z. Pass the instant the league or schedule reported, unchanged.",
+        },
+        offsetMinutes: {
+          type: "integer",
+          description: "With at: minutes from that instant to when the job comes due, negative for before it. Defaults to 0. The result must not be in the past, and comes back as due.",
         },
         cron: {
           type: "string",
