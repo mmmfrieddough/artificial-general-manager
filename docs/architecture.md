@@ -330,7 +330,7 @@ request, where the feed has no week boundary.
 #### Waiver processing window
 
 Under Standard waivers ESPN processes claims in a nightly task due at 03:00
-Eastern, which finishes anywhere from seconds to about half an hour later;
+Eastern, which finishes anywhere from seconds to about three quarters of an hour later;
 `docs/research/espn-scheduling-inputs.md` carries the measured band. `status.waiverProcessStatus` holds the latest run that processed a claim, and a
 change in it, not a clock, is the event. Events
 polls at a raised cadence across the band so the entry is seen soon after it

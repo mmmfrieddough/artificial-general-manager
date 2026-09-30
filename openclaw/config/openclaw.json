@@ -235,7 +235,7 @@
         },
         {
           "command": "draft_prep",
-          "description": "Build your draft board, put it on ESPN as your draft list, and re-check the draft time to reschedule what is still ahead."
+          "description": "Build your draft board and put it on ESPN as your draft list, or get the tier sheet before the draft."
         },
         {
           "command": "draft_recap",

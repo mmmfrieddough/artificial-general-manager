@@ -1,6 +1,6 @@
 ---
 name: audit_lineup
-description: The best legal lineup ESPN's projections support, what it gains, a fallback for every starter who might not play, and the lock it has to be settled by.
+description: Works out the best legal lineup ESPN's projections support, what it gains, a fallback for every starter who might not play, and the lock each decision has to beat, then sets it with the owner's approval. Use it when the owner asks about the lineup, or when something a lineup rests on changes: a roster move, a designation, an inactive, or a projection.
 user-invocable: true
 ---
 
@@ -36,7 +36,7 @@ Run it when the owner asks, when a lineup check comes due, and whenever somethin
 
    Read the reason before calling an unsent write a fault. The lineup already standing as you asked is one of them and needs nothing further; the adapter holding back and writes being switched off are the two that leave a lineup you still have to set.
 
-9. Leave behind only a read-back for a write whose outcome you never established, scheduled as the `scheduled_jobs` skill describes. An unresolved starter needs no follow-up of his own, since a lineup check already comes due ahead of every kickoff group you have a player in.
+9. Leave nothing scheduled behind. An unresolved starter is settled at the lineup check ahead of his deadline, and a write whose outcome you still could not establish is read again by the next one; say which it is.
 
 ## What is yours
 

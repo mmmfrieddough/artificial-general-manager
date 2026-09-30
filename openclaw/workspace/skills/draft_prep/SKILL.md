@@ -1,6 +1,6 @@
 ---
 name: draft_prep
-description: Build the draft value board and write it to ESPN as the team's draft list, and in the final run deliver the tier sheet.
+description: Builds the draft value board from the league's projections, writes it to ESPN as the team's draft list, and in the final run delivers the tier sheet. Use it when the owner asks for a board or the tier sheet before the draft.
 user-invocable: true
 ---
 

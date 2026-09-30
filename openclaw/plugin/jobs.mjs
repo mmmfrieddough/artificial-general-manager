@@ -61,7 +61,7 @@ async function schedule(cron, { name, at, offsetMinutes = 0, cron: expr, tz, ins
   if (offsetMinutes && !at) throw new Error("offsetMinutes applies to an at, not a cron");
   let when;
   if (at) {
-    const anchor = at === "now" ? Date.now() : OFFSET.test(at) ? Date.parse(at) : NaN;
+    const anchor = OFFSET.test(at) ? Date.parse(at) : NaN;
     if (Number.isNaN(anchor)) throw new Error(`at is not an instant with an offset: ${at}`);
     if (!Number.isInteger(offsetMinutes)) throw new Error(`offsetMinutes is not a whole number: ${offsetMinutes}`);
     const dueMs = anchor + offsetMinutes * 60 * 1000;
@@ -127,7 +127,7 @@ export function jobsTool(scheduler) {
         name: { type: "string", description: "The job's identity, for schedule and cancel." },
         at: {
           type: "string",
-          description: "For a one-off job: the instant it is timed from, as ISO 8601 with an offset, such as 2026-09-30T07:00:00Z, or now with a positive offset. Pass the instant the league or schedule reported, unchanged.",
+          description: "For a one-off job: the instant it is timed from, as ISO 8601 with an offset, such as 2026-09-30T07:00:00Z. Pass the instant the league or schedule reported, unchanged.",
         },
         offsetMinutes: {
           type: "integer",

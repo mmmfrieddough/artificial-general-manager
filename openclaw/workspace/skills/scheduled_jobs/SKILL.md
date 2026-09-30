@@ -1,6 +1,6 @@
 ---
 name: scheduled_jobs
-description: Every job this installation schedules, the instant each is timed from, the instruction each carries, and when each is spent. Work through it on every wake, and read it whenever you schedule a follow-up.
+description: Keeps this installation's scheduled jobs in step with the league, saying which jobs should exist, the instant and offset each is timed from, the instruction each carries, and when each is spent. Use it before you schedule, move or cancel any job yourself, including the withdrawal a trade offer needs.
 user-invocable: false
 ---
 
@@ -41,7 +41,7 @@ Every week in `weeks` gets the jobs below, apart from those already behind you, 
 - `weekly-plan`, 16 hours after the last kickoff of the week before it, for a week whose previous week is also in `weeks`. Instruction: "Plan the weeks ahead: byes, the playoff picture, key matchups and the trade deadline. Then review the roster, work out the claims for the next waiver run, and look for trades worth offering." Spent once it has run.
 - `waiver-check`, 6 hours before the next waiver run. Instruction: "Go over the claims for the next waiver run with the owner." Spent at the run.
 - `final-waiver-check`, 30 minutes before the next waiver run. Instruction: "Check the claims for the next waiver run once more against anything that has changed. Act only within authority you already hold, and otherwise say what should change." Spent at the run.
-- `waiver-post-run`, 30 minutes after the next waiver run. Instruction: "Read what the waiver run did, act on the players who have just cleared to free agency, and look for trades worth offering." Spent once it has run.
+- `waiver-post-run`, an hour after the next waiver run, since a run has been seen finishing as late as 47 minutes after its time. Instruction: "Read what the waiver run did, act on the players who have just cleared to free agency, and look for trades worth offering." Spent once it has run.
 - `trade-search`, the main kickoff less the review window less 48 hours: the last point an offer can stand its full 48 hours and still be through review before the main kickoff. Instruction: "Look for trades worth offering." Spent once it has run.
 - `weekend-prep`, 41 hours before the main kickoff, once the game designations for it are out. Instruction: "The game designations for the main kickoff are out. Cover any player ruled out, and make any last trade offers involving players who play then." Spent once it has run.
 
@@ -49,12 +49,11 @@ The three waiver jobs belong to one run rather than to the week: their instance 
 
 - `lineup-check`, 30 minutes before the first kickoff of each kickoff group still ahead in `weeks`, whoever plays in it. Kickoffs less than 60 minutes apart form one group, since by then the game-day inactives for all of them are out. Its instance is its week and the group's first kickoff, as `p5.2026-10-04T17:00:00Z`. Instruction: "audit_lineup". A check whose kickoff is no longer in `weeks` is stale. Spent at that kickoff.
 
-## Follow-ups a turn places
+## A withdrawal for every offer
 
-Some jobs exist because a turn did something that needs one. The turn that did it schedules the job then, and a wake preserves it.
+A wake never schedules this one. The turn that sends a trade offer schedules its withdrawal then, and a wake leaves it alone.
 
 - `offer-withdrawal`, whenever you send a trade offer, with the offer's transaction id as its instance. Time it from the earliest kickoff among the players in the offer, less the review window, or from the trade deadline where that comes first; a player's kickoff is on his game in `espn_get_players`. Instruction: "Withdraw offer <transaction id> if it is still unanswered." The owner approved that along with the offer: accepted any later, it could not be through review before one of its players plays. Spent once the offer is answered, withdrawn, or lapsed.
-- `write-readback`, whenever a write's outcome never came back, with what the write changed as its instance. Time it from `now`, ten minutes on. Instruction: "Read back <what the write changed> and settle whether the write landed." Spent once the outcome is established.
 
 ## The draft
 

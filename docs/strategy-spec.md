@@ -1610,7 +1610,6 @@ trade-search
 weekend-prep
 lineup-check
 offer-withdrawal
-write-readback
 draft-board-rehearsal
 draft-board-primary
 draft-board-final
@@ -1635,7 +1634,7 @@ does not delete one merely because it is absent from the baseline catalog.
   projections settle.
 - Check the claims with the owner 6 hours before the run and once more 30
   minutes before it, the second acting only within standing authority. Review
-  the run 30 minutes after it, acting on the players who cleared to free agency
+  the run an hour after it, once it has finished, acting on the players who cleared to free agency
   and searching for trades again.
 - Search for trades again at the week's main kickoff, the one the most games
   share, less the review window less 48 hours: the last point
