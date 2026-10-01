@@ -581,8 +581,9 @@ Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modi
   conflated. Until ESPN formally defines the statistic, present its point
   value only as ESPN's central estimate, not as a mean, median, floor, or
   ceiling.
-- ESPN's multi-game projection is a 17-game figure carrying
-  no injury discount. Under ADR 0033 it must be converted to expected points
+- ESPN's multi-game projection is a 17-game figure until early in the season,
+  and the total of the weeks still to come after that. It allows nothing for
+  injuries yet to happen. Under ADR 0033 it must be converted to expected points
   using a flat positional games-missed factor before informing any multi-game
   decision. Under ADR 0035 the factor must be source-published or measured over
   public historical fact, flat within a position and tier, applied only to the

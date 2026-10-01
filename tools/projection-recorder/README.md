@@ -18,7 +18,8 @@ season and week from the game endpoint; neither needs a login. Opponent
 ratings come only from a league, read as one of its members: `--league` names
 it and `--cookies` is a JSON file holding that member's `swid` and `espn_s2`.
 Any league serves for when the ratings change, whatever its scoring.
-`docs/research/espn-read-capability-matrix.md` §4.4 has the observations.
+`docs/research/espn-read-capability-matrix.md` §4.4 and §11.10 have the
+observations.
 
 ## What it records
 
@@ -30,8 +31,9 @@ Any league serves for when the ratings change, whatever its scoring.
   `stats` is the projection's stat components as JSON, keyed by ESPN stat id
   (`23` carries, `58` targets, `53` receptions), and `pro_team_id` is the
   player's NFL team at that read. A team change alone adds no row. Scoring
-  period `0` is the rest-of-season projection, ESPN's `statSplitTypeId` 2,
-  which is not the full-season one; `polls` carries a row for it too.
+  period `0` is ESPN's rest-of-season record, `statSplitTypeId` 2, and `polls`
+  carries a row for it too. It is not the season record, `statSplitTypeId` 0,
+  which is not read here.
 - `ratings`: with `--league`, the league's `positionAgainstOpponent` block as
   JSON, kept for each week read wherever it differs from the last one kept for
   that week.

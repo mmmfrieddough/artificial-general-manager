@@ -21,20 +21,29 @@ guide, verbatim:
 
 Two facts follow, and both matter:
 
-- **A multi-game projection carries no injury discount.** It is a full-season
-  figure, and the guide says so outright.
+- **A multi-game projection allows nothing for injuries yet to happen.** Before
+  the season it is a full-season figure, and the guide says so outright.
 - **The games-missed baseline is ESPN's own published advice**, not a figure
   this project derived: approximately 2 games for QB, WR, and TE, and 3 for RB.
 
 The same note states that the numbers cover the NFL regular season, weeks 1
 through 18 — an 18-week season in which each team plays 17 games.
 
+From early in the season ESPN turns the season projection into the total of the
+weeks still to come, through NFL week 18 even where the league ends sooner and
+leaving out any week it already expects the player to miss
+[observed].
+
 ## Concepts and terminology
 
 A **weekly projection** forecasts one scoring period. A **season projection**
-is a full-season total. A **rest-of-season projection**, where ESPN exposes one,
-covers the remaining periods. Only the weekly figure has an ESPN-published
-definition in the support material; the multi-game semantics come
+is a full-season total until early in the season, and the total of the weeks
+still to come after that [observed]. A **rest-of-season
+projection**, where ESPN exposes one, covers the remaining periods, so from
+early in the season the season projection is one. ESPN serves one more
+multi-week record beside it, and what that record covers is not established
+[observed]. Only the weekly figure has an ESPN-published definition
+in the support material; the preseason multi-game semantics come
 from the projection guide.
 
 ## Controlling settings
@@ -55,7 +64,8 @@ found describes.
   projections, which is why it appears far larger than a regular-season figure
   (`MECH-SCHD`).
 - A player's availability designation (`MECH-IRIL`) is a separate fact and does
-  not itself modify the projection.
+  not itself modify the projection, though a week ESPN expects him to miss
+  carries no weekly projection and so drops out of the in-season total above.
 
 ## Failure behavior
 
@@ -64,6 +74,10 @@ substitute figure.
 
 ## Edge cases
 
-Fringe players carry little or no projection precisely because the number is a
-full-season expectation for a player who may not play; a near-zero projection is
-therefore a statement about expected role, not about per-game quality.
+Before the season, fringe players carry little or no projection precisely
+because the number is a full-season expectation for a player who may not play;
+a near-zero projection is therefore a statement about expected role, not about
+per-game quality.
+
+A D/ST's season projection changes early in the season too, but not to the sum
+of its remaining weeks, and why is not established [observed].

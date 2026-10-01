@@ -261,9 +261,10 @@ startable players, were scored both ways against the actual winner:
 
 The real margin wandered 30.2 points from the projected one. ESPN's spread for
 the same games had a median of 77.6, the variance-based one 31.0. The
-variance-based model runs two or three points overconfident in places, which is
-where the correlation between teammates it ignores shows. For this week's
-matchups it gives 93.3% and 38.8% where ESPN served 75% and 46%.
+variance-based model runs two or three points overconfident in places. That was
+first put down to the teammate correlation it ignores, an attribution the
+September 30 correlation paragraph below retracts. For this week's matchups it
+gives 93.3% and 38.8% where ESPN served 75% and 46%.
 
 Limits: lineups drawn at random rather than as managers build them, and ESPN's
 ceiling taken as 1.7 times the projection throughout, since past seasons' lines
@@ -282,6 +283,32 @@ and the favourite's actual win rate agreed within half a point up to 75%, and
 the model ran about two points overconfident from 75% to 90%. Variance grew in
 proportion to the projection for players projected at 5 or more, and ran higher
 per point below that.
+
+**Derived, September 30, 2026: the overconfidence is not correlation.** The
+constants were refitted on 2018 to 2021, which the same read also serves, and
+tested on 12,000 matchups from 2022 to 2025. Lineups were drawn at random each
+week from the top 16 QB, TE, K and D/ST and the top 40 RB and WR by projection,
+and an appearance with no statistic counted as zero; 2018 and weeks 1 to 14 of
+2021 record almost no such appearance, and 2023's week 1 was left out, as
+`docs/research/espn-read-capability-matrix.md` §11.10 explains. Where the model
+stated 73.9% the favourite won 70.8%, three points short: closer to the 2025
+test above than to the five-season one, which agreed within half a point there.
+The pools differ, and which difference accounts for that is not established.
+Adding a correlation for every pair of players in the same game, fitted by
+position pair and by side, moved the stated chance by 0.2 points on average and
+0.7 at the 95th percentile, and left that 70.8% at 70.9%. The largest
+correlations were a quarterback against the defence facing him, -0.63, and a
+quarterback with his own receiver, +0.38. The favourite falls short instead: in
+the fifth of matchups with a projected margin above 15 points, the result ran
+against the favourite by 0.09 of the model's spread, about 2.8 points.
+
+**Derived, September 30, 2026: how often a starter misses by ten or more.** From
+the same reads, scored the same way, taking each week's top 12 QB, TE, K and
+D/ST and top 30 RB and WR by projection among players who appeared: 1,680
+player-weeks at each of QB, TE, K and D/ST and 4,200 at RB and WR. The result
+was ten or more points from the projection in QB 21.8%, RB 19.7%, WR 22.7%, TE
+12.9%, K 2.2% and D/ST 13.0% of weeks. The mean absolute miss was QB 6.50, RB
+6.40, WR 6.76, TE 5.62, K 3.53 and D/ST 5.13.
 
 **Observed, under other scoring rules.** The test league scores standard PPR.
 Rescored under standard, half PPR, a 6-point passing touchdown, a TE premium,

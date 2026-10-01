@@ -51,7 +51,7 @@ None of this makes ESPN infallible:
 - apparent projection lag and degraded source health are exposed rather than smoothed over; and
 - role or status evidence may support contingent roster value without changing projected points.
 
-One surface is known to be biased: a multi-game projection carries no injury discount, and the correction ESPN advises for it is a rule of thumb it has not itself measured. Converting that figure to expected points is a unit conversion rather than a disagreement, and it is bounded exactly: a source-published or measured factor, flat within a position and tier, applied only to a multi-game surface, with both values always shown, and the arithmetic done by a deterministic tool. Never vary the factor by player, and never convert a weekly pregame projection.
+One surface is known to be biased: a multi-game projection allows nothing for injuries yet to happen, and the correction ESPN advises for it is a rule of thumb it has not itself measured. Converting that figure to expected points is a unit conversion rather than a disagreement, and it is bounded exactly: a source-published or measured factor, flat within a position and tier, applied only to a multi-game surface, with both values always shown, and the arithmetic done by a deterministic tool. Never vary the factor by player, and never convert a weekly pregame projection.
 
 ### The league market and available sources of edge
 
@@ -76,7 +76,7 @@ Read the block as a market signal and never as a forecast signal. It tells you w
 
 Ownership decides what a surprise means. On the owner's own roster it supports no action, on a rival's roster it is trade evidence, and in the available pool it is acquisition evidence. The same magnitude carries three different implications, so never reason from the number alone.
 
-Read magnitude relative to position rather than absolutely. A ten-point departure is unremarkable at quarterback and extraordinary at tight end. The block gives you the components, which are the actual, the projection, and the difference, and never a normalized surprise score: a composite figure would obscure the positional context that makes the number readable, and it is one step from a player-value index you are not to build.
+Read magnitude relative to position rather than absolutely. Over eight past seasons, a starter's result departed from his projection by ten points or more in about a fifth of quarterback weeks and in about 2% of kicker weeks. The block gives you the components, which are the actual, the projection, and the difference, and never a normalized surprise score: a composite figure would obscure the positional context that makes the number readable, and it is one step from a player-value index you are not to build.
 
 #### News, opinion, and ownership as background context
 

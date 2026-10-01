@@ -615,6 +615,24 @@ sources:
       write history against it, so every settings value taken from it here was
       corroborated against SRC-OBS-DEFAULTS-20260901 before use.
 
+  - id: SRC-OBS-SEASONPROJ-20260930
+    title: "ESPN's season projection record against its weekly projections, read in season"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-09-30
+    revalidate: RM-01
+    retrieval: >-
+      GET on the ESPN Fantasy read host for `kona_player_info`: the whole
+      player pool from `leaguedefaults/3` on September 29, 2026, with no login,
+      and five named players from the project's private test league on
+      September 30 under an ordinary manager account. Both carried each
+      player's season projection record beside his weekly projection records.
+      Read-only throughout.
+    limitations: >-
+      One season, read in its fourth week, so it shows what the record holds by
+      then and not the week it changes. The earlier values come from reads of
+      the same test league on September 5 and September 16.
+
   - id: SRC-OBS-DEFAULTS-20260901
     title: "ESPN league format defaults, read for every format served"
     type: espn-api-observation

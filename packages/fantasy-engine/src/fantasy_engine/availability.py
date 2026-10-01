@@ -1,9 +1,9 @@
 """Expected points from a projection that assumes every game is played.
 
-ESPN's season projection is what a player scores appearing in all seventeen
-games, which is a different quantity from what the season is expected to
-return. The conversion is a flat rate per position and tier, measured from how
-many games players actually played.
+Before the season, ESPN's season projection is what a player scores appearing
+in all seventeen games, which is a different quantity from what the season is
+expected to return. The conversion is a flat rate per position and tier,
+measured from how many games players actually played.
 """
 
 from collections.abc import Mapping, Sequence

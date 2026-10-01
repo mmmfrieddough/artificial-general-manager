@@ -1240,10 +1240,14 @@ observed here on a settings write rather than on the draft board.
 
 A claim has since processed under `waiverOrderReset: true`, and the order still
 did not move: the claiming team held rank 4 before and after, and no team's rank
-changed. So the regenerated-each-period model does **not** demote on a
-successful claim, which is the behaviour its name implies but which had not been
-seen. The move-to-last configuration remains unobserved through a run, so the
-two are still distinguished by their configuration field rather than by an
+changed. **Retracted, September 30, 2026:** this was recorded as showing
+that the regenerated-each-period model does not demote on a successful claim.
+It cannot show that. In this four-team league rank 4 is last, so a claimant
+sent to the back reads exactly as one left in place. Whether a successful claim
+demotes under this setting, for the rest of the period, is unobserved, and
+ESPN's help text says a claimant drops to the back under either setting. The
+move-to-last configuration also remains unobserved through a run, so the two
+are still distinguished by their configuration field rather than by an
 observed difference in effect.
 
 **Observed, and it corrects a possible over-reading of `espn-draft-api.md` §3.5.**
@@ -1524,7 +1528,7 @@ Named so none of it is mistaken for established.
 | Live game state, and any value of `statsOfficial` at all | Same. The field is absent from every record rather than `false` | The live half of `FR-REASON-011`. **Taken up on September 27, 2026** in §11.8: still absent from every stat record during and after play, while the game-level field on `proTeamSchedules_wl` turns `true` some time after a game ends |
 | Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape. **Taken up on September 26, 2026** in §11.8 |
 | A `DOUBTFUL` value of `player.injuryStatus` | Read a week out from the first game, before any club files one | Whether ESPN spells that designation the way it spells the three beside it (§4.3.1). **Taken up on September 27, 2026** in §4.3.1: it does |
-| A claim processing under `waiverOrderReset: false` | One has now processed under `true`, and moved no team's rank (§7.1) | Proof that the two waiver models differ in effect at all. Processing behaviour is `OQ-ESPN-05` |
+| A claim processing under `waiverOrderReset: false` | One has now processed under `true` and moved no team's rank, but its claimant was already last, so it shows nothing either way (§7.1) | Proof that the two waiver models differ in effect at all. Processing behaviour is `OQ-ESPN-05` |
 | A trade a league manager upheld | Every other outcome is now observed (§7.5, §7.6, and a lapse in §11.9). `TRADE_UPHOLD` has still never been sent | Whether it produces a record shape the observed paths do not |
 | A claim carrying a bid, processed | §7.7 cancelled its claim rather than leave it to run, so that the settings it needed could be restored the same day | Whether `transactionCounter.acquisitionBudgetSpent` advances, and what a losing bid leaves behind |
 | A veto tally needing three or more votes | Four teams cap `vetoVotesRequired` at 2 (§4.9), so this league cannot stage one | Nothing: §7.6 answers how a tally reads. What stays open is what the ceiling is a function of, which needs a league of another size |
@@ -1892,3 +1896,93 @@ league to `WAIVERS_CONTINUOUS` to see the hour act was refused with
 history.** After nightly runs on September 24, 25 and 26 that processed nothing,
 it held only the September 23 run, `{"2026-09-23T07:27:26.924+00:00": 1}`. The
 August 19 entry §4.1 recorded, also a run that processed a claim, was gone.
+
+### 11.10 Past seasons back to 2018, and the season projection in season
+
+**Observed**, September 29, 2026, without credentials. The league template
+serves every past season from 2018 whole. `GET
+…/seasons/{season}/segments/0/leaguedefaults/3?view=kona_player_info` with
+`X-Fantasy-Filter:
+{"players":{"filterStatus":{"value":["FREEAGENT","WAIVERS","ONTEAM"]}}}` and no
+`limit` returned 1,044 to 1,136 players for each season from 2018 to 2025, 11
+to 12 MB decoded, each carrying every weekly projection and result of that
+season. 2010 to 2017 answered `404`.
+
+**Observed.** Three seasons depart from the scheme §4.4 describes.
+
+- **2018.** A weekly projection's `externalId` is an NFL game id rather than
+  `f"{season}{period}"`, and it names a game of the club the player ended the
+  season with: Amari Cooper's week 1 to 6 projections name games other than
+  the Oakland games his results carry. 1,462 projection records carry
+  `statSplitTypeId` 1 with `scoringPeriodId` 0. No weekly line carries stat
+  210, which appears only on season-level records. Every rostered player whose
+  club played has a weekly actual line, and one who recorded nothing carries
+  his club's result alone, 155 for a win, 156 for a loss and 157 for a tie:
+
+  ```json
+  {"appliedTotal": 0.0, "externalId": "401030691", "id": "01401030691",
+   "proTeamId": 29, "scoringPeriodId": 2, "seasonId": 2018, "statSourceId": 0,
+   "statSplitTypeId": 1, "stats": {"156": 1.0}}
+  ```
+
+  So §4.4's discriminator, measured on later seasons, fails for 2018: a
+  populated component map there is not an appearance.
+- **2021, weeks 1 to 14.** The line for an appearance with no statistic, which
+  carries stat 210 beside the club's result and nothing else, almost never
+  appears: 0 to 15 a week, against 71 to 78 in weeks 15 to 18 and 51 to 86 in
+  every week of 2022.
+- **2023.** Week 1's weekly projections and the season projection records were
+  overwritten with a placeholder that holds stat 210 alone and scores zero: 454
+  of the 545 week 1 projection lines with components, and 482 of 612 season
+  records. This is Tyreek Hill's, in a week he scored 44.5:
+
+  ```json
+  {"appliedTotal": 0.0, "externalId": "20231", "id": "1120231", "proTeamId": 0,
+   "scoringPeriodId": 1, "seasonId": 2023, "statSourceId": 1,
+   "statSplitTypeId": 1, "stats": {"210": 0.882352941}}
+  ```
+
+**Observed.** A completed season's season projection record carries the
+preseason figure. A player lost for the season in its first weeks keeps a full
+one: Saquon Barkley's 2020 record reads 288.62, and he scored 15.40.
+
+**Observed**, September 5 to 30. During the season the same record changes
+meaning. Jahmyr Gibbs's, read from the template on September 29 with its 45
+stat components left out:
+
+```json
+{"appliedAverage": 26.122354579285712, "appliedTotal": 365.71296411,
+ "externalId": "2026", "id": "102026", "proTeamId": 0, "scoringPeriodId": 0,
+ "seasonId": 2026, "statSourceId": 1, "statSplitTypeId": 0}
+```
+
+Its `appliedTotal` for six players on four dates, the test league on September
+5, 16 and 30 and the template on September 29, beside their weekly projections
+summed as read on September 29:
+
+| Player | Sep 5 | Sep 16 | Sep 29 | Sep 30 | Weeks 4 to 18 | Weeks 1 to 18 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Jahmyr Gibbs | 365.67 | 372.20 | 365.71 | 365.71 | 365.71 | 437.64 |
+| Josh Allen | 370.55 | 379.70 | 316.05 | 316.05 | 316.05 | 381.58 |
+| Ja'Marr Chase | 336.95 | 337.32 | 286.88 | 286.88 | 286.88 | 344.78 |
+| CeeDee Lamb | 293.63 | 294.53 | 243.81 | 243.81 | 243.81 | 296.37 |
+| A.J. Brown | 249.71 | 176.00 | 140.15 | not read | 140.15 | 154.33 |
+| Broncos D/ST | 130.78 | 130.67 | 92.74 | 92.74 | 88.49 | 104.46 |
+
+It was a full-season total on September 5 and still on September 16, though by
+then cut for a week 1 injury: A.J. Brown's fell from 249.71 to 176.00. By
+September 29 it was the sum of the weekly projections for weeks 4 to 18 for all
+422 non-defence players whose record carried components, within half a point,
+against 19 for the weeks 1 to 18 sum, and for none of the 32 defences. Gibbs's
+`appliedAverage` is the same total over his 14 remaining games. A week ESPN
+expects a player to miss carries no weekly projection, so it drops out of the
+total: A.J. Brown, on injured reserve, has none for weeks 2 to 7. The total
+runs through week 18, past the test league's `finalScoringPeriod` of 17, and
+the league's own read on September 30 served the template's figures.
+
+**Observed.** The rest-of-season record, `statSplitTypeId` 2, is a different
+figure. On completed seasons it is a one-game total: its `appliedTotal` over
+its `appliedAverage` has a median of 1.0 in 2019, 2022 and 2025. In the
+September 30 league read it was 386.30 for Jahmyr Gibbs and 362.01 for Josh
+Allen, against season records of 365.71 and 316.05. What it covers in season
+is not established.
