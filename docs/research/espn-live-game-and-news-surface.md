@@ -261,10 +261,7 @@ startable players, were scored both ways against the actual winner:
 
 The real margin wandered 30.2 points from the projected one. ESPN's spread for
 the same games had a median of 77.6, the variance-based one 31.0. The
-variance-based model runs two or three points overconfident in places. That was
-first put down to the teammate correlation it ignores, an attribution the
-September 30 correlation paragraph below retracts. For this week's matchups it
-gives 93.3% and 38.8% where ESPN served 75% and 46%.
+variance-based model runs two or three points overconfident in places.
 
 Limits: lineups drawn at random rather than as managers build them, and ESPN's
 ceiling taken as 1.7 times the projection throughout, since past seasons' lines
