@@ -26,28 +26,41 @@ class Awkward:
     flags: dict[str, bool | None]
 
 
-def test_the_mirror_is_what_javascript_renders_from_the_structured_result() -> None:
-    server = Server(name="test")
-
-    @server.tool()
-    async def awkward() -> Awkward:
-        return Awkward(
-            numbers=AWKWARD_NUMBERS,
-            by_key={"10": 1.0, "a": 2.5, "2": 3.0, "01": 4.0},
-            names=["Tre’ Harris", "line\nbreak\ttab"],
-            nothing=[],
-            flags={"on": True, "unknown": None},
-        )
-
-    result = anyio.run(server.call_tool, "awkward", {})
-    assert isinstance(result, CallToolResult)
-    [mirror] = result.content
-    assert isinstance(mirror, TextContent)
-    rendered = subprocess.run(
+def rendered_by_javascript(structured: object) -> str:
+    return subprocess.run(
         ["node", "-e", RENDER],
-        input=json.dumps(result.structured_content),
+        input=json.dumps(structured),
         capture_output=True,
         text=True,
         check=True,
     ).stdout
-    assert mirror.text == rendered
+
+
+def awkward() -> Awkward:
+    return Awkward(
+        numbers=AWKWARD_NUMBERS,
+        by_key={"10": 1.0, "a": 2.5, "2": 3.0, "01": 4.0},
+        names=["Tre\u2019 Harris", "line\nbreak\ttab"],
+        nothing=[],
+        flags={"on": True, "unknown": None},
+    )
+
+
+def test_the_mirror_is_what_javascript_renders_from_the_structured_result() -> None:
+    """A tuple output is the case the SDK mirrors one block per item."""
+    server = Server(name="test")
+
+    @server.tool()
+    async def one() -> Awkward:
+        return awkward()
+
+    @server.tool()
+    async def many() -> tuple[Awkward, ...]:
+        return (awkward(), awkward())
+
+    for tool in ("one", "many"):
+        result = anyio.run(server.call_tool, tool, {})
+        assert isinstance(result, CallToolResult)
+        [mirror] = result.content
+        assert isinstance(mirror, TextContent)
+        assert mirror.text == rendered_by_javascript(result.structured_content), tool

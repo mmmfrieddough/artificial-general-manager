@@ -33,24 +33,28 @@ class Server(MCPServer[Any]):
         context: Context[Any, Any] | None = None,
     ) -> CallToolResult | InputRequiredResult:
         result = await super().call_tool(name, arguments, context)
-        if not isinstance(result, CallToolResult) or result.structured_content is None:
-            return result
-        match result.content:
-            case [TextContent(text=text)] if _parses_to(
-                text, result.structured_content
-            ):
-                mirror = TextContent(
-                    type="text", text=js_json(result.structured_content)
-                )
-                return result.model_copy(update={"content": [mirror]})
+        if (
+            isinstance(result, CallToolResult)
+            and result.structured_content is not None
+            and _mirrors(result.content, result.structured_content)
+        ):
+            mirror = TextContent(type="text", text=js_json(result.structured_content))
+            return result.model_copy(update={"content": [mirror]})
         return result
 
 
-def _parses_to(text: str, value: object) -> bool:
+def _mirrors(content: list[Any], structured: dict[str, Any]) -> bool:
+    """Whether `content` is only the SDK's text copy of `structured`. A tuple
+    output is structured as `{"result": [...]}` but mirrored one block per item."""
+    if not content or not all(isinstance(block, TextContent) for block in content):
+        return False
     try:
-        return bool(json.loads(text) == value)
+        parsed = [json.loads(block.text) for block in content]
     except ValueError:
         return False
+    return parsed == [structured] or (
+        list(structured) == ["result"] and parsed == structured["result"]
+    )
 
 
 def js_json(value: Any, indent: str = "") -> str:
