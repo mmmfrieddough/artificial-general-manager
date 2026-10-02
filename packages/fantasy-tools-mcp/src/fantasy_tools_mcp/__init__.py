@@ -95,6 +95,7 @@ from fantasy_engine import (
     validate_transaction,
     waiver_order,
 )
+from fantasy_mcp import Server
 from fantasy_state import (
     EspnPlayerStatus,
     Installation,
@@ -1041,7 +1042,7 @@ def _bids(
 def build_server(
     connect: Callable[[], EspnHttpClient] = open_connection,
 ) -> MCPServer:
-    server = MCPServer(name="fantasy-tools", version=version("fantasy-tools-mcp"))
+    server = Server(name="fantasy-tools", version=version("fantasy-tools-mcp"))
     espn = connect()
 
     async def league_of(installation: Installation) -> League:

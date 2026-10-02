@@ -59,6 +59,7 @@ from espn_fantasy import (
     staged_credentials,
 )
 from espn_fantasy.transport import EspnHttpClient
+from fantasy_mcp import Server
 from fantasy_state import (
     Installation,
     NotConfigured,
@@ -778,7 +779,7 @@ def build_server(
     connect: Callable[[], EspnHttpClient] = open_connection,
     probe: Callable[[EspnCredentials], EspnHttpClient] = open_probe,
 ) -> MCPServer:
-    server = MCPServer(name="espn-fantasy", version=version("espn-fantasy-mcp"))
+    server = Server(name="espn-fantasy", version=version("espn-fantasy-mcp"))
     espn = connect()
 
     @server.tool()
