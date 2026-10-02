@@ -1,6 +1,6 @@
 """A lineup two points short of the best one reads exactly like the best one.
 
-Nothing downstream catches it: the owner is shown a plausible lineup, the
+Nothing downstream catches it: the user is shown a plausible lineup, the
 platform accepts it, and the matchup is lost by less than the roster held. So
 the total is checked against a search that shares none of the optimizer's
 structure, and the rules that decide between assignments worth the same are
@@ -254,7 +254,7 @@ def test_a_seat_stays_swappable_where_the_points_are_the_same() -> None:
 
 def test_the_recommendation_is_where_the_optimizer_stops() -> None:
     # A lineup that is asked to churn every time it is audited is one the
-    # owner learns to stop reading.
+    # user learns to stop reading.
     once = optimize_current_lineup(ROSTER, starting_slots=STARTING, now=BEFORE_KICKOFF)
 
     again = optimize_current_lineup(
@@ -280,7 +280,7 @@ def test_an_empty_seat_beats_a_player_projected_below_zero() -> None:
 
 def test_two_seats_closing_together_are_not_swapped_for_nothing() -> None:
     # Most of a week's games start at once. Ranked apart, every pair of equal
-    # runners looks like a flexibility gain, and the audit asks the owner to
+    # runners looks like a flexibility gain, and the audit asks the user to
     # churn the lineup each time it runs.
     together = (
         candidate(RB1, RB_SLOTS, FLEX, 12.0),
@@ -386,7 +386,7 @@ def test_holding_a_player_out_prices_the_fallback() -> None:
 
 
 def test_a_required_player_starts_and_the_departure_is_priced() -> None:
-    # Nothing here says the owner is wrong to want him. It says what wanting
+    # Nothing here says the user is wrong to want him. It says what wanting
     # him costs, against the lineup he is being kept out of.
     compared = compare_lineup_scenarios(
         ROSTER,
@@ -446,7 +446,7 @@ def test_a_scenario_that_seats_an_unpublished_figure_withholds_its_total() -> No
 
 
 def test_the_lineup_as_it_stands_is_not_priced_over_a_seat_carrying_no_figure() -> None:
-    # He is started already and the owner keeps him, so his seat is inside the
+    # He is started already and the user keeps him, so his seat is inside the
     # movable set both totals cover rather than frozen out of it.
     compared = compare_lineup_scenarios(
         revised({WR3: None}),

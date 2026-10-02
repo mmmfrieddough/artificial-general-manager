@@ -158,7 +158,7 @@ async def read_draft_schedule(
 ) -> DraftSchedule:
     """When the draft is, and whether it has started or finished.
 
-    The date is the owner's to move until the room opens, and ESPN's to
+    The date is the commissioner's to move until the room opens, and ESPN's to
     delete when the league is not full an hour ahead, so a value read earlier
     may no longer hold.
     """

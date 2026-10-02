@@ -1,4 +1,4 @@
-"""Shortages an owner would act on, and comfort they would leave alone."""
+"""Shortages a user would act on, and comfort they would leave alone."""
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta

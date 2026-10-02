@@ -1,4 +1,4 @@
-"""Event detection failures that either spam the owner or say nothing."""
+"""Event detection failures that either spam the user or say nothing."""
 
 from typing import Any
 
@@ -60,7 +60,7 @@ def test_a_transaction_that_appeared_since_the_last_poll_is_announced() -> None:
 
 def test_a_stage_that_is_not_something_happening_is_not_announced() -> None:
     # The history carries every stage a record passed through, so a claim the
-    # owner withdrew and an offer nobody has answered are both sitting in it.
+    # user withdrew and an offer nobody has answered are both sitting in it.
     announced = executed_transactions(
         history(
             record(WITHDRAWN, status="CANCELED", execution_type="CANCEL"),

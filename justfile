@@ -1,3 +1,7 @@
+# Every recipe here develops the agent. The ones that run it run the development
+# installation, whose credentials are test credentials; an installation anyone
+# uses is installed with `infra/`, never run from a checkout.
+
 # `uv`, `node`, and `just` are installed by hand; `just install` brings the rest.
 # Node has to clear the OpenClaw release's own floor, which `package.json` names.
 
@@ -87,143 +91,97 @@ jobs:
 verify-harness:
     npm --prefix tools/espn-draft-harness run verify
 
-agm_secrets := env('XDG_CONFIG_HOME', home_directory() / '.config') / 'agm' / 'secrets.env'
+agm_test_credentials := env('XDG_CONFIG_HOME', home_directory() / '.config') / 'agm' / 'test.env'
 
-# Per checkout. The ESPN profile and credentials stay shared.
+# Everything the development installation keeps, per checkout, laid out the way
+# `infra/local/agm.py` lays out any installation's prefix.
 agm_run := justfile_directory() / '.run'
-agm_workspace := agm_run / 'workspace'
-agm_state_db := agm_run / 'state.sqlite3'
-agm_observations_db := agm_run / 'observations.sqlite3'
-agm_gateway_token := agm_run / 'gateway-token'
-agm_gateway_port := agm_run / 'gateway-port'
-agm_gateway_log := agm_run / 'openclaw.log'
-agm_config := justfile_directory() / 'openclaw' / 'config' / 'local.json'
+agm_state := agm_run / 'state'
 
-# `openclaw.json` names its MCP servers as bare commands, whose console scripts
-# live in `.venv/bin`. `OPENCLAW_NIX_MODE` is what stops the release rewriting
-# the tracked configuration in place, and the deployed unit sets it for the same
-# reason.
-# Run the agent from this checkout.
+# The Telegram account messaging the test bot is the one the installation answers.
+agm_load_test_credentials := '''
+credentials="''' + agm_test_credentials + '''"
+if [ ! -f "$credentials" ]; then
+    echo "no test credentials at $credentials; CONTRIBUTING.md says what goes in it" >&2
+    exit 1
+fi
+set -a
+. "$credentials"
+set +a
+: "${AGM_TEST_TELEGRAM_USER_ID:?not set in $credentials}"
+export AGM_OWNER_TELEGRAM_ID="$AGM_TEST_TELEGRAM_USER_ID"
+export AGM_ESPN_WRITE_MODE=enabled
+export AGM_PREFIX="''' + agm_run + '''"
+export AGM_SOURCE="''' + justfile_directory() + '''"
+export AGM_STATE_DIR="''' + agm_state + '''"
+'''
+
+# Run the development installation from this checkout.
 agent:
     #!/usr/bin/env bash
     set -euo pipefail
-    if [ -f "{{ agm_secrets }}" ]; then
-        set -a
-        . "{{ agm_secrets }}"
-        set +a
-    fi
-    : "${AGM_OWNER_TELEGRAM_ID:?not found in {{ agm_secrets }}; README.md says what goes in it}"
-    # The deployed host keeps the token it settled on or mints its first; this
-    # is that rule for a checkout. Per checkout rather than per machine, so two
-    # runs cannot reach each other's Gateway.
-    mkdir -p "{{ agm_run }}"
-    if [ -z "${OPENCLAW_GATEWAY_TOKEN:-}" ]; then
-        if [ ! -f "{{ agm_gateway_token }}" ]; then
-            (umask 077; openssl rand -hex 24 >"{{ agm_gateway_token }}")
-            echo "minted a gateway token in {{ agm_gateway_token }}" >&2
-        fi
-        export OPENCLAW_GATEWAY_TOKEN="$(cat "{{ agm_gateway_token }}")"
-    fi
-    # A port per checkout, so two runs never contend for one. The recorded port
-    # is kept while it is free, which leaves a restart on the same address.
-    port="$(python3 - "{{ agm_gateway_port }}" <<'PORT'
-    import socket
+    {{ agm_load_test_credentials }}
+    : "${AGM_TEST_LEAGUE_ID:?not set in $credentials}"
+    : "${AGM_TEST_MANAGER_SWID:?not set in $credentials}"
+    : "${AGM_TEST_MANAGER_ESPN_S2:?not set in $credentials}"
+    # The test league is the only league this installation is given. Both the
+    # pair and the binding are rewritten on every start, so refreshed cookies, a
+    # new season, or another test league arrive with a restart.
+    .venv/bin/python - <<'BIND'
+    import asyncio
+    import os
     import sys
-    from pathlib import Path
 
-    recorded = Path(sys.argv[1])
-    candidates = []
-    if recorded.exists():
+    from espn_fantasy import staged_credentials
+    from espn_fantasy.transport import EspnHttpClient
+    from fantasy_state import bind_league, install_credentials, profile_path
+
+    credentials = staged_credentials(
+        swid=os.environ["AGM_TEST_MANAGER_SWID"],
+        espn_s2=os.environ["AGM_TEST_MANAGER_ESPN_S2"],
+    )
+    install_credentials(credentials)
+
+
+    async def bind() -> str | None:
+        client = EspnHttpClient(credentials=lambda: credentials)
         try:
-            candidates.append(int(recorded.read_text().strip()))
-        except ValueError:
-            pass
-    candidates.append(0)
-    for candidate in candidates:
-        with socket.socket() as probe:
-            try:
-                probe.bind(("127.0.0.1", candidate))
-            except OSError:
-                continue
-            print(probe.getsockname()[1])
-            break
-    PORT
-    )"
-    : "${port:?no free port for the gateway}"
-    echo "$port" >"{{ agm_gateway_port }}"
-    infra/host/assemble-workspace.sh openclaw/workspace openclaw/memory-seed "{{ agm_workspace }}"
-    # Repeated per server: an MCP child inherits none of this recipe's exports.
-    cat >openclaw/config/installation.json <<EOF
-    {
-      "agents": { "defaults": { "workspace": "{{ agm_workspace }}" } },
-      "plugins": { "load": { "paths": ["{{ justfile_directory() }}/openclaw/plugin"] } },
-      "channels": { "telegram": { "allowFrom": ["$AGM_OWNER_TELEGRAM_ID"] } },
-      "commands": { "ownerAllowFrom": ["telegram:$AGM_OWNER_TELEGRAM_ID"] },
-      "mcp": { "servers": {
-        "espn-fantasy": { "env": {
-          "AGM_ESPN_WRITE_MODE": "${AGM_ESPN_WRITE_MODE:-disabled}",
-          "AGM_STATE_DB": "{{ agm_state_db }}",
-          "AGM_OBSERVATIONS_DB": "{{ agm_observations_db }}"
-        } },
-        "fantasy-tools": { "env": {
-          "AGM_STATE_DB": "{{ agm_state_db }}",
-          "AGM_OBSERVATIONS_DB": "{{ agm_observations_db }}"
-        } },
-        "fantasy-data": { "env": {
-          "AGM_STATE_DB": "{{ agm_state_db }}",
-          "AGM_OBSERVATIONS_DB": "{{ agm_observations_db }}"
-        } }
-      } }
-    }
-    EOF
-    # Telegram polls one bot token exclusively, so a second checkout running a
-    # gateway takes the owner's messages from the first. Local runs reach the
-    # agent through `just message`, which needs no channel, so this leaves the
-    # bot to whoever asked for it.
+            checked = await bind_league(
+                client,
+                swid=credentials.swid,
+                league_id=int(os.environ["AGM_TEST_LEAGUE_ID"]),
+            )
+        finally:
+            await client.aclose()
+        return None if checked.identity else checked.detail
+
+
+    try:
+        failure = asyncio.run(bind())
+    except Exception as error:
+        failure = str(error)
+    if failure:
+        # A binding already in place is good enough to start on, which keeps a
+        # start working while ESPN is unreachable; the failure is still printed.
+        if not profile_path().exists():
+            raise SystemExit(f"could not bind the test league: {failure}")
+        print(f"kept the existing test league binding: {failure}", file=sys.stderr)
+    BIND
+    # Every checkout on a machine shares the one test bot, and Telegram allows one
+    # poller per bot, so a checkout takes the channel only when asked.
+    # `just message` reaches the agent without it.
     if [ -n "${AGM_LOCAL_TELEGRAM:-}" ]; then
-        telegram_enabled=true
-    else
-        telegram_enabled=false
+        export TELEGRAM_BOT_TOKEN="${AGM_TEST_TELEGRAM_BOT_TOKEN:?not set in $credentials}"
     fi
-    codex_auth="${CODEX_HOME:-$HOME/.codex}/auth.json"
-    if [ ! -f "$codex_auth" ]; then
-        echo "no model credential at $codex_auth; run: codex login" >&2
-        exit 1
-    fi
-    cat >"{{ agm_config }}" <<EOF
-    {
-      "\$include": "./openclaw.json",
-      "logging": { "file": "{{ agm_gateway_log }}" },
-      "channels": { "telegram": { "enabled": $telegram_enabled } },
-      "secrets": { "providers": { "codex": {
-        "source": "file", "path": "$codex_auth", "mode": "json"
-      } } }
-    }
-    EOF
-    export OPENCLAW_CONFIG_PATH="{{ agm_config }}"
-    export OPENCLAW_STATE_DIR="{{ agm_run }}/openclaw"
-    export PATH="{{ justfile_directory() }}/.venv/bin:$PATH"
-    # The release does not read the Codex CLI's login itself. The profile refers
-    # to the access token in that file instead of copying it, so the Codex CLI
-    # stays the only thing that refreshes it. `secrets apply` writes
-    # configuration, which OPENCLAW_NIX_MODE refuses, so it runs before that is set.
-    if ! npx openclaw models auth --agent main list | grep -q 'openai:codex-cli'; then
-        cat >"{{ agm_run }}/codex-auth-plan.json" <<EOF
-    {"version": 1, "protocolVersion": 1, "targets": [{
-      "type": "auth-profiles.token.token",
-      "path": "profiles.openai:codex-cli.token",
-      "agentId": "main",
-      "authProfileProvider": "openai",
-      "ref": { "source": "file", "provider": "codex", "id": "/tokens/access_token" }
-    }]}
-    EOF
-        npx openclaw secrets apply --from "{{ agm_run }}/codex-auth-plan.json"
-    fi
-    export OPENCLAW_NIX_MODE=1
-    # The release exits 0 when the gateway fails to start, so a run that never
-    # reaches `ready` has to be turned into a failure here.
-    npx openclaw gateway run --port "$port" 2>&1 |
-        awk '{ print; fflush() } /\[gateway\] ready/ { ready = 1 } END { exit ready ? 0 : 1 }'
+    exec python3 infra/local/agm.py
+
+# Run an `openclaw` command against this checkout's development installation, not `~/.openclaw`.
+[positional-arguments]
+openclaw *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    {{ agm_load_test_credentials }}
+    exec python3 infra/local/agm.py openclaw "$@"
 
 # Send one message to the agent this checkout is running, and print its reply.
 message text: (_gateway "message" text)
@@ -237,22 +195,17 @@ event transaction period="3": (_gateway "event" transaction period)
 _gateway kind subject period="":
     #!/usr/bin/env bash
     set -euo pipefail
-    if [ ! -f "{{ agm_gateway_port }}" ] || [ ! -f "{{ agm_gateway_token }}" ]; then
+    if [ ! -f "{{ agm_state }}/gateway-port" ] || [ ! -f "{{ agm_state }}/gateway-token" ]; then
         echo "this checkout has never run a gateway; start one with: just agent" >&2
         exit 1
     fi
-    port="$(cat "{{ agm_gateway_port }}")"
+    port="$(cat "{{ agm_state }}/gateway-port")"
     if ! python3 -c 'import socket, sys; socket.create_connection(("127.0.0.1", int(sys.argv[1])), 2).close()' "$port" 2>/dev/null; then
         echo "nothing is listening on 127.0.0.1:$port; start the gateway with: just agent" >&2
         exit 1
     fi
-    if [ -f "{{ agm_secrets }}" ]; then
-        set -a
-        . "{{ agm_secrets }}"
-        set +a
-    fi
-    : "${AGM_OWNER_TELEGRAM_ID:?not found in {{ agm_secrets }}; README.md says what goes in it}"
-    export OPENCLAW_GATEWAY_TOKEN="$(cat "{{ agm_gateway_token }}")"
+    {{ agm_load_test_credentials }}
+    export OPENCLAW_GATEWAY_TOKEN="$(cat "{{ agm_state }}/gateway-token")"
     export OPENCLAW_GATEWAY_URL="ws://127.0.0.1:$port/"
     python="{{ justfile_directory() }}/.venv/bin/python"
     if [ "{{ kind }}" = message ]; then
@@ -292,7 +245,7 @@ _gateway kind subject period="":
             sent = await request(socket, "chat.send", {
                 "sessionKey": "main",
                 "message": sys.argv[1],
-                # Makes the turn the owner's Telegram message; without `deliver`
+                # Makes the turn the user's Telegram message; without `deliver`
                 # the reply is not sent to Telegram.
                 "originatingChannel": "telegram",
                 "originatingTo": os.environ["AGM_OWNER_TELEGRAM_ID"],
@@ -315,7 +268,7 @@ _gateway kind subject period="":
     ASK
     else
     # Returns once the Gateway admits the event; the turn's reply, if it has one,
-    # goes to the owner's Telegram chat rather than here.
+    # goes to the user's Telegram chat rather than here.
     "$python" - "{{ subject }}" "{{ period }}" <<'DELIVER'
     import asyncio
     import sys

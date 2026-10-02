@@ -44,14 +44,14 @@ def test_the_order_reads_first_to_last_whatever_the_ranks_arrive_in() -> None:
     assert order.rank == 2
 
 
-def test_only_a_lower_rank_claims_before_the_owner() -> None:
+def test_only_a_lower_rank_claims_before_the_user() -> None:
     order = waiver_order(ORDER, team_id=OWNER, model=WaiverOrderModel.ROLLING)
 
     claiming = {position.team_id: position.claims_first for position in order.positions}
     assert claiming == {AHEAD: True, OWNER: False, BEHIND: False}
 
 
-def test_a_rolling_claim_lands_the_owner_last_and_every_team_behind_passes() -> None:
+def test_a_rolling_claim_lands_the_user_last_and_every_team_behind_passes() -> None:
     order = waiver_order(ORDER, team_id=OWNER, model=WaiverOrderModel.ROLLING)
 
     assert order.rank_after_claim == 3
@@ -93,9 +93,9 @@ def test_a_team_outside_the_order_is_refused() -> None:
         waiver_order(ORDER, team_id=99, model=WaiverOrderModel.RESET)
 
 
-def test_a_team_level_with_the_owner_is_passed_by_his_claim() -> None:
+def test_a_team_level_with_the_user_is_passed_by_his_claim() -> None:
     # An edited order can leave two teams on one number. Neither claims before
-    # the other now, but the claim puts the owner at the back and the other
+    # the other now, but the claim puts the user at the back and the other
     # above him, so reading this off a strict comparison undercounts what the
     # position costs.
     order = waiver_order(
@@ -108,7 +108,7 @@ def test_a_team_level_with_the_owner_is_passed_by_his_claim() -> None:
     assert passed == {AHEAD: True, OWNER: False, BEHIND: True}
 
 
-def test_the_owner_bids_against_what_his_outstanding_claims_have_promised() -> None:
+def test_the_user_bids_against_what_his_outstanding_claims_have_promised() -> None:
     # Filing a claim reserves nothing, so the count alone offers money already
     # spoken for.
     standing = budget_standing(

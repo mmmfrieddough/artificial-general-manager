@@ -43,7 +43,7 @@ class Scenario:
 
     require: frozenset[int] = frozenset()
     """Players the lineup must start, wherever they fit best. This is what
-    prices the owner's own choice, and what starts a player ESPN publishes no
+    prices the user's own choice, and what starts a player ESPN publishes no
     projection for."""
 
 

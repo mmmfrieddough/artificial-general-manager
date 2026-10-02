@@ -1,4 +1,4 @@
-"""How a refused check is read, which decides whether the owner is asked to go
+"""How a refused check is read, which decides whether the user is asked to go
 and fetch cookies again."""
 
 from collections.abc import Callable
@@ -125,8 +125,8 @@ async def test_a_pair_is_judged_by_the_heartbeat_alone(
     assert (await check_credentials(http)).health == health
 
 
-async def test_the_league_list_carries_what_the_owner_picks_by() -> None:
-    # A bare id is not something an owner can choose between, and ESPN reports
+async def test_the_league_list_carries_what_the_user_picks_by() -> None:
+    # A bare id is not something a user can choose between, and ESPN reports
     # no team name here, so the league name is the whole of what identifies one.
     entry = preference(1, LEAGUE_ID, name="Synthetic", manager=True)
     http = build_client(
@@ -146,7 +146,7 @@ async def test_the_league_list_carries_what_the_owner_picks_by() -> None:
 
 async def test_an_answer_that_cannot_be_read_is_not_blamed_on_espn() -> None:
     # A body ESPN served happily and this could not parse: reporting it as an
-    # outage sends the owner after new cookies or a status page for a defect
+    # outage sends the user after new cookies or a status page for a defect
     # neither can touch, and the 200 is positive evidence the pair works.
     http = build_client(
         lambda request: httpx.Response(200, json={"teams": [{"id": 4}]}),
@@ -164,7 +164,7 @@ async def test_an_answer_that_cannot_be_read_is_not_blamed_on_espn() -> None:
 
 async def test_a_league_from_another_fantasy_sport_is_not_listed() -> None:
     # Every league read is addressed to `ffl`, so an entry for another sport is
-    # one the owner could pick and nothing could then open.
+    # one the user could pick and nothing could then open.
     http = build_client(
         lambda request: httpx.Response(
             200, json={"preferences": [preference(1, LEAGUE_ID), preference(4, 777)]}

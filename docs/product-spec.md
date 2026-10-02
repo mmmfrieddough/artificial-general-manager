@@ -2,29 +2,30 @@
 
 **Status:** Living. Tense carries what is built and what is planned, so a
 change fixes the prose it made untrue and leaves the rest alone. The code and
-the deployed workspace remain authoritative for what exists.  
-**Audience:** Product owner, implementers, reviewers, and operating agents  
+the shipped workspace remain authoritative for what exists.  
+**Audience:** Maintainer, implementers, reviewers, and operating agents  
 **Strategy contract:** `docs/strategy-spec.md`
 **Conduct contract:** `docs/conduct-policy.md`
 
 ## 1. Product definition
 
-Artificial General Manager is a personal, mobile-first fantasy football assistant for the owner's private ESPN Fantasy Football league. It combines conversational analysis, deterministic fantasy calculations, scheduled reviews, league-change monitoring, Telegram notifications, and semantic ESPN write actions.
+Artificial General Manager is a personal, mobile-first fantasy football assistant for its user's private ESPN Fantasy Football league. It combines conversational analysis, deterministic fantasy calculations, scheduled reviews, league-change monitoring, Telegram notifications, and semantic ESPN write actions.
 
-The product is intentionally a personal game project. It should be dependable and understandable, but it does not require enterprise-grade delivery guarantees or a zero-risk approval system. The design accepts modest risk of an incorrect or missed action where avoiding that risk would add disproportionate complexity.
+The product is intentionally a small, personal-scale game project. It should be dependable and understandable, but it does not require enterprise-grade delivery guarantees or a zero-risk approval system. The design accepts modest risk of an incorrect or missed action where avoiding that risk would add disproportionate complexity.
 
-The repository is also a portable product baseline usable across owners and
-leagues. Reusable mechanics, researched strategy, behavior, safety policy,
-skills, schemas, and defaults belong in version control. Owner-, league-,
+The repository is a portable product baseline that anyone can install. Every
+installation is its own: it answers one user, in one ESPN league, over its own
+Telegram bot. Reusable mechanics, researched strategy, behavior, safety policy,
+skills, schemas, and defaults belong in version control. User-, league-,
 player-, manager-, season-, and situation-specific knowledge belongs in
-mutable installation state or memory. The deployed fantasy agent cannot alter
-the repository baseline.
+mutable installation state or memory. An installation's fantasy agent cannot
+alter the repository baseline.
 
 ## 2. Goals
 
 ### G-01 — One assistant
 
-The owner should experience ordinary chat, scheduled work, event notifications, recommendations, and approvals as one continuous assistant in one primary Telegram conversation.
+The user should experience ordinary chat, scheduled work, event notifications, recommendations, and approvals as one continuous assistant in one primary Telegram conversation.
 
 ### G-02 — Complete ESPN league management
 
@@ -39,7 +40,7 @@ portable strategy, and installation-specific preferences and league knowledge.
 
 ### G-04 — Proactive management
 
-The assistant should run scheduled reviews and react to meaningful league changes without requiring the owner to initiate every interaction.
+The assistant should run scheduled reviews and react to meaningful league changes without requiring the user to initiate every interaction.
 
 ### G-05 — Bounded autonomy
 
@@ -53,7 +54,8 @@ The host, services, configuration, skills, strategy, and operational state shoul
 
 ### 3.1 Primary user
 
-The **owner** is the operator, policy author, and intended Telegram user. The owner:
+The **user** is the person an installation answers: its operator and its
+Telegram user. The user:
 
 - discusses fantasy decisions with the assistant;
 - invokes named workflows;
@@ -61,24 +63,26 @@ The **owner** is the operator, policy author, and intended Telegram user. The ow
 - approves actions that are not autonomous;
 - supplies and corrects installation-specific preferences, house rules, and
   league knowledge;
-- authors or approves portable strategy, conduct policy, and the
-  version-controlled autonomous-write allowlist;
 - initializes the one supported ESPN league and replaces invalid ESPN session
   credentials through the authorized private Telegram conversation;
-- operates or recovers the deployment.
+- operates or recovers the installation.
 
-The owner is an ordinary manager in the league this installation serves, not its
+The **maintainer**, the people developing the project, authors or approves
+portable strategy, conduct policy, and the version-controlled autonomous-write
+allowlist.
+
+The user is an ordinary manager in the league this installation serves, not its
 commissioner. Test leagues are commissioner-owned, which is why a capability
-observed there is not one the owner holds.
+observed there is not one the user holds.
 
-The initial product does not target multiple end users, multiple owners, or a public multi-tenant service.
+The initial product does not target multiple users per installation or a public multi-tenant service.
 
 ### 3.2 System actors
 
 - **OpenClaw agent:** reasons, converses, selects bounded tools, applies policy,
   and presents results without generic web-search or browser access.
 - **ESPN Fantasy:** authoritative upstream for supported league state and actions, despite using undocumented interfaces.
-- **Telegram:** The owner's primary mobile conversation and notification surface.
+- **Telegram:** The user's primary mobile conversation and notification surface.
 - **Model provider:** OpenAI initially, supplying its current flagship GPT
   model through subscription-backed access where reliable.
 - **NFL.com:** narrow official source for the latest published weekly injury
@@ -87,7 +91,7 @@ The initial product does not target multiple end users, multiple owners, or a pu
   inactives.
 - **ESPN general NFL data:** optional non-Fantasy enrichment for defined
   roster/list, depth, transaction, game, or attributed availability uses.
-- **Operator:** The owner acting through Telegram for normal onboarding and
+- **Operator:** The user acting through Telegram for normal onboarding and
   credential recovery, and through manually triggered deployment workflows,
   key-only SSH, and logs for host administration.
 
@@ -95,7 +99,7 @@ The initial product does not target multiple end users, multiple owners, or a pu
 
 ### WF-01 — Conversational league question
 
-1. The owner asks a natural-language question in Telegram.
+1. The user asks a natural-language question in Telegram.
 2. The agent loads the relevant current ESPN state through semantic read tools.
 3. The agent uses deterministic tools when calculation or enumeration is material.
 4. The agent answers concisely and distinguishes facts/tool evidence from judgment.
@@ -174,18 +178,18 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
    validation.
 4. Prefer mutually plausible offers over one-sided value extraction and
    permit a no-trade result.
-5. Enter from an owner request, an identified opportunity, or the optional
+5. Enter from a user request, an identified opportunity, or the optional
    weekly trade challenge configured during setup. A challenge requires a
    serious search, not a guaranteed offer or completed trade. Another
    deliberate outgoing search satisfies the week; merely evaluating an
    incoming offer does not.
-6. Negotiate options with the owner before submission unless an applicable
-   autonomous policy exists. Because the owner conducts all contact with the
+6. Negotiate options with the user before submission unless an applicable
+   autonomous policy exists. Because the user conducts all contact with the
    counterparty, each presented package must state the counterparty's rationale
-   in terms the owner can relay directly, not only the asset list. Where the
+   in terms the user can relay directly, not only the asset list. Where the
    case for a trade is not visible from the assets alone, deliver a relay brief
    alongside the approval request, separating checkable content from framing and
-   keeping it visually distinct from the owner-facing analysis. It supplies
+   keeping it visually distinct from the user-facing analysis. It supplies
    substance rather than a drafted message, is composed only after the package
    has been evaluated and selected, and may assert only what the agent knows to
    be true. Falsifiability is not the test: an uncheckable claim such as a
@@ -197,7 +201,7 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
    bound. It is governed by a soft weekly target that raises the bar on the
    marginal proposal rather than blocking it, and by a prohibition on
    re-proposing a package a counterparty has already declined absent a material
-   change or owner-relayed information. Both belong to `docs/strategy-spec.md`
+   change or user-relayed information. Both belong to `docs/strategy-spec.md`
    as strategy rather than to conduct policy.
 
 ### WF-06 — Trade evaluation
@@ -234,19 +238,19 @@ may produce a compact no-action plan.
 1. Receive an event message in the main session.
 2. Reload authoritative state rather than treating the event as complete context.
 3. Select the appropriate specific workflow.
-4. Notify the owner when the owner's action changes.
+4. Notify the user when the user's action changes.
 
 ### WF-09 — Scheduled review
 
 Run phase-appropriate planning, acquisition, lineup, transaction, and
 verification workflows through runtime-derived OpenClaw jobs. Repository
 policy defines a non-exhaustive baseline purpose catalog; current date, league
-rules, season phase, deadlines, and owner preferences determine concrete jobs
+rules, season phase, deadlines, and user preferences determine concrete jobs
 and times. The agent may create additional justified recurring or one-shot
 jobs. Routine output remains in the main conversation; unusually large
 analysis may run in isolation and report back.
 
-### WF-10 — Owner setup
+### WF-10 — User setup
 
 Connect the installation and gather the small set of knowledge the system
 cannot read or compute. Phase one performs ESPN connection. Phase two, driven
@@ -262,20 +266,20 @@ Applicable only where the configured review mode is a league vote.
 
 1. Detect a pending trade between other teams and derive the decision point
    from the review window, which bounds the whole exchange including the
-   owner's reply.
+   user's reply.
 2. Evaluate the trade bilaterally using the WF-06 procedure, against the effect
-   on the owner's competitive position rather than on the two participants.
+   on the user's competitive position rather than on the two participants.
 3. Establish the current vote tally where ESPN exposes it. A vote that cannot
    change the outcome spends standing and buys nothing; abstention is free and
    leaves no record.
 4. Where the package sits materially outside the range the agent would itself
    construct between those two rosters, report that observation with its
    bilateral evaluation. This is a claim about a package. Whether a trade is
-   collusive is a claim about a person's intent and belongs to the owner; the
+   collusive is a claim about a person's intent and belongs to the user; the
    agent must not assert it, and an enforcement concern is never a fallback for
    the absence of a competitive one.
 5. Request confirmation under `docs/conduct-policy.md` §4.1, stating how many
-   votable trades the owner has opposed this season, since the legible quantity
+   votable trades the user has opposed this season, since the legible quantity
    is the share rather than the count.
 6. Where no competitive case and no observation exist, the default is not to
    vote and no message is sent.
@@ -284,19 +288,19 @@ Applicable only where the configured review mode is a league vote.
 
 ### 5.1 Conversation and interaction
 
-- The product must provide ordinary natural-language conversation through the owner's authorized private Telegram surface.
+- The product must provide ordinary natural-language conversation through the user's authorized private Telegram surface.
 - Normal chat, scheduled prompts, detected events, button callbacks, and routine workflow results must enter or report to one primary OpenClaw main session.
 - The product must support follow-up questions and conversational approvals in that same conversation.
-- The Telegram surface must expose the owner's named-skill commands through a command menu the project writes, rather than through the pinned OpenClaw release's own registration, which admits its whole built-in harness or nothing (ADR 0054). Command names must match the platform's `[a-z0-9_]{1,32}` form; hyphenated skill names fail registration.
+- The Telegram surface must expose the user's named-skill commands through a command menu the project writes, rather than through the pinned OpenClaw release's own registration, which admits its whole built-in harness or nothing (ADR 0054). Command names must match the platform's `[a-z0-9_]{1,32}` form; hyphenated skill names fail registration.
 - The Telegram surface should support useful OpenClaw status, model, stop, and queue/steering controls when supported.
 - The product may use isolated sessions for intentionally large background analyses, but user-facing results must return to the main Telegram conversation. A permanent background session lane separate from conversation is rejected.
 - No model process needs to consume resources continuously while idle; model turns occur in response to messages, events, or scheduled work.
 - Initial ESPN connection and later credential replacement
-  must be possible from the owner's authorized private Telegram conversation;
+  must be possible from the user's authorized private Telegram conversation;
   no AGM-specific SSH identity, phone script, custom form, or custom browser
   extension is required for normal operation.
 - Credential-bearing messages must be rejected outside the
-  authorized owner's private chat, must never be echoed, and should be deleted
+  authorized user's private chat, must never be echoed, and should be deleted
   from Telegram after processing when the pinned OpenClaw surface supports a
   sufficiently narrow deletion operation. Telegram, OpenClaw conversation
   state, and the model provider may already have received the values; that
@@ -304,22 +308,22 @@ Applicable only where the configured review mode is a league vote.
 
 #### 5.1.1 Delivery, silence, and turn discipline
 
-- A turn triggered by anything other than an owner message
-  must reach the owner only when the agent has something worth reporting, and
+- A turn triggered by anything other than a user message
+  must reach the user only when the agent has something worth reporting, and
   otherwise end in the silent reply. Its final reply is the only thing
   delivered: event injections request delivery and mark themselves as system
-  input, which makes the Gateway treat a reply as optional, while an owner
+  input, which makes the Gateway treat a reply as optional, while a user
   message always receives an answer. A triggering component cannot know in
   advance whether an outcome merits a message, so the decision must follow
   reasoning rather than precede it.
 - Errors and degraded-source conditions must never be
   suppressed by the silence mechanism. Silent turns must remain observable
   through structured logs. The product must not add a heartbeat, status ping,
-  or still-alive message **to the owner's conversation** to compensate for
+  or still-alive message **to the user's conversation** to compensate for
   expected quiet. This prohibition governs the conversation only. Because
   deliberate silence makes a healthy quiet week indistinguishable from a dead
   deployment, ADR 0039 requires an out-of-band liveness signal that pushes to an
-  external monitor rather than to the owner; only its absence reaches the owner,
+  external monitor rather than to the user; only its absence reaches the user,
   and it reaches them through a different system.
 - Every message the agent sends alerts. Its final reply is its
   only voice and has no quiet form, so what the agent decides is whether to
@@ -328,22 +332,22 @@ Applicable only where the configured review mode is a league vote.
 - Agent turns must stay short. A turn spans one input through
   its final output, including internal tool calls and model continuations.
   Short turns are what make single-lane session operation acceptable, since an
-  owner message waits for a running injected turn to end. No facility may park a turn
+  user message waits for a running injected turn to end. No facility may park a turn
   awaiting human input, and workflows must be bounded with this in mind.
 - The Telegram transport must use outbound long polling. No
   webhook, inbound port, TLS certificate, or public DNS name is required or
   configured.
-- The deployed bot must carry a deliberate identity: display
+- An installation's bot must carry a deliberate identity: display
   name, avatar, and the descriptions shown before a conversation starts. A
   fresh unconfigured deployment must present a usable first-contact message
-  that leads into owner setup.
+  that leads into user setup.
 
 ### 5.2 Authoritative fantasy-data reads
 
 #### 5.2.1 ESPN Fantasy league API
 
 - Read league overview, settings, and scoring rules needed by supported workflows.
-- Read standings, teams, the owner's roster, and every other roster.
+- Read standings, teams, the user's roster, and every other roster.
 - Read matchups and schedules for relevant scoring periods.
 - Read available/free-agent players and player details with bounded result sizes.
 - Read recent league activity, transaction history, and pending transactions.
@@ -494,24 +498,24 @@ endpoint.
 
 ### 5.3 ESPN writes
 
-- Adjust the owner's lineup using semantic, typed operations.
+- Adjust the user's lineup using semantic, typed operations.
 - Add a free agent, drop a player, or perform an add/drop where league rules permit.
 - Submit waiver claims and FAAB bids where league rules permit.
 - Propose, cancel, accept, and reject trades where ESPN exposes those actions.
 - Cast a trade-review vote on a trade between other teams
   where the league's configured review mode is a league vote. This is the first
-  write whose target is another manager's transaction rather than the owner's
-  own roster, and the only released action publicly attributed to the owner and
+  write whose target is another manager's transaction rather than the user's
+  own roster, and the only released action publicly attributed to the user and
   aimed at a named person. It is released only with the `docs/conduct-policy.md`
   §4.1 gate, a read of third-party pending trades, and a deadline-bound
   decision point derived from the review window. Where the configured mode is
   commissioner review or no review, the capability is absent rather than idle.
 - Potential later actions may include reordering or canceling waiver claims and modifying trades; these are not initial requirements.
 - League administration is permanently outside the write
-  surface. The product writes the owner's own team and nothing else: no league
+  surface. The product writes the user's own team and nothing else: no league
   settings, no draft settings including `date` and `availableDate`, no draft
   reset, and no member, roster, or scoring administration. These are
-  commissioner actions, the owner is an ordinary manager in the league this
+  commissioner actions, the user is an ordinary manager in the league this
   installation serves, and no MCP tool exposes one or is planned. Observing that
   ESPN accepts such a write from a commissioner account in a test league is
   evidence about ESPN, not a capability under consideration; `docs/research/`
@@ -523,7 +527,7 @@ endpoint.
 - Where a write's payload carries ESPN state it does not intend to change, that state must come from a read taken for this submission. ADR 0045 established the reason as payload correctness on a whole-state surface rather than staleness detection, and ADR 0048 narrowed the requirement from a gate before every submission to a property of how the payload is built.
 - A write result must not claim success when the upstream result is rejected, invalid, or unknown. A verification read should confirm the intended state where practical.
 - ESPN wire-level endpoint and payload details must remain inside the shared ESPN integration package and out of model-visible tool inputs.
-- Each write capability must pass dry-run/fixture tests and a controlled low-risk live rollout gate before normal use.
+- Each write capability must pass dry-run/fixture tests and be exercised live in the test league before an installation relies on it.
 - Where a transport supplies an explicit rejection channel, a write must distinguish *rejected* from *unacknowledged* and must not report the two identically. Silence is evidence of failure only when the transport was independently proved live at the time of the write; otherwise the result is unknown and must not be reported as success. Where a write is subject to delayed server-side reversion, verification must be delayed rather than immediate, and a failure response must not be read as state — a rejected write can return a body that omits the very fields a consumer would use to infer it was cleared.
 - A write against a deadline whose server-side boundary is not
   characterized must be guarded by a fresh read of the state that governs the
@@ -645,7 +649,7 @@ Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modi
   league, roster, or market state. Strategy that does not depend on that state
   belongs in the version-controlled strategy specification as an `STR-*` entry,
   and mechanics that do not depend on it belong in the curated handbook. Neither may be regenerated per run. A workflow that assigns a
-  decision to the owner rather than the agent still requires its `STR-*` entry:
+  decision to the user rather than the agent still requires its `STR-*` entry:
   the responsibility is specified whoever executes it.
 - A deadline bounds when work must finish, not when it may
   begin. The agent must budget the whole process against it — reads,
@@ -783,7 +787,7 @@ These names are planned contracts. Bounds and exact schemas must be settled befo
 The target current fantasy reference includes:
 
 - one normalized run time, season, NFL week, and fantasy scoring period, and
-  the actionable deadlines as exact times: the owner's first and last lineup
+  the actionable deadlines as exact times: the user's first and last lineup
   lock, each pending offer's lapse, the next waiver run, and the trade deadline;
 - this league's active scoring, roster/slot, eligibility, lock, waiver/FAAB,
   waiver order model, acquisition, trade, playoff, keeper, and matchup-period
@@ -831,7 +835,7 @@ The target current fantasy reference includes:
   carrying NFL signings, releases and trades that concern a player or club the
   reference shows;
 - a bounded league activity tape: completed moves, accepted trades awaiting
-  review with the time review ends, vetoes, the owner's declined, cancelled or
+  review with the time review ends, vetoes, the user's declined, cancelled or
   lapsed offers, and commissioner settings changes;
 - the agent's scheduled jobs with their next run times; and
 - source freshness and exceptional health.
@@ -986,7 +990,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   Uncertainty cannot expand authority or bypass a hard constraint.
 - When unavailable information could materially change a
   recommendation, the agent must name the missing fact and its likely effect,
-  then ask the owner or give a clearly qualified answer. It must not silently
+  then ask the user or give a clearly qualified answer. It must not silently
   substitute generic web research.
 - *Removed August 1, 2026.* This requirement described
   recording a sanitized capability gap for maintainer review but named no
@@ -1024,7 +1028,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   engine, or the optional mid-turn precheck. Revisit only after measured need.
 - Open memory consists of one small, curated, root
   `MEMORY.md` included through OpenClaw's normal embedded-runtime bootstrap.
-  It may record explicit low-stakes owner-directed customization or concise
+  It may record explicit low-stakes user-directed customization or concise
   tentative installation-specific observations that are likely to help across
   future tasks and do not justify a directive.
 - `MEMORY.md` is a notebook, not a log. The agent must read
@@ -1034,7 +1038,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Freeform memory must not contain routine transcript or
   task summaries, tool output, raw external text, secrets, current fantasy
   facts or projections, schedules, pending actions, exact approvals, write
-  results, generic fantasy knowledge, or owner-stated and agent-inferred
+  results, generic fantasy knowledge, or user-stated and agent-inferred
   player, team, and personnel affinities. It cannot authorize an action or
   override explicit current direction, directive memory, repository policy,
   or authoritative current state. Action-sensitive information must be
@@ -1097,7 +1101,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   with the superseded entry kept adjacent to its replacement.
 - The layers divide by mood and authority. A `USER.md`
   directive is complied with; a `MEMORY.md` observation is weighed against
-  current evidence. `USER.md` holds owner preferences, player and team
+  current evidence. `USER.md` holds user preferences, player and team
   priorities, and league conventions ESPN does not model. `MEMORY.md` holds
   manager tendencies, tentative inference, and low-stakes recollection.
 - Neither file may restate a fact ESPN supplies. Trade
@@ -1107,7 +1111,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - If a deterministic component reads a value, it is
   installation configuration or state rather than memory. The product must not
   add deterministic enforcement of memory contents.
-- Layer selection is the agent's responsibility. The owner
+- Layer selection is the agent's responsibility. The user
   states information conversationally; the agent routes it by mood, states
   where it stored the item when the classification is not obvious, and asks
   when intent is unclear.
@@ -1115,9 +1119,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   item as a `MEMORY.md` observation rather than a directive. The failure modes
   are asymmetric: a misfiled observation would be obeyed without scrutiny,
   while a misfiled directive is merely weighed.
-- Entries must distinguish owner-stated from agent-inferred
+- Entries must distinguish user-stated from agent-inferred
   provenance. The agent may revise its own inference freely but must not
-  silently overwrite or supersede an entry the owner stated directly.
+  silently overwrite or supersede an entry the user stated directly.
 - Neither file may use pre-seeded fixed headings. Guidance
   about qualifying content and granularity belongs in memory policy prose, not
   in scaffolding that consumes injected budget permanently. Under ADR 0049
@@ -1144,7 +1148,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   per-file immutable attribute, or by a read-only per-path mount if one is
   shown to produce the same refusal. Only the immutable attribute has been
   exercised, and not on the deployment's own operating system, so the
-  mechanism is chosen and verified against the deployed host rather than assumed
+  mechanism is chosen and verified against a dedicated host rather than assumed
   here. File mode alone is not sufficient and must not be relied on: the workspace-scoped
   tools replace a file rather than opening it for writing, so a read-only mode
   does not stop them. The workspace root itself must stay writable, because the
@@ -1164,7 +1168,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Initial named workflows must include `audit_lineup`,
   `emergency_lineup`, `waiver_review`, `find_trades`, `evaluate_trade`,
   `weekly_plan`, `league_event_review`, `manage_season_phase`, and
-  `owner_setup`. Underscores are required because the Telegram command surface
+  `user_setup`. Underscores are required because the Telegram command surface
   rejects hyphens.
 - Each skill must declare whether it is user-invocable.
   `league_event_review`, `manage_season_phase` and `scheduled_jobs` are not —
@@ -1202,7 +1206,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   non-consumable, while an order that moves a successful claimant to last makes
   it a finite resource. The order model must be established from authoritative
   league settings before valuation; where it cannot be, the acquisition
-  workflow stops explicitly rather than assuming a model or asking the owner.
+  workflow stops explicitly rather than assuming a model or asking the user.
 - Ordinary strategy use must not depend on generic library
   search. An optional read-only examples/exceptions collection may contain
   only narrow do/don't cases with explicit owning-skill retrieval triggers.
@@ -1229,9 +1233,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   configuration must enforce the boundary while allowing the individual
   mutable `MEMORY.md`.
 
-#### 5.5.1 Owner setup
+#### 5.5.1 User setup
 
-- One `owner_setup` skill must cover both setup phases.
+- One `user_setup` skill must cover both setup phases.
   ESPN connection runs first so that the knowledge phase is driven by real
   league data rather than an open-ended questionnaire.
 - The skill must carry a coverage list rather than a fixed
@@ -1240,7 +1244,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - The coverage list is limited to ESPN connection under
   ADR 0022; manager knowledge league data cannot supply; league conventions
   ESPN does not model; and the weekly trade challenge setting. No other topic
-  is owner input.
+  is user input.
 - Manager knowledge must be gathered by iterating over
   managers enumerated from the connected league, not by open-ended recall.
 - The skill must not solicit anything readable from ESPN,
@@ -1273,7 +1277,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Reads, analysis, and notifications may occur autonomously.
 - During early live-write integration/testing, all autonomous writes may be disabled.
 - Initial operational use must have a non-empty, opinionated autonomous-write allowlist committed to the repository. The first entry is the draft board write, decided in ADR 0051 ahead of the rest because the draft-day runs are unattended and the write is their only product. The remaining entries are unresolved.
-- Writes not covered by the active allowlist require the owner's conversational approval.
+- Writes not covered by the active allowlist require the user's conversational approval.
 - The agent must describe the proposed action concretely, including affected players/slots or transaction and FAAB amount where applicable.
 - A clear typed response or Telegram approval button may be treated as approval when the agent judges that it clearly refers to the proposed action.
 - The agent must ask again when it judges the approval or target action to be ambiguous.
@@ -1289,11 +1293,11 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   logging. Reviewing them post hoc would inspect something already provably
   bounded.
 - Approval must never block a turn awaiting an answer. The
-  conversational path satisfies this because the turn ends and the owner's
+  conversational path satisfies this because the turn ends and the user's
   reply begins a new one; a synchronous question facility does not and must not
   be used for approvals. An unanswered question is never approval.
 - A hard-deadline action that would otherwise fail while the
-  owner is unavailable belongs on the autonomous-write allowlist, declared in
+  user is unavailable belongs on the autonomous-write allowlist, declared in
   advance and auditable, rather than in agent discretion to exceed authority
   under time pressure. Adapting within authority already held is a
   separate question; uncertainty may never
@@ -1304,20 +1308,20 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Irreversible actions warrant a stricter bar than reversible
   ones. A lineup change can be undone; a dropped player claimed by another team
   cannot.
-- Approval must be accepted only from the owner's authorized Telegram identity/chat.
+- Approval must be accepted only from the user's authorized Telegram identity/chat.
 - The system should record the recommendation, approval, attempted write, autonomy-policy basis where applicable, and result in non-secret operational logs where practical.
 - A global mechanism must be able to disable all ESPN write tools for testing or unexpected behavior.
-- The assistant should tell the owner when it acted autonomously and identify the policy entry it relied upon.
+- The assistant should tell the user when it acted autonomously and identify the policy entry it relied upon.
 - The repository conduct baseline permits competitively
   beneficial tactics even when they may be considered aggressive, unsporting,
   or “dirty”; ESPN conduct guidance is relevant evidence but is not
   automatically an absolute prohibition where interpretation or enforcement
   is discretionary.
 - The permission test is **any plausible competitive benefit
-  to the owner, however slight**. Improving relative standing in a zero-sum
+  to the user, however slight**. Improving relative standing in a zero-sum
   league is such a benefit on its own, so denying a competitor a player is
-  permitted whether or not the owner can use that player. An action carrying
-  no upside to the owner at all — harm for its own sake — is prohibited.
+  permitted whether or not the user can use that player. An action carrying
+  no upside to the user at all — harm for its own sake — is prohibited.
   Roster dumping, giving away value without competitive return, and
   post-elimination manipulation are representative prohibited cases; the
   prohibition binds most clearly after elimination, when no competitive stake
@@ -1325,7 +1329,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   declined move is never surfaced and the refusal is therefore invisible.
 - Conduct classification is a closed three-tier list with one
   authoritative home in `docs/conduct-policy.md` under ADR 0038. Enumerated
-  tier-2 tactics require the owner's confirmation before pursuit, even when the
+  tier-2 tactics require the user's confirmation before pursuit, even when the
   transaction category would otherwise be autonomously allowlisted. Enumerated
   tier-3 tactics are prohibited. **Everything not enumerated is permitted and
   requires no confirmation**, and the agent must not promote a tactic to
@@ -1354,7 +1358,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - When requesting confirmation, the agent must disclose the
   tactic's competitive theory, likely effects, conduct concern, and
   enforcement or commissioner risk. Directive installation memory may narrow
-  this policy and may never widen it: the owner may rule a tier-2 class out,
+  this policy and may never widen it: the user may rule a tier-2 class out,
   but memory cannot move a tactic into tier 1, cannot touch tier 3, and cannot
   enlarge autonomous authority. Where a standing narrowing suppresses a move
   the agent would otherwise have proposed, it must report that the suppression
@@ -1374,7 +1378,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   parameterized only where it resolves deterministically against canonical
   state; a slot requiring the executing turn to form a football judgment is
   prohibited under ADR 0011.
-- Plan expiry must be time-based and tied to the next owner
+- Plan expiry must be time-based and tied to the next user
   touchpoint. Expiry must not depend on the agent concluding that the target
   event finished, because a partially observed event is indistinguishable from
   a completed one at execution time and an early retirement disarms the plan
@@ -1396,19 +1400,19 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 ### 5.7 Events and notifications
 
 - A long-running watcher wakes the agent for these, and nothing else (ADR 0076):
-  - a player added or dropped by any team, the owner's included, read from the
+  - a player added or dropped by any team, the user's included, read from the
     league activity feed;
   - a waiver run that processed a claim, seen as a change in the league
     status's record of the latest such run. Claims the run granted are not reported one
     by one;
-  - a trade offered to or by the owner; the owner's offer declined, withdrawn
-    or lapsed; an offer to the owner withdrawn or lapsed;
+  - a trade offered to or by the user; the user's offer declined, withdrawn
+    or lapsed; an offer to the user withdrawn or lapsed;
   - any trade accepted, with when its review ends, a veto vote, and a trade
     vetoed or executed;
   - a league setting changed;
   - an ESPN status change for a watched player, read every poll. A watched
-    player is one the owner holds, one on either side of a pending trade the
-    owner is party to, or the target of the owner's pending claim;
+    player is one the user holds, one on either side of a pending trade the
+    user is party to, or the target of the user's pending claim;
   - a designation or practice-participation change for a watched player in
     NFL.com's weekly injury report, read at fixed afternoon checks in game
     weeks;
@@ -1437,7 +1441,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - The initial system must not add a custom debounce or transactional outbox without demonstrated need. The same refusal governs the speaking path: notification deduplication must rest on the agent's retained context and on current state, not on a stored record of what was sent.
 - An outbox may be reconsidered if large backlogs, replay inspection, independent source advancement, or strict multi-source ordering becomes necessary.
 - Permanently malformed data should not block useful monitoring forever; the initial handling may remain simple and bounded.
-- The agent must notify when the owner's action changes
+- The agent must notify when the user's action changes
   rather than when a value moves, under the two closed lists and the quiet
   default that `docs/strategy-spec.md` §8 states and ADR 0056 reasons for. The
   mechanism that makes this implementable is simple: an event turn
@@ -1489,7 +1493,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   waits for a running turn to end instead of joining it.
 - Concrete recurring and one-off jobs must be derived and
   maintained at runtime from the authoritative date, league/season phase,
-  rules, deadlines, owner preferences, and current weekly plan. The repository
+  rules, deadlines, user preferences, and current weekly plan. The repository
   does not contain a manifest of concrete league-season jobs.
 - Every job must have league, season, purpose, instance, and
   timezone identity sufficient for idempotent reconciliation. Reconciliation
@@ -1520,7 +1524,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - The primary weekly plan must not reconcile owned jobs or
   ensure its own next run. It is one reconciled baseline job responsible for
   planning and for creating strategic decision-timed one-shots.
-- Owner setup must complete by invoking the tick's own
+- User setup must complete by invoking the tick's own
   reconciliation procedure rather than a setup-specific variant, so that one
   implementation serves both paths and a fresh installation leaves setup with
   its schedule fully built.
@@ -1529,7 +1533,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   is prior-plan verification rather than reflective strategy learning.
 - Draft-day work must be derived from the league's live draft
   settings on **every** run, never from a time established by an earlier run.
-  The draft time is owner-mutable until the room opens, and ESPN deletes the
+  The draft time is commissioner-mutable until the room opens, and ESPN deletes the
   schedule outright — rather than restoring a previous value — when the league
   is not full sixty minutes before the draft, so a job may fire against a draft
   that has moved or that no longer exists. Derived draft jobs must confirm the
@@ -1546,12 +1550,12 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   read and an offset from it, and the tool computes and reports when it is due
   (ADR 0082). The release's scheduler keeps the timing and
   runs every job as a command that injects it into the main session.
-- `commands.ownerAllowFrom` must name the owner, which makes the owner's
+- `commands.ownerAllowFrom` must name the user, which makes the user's
   Telegram messages owner turns. An injection is an owner turn by its
   connection's scope, and a turn joins another only when their tool authority
   matches. The channel allowlist, not that flag, is what restricts who can
   reach the agent.
-- Every job must carry a failure alert to the owner, because a one-shot whose
+- Every job must carry a failure alert to the user, because a one-shot whose
   injector fails is disabled rather than retried.
 - Purpose and lifecycle limits are instruction-enforced.
 
@@ -1567,7 +1571,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   must reload is stated above.
 - Write operations must be small, observable, and released incrementally.
 - The product may tolerate rare missed/duplicate notifications and loss of intermediate snapshot transitions.
-- ESPN authentication/API-shape failures must be detected clearly; the owner should be notified when the notification path is available.
+- ESPN authentication/API-shape failures must be detected clearly; the user should be notified when the notification path is available.
 - A status code alone must not prove credential expiration.
   Classification should combine recognizable authentication behavior, a
   bounded retry where appropriate, and a configured-private-league probe so
@@ -1592,7 +1596,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - OpenClaw control/Gateway interfaces must bind to loopback or a private overlay unless external access is explicitly required.
 - Administration must use key-only SSH with password
   authentication disabled, through a dedicated deploy keypair for automated
-  access and the owner's key for break-glass access. Source-IP restriction is
+  access and the user's key for break-glass access. Source-IP restriction is
   not required, and no overlay network is used.
 - The ESPN stdio child and Fantasy Events may read the same
   protected mutable ESPN credential bundle through the shared library.
@@ -1611,7 +1615,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Credentials, authorization headers, refresh tokens, private
   chat, and sensitive URLs/query data must not enter normal logs, tool
   results, committed fixtures, or repository files. The sole prompt and
-  conversation exception is an explicit owner-initiated private-chat ESPN
+  conversation exception is an explicit user-initiated private-chat ESPN
   initialization or rotation message containing `SWID` and `espn_s2`; the
   agent and tools must not repeat those values.
 - The model must receive only narrow semantic tools and
@@ -1673,13 +1677,14 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   credential isolation, and network restrictions must independently backstop
   the minimal visible capability surface.
 - ESPN initialization and credential replacement must require
-  the authorized owner identity and private-chat context, both cookie values
+  the authorized user identity and private-chat context, both cookie values
   in one operation, expected-league and team/owner verification, atomic
   replacement, password rejection, and secret-safe errors.
 - The accepted Telegram credential path is limited to the
-  initial single-owner personal deployment. Multiple owners, a hosted or
-  multi-tenant service, materially broader credential scope, or demonstrated
-  leakage requires reconsideration before continued use.
+  initial single-user personal installation. Multiple users on one
+  installation, a hosted or multi-tenant service, materially broader
+  credential scope, or demonstrated leakage requires reconsideration before
+  continued use.
 - The workflows that hold deployment secrets must be treated
   as part of the credential boundary, not as build configuration. Third-party
   actions must be pinned to full commit SHAs, job permissions must be declared
@@ -1699,7 +1704,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Time-sensitive OpenClaw, MCP, model, and ESPN claims must be versioned and revalidated when dependencies or seasons change.
 - Portable policy, strategy, skills, mechanics, schemas,
   schedule-purpose definitions, and defaults must be version-controlled
-  Markdown/YAML where appropriate. Concrete runtime jobs and owner-, league-,
+  Markdown/YAML where appropriate. Concrete runtime jobs and user-, league-,
   player-, manager-, season-, and situation-specific knowledge must remain
   outside Git in mutable installation state.
 - Code, configuration, schema, fixture, skill, and strategy changes should be capable of landing atomically in the monorepo.
@@ -1775,7 +1780,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Teardown must be available on demand and must destroy
   rather than archive, and must retire the external check along
   with the host. The product must carry no season concept, calendar
-  assumption, scheduled teardown, or offseason mode. An owner's teardown and
+  assumption, scheduled teardown, or offseason mode. A user's teardown and
   rebuild cadence is installation behavior; another installation may run
   continuously.
 - The persistent application process set initially comprises
@@ -1800,19 +1805,19 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   Commands resolve entry points through `PATH` rather than absolute store
   paths, and installation-state and secret locations are environment values
   with defaults. Installation-specific values stay external and are supplied to this configuration rather than written into
-  it: the owner's Telegram identity and command-owner allowlist, the bot token,
+  it: the user's Telegram identity and command-owner allowlist, the bot token,
   model credentials, and the league binding are none of them repository
-  content. The deployed host and a local checkout must consume one
+  content. Every installation, on a dedicated host, on a machine of its own,
+  or the development installation run from a checkout, must consume one
   configuration and one application code path, differing only in environment
-  values. A local run must therefore acquire no second configuration and no
-  local-only application code path. It must be invocable with one command
-  against instructions the repository carries, and what it needs in order to
-  start must be supplied rather than left to be rediscovered: the assembled
-  workspace, the installation values, and the locations its secrets are read
-  from. A local run concurrent with a deployed one must use a distinct Telegram
-  bot, because two long pollers on one token contend for the same update stream
-  and produce the transport restart loop ADR 0039 rejected an external probe to
-  avoid.
+  values. Each must be brought up with one command against instructions the
+  repository carries, and what it needs in order to start must be supplied
+  rather than left to be rediscovered: the assembled workspace, the
+  installation values, and the locations its secrets are read from. Each uses a
+  Telegram bot of its own, because two long pollers on one token contend for
+  the same update stream and produce the transport restart loop ADR 0039
+  rejected an external probe to avoid. The development installation is
+  configured only from test credentials and reaches nothing real.
 
 ### 6.5 Performance and cost
 
@@ -1864,7 +1869,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - ESPN general NFL reads are relevant-team/player scoped and
   locally cached; Core responses honor the observed 15-minute cache horizon,
   and the large league-wide ESPN injury payload is not polled.
-- Prefer the owner's OpenAI subscription-backed allowance and
+- Prefer the user's OpenAI subscription-backed allowance and
   do not enable routine API-key fallback initially. Instrument usage, quota
   pressure, and any overage/API spend; sustained overage requires an explicit
   usage and product-value review.
@@ -1888,7 +1893,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   outcome, retry reason, server-directed delay, and cooldown state without
   request credentials or sensitive URLs.
 - The deployment must push a periodic liveness signal to an
-  external monitoring service that alerts the owner when the signal stops. The
+  external monitoring service that alerts the user when the signal stops. The
   signal is outbound only; no inbound port, certificate, DNS name, or
   provider-console alert configuration may be introduced to support it. Alerts
   must not route through the AGM Telegram bot, whose failure is one of the
@@ -1905,7 +1910,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   model. No health tool, resource, or skill may enter the deployed agent's
   effective catalog, and no workflow may depend on the agent reporting its own
   health. A failing agent cannot be asked.
-- The signal must carry a compact status body giving the owner
+- The signal must carry a compact status body giving the user
   live state — disk, last successful source fetch, credential state, cursor lag,
   last agent turn, and last reconciliation tick — readable from the external
   dashboard without host access. The body reaches a third party, so the redaction discipline governs it.
@@ -1914,9 +1919,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   in-season activity expectation. The initial set is disk above threshold,
   degraded credential health, source staleness beyond its dataset's contract, an
   inactive Gateway unit, and an overdue reconciliation tick. Each must name the
-  owner action it implies; an alarm with no action is removed rather than tuned.
+  user action it implies; an alarm with no action is removed rather than tuned.
 - Teardown must retire the external check. A dead man's switch
-  that outlives its subject alerts indefinitely, which trains the owner to
+  that outlives its subject alerts indefinitely, which trains the user to
   dismiss the notifications that matter.
 - The deployment must be able to produce the complete
   assembled model context as an inspectable artifact, with component
@@ -1928,7 +1933,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   not require the model's participation, and the artifact must not enter the
   deployed agent's context or capability surface.
 - The deployment must retain a durable record of what the
-  assistant did — OpenClaw session transcripts joined to the structured service logs — for at least one full season, so the owner can review
+  assistant did — OpenClaw session transcripts joined to the structured service logs — for at least one full season, so the user can review
   a period or reconstruct a decision afterward. The record is written by the
   host as a byproduct of operating: no agent tool, skill, or catalog entry may
   exist for it, no workflow may depend on the agent maintaining it, and the
@@ -1987,16 +1992,16 @@ The initial system will not:
   ambient context warm;
 - use MCP resources/subscriptions for league-event delivery;
 - use a synchronous question facility that parks a turn awaiting human input,
-  including for approvals and owner setup;
+  including for approvals and user setup;
 - add a permanent background session lane separate from the conversation;
 - add a custom approval classifier or an LLM review layer over typed writes;
 - emit mid-turn progress narration for work the typing indicator already
   signals;
 - pin messages in the Telegram conversation;
-- add a heartbeat, status ping, or still-alive message **to the owner's
+- add a heartbeat, status ping, or still-alive message **to the user's
   conversation** to compensate for expected silence. Under ADR 0039 the
   out-of-band liveness ping to an external monitor is required rather than
-  rejected: it goes to a machine, and only its absence reaches the owner;
+  rejected: it goes to a machine, and only its absence reaches the user;
 - open an inbound port, certificate, or DNS name so an external service can
   probe the host, or configure per-server alerting in the hosting provider's
   console, which would answer only whether the VM is powered on and would need
@@ -2051,7 +2056,7 @@ The initial system will not:
   models with each other;
 - read league chat or message boards, attach negotiation text to a trade
   offer, or otherwise communicate with another manager. The agent proposes an
-  exact package and the owner conducts every human conversation around it;
+  exact package and the user conducts every human conversation around it;
 - detect or assert collusion. The agent may report that a package sits
   materially outside the range it would construct between two rosters, which is
   a claim about a package. Whether a trade is collusive is a claim about a
@@ -2063,7 +2068,7 @@ The initial system will not:
   agent rewrite portable strategy from realized fantasy outcomes;
 - infer live-draft or keeper capabilities from draft-results access. This stands
   unchanged under ADR 0036: draft support is a **pre-draft board written over
-  REST and drafted from manually by the owner**, which is a separate write
+  REST and drafted from manually by the user**, which is a separate write
   capability rather than anything inferred from reading results. An agent
   present in the draft room remains out of scope — it requires a persistent
   socket transport, exclusive ownership of the league seat, and a supervision
@@ -2090,10 +2095,10 @@ The initial system will not:
 
 The first useful end-to-end release is accepted when all of the following are demonstrated:
 
-1. From the owner's authorized Telegram chat, normal conversation reaches one main OpenClaw session.
+1. From the user's authorized Telegram chat, normal conversation reaches one main OpenClaw session.
 2. OpenClaw lists and calls the ESPN MCP read tools through its configured
    local stdio child.
-3. The assistant answers live, fixture-supported questions about league settings, the owner's roster, all rosters, the current matchup, free agents, recent activity, and visible trades for the documented supported league slice.
+3. The assistant answers live, fixture-supported questions about league settings, the user's roster, all rosters, the current matchup, free agents, recent activity, and visible trades for the documented supported league slice.
 4. Every outer turn receives one turn-start current fantasy reference outside
    transcript memory. The same immutable snapshot remains in place across
    internal tool/model continuations, and `/audit_lineup` uses the current
@@ -2106,12 +2111,12 @@ The first useful end-to-end release is accepted when all of the following are de
    projection history, and retains a marked cached projection when a refresh
    fails.
 6. A deterministic minimum slice validates eligibility, locks, and the proposed lineup change before production lineup writes are enabled.
-7. For a non-autonomous lineup change, the assistant describes the exact player/slot move and waits for a response it judges to be the owner's explicit approval.
+7. For a non-autonomous lineup change, the assistant describes the exact player/slot move and waits for a response it judges to be the user's explicit approval.
 8. The write submits the one action it was invoked for, and its result is
    classified: a refusal, a write ESPN never acknowledged, and one that was
    never sent are reported as three different things. An unacknowledged
    outcome is reconciled by a read rather than resent.
-9. One reversible lineup change succeeds in a controlled live test, and a verification read shows the intended lineup. Invalid/rejected/unknown outcomes are not reported as success.
+9. A lineup change succeeds live in the test league, and a verification read shows the intended lineup. Invalid/rejected/unknown outcomes are not reported as success.
 10. ESPN secrets do not appear in model-visible output, committed fixtures, or normal logs under automated redaction checks.
 11. OpenClaw recovers after a normal host reboot and can spawn, discover, and
     invoke both first-slice stdio MCP adapters without separately supervised
@@ -2136,8 +2141,8 @@ The first useful end-to-end release is accepted when all of the following are de
     invocation-denied, with the single permitted exception: the
     workspace-scoped `edit` is present, and the gate is that the filesystem
     refuses it on every repository-controlled path.
-16. The assistant has been run against the owner's real league, read-only, for
-    a period before writes were enabled, and the owner has observed its
+16. The assistant has been run against the test league, writes included, and
+    the maintainer has observed its
     handling of hard feasibility, soft-status fallback, missing projections,
     FLEX placement, and stale approval. Automated tests do not invoke an LLM
     and no exercise catalog is maintained; ADR 0040 governs.
@@ -2183,7 +2188,7 @@ Each capability is accepted only when:
 - its deterministic logic has tests, per `docs/testing-strategy.md` §2.1;
 - model-facing schemas are bounded and redact sensitive data;
 - writes have dry-run coverage, response classification, validation, and an
-  enable/disable gate, and follow the `docs/testing-strategy.md` §4 rollout;
+  enable/disable gate, and have been exercised live in the test league;
 - mechanics-dependent workflows use the selected handbook path, preserve
   uncertainty, and do not substitute live web research;
 - repository-controlled content is immutable to the deployed runtime; and
@@ -2216,7 +2221,7 @@ event-monitoring behavior only where a defined event consumes it.
 - Structured logs identify operations and write outcomes without forbidden fields.
 - Services expose enough liveness/readiness/status information for the operator to distinguish process health from upstream authentication/data freshness.
 - The health collector pings the external check on its timer, and a simulated
-  host stop produces an owner alert through both configured channels within the
+  host stop produces a user alert through both configured channels within the
   configured grace window.
 - A simulated failing condition produces an immediate failure ping naming the
   reason, rather than waiting out the grace window.
@@ -2236,7 +2241,7 @@ event-monitoring behavior only where a defined event consumes it.
 
 ## 9. Progressive scope and assumptions
 
-The product is initially optimized for the owner's actual private league and current season. Detailed handling of keeper/dynasty formats, unusual lineup slots, multiple teams/leagues, specialized transaction rules, and future seasons must be discovered and documented progressively. Unsupported cases must be marked unsupported or experimental rather than inferred.
+The product is initially optimized for the documented supported league slice and current season. Detailed handling of keeper/dynasty formats, unusual lineup slots, multiple teams/leagues, specialized transaction rules, and future seasons must be discovered and documented progressively. Unsupported cases must be marked unsupported or experimental rather than inferred.
 
 The following remain assumptions until versioned evidence or tests are attached:
 

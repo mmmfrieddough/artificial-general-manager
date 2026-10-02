@@ -2,7 +2,7 @@
 
 A ranking written to ESPN gives order and nothing else, so a sixty-point cliff
 and a half-point gap render identically in the room. The sheet is delivered
-outside ESPN and carries the rest: the size of the gaps, when the owner picks,
+outside ESPN and carries the rest: the size of the gaps, when the user picks,
 and where the board most disagrees with the market.
 """
 
@@ -36,7 +36,7 @@ class Tier:
 
 @dataclass(frozen=True, slots=True)
 class PickOutlook:
-    """One of the owner's selections and the tiers that will not outlive it."""
+    """One of the user's selections and the tiers that will not outlive it."""
 
     pick: int
     next_pick: int | None
@@ -178,7 +178,7 @@ def _widest_disagreements(
 def build_tier_sheet(
     board: ValueBoard, *, owner_picks: Sequence[int], disagreements: int
 ) -> TierSheet:
-    """Cut the board into tiers and read it against the owner's seat."""
+    """Cut the board into tiers and read it against the user's seat."""
     tiers = _cut_tiers(board)
     expected = expected_pick_order(line.candidate for line in board.entries)
     return TierSheet(

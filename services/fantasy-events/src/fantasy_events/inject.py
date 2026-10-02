@@ -1,4 +1,4 @@
-"""Sending one scheduled job into the owner's conversation.
+"""Sending one scheduled job into the user's conversation.
 
 The Gateway's scheduler runs this as a command when a job comes due, so the
 job's turn arrives the way an event's does.

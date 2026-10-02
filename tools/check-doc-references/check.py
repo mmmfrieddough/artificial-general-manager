@@ -7,9 +7,9 @@ get superseded and requirements get renumbered without the citation noticing.
 The reason a line exists is durable in a way its citation is not, so the reason
 is what belongs there.
 
-In prose that ships to the deployed agent the same citation is worse than
-noise. That agent has no path to this repository's documents, so an id it
-cannot resolve spends tokens and lends unearned authority.
+In prose that ships to the agent the same citation is worse than noise. That
+agent has no path to this repository's documents, so an id it cannot resolve
+spends tokens and lends unearned authority.
 
 Traceability belongs in the commit message and the pull request instead, where
 a reviewer is already looking and where blame leads from any line.

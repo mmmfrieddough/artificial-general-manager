@@ -189,7 +189,7 @@ def test_a_stored_board_comes_back_in_the_order_espn_holds_it() -> None:
 def test_an_unconfigured_installation_is_named_rather_than_reported_as_broken(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # The failure the owner has to act on is that nothing is configured, and a
+    # The failure the user has to act on is that nothing is configured, and a
     # tool that merely broke would be retried instead.
     monkeypatch.delenv(PROFILE_PATH_VARIABLE)
     monkeypatch.setenv("HOME", "/nonexistent")
@@ -243,7 +243,7 @@ def test_an_empty_board_is_refused_rather_than_sent_as_a_clearance(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # ESPN reads an empty list as "clear the board", which would come back
-    # accepted, having thrown away the list the owner was drafting from.
+    # accepted, having thrown away the list the user was drafting from.
     monkeypatch.setenv(WRITE_MODE_VARIABLE, "enabled")
 
     def handler(request: httpx.Request) -> httpx.Response:

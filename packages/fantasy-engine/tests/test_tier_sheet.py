@@ -1,4 +1,4 @@
-"""A sheet the owner plans a draft against, wrong in ways it would not show."""
+"""A sheet the user plans a draft against, wrong in ways it would not show."""
 
 from collections.abc import Sequence
 

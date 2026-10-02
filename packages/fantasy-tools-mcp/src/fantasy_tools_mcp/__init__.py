@@ -1677,7 +1677,7 @@ def build_server(
 
         A scenario names the players it holds `without`, which is how a starter
         who may not play is priced and the fallback to fall back to is found,
-        and the players it must `require`, which is how the owner's own choice
+        and the players it must `require`, which is how the user's own choice
         is priced and how a player ESPN publishes no projection for is started
         at all. A required player is placed wherever he fits best rather than
         in a named slot.

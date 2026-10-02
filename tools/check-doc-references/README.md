@@ -35,7 +35,7 @@ keeps true: records get superseded and requirements get renumbered without the
 citation noticing. The reason a line exists is durable in a way its citation is
 not.
 
-In prose that ships to the deployed agent the citation is worse than noise,
+In prose that ships to the agent the citation is worse than noise,
 because that agent has no path to this repository's documents at all.
 
 Traceability belongs in the commit message and the pull request, where a

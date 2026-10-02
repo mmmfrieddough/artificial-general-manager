@@ -84,7 +84,7 @@ def rival_has_spent(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def claims_filed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A claim of the owner's still waiting on a run, and one the league ran."""
+    """A claim of the user's still waiting on a run, and one the league ran."""
     monkeypatch.setattr(
         league_fixture,
         "PENDING",
@@ -137,7 +137,7 @@ def test_the_reset_model_spends_no_position() -> None:
 
 
 @pytest.mark.usefixtures("configured", "owner_claims_first")
-def test_the_rolling_model_lands_the_owner_last_and_names_who_passes() -> None:
+def test_the_rolling_model_lands_the_user_last_and_names_who_passes() -> None:
     context = call(PRIORITY, rolling())
 
     assert context["order_model"] == "rolling"

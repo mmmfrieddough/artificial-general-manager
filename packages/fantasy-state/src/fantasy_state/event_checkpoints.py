@@ -1,7 +1,7 @@
 """How far each event source has been delivered.
 
 A source is established the first time it is read, taking whatever is already
-there as its starting point: a league's history is not replayed at the owner
+there as its starting point: a league's history is not replayed at the user
 just because the service was restarted. After that a subject is recorded once
 delivery has acknowledged it, so an event lost between detection and delivery
 is offered again rather than skipped.

@@ -73,7 +73,7 @@ SCHEDULE_BODY: dict[str, Any] = {
             "winner": "UNDECIDED",
         },
         # Drawn the other way round from period 3, so reading the opponent off
-        # a fixed side answers with the owner's own team here.
+        # a fixed side answers with the user's own team here.
         {
             "id": 41,
             "matchupPeriodId": 4,
@@ -209,7 +209,7 @@ def test_the_remaining_schedule_starts_at_the_period_being_played() -> None:
         for fixture in period["fixtures"]
         if fixture["involves_you"]
     ]
-    # The owner is drawn at home in one of these periods and away in the other,
+    # The user is drawn at home in one of these periods and away in the other,
     # so a run marking one fixed side loses half their season without leaving a
     # gap where the missing weeks were.
     assert yours == [(3, TEAM_ID, BYSTANDER), (4, OPPONENT, TEAM_ID)]

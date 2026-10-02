@@ -19,7 +19,7 @@ Standard library only. Consumes `../nfl-availability/factors.json`.
 ## What it is for
 
 The board is a **display artifact**. Written to ESPN as a pre-draft ranking, it
-becomes the default sort in the live draft room, so the owner drafts manually
+becomes the default sort in the live draft room, so the user drafts manually
 against it (`espn-draft-api.md` §5.6). It therefore encodes **value only** —
 roster need comes from the person looking at their own roster, and baking need
 in as well would double-count it.
@@ -66,7 +66,7 @@ cannot show where the tier cliffs are — which is the question that actually
 drives good drafting, and the one a human can act on.
 
 A companion tier sheet, delivered outside ESPN, is the other half of this. ADR
-0037 accepts it and fixes its contents — tier boundaries, the owner's own pick
+0037 accepts it and fixes its contents: tier boundaries, the user's own pick
 numbers, which tiers cannot survive to the next pick, and the largest
 board-versus-ESPN-rank disagreements. `fantasy-engine` builds the complete
 sheet. Only the break detection exists here, and the rule below is where it was

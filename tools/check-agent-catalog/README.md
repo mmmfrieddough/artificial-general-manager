@@ -1,7 +1,7 @@
 # Agent capability surface check
 
 Fails when `openclaw/config/openclaw.json` would widen or silently narrow the
-deployed agent's capability surface. Most of that is the model-visible tool
+agent's capability surface. Most of that is the model-visible tool
 catalog; the rest is what the runtime does on the agent's behalf without the
 model asking.
 
@@ -41,7 +41,7 @@ of the deny list, both of which do.
 
 ## Why
 
-Absence from the catalog is the primary control for anything the deployed agent
+Absence from the catalog is the primary control for anything the agent
 must not do, and `docs/testing-strategy.md` §1 admits a check only where the
 failure is silent. Every rule here qualifies: the runtime starts, the turn
 succeeds, and the difference is a capability the design excluded or one it

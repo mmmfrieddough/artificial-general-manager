@@ -8,39 +8,39 @@ belong to one installation:
 {
   "agents": { "defaults": { "workspace": "<absolute path to the assembled workspace>" } },
   "plugins": { "load": { "paths": ["<absolute path to openclaw/plugin>"] } },
-  "channels": { "telegram": { "allowFrom": ["<owner telegram user id>"] } },
-  "commands": { "ownerAllowFrom": ["telegram:<owner telegram user id>"] }
+  "channels": { "telegram": { "allowFrom": ["<user telegram user id>"] } },
+  "commands": { "ownerAllowFrom": ["telegram:<user telegram user id>"] }
 }
 ```
 
 The file must sit beside `openclaw.json`, because include paths are confined to
 the directory holding the configuration. A missing one is a named startup error.
 
-A local run writes it on every `just agent` and the host role writes it on every
-deploy, so on both the workspace it names cannot drift from the one that run
-just assembled. Each writes the whole file, so an installation value added by
-hand does not survive the next run. The repository's `README.md` covers where
-the two values come from for a local run, and `infra/README.md` covers how the
-deployment holds them.
+Whatever brings an installation up writes it every time: the launcher in
+`infra/local/`, which also runs the development installation, and the host role
+on every deploy. The workspace it names therefore cannot drift from the one that
+run just assembled. Each writes the whole file, so an installation value added
+by hand does not survive the next run. The repository's `README.md` covers
+where the two values come from off a dedicated host, and `infra/README.md`
+covers how the deploy workflow holds them.
 
 The plugin path is here for a plainer reason: `plugins.load.paths` resolves a
 relative entry against the working directory, so the entry has to be absolute
-and a checkout and the host do not agree on it. `openclaw/plugin/README.md`
+and no two installations agree on it. `openclaw/plugin/README.md`
 covers what the plugin contributes. Getting this one wrong is loud, since
 `plugins.allow` then names a plugin nothing found and the run says so.
 
 The workspace path is here rather than in `openclaw.json` because getting it
 wrong is otherwise silent: the runtime falls back to a stock personal-assistant
 workspace it seeds itself, and the agent answers normally having never loaded
-its operating contract. The deployed host assembles that directory rather than
+its operating contract. Every installation assembles that directory rather than
 pointing at a checkout, and `infra/host/README.md` covers the path, what goes
 into it, and what the deploy asserts about it afterwards. `workspace/` here is
 only the half that is read-only to the agent, so it is not one on its own.
 
-The owner arrives this way rather than through first-DM pairing, because this
+The user arrives this way rather than through first-DM pairing, because this
 installation holds its configuration immutable and pairing's approval is a write
-to it. `OPENCLAW_NIX_MODE` is what holds it and both the deployed unit and the
-local run set it themselves, so pairing failing to persist an approval follows
+to it. `OPENCLAW_NIX_MODE` is what holds it and every installation sets it, so pairing failing to persist an approval follows
 from that choice rather than standing as a reason for it.
 
 The id has to be in hand before anything starts, and pairing cannot supply it:
@@ -59,14 +59,14 @@ A wrong or absent id presents as a bot that does not answer.
 heartbeat off: left unset it wakes the agent every thirty minutes. The
 reconciliation wake is a scheduled job instead, which the section below covers.
 
-`commands.ownerAllowFrom` names the owner's own Telegram entry, which is why it
+`commands.ownerAllowFrom` names the user's own Telegram entry, which is why it
 is an installation value. It is not a second access control:
 `channels.telegram.allowFrom` above is what decides who can reach the agent,
-and this entry says which sender is the owner. It is what makes the owner's
+and this entry says which sender is the user. It is what makes the user's
 messages owner turns. An injection is an owner turn by its connection's scope,
 and a turn joins another only when their tool authority matches, so without
-this entry an event could not join a turn the owner started. A wildcard names
-nobody on this release, owner included.
+this entry an event could not join a turn the user started. A wildcard names
+nobody on this release, the user included.
 
 It is set only in `installation.json`, and `openclaw.json` must not carry the
 key at all: an include concatenates arrays rather than replacing them, so a
@@ -77,11 +77,11 @@ overridden by it.
 
 The release's scheduler keeps the agent's jobs, and every one is a command job:
 when it comes due, the scheduler runs `fantasy-events-inject` on the host, which
-sends the job into the owner's session with the same `chat.send` an event uses.
+sends the job into the user's session with the same `chat.send` an event uses.
 The command inherits the Gateway's environment, which is where it finds the
-token, the owner, and the port. A job the agent schedules steers into a running
+token, the user, and the port. A job the agent schedules steers into a running
 turn. The wake waits for one to end instead, since nothing in reconciliation is
-urgent enough to interrupt the owner.
+urgent enough to interrupt the user.
 
 The agent makes its jobs with the `jobs` tool, which `agm-context` contributes
 and `tools.alsoAllow` names. The same plugin keeps the wake in the scheduler,
@@ -94,15 +94,15 @@ The release's own scheduler tool is denied with the rest of
 `group:automation`. It cannot make a command job, and an owner turn holding it
 could rewrite what an existing one runs.
 
-## How a turn reaches the owner
+## How a turn reaches the user
 
-A turn's final reply is the only thing that reaches the owner. The messaging
+A turn's final reply is the only thing that reaches the user. The messaging
 tool is denied rather than merely left off the allowlist, because the release
 adds it back to some turns.
 
-An owner message on Telegram answers back to Telegram. A Gateway `chat.send`
+A message from the user on Telegram answers back to Telegram. A Gateway `chat.send`
 answers back to the connection that called it, which for the events service
-has already closed, so an event reaches the owner only because the call sets
+has already closed, so an event reaches the user only because the call sets
 `deliver` together with `originatingChannel` and `originatingTo`. The Gateway
 accepts those only from a connection holding `operator.admin`. Without
 `deliver` the reply is dropped, unless the call happened to queue behind a busy
@@ -117,7 +117,7 @@ injection as the system speaking, which makes the reply optional, so a
 
 `queueMode: "steer"` is what lets an injection join a turn already running in
 the session; only the explicit request takes `chat.send`'s steering path.
-Steering does not run the other way: an owner message arriving during an
+Steering does not run the other way: a message from the user arriving during an
 injected turn waits for it to end, because the two turns' tool authority
 differs in the runtime policy key, which `chat.send` derives from the calling
 client's id. Steering skips the running turn's unstarted tool calls, and the
@@ -125,13 +125,13 @@ release records each skip as a failed tool, so an injection steered into
 another injection's turn has a reply forced out of it.
 
 A scheduled job's own delivery is `none`, since the turn its command starts
-does the talking. What it keeps is a failure alert to the owner: a one-shot
+does the talking. What it keeps is a failure alert to the user: a one-shot
 whose command fails is disabled rather than retried, and nothing else would say
 so.
 
 ## How the conversation reads
 
-Five values decide what the owner actually sees, and each is set because the
+Five values decide what the user actually sees, and each is set because the
 release's own default is something else.
 
 | Setting | Why it moves |
@@ -156,7 +156,7 @@ markup the agent can actually use, and the release holds them off by default
 because clients disagree about rendering them.
 
 Formatting beyond that is the agent's own, and `SOUL.md` carries it as posture.
-The release tells it every turn to ask the owner to enable rich messages, so
+The release tells it every turn to ask the user to enable rich messages, so
 `SOUL.md` has to answer that; no setting suppresses the line.
 
 The bot's name, descriptions, and photo are not here and not in `openclaw.json`
@@ -168,7 +168,7 @@ at all. They are Telegram account properties that no deploy reaches, and
 `channels.telegram.commands.native` is `false` and `customCommands` carries the
 menu instead. The release's own registration admits its entire built-in harness
 or nothing, and the harness is most of it: forty-four built-in commands and one
-per bundled plugin, none of which an owner has any use for. Custom commands are
+per bundled plugin, none of which a user has any use for. Custom commands are
 the one menu source the native switch does not gate, which is what leaves a menu
 to write at all.
 
@@ -177,9 +177,9 @@ text as an ordinary message, and a name matching a packaged user-invocable skill
 dispatches into it through the text path that `commands.text` leaves on. Every
 entry names such a skill, and the test suite fails if one does not.
 
-The descriptions are written for the owner. A skill's own `description` is
+The descriptions are written for the user. A skill's own `description` is
 routing text addressed to the model, and the release carries no second one, so
-registering skills natively puts the model's copy in front of the owner at a
+registering skills natively puts the model's copy in front of the user at a
 length the menu truncates.
 
 Three edits here look like tightenings and are not. Setting `commands.config`,
@@ -213,9 +213,11 @@ Gateway's own environment holds. A value an adapter needs has to be declared in
 that server's `env`, and an installation-specific one arrives through
 `installation.json` rather than being written here. The ESPN adapter reads
 `AGM_ESPN_PROFILE` for the installation profile and `AGM_ESPN_CREDENTIALS` for
-the credential pair, and otherwise looks under `~/.local/state/agm` for
-`espn-profile.json` and `espn-credentials.json`, which works because `HOME` is
-one of the five.
+the credential pair, and otherwise looks for `espn-profile.json` and
+`espn-credentials.json` in the installation's state directory: `AGM_STATE_DIR`,
+or `~/.local/state/agm` where that is unset, which works because `HOME` is one
+of the five. An installation off a dedicated host sets `AGM_STATE_DIR` on every
+server, so its state and its services' logs stay under its own prefix.
 
 Those two files are what bind the installation to one league, and no ESPN read
 or write takes a league, a season, or a team, so nothing else selects one. The
@@ -240,7 +242,7 @@ operation. Neither is placed here by hand in the ordinary case:
 team in. Replacing the pair leaves the binding alone. Either one
 missing or unreadable reports the whole installation as `not_configured`: half
 of one is an installation every ESPN read and write refuses, and reporting it
-as configured leaves the owner with nothing to supply. The connection tools are
+as configured leaves the user with nothing to supply. The connection tools are
 the exception, since supplying the missing half is what they are for.
 
 It also reads `AGM_ESPN_WRITE_MODE`, which decides how far a write may get:
@@ -271,7 +273,7 @@ release upgrade.
 
 `compaction.mode` is `safeguard`, which is not the release's default. In
 `default` mode the release also compacts inside the turn: after the answer is
-written but before it is delivered, so the owner waits for the whole summary,
+written but before it is delivered, so the user waits for the whole summary,
 and under the model idle watchdog, which can abort a slow summary and take the
 finished answer with it. `safeguard` switches that off and leaves compaction to
 the maintenance the release runs once the reply has been delivered. A message
@@ -420,7 +422,7 @@ installation, and both describe themselves in terms a model acts on anyway:
 `memory_get` as an excerpt read that takes a path, and `memory_search` as a
 mandatory recall step whose own description tells the model to surface the
 failure to the user. A wake looking for a skill file reached for `memory_get`,
-took the refusal as the file being unreadable, and told the owner so instead of
+took the refusal as the file being unreadable, and told the user so instead of
 reconciling anything. The memory layer the agent actually writes is `read` and
 `edit` over its two files, which are allowlisted above.
 

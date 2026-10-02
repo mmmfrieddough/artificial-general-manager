@@ -211,7 +211,7 @@ def test_each_move_keeps_the_player_and_the_direction_it_was_filed_with() -> Non
             "to_team_id": 0,
         },
     ]
-    # The offer is another team's, and marking it as the owner's own is what
+    # The offer is another team's, and marking it as the user's own is what
     # turns an offer received into one believed to have been sent.
     assert (claim["is_yours"], offer["is_yours"]) == (True, False)
     assert offer["team_name"] == f"Team {COUNTERPARTY}"

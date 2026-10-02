@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a league-aware draft board from ESPN's projections.
 
-The board is a *display artifact*. The owner drafts manually with it loaded as
+The board is a *display artifact*. The user drafts manually with it loaded as
 their ESPN pre-draft ranking, which the live draft room shows as the default
 sort (espn-draft-api.md 5.6). It therefore encodes value only -- roster need is
 supplied by the person looking at their own roster, and baking need in as well

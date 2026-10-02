@@ -1,12 +1,12 @@
 ---
 name: scheduled_jobs
-description: Brings the scheduler into line with the regular jobs the league's current state calls for: which should exist, the instant and offset each is timed from, the instruction each carries, and when each is spent. Use it when the owner asks to check or rebuild the regular schedule.
+description: Brings the scheduler into line with the regular jobs the league's current state calls for: which should exist, the instant and offset each is timed from, the instruction each carries, and when each is spent. Use it when the user asks to check or rebuild the regular schedule.
 user-invocable: false
 ---
 
 # The jobs you own
 
-Nothing here decides whether the owner hears from you; the operating contract does.
+Nothing here decides whether the user hears from you; the operating contract does.
 
 Where this installation has no ESPN connection yet, nothing below can be derived. End the wake without saying anything: an installation still waiting on its credentials is not a fault to report four times a day. Credentials that have stopped working are the other case, and are never reported as a lost or unscheduled draft.
 
@@ -38,7 +38,7 @@ The season runs from its first kickoff to the last kickoff of the league's final
 Every week in `weeks` gets the jobs below, apart from those already behind you, so a week's jobs appear as soon as the overview reports it and nothing turns over on any particular day. A week's jobs carry its scoring period as their instance, as `p5`, and its main kickoff is the one the most of its games share, the earlier where two tie.
 
 - `weekly-plan`, 16 hours after the last kickoff of the week before it, for a week whose previous week is also in `weeks`. Instruction: "Plan the weeks ahead: byes, the playoff picture, key matchups and the trade deadline. Then review the roster, work out the claims for the next waiver run, and look for trades worth offering." Spent once it has run.
-- `waiver-check`, 6 hours before the next waiver run. Instruction: "Go over the claims for the next waiver run with the owner." Spent at the run.
+- `waiver-check`, 6 hours before the next waiver run. Instruction: "Go over the claims for the next waiver run with the user." Spent at the run.
 - `final-waiver-check`, 30 minutes before the next waiver run. Instruction: "Check the claims for the next waiver run once more against anything that has changed. Act only within authority you already hold, and otherwise say what should change." Spent at the run.
 - `waiver-post-run`, an hour after the next waiver run, since a run has been seen finishing as late as 47 minutes after its time. Instruction: "Read what the waiver run did, act on the players who have just cleared to free agency, and look for trades worth offering." Spent once it has run.
 - `trade-search`, the main kickoff less the review window less 48 hours: the last point an offer can stand its full 48 hours and still be through review before the main kickoff. Instruction: "Look for trades worth offering." Spent once it has run.
@@ -60,4 +60,4 @@ The draft is still ahead of you while its schedule reads neither in progress nor
 
 Those three are spent once the draft is running or finished.
 
-- `draft-recap`, after the start by the slot count at the seconds per pick, the longest the room can run. Instruction: "draft_recap". Schedule it only while the draft is still ahead, which is what carries it when the owner moves the draft. Once the draft is running or finished leave it alone, since a time worked out then can already be behind you. It is the one draft job that has to outlive the phase that placed it in order to fire at all.
+- `draft-recap`, after the start by the slot count at the seconds per pick, the longest the room can run. Instruction: "draft_recap". Schedule it only while the draft is still ahead, which is what carries it when the user moves the draft. Once the draft is running or finished leave it alone, since a time worked out then can already be behind you. It is the one draft job that has to outlive the phase that placed it in order to fire at all.

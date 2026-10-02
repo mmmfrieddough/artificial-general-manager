@@ -61,7 +61,7 @@ is rare enough that meeting one hours late costs a lineup nothing."""
 
 LEAGUE_RULES = 900.0
 """Seconds the league's own settings and standings are oriented from. A setting
-moves when the owner moves it, and a standing when a matchup finishes."""
+moves when the commissioner moves it, and a standing when a matchup finishes."""
 
 LIVE = 60.0
 """Seconds a roster, a projection, a score, or an outstanding claim is oriented

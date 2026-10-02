@@ -1,6 +1,6 @@
 """The pre-draft value board: what each pick is worth, ordered to draft from.
 
-The board encodes value only, because roster need comes from the owner looking
+The board encodes value only, because roster need comes from the user looking
 at their own roster and encoding it here would count it twice.
 
 Replacement level is the best player expected to go undrafted, which prices the
@@ -144,7 +144,7 @@ def build_value_board(
         return candidate.expected_points - baselines[candidate.position]
 
     # The board is rewritten as a refresh rather than written once, so equal
-    # value has to resolve the same way every run or the owner's ranking churns
+    # value has to resolve the same way every run or the user's ranking churns
     # under them with nothing behind the change.
     ordered = sorted(candidates, key=lambda c: (-value(c), *_market_key(c)))
     return ValueBoard(

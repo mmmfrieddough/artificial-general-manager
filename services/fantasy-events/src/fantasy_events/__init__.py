@@ -135,7 +135,7 @@ async def _announce(
     """Deliver what has not been delivered, checkpointing each as it lands.
 
     A failure stops the rest of this poll rather than working past it, so the
-    order events reach the owner in is the order they happened.
+    order events reach the user in is the order they happened.
     """
     for event in executed_transactions(history, checkpoints.delivered(source)):
         try:

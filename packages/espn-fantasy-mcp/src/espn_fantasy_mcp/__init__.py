@@ -62,9 +62,9 @@ from espn_fantasy.transport import EspnHttpClient
 from fantasy_state import (
     Installation,
     NotConfigured,
+    bind_league,
     bound_league,
     install_credentials,
-    install_profile,
     is_bound,
     open_espn_cache,
     read_credentials,
@@ -798,7 +798,7 @@ def build_server(
         `upstream_unavailable`: ESPN gave no usable answer, which is no
         evidence about the credentials.
         `unknown`: nothing was learned, because ESPN was not asked or answered
-        about something else. Asking again later is the move; nothing the owner
+        about something else. Asking again later is the move; nothing the user
         supplies changes it.
         """
         try:
@@ -828,7 +828,7 @@ def build_server(
         expired. It names no league: ESPN is asked only whether the pair is
         live, so a first connection needs nothing else.
 
-        `swid` and `espn_s2` are the two cookies from the owner's own ESPN
+        `swid` and `espn_s2` are the two cookies from the user's own ESPN
         browser session, and they are the only credential material there is: an
         ESPN password is not one of them and no field here accepts one.
 
@@ -863,7 +863,7 @@ def build_server(
     async def espn_list_leagues() -> tuple[FantasyLeague, ...]:
         """Every fantasy-football league the installed credentials hold a team in.
 
-        What the owner picks from before a league is bound, and the only place
+        What the user picks from before a league is bound, and the only place
         `league_id` comes from. `season` is the season each entry belongs to, so
         a league played several years running appears once per season, and
         `is_commissioner` says whether this account runs that league.
@@ -896,35 +896,9 @@ def build_server(
                 "espn_set_credentials replaces the pair it uses"
             )
         credentials = read_credentials()
-        leagues = [
-            league
-            for league in await read_fan_leagues(espn, swid=credentials.swid)
-            if league.league_id == league_id
-        ]
-        if not leagues:
-            return ConnectionStatus(
-                status="invalid",
-                detail="these credentials hold no team in that league",
-                league=None,
-            )
-        # A league id outlives a season and the profile lists an entry per
-        # season it was played, so the newest is the one being asked for.
-        wanted = max(leagues, key=lambda league: league.season)
-        checked = await check_connection(
-            espn,
-            season=wanted.season,
-            league_id=wanted.league_id,
-            swid=credentials.swid,
+        return _status(
+            await bind_league(espn, swid=credentials.swid, league_id=league_id)
         )
-        if checked.identity is not None:
-            install_profile(
-                Installation(
-                    season=checked.identity.season,
-                    league_id=checked.identity.league_id,
-                    team_id=checked.identity.team_id,
-                )
-            )
-        return _status(checked)
 
     @server.tool()
     async def espn_get_league_overview() -> LeagueOverview:

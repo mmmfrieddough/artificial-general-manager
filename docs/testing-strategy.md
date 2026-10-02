@@ -13,13 +13,13 @@ expensive.**
 The distinction that matters is not formal versus informal, unit versus
 integration, or automated versus manual. It is whether the failure announces
 itself. A broken parser raises. A failed deploy does not come up. A wrong
-lineup recommendation is visible in the message the owner is reading. A
+lineup recommendation is visible in the message the user is reading. A
 mis-shaped MCP response fails at the call site. Catching a loud failure with a
 test buys minutes of debugging and costs permanent maintenance.
 
-This project is one deployed installation with one user, on a deadline set by
-the season it manages. Assurance beyond what ordinary use reveals buys nothing
-here, and a verification plan that cannot be satisfied inside a task does not
+This project manages fantasy leagues. Its worst outcome is a bad lineup, nobody
+is on call, no money or safety is at stake, and its deadline is set by the
+season. Assurance beyond what ordinary use reveals buys nothing here, and a verification plan that cannot be satisfied inside a task does not
 slow work down — it gets skipped, which leaves review-by-reading as the only
 real gate.
 
@@ -49,9 +49,9 @@ are written for the behavior being built, not against a checklist written
 before the code existed.
 
 These exist for a specific reason. Agents write essentially all of this code
-and the owner is present at two moments; without tests, reviewing ESPN parsing
-by eye is the only gate, which is strictly worse than running the assertions.
-They are a velocity measure, not a tax on one.
+and a person is present at two moments; without tests, reviewing
+ESPN parsing by eye is the only gate, which is strictly worse than running the
+assertions. They are a velocity measure, not a tax on one.
 
 Property-based tests and comparison against an exhaustive oracle for small
 rosters stay available where they are cheaper than the equivalent example
@@ -98,8 +98,8 @@ built. Do not convert it into a standing harness.
 
 ### 2.4 Verification by use
 
-Model behavior is verified by running the assistant against the test league,
-read-only, and watching what it does before writes are enabled.
+Model behavior is verified by running the development installation against the
+test league and watching what it does, writes included.
 
 This is a weaker guarantee than an exercise catalog claims to offer and a
 stronger one than a catalog delivers, because it exercises the real prompt,
@@ -108,9 +108,9 @@ league with a completed draft and populated rosters is not a toy: what makes
 an exercise catalog weak is the situation it invents, not the league it runs
 in.
 
-Nothing in development or research connects to the owner's own league. Only
-the deployed installation reads it, and what the owner judges from watching it
-there is listed with the other manual checks in §6.
+Nothing in development or research connects to a real league. What a user
+judges from watching their own installation is listed with the other manual
+checks in §6.
 
 An observation that reveals a genuine behavioral gap is fixed where behavior
 is determined — `docs/strategy-spec.md`, the skill's procedure text,
@@ -207,9 +207,10 @@ control. ADR 0044 records why this replaced sanitizing a capture in place.
 
 A self-created test league is the environment for every ESPN question the
 project has: wire shapes, transaction behavior, draft protocol, and settings
-variations. It costs nothing, and nothing in development or research connects
-to the owner's own league at any point. No capability may depend on a
-particular league's configured values.
+variations. It costs nothing and holds nothing: any write, any setting, and
+any reset is made whenever the work wants it, with nothing to confirm, undo, or
+report. Nothing in development or research connects to a real league, and no
+capability may depend on a particular league's configured values.
 
 Two test accounts hold teams in it, one league commissioner and one ordinary
 manager. That pair is what makes the ordinary-manager surface checkable, which
@@ -224,9 +225,8 @@ capability depending on the vote is verified live rather than by fixture and
 reasoning.
 
 The commissioner account configures a league to suit an experiment, so a
-setting a question depends on is arranged rather than waited for. Two kinds of
-league are not experiments: one carrying a completed draft, and any league held
-as a record of ESPN's defaults.
+setting a question depends on is arranged rather than waited for, and a league
+an experiment has used up is replaced by creating another.
 
 **A default matters only for a setting ESPN does not expose.** Where the value
 is readable, the league's own state answers the question and what ESPN defaults
@@ -234,45 +234,24 @@ to changes nothing: current state is already the source for
 what a league has set. Check exposure before treating a default as worth
 establishing, because most are not.
 
-Where one does matter, it is perishable. The interface does not distinguish a
-default from a value somebody set, so the evidence is the reading together with
-the fact that nothing ever wrote to that league, and the first write to it
-spends that permanently.
+Where one does matter, read it from a league created for the purpose, since the
+interface does not distinguish a default from a value somebody set.
 
 `CONTRIBUTING.md` carries the credentials and how to use them.
 
-The first exercise of any new write:
-
-- use reads first;
-- use dry-run;
-- select a reversible, low-risk action;
-- capture explicit approval;
-- verify the final ESPN state;
-- reverse the action only when separately intended and legal, not as an
-  automatic destructive cleanup.
+A new write is exercised live in the test league as soon as it exists: submit
+it, read the state back, and repeat it as often as the work needs.
 
 Live credentials stay outside the repository and CI logs. Credential-bearing
 test messages use unmistakably synthetic cookie-shaped values, and tests must
 assert that rotation arguments do not enter snapshots, logs, or failure
 messages.
 
-## 4. Write rollout
+## 4. Writes in an installation
 
-Write access is enabled in four stages:
-
-1. reads only;
-2. dry-run of an intended write;
-3. one reversible live lineup change, verified by a read;
-4. remaining write categories as the workflows needing them are built.
-
-A later stage does not become available merely because an earlier one
-succeeded. This is the one piece of gate discipline worth keeping, because an
-ESPN write against the owner's league is the project's only irreversible
-action.
-
-Every stage runs in the test league, where a lineup change is reversible and
-costs nothing. The owner's installation inherits a write only once it has been
-through them.
+How far a write gets in an installation is that installation's own setting:
+disabled, dry-run, or enabled, and disabled unless it says otherwise. The
+development installation enables every write.
 
 Autonomous writes remain disabled until the committed allowlist is non-empty
 and each entry has been exercised.
@@ -294,8 +273,6 @@ as its own outcome; reconciling one is a move the agent makes when it sees it.
 A change carries the tests for the behavior it adds and the three standing
 checks.
 
-Enabling a write additionally follows §4.
-
 That is the whole obligation. There is no change-type matrix; a matrix that
 enumerates required checks per change type is the mechanism ADR 0040 removed,
 because it grows without bound and nothing detects when it stops being true.
@@ -307,7 +284,6 @@ them:
 
 - whether a lineup or trade recommendation is genuinely useful;
 - whether Telegram presentation and conversational continuity work on a phone;
-- selecting and approving low-risk live ESPN actions;
 - reviewing committed fixtures for identifying content no pattern catches;
 - whether notification volume is useful rather than noisy;
 - whether the current reference is comprehensible and attention-efficient on a

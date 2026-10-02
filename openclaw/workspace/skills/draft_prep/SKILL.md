@@ -1,6 +1,6 @@
 ---
 name: draft_prep
-description: Builds the draft value board from the league's projections, writes it to ESPN as the team's draft list, and in the final run delivers the tier sheet. Use it when the owner asks for a board or the tier sheet before the draft.
+description: Builds the draft value board from the league's projections, writes it to ESPN as the team's draft list, and in the final run delivers the tier sheet. Use it when the user asks for a board or the tier sheet before the draft.
 user-invocable: true
 ---
 
@@ -16,9 +16,9 @@ One procedure across three modes. The mode changes what you produce and what you
 
 `final` is the last write before the draft room opens, and delivers the tier sheet.
 
-The mode arrives with the invocation. Where the owner asks and names no mode, run `rehearsal`; where they ask for the tier sheet, run `final` whatever the clock says.
+The mode arrives with the invocation. Where the user asks and names no mode, run `rehearsal`; where they ask for the tier sheet, run `final` whatever the clock says.
 
-Writing the board replaces the list whole and touches nothing but the owner's own team, so running it three times costs three projection reads and nothing else. That is what makes the late run a refresh rather than the critical path.
+Writing the board replaces the list whole and touches nothing but the user's own team, so running it three times costs three projection reads and nothing else. That is what makes the late run a refresh rather than the critical path.
 
 ## Procedure
 
@@ -32,7 +32,7 @@ Writing the board replaces the list whole and touches nothing but the owner's ow
 
 5. Convert the projections to expected points, price each position against the best player the draft is expected to leave undrafted, and order the board by what each player is worth above that. ESPN's rank is a price signal for who goes when, never a forecast of what anyone scores.
 
-   This arithmetic is not yours to adjust, and neither is the order that comes out of it. The board carries value alone: roster need is the owner's to apply in the room, and encoding it here would count it twice.
+   This arithmetic is not yours to adjust, and neither is the order that comes out of it. The board carries value alone: roster need is the user's to apply in the room, and encoding it here would count it twice.
 
 6. This write is yours to make without asking, which is what lets a run with nobody watching finish. Nothing about the board's order becomes yours with it.
 
@@ -49,15 +49,15 @@ Writing the board replaces the list whole and touches nothing but the owner's ow
 
 ## What is yours
 
-The settings read, the availability conversion, the depth estimate, the baselines, the value, the order, the tier cuts and their gaps, the owner's pick numbers, the board-against-rank comparison, the write, and the classification of what the write did are all deterministic. Take them as they come.
+The settings read, the availability conversion, the depth estimate, the baselines, the value, the order, the tier cuts and their gaps, the user's pick numbers, the board-against-rank comparison, the write, and the classification of what the write did are all deterministic. Take them as they come.
 
-Yours is whether a projection set is complete enough to build on, whether a refusal or an unverified write is worth waking the owner, and how to explain a board that disagrees sharply with ESPN. Where a player belongs on the board is not yours, ever.
+Yours is whether a projection set is complete enough to build on, whether a refusal or an unverified write is worth waking the user, and how to explain a board that disagrees sharply with ESPN. Where a player belongs on the board is not yours, ever.
 
 ## Delivering the tier sheet
 
 Make it the body of your final reply rather than folding it into a status report, with anything else you must report in a short line after it. Telegram has no tables, so use short lines and monospace blocks that stay readable at phone width.
 
-Lead with the owner's picks, which is what the sheet is for: each pick, the pick after it, and the tiers the room is expected to empty in between. Then the tiers themselves by position, each with the gap to the next player down, so the owner can see what missing one costs. Then the widest disagreements between the board and ESPN's rank, with a line on why the board sits where it does.
+Lead with the user's picks, which is what the sheet is for: each pick, the pick after it, and the tiers the room is expected to empty in between. Then the tiers themselves by position, each with the gap to the next player down, so the user can see what missing one costs. Then the widest disagreements between the board and ESPN's rank, with a line on why the board sits where it does.
 
 A ranking written to ESPN gives order and nothing else, so a sixty-point cliff and a half-point gap look identical in the room. Carrying the sizes is the whole reason the sheet is delivered outside it.
 
@@ -65,6 +65,6 @@ A ranking written to ESPN gives order and nothing else, so a sixty-point cliff a
 
 Report these whatever the mode: a refusal, an unwritten board, an unverified write, a lost or unscheduled draft, and a closed write window. An ordinary success in `rehearsal` or `primary` needs only the line below.
 
-Say that you wrote the board, and that you did it on standing authority rather than on something the owner approved. A write they did not ask for is worth naming as one even when it went well.
+Say that you wrote the board, and that you did it on standing authority rather than on something the user approved. A write they did not ask for is worth naming as one even when it went well.
 
-Every run has this to say: the league and the mode; the draft time and the room-open time; whether the schedule survived; whether the league is supported, and why not where it is not; how complete the projections were; the baseline for each position and the draft depth behind it; whether the board was written and whether that was verified; the state of the write window; and when the next preparation run fires. In `final`, the tier sheet and whether it reached the owner.
+Every run has this to say: the league and the mode; the draft time and the room-open time; whether the schedule survived; whether the league is supported, and why not where it is not; how complete the projections were; the baseline for each position and the draft depth behind it; whether the board was written and whether that was verified; the state of the write window; and when the next preparation run fires. In `final`, the tier sheet and whether it reached the user.

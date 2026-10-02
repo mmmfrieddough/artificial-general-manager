@@ -4,7 +4,7 @@ None of this can be computed before the draft ends, since ESPN reports no
 picks at all while one is running and the whole record when it finishes. The
 players the room left are the sole direct measurement of the replacement
 level the board assumed, and the picks in order are the sole record of where
-the owner departed from it.
+the user departed from it.
 """
 
 from collections.abc import Callable, Mapping, Sequence

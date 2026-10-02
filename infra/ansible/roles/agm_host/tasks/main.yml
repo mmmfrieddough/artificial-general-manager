@@ -223,8 +223,8 @@
     src: installation.json.j2
     dest: "{{ agm_config_dir }}/installation.json"
     mode: "0644"
-  # The rendered allowlist carries the owner id, which the deployment holds as
-  # a secret.
+  # The rendered allowlist carries the user's Telegram id, which the deployment
+  # holds as a secret.
   no_log: true
   notify: Restart the gateway
 
@@ -443,7 +443,7 @@
     daemon_reload: true
 
 # Last, once the units it reports on are up, so the first push does not page
-# the owner about a gateway this run had not started yet.
+# the user about a gateway this run had not started yet.
 - name: Enable the health timer
   ansible.builtin.systemd_service:
     name: agm-health.timer

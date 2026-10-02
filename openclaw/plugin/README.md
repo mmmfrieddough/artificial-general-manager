@@ -80,7 +80,7 @@ installed directory, and the installed directory against the canonical source.
 
 `jobs.mjs` holds the `jobs` tool and the reconciliation wake. Both live in the
 release's own scheduler as command jobs that run `fantasy-events-inject`, and
-`openclaw/config/README.md` covers how such a job reaches the owner.
+`openclaw/config/README.md` covers how such a job reaches the user.
 
 The release hands its scheduler only to a plugin service, and builds a turn's
 tools from another load of this module than the one whose service it started.

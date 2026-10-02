@@ -112,7 +112,7 @@ def test_a_trade_reaches_the_tape_when_its_review_window_ends() -> None:
 
 def test_a_claim_is_dated_to_the_run_that_processed_it() -> None:
     """A claim filed before the window and run inside it is a move that
-    happened inside it. Dating it to the filing drops the player the owner is
+    happened inside it. Dating it to the filing drops the player the user is
     holding now."""
     tape = material(
         [

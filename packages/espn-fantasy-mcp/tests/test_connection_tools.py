@@ -227,7 +227,7 @@ def test_half_an_installation_is_not_configured(
     profile_body: dict[str, Any] | None,
     credentials_body: dict[str, Any] | None,
 ) -> None:
-    # Reported as configured, the owner is asked for nothing and every ESPN
+    # Reported as configured, the user is asked for nothing and every ESPN
     # tool fails at whatever the missing half was for.
     for path, body in zip(files, (profile_body, credentials_body), strict=True):
         if body is not None:
@@ -265,7 +265,7 @@ def test_the_default_locations_are_under_the_home_directory(
 
 def test_binding_records_the_team_espn_names(files: tuple[Path, Path]) -> None:
     # The team is never submitted, so a binding that recorded the wrong one
-    # would answer every later read for a team the owner does not manage.
+    # would answer every later read for a team the user does not manage.
     profile, credentials = files
     server = build(espn())
 
@@ -327,7 +327,7 @@ def test_a_league_the_credentials_hold_no_team_in_is_refused(
 
 @pytest.mark.usefixtures("connected")
 def test_a_bound_league_is_not_set_over(files: tuple[Path, Path]) -> None:
-    # Moving the league the owner is bound to is a decision this tool does not
+    # Moving the league the user is bound to is a decision this tool does not
     # carry, and a pair that has gone is replaced rather than rebound.
     profile, _ = files
 
@@ -384,7 +384,7 @@ def test_nothing_a_tool_reports_carries_a_submitted_value(
     files: tuple[Path, Path], handler: MockHandler, already: bool
 ) -> None:
     # Success, refusal, and rejection are all text the agent may repeat to the
-    # owner, and a value reaching one has already been logged and sent to the
+    # user, and a value reaching one has already been logged and sent to the
     # model.
     profile, credentials = files
     if already:

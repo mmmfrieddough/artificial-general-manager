@@ -89,17 +89,17 @@ auth store rather than the exit status.
 
 `teardown` asks for the host name to be typed back before it does anything, and
 then destroys rather than archives. `USER.md` and `MEMORY.md`, which sit in the
-workspace under `/var/lib/agm/`, and the activity record are the owner's to copy
+workspace under `/var/lib/agm/`, and the activity record are the user's to copy
 off over SSH first; nothing here does it for them.
 
 It also retires the external liveness check. A dead man's switch that outlives
-what it watches alerts forever, and an owner trained to dismiss it will dismiss
+what it watches alerts forever, and a user trained to dismiss it will dismiss
 the real one. `infra/ansible/README.md` covers the order it does that in.
 
 ## Secrets and variables
 
 Set these on the repository. Secrets hold anything that grants access and
-anything that identifies the owner; variables hold the rest, and are readable
+anything that identifies the user; variables hold the rest, and are readable
 in run logs.
 
 | Name | Kind | What it is | Where it comes from |
@@ -107,14 +107,14 @@ in run logs.
 | `HCLOUD_TOKEN` | Secret | Hetzner Cloud API token. Creates the resources and deletes them | A read and write API token for the project, from the Hetzner Cloud console |
 | `DEPLOY_SSH_PRIVATE_KEY` | Secret | The key deploy installs and converges the host as root over. Its public half is derived from this on every run and registered with the provider, so there is no second copy to drift from it | `ssh-keygen -t ed25519`, kept out of the working tree |
 | `TELEGRAM_BOT_TOKEN` | Secret | The bot the assistant answers as. Written to the host, and a second installation must never share one | BotFather's `/newbot`, which answers with the token |
-| `AGM_OWNER_TELEGRAM_ID` | Secret | The owner's numeric Telegram user id, which is the only account the assistant answers and the one sender it treats as the owner. Written into the host's `installation.json` on every run | Message the bot once and read the sender back from the Bot API, which `openclaw/config/README.md` covers. Held as a secret rather than a variable so that a run log on a public repository does not carry it (ADR 0057) |
+| `AGM_OWNER_TELEGRAM_ID` | Secret | The user's numeric Telegram user id, which is the only account the assistant answers and the one sender it treats as the owner. Written into the host's `installation.json` on every run | Message the bot once and read the sender back from the Bot API, which `openclaw/config/README.md` covers. Held as a secret rather than a variable so that a run log on a public repository does not carry it (ADR 0057) |
 | `CODEX_AUTH_JSON` | Secret | Contents of the Codex CLI's `auth.json`. The deploy takes the token pair out of it and delivers them in the release's own credential format, which the release then adopts and keeps renewed | `codex login` on a machine with a browser, then the contents of `~/.codex/auth.json`. Only the refresh token in it has to still work; the access token beside it is allowed to be stale |
 | `HEALTHCHECKS_API_KEY` | Secret | Read-write key for the Healthchecks.io project. Deploy registers the check with it and teardown retires it; the host never holds it | The project's API key under its settings on Healthchecks.io. The project's own integrations are what the check alerts through, so Telegram and email are added there before the first deploy |
 | `DEPLOY_OVERRIDES` | Variable, optional | JSON object of Ansible variables, passed to every playbook as extra vars, which outrank the defaults `infra/ansible/README.md` documents | Written by hand where an installation wants something other than what ships. Unset means the defaults |
 
 Every secret has to be set before the first deploy is dispatched.
 
-The owner's own key is the usual reason to set the overrides, since the deploy
+The user's own key is the usual reason to set the overrides, since the deploy
 key is the only one the defaults put on the host:
 
 ```json

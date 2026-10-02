@@ -21,7 +21,7 @@ from websockets.exceptions import WebSocketException
 from .events import Event
 
 GATEWAY_URL = "ws://127.0.0.1:18789/"
-"""The deployed Gateway, which runs beside this service on the same host."""
+"""The Gateway, which runs beside this service on the same host."""
 
 URL_VARIABLE = "OPENCLAW_GATEWAY_URL"
 """The release's own name for it. A Gateway run locally listens on a port of its
@@ -60,8 +60,8 @@ class NotConfigured(Exception):
     """A value delivery cannot be attempted without.
 
     Not `fantasy_state.NotConfigured`, which the poll loop catches and waits
-    out. A league arrives once the owner connects one; a missing token is the
-    deployment being wrong, and this one is meant to reach nobody.
+    out. A league arrives once the user connects one; a missing token is the
+    installation being wrong, and this one is meant to reach nobody.
     """
 
 
@@ -87,7 +87,7 @@ class GatewayDelivery:
         self._url = url
 
     async def __call__(self, event: Event) -> None:
-        """Inject `event` into the owner's session, returning once the Gateway
+        """Inject `event` into the user's session, returning once the Gateway
         has admitted it."""
         admitted = await self._send(self._event_injection(event))
         _logger.info(
@@ -95,7 +95,7 @@ class GatewayDelivery:
         )
 
     async def inject(self, message: str, *, source: str, key: str, steer: bool) -> None:
-        """Inject `message` into the owner's session as `source` speaking,
+        """Inject `message` into the user's session as `source` speaking,
         returning once the Gateway has admitted it. Retrying under the same
         `key` collapses onto a turn an earlier attempt already started."""
         await self._send(self._injection(message, source=source, key=key, steer=steer))
@@ -142,7 +142,7 @@ class GatewayDelivery:
     ) -> dict[str, Any]:
         injection = {
             # The release's alias for the agent's main session, which is where
-            # the owner's own messages land, so an event joins that conversation
+            # the user's own messages land, so an event joins that conversation
             # rather than starting a second one beside it.
             "sessionKey": "main",
             "message": message,
@@ -152,7 +152,7 @@ class GatewayDelivery:
             "originatingChannel": CHANNEL,
             "originatingTo": self._owner,
             "deliver": True,
-            # Marks the turn as the system speaking rather than the owner, which
+            # Marks the turn as the system speaking rather than the user, which
             # is what lets it end in silence: the Gateway otherwise requires a
             # visible answer and writes one itself when the agent declines.
             "systemInputProvenance": {"kind": "internal_system", "sourceTool": source},

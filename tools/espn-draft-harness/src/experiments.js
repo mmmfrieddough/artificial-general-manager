@@ -1467,7 +1467,7 @@ const EXPERIMENTS = [
       'winner inherit the queue?',
     risk: 'safe',
     requires: { offTurn: true, mockOnly: true, minPicks: 4, after: ['A1-queue-echo'] },
-    gates: 'The supervision story. The owner cannot watch in ESPN\'s room while the agent holds the socket (§6.6).',
+    gates: 'The supervision story. The user cannot watch in ESPN\'s room while the agent holds the socket (§6.6).',
     async run(ctx) {
       if (!(await ctx.live()).live) return ctx.inconclusive('socket not proved live');
       const seed = deepPicks(ctx.state, 2, { from: 300, to: 450 });
