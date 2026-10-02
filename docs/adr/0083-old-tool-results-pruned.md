@@ -25,18 +25,27 @@ interval.
 
 ## Consequences
 
-- Five minutes after the last model request, a tool result over 4,000
+- Once five minutes have passed since the gateway's last model request, and
+  the history is past about 30% of the route budget, a tool result over 4,000
   characters reaches the model as its first and last 1,500 with a note giving
-  its full length. Above half the route budget, older results are replaced by a
-  placeholder. The last three replies and their results are never touched, and
-  the stored transcript keeps everything.
-- Replayed locally over six tool-heavy turns with the interval shortened, the
-  session ended at 117,500 tokens against 182,000 without pruning, so
-  compaction comes later and less often.
+  its full length. Past half the budget, older results are also replaced by a
+  placeholder until it falls back below half. The stored transcript keeps
+  everything.
+- Only results behind the third most recent model message are touched, and
+  every tool-call round is a model message, so a pass can trim lookups from the
+  previous exchange as well as older ones.
+- The first request after a gateway restart never prunes, because the clock is
+  kept in the running process.
+- On a copy of the host's session at 213,000 tokens, the second of two
+  questions five minutes apart went out at 77,600 tokens with 24 results
+  trimmed, and answered correctly from what was left. Replayed over six
+  tool-heavy turns with the interval shortened, a session ended at 117,500
+  tokens against 182,000 without pruning. Compaction comes later and less
+  often.
 - The agent can no longer see the middle of an old lookup. It reads ESPN again
   when it needs a value, which is already what it does; a mechanics module read
   in an earlier exchange is trimmed the same way, and ADR 0065's rule that a
   specific claim reads the module again is what covers it.
-- A pruning pass changes the prompt the provider has cached, so the request
-  after one cannot reuse the cached prefix. It happens only after a gap of five
-  minutes or more.
+- A pruning pass changes the prompt after the first trimmed result, so the
+  request after one can reuse the provider's cache only up to that point. It
+  happens only after a gap of five minutes or more.
