@@ -97,8 +97,6 @@ def _js_number(number: float) -> str:
     """ECMAScript's Number::toString, from the shortest digits that round-trip."""
     if not math.isfinite(number):
         return "null"
-    if number == 0:
-        return "0"
     sign = "-" if number < 0 else ""
     _, digit_tuple, exponent = Decimal(repr(abs(number))).normalize().as_tuple()
     digits = "".join(map(str, digit_tuple))

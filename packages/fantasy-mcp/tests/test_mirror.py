@@ -14,7 +14,6 @@ RENDER = (
     "process.stdout.write(JSON.stringify("
     "JSON.parse(require('fs').readFileSync(0, 'utf8')), null, 2))"
 )
-AWKWARD_NUMBERS = [0.0, -2.0, 12.0, 12.61531449, 1e-7, 0.00001, 1.5e-05, 1e21, 1.5e22]
 
 
 @dataclass(frozen=True)
@@ -38,7 +37,7 @@ def rendered_by_javascript(structured: object) -> str:
 
 def awkward() -> Awkward:
     return Awkward(
-        numbers=AWKWARD_NUMBERS,
+        numbers=[0.0, -2.0, 12.0, 12.61531449, 1e-7, 0.00001, 1.5e-05, 1e21, 1.5e22],
         by_key={"10": 1.0, "a": 2.5, "2": 3.0, "01": 4.0},
         names=["Tre\u2019 Harris", "line\nbreak\ttab"],
         nothing=[],
