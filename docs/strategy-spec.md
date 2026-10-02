@@ -110,9 +110,9 @@ This does not make ESPN infallible:
 - role or status evidence may support contingent roster value without
   modifying projected points.
 
-One surface is known-biased. ESPN's multi-game projection covers all 17 games
-until early in the season and the weeks still to come after that, and it
-allows nothing for injuries yet to happen. The correction ESPN advises is a
+One surface is known-biased. ESPN's multi-game projection covers the weeks
+still to come, the whole season before it starts, and it allows nothing for
+injuries yet to happen. The correction ESPN advises is a
 rule of thumb it has not itself measured. Converting that figure to
 expected points with a flat factor is a unit conversion rather than a
 disagreement with ESPN, and ADR 0033 governs it exactly, as amended by ADR 0035:

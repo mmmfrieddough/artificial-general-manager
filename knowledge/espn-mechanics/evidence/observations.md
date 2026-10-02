@@ -1,7 +1,7 @@
 # Recorded observations
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6 and September 30, 2026 ·
+**Extended:** September 1, September 6, September 30 and October 2, 2026 ·
 **Applicability:** 2026 NFL season
 
 How the handbook's claims were reached. O-01 to O-06 describe the published
@@ -355,18 +355,21 @@ need live processing runs and cannot be reached before games are played.
 
 ---
 
-## O-13: The season projection becomes the weeks still to come
+## O-13: The season projection is the weeks still to come
 
 **Related claims:** `PROJ-C07`, `PROJ-C09`, `PROJ-C10` · **Sources:**
 SRC-OBS-SEASONPROJ-20260930
 
 `docs/research/espn-read-capability-matrix.md` §11.10 carries the reads, from
-September 5 to 30, 2026, and their values. Three things reach the module from
-them. The league-applied season projection was a full-season total on September
-5 and still on September 16, and by September 29 it was the total of the weekly
-projections still to come, through week 18 in a league whose last period is
-week 17, with any week ESPN expects a player to miss dropping out of it
-(PROJ-C09). The guide's methodology therefore attaches to it before the season
-only (PROJ-C07). Defences' figures changed too, but not to that total. The
-record ESPN keeps as rest-of-season, `statSplitTypeId` 2, is a different figure
-whose coverage is not established (PROJ-C10).
+September 5 to October 2, 2026, and their values. Four things reach the module
+from them. The league-applied season projection is the sum of the player's
+weekly projection records over the weeks still to come, through week 18 in a
+league whose last period is week 17, and a week ESPN expects him to miss adds
+nothing (PROJ-C09). Before the season that is the whole season and equals the
+guide's line, so the guide's methodology attaches to it before the season only
+(PROJ-C07). A defence's is not that sum. The record stopped updating from
+September 13 to at least September 20, so whether it dropped week 1 on its own
+was never observed, and the module describes it as it has behaved since
+September 22. The record ESPN keeps as rest-of-season, `statSplitTypeId` 2, is
+built the same way, carried the weeks still to come during that stretch, and
+has not updated since September 20 (PROJ-C10).

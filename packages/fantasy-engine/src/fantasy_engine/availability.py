@@ -1,9 +1,10 @@
-"""Expected points from a projection that assumes every game is played.
+"""Expected points from a projection that allows nothing for injuries to come.
 
 Before the season, ESPN's season projection is what a player scores appearing
-in all seventeen games, which is a different quantity from what the season is
-expected to return. The conversion is a flat rate per position and tier,
-measured from how many games players actually played.
+in every game ESPN expects him to play, all seventeen for most players, which is
+a different quantity from what the season is expected to return. The conversion
+is a flat rate per position and tier, measured from how many games players
+actually played.
 """
 
 from collections.abc import Mapping, Sequence
@@ -14,7 +15,7 @@ from .position import Position
 
 # Derived by tools/nfl-availability; a re-derivation has to reach these too.
 BASIS_GAMES = 17
-"""The games the published projection assumes."""
+"""The games the published projection assumes for a player expected to miss none."""
 
 GAMES_MISSED: Mapping[Position, float] = {
     Position.QB: 2.51,

@@ -480,6 +480,15 @@ against the league's `must-revalidate`. `GET /apis/v3/games/ffl`, also without
 credentials, names the current season and scoring period under
 `currentSeason`.
 
+**Observed October 2, 2026, without credentials: the template has no
+one-week limit.** With `scoringPeriodId=4`, naming the weekly projection ids of
+weeks 4 to 18, `102026` and `122026` in `additionalValue` returned every one of
+them from `leaguedefaults/3`, and its weeks 4 to 7 equalled one-week reads of the
+same weeks for 64 of 64 players. The same
+filter against the test league returned week 4 alone. Over the whole pool that
+read was 1.86 MB on the wire, against about 3.2 MB for the four one-week reads.
+Whether the template answered this way on September 27 is not known.
+
 ### 4.5 NFL games, byes and locks
 
 **Observed.** This is a season-level read, not a league one, and it is where
@@ -1946,9 +1955,32 @@ season. 2010 to 2017 answered `404`.
 preseason figure. A player lost for the season in its first weeks keeps a full
 one: Saquon Barkley's 2020 record reads 288.62, and he scored 15.40.
 
-**Observed**, September 5 to 30. During the season the same record changes
-meaning. Jahmyr Gibbs's, read from the template on September 29 with its 45
-stat components left out:
+**Derived**, from reads of September 5 to October 2, 2026: when it is
+updating, the record is the sum of the player's weekly projection records over
+the weeks still to come. It was not updating from about September 13 to at
+least September 20 (below). The reads behind this all carry it beside weekly
+projections:
+
+- the test league on September 5 after the draft, on September 15 at 11:12 PM
+  EDT with every week for its 64 rostered players (03:12 UTC on the 16th, the
+  read §11.7 dates September 16), and in local runs on September 8 and from
+  September 19 to October 2;
+- the owner's league, through the deployed host's observation record: about
+  660 reads from September 5 to 27, in a copy taken off the host on
+  September 28;
+- the template, with every weekly projection, at 9:12 PM on September 28 for
+  its 300 most-owned players, and for the whole pool at 7:04 PM on September 29,
+  1:48 AM on September 30 and 12:09 AM on October 2;
+- the deployed agent's own tool results, where `season_projected_points` is
+  this record's `appliedTotal`.
+
+Wherever two of them read the same player at the same time they served the same
+figure. The owner's projection recorder, polling every five minutes since
+September 27, reads weekly projections and the rest-of-season record but not
+this one.
+
+Jahmyr Gibbs's, read from the template on September 29 with its 45 stat
+components left out:
 
 ```json
 {"appliedAverage": 26.122354579285712, "appliedTotal": 365.71296411,
@@ -1956,11 +1988,10 @@ stat components left out:
  "seasonId": 2026, "statSourceId": 1, "statSplitTypeId": 0}
 ```
 
-Its `appliedTotal` for six players on four dates, the test league on September
-5, 16 and 30 and the template on September 29, beside their weekly projections
-summed as read on September 29:
+Its `appliedTotal` for six players, beside their weekly projections summed as
+read on September 29:
 
-| Player | Sep 5 | Sep 16 | Sep 29 | Sep 30 | Weeks 4 to 18 | Weeks 1 to 18 |
+| Player | Sep 5 | Sep 15, 11:12 PM | Sep 29 | Sep 30 | Weeks 4 to 18 | Weeks 1 to 18 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Jahmyr Gibbs | 365.67 | 372.20 | 365.71 | 365.71 | 365.71 | 437.64 |
 | Josh Allen | 370.55 | 379.70 | 316.05 | 316.05 | 316.05 | 381.58 |
@@ -1969,20 +2000,111 @@ summed as read on September 29:
 | A.J. Brown | 249.71 | 176.00 | 140.15 | not read | 140.15 | 154.33 |
 | Broncos D/ST | 130.78 | 130.67 | 92.74 | 92.74 | 88.49 | 104.46 |
 
-It was a full-season total on September 5 and still on September 16, though by
-then cut for a week 1 injury: A.J. Brown's fell from 249.71 to 176.00. By
-September 29 it was the sum of the weekly projections for weeks 4 to 18 for all
-422 non-defence players whose record carried components, within half a point,
-against 19 for the weeks 1 to 18 sum, and for none of the 32 defences. Gibbs's
-`appliedAverage` is the same total over his 14 remaining games. A week ESPN
-expects a player to miss carries no weekly projection, so it drops out of the
-total: A.J. Brown, on injured reserve, has none for weeks 2 to 7. The total
-runs through week 18, past the test league's `finalScoringPeriod` of 17, and
-the league's own read on September 30 served the template's figures.
+**Derived: how it is built.**
 
-**Observed.** The rest-of-season record, `statSplitTypeId` 2, is a different
-figure. On completed seasons it is a one-game total: its `appliedTotal` over
-its `appliedAverage` has a median of 1.0 in 2019, 2022 and 2025. In the
-September 30 league read it was 386.30 for Jahmyr Gibbs and 362.01 for Josh
-Allen, against season records of 365.71 and 316.05. What it covers in season
-is not established.
+- Every counting component of a non-defence record, and its total, is the sum
+  over the weekly records in the window. Threshold, ratio and per-game
+  components are recomputed from those sums rather than summed. The totals agree
+  within half a point for every such player with components: 253 of 253 on
+  September 28, 422 of 422 on September 29 and on September 30, and 433 of 433
+  on October 2. On September 29 only 19 of the 422
+  also fit the weeks 1 to 18 sum.
+- Stat `210` is the sum of the weekly records' `210`: 1 for a week the player is
+  expected to play, 0.5 for one he is listed questionable for, and 0 for one he
+  is expected to miss through injury, suspension or a bye, except for the four
+  quarterbacks below. A missed week is a
+  record with `appliedTotal` 0.0 and no components, which is what A.J. Brown's
+  weeks 2 to 7 are on September 29, as they were on September 15.
+  `appliedAverage` is `appliedTotal` over stat `210` rounded down, at every read.
+- A questionable week keeps its full projected points: against the nearest full
+  projection of the same player-week, the median ratio is 1.000 over 139 pairs.
+  It lowers the game count and so raises the average, not the total.
+- A week already played stays in at its projection, not its result, until the
+  window moves past it.
+- Before the season the record is the projection guide's line: on September 9
+  it equals the guide's September 9 edition for 432 of 434 players, and Cooper
+  Rush and Carson Beck differ only in carrying 4 games where the guide has 2.
+  Players expected to miss games already counted fewer: Zach Charbonnet 11 and
+  Josh Jacobs 11 on September 5.
+- **Inferred:** that the preseason record is the weekly sum over the whole
+  season too. No read before September 15 held every weekly projection; the
+  support is the game counts, which follow the weeks projected, and the next
+  point.
+- Before September 13 a change moved the total by the changed week's projection,
+  not by the per-game average. Brock Bowers's fell 15.594 on September 9 when his
+  week 1 projection of 15.599 went to zero. In 19 of 20 such changes a weekly
+  sum fits better, with a median error of 0.023 points against 1.41 for a
+  per-game rate times games.
+
+**Observed: it stopped updating for a week.** For players with live
+projections it stopped changing during week 1's Sunday games: one roster read
+through that day puts the last change between 12:30 and 6:55 PM EDT on
+September 13. Every value read from then until 3:39 PM on Sunday September 20
+held, across 576 players; the only changes were five records going to zero for
+released or injured-reserve players. The test league's read at 11:12 PM on
+September 15 was this frozen record, identical for all 64 players in every
+component to the owner's league. That is why it still counted week 1 and
+matched almost no sum of that night's weekly projections. ESPN had re-projected
+every player's week 2 between 10:43 and 11:12 PM, no later week was read before
+then, and by 11:43 PM the rest-of-season record, which sums the weeks after
+week 1, had moved too. Bowers's frozen 16 games
+counted week 2 in full, though week 2 later went to questionable and then to
+zero.
+
+Two kickers pin what was frozen, because their weekly projections vary by
+opponent and a per-game rate would not reproduce them. Harrison Butker's and
+Brandon Aubrey's frozen totals equal their week 1 projection plus the
+rest-of-season record read at 12:06 PM on September 14, which counted the 16
+games of weeks 2 to 18, within 0.0001 in the total and every component.
+
+**Observed: the rest-of-season record carried the weeks still to come
+meanwhile.** `statSplitTypeId` 2 first appears between 7:48 PM on September 13
+and noon on September 14, counting 16 games, weeks 2 to 18. Read at 11:43 PM
+on September 15, it equalled that night's weekly projections summed
+over weeks 2 to 18 for 59 of 59 non-defence players, with a median difference of
+0.00. It then stopped updating between 12:48 and 3:39 PM on Sunday September 20
+and has not changed since, through October 2, except to go to zero where a
+player's projections were withdrawn. On September 30 it read 386.30 for Gibbs
+and 362.01 for Josh Allen, against season records of 365.71 and 316.05. On
+completed seasons it is a one-game total: its `appliedTotal` over its
+`appliedAverage` has a median of 1.0 in 2019, 2022 and 2025. The projection
+recorder's period 0 is this record.
+
+**Observed: the season record resumed by September 22.** The first read after
+the gap, at 3:06 PM EDT on Tuesday September 22, counted 15 games, weeks 3 to
+18 by the count. Nothing read either record between 3:39 PM on Sunday September
+20 and then, so whether it ever held weeks 2 to 18 is unobserved. Since then it
+has changed through the week, during games included.
+
+**Observed: the window moves by scoring period, not by game, and not at the
+league's turnover.** Players whose week 3 game was over kept week 3 in the
+total. Week 3 left between 7:57 PM on Sunday September 27, the last read
+counting 15 games, and 8:05 PM on Monday September 28, when the deployed agent's
+reads of 87 players all equalled the next read's figures, its 74 non-defence
+players at the weeks 4 to 18 sum, seven of them in the Monday game, which kicked
+off ten minutes later. That is before the league's Tuesday 3:00 AM
+turnover, and the nightly run that morning moved nothing. At 12:09 AM on
+Friday October 2, after Thursday's week 4 game, every non-defence player still
+counted week 4. Only that one move is timed, so the day it happens is not
+established.
+
+**Derived: defences.** A defence's counting statistics are the sum of its weekly
+records over the window, leaving out its bye week, in which ESPN still projects
+it (§4.4). Its points-allowed and yards-allowed statistics are not weekly sums
+but a projection over the same stretch of games, so its total never equals the
+weekly sum without its bye week: on September 29 the two differed by a median
+of 8.2 points either way, from 12.2 under to 18.9 over, varying by team. The
+table's Broncos figure for weeks 4 to 18, 88.49, includes their bye week; the
+sum without it is 81.07. Its stat `210` stays at 17, so its `appliedAverage` is
+the total over 17.
+
+**Observed: doubled game counts for four quarterbacks.** In every read from
+September 28 that carries their weekly projections, Marcus Mariota, Tyson
+Bagent, Jalon Daniels and Case Keenum carry a stat `210` twice their weekly sum
+while the total equals it, which halves their average. Earlier reads holding
+only the current week show the same doubling. Why is not established.
+
+**Untested:** whether a record updating normally would have dropped week 1 on
+its own after week 1; whether the preseason record equals a weeks 1 to 18 sum,
+since no read before September 15 held every weekly projection; and when a
+completed season's record goes back to the preseason figure Barkley's shows.
