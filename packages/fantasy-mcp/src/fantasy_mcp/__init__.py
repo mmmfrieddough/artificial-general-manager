@@ -16,14 +16,12 @@ _MAX_ARRAY_INDEX = 2**32 - 2
 
 
 class Server(MCPServer[Any]):
-    """An `MCPServer` whose text mirror of a structured result reads exactly as
-    OpenClaw renders that result.
+    """An `MCPServer` whose text mirror of a structured result is byte-identical
+    to `JSON.stringify(structuredContent, null, 2)`.
 
-    OpenClaw shows the model its own rendering of `structuredContent` and drops
-    a text block only when it is byte-identical to
-    `JSON.stringify(structuredContent, null, 2)`. The SDK writes the mirror
-    with Python's number formatting, so `0.0` against JavaScript's `0` would
-    send every result twice.
+    OpenClaw drops a text block only on that exact match. The SDK's own mirror
+    uses Python's number formatting, `0.0` against JavaScript's `0`, so the
+    model would see every result twice.
     """
 
     async def call_tool(
@@ -94,7 +92,8 @@ def _is_array_index(key: str) -> bool:
 
 
 def _js_number(number: float) -> str:
-    """ECMAScript's Number::toString, from the shortest digits that round-trip."""
+    """A number as `JSON.stringify` writes it: ECMAScript's Number::toString
+    from the shortest digits that round-trip, and `null` when not finite."""
     if not math.isfinite(number):
         return "null"
     sign = "-" if number < 0 else ""
