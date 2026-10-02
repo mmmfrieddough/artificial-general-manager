@@ -96,5 +96,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0080](0080-jobs-and-wake-as-injections.md) | The agent's jobs and the wake arrive as injections, and the heartbeat is off | Accepted |
 | [0081](0081-projection-recorder-off-the-host.md) | The projection recorder runs off the host, from ESPN's league template | Accepted |
 | [0082](0082-jobs-timed-from-published-instants.md) | Every job is timed from an instant ESPN publishes, plus a fixed offset | Accepted |
+| [0083](0083-old-tool-results-pruned.md) | Old tool results are pruned from the prompt | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

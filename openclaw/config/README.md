@@ -294,6 +294,16 @@ the budget less 20,000 over the budget, so an 85% trigger needs a declared
 budget near half the route's, which buys the number by making the field stop
 meaning what it says.
 
+## Old tool results are trimmed
+
+`contextPruning.mode` is `cache-ttl`, which the release leaves off for every
+provider but Anthropic's. Once five minutes have passed since the last model
+request, a tool result over 4,000 characters is sent as its first and last
+1,500 with a note saying so, and above half the route budget older results are
+cleared to a placeholder. The stored transcript keeps every result whole. The
+release only prunes routes it marks eligible, and the Codex base URL is one;
+moving `baseUrl` off it would switch pruning off without an error.
+
 ## What writes nothing, and what stops it
 
 Nothing this project writes into the prompt names the facilities below. Naming
