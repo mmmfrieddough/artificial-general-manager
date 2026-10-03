@@ -2013,8 +2013,8 @@ def build_server(
     ) -> TransactionCheckRow:
         """Whether this add/drop pair can be made from where your roster stands.
 
-        `add` and `drop` are ESPN player ids, as `espn_get_available_players`
-        and `espn_get_roster` carry them. Either may be empty: a drop alone and
+        `add` and `drop` are ESPN player ids, as `espn_find_players` and
+        `espn_get_roster` carry them. Either may be empty: a drop alone and
         an add alone are both transactions this answers about, and the second
         is legal only while the roster has a place free.
 
@@ -2203,8 +2203,8 @@ def build_server(
         `sides` is exactly two, each naming a team and what it gives up:
         `sends` to the other side, `drops` to make room, and `adds` taken on
         from outside the trade to fill a place the exchange leaves open. Player
-        ids are as `espn_get_roster` and `espn_get_available_players` carry
-        them and team ids are ESPN's own, so either side may be yours, neither
+        ids are as `espn_get_roster` and `espn_find_players` carry them and
+        team ids are ESPN's own, so either side may be yours, neither
         has to be, and the answer has the same shape for both.
 
         Each side is answered on the roster it would be left holding.
