@@ -50,6 +50,9 @@ still to come, through NFL week 18 even where the league ends sooner, so before
 the season it is the whole season. A week ESPN expects
 the player to miss adds nothing to it [PROJ-C09 · observed].
 
+ESPN publishes a weekly projection ahead of time for every week through NFL
+week 18, not only for the week being played [PROJ-C11 · observed].
+
 ## Concepts and terminology
 
 A **weekly projection** forecasts one scoring period. A **season projection**
@@ -138,3 +141,4 @@ describes any rest-of-season surface [PROJ-C08 · unresolved].
 | PROJ-C08 | unresolved | — | Weekly methodology, in-season role adjustment, and rest-of-season surface unpublished. |
 | PROJ-C09 | observed | SRC-OBS-SEASONPROJ-20260930 | The season projection is the total of the weekly projections for the weeks still to come, week 18 included, so the full season before it starts; a missed week adds nothing, and a D/ST's is not that sum. |
 | PROJ-C10 | observed | SRC-OBS-SEASONPROJ-20260930 | ESPN's rest-of-season record is built the same way but has gone weeks without updating. |
+| PROJ-C11 | observed | SRC-OBS-SEASONPROJ-20260930 | A weekly projection is published ahead of time for every week through 18. |
