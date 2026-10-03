@@ -595,9 +595,7 @@ class DraftResultPick:
     round_pick_number: int
     team_id: int
     player_id: int
-    name: str
-    position: str
-    pro_team: str
+    name: str | None
     slot: str
     made_by: str
 
@@ -613,16 +611,13 @@ def _draft_result_pick(
     pick: DraftPick, players: Mapping[int, NamedPlayer]
 ) -> DraftResultPick:
     made = pick.auto_draft_type_id
-    player = _named(players, pick.player_id)
     return DraftResultPick(
         overall_pick_number=pick.overall_pick_number,
         round_number=pick.round_number,
         round_pick_number=pick.round_pick_number,
         team_id=pick.team_id,
         player_id=pick.player_id,
-        name=player.name,
-        position=player.position,
-        pro_team=player.pro_team,
+        name=_named(players, pick.player_id).name,
         slot=slot_name(LINEUP_SLOT_NAMES, pick.lineup_slot_id),
         made_by=AUTO_DRAFT_NAMES.get(made, f"auto draft type {made}"),
     )
@@ -681,9 +676,9 @@ class RemainingSchedule:
 class TransactionMove:
     action: str
     player_id: int
-    name: str
-    position: str
-    pro_team: str
+    name: str | None
+    position: str | None
+    pro_team: str | None
     from_team_id: int
     from_team: str | None
     to_team_id: int
@@ -819,13 +814,8 @@ def _fixture(
 
 
 def _named(players: Mapping[int, NamedPlayer], player_id: int) -> NamedPlayer:
-    """A player ESPN returned nothing for keeps his id and reads as unknown
-    rather than as someone."""
     return players.get(player_id) or NamedPlayer(
-        player_id=player_id,
-        name=f"player {player_id}",
-        position="unknown",
-        pro_team="unknown",
+        player_id=player_id, name=None, position=None, pro_team=None
     )
 
 
@@ -975,19 +965,21 @@ def _trade(
                 outcome=outcome,
                 settled_at=max(happened_at(answer) for answer in deciding),
             )
-    # An acceptance is the one record ESPN writes with no status at all.
-    acceptances = answered(TRADE_ACCEPTED, None)
-    if acceptances:
+    # Anything else answers a trade waiting out its review: its acceptance, the
+    # one record ESPN writes with no status, or a vote cast on it, whose own
+    # EXECUTED says only that the vote was cast.
+    if answers:
+        acceptances = answered(TRADE_ACCEPTED, None)
         return _Activity(
             transaction_id=transaction_id,
             kind="trade",
             record=offer,
             outcome="accepted",
-            due_at=acceptances[-1].processed_at or offer.processed_at,
-        )
-    if answers:
-        return _as_recorded(
-            offer, answers[-1], kind="trade", transaction_id=transaction_id
+            due_at=(
+                acceptances[-1].processed_at or offer.processed_at
+                if acceptances
+                else None
+            ),
         )
     return _Activity(
         transaction_id=transaction_id, kind="trade", record=offer, outcome="pending"
@@ -1570,7 +1562,7 @@ def build_server(
         team_id: int | None = None,
         player_id: int | None = None,
         since_week: Annotated[int | None, Field(ge=1)] = None,
-        limit: Annotated[int, Field(ge=1, le=50)] = 15,
+        limit: Annotated[int, Field(ge=1, le=20)] = 15,
     ) -> tuple[ActivityRow, ...]:
         """What the league has done, one row per move, newest first.
 
@@ -1886,25 +1878,19 @@ def build_server(
         )
 
     @server.tool()
-    async def espn_get_draft_board() -> tuple[NamedPlayer, ...]:
-        """The draft list ESPN holds for this team, in the order it holds it,
-        each player named beside his `player_id`.
+    async def espn_get_draft_board() -> tuple[int, ...]:
+        """The draft list ESPN holds for this team, in the order it holds it.
 
         Empty where ESPN is storing no list. This is what settles a write ESPN
         never acknowledged; sending the list again is not.
         """
         installation = read_installation()
-        board = await read_draft_board(
+        return await read_draft_board(
             espn,
             season=installation.season,
             league_id=installation.league_id,
             team_id=installation.team_id,
         )
-        if not board:
-            return ()
-        names = await league_names(installation, holders=False)
-        players = await named_players(installation, names, board)
-        return tuple(_named(players, player_id) for player_id in board)
 
     @server.tool()
     async def espn_get_draft_results() -> DraftResults:
@@ -1919,9 +1905,8 @@ def build_server(
         row spells it, and `made_by` is the mechanism ESPN recorded against the
         pick: `owner`, `commissioner`, `autopick from queue`, or `autopick from
         rankings`. An id nothing here has decoded keeps its number instead, as
-        `slot 22` or `auto draft type 9`. `name`, `position` and `pro_team`
-        name the player picked, and `team_id` matches a row of
-        `espn_get_standings`.
+        `slot 22` or `auto draft type 9`. `name` names the player picked, and
+        `team_id` matches a row of `espn_get_standings`.
         """
         installation = read_installation()
         record = await read_draft_record(

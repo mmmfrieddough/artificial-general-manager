@@ -34,8 +34,6 @@ LEAGUE_BODY = league_body(scoring_period=1, lineup_slot_counts={"0": 1, "20": 5}
 
 PLAYERS_BODY = named_players_body(
     {
-        4429795: ("Gale Gibbs", 2, DETROIT),
-        3139477: ("Quinn Passer", 1, KANSAS_CITY),
         4429798: ("Tyler Tightend", 4, DETROIT),
         4429797: ("Rory Runner", 2, KANSAS_CITY),
     }
@@ -180,8 +178,6 @@ def test_a_pick_reaches_the_agent_as_the_seat_it_filled() -> None:
             "team_id": TEAM_ID + 3,
             "player_id": 4429798,
             "name": "Tyler Tightend",
-            "position": "TE",
-            "pro_team": "DET",
             "slot": "TE",
             "made_by": "owner",
         }
@@ -212,17 +208,12 @@ def test_an_id_nothing_has_decoded_keeps_its_number() -> None:
     ]
     # ESPN returned nothing for the first pick's player, and a name made up
     # for him would read as one it did.
-    assert [
-        (pick["name"], pick["position"], pick["pro_team"]) for pick in results["picks"]
-    ] == [
-        ("player 4429796", "unknown", "unknown"),
-        ("Rory Runner", "RB", "KC"),
-    ]
+    assert [pick["name"] for pick in results["picks"]] == [None, "Rory Runner"]
 
 
 @pytest.mark.usefixtures("configured")
 def test_a_stored_board_comes_back_in_the_order_espn_holds_it() -> None:
-    stored = naming(
+    stored = answer(
         {
             "id": TEAM_ID,
             "draftStrategy": {
@@ -231,22 +222,7 @@ def test_a_stored_board_comes_back_in_the_order_espn_holds_it() -> None:
         }
     )
 
-    assert structured(stored, "espn_get_draft_board") == {
-        "result": [
-            {
-                "player_id": 4429795,
-                "name": "Gale Gibbs",
-                "position": "RB",
-                "pro_team": "DET",
-            },
-            {
-                "player_id": 3139477,
-                "name": "Quinn Passer",
-                "position": "QB",
-                "pro_team": "KC",
-            },
-        ]
-    }
+    assert structured(stored, "espn_get_draft_board") == {"result": [4429795, 3139477]}
 
 
 @pytest.mark.usefixtures("configured")

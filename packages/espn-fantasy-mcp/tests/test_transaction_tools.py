@@ -482,6 +482,34 @@ def test_an_answer_whose_transaction_lies_in_a_week_not_read_is_still_a_row() ->
     )
 
 
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        pytest.param({"since_week": CURRENT_WEEK}, id="since-week-past-the-offer"),
+        pytest.param({"limit": 1}, id="default-read-stopping-early"),
+    ],
+)
+def test_a_veto_vote_alone_reads_as_a_trade_still_in_review(
+    arguments: dict[str, Any],
+) -> None:
+    """A vote carries EXECUTED for itself, and one vote ends nothing where the
+    league needs more. Read alone it would report a trade that never moved a
+    player as one that did."""
+    history = {
+        3: [filed | {"scoringPeriodId": 3} for filed in (OFFER, ACCEPTANCE)],
+        CURRENT_WEEK: [VETO],
+    }
+
+    (row,) = activity(history, **arguments)
+
+    assert (row["transaction_id"], row["kind"], row["outcome"]) == (
+        "offer",
+        "trade",
+        "accepted",
+    )
+    assert row["settled_at"] is None
+
+
 def weekly_adds() -> dict[int, list[dict[str, Any]]]:
     return {
         week: [

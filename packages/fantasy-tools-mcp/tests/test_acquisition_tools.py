@@ -309,3 +309,27 @@ def test_a_resolved_claim_keeps_its_bid_and_takes_the_outcome(
     assert resolved["bid"] == 15
     assert resolved["status"] == "EXECUTED"
     assert context["bids_seen"] == 2
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_claim_on_a_player_espn_no_longer_lists_is_still_a_bid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A season's history outlives the pool, and refusing the whole answer over
+    # one old claim loses every comparable beside it.
+    gone = 999999
+    monkeypatch.setattr(
+        league_fixture,
+        "HISTORY",
+        [
+            claim(
+                "history-1", team_id=OTHER_TEAM_ID, bid=15, add=gone, status="EXECUTED"
+            )
+        ],
+    )
+
+    (bid,) = call(FAB, on_budget())["bids"]
+
+    assert bid["adds"] == [
+        {"player_id": gone, "name": None, "position": None, "pro_team": None}
+    ]

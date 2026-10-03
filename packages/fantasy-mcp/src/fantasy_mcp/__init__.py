@@ -15,9 +15,11 @@ class NamedPlayer:
     the owner knows him by."""
 
     player_id: int
-    name: str
-    position: str
-    pro_team: str
+    name: str | None
+    """None, with `position` and `pro_team`, for a player ESPN returned nothing for."""
+
+    position: str | None
+    pro_team: str | None
 
 
 class Server(MCPServer[Any]):

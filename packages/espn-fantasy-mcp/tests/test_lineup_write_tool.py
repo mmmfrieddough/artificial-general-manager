@@ -171,8 +171,8 @@ def test_a_change_espn_took_is_reported_taken_when_its_players_cannot_be_named()
 
     assert (result["outcome"], result["transaction_id"]) == ("accepted", FILED)
     assert [(move["player_id"], move["name"]) for move in result["moves"]] == [
-        (STARTING_BACK, f"player {STARTING_BACK}"),
-        (BENCHED_BACK, f"player {BENCHED_BACK}"),
+        (STARTING_BACK, None),
+        (BENCHED_BACK, None),
     ]
 
 

@@ -398,11 +398,11 @@ class MarketRow:
 @dataclass(frozen=True)
 class RankedAvailable:
     player_id: int
-    name: str
+    name: str | None
     position: str
     """The position he is priced at, named as `markets` names it."""
 
-    pro_team: str
+    pro_team: str | None
     projection: float
     value_over_replacement: float
 
@@ -1205,7 +1205,7 @@ def _bids(
             team_id=record.team_id,
             bid=record.bid_amount,
             adds=tuple(
-                named_players[item.player_id]
+                NamedPlayer(**_named_fields(named_players, item.player_id))
                 for item in record.items
                 if item.action == ADDED
             ),
@@ -2656,7 +2656,7 @@ def build_server(
             *await read_transactions(espn, season=season, league_id=league_id),
         ]
         claims = waiver_claims(records)
-        added = await players_by_id(
+        added = await named_as_read(
             installation,
             sorted(
                 {
@@ -2666,7 +2666,6 @@ def build_server(
                     if item.action == ADDED
                 }
             ),
-            scoring_period=_period(league),
         )
         committed = sum(
             record.bid_amount
@@ -2686,13 +2685,7 @@ def build_server(
             minimum_bid=league.acquisition.minimum_bid,
             committed=committed,
             teams=tuple(_team_budget(team) for team in standing),
-            bids=_bids(
-                claims,
-                records,
-                _named_all(
-                    added.values(), await read_nfl_season_schedule(espn, season=season)
-                ),
-            ),
+            bids=_bids(claims, records, added),
             bids_seen=len(claims),
         )
 
