@@ -2009,16 +2009,29 @@ read on September 29:
   September 28, 422 of 422 on September 29 and on September 30, and 433 of 433
   on October 2. On September 29 only 19 of the 422
   also fit the weeks 1 to 18 sum.
-- Stat `210` is the sum of the weekly records' `210`: 1 for a week the player is
-  expected to play, 0.5 for one he is listed questionable for, and 0 for one he
-  is expected to miss through injury, suspension or a bye, except for the four
-  quarterbacks below. A missed week is a
+- Stat `210` is the sum of the weekly records' `210`, except for the four
+  quarterbacks below. A weekly record carries 1 for a week ESPN expects the
+  player to play, 0.5 for one it treats as uncertain, and none for one it
+  expects him to miss through injury, suspension or a bye. A missed week is a
   record with `appliedTotal` 0.0 and no components, which is what A.J. Brown's
   weeks 2 to 7 are on September 29, as they were on September 15.
   `appliedAverage` is `appliedTotal` over stat `210` rounded down, at every read.
-- A questionable week keeps its full projected points: against the nearest full
+- A week at 0.5 keeps its full projected points: against the nearest full
   projection of the same player-week, the median ratio is 1.000 over 139 pairs.
   It lowers the game count and so raises the average, not the total.
+- **Observed: the weekly record follows ESPN's own expectation, not the
+  designation.** Across the deployed host's pool reads from September 5 to
+  October 3, counting each player's current-week record once per change, a
+  player listed `QUESTIONABLE` carried 0.5 in 179 cases, 1 in 183 and a zero
+  record in 79; `DOUBTFUL` carried a zero record in 52 and a projection in 10;
+  `OUT` a zero record in 151 and a projection in 60. A.J. Brown was listed `OUT`
+  on September 9 with a full week 1 projection, and played. Two of the
+  projections beside an exclusion are near zero with stat `210` at 1, which reads
+  as a minimal role rather than an absence: TreVeyon Henderson at 0.01 for week
+  1 while `OUT`, and Savion Williams at 0.43 while on injured reserve.
+  `injuryStatus` is one field per player, so near a turnover it can describe the
+  game just played rather than the next. How the two move together is what the
+  projection recorder's status log, from October 3, is for.
 - A week already played stays in at its projection, not its result, until the
   window moves past it.
 - Before the season the record is the projection guide's line: on September 9
