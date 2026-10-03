@@ -1177,6 +1177,14 @@ of the three accounts. `type` therefore describes the stage a view is showing
 rather than a property of the transaction, and correlating records across the
 two views on `type` mismatches.
 
+**Observed October 3, 2026**, reading the test league's history a period at a
+time through the development installation's account. Another team's waiver
+claim never appeared as the claim itself, but the record ESPN's nightly run
+wrote for it did, and so did the record its cancellation wrote. Another team's
+offers appeared only through their withdrawal records. So a record answering
+another can be present while the record it answers is not, and a reader that
+folds answers into what they answer has to stand without the original.
+
 ### 7.5 Resolving a transaction never touches the original
 
 **Observed** on every outcome a transaction has: a decline, a veto, a waiver
