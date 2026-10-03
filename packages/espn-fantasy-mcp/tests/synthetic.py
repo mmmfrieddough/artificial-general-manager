@@ -163,8 +163,6 @@ def rosters_body(teams: dict[int, dict[int, int]]) -> dict[str, Any]:
 
 
 def named_players_body(players: dict[int, tuple[str, int, int]]) -> dict[str, Any]:
-    """A `kona_player_info` body carrying only what names a player: each id's
-    full name, `defaultPositionId` and NFL team."""
     return {
         "players": [
             {

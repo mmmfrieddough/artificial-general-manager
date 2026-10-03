@@ -360,7 +360,6 @@ class _LeagueNames:
     nfl: NflSeasonSchedule
     current_scoring_period: int
     season_periods: range
-    """The league's own season, first scoring period to final."""
 
 
 def _seat_list(seats: Mapping[str, int]) -> str:
@@ -711,7 +710,6 @@ ACTIVITY_KINDS: Mapping[str, ActivityKind] = {
     "ROSTER": "lineup",
     DRAFT_PICK: "draft",
 }
-"""The kind of move each root record's stage files, in the agent's words."""
 
 DEFAULT_ACTIVITY_KINDS: tuple[ActivityKind, ...] = ("add_drop", "waiver_claim", "trade")
 """What a question about the league's activity is nearly always about. A
@@ -1007,13 +1005,9 @@ def _activity(
 
 
 def _unread_root(transaction_id: str, answers: Sequence[Transaction]) -> _Activity:
-    """A row for a transaction whose own record lies in a period not read,
-    built from what answered it.
-
-    A mirror repeats the transaction's own team and moves, where a decline or
-    a veto is filed by whoever made it, so a mirror stands in where there is
-    one.
-    """
+    """A row built from what answered a transaction whose own record was not
+    read. A mirror repeats its team and moves where a decline or a vote carries
+    whoever cast it, so a mirror stands in where there is one."""
     mirrors = [
         answer
         for answer in answers
@@ -1029,12 +1023,8 @@ def _unread_root(transaction_id: str, answers: Sequence[Transaction]) -> _Activi
 
 
 def _activities(records: Iterable[Transaction]) -> list[_Activity]:
-    """One row per root record, with what answered it folded in.
-
-    Resolving a transaction writes new records naming it rather than changing
-    it, so a root's own status says where it started and never where it
-    stands.
-    """
+    """One row per root record, with what answered it folded in: resolving a
+    transaction writes new records naming it rather than changing it."""
     ordered = sorted(records, key=lambda record: record.proposed_at)
     read = {record.transaction_id for record in ordered}
     answered = resolutions(ordered)
@@ -1566,9 +1556,8 @@ def build_server(
     ) -> tuple[ActivityRow, ...]:
         """What the league has done, one row per move, newest first.
 
-        The history, read the way ESPN's Recent Activity reads. What is still
-        waiting on an answer or a run is `espn_get_pending_transactions`,
-        which is the dependable view of that.
+        What is still waiting on an answer or a run is
+        `espn_get_pending_transactions`, which is the dependable view of that.
 
         `kinds` picks what to show: `add_drop` (a free-agent add, a drop, or
         both at once), `waiver_claim`, `trade`, `lineup` and `draft`. Left
@@ -1599,15 +1588,15 @@ def build_server(
 
         `team_id` and `team_name` are the team that filed it, and `is_yours`
         marks this installation's own, so an offer made to you is another
-        team's row. `scoring_period` is the week it is filed under.
+        team's row.
 
-        `filed_at` is when it was filed and `settled_at` when its outcome
-        happened, null while pending or accepted. Rows are ordered by
-        `settled_at`, or `filed_at` where nothing has settled, so a claim
-        filed last week and granted last night counts as last night. `due_at`
-        is when ESPN is due to act: the run a pending claim processes at, or
-        the end of an accepted trade's review, when it executes unless a veto
-        ends it first. It is null otherwise, and wherever ESPN publishes none.
+        `settled_at` is when its outcome happened, null while pending or
+        accepted. Rows are ordered by `settled_at`, or `filed_at` where nothing
+        has settled, so a claim filed last week and granted last night counts
+        as last night. `due_at` is when ESPN is due to act: the run a pending
+        claim processes at, or the end of an accepted trade's review, when it
+        executes unless a veto ends it first. It is null otherwise, and
+        wherever ESPN publishes none.
 
         `bid_amount` is null where this league does not acquire on a budget.
         Where it does, ESPN carries it on every row including a trade, where
@@ -1932,8 +1921,7 @@ def build_server(
         limit: Annotated[int, Field(ge=1, le=MAX_LISTED_PLAYERS)] = 10,
         offset: Annotated[int, Field(ge=0)] = 0,
     ) -> PlayerList:
-        """The league's players list, filtered and sorted the way the site's
-        Players page is.
+        """The league's players list, filtered and sorted.
 
         What answers who is the best available at a position, who sits on
         waivers, and which id belongs to a name you have. `espn_get_player` is
@@ -1961,11 +1949,8 @@ def build_server(
         `sort` orders each group highest first: `rest_of_season` by
         `rest_of_season_projection`, `week` by `projected_points`, `owned` by
         `percent_owned`. A player with no figure for the sort comes last, and
-        ties go by `player_id`, so the order holds between calls.
-
-        `matched` is how many players the group's filters matched before
-        paging, and `more_available` whether any remain past this page. Reach
-        them with `offset` rather than a larger `limit`.
+        ties go by `player_id`, so the order holds between calls: reach the
+        rest of a group with `offset` rather than a larger `limit`.
 
         `status` is `free agent`, `waivers`, or `rostered`: a free agent is
         added outright and a player on waivers is claimed. `waiver_clears_at`
@@ -2095,14 +2080,10 @@ def build_server(
         `espn_find_players`, a roster, or any other result naming him, and a
         defence carries a negative one. An id ESPN does not know is refused.
 
-        `status` is `free agent`, `waivers`, or `rostered`, and `fantasy_team`
-        names the team holding him. `waiver_clears_at` is set on a player on
-        waivers alone: the waiver run a claim on him processes at, after which
-        he can be added outright. `percent_owned` is the share of all ESPN
-        leagues rostering him: who the market rates, not a forecast.
+        `status`, `waiver_clears_at`, `fantasy_team`, `percent_owned`,
+        `injury`, `rest_of_season_projection` and `age_seconds` read as
+        `espn_find_players` describes them.
 
-        `injury` is ESPN's designation, absent on every defence and on players
-        it publishes none for, which is unknown rather than available.
         `eligible` is where this league's lineup could start him, which
         `position` does not settle: the flex slots admit different sets. A
         slot ESPN defines and this does not name arrives as `slot 22`. `locks`
@@ -2118,12 +2099,6 @@ def build_server(
         `current_period_points` is what he has scored in that week so far,
         null before his game. `season_points` is what he has scored this
         season, a game already played this week included.
-        `rest_of_season_projection` is the total of ESPN's weekly projections
-        for the weeks still to come, through NFL week 18 even where this
-        league's season ends sooner, so before the season it is the whole
-        season. It allows nothing for injuries still to come, and a week ESPN
-        expects him to miss adds nothing. A defence's is ESPN's projection over
-        the whole stretch rather than the sum of its weeks.
 
         `weeks` runs over this league's season, first scoring period to final.
         `game` is what his NFL team does that week, in the shape
@@ -2133,10 +2108,7 @@ def build_server(
 
         **A figure of null is unknown, never zero.** ESPN sends a total of zero
         for a figure it holds no data for, and this reports that as null. A
-        week really worth nothing is a real zero, and a total can be negative.
-
-        `age_seconds` is how long ago ESPN last confirmed these figures. Zero
-        is a figure ESPN stands behind now, and anything above it was reused.
+        week really worth nothing is a real zero.
         """
         installation = read_installation()
         names = await league_names(installation)
@@ -2170,12 +2142,11 @@ def build_server(
         compare players across weeks or to look ahead.
 
         ESPN publishes a projection for every NFL week through week 18, past
-        the end of this league's season where that comes sooner. `player_ids`
-        names 1 to 10 players, as any other result names them, and an id ESPN
-        does not know is refused. `weeks` names the NFL weeks wanted, 1 to 18,
-        and they come back in week order. **Each week named costs a read of
-        ESPN**, however many players it covers, so name the weeks the question
-        needs rather than the whole season.
+        the end of this league's season where that comes sooner. An id ESPN
+        does not know is refused, and the weeks come back in week order.
+        **Each week named costs a read of ESPN**, however many players it
+        covers, so name the weeks the question needs rather than the whole
+        season.
 
         `projected_points` is ESPN's pregame projection for that week under
         this league's scoring. It is null where ESPN holds none, which is
@@ -2184,14 +2155,8 @@ def build_server(
         gives one a positive projection even in its bye week, so read `game`
         beside the figure, which says `bye` that week.
 
-        `game` is what his NFL team does that week, in the shape
-        `espn_find_players` describes.
-
-        `rest_of_season_projection` is the total of ESPN's weekly projections
-        for the weeks still to come, through NFL week 18, so before the season
-        it is the whole season. It allows nothing for injuries still to come,
-        and a week ESPN expects him to miss adds nothing. A defence's is ESPN's
-        projection over the whole stretch rather than the sum of its weeks.
+        `game` and `rest_of_season_projection` read as `espn_find_players`
+        describes them.
         """
         installation = read_installation()
         season = installation.season
@@ -2316,9 +2281,9 @@ def build_server(
 
         `moves` is what the change does, each player named beside his
         `player_id`, and a dry run reports it having sent nothing. Only the
-        players it names are touched. It is empty where the
-        lineup already stands as asked, and empty too where this installation
-        permits no writes.
+        players it names are touched. It is empty where the lineup already
+        stands as asked, and empty too where this installation permits no
+        writes.
 
         Four outcomes come back and they ask different things of you:
 
@@ -2455,7 +2420,8 @@ def build_server(
         with the moment it lapses as `expires_at`.
 
         `offer` is what the trade moves, each player named beside his
-        `player_id`, and a dry run reports it having sent nothing. It is empty where this installation permits no writes.
+        `player_id`, and a dry run reports it having sent nothing. It is empty
+        where this installation permits no writes.
 
         Four outcomes come back and they ask different things of you:
 

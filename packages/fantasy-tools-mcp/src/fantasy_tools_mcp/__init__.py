@@ -214,9 +214,6 @@ class LineupProblemRow:
     """Nothing where the fault is a slot's rather than a player's."""
 
     name: str | None
-    """Nothing beside a missing `player_id`, and beside one ESPN knows no
-    player by. `position` and `pro_team` go with it."""
-
     position: str | None
     pro_team: str | None
     slot: str | None
@@ -283,8 +280,7 @@ class ScenarioReport:
 class TransactionProblemRow:
     fault: str
     player_id: int | None
-    """Nothing where the fault is the roster's rather than a player's, and the
-    name, position and club beside it with it."""
+    """Nothing where the fault is the roster's rather than a player's."""
 
     name: str | None
     position: str | None
@@ -346,8 +342,7 @@ class TradeProblemRow:
     fault: str
     team_id: int | None
     player_id: int | None
-    """Nothing where the fault is a side's or the league's rather than a
-    player's, and the name, position and club beside it with it."""
+    """Nothing where the fault is a side's or the league's, not a player's."""
 
     name: str | None
     position: str | None
