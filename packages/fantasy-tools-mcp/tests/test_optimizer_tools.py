@@ -99,10 +99,13 @@ def test_a_scenario_carries_the_players_it_names() -> None:
     assert fallback["cost"] == pytest.approx((150 - 100) / WEEKS)
     assert held(forced["lineup"]["placements"], "FLEX") == {BENCH_RUNNER}
     assert forced["cost"] == pytest.approx((150 - 100) / WEEKS)
-    assert compared["baseline"]["placements"] == [
-        {"slot": "QB", "player_id": LOCKED_QUARTERBACK},
-        {"slot": "RB", "player_id": RUNNER},
-        {"slot": "FLEX", "player_id": FLEX_RUNNER},
+    assert [
+        (seat["slot"], seat["player_id"], seat["name"], seat["position"])
+        for seat in compared["baseline"]["placements"]
+    ] == [
+        ("QB", LOCKED_QUARTERBACK, "Player 101", "QB"),
+        ("RB", RUNNER, "Player 102", "RB"),
+        ("FLEX", FLEX_RUNNER, "Player 103", "RB"),
     ]
 
 
@@ -120,5 +123,12 @@ def test_a_total_over_a_seat_carrying_no_figure_reaches_the_agent_as_nothing() -
     assert BENCH_RUNNER in {p["player_id"] for p in forced["lineup"]["placements"]}
     assert forced["lineup"]["recommended_points"] is None
     assert forced["lineup"]["gain"] is None
-    assert forced["lineup"]["unprojected"] == [BENCH_RUNNER]
+    assert forced["lineup"]["unprojected"] == [
+        {
+            "player_id": BENCH_RUNNER,
+            "name": "Player 104",
+            "position": "RB",
+            "pro_team": "DET",
+        }
+    ]
     assert forced["cost"] is None

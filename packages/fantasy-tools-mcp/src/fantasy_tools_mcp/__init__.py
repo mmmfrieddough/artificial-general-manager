@@ -7,14 +7,16 @@ than one tool result and a kickoff no read publishes are both reachable.
 """
 
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from importlib.metadata import version
+from typing import Any
 
 from espn_fantasy import (
     BENCH_SLOT,
     INJURED_RESERVE_SLOT,
+    POSITION_NAMES,
     League,
     NflSeasonSchedule,
     Player,
@@ -45,16 +47,17 @@ from fantasy_engine import (
     BaselineError,
     BindingDeadline,
     BoardCandidate,
+    BoardEntry,
     BudgetStanding,
     ClaimAllocation,
     CoveragePlayer,
-    Deviation,
     DraftedPick,
     Holding,
     Horizon,
     LineupCandidate,
     Move,
     OptimalLineup,
+    PlaceDisagreement,
     Placement,
     PlayerGame,
     PoolRanking,
@@ -63,9 +66,9 @@ from fantasy_engine import (
     PositionMarket,
     RosterChange,
     RosterPlayer,
-    RosterRanking,
     Scenario,
     SeasonProjection,
+    Standing,
     TradeCheck,
     TradedPlayer,
     TradeTeam,
@@ -95,7 +98,7 @@ from fantasy_engine import (
     validate_transaction,
     waiver_order,
 )
-from fantasy_mcp import Server
+from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
     EspnPlayerStatus,
     Installation,
@@ -148,6 +151,47 @@ class DraftBoardBuild:
 
 
 @dataclass(frozen=True)
+class BoardEntryRow(NamedPlayer):
+    rank: int
+    expected_points: float
+    draft_rank: int | None
+    value: float
+
+
+@dataclass(frozen=True)
+class DeviationRow:
+    overall_pick_number: int
+    taken: BoardEntryRow | None
+    """Nothing where the player was never on the board, which is an absence of
+    value rather than a low one."""
+
+    best_available: BoardEntryRow
+    value_forgone: float | None
+
+
+@dataclass(frozen=True)
+class LineupValueRow:
+    starters: tuple[NamedPlayer, ...]
+    starting_points: float
+    bench_points: float
+    points: float
+
+
+@dataclass(frozen=True)
+class StandingRow:
+    team_id: int
+    lineup: LineupValueRow
+    gap_to_leader: float
+
+
+@dataclass(frozen=True)
+class RosterRankingRow:
+    adjusted: tuple[StandingRow, ...]
+    raw: tuple[StandingRow, ...]
+    disagreements: tuple[PlaceDisagreement, ...]
+
+
+@dataclass(frozen=True)
 class SlotPlacement:
     slot: str
     player_id: int | None
@@ -156,15 +200,27 @@ class SlotPlacement:
 
 
 @dataclass(frozen=True)
+class PlacedPlayer(NamedPlayer):
+    """A seat as an answer fills it, which `espn_set_lineup` and
+    `fantasy_validate_lineup_change` both take as it stands."""
+
+    slot: str
+
+
+@dataclass(frozen=True)
 class LineupProblemRow:
     fault: str
     player_id: int | None
+    """Nothing where the fault is a slot's rather than a player's."""
+
+    name: str | None
+    position: str | None
+    pro_team: str | None
     slot: str | None
 
 
 @dataclass(frozen=True)
-class MoveRow:
-    player_id: int
+class MoveRow(NamedPlayer):
     from_slot: str | None
     to_slot: str | None
 
@@ -172,9 +228,9 @@ class MoveRow:
 @dataclass(frozen=True)
 class DeadlineRow:
     at: datetime | None
-    players: tuple[int, ...]
-    locked: tuple[int, ...]
-    unscheduled: tuple[int, ...]
+    players: tuple[NamedPlayer, ...]
+    locked: tuple[NamedPlayer, ...]
+    unscheduled: tuple[NamedPlayer, ...]
 
 
 @dataclass(frozen=True)
@@ -188,7 +244,7 @@ class LineupCheck:
 
 @dataclass(frozen=True)
 class LineupOptimum:
-    placements: tuple[SlotPlacement, ...]
+    placements: tuple[PlacedPlayer, ...]
     changes: tuple[MoveRow, ...]
     total_points: float | None
     recommended_points: float | None
@@ -196,7 +252,7 @@ class LineupOptimum:
     gain: float | None
     locked_points: float | None
     vacant: tuple[str, ...]
-    unprojected: tuple[int, ...]
+    unprojected: tuple[NamedPlayer, ...]
     deadline: DeadlineRow
 
 
@@ -224,6 +280,11 @@ class ScenarioReport:
 class TransactionProblemRow:
     fault: str
     player_id: int | None
+    """Nothing where the fault is the roster's rather than a player's."""
+
+    name: str | None
+    position: str | None
+    pro_team: str | None
 
 
 @dataclass(frozen=True)
@@ -257,8 +318,7 @@ class RosterChangeReport:
 
 
 @dataclass(frozen=True)
-class PlayerCostRow:
-    player_id: int
+class PlayerCostRow(NamedPlayer):
     cost: float | None
 
 
@@ -282,6 +342,11 @@ class TradeProblemRow:
     fault: str
     team_id: int | None
     player_id: int | None
+    """Nothing where the fault is a side's or the league's, not a player's."""
+
+    name: str | None
+    position: str | None
+    pro_team: str | None
 
 
 @dataclass(frozen=True)
@@ -328,7 +393,11 @@ class MarketRow:
 @dataclass(frozen=True)
 class RankedAvailable:
     player_id: int
+    name: str | None
     position: str
+    """The position he is priced at, named as `markets` names it."""
+
+    pro_team: str | None
     projection: float
     value_over_replacement: float
 
@@ -351,7 +420,20 @@ class CoverageRow:
     startable: int
     required: int
     coverage: int
+    players: tuple[NamedPlayer, ...]
+
+
+@dataclass(frozen=True)
+class SurveyRow:
+    team_id: int
+    position: str
+    scoring_period: int
+    startable: int
+    required: int
+    coverage: int
     players: tuple[int, ...]
+    """Ids alone, since a survey naming every player outgrows one answer.
+    `fantasy_calculate_coverage_horizon` names them for one team."""
 
 
 @dataclass(frozen=True)
@@ -365,7 +447,7 @@ class CoverageHorizon:
 @dataclass(frozen=True)
 class MarketSurvey:
     markets: tuple[MarketRow, ...]
-    rows: tuple[CoverageRow, ...]
+    rows: tuple[SurveyRow, ...]
     weeks: tuple[int, ...]
     required: Mapping[str, int]
     pool_size: int
@@ -408,7 +490,7 @@ class ObservedBid:
     transaction_id: str
     team_id: int
     bid: int
-    adds: tuple[int, ...]
+    adds: tuple[NamedPlayer, ...]
     status: str | None
     filed_at: datetime
 
@@ -435,6 +517,8 @@ class LineupReads:
 
     starting: Mapping[int, int]
     players: tuple[LineupCandidate, ...]
+    named_players: Mapping[int, NamedPlayer]
+    """Everyone on the roster, injured reserve included."""
 
     def slot_id(self, named: str) -> int:
         if named not in self.slot_ids:
@@ -468,11 +552,56 @@ class TransactionReads:
     """The named players this team does not hold, as a lineup could place
     them."""
 
+    named_players: Mapping[int, NamedPlayer]
+    """The roster and every player the transaction names."""
 
-def _move_rows(reads: LineupReads, moves: Sequence[Move]) -> tuple[MoveRow, ...]:
+
+def _named(player: Player, schedule: NflSeasonSchedule) -> NamedPlayer:
+    """A club the schedule does not carry, which is where ESPN lists a free
+    agent with none, reads as the id he is listed under."""
+    pro_team = schedule.teams.get(player.pro_team_id)
+    return NamedPlayer(
+        player_id=player.player_id,
+        name=player.name,
+        position=POSITION_NAMES.get(
+            player.default_position_id, f"position {player.default_position_id}"
+        ),
+        pro_team=(
+            f"NFL team {player.pro_team_id}" if pro_team is None else pro_team.abbrev
+        ),
+    )
+
+
+def _named_all(
+    players: Iterable[Player], schedule: NflSeasonSchedule
+) -> dict[int, NamedPlayer]:
+    return {player.player_id: _named(player, schedule) for player in players}
+
+
+def _named_fields(
+    named_players: Mapping[int, NamedPlayer], player_id: int | None
+) -> dict[str, Any]:
+    """The player fields of a row that may be about nobody, or about an id
+    ESPN knows no player by."""
+    named = None if player_id is None else named_players.get(player_id)
+    if named is None:
+        return {
+            "player_id": player_id,
+            "name": None,
+            "position": None,
+            "pro_team": None,
+        }
+    return vars(named)
+
+
+def _move_rows(
+    reads: LineupReads,
+    named_players: Mapping[int, NamedPlayer],
+    moves: Sequence[Move],
+) -> tuple[MoveRow, ...]:
     return tuple(
         MoveRow(
-            player_id=move.player_id,
+            **vars(named_players[move.player_id]),
             from_slot=reads.named_or_none(move.from_slot),
             to_slot=reads.named_or_none(move.to_slot),
         )
@@ -480,32 +609,43 @@ def _move_rows(reads: LineupReads, moves: Sequence[Move]) -> tuple[MoveRow, ...]
     )
 
 
-def _deadline_row(deadline: BindingDeadline) -> DeadlineRow:
+def _deadline_row(
+    named_players: Mapping[int, NamedPlayer], deadline: BindingDeadline
+) -> DeadlineRow:
     return DeadlineRow(
         at=deadline.at,
-        players=deadline.players,
-        locked=deadline.locked,
-        unscheduled=deadline.unscheduled,
+        players=tuple(named_players[player_id] for player_id in deadline.players),
+        locked=tuple(named_players[player_id] for player_id in deadline.locked),
+        unscheduled=tuple(
+            named_players[player_id] for player_id in deadline.unscheduled
+        ),
     )
 
 
-def _optimum_row(reads: LineupReads, lineup: OptimalLineup) -> LineupOptimum:
+def _optimum_row(
+    reads: LineupReads,
+    lineup: OptimalLineup,
+    named_players: Mapping[int, NamedPlayer] | None = None,
+) -> LineupOptimum:
+    """`named_players` is the roster's own unless the lineup seats somebody
+    the roster does not hold yet."""
+    named = reads.named_players if named_players is None else named_players
     return LineupOptimum(
         placements=tuple(
-            SlotPlacement(
-                slot=reads.named(placement.slot), player_id=placement.player_id
+            PlacedPlayer(
+                **vars(named[placement.player_id]), slot=reads.named(placement.slot)
             )
             for placement in lineup.placements
         ),
-        changes=_move_rows(reads, lineup.changes),
+        changes=_move_rows(reads, named, lineup.changes),
         total_points=lineup.total_points,
         recommended_points=lineup.recommended_points,
         current_points=lineup.current_points,
         gain=lineup.gain,
         locked_points=lineup.locked_points,
         vacant=tuple(reads.named(slot) for slot in lineup.vacant),
-        unprojected=lineup.unprojected,
-        deadline=_deadline_row(lineup.deadline),
+        unprojected=tuple(named[player_id] for player_id in lineup.unprojected),
+        deadline=_deadline_row(named, lineup.deadline),
     )
 
 
@@ -538,33 +678,38 @@ def _bench_candidate(
     )
 
 
-def _check_row(check: TransactionCheck) -> TransactionCheckRow:
+def _check_row(
+    named_players: Mapping[int, NamedPlayer], check: TransactionCheck
+) -> TransactionCheckRow:
     return TransactionCheckRow(
         legal=check.legal,
         problems=tuple(
             TransactionProblemRow(
-                fault=problem.fault.value, player_id=problem.player_id
+                fault=problem.fault.value,
+                **_named_fields(named_players, problem.player_id),
             )
             for problem in check.problems
         ),
         open_spots=check.open_spots,
         open_spots_after=check.open_spots_after,
-        deadline=_deadline_row(check.deadline),
+        deadline=_deadline_row(named_players, check.deadline),
     )
 
 
-def _trade_check_row(check: TradeCheck) -> TradeCheckRow:
+def _trade_check_row(
+    named_players: Mapping[int, NamedPlayer], check: TradeCheck
+) -> TradeCheckRow:
     return TradeCheckRow(
         legal=check.legal,
         problems=tuple(
             TradeProblemRow(
                 fault=problem.fault.value,
                 team_id=problem.team_id,
-                player_id=problem.player_id,
+                **_named_fields(named_players, problem.player_id),
             )
             for problem in check.problems
         ),
-        deadline=_deadline_row(check.deadline),
+        deadline=_deadline_row(named_players, check.deadline),
     )
 
 
@@ -592,9 +737,26 @@ def _market_rows(markets: Sequence[PositionMarket]) -> tuple[MarketRow, ...]:
     )
 
 
-def _coverage_rows(grid: Sequence[PositionCoverage]) -> tuple[CoverageRow, ...]:
+def _coverage_rows(
+    named_players: Mapping[int, NamedPlayer], grid: Sequence[PositionCoverage]
+) -> tuple[CoverageRow, ...]:
     return tuple(
         CoverageRow(
+            team_id=cell.team_id,
+            position=cell.position.value,
+            scoring_period=cell.scoring_period,
+            startable=cell.startable,
+            required=cell.required,
+            coverage=cell.coverage,
+            players=tuple(named_players[player_id] for player_id in cell.players),
+        )
+        for cell in grid
+    )
+
+
+def _survey_rows(grid: Sequence[PositionCoverage]) -> tuple[SurveyRow, ...]:
+    return tuple(
+        SurveyRow(
             team_id=cell.team_id,
             position=cell.position.value,
             scoring_period=cell.scoring_period,
@@ -848,6 +1010,7 @@ class CoverageReads:
     periods: tuple[int, ...]
     required: Mapping[Position, int]
     teams: Mapping[int, tuple[CoveragePlayer, ...]]
+    named_players: Mapping[int, NamedPlayer]
     now: datetime
     """One reading of the clock for the whole answer, so a kickoff landing
     while it is assembled cannot lock one team's player and not another's."""
@@ -881,6 +1044,9 @@ def _coverage_of(
             starting_slots=league.roster.starting_slot_counts,
         ),
         teams=teams,
+        named_players=_named_all(
+            (entry.player for roster in rosters for entry in roster.entries), schedule
+        ),
         now=now,
     )
 
@@ -906,6 +1072,8 @@ class TradeReads:
     the lineups came from, so both halves answer about the same moment."""
 
     horizon: Horizon
+    named_players: Mapping[int, NamedPlayer]
+    """Every rostered player and every player the trade names."""
 
 
 def _refuse_unsupported_horizon(weeks: int) -> None:
@@ -1009,7 +1177,9 @@ def _team_budget(standing: BudgetStanding) -> TeamBudget:
 
 
 def _bids(
-    claims: Sequence[Transaction], records: Sequence[Transaction]
+    claims: Sequence[Transaction],
+    records: Sequence[Transaction],
+    named_players: Mapping[int, NamedPlayer],
 ) -> tuple[ObservedBid, ...]:
     """The newest claims, capped, each carrying what became of it.
 
@@ -1029,7 +1199,11 @@ def _bids(
             transaction_id=record.transaction_id,
             team_id=record.team_id,
             bid=record.bid_amount,
-            adds=tuple(item.player_id for item in record.items if item.action == ADDED),
+            adds=tuple(
+                NamedPlayer(**_named_fields(named_players, item.player_id))
+                for item in record.items
+                if item.action == ADDED
+            ),
             status=outcome(record),
             filed_at=record.proposed_at,
         )
@@ -1125,6 +1299,30 @@ def build_server(
             raise ValueError(f"ESPN knows no player with id {missing}")
         return found
 
+    async def named_against_schedule(
+        installation: Installation, players: Iterable[Player]
+    ) -> dict[int, NamedPlayer]:
+        return _named_all(
+            players, await read_nfl_season_schedule(espn, season=installation.season)
+        )
+
+    async def named_as_read(
+        installation: Installation, wanted: Sequence[int]
+    ) -> dict[int, NamedPlayer]:
+        """Each of these ids ESPN knows, named in one read, and nothing for
+        one it does not."""
+        if not wanted:
+            return {}
+        league = await league_of(installation)
+        read = await read_players(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            scoring_period=_period(league),
+            player_ids=wanted,
+        )
+        return await named_against_schedule(installation, read.players)
+
     async def roster_reads(
         installation: Installation, team_id: int | None = None
     ) -> tuple[League, Roster, NflSeasonSchedule]:
@@ -1178,6 +1376,9 @@ def build_server(
                 )
                 for entry in roster.entries
                 if entry.lineup_slot_id != INJURED_RESERVE_SLOT
+            ),
+            named_players=_named_all(
+                (entry.player for entry in roster.entries), schedule
             ),
         )
 
@@ -1246,6 +1447,10 @@ def build_server(
                 for player in (found[player_id] for player_id in wanted)
                 if player.on_team_id != installation.team_id
             ),
+            named_players={
+                **lineup.named_players,
+                **_named_all(found.values(), schedule),
+            },
         )
 
     async def trade_of(
@@ -1378,6 +1583,10 @@ def build_server(
                 for player_id in received
                 if player_id in rostered or player_id in found
             ),
+            named_players={
+                **coverage.named_players,
+                **_named_all(found.values(), schedule),
+            },
         )
 
     async def picks_of(installation: Installation) -> tuple[DraftedPick, ...]:
@@ -1471,7 +1680,7 @@ def build_server(
     @server.tool()
     async def fantasy_build_deviation_log(
         team_id: int | None = None,
-    ) -> tuple[Deviation, ...]:
+    ) -> tuple[DeviationRow, ...]:
         """Every pick of one team's that the board would not have made.
 
         Yours where no `team_id` is given, and any other team by the `team_id`
@@ -1488,12 +1697,33 @@ def build_server(
         answered with an empty log.
         """
         installation = read_installation()
-        _, board, _ = await league_board(installation)
+        _, board, pool = await league_board(installation)
         wanted = installation.team_id if team_id is None else team_id
-        return build_deviation_log(board, await picks_of(installation), team_id=wanted)
+        named_players = await named_against_schedule(installation, pool)
+
+        def entry_row(entry: BoardEntry) -> BoardEntryRow:
+            return BoardEntryRow(
+                **vars(named_players[entry.candidate.player_id]),
+                rank=entry.rank,
+                expected_points=entry.candidate.expected_points,
+                draft_rank=entry.candidate.draft_rank,
+                value=entry.value,
+            )
+
+        return tuple(
+            DeviationRow(
+                overall_pick_number=deviation.overall_pick_number,
+                taken=None if deviation.taken is None else entry_row(deviation.taken),
+                best_available=entry_row(deviation.best_available),
+                value_forgone=deviation.value_forgone,
+            )
+            for deviation in build_deviation_log(
+                board, await picks_of(installation), team_id=wanted
+            )
+        )
 
     @server.tool()
-    async def fantasy_rank_rosters() -> RosterRanking:
+    async def fantasy_rank_rosters() -> RosterRankingRow:
         """Rank every team in the league by its best starting lineup.
 
         Only starters score, so a roster is worth its lineup rather than its
@@ -1530,7 +1760,27 @@ def build_server(
             player_ids=sorted(held),
         )
         by_id = {player.player_id: player for player in pool.players}
-        return rank_rosters(
+        named_players = await named_against_schedule(installation, pool.players)
+
+        def standing_rows(standings: Sequence[Standing]) -> tuple[StandingRow, ...]:
+            return tuple(
+                StandingRow(
+                    team_id=standing.team_id,
+                    lineup=LineupValueRow(
+                        starters=tuple(
+                            named_players[player_id]
+                            for player_id in standing.lineup.starters
+                        ),
+                        starting_points=standing.lineup.starting_points,
+                        bench_points=standing.lineup.bench_points,
+                        points=standing.lineup.points,
+                    ),
+                    gap_to_leader=standing.gap_to_leader,
+                )
+                for standing in standings
+            )
+
+        ranking = rank_rosters(
             {
                 roster.team_id: _scored_players(
                     [
@@ -1543,6 +1793,11 @@ def build_server(
                 for roster in rosters
             },
             starting_slots=league.roster.starting_slot_counts,
+        )
+        return RosterRankingRow(
+            adjusted=standing_rows(ranking.adjusted),
+            raw=standing_rows(ranking.raw),
+            disagreements=ranking.disagreements,
         )
 
     @server.tool()
@@ -1584,7 +1839,8 @@ def build_server(
         A lineup naming a slot this league does not field is refused rather
         than answered.
         """
-        reads = await lineup_of(read_installation())
+        installation = read_installation()
+        reads = await lineup_of(installation)
         checked = validate_lineup_change(
             reads.players,
             [
@@ -1597,18 +1853,30 @@ def build_server(
             starting_slots=reads.starting,
             now=datetime.now(UTC),
         )
+        unrostered = sorted(
+            {
+                problem.player_id
+                for problem in checked.problems
+                if problem.player_id is not None
+                and problem.player_id not in reads.named_players
+            }
+        )
+        named_players = {
+            **reads.named_players,
+            **await named_as_read(installation, unrostered),
+        }
         return LineupCheck(
             legal=checked.legal,
             problems=tuple(
                 LineupProblemRow(
                     fault=problem.fault.value,
-                    player_id=problem.player_id,
                     slot=reads.named_or_none(problem.slot),
+                    **_named_fields(named_players, problem.player_id),
                 )
                 for problem in checked.problems
             ),
-            moves=_move_rows(reads, checked.moves),
-            deadline=_deadline_row(checked.deadline),
+            moves=_move_rows(reads, reads.named_players, checked.moves),
+            deadline=_deadline_row(reads.named_players, checked.deadline),
             vacant=tuple(reads.named(slot) for slot in checked.vacant),
         )
 
@@ -1739,8 +2007,8 @@ def build_server(
     ) -> TransactionCheckRow:
         """Whether this add/drop pair can be made from where your roster stands.
 
-        `add` and `drop` are ESPN player ids, as `espn_get_available_players`
-        and `espn_get_roster` carry them. Either may be empty: a drop alone and
+        `add` and `drop` are ESPN player ids, as `espn_find_players` and
+        `espn_get_roster` carry them. Either may be empty: a drop alone and
         an add alone are both transactions this answers about, and the second
         is legal only while the roster has a place free.
 
@@ -1775,13 +2043,14 @@ def build_server(
         installation = read_installation()
         reads = await transaction_of(installation, [*add, *drop])
         return _check_row(
+            reads.named_players,
             validate_transaction(
                 reads.named,
                 RosterChange(name="", add=frozenset(add), drop=frozenset(drop)),
                 rostered=len(reads.lineup.players),
                 capacity=reads.capacity,
                 now=datetime.now(UTC),
-            )
+            ),
         )
 
     @server.tool()
@@ -1856,11 +2125,13 @@ def build_server(
             changes=tuple(
                 ChangeOutcomeRow(
                     name=outcome.name,
-                    check=_check_row(outcome.check),
+                    check=_check_row(reads.named_players, outcome.check),
                     lineup=(
                         None
                         if outcome.lineup is None
-                        else _optimum_row(reads.lineup, outcome.lineup)
+                        else _optimum_row(
+                            reads.lineup, outcome.lineup, reads.named_players
+                        )
                     ),
                     gain=outcome.gain,
                 )
@@ -1910,7 +2181,9 @@ def build_server(
             team_id=roster.team_id,
             lineup=_optimum_row(reads, surplus.lineup),
             players=tuple(
-                PlayerCostRow(player_id=player.player_id, cost=player.cost)
+                PlayerCostRow(
+                    **vars(reads.named_players[player.player_id]), cost=player.cost
+                )
                 for player in surplus.players
             ),
         )
@@ -1924,8 +2197,8 @@ def build_server(
         `sides` is exactly two, each naming a team and what it gives up:
         `sends` to the other side, `drops` to make room, and `adds` taken on
         from outside the trade to fill a place the exchange leaves open. Player
-        ids are as `espn_get_roster` and `espn_get_available_players` carry
-        them and team ids are ESPN's own, so either side may be yours, neither
+        ids are as `espn_get_roster` and `espn_find_players` carry them and
+        team ids are ESPN's own, so either side may be yours, neither
         has to be, and the answer has the same shape for both.
 
         Each side is answered on the roster it would be left holding.
@@ -1999,7 +2272,7 @@ def build_server(
             trades_close=reads.trades_close,
         )
         return TradeReport(
-            check=_trade_check_row(evaluated.check),
+            check=_trade_check_row(reads.named_players, evaluated.check),
             teams=tuple(
                 TeamOutcomeRow(
                     team_id=outcome.team_id,
@@ -2009,7 +2282,11 @@ def build_server(
                     lineup=(
                         None
                         if outcome.lineup is None
-                        else _optimum_row(reads.teams[outcome.team_id], outcome.lineup)
+                        else _optimum_row(
+                            reads.teams[outcome.team_id],
+                            outcome.lineup,
+                            reads.named_players,
+                        )
                     ),
                     gain=outcome.gain,
                     coverage=tuple(
@@ -2082,9 +2359,9 @@ def build_server(
             wanted = {names[name] for name in positions}
         installation = read_installation()
         league = await league_of(installation)
-        ranking = _price_pool(
-            league, await pool_of(installation, league), now=datetime.now(UTC)
-        )
+        pool = await pool_of(installation, league)
+        ranking = _price_pool(league, pool, now=datetime.now(UTC))
+        named_players = await named_against_schedule(installation, pool)
         taken: Counter[Position] = Counter()
         entries = []
         for entry in ranking.entries:
@@ -2094,7 +2371,9 @@ def build_server(
             entries.append(
                 RankedAvailable(
                     player_id=entry.player_id,
+                    name=named_players[entry.player_id].name,
                     position=entry.position.value,
+                    pro_team=named_players[entry.player_id].pro_team,
                     projection=entry.projection,
                     value_over_replacement=entry.value_over_replacement,
                 )
@@ -2154,7 +2433,8 @@ def build_server(
             )
         return CoverageHorizon(
             rows=_coverage_rows(
-                _coverage_grid(reads, reads.teams[wanted], team_id=wanted)
+                reads.named_players,
+                _coverage_grid(reads, reads.teams[wanted], team_id=wanted),
             ),
             weeks=reads.periods,
             required=_demanded(reads.required),
@@ -2210,7 +2490,7 @@ def build_server(
         )
         return MarketSurvey(
             markets=_market_rows(ranking.markets),
-            rows=_coverage_rows(selection.rows),
+            rows=_survey_rows(selection.rows),
             weeks=reads.periods,
             required=_demanded(reads.required),
             pool_size=len(ranking.entries),
@@ -2371,6 +2651,17 @@ def build_server(
             *await read_transactions(espn, season=season, league_id=league_id),
         ]
         claims = waiver_claims(records)
+        added = await named_as_read(
+            installation,
+            sorted(
+                {
+                    item.player_id
+                    for record in claims
+                    for item in record.items
+                    if item.action == ADDED
+                }
+            ),
+        )
         committed = sum(
             record.bid_amount
             for record in waiver_claims(outstanding)
@@ -2389,7 +2680,7 @@ def build_server(
             minimum_bid=league.acquisition.minimum_bid,
             committed=committed,
             teams=tuple(_team_budget(team) for team in standing),
-            bids=_bids(claims, records),
+            bids=_bids(claims, records, added),
             bids_seen=len(claims),
         )
 

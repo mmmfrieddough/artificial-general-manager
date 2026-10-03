@@ -106,14 +106,31 @@ def test_an_arriving_player_lands_on_the_bench_rather_than_in_the_slot_he_held()
     report = swap()
     mine = report["teams"][0]
 
-    assert mine["lineup"]["placements"] == [
-        {"slot": "QB", "player_id": LOCKED_QUARTERBACK},
-        {"slot": "RB", "player_id": RUNNER},
-        {"slot": "FLEX", "player_id": RIVAL_FLEX_RECEIVER},
+    assert [
+        (seat["slot"], seat["player_id"], seat["name"], seat["position"])
+        for seat in mine["lineup"]["placements"]
+    ] == [
+        ("QB", LOCKED_QUARTERBACK, "Player 101", "QB"),
+        ("RB", RUNNER, "Player 102", "RB"),
+        ("FLEX", RIVAL_FLEX_RECEIVER, "Player 203", "WR"),
     ]
     assert mine["lineup"]["changes"] == [
-        {"player_id": FLEX_RUNNER, "from_slot": "FLEX", "to_slot": None},
-        {"player_id": RIVAL_FLEX_RECEIVER, "from_slot": None, "to_slot": "FLEX"},
+        {
+            "player_id": FLEX_RUNNER,
+            "name": "Player 103",
+            "position": "RB",
+            "pro_team": "DET",
+            "from_slot": "FLEX",
+            "to_slot": None,
+        },
+        {
+            "player_id": RIVAL_FLEX_RECEIVER,
+            "name": "Player 203",
+            "position": "WR",
+            "pro_team": "DET",
+            "from_slot": None,
+            "to_slot": "FLEX",
+        },
     ]
 
 
@@ -181,9 +198,14 @@ def test_the_trade_lock_is_read_rather_than_the_lineup_one_beside_it() -> None:
             "fault": "locked",
             "team_id": OTHER_TEAM_ID,
             "player_id": RIVAL_FLEX_RECEIVER,
+            "name": "Player 203",
+            "position": "WR",
+            "pro_team": "DET",
         }
     ]
-    assert report["check"]["deadline"]["locked"] == [RIVAL_FLEX_RECEIVER]
+    assert [
+        player["player_id"] for player in report["check"]["deadline"]["locked"]
+    ] == [RIVAL_FLEX_RECEIVER]
     assert report["teams"][0]["lineup"] is None
 
 
@@ -209,6 +231,9 @@ def test_a_player_the_other_side_holds_is_not_a_free_agent_to_take_beside_it() -
             "fault": "not_available",
             "team_id": TEAM_ID,
             "player_id": RIVAL_BENCH_RECEIVER,
+            "name": "Player 204",
+            "position": "WR",
+            "pro_team": "DET",
         }
     ]
 
@@ -228,7 +253,14 @@ def test_two_players_for_one_leaves_a_full_roster_short_of_a_place() -> None:
     mine, theirs = report["teams"]
 
     assert report["check"]["problems"] == [
-        {"fault": "over_roster_limit", "team_id": TEAM_ID, "player_id": None}
+        {
+            "fault": "over_roster_limit",
+            "team_id": TEAM_ID,
+            "player_id": None,
+            "name": None,
+            "position": None,
+            "pro_team": None,
+        }
     ]
     assert (mine["open_spots"], mine["open_spots_after"]) == (0, -1)
     assert mine["lineup"] is None and theirs["lineup"] is None
@@ -254,7 +286,14 @@ def test_nothing_is_legal_once_the_league_has_stopped_accepting_trades() -> None
     report = swap(league=closed_league())
 
     assert report["check"]["problems"] == [
-        {"fault": "past_deadline", "team_id": None, "player_id": None}
+        {
+            "fault": "past_deadline",
+            "team_id": None,
+            "player_id": None,
+            "name": None,
+            "position": None,
+            "pro_team": None,
+        }
     ]
     assert report["teams"][0]["lineup"] is None
 
@@ -285,6 +324,12 @@ def test_a_bench_runner_who_starts_nowhere_costs_the_lineup_nothing() -> None:
     assert costs[FLEX_RUNNER] == pytest.approx((150 - 100) / WEEKS)
     assert costs[LOCKED_QUARTERBACK] == pytest.approx(300 / WEEKS)
     assert RESERVE_RUNNER not in costs
+    quarterback = next(
+        player
+        for player in report["players"]
+        if player["player_id"] == LOCKED_QUARTERBACK
+    )
+    assert (quarterback["name"], quarterback["position"]) == ("Player 101", "QB")
 
 
 @pytest.mark.usefixtures("configured")

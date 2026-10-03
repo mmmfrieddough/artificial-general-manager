@@ -14,7 +14,12 @@ from .draft import (
     parse_draft_schedule,
 )
 from .league import League, parse_league
-from .matchups import LeagueSchedule, parse_league_schedule
+from .matchups import (
+    BoxScore,
+    LeagueSchedule,
+    parse_box_scores,
+    parse_league_schedule,
+)
 from .nfl_games import NflSeasonSchedule, parse_nfl_season_schedule
 from .players import Player, parse_players, player_stat_filter
 from .rosters import Roster, parse_roster, parse_rosters
@@ -28,6 +33,7 @@ from .transport import EspnHttpClient, EspnUnreadableError
 
 READS_BASE = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl"
 ACTIVITY = "activity"
+BOX_SCORES = "box_scores"
 DRAFT_BOARD = "draft_board"
 DRAFT_RECORD = "draft_record"
 DRAFT_SCHEDULE = "draft_schedule"
@@ -80,13 +86,6 @@ class PlayerRead:
     age_seconds: float
     """Seconds since ESPN last confirmed these figures, zero where this read is
     what asked."""
-
-    more_available: bool
-    """Whether a bound cut the pool short, rather than the pool ending here.
-
-    False wherever no bound applied, which is a read naming its players and a
-    read passing no `limit` alike: both already hold everything ESPN
-    matched."""
 
 
 def _league_url(season: int, league_id: int) -> str:
@@ -209,6 +208,41 @@ async def read_league_schedule(
     return _parsed(LEAGUE_SCHEDULE, answer.payload, parse_league_schedule)
 
 
+async def read_box_scores(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    scoring_period: int,
+    max_age: float = DEFAULT_MAX_AGE,
+) -> tuple[BoxScore, ...]:
+    """Every matchup of the period covering one week, each side's lineup slot
+    by slot as it stood that week, with each player's projection and points
+    for it.
+
+    A week still to come answers with the lineups as they stand now. The
+    schedule goes unfiltered because the period covering the week is read
+    from this same body; the other periods' matchups carry no lineups and
+    cost a few kilobytes each.
+    """
+    answer = await http.get_json(
+        operation=BOX_SCORES,
+        url=_league_url(season, league_id),
+        params={
+            "view": ["mBoxscore", "mMatchupScore"],
+            "scoringPeriodId": scoring_period,
+        },
+        max_age=max_age,
+    )
+    return _parsed(
+        BOX_SCORES,
+        answer.payload,
+        lambda payload: parse_box_scores(
+            payload, season=season, scoring_period=scoring_period
+        ),
+    )
+
+
 async def read_nfl_season_schedule(
     http: EspnHttpClient, *, season: int, max_age: float = DEFAULT_MAX_AGE
 ) -> NflSeasonSchedule:
@@ -242,13 +276,7 @@ async def read_players(
     set and supersedes `limit`; without it the read is bounded, and ordered by
     how widely a player is owned. `slot_ids` narrows the pool to players
     eligible at those lineup slots.
-
-    A bounded read asks ESPN for one player past its bound and drops it, since
-    ESPN publishes no count of what a filter matched and clamps the bound to
-    the result size. The extra is the last row, because ESPN returns the pool
-    in the order it sorted it by.
     """
-    bound = limit if player_ids is None else None
     answer = await http.get_json(
         operation=PLAYERS,
         url=_league_url(season, league_id),
@@ -261,17 +289,15 @@ async def read_players(
                 player_ids=player_ids,
                 pool_statuses=pool_statuses,
                 slot_ids=slot_ids,
-                limit=None if bound is None else bound + 1,
+                limit=limit,
             )
         ),
         max_age=max_age,
     )
-    players = _parsed(PLAYERS, answer.payload, parse_players)
     return PlayerRead(
-        players=players[:bound],
+        players=_parsed(PLAYERS, answer.payload, parse_players),
         scoring_period=scoring_period,
         age_seconds=answer.age,
-        more_available=bound is not None and len(players) > bound,
     )
 
 
@@ -378,18 +404,28 @@ async def read_transactions(
     *,
     season: int,
     league_id: int,
+    scoring_period: int | None = None,
     max_age: float = DEFAULT_MAX_AGE,
 ) -> tuple[Transaction, ...]:
-    """Every transaction the reading session may see, oldest first.
+    """The transactions the reading session may see in one scoring period,
+    oldest first.
+
+    ESPN answers for one period per request: the current one, or the one
+    `scoring_period` names. Given several periods it answers for the first
+    alone, and it ignores a period set in the fantasy filter, so reading
+    several weeks takes a read per week.
 
     This is one account's history rather than the league's: another team's
     pending claim is absent here even when the reading account created the
     league.
     """
+    params: dict[str, Any] = {"view": "mTransactions2"}
+    if scoring_period is not None:
+        params["scoringPeriodId"] = scoring_period
     answer = await http.get_json(
         operation=TRANSACTIONS,
         url=_league_url(season, league_id),
-        params={"view": "mTransactions2"},
+        params=params,
         max_age=max_age,
     )
     return _parsed(TRANSACTIONS, answer.payload, parse_transactions)

@@ -51,6 +51,12 @@ def test_only_the_scoring_seats_are_filled_from_a_roster() -> None:
     }
 
     assert len(lineups[TEAM_ID]["starters"]) == 3
+    assert lineups[TEAM_ID]["starters"][0] == {
+        "player_id": 101,
+        "name": "Player 101",
+        "position": "QB",
+        "pro_team": "KC",
+    }
     assert lineups[TEAM_ID]["starting_points"] == 650.0
     assert lineups[OTHER_TEAM_ID]["starting_points"] == 670.0
 
@@ -80,4 +86,16 @@ def test_the_baselines_are_repriced_from_the_players_the_room_left() -> None:
 def test_the_deviation_log_answers_for_the_installation_s_own_team() -> None:
     log = call("fantasy_build_deviation_log")
 
-    assert isinstance(log["result"], list)
+    first = log["result"][0]
+    taken, best = first["taken"], first["best_available"]
+    assert (taken["player_id"], taken["name"], taken["position"]) == (
+        102,
+        "Player 102",
+        "RB",
+    )
+    assert (best["player_id"], best["name"], best["position"], best["pro_team"]) == (
+        101,
+        "Player 101",
+        "QB",
+        "KC",
+    )

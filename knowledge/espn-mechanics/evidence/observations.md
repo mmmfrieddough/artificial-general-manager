@@ -357,7 +357,7 @@ need live processing runs and cannot be reached before games are played.
 
 ## O-13: The season projection is the weeks still to come
 
-**Related claims:** `PROJ-C07`, `PROJ-C09`, `PROJ-C10` · **Sources:**
+**Related claims:** `PROJ-C07`, `PROJ-C09`, `PROJ-C10`, `PROJ-C11` · **Sources:**
 SRC-OBS-SEASONPROJ-20260930
 
 `docs/research/espn-read-capability-matrix.md` §11.10 carries the reads, from
@@ -372,4 +372,7 @@ September 13 to at least September 20, so whether it dropped week 1 on its own
 was never observed, and the module describes it as it has behaved since
 September 22. The record ESPN keeps as rest-of-season, `statSplitTypeId` 2, is
 built the same way, carried the weeks still to come during that stretch, and
-has not updated since September 20 (PROJ-C10).
+has not updated since September 20 (PROJ-C10). The sum rests on a weekly
+projection record for every week still to come, through 18, each published
+ahead of the week it covers; §4.4 of the same record found the same before
+week 1 (PROJ-C11).

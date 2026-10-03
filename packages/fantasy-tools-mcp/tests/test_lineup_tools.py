@@ -49,7 +49,14 @@ def test_the_bench_is_not_a_seat_the_lineup_can_be_placed_into() -> None:
 
     assert not checked["legal"]
     assert checked["problems"] == [
-        {"fault": "not_a_starting_slot", "player_id": 104, "slot": "Bench"}
+        {
+            "fault": "not_a_starting_slot",
+            "player_id": 104,
+            "name": "Player 104",
+            "position": "RB",
+            "pro_team": "DET",
+            "slot": "Bench",
+        }
     ]
 
 
@@ -73,8 +80,17 @@ def test_a_player_whose_game_has_started_cannot_be_moved() -> None:
     )
 
     assert not checked["legal"]
-    assert checked["problems"] == [{"fault": "locked", "player_id": 101, "slot": None}]
-    assert checked["deadline"]["locked"] == [101]
+    assert checked["problems"] == [
+        {
+            "fault": "locked",
+            "player_id": 101,
+            "name": "Player 101",
+            "position": "QB",
+            "pro_team": "KC",
+            "slot": None,
+        }
+    ]
+    assert [player["player_id"] for player in checked["deadline"]["locked"]] == [101]
 
 
 @pytest.mark.usefixtures("configured")
@@ -84,9 +100,40 @@ def test_a_legal_swap_carries_the_deadline_of_the_players_it_moves() -> None:
     checked = check(swapped)
 
     assert checked["legal"]
-    assert {move["player_id"] for move in checked["moves"]} == {103, 104}
+    assert {
+        (move["player_id"], move["name"], move["position"]) for move in checked["moves"]
+    } == {(103, "Player 103", "RB"), (104, "Player 104", "RB")}
     assert checked["deadline"]["at"] is not None
     assert checked["deadline"]["locked"] == []
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_player_the_roster_does_not_hold_is_named_where_espn_knows_him() -> None:
+    # Neither is on the roster the check reads, so a name for either has to be
+    # read separately, and an id ESPN does not know has none to read.
+    checked = check([*CURRENT[:2], {"slot": "FLEX", "player_id": 302}])
+    unknown = check([*CURRENT[:2], {"slot": "FLEX", "player_id": 999}])
+
+    assert checked["problems"] == [
+        {
+            "fault": "not_rostered",
+            "player_id": 302,
+            "name": "Player 302",
+            "position": "RB",
+            "pro_team": "DET",
+            "slot": "FLEX",
+        }
+    ]
+    assert unknown["problems"] == [
+        {
+            "fault": "not_rostered",
+            "player_id": 999,
+            "name": None,
+            "position": None,
+            "pro_team": None,
+            "slot": "FLEX",
+        }
+    ]
 
 
 @pytest.mark.usefixtures("configured")

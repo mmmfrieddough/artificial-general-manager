@@ -707,6 +707,55 @@ its arithmetic suggests, 92 KB to 82 KB for 2 entries against 28, because the
 current period's rosters are most of the payload and a period filter keeps
 them.
 
+**Observed October 3, 2026**, against the test league through the project's
+own transport, with week 4 being played after its Thursday game. Naming a week
+with `scoringPeriodId` changes what these views carry for a period other than
+the one in progress, so the rule above that ESPN projects only that period holds
+for a read naming no week.
+
+- **`mMatchupScore` scores and projects the period covering the week named.**
+  Read for weeks 1, 2, 3 and 6, the sides of that week's period carried
+  `totalProjectedPoints`, `pointsByScoringPeriod` and
+  `rosterForCurrentScoringPeriod`, as the period in progress does. On 20 of 20
+  sides, weeks 1 to 4 and 6, `totalProjectedPoints` equalled the sum of the
+  starters' weekly projections in the same read to within 0.00001. In week 4 it
+  stayed the pregame figure while `totalProjectedPointsLive` moved.
+- **`rosterForCurrentScoringPeriod` is the lineup as it stood that week.** For
+  weeks 1 to 3, 5 of the 12 sides held players or slots that differ from the
+  current `mRoster`. Each entry carries the week's projection line and, once
+  his game has started, its actual line, and the roster's `appliedStatTotal`
+  is the starters' total: equal to `totalPoints` on all 12 past sides, and the
+  running 16.7 on the week 4 side whose players had played. Under
+  `mMatchupScore` an entry carries `stats` alone. `mBoxscore` adds `fullName`,
+  `defaultPositionId`, `proTeamId` and `eligibleSlots`, and no injury or pool
+  status. Read together, the two views merge into one entry.
+- **A starting slot nobody filled has no entry.** Team 3's week 2 lineup held
+  eight starters and nothing in slot 0, the league's one quarterback seat.
+- **A week still to come answers with the lineup as it stands now.** For week
+  6, all four lineups matched `mRoster` slot for slot, with week 6 projections
+  and `totalProjectedPoints` and no `pointsByScoringPeriod`.
+- **`mBoxscore` alone does not carry the running score.** In week 4 its sides
+  read `totalPoints` 0.0 and no `totalPointsLive`; the running total is in the
+  roster's `appliedStatTotal`, and in `pointsByScoringPeriod` under
+  `mMatchupScore`.
+- **`rosterForMatchupPeriod` is not a lineup.** Every entry reads `lineupSlotId`
+  0 with one stat line, `id` `01null` and `scoringPeriodId` 0, and only starters
+  who recorded a line appear: 6 to 9 of 9 in week 2, where the three missing
+  from team 1 carried an empty actual line.
+- **`mMatchup` naming a week carries no stat lines** on its lineup entries, and
+  returns every team's whole roster beside the schedule: 866 KB, against
+  182 KB for `mBoxscore` and `mMatchupScore` together over the same period.
+- **Read together, those two** carry `settings` with `scheduleSettings` and
+  `scoringSettings` but not `rosterSettings`, and `teams` with `name`, `abbrev`
+  and `record` but no owners. Unfiltered, the read is 249 KB, the other
+  periods' 26 matchups carrying no lineups.
+- `filterMatchupPeriodIds` naming a period that does not cover the week returns
+  its matchups without lineups. `filterScoringPeriodIds` under `schedule` is
+  ignored: all 28 matchups came back.
+
+**Untested:** what `totalProjectedPoints` and `pointsByScoringPeriod` hold for a
+week of a period covering two.
+
 ### 4.9 Divisions and the veto threshold, on a populated league
 
 **Observed**, on league `2078126874`, four teams with every slot joined, as the
@@ -1176,6 +1225,14 @@ and `TRADE_PROPOSAL` with `status: PENDING` in `mTransactions2`, for every one
 of the three accounts. `type` therefore describes the stage a view is showing
 rather than a property of the transaction, and correlating records across the
 two views on `type` mismatches.
+
+**Observed October 3, 2026**, reading the test league's history a period at a
+time through the development installation's account. Another team's waiver
+claim never appeared as the claim itself, but the record ESPN's nightly run
+wrote for it did, and so did the record its cancellation wrote. Another team's
+offers appeared only through their withdrawal records. So a record answering
+another can be present while the record it answers is not, and a reader that
+folds answers into what they answer has to stand without the original.
 
 ### 7.5 Resolving a transaction never touches the original
 

@@ -1,10 +1,25 @@
-"""The MCP server every agent-facing adapter is built on."""
+"""The MCP server every agent-facing adapter is built on, and the way each one
+names a player."""
 
+from dataclasses import dataclass
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.context import Context
 from mcp.types import CallToolResult, InputRequiredResult
+
+
+@dataclass(frozen=True)
+class NamedPlayer:
+    """A player as a result lists him: the id every tool takes, beside the name
+    the owner knows him by."""
+
+    player_id: int
+    name: str | None
+    """None, with `position` and `pro_team`, for a player ESPN returned nothing for."""
+
+    position: str | None
+    pro_team: str | None
 
 
 class Server(MCPServer[Any]):

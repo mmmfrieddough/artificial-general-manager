@@ -134,6 +134,10 @@ class Player:
     never a forecast; a player ESPN publishes no rank for is one it expects the
     draft to leave."""
 
+    percent_owned: float | None
+    """The share of ESPN leagues rostering him, across every league rather
+    than this one."""
+
     stats: tuple[StatLine, ...]
 
     def line(self, surface: StatSurface) -> StatLine | None:
@@ -270,6 +274,7 @@ def parse_player(entry: Mapping[str, Any], *, stats: bool = True) -> Player:
             ).items()
             if entry_for.get("rank") is not None
         },
+        percent_owned=(player.get("ownership") or {}).get("percentOwned"),
         stats=(
             tuple(_stat_line(stat) for stat in player.get("stats") or ())
             if stats

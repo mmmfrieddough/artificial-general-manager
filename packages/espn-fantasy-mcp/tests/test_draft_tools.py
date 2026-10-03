@@ -13,12 +13,31 @@ from espn_fantasy_mcp.writes import WRITE_MODE_VARIABLE
 from fantasy_state import PROFILE_PATH_VARIABLE, read_credentials
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
-from synthetic import LEAGUE_ID, SEASON, TEAM_ID, install
+from synthetic import (
+    DETROIT,
+    KANSAS_CITY,
+    LEAGUE_ID,
+    NFL_BODY,
+    SEASON,
+    TEAM_ID,
+    install,
+    league_body,
+    named_players_body,
+)
 
 type MockHandler = Callable[[httpx.Request], httpx.Response]
 
 UNDECODED_SLOT = 22
 """A slot ESPN defines and `LINEUP_SLOT_NAMES` does not name."""
+
+LEAGUE_BODY = league_body(scoring_period=1, lineup_slot_counts={"0": 1, "20": 5})
+
+PLAYERS_BODY = named_players_body(
+    {
+        4429798: ("Tyler Tightend", 4, DETROIT),
+        4429797: ("Rory Runner", 2, KANSAS_CITY),
+    }
+)
 
 
 @pytest.fixture
@@ -49,6 +68,23 @@ def structured(handler: MockHandler, tool: str, arguments: Any = None) -> Any:
 
 def answer(payload: Any) -> MockHandler:
     return lambda request: httpx.Response(200, json=payload)
+
+
+def naming(payload: Any) -> MockHandler:
+    """`payload` for the draft's own view, and the reads that name a player
+    for every other."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        view = request.url.params.get("view")
+        if view == "mSettings":
+            return httpx.Response(200, json=LEAGUE_BODY)
+        if view == "proTeamSchedules_wl":
+            return httpx.Response(200, json=NFL_BODY)
+        if view == "kona_player_info":
+            return httpx.Response(200, json=PLAYERS_BODY)
+        return httpx.Response(200, json=payload)
+
+    return handler
 
 
 def schedule_body(**settings: Any) -> dict[str, Any]:
@@ -122,7 +158,7 @@ def pick_body(
 
 
 def drafted(*picks: dict[str, Any]) -> MockHandler:
-    return answer({"draftDetail": {"drafted": True, "picks": list(picks)}})
+    return naming({"draftDetail": {"drafted": True, "picks": list(picks)}})
 
 
 @pytest.mark.usefixtures("configured")
@@ -141,6 +177,7 @@ def test_a_pick_reaches_the_agent_as_the_seat_it_filled() -> None:
             "round_pick_number": 1,
             "team_id": TEAM_ID + 3,
             "player_id": 4429798,
+            "name": "Tyler Tightend",
             "slot": "TE",
             "made_by": "owner",
         }
@@ -169,6 +206,9 @@ def test_an_id_nothing_has_decoded_keeps_its_number() -> None:
         ("slot 22", "auto draft type 9"),
         ("RB", "autopick from queue"),
     ]
+    # ESPN returned nothing for the first pick's player, and a name made up
+    # for him would read as one it did.
+    assert [pick["name"] for pick in results["picks"]] == [None, "Rory Runner"]
 
 
 @pytest.mark.usefixtures("configured")

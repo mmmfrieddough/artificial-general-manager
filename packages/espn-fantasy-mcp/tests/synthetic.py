@@ -162,6 +162,31 @@ def rosters_body(teams: dict[int, dict[int, int]]) -> dict[str, Any]:
     }
 
 
+def named_players_body(players: dict[int, tuple[str, int, int]]) -> dict[str, Any]:
+    return {
+        "players": [
+            {
+                "id": player_id,
+                "status": "FREEAGENT",
+                "onTeamId": 0,
+                "lineupLocked": False,
+                "rosterLocked": False,
+                "tradeLocked": False,
+                "player": {
+                    "id": player_id,
+                    "fullName": name,
+                    "defaultPositionId": position,
+                    "eligibleSlots": [],
+                    "proTeamId": pro_team,
+                    "injured": False,
+                    "stats": [],
+                },
+            }
+            for player_id, (name, position, pro_team) in players.items()
+        ]
+    }
+
+
 def install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Bind an installation to the league above, with credentials to read it."""
     profile = tmp_path / "espn-profile.json"

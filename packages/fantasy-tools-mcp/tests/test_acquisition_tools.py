@@ -241,7 +241,14 @@ def test_both_transaction_views_reach_the_bids_newest_first() -> None:
         "history-1",
     ]
     assert [row["bid"] for row in context["bids"]] == [7, 15]
-    assert context["bids"][0]["adds"] == [FREE_QUARTERBACK]
+    assert context["bids"][0]["adds"] == [
+        {
+            "player_id": FREE_QUARTERBACK,
+            "name": f"Player {FREE_QUARTERBACK}",
+            "position": "QB",
+            "pro_team": "DET",
+        }
+    ]
     assert context["bids"][1]["status"] == "EXECUTED"
     assert context["bids_seen"] == 2
 
@@ -302,3 +309,27 @@ def test_a_resolved_claim_keeps_its_bid_and_takes_the_outcome(
     assert resolved["bid"] == 15
     assert resolved["status"] == "EXECUTED"
     assert context["bids_seen"] == 2
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_claim_on_a_player_espn_no_longer_lists_is_still_a_bid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A season's history outlives the pool, and refusing the whole answer over
+    # one old claim loses every comparable beside it.
+    gone = 999999
+    monkeypatch.setattr(
+        league_fixture,
+        "HISTORY",
+        [
+            claim(
+                "history-1", team_id=OTHER_TEAM_ID, bid=15, add=gone, status="EXECUTED"
+            )
+        ],
+    )
+
+    (bid,) = call(FAB, on_budget())["bids"]
+
+    assert bid["adds"] == [
+        {"player_id": gone, "name": None, "position": None, "pro_team": None}
+    ]

@@ -4,6 +4,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .players import StatLine, weekly_projection, weekly_result
+
 
 @dataclass(frozen=True, slots=True)
 class MatchupSide:
@@ -118,4 +120,128 @@ def parse_league_schedule(payload: Any) -> LeagueSchedule:
             for period, weeks in settings["matchupPeriods"].items()
         },
         matchups=tuple(_matchup(entry) for entry in schedule),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class LineupEntry:
+    """One player where a team had him in one week, and what that week held
+    for him."""
+
+    lineup_slot_id: int
+    player_id: int
+    name: str
+    default_position_id: int
+    pro_team_id: int
+    projection: StatLine | None
+    result: StatLine | None
+    """Nothing before his game, in a week his team does not play, and for a
+    week still to come."""
+
+
+@dataclass(frozen=True, slots=True)
+class BoxScoreSide:
+    team_id: int
+    team_name: str
+    points: float | None
+    """What the starters scored in the week, so far while it is played.
+    Nothing for a week not yet started."""
+
+    projected_points: float | None
+    """ESPN's pregame projection for the starters, which it does not revise
+    as games are played."""
+
+    lineup: tuple[LineupEntry, ...]
+    """Every player the team held that week. A starting slot nobody filled
+    has no entry."""
+
+
+@dataclass(frozen=True, slots=True)
+class BoxScore:
+    matchup_id: int
+    matchup_period: int
+    home: BoxScoreSide
+    away: BoxScoreSide | None
+    """Absent where a league's team count leaves one team unpaired."""
+
+
+def _lineup_entry(
+    payload: Mapping[str, Any], *, season: int, scoring_period: int
+) -> LineupEntry:
+    entry = payload["playerPoolEntry"]
+    player = entry["player"]
+    return LineupEntry(
+        lineup_slot_id=payload["lineupSlotId"],
+        player_id=player["id"],
+        name=player["fullName"],
+        default_position_id=player["defaultPositionId"],
+        pro_team_id=player["proTeamId"],
+        projection=weekly_projection(
+            entry, season=season, scoring_period=scoring_period
+        ),
+        result=weekly_result(entry, season=season, scoring_period=scoring_period),
+    )
+
+
+def _box_score_side(
+    payload: Mapping[str, Any],
+    teams: Mapping[int, str],
+    *,
+    season: int,
+    scoring_period: int,
+) -> BoxScoreSide:
+    lineup = payload.get("rosterForCurrentScoringPeriod")
+    if lineup is None:
+        raise ValueError(f"no lineup for team {payload['teamId']}")
+    return BoxScoreSide(
+        team_id=payload["teamId"],
+        team_name=teams[payload["teamId"]],
+        # A week of a period spanning two is scored on its own here, where
+        # `totalPoints` is the period's.
+        points=(payload.get("pointsByScoringPeriod") or {}).get(str(scoring_period)),
+        projected_points=payload.get("totalProjectedPoints"),
+        lineup=tuple(
+            _lineup_entry(entry, season=season, scoring_period=scoring_period)
+            for entry in lineup["entries"]
+        ),
+    )
+
+
+def parse_box_scores(
+    payload: Any, *, season: int, scoring_period: int
+) -> tuple[BoxScore, ...]:
+    """Build the matchups of the period covering one week, each side's lineup
+    as it stood that week, from `mBoxscore` and `mMatchupScore` read together.
+
+    `mBoxscore` names the players and carries the period map, and
+    `mMatchupScore` carries each side's projection and its points by week.
+    Every other period's matchups arrive too, without lineups.
+    """
+    payload = payload or {}
+    schedule = payload.get("schedule")
+    teams = payload.get("teams")
+    settings = (payload.get("settings") or {}).get("scheduleSettings")
+    if schedule is None or teams is None or settings is None:
+        raise ValueError("no schedule, teams, or schedule settings")
+    (matchup_period,) = (
+        int(period)
+        for period, weeks in settings["matchupPeriods"].items()
+        if scoring_period in weeks
+    )
+    names = {team["id"]: team["name"] for team in teams}
+
+    def side(side_payload: Mapping[str, Any]) -> BoxScoreSide:
+        return _box_score_side(
+            side_payload, names, season=season, scoring_period=scoring_period
+        )
+
+    return tuple(
+        BoxScore(
+            matchup_id=entry["id"],
+            matchup_period=matchup_period,
+            home=side(entry["home"]),
+            away=None if entry.get("away") is None else side(entry["away"]),
+        )
+        for entry in schedule
+        if entry["matchupPeriodId"] == matchup_period
     )

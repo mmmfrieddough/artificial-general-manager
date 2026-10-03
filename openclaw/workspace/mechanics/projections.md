@@ -34,6 +34,9 @@ still to come, through NFL week 18 even where the league ends sooner, so before
 the season it is the whole season. A week ESPN expects
 the player to miss adds nothing to it [observed].
 
+ESPN publishes a weekly projection ahead of time for every week through NFL
+week 18, not only for the week being played [observed].
+
 ## Concepts and terminology
 
 A **weekly projection** forecasts one scoring period. A **season projection**

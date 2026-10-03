@@ -384,11 +384,13 @@ espn_get_team
 espn_get_roster
 espn_get_all_rosters
 espn_get_matchups
+espn_get_box_score
 espn_get_schedule
-espn_get_free_agents
-espn_get_players
+espn_find_players
+espn_get_player
+espn_get_projections
 espn_get_recent_activity
-espn_get_transactions
+espn_get_league_activity
 espn_get_pending_transactions
 espn_get_trade_inbox
 espn_get_draft_results
