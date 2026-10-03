@@ -26,9 +26,9 @@ surprise as a claim about the player, states it confidently, and is exactly as
 fluent as one that did not. The specification meanwhile still describes a rule,
 and reads as though it were in force.
 
-ADR 0040 removed a coverage check over the whole specification and requires a
-later one to name a failure that is both silent and expensive. ADR 0068 carries
-that argument for this.
+ADR 0040 removed a coverage check over the whole specification, and a check
+over text has to name a failure that is both silent and expensive (ADR 0084).
+ADR 0068 carries that argument for this.
 
 ## What it compares
 

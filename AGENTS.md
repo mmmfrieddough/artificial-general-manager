@@ -45,7 +45,7 @@ them as a set is not the intended entry point.
 | the change touches what the product does, or refuses to do | `docs/product-spec.md` (find by section; don't read whole) |
 | the change touches system structure, components, or constraints | `docs/architecture.md` (find by section; don't read whole) |
 | the change touches what reaches the agent's prompt | `docs/context-plan.md` |
-| the change touches verification or what an installation lets a write do | `docs/testing-strategy.md`: §1 is the rule that decides whether a test is worth writing, §3.2 is the test league |
+| the change touches verification or what an installation lets a write do | `docs/testing-strategy.md`: §1 is what decides whether a check over text is worth adding, §3.2 is the test league |
 | the change touches fantasy strategy or procedure — anything with a `STR-` id | `docs/strategy-spec.md` (find by id; don't read whole) |
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
 | you are working in `tools/` | that tool's own README, and the research document it cites |
@@ -199,10 +199,11 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   before it is exercised. Where a change genuinely has no path to the agent, say
   so in the pull request in a line rather than leaving the evidence out.
 
-- **Do not add a test because a behavior looks important.** ADR 0040 scopes
-  verification to failures that are silent and expensive; a check whose failure
-  would announce itself was deliberately removed and re-adding one needs the
-  argument, not the intuition.
+- **Do not test text.** Tests of code need no argument. A test or check whose
+  subject is documentation, prompts, skill or agent prose, exact wording, or
+  whether documents agree is the kind this project removed, and adding one
+  needs a failure that is both silent and expensive (ADR 0084). The ones
+  already in place stay.
 
 - **Research is not authority until it is reviewed.** A `type: research` issue
   ends in a dated evidence record, not in a capability. Turning that evidence

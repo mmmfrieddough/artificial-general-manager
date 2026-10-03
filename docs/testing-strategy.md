@@ -1,38 +1,37 @@
 # Testing Strategy
 
 **Status:** Durable verification source of truth  
-**Related:** ADR 0040, ADR 0044, `docs/product-spec.md`, `docs/architecture.md`,
+**Related:** ADR 0040, ADR 0044, ADR 0084, `docs/product-spec.md`, `docs/architecture.md`,
 `docs/context-plan.md`, `docs/strategy-spec.md`, and
 `docs/open-questions.md`
 
 ## 1. The governing rule
 
-**A test earns its place when the failure it catches is silent and
-expensive.**
+**Text is not tested.**
 
-The distinction that matters is not formal versus informal, unit versus
-integration, or automated versus manual. It is whether the failure announces
-itself. A broken parser raises. A failed deploy does not come up. A wrong
-lineup recommendation is visible in the message the owner is reading. A
-mis-shaped MCP response fails at the call site. Catching a loud failure with a
-test buys minutes of debugging and costs permanent maintenance.
+Tests of code need no argument for their place. What this project does not do
+is check text: tests and standing checks whose subject is documentation,
+prompts, skill or agent prose, exact wording, or whether two documents agree,
+and catalogs of manual behavior exercises. Text changes with nearly every edit
+and is read by whoever and whatever uses it, which is where its mistakes
+surface; a check over it costs maintenance on every edit and rarely catches
+what reading would not. A new check of that kind needs a failure that is both
+silent and expensive. The ones already in place stay.
 
 This project manages fantasy leagues. Its worst outcome is a bad lineup, nobody
 is on call, no money or safety is at stake, and its deadline is set by the
-season. Assurance beyond what ordinary use reveals buys nothing here, and a
-verification plan that cannot be satisfied inside a task does not slow work
-down: it gets skipped, which leaves review-by-reading as the only real gate.
+season. A verification plan beyond the tests a change carries and what ordinary
+use reveals buys nothing here, and one that cannot be satisfied inside a task
+does not slow work down: it gets skipped.
 
-ADR 0040 records the reasoning, the alternatives, and what was removed.
-Re-expanding this document is permitted; an addition is argued against the
-governing rule, and a proposal that cannot name a failure which is both silent
-and expensive does not qualify.
+ADR 0040 records why the earlier verification plan was cut, and ADR 0084 why
+tests of code fall outside that.
 
 ## 2. What is verified, and how
 
-### 2.1 Unit tests on the deterministic core
+### 2.1 Tests of code
 
-Automated tests cover code the project writes:
+Automated tests cover code the project writes, among it:
 
 - `fantasy-engine` — scoring including custom and negative rules, player and
   slot eligibility, lineup legality, locked players, optimizer output and its
@@ -44,14 +43,8 @@ Automated tests cover code the project writes:
   canonical state, and the delimiting of source-supplied text as untrusted
   data.
 
-Further packages gain tests as they gain logic worth being wrong about. Tests
-are written for the behavior being built, not against a checklist written
+Tests are written for the behavior being built, not against a checklist written
 before the code existed.
-
-These exist for a specific reason. Agents write essentially all of this code and
-a person is present at two moments; without tests, reviewing ESPN parsing by eye
-is the only gate, which is strictly worse than running the assertions. They are
-a velocity measure, not a tax on one.
 
 Property-based tests and comparison against an exhaustive oracle for small
 rosters stay available where they are cheaper than the equivalent example
