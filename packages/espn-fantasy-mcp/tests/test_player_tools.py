@@ -413,9 +413,8 @@ def test_a_slot_this_league_does_not_start_is_refused_rather_than_ignored() -> N
 
 @pytest.mark.usefixtures("configured")
 def test_each_position_named_is_its_own_group_limited_on_its_own() -> None:
-    # One limit over every position named returns the deepest position and
-    # none of the others, which is what sent the agent asking for a hundred
-    # players to find six.
+    # One limit shared by every position named is spent on the deepest one
+    # and leaves the others out.
     handler = serving(
         entry(1, "Back One", season_projection(200.0), slots=(2, 23)),
         entry(2, "Back Two", season_projection(150.0), slots=(2, 23)),

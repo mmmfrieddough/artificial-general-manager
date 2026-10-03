@@ -370,9 +370,9 @@ async def read_transactions(
     oldest first.
 
     ESPN answers for one period per request: the current one, or the one
-    `scoring_period` names. It answers a list of periods with the first alone
-    and ignores a period filter, so reading several weeks takes a read per
-    week.
+    `scoring_period` names. Given several periods it answers for the first
+    alone, and it ignores a period set in the fantasy filter, so reading
+    several weeks takes a read per week.
 
     This is one account's history rather than the league's: another team's
     pending claim is absent here even when the reading account created the

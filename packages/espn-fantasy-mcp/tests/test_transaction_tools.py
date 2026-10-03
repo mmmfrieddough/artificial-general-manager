@@ -644,8 +644,8 @@ def test_lineup_changes_and_draft_picks_are_shown_only_when_asked_for() -> None:
 
 
 def test_every_move_names_its_player_from_one_read() -> None:
-    """An id alone is what the agent once repeated to the owner as "player
-    4036378", and a read per id would spend the request budget on names."""
+    """An id alone reaches the owner as "player 4036378", and a read per id
+    would spend the request budget on names."""
     espn = Espn(history={CURRENT_WEEK: [claim(), OFFER]})
 
     offer, filed = espn.result("espn_get_league_activity")
