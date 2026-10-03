@@ -156,7 +156,12 @@ class Player:
         )
 
     def season_projection(self, *, season: int) -> StatLine | None:
-        """A full-season total, which carries no injury discount."""
+        """A multi-week total allowing nothing for injuries still to come.
+
+        ESPN sums the weekly projections for the weeks still to come, through
+        the NFL's last week. A defence's is not that sum, because ESPN projects
+        its points and yards allowed over the stretch.
+        """
         return self.line(
             StatSurface(
                 kind=StatKind.PROJECTION,

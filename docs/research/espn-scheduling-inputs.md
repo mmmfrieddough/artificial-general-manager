@@ -337,6 +337,17 @@ was the Tuesday nightly run, due 03:00 and completed 03:14:21, so it is inferred
 to be what advanced the period and put the whole unrostered pool on waivers
 until the Wednesday run.
 
+**Derived, October 2, 2026: three turnovers, each at about 03:00.** The owner's
+league, polled every five minutes by the deployed host, which keeps a row only
+when a read changes, read period 1 at 23:39 Eastern on Monday September 14 and
+period 2 at 03:04:40 on Tuesday September 15, and period 3 at 03:00:08 on
+Tuesday September 22, where the deployed agent's own league read had returned
+period 2 at 22:42 the evening before. ESPN's game endpoint,
+polled by the projection recorder, moved from week 3 to week 4 between 02:58:28
+and 03:03:33 on Tuesday September 29. The nightly runs completed later each
+time, between 03:04 and 03:18, so the period moves when the run is due rather
+than when it completes, if no poll near 03:00 was missed.
+
 **Observed: a drop right after one weekly run waits for the next.** Kenneth
 Walker III, dropped Wednesday September 23 at 03:27 Eastern, as that morning's
 run completed, still read `WAIVERS` at 01:00 on September 29 with the September

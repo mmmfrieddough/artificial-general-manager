@@ -1539,9 +1539,12 @@ def build_server(
         `current_period_points` is what the player has scored so far in the
         period the league is on, whichever period was asked for. It is null
         before his game and wherever ESPN has posted no score for it yet.
-        `season_projected_points` is a full-season total carrying no injury
-        discount. `season_points` is what the player has actually scored this
-        season, a game already played in the period in progress included.
+        `season_projected_points` is the total of ESPN's weekly projections
+        for the weeks still to come, through the NFL's last week even where
+        this league's season ends sooner, so before the season it is the whole
+        season. It allows nothing for injuries still to come. `season_points`
+        is what the player has actually scored this season, a game already
+        played in the period in progress included.
         `recent` is the periods before the one the league is on, newest first,
         reaching into last season to fill the window, which is why each one
         names its season.

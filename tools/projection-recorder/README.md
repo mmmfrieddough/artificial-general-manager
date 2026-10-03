@@ -1,9 +1,9 @@
 # Projection recorder
 
-Records when ESPN changes each player's weekly projection, for the current
-scoring period and the three after it, and their rest-of-season projection,
-every five minutes. ADR 0081 is why it
-runs off the host and reads without credentials.
+Records when ESPN changes each player's weekly projections, for the current
+scoring period and every one after it, their season and rest-of-season
+projections, and their injury status, every five minutes, in one read. ADR 0081 is why it runs off the
+host and reads without credentials.
 
 ```bash
 python3 recorder.py projections.sqlite3 --once   # one poll
@@ -18,23 +18,28 @@ season and week from the game endpoint; neither needs a login. Opponent
 ratings come only from a league, read as one of its members: `--league` names
 it and `--cookies` is a JSON file holding that member's `swid` and `espn_s2`.
 Any league serves for when the ratings change, whatever its scoring.
-`docs/research/espn-read-capability-matrix.md` §4.4 has the observations.
+`docs/research/espn-read-capability-matrix.md` §4.4 and §11.10 have the
+observations.
 
 ## What it records
 
-- `polls`: a row for each week read, every poll, with the time and how many
-  players the read returned. A gap in these is time nothing was observed.
+- `polls`: a row for each period recorded, every poll, with the time and how
+  many players the read returned. A gap in these is time nothing was observed.
 - `projections`: a row only where a player's projection for a week differs
   from the last one kept, in its points or any projected stat. `points` is null
   where ESPN withdrew a projection; a player never projected gets no row.
   `stats` is the projection's stat components as JSON, keyed by ESPN stat id
   (`23` carries, `58` targets, `53` receptions), and `pro_team_id` is the
   player's NFL team at that read. A team change alone adds no row. Scoring
-  period `0` is the rest-of-season projection, ESPN's `statSplitTypeId` 2,
-  which is not the full-season one; `polls` carries a row for it too.
+  period `-1` is the season projection, `statSplitTypeId` 0, the total of the
+  weekly projections for the weeks still to come, and period `0` is ESPN's
+  rest-of-season record, `statSplitTypeId` 2, which ESPN has left unchanged
+  for weeks at a time.
+- `statuses`: a row only where a player's `injuryStatus` differs from the last
+  one kept, such as `QUESTIONABLE` or `OUT`; null where ESPN carries none.
 - `ratings`: with `--league`, the league's `positionAgainstOpponent` block as
-  JSON, kept for each week read wherever it differs from the last one kept for
-  that week.
+  JSON, for the current week and the three after it, kept wherever it differs
+  from the last one kept for that week.
 
 A change row stamped `seen_at` happened after the latest poll of the same week
 before it:

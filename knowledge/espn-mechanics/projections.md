@@ -11,6 +11,7 @@ evidence:
   - SRC-HC-115003883612
   - SRC-HC-360003914032
   - SRC-OBS-LEAGUE-20260901
+  - SRC-OBS-SEASONPROJ-20260930
 ---
 
 # Projection surface semantics
@@ -36,20 +37,29 @@ guide, verbatim [PROJ-C03]:
 
 Two facts follow, and both matter:
 
-- **A multi-game projection carries no injury discount.** It is a full-season
-  figure, and the guide says so outright.
+- **A multi-game projection allows nothing for injuries yet to happen.** Before
+  the season it is a full-season figure, and the guide says so outright.
 - **The games-missed baseline is ESPN's own published advice**, not a figure
   this project derived: approximately 2 games for QB, WR, and TE, and 3 for RB.
 
 The same note states that the numbers cover the NFL regular season, weeks 1
 through 18 [PROJ-C04] — an 18-week season in which each team plays 17 games.
 
+The season projection is the total of ESPN's weekly projections for the weeks
+still to come, through NFL week 18 even where the league ends sooner, so before
+the season it is the whole season. A week ESPN expects
+the player to miss adds nothing to it [PROJ-C09 · observed].
+
 ## Concepts and terminology
 
 A **weekly projection** forecasts one scoring period. A **season projection**
-is a full-season total. A **rest-of-season projection**, where ESPN exposes one,
-covers the remaining periods. Only the weekly figure has an ESPN-published
-definition in the support material [PROJ-C01]; the multi-game semantics come
+is the total of the weekly projections for the weeks still to come, which
+before the season is the full season [PROJ-C09 · observed]. A
+**rest-of-season projection**, where ESPN exposes one, covers the remaining
+periods, so the season projection is one. ESPN serves one more multi-week
+record beside it under that name, which has gone weeks without updating and is
+not a current figure [PROJ-C10 · observed]. Only the weekly figure has an ESPN-published definition
+in the support material [PROJ-C01]; the preseason multi-game semantics come
 from the projection guide.
 
 ## Controlling settings
@@ -71,7 +81,9 @@ found describes.
   projections, which is why it appears far larger than a regular-season figure
   (`MECH-SCHD`) [PROJ-C06].
 - A player's availability designation (`MECH-IRIL`) is a separate fact and does
-  not itself modify the projection.
+  not itself modify the projection, though a week ESPN expects him to miss
+  carries no weekly projection and so adds nothing to the season projection
+  above [PROJ-C09 · observed].
 
 ## Failure behavior
 
@@ -80,10 +92,14 @@ substitute figure.
 
 ## Edge cases
 
-Fringe players carry little or no projection precisely because the number is a
-full-season expectation for a player who may not play; a near-zero projection is
-therefore a statement about expected role, not about per-game quality
-[PROJ-C03].
+Before the season, fringe players carry little or no projection precisely
+because the number is a full-season expectation for a player who may not play;
+a near-zero projection is therefore a statement about expected role, not about
+per-game quality [PROJ-C03].
+
+A D/ST's season projection is not the sum of its weekly projections: ESPN
+projects its points allowed and yards allowed over the whole stretch rather
+than adding up its weeks [PROJ-C09 · observed].
 
 ## Evidence and unknowns
 
@@ -98,7 +114,13 @@ guide's table.
 The agreement was read in preseason, before any game was played. The guide is
 republished on its own schedule and the in-game figure moves on ESPN's, so the
 two are expected to diverge in numbers while remaining one series. See
-`evidence/observations.md` O-10.
+`evidence/observations.md` O-10. That holds before the season only: once games
+are played the game's figure covers just the weeks still to come, so it is no
+longer the guide's quantity [PROJ-C09 · observed]. Whether it did so from the
+first week is not established. It stopped updating from September 13 to at
+least September 20, 2026, while the rest-of-season record carried the weeks
+still to come, and that record has not updated since [PROJ-C10 · observed].
+See `evidence/observations.md` O-13.
 
 No ESPN source found defines the weekly projection's methodology, states
 whether in-season weekly projections already account for a diminished role, or
@@ -112,5 +134,7 @@ describes any rest-of-season surface [PROJ-C08 · unresolved].
 | PROJ-C04 | documented | SRC-DOC-CLAY-PROJGUIDE-2026 | Numbers cover the NFL regular season, weeks 1–18. |
 | PROJ-C05 | documented | SRC-DOC-CLAY-PROJGUIDE-2026 | Guide updated August 31, 2026. |
 | PROJ-C06 | documented | SRC-HC-115003883612 | Two-week playoff projection sums both weeks. |
-| PROJ-C07 | observed | SRC-DOC-CLAY-PROJGUIDE-2026, SRC-OBS-LEAGUE-20260901 | The league-applied season projection is the guide's series; the stat lines match. |
+| PROJ-C07 | observed | SRC-DOC-CLAY-PROJGUIDE-2026, SRC-OBS-LEAGUE-20260901 | In preseason the league-applied season projection is the guide's series; the stat lines match. |
 | PROJ-C08 | unresolved | — | Weekly methodology, in-season role adjustment, and rest-of-season surface unpublished. |
+| PROJ-C09 | observed | SRC-OBS-SEASONPROJ-20260930 | The season projection is the total of the weekly projections for the weeks still to come, week 18 included, so the full season before it starts; a missed week adds nothing, and a D/ST's is not that sum. |
+| PROJ-C10 | observed | SRC-OBS-SEASONPROJ-20260930 | ESPN's rest-of-season record is built the same way but has gone weeks without updating. |

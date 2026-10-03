@@ -1,4 +1,4 @@
-"""Record when ESPN changes each player's weekly projection."""
+"""Record when ESPN changes each player's projections and injury status."""
 
 import argparse
 import gzip
@@ -25,11 +25,14 @@ UA = (
     "(KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36"
 )
 POLL_INTERVAL = 300
-WEEKS = 4
+RATED_WEEKS = 4
 LAST_PROJECTED_WEEK = 18
 REST_OF_SEASON = 0
 """The scoring period ESPN files the rest-of-season projection under, and the
 one it is recorded under here."""
+SEASON = -1
+"""Where the season projection is recorded. ESPN files it under period 0 too,
+so it needs a key of its own."""
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS polls (
@@ -46,6 +49,12 @@ CREATE TABLE IF NOT EXISTS projections (
     points         REAL,
     pro_team_id    INTEGER,
     stats          TEXT
+);
+CREATE TABLE IF NOT EXISTS statuses (
+    seen_at        REAL NOT NULL,
+    season         INTEGER NOT NULL,
+    player_id      INTEGER NOT NULL,
+    injury_status  TEXT
 );
 CREATE TABLE IF NOT EXISTS ratings (
     seen_at        REAL NOT NULL,
@@ -85,6 +94,12 @@ class Recorder:
             for season, period, player_id, points, stats in self._connection.execute(
                 "SELECT season, scoring_period, player_id, points, stats"
                 " FROM projections ORDER BY rowid"
+            )
+        }
+        self._statuses: dict[tuple[int, int], str | None] = {
+            (season, player_id): status
+            for season, player_id, status in self._connection.execute(
+                "SELECT season, player_id, injury_status FROM statuses ORDER BY rowid"
             )
         }
         self._ratings: dict[tuple[int, int], str] = {
@@ -129,6 +144,26 @@ class Recorder:
             )
         for player_id, line in changed:
             self._latest[(season, scoring_period, player_id)] = line[1:]
+        return len(changed)
+
+    def record_statuses(
+        self, *, season: int, statuses: Mapping[int, str | None], at: float
+    ) -> int:
+        # As with projections, an unseen player compares as no status.
+        changed = [
+            (player_id, status)
+            for player_id, status in statuses.items()
+            if self._statuses.get((season, player_id)) != status
+        ]
+        with self._connection:
+            self._connection.execute("BEGIN")
+            self._connection.executemany(
+                "INSERT INTO statuses (seen_at, season, player_id, injury_status)"
+                " VALUES (?, ?, ?, ?)",
+                [(at, season, player_id, status) for player_id, status in changed],
+            )
+        for player_id, status in changed:
+            self._statuses[(season, player_id)] = status
         return len(changed)
 
     def record_ratings(
@@ -185,6 +220,13 @@ def projections(payload: Any, stat_id: str) -> dict[int, Line]:
     return lines
 
 
+def statuses(payload: Any) -> dict[int, str | None]:
+    return {
+        entry["player"]["id"]: entry["player"].get("injuryStatus")
+        for entry in payload["players"]
+    }
+
+
 def canonical(value: Any) -> str:
     """One spelling per value, so an unchanged block compares equal."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
@@ -194,47 +236,43 @@ def poll(recorder: Recorder, league: int | None, cookie: str | None) -> None:
     game = fetch(GAME)
     season = game["currentSeason"]["id"]
     first = game["currentSeason"]["currentScoringPeriod"]["id"]
-    weeks = range(first, min(first + WEEKS, LAST_PROJECTED_WEEK + 1))
-    # Source 1 (projected), split 2 (rest of season), then season. Every read
-    # carries the same one when asked, so the first week's asks.
-    rest_of_season = f"12{season}"
-    for week in weeks:
-        # Source 1 (projected), split 1 (one week), then season and week.
-        stat_id = f"11{season}{week}"
-        wanted = [stat_id, rest_of_season] if week == first else [stat_id]
-        # ESPN refuses a recent-results window of zero, and naming the
-        # projection is what keeps it in a response the window otherwise fills.
-        fantasy_filter = {
-            "players": {
-                "filterStatsForTopScoringPeriodIds": {
-                    "value": 1,
-                    "additionalValue": wanted,
-                }
+    # Source 1 (projected), then split and its id: split 1 a week, 0 the
+    # season, 2 the rest of it.
+    wanted = {
+        week: f"11{season}{week}" for week in range(first, LAST_PROJECTED_WEEK + 1)
+    }
+    wanted |= {SEASON: f"10{season}", REST_OF_SEASON: f"12{season}"}
+    # The template answers every id named in one read, where a league answers
+    # only the week asked for. ESPN refuses a recent-results window of zero,
+    # and naming the projections is what keeps them in a response the window
+    # otherwise fills.
+    fantasy_filter = {
+        "players": {
+            "filterStatsForTopScoringPeriodIds": {
+                "value": 1,
+                "additionalValue": list(wanted.values()),
             }
         }
-        payload = fetch(
-            DEFAULTS.format(season=season)
-            + f"?view=kona_player_info&scoringPeriodId={week}",
-            {"X-Fantasy-Filter": json.dumps(fantasy_filter)},
-        )
+    }
+    payload = fetch(
+        DEFAULTS.format(season=season)
+        + f"?view=kona_player_info&scoringPeriodId={first}",
+        {"X-Fantasy-Filter": json.dumps(fantasy_filter)},
+    )
+    for period, stat_id in wanted.items():
         lines = projections(payload, stat_id)
         changed = recorder.record(
-            season=season, scoring_period=week, lines=lines, at=time.time()
+            season=season, scoring_period=period, lines=lines, at=time.time()
         )
-        print(f"week {week}: {len(lines)} players, {changed} changed", flush=True)
-        if week == first:
-            lines = projections(payload, rest_of_season)
-            changed = recorder.record(
-                season=season,
-                scoring_period=REST_OF_SEASON,
-                lines=lines,
-                at=time.time(),
-            )
-            print(f"rest of season: {changed} changed", flush=True)
+        print(f"period {period}: {len(lines)} players, {changed} changed", flush=True)
+    changed = recorder.record_statuses(
+        season=season, statuses=statuses(payload), at=time.time()
+    )
+    print(f"injury status: {changed} changed", flush=True)
     # Last, because the projections need no login: cookies ESPN has stopped
     # accepting then fail only the ratings.
     if league is not None and cookie is not None:
-        for week in weeks:
+        for week in range(first, min(first + RATED_WEEKS, LAST_PROJECTED_WEEK + 1)):
             answer = fetch(
                 LEAGUE.format(season=season, league=league)
                 + f"?view=mPositionalRatings&scoringPeriodId={week}",

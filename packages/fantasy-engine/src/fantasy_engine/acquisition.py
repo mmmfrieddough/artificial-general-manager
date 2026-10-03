@@ -53,8 +53,9 @@ class WaiverPosition:
     passed_by_claim: bool
     """Whether a successful claim by the owner would leave this team ahead of
     him. Every team not already claiming ahead of him is, since he lands at
-    the back of the order. Nobody is under the reset model, where the order is
-    rebuilt at the period boundary rather than by use."""
+    the back of the order. Nobody is marked under the reset model, where what a
+    claim does to the order inside the period is unobserved and the order is
+    rebuilt at the period boundary."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,8 +71,9 @@ class WaiverOrder:
 
     rank_after_claim: int | None
     """Where a successful claim leaves the owner, and nothing under the reset
-    model: there the claim moves no team, and what the next period's order
-    holds comes from the league's regeneration rule rather than from this.
+    model: what a claim does inside the period is unobserved there, and the
+    next period's order comes from the league's regeneration rule rather than
+    from this.
     An owner already level with the last place reads unchanged here while the
     teams he was level with still pass him, the number having no room to say
     so."""
