@@ -14,7 +14,12 @@ from .draft import (
     parse_draft_schedule,
 )
 from .league import League, parse_league
-from .matchups import LeagueSchedule, parse_league_schedule
+from .matchups import (
+    BoxScore,
+    LeagueSchedule,
+    parse_box_scores,
+    parse_league_schedule,
+)
 from .nfl_games import NflSeasonSchedule, parse_nfl_season_schedule
 from .players import Player, parse_players, player_stat_filter
 from .rosters import Roster, parse_roster, parse_rosters
@@ -28,6 +33,7 @@ from .transport import EspnHttpClient, EspnUnreadableError
 
 READS_BASE = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl"
 ACTIVITY = "activity"
+BOX_SCORES = "box_scores"
 DRAFT_BOARD = "draft_board"
 DRAFT_RECORD = "draft_record"
 DRAFT_SCHEDULE = "draft_schedule"
@@ -200,6 +206,41 @@ async def read_league_schedule(
         max_age=max_age,
     )
     return _parsed(LEAGUE_SCHEDULE, answer.payload, parse_league_schedule)
+
+
+async def read_box_scores(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    scoring_period: int,
+    max_age: float = DEFAULT_MAX_AGE,
+) -> tuple[BoxScore, ...]:
+    """Every matchup of the period covering one week, each side's lineup slot
+    by slot as it stood that week, with each player's projection and points
+    for it.
+
+    A week still to come answers with the lineups as they stand now. The
+    schedule goes unfiltered because the period covering the week is read
+    from this same body; the other periods' matchups carry no lineups and
+    cost a few kilobytes each.
+    """
+    answer = await http.get_json(
+        operation=BOX_SCORES,
+        url=_league_url(season, league_id),
+        params={
+            "view": ["mBoxscore", "mMatchupScore"],
+            "scoringPeriodId": scoring_period,
+        },
+        max_age=max_age,
+    )
+    return _parsed(
+        BOX_SCORES,
+        answer.payload,
+        lambda payload: parse_box_scores(
+            payload, season=season, scoring_period=scoring_period
+        ),
+    )
 
 
 async def read_nfl_season_schedule(

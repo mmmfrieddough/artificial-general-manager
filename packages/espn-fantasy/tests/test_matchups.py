@@ -1,7 +1,7 @@
 """Schedule parsing whose failure would read as a fact about the league."""
 
 import pytest
-from espn_fantasy.matchups import parse_league_schedule
+from espn_fantasy.matchups import parse_box_scores, parse_league_schedule
 
 
 def side(team_id: int, *, points: float = 0.0) -> dict[str, object]:
@@ -125,3 +125,167 @@ def test_a_body_without_a_schedule_is_a_read_that_did_not_happen() -> None:
 
     with pytest.raises(ValueError):
         parse_league_schedule(body)
+
+
+SEASON = 2026
+
+
+def lineup_entry(
+    player_id: int,
+    slot: int,
+    *,
+    week: int,
+    projected: float | None,
+    scored: float | None,
+) -> dict[str, object]:
+    """A box score lineup entry. None leaves the stat line out; a figure of
+    zero arrives with an empty component map, which is how ESPN sends a
+    week a player did not play."""
+    stats: list[dict[str, object]] = []
+    if projected is not None:
+        stats.append(
+            {
+                "id": f"11{SEASON}{week}",
+                "statSourceId": 1,
+                "statSplitTypeId": 1,
+                "seasonId": SEASON,
+                "scoringPeriodId": week,
+                "externalId": f"{SEASON}{week}",
+                "appliedTotal": projected,
+                "stats": {"53": 1.0} if projected else {},
+            }
+        )
+    if scored is not None:
+        stats.append(
+            {
+                "id": "01401772911",
+                "statSourceId": 0,
+                "statSplitTypeId": 1,
+                "seasonId": SEASON,
+                "scoringPeriodId": week,
+                "externalId": "401772911",
+                "appliedTotal": scored,
+                "stats": {"53": 1.0} if scored else {},
+            }
+        )
+    return {
+        "lineupSlotId": slot,
+        "playerId": player_id,
+        "playerPoolEntry": {
+            "id": player_id,
+            "player": {
+                "id": player_id,
+                "fullName": f"Player {player_id}",
+                "defaultPositionId": 2,
+                "proTeamId": 12,
+                "stats": stats,
+            },
+        },
+    }
+
+
+def box_side(
+    team_id: int,
+    entries: list[dict[str, object]],
+    *,
+    points: dict[str, float] | None = None,
+    projected: float = 100.0,
+) -> dict[str, object]:
+    side: dict[str, object] = {
+        "teamId": team_id,
+        "totalPoints": 0.0,
+        "totalProjectedPoints": projected,
+        "rosterForCurrentScoringPeriod": {"entries": entries},
+    }
+    if points is not None:
+        side["pointsByScoringPeriod"] = points
+    return side
+
+
+def box_body(*schedule: dict[str, object]) -> dict[str, object]:
+    return {
+        "settings": {
+            "scheduleSettings": {"matchupPeriods": {"1": [1], "2": [2], "3": [3, 4]}}
+        },
+        "teams": [{"id": team, "name": f"Team {team}"} for team in (1, 2, 3)],
+        "schedule": [
+            # Another period's matchup, which ESPN sends without lineups.
+            {"id": 1, "matchupPeriodId": 1, "home": side(1), "away": side(2)},
+            *schedule,
+        ],
+    }
+
+
+def test_a_past_week_carries_each_player_projection_beside_what_he_scored() -> None:
+    body = box_body(
+        {
+            "id": 2,
+            "matchupPeriodId": 2,
+            "home": box_side(
+                1,
+                [
+                    lineup_entry(10, 2, week=2, projected=14.25, scored=21.5),
+                    lineup_entry(11, 20, week=2, projected=8.5, scored=0.0),
+                ],
+                points={"2": 21.5},
+                projected=14.25,
+            ),
+            "away": box_side(2, [], points={"2": 0.0}),
+        }
+    )
+
+    (box,) = parse_box_scores(body, season=SEASON, scoring_period=2)
+
+    assert (box.matchup_id, box.matchup_period) == (2, 2)
+    assert (box.home.team_name, box.home.points) == ("Team 1", 21.5)
+    assert box.home.projected_points == 14.25
+    starter, benched = box.home.lineup
+    assert (starter.name, starter.lineup_slot_id) == ("Player 10", 2)
+    assert starter.projection is not None and starter.projection.points == 14.25
+    assert starter.result is not None and starter.result.points == 21.5
+    # A zero with nothing behind it is a week he did not play, not one he
+    # scored nothing in.
+    assert benched.result is not None and benched.result.points is None
+
+
+def test_the_week_is_found_in_the_period_covering_it() -> None:
+    # Week 4 is the second week of period 3, so reading the period off the
+    # week number lands on a period with no matchup at all.
+    body = box_body(
+        {
+            "id": 3,
+            "matchupPeriodId": 3,
+            "home": box_side(
+                3,
+                [lineup_entry(10, 2, week=4, projected=12.0, scored=None)],
+                points={"3": 90.0, "4": 15.5},
+            ),
+            "away": box_side(1, []),
+        }
+    )
+
+    (box,) = parse_box_scores(body, season=SEASON, scoring_period=4)
+
+    assert box.matchup_period == 3
+    # The week's own points, not the period's.
+    assert box.home.points == 15.5
+    (player,) = box.home.lineup
+    assert player.result is None
+
+
+def test_a_week_not_started_has_no_points_rather_than_zero() -> None:
+    body = box_body(
+        {"id": 2, "matchupPeriodId": 2, "home": box_side(1, []), "away": None}
+    )
+
+    (box,) = parse_box_scores(body, season=SEASON, scoring_period=2)
+
+    assert box.home.points is None
+    assert box.away is None
+
+
+def test_a_side_with_no_lineup_is_a_read_that_did_not_happen() -> None:
+    body = box_body({"id": 2, "matchupPeriodId": 2, "home": side(1), "away": None})
+
+    with pytest.raises(ValueError):
+        parse_box_scores(body, season=SEASON, scoring_period=2)

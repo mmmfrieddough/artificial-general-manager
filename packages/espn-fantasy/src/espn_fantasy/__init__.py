@@ -30,7 +30,14 @@ from .league import (
     TradeRules,
     slot_name,
 )
-from .matchups import LeagueSchedule, Matchup, MatchupSide
+from .matchups import (
+    BoxScore,
+    BoxScoreSide,
+    LeagueSchedule,
+    LineupEntry,
+    Matchup,
+    MatchupSide,
+)
 from .nfl_games import NflGame, NflSeasonSchedule, ProTeam, TeamWeek, TeamWeekKind
 from .players import (
     POSITION_NAMES,
@@ -43,6 +50,7 @@ from .players import (
 from .reads import (
     LAST_PROJECTED_WEEK,
     PlayerRead,
+    read_box_scores,
     read_draft_board,
     read_draft_record,
     read_draft_schedule,
@@ -109,6 +117,8 @@ __all__ = [
     "ActivityMessage",
     "ActivityTopic",
     "BoardWriteRefusal",
+    "BoxScore",
+    "BoxScoreSide",
     "ConnectionCheck",
     "ConnectionHealth",
     "ConnectionIdentity",
@@ -120,6 +130,7 @@ __all__ = [
     "FantasyLeague",
     "League",
     "LeagueSchedule",
+    "LineupEntry",
     "LineupMove",
     "LineupWriteRefusal",
     "Matchup",
@@ -162,6 +173,7 @@ __all__ = [
     "plan_lineup_change",
     "plan_trade",
     "propose_trade",
+    "read_box_scores",
     "read_draft_board",
     "read_draft_record",
     "read_draft_schedule",
