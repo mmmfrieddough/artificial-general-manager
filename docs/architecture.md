@@ -734,9 +734,11 @@ back.
 ### 3.16 `fantasy-mcp` shared server
 
 The three agent-facing adapters build their MCP server from this one, which
-changes a single thing about the release SDK's server: the text copy of a
-structured result is written exactly as OpenClaw renders that result, so
-OpenClaw recognizes it as the mirror and the model reads each result once.
+changes a single thing about the release SDK's server: a structured result is
+sent without the SDK's text copy of it. OpenClaw renders `structuredContent`
+for the model itself and keeps any text block that differs from that rendering
+by a character, which the SDK's copy always does, so leaving it in would have
+the model read each result twice.
 
 ## 4. Package and process topology
 
