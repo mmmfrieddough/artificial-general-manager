@@ -2019,19 +2019,22 @@ read on September 29:
 - A week at 0.5 keeps its full projected points: against the nearest full
   projection of the same player-week, the median ratio is 1.000 over 139 pairs.
   It lowers the game count and so raises the average, not the total.
-- **Observed: the weekly record follows ESPN's own expectation, not the
+- **Observed: the weekly record follows ESPN's own expectation more than the
   designation.** Across the deployed host's pool reads from September 5 to
-  October 3, counting each player's current-week record once per change, a
-  player listed `QUESTIONABLE` carried 0.5 in 179 cases, 1 in 183 and a zero
-  record in 79; `DOUBTFUL` carried a zero record in 52 and a projection in 10;
-  `OUT` a zero record in 151 and a projection in 60. A.J. Brown was listed `OUT`
-  on September 9 with a full week 1 projection, and played. Two of the
-  projections beside an exclusion are near zero with stat `210` at 1, which reads
-  as a minimal role rather than an absence: TreVeyon Henderson at 0.01 for week
-  1 while `OUT`, and Savion Williams at 0.43 while on injured reserve.
-  `injuryStatus` is one field per player, so near a turnover it can describe the
-  game just played rather than the next. How the two move together is what the
-  projection recorder's status log, from October 3, is for.
+  October 3, taking each player's next game not yet under way and counting his
+  record once per change of status or record: a player listed `QUESTIONABLE`
+  carried 0.5 in 137 cases, 1 in 124 and a zero record in 38; `DOUBTFUL` a zero
+  record in 31 and a projection in 7; `OUT` a zero record in 117 and a
+  projection in 44, 17 of them with no stat `210` just after a turnover, when
+  the status may still describe the week before; injured reserve a zero record
+  in 127 and a projection in 2. Two projections beside an exclusion are near
+  zero with stat `210` at 1, which reads as a minimal role rather than an
+  absence: TreVeyon Henderson at 0.01 for week 1 while `OUT`, and Savion
+  Williams at 0.43 while on injured reserve. A game already under way keeps its
+  pregame projection whatever the status becomes: A.J. Brown went to `OUT`
+  during his week 1 game with his 14.19 in place. How status and projection
+  move together is what the projection recorder's status log, from October 3,
+  is for.
 - A week already played stays in at its projection, not its result, until the
   window moves past it.
 - Before the season the record is the projection guide's line: on September 9
