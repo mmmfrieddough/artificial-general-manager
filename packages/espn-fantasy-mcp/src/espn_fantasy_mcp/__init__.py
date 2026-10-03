@@ -299,16 +299,9 @@ class PlayerCard(NamedPlayer):
 
 
 @dataclass(frozen=True)
-class ProjectedWeek:
-    scoring_period: int
-    game: PlayerWeek
-    projected_points: float | None
-
-
-@dataclass(frozen=True)
 class PlayerProjections(NamedPlayer):
     rest_of_season_projection: float | None
-    weeks: tuple[ProjectedWeek, ...]
+    projections: Mapping[int, float | Literal["bye"] | None]
 
 
 @dataclass(frozen=True)
@@ -2148,15 +2141,14 @@ def build_server(
         covers, so name the weeks the question needs rather than the whole
         season.
 
-        `projected_points` is ESPN's pregame projection for that week under
-        this league's scoring. It is null where ESPN holds none, which is
-        unknown and never zero, and nothing may stand in for it. A week ESPN
-        expects him to miss carries none. A defence is the exception: ESPN
-        gives one a positive projection even in its bye week, so read `game`
-        beside the figure, which says `bye` that week.
+        `projections` maps each week named to ESPN's pregame projection for
+        it under this league's scoring, or to `bye` in the week his NFL team
+        does not play. Null is a week ESPN holds no projection for, usually
+        one it expects him to miss, which is unknown and never zero, and
+        nothing may stand in for it. A defence's bye reads `bye` too, although
+        ESPN publishes a projection for it that week.
 
-        `game` and `rest_of_season_projection` read as `espn_find_players`
-        describes them.
+        `rest_of_season_projection` reads as `espn_find_players` describes it.
         """
         installation = read_installation()
         season = installation.season
@@ -2188,13 +2180,15 @@ def build_server(
         if unknown:
             raise ValueError(f"ESPN knows no player {', '.join(unknown)}")
 
-        def projected(player_id: int, period: int) -> float | None:
-            player = by_week[period].get(player_id)
+        def projected(player: Player, period: int) -> float | Literal["bye"] | None:
+            if _game(player, names, period).kind == "bye":
+                return "bye"
+            read = by_week[period].get(player.player_id)
             return (
                 None
-                if player is None
+                if read is None
                 else _points(
-                    player.pregame_projection(season=season, scoring_period=period)
+                    read.pregame_projection(season=season, scoring_period=period)
                 )
             )
 
@@ -2204,14 +2198,7 @@ def build_server(
                 rest_of_season_projection=_points(
                     player.season_projection(season=season)
                 ),
-                weeks=tuple(
-                    ProjectedWeek(
-                        scoring_period=period,
-                        game=_game(player, names, period),
-                        projected_points=projected(player.player_id, period),
-                    )
-                    for period in periods
-                ),
+                projections={period: projected(player, period) for period in periods},
             )
             for player in (known[player_id] for player_id in ids)
         )

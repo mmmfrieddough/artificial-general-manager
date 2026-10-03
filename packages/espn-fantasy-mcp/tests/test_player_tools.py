@@ -662,9 +662,10 @@ def test_an_id_espn_does_not_know_is_refused_by_name() -> None:
 
 def projections_by_week(request: httpx.Request) -> list[dict[str, Any]]:
     week = int(request.url.params["scoringPeriodId"])
-    # Detroit's bye, in which ESPN projects a player nothing and a defence
-    # something.
-    back = unprojected_week(week) if week == 8 else week_projection(week, 10.0 + week)
+    # Week 8 is Detroit's bye, in which ESPN projects a player nothing and a
+    # defence something; week 6 is one ESPN expects him to miss.
+    unprojected = week in {6, 8}
+    back = unprojected_week(week) if unprojected else week_projection(week, 10.0 + week)
     return [
         entry(GIBBS, "Jahmyr Gibbs", back, season_projection(300.0)),
         entry(
@@ -707,10 +708,9 @@ def test_projections_read_each_week_once_for_every_player_named() -> None:
         "DET",
     )
     assert back["rest_of_season_projection"] == 300.0
-    assert by_week(back, "projected_points") == {CURRENT_WEEK: 15.0, 6: 16.0, 8: None}
+    assert back["projections"] == {str(CURRENT_WEEK): 15.0, "6": None, "8": "bye"}
     assert defence["position"] == "D/ST"
-    assert by_week(defence, "projected_points")[8] == 7.42
-    assert by_week(defence, "game")[8]["kind"] == "bye"
+    assert defence["projections"]["8"] == "bye"
 
 
 @pytest.mark.usefixtures("configured")
