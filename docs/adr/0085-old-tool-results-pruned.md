@@ -1,4 +1,4 @@
-# ADR 0083: Old tool results are pruned from the prompt
+# ADR 0085: Old tool results are pruned from the prompt
 
 **Status:** Accepted; amends ADR 0065's note that pruning is off for this provider  
 **Date:** October 2, 2026  

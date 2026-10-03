@@ -436,7 +436,7 @@ the agent: their placeholder content is seeded from beside it, so that a
 checkout is never itself a workspace and the agent's own memory cannot land in
 version control. OpenClaw runtime/index state is a separate
 mutable installation component. The exact pinned mount/sandbox mechanism is
-verified against the deployed host.
+verified against a dedicated host.
 
 ### 3.8 Current fantasy reference renderer
 
@@ -826,7 +826,7 @@ tools/                    # standalone; neither imported nor shipped
 docs/
 pyproject.toml            # workspace root only; no [project] table
 uv.lock
-package.json              # pins the OpenClaw release; the host and a local run share it
+package.json              # pins the OpenClaw release every installation runs
 package-lock.json
 justfile
 .pre-commit-config.yaml   # the toolchain that is not Python, each hook pinned by rev
@@ -1272,7 +1272,7 @@ daemon is released.
 
 ### 6.4 Domain data
 
-The domain model will be defined progressively from the owner's actual league and sanitized evidence. Important concepts include:
+The domain model will be defined progressively from real league data and sanitized evidence. Important concepts include:
 
 - a mutable installation profile containing league ID/name, sport, current
   season, expected team/owner identity, and configuration time;
@@ -1805,9 +1805,9 @@ which keeps §6.1's Git authority over OpenClaw declarative configuration and
 Path independence is what makes it portable: MCP commands resolve console-script
 entry points through `PATH` rather than naming absolute store paths, and
 installation-state and secret locations are environment values with defaults.
-The deployed host and a local checkout consume the same file, so the capability
-surface ADR 0020 depends on is reviewable in a pull request rather than
-observable only after a deploy.
+Every installation consumes the same file, so the capability surface ADR 0020
+depends on is reviewable in a pull request rather than observable only after a
+deploy.
 
 Configuration management owns what is host-level:
 
@@ -1918,44 +1918,41 @@ Direct protected-file replacement over SSH and a personal Apple Shortcut that
 submits to such a command are documented break-glass possibilities only. They
 are not planned product features and no phone SSH identity is required.
 
-### 9.5 Local execution
+### 9.5 Installations off a dedicated host
 
-Running the agent from a local checkout is a documented way to run the
-installation, kept small because the deployed host is the real one (ADR 0052).
-It follows from §9.3's portable configuration: the same configuration,
-packages, and code run, with environment values supplying the paths and secrets
-the host would otherwise supply.
+The sections above describe the dedicated host the deploy workflow provisions.
+It is one way an installation comes up, and two others share everything but the
+host (ADR 0083). None of the three is the project's.
 
-Nothing in the runtime requires the host. Telegram transport is outbound long
+**An installation on a machine of its own** is installed to a prefix outside any
+checkout, where a launcher runs the Gateway and Fantasy Events in the
+foreground. It does without privilege what configuration management does on a
+dedicated host, and leaves supervision to whoever runs it.
+
+**The development installation** is run from a checkout to develop the agent,
+and is configured only from test credentials: a test bot and test accounts in a
+test league, bound when it starts. Everything it reaches is throwaway, and it
+has no means of reaching a real league. It keeps its state, its ESPN binding,
+and its logs under the checkout, so checkouts share nothing but the test
+credentials and the Codex login.
+
+Nothing in the runtime requires a host. Telegram transport is outbound long
 polling, so no inbound port, certificate, or public name is involved (§7.2);
 the released MCP adapters are stdio children with no listening sockets and the
 Gateway binds loopback (§8.2); state is SQLite; and no GPU or local inference
-is required (§9.1). ESPN credentials are entered through Telegram after the
-agent is running rather than provisioned, and any installation supplies its own
-Telegram bot token and model credentials.
+is required (§9.1). Each installation supplies its own Telegram bot, since one
+bot is polled by one installation at a time, and its secrets reach it as
+environment values that never land in a working tree: `.envrc` is committed,
+so a token written there is a token committed.
 
-What the host provides and a local run does not is continuous operation.
-Scheduled work and event polling stop with the machine, and no accommodation is
-made for that.
+What a dedicated host provides and a machine may not is continuous operation.
+Scheduled work and event polling stop when the machine does, and no
+accommodation is made for that.
 
-Two constraints are not preferences. A local run concurrent with a deployed one
-uses a **distinct Telegram bot**: two long pollers on one token contend for the
-same update stream, and the losing transport enters the restart loop ADR 0039
-declined an external probe in order to avoid. And its secrets reach it as
-environment values that must not land in the working tree — `.envrc` is
-committed, so a token written there is a token committed, which the secret rules forbid
-in a repository intended for publication.
-
-Concurrency against ESPN is the owner's to avoid rather than the design's to
-solve. Two installations sharing one ESPN account coordinate nothing: the
-`fantasy-state` cache and refresh coordination of ADR 0024 are host-local, so
-each enforces its own budget and the account sees the sum from two egress
-addresses. Nothing prevents this and nothing detects it.
-
-What does not vary is the sharing itself: local and deployed consume one
+What does not vary is the sharing itself: every installation consumes one
 configuration and one application code path, differing only in environment
-values. A second configuration, or a local-only branch in application code, is
-out of scope.
+values. A second configuration, or a branch in application code for one way of
+running, is out of scope.
 
 ## 10. Observability
 
@@ -2323,12 +2320,10 @@ rather than incidentally.
     lockfile, and the OpenClaw release from the version `package.json` pins
     (ADR 0053). A rebuild therefore depends on the package indexes those
     versions are published on, which is the cost of retiring the closure.
-30. The agent's configuration is one repository file consumed by both the
-    deployed host and a local checkout (ADR 0042, ADR 0052),
-    which is
-    where item 26's positive allowlist lives. Running locally is documented and
-    kept small; it never acquires a second configuration or a local-only
-    application code path.
+30. The agent's configuration is one repository file consumed by every
+    installation, however it is run (ADR 0042, ADR 0083), which is where item
+    26's positive allowlist lives. No way of running it acquires a second
+    configuration or an application code path of its own.
 
 ## 13. Planned delivery order
 

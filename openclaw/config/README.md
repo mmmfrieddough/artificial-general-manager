@@ -16,32 +16,33 @@ belong to one installation:
 The file must sit beside `openclaw.json`, because include paths are confined to
 the directory holding the configuration. A missing one is a named startup error.
 
-A local run writes it on every `just agent` and the host role writes it on every
-deploy, so on both the workspace it names cannot drift from the one that run
-just assembled. Each writes the whole file, so an installation value added by
-hand does not survive the next run. The repository's `README.md` covers where
-the two values come from for a local run, and `infra/README.md` covers how the
-deployment holds them.
+Whatever brings an installation up writes it every time: the launcher in
+`infra/local/`, which also runs the development installation, and the host role
+on every deploy. The workspace it names therefore cannot drift from the one that
+run just assembled. Each writes the whole file, so an installation value added
+by hand does not survive the next run. The repository's `README.md` covers
+where the two values come from off a dedicated host, and `infra/README.md`
+covers how the deploy workflow holds them.
 
 The plugin path is here for a plainer reason: `plugins.load.paths` resolves a
 relative entry against the working directory, so the entry has to be absolute
-and a checkout and the host do not agree on it. `openclaw/plugin/README.md`
+and no two installations agree on it. `openclaw/plugin/README.md`
 covers what the plugin contributes. Getting this one wrong is loud, since
 `plugins.allow` then names a plugin nothing found and the run says so.
 
 The workspace path is here rather than in `openclaw.json` because getting it
 wrong is otherwise silent: the runtime falls back to a stock personal-assistant
 workspace it seeds itself, and the agent answers normally having never loaded
-its operating contract. The deployed host assembles that directory rather than
+its operating contract. Every installation assembles that directory rather than
 pointing at a checkout, and `infra/host/README.md` covers the path, what goes
 into it, and what the deploy asserts about it afterwards. `workspace/` here is
 only the half that is read-only to the agent, so it is not one on its own.
 
 The owner arrives this way rather than through first-DM pairing, because this
 installation holds its configuration immutable and pairing's approval is a write
-to it. `OPENCLAW_NIX_MODE` is what holds it and both the deployed unit and the
-local run set it themselves, so pairing failing to persist an approval follows
-from that choice rather than standing as a reason for it.
+to it. `OPENCLAW_NIX_MODE` is what holds it and every installation sets it, so
+pairing failing to persist an approval follows from that choice rather than
+standing as a reason for it.
 
 The id has to be in hand before anything starts, and pairing cannot supply it:
 pairing answers a first message with the sender's own id, but it needs a running
@@ -213,9 +214,11 @@ Gateway's own environment holds. A value an adapter needs has to be declared in
 that server's `env`, and an installation-specific one arrives through
 `installation.json` rather than being written here. The ESPN adapter reads
 `AGM_ESPN_PROFILE` for the installation profile and `AGM_ESPN_CREDENTIALS` for
-the credential pair, and otherwise looks under `~/.local/state/agm` for
-`espn-profile.json` and `espn-credentials.json`, which works because `HOME` is
-one of the five.
+the credential pair, and otherwise looks for `espn-profile.json` and
+`espn-credentials.json` in the installation's state directory: `AGM_STATE_DIR`,
+or `~/.local/state/agm` where that is unset, which works because `HOME` is one
+of the five. An installation off a dedicated host sets `AGM_STATE_DIR` on every
+server, so its state and its services' logs stay under its own prefix.
 
 Those two files are what bind the installation to one league, and no ESPN read
 or write takes a league, a season, or a team, so nothing else selects one. The

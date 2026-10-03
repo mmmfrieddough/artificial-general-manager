@@ -13,12 +13,15 @@ from pathlib import Path
 from typing import Any
 
 from espn_fantasy import (
+    ConnectionCheck,
     EspnCredentials,
+    check_connection,
     load_credentials,
+    read_fan_leagues,
     replace_json,
 )
 from espn_fantasy import install_credentials as write_credentials
-from espn_fantasy.transport import CACHE_SOURCE
+from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
 
 from .event_checkpoints import SqliteEventCheckpoints, open_event_checkpoints
 from .logged_reads import LoggingReadCache
@@ -26,6 +29,7 @@ from .observations import open_observations
 from .projections import SqliteProjectionObservations, open_projection_observations
 from .read_cache import open_read_cache
 
+STATE_DIR_VARIABLE = "AGM_STATE_DIR"
 PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
 CREDENTIALS_PATH_VARIABLE = "AGM_ESPN_CREDENTIALS"
 STATE_PATH_VARIABLE = "AGM_STATE_DB"
@@ -40,13 +44,18 @@ class NotConfigured(Exception):
         self.detail = detail
 
 
-def _state_path(variable: str, name: str) -> Path:
-    configured = os.environ.get(variable)
+def state_dir() -> Path:
+    configured = os.environ.get(STATE_DIR_VARIABLE)
     if configured:
         return Path(configured)
     # An MCP child's environment is nearly bare: `HOME` arrives, `XDG_STATE_HOME`
     # does not, so the conventional state lookup would resolve somewhere else.
-    return Path.home() / ".local" / "state" / "agm" / name
+    return Path.home() / ".local" / "state" / "agm"
+
+
+def _state_path(variable: str, name: str) -> Path:
+    configured = os.environ.get(variable)
+    return Path(configured) if configured else state_dir() / name
 
 
 def profile_path() -> Path:
@@ -115,6 +124,39 @@ def install_profile(installation: Installation) -> None:
             "team_id": installation.team_id,
         },
     )
+
+
+async def bind_league(
+    http: EspnHttpClient, *, swid: str, league_id: int
+) -> ConnectionCheck:
+    """Bind this installation to a league the `SWID` holds a team in, where ESPN
+    opens it with the pair `http` carries."""
+    leagues = [
+        league
+        for league in await read_fan_leagues(http, swid=swid)
+        if league.league_id == league_id
+    ]
+    if not leagues:
+        return ConnectionCheck(
+            health="invalid",
+            identity=None,
+            detail="these credentials hold no team in that league",
+        )
+    # A league id outlives a season and the profile lists an entry per season it
+    # was played, so the newest is the one being asked for.
+    wanted = max(leagues, key=lambda league: league.season)
+    checked = await check_connection(
+        http, season=wanted.season, league_id=league_id, swid=swid
+    )
+    if checked.identity is not None:
+        install_profile(
+            Installation(
+                season=checked.identity.season,
+                league_id=checked.identity.league_id,
+                team_id=checked.identity.team_id,
+            )
+        )
+    return checked
 
 
 def open_espn_cache() -> LoggingReadCache:
