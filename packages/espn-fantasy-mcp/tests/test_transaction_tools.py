@@ -409,6 +409,11 @@ def activity(history: dict[int, list[dict[str, Any]]], **arguments: Any) -> Any:
             id="trade-executed",
         ),
         pytest.param(
+            [OFFER, ACCEPTANCE, VETO],
+            ("offer", "trade", "accepted", None, None, stamp(REVIEW_ENDS)),
+            id="one-veto-vote-short-of-a-veto",
+        ),
+        pytest.param(
             [OFFER, ACCEPTANCE, VETO, VETO_MIRROR],
             ("offer", "trade", "vetoed", None, stamp(VETOED_AT), None),
             id="trade-vetoed",

@@ -790,7 +790,6 @@ DEFAULT_ACTIVITY_LIMIT = 15
 MAX_ACTIVITY_LIMIT = 50
 
 LINEUP_MOVE = "LINEUP"
-TRADE_VETOED = "TRADE_VETO"
 CANCELED = "CANCELED"
 FAILED_PREFIX = "FAILED"
 """What every status ESPN gives a claim that did not go through starts with."""
@@ -1028,10 +1027,11 @@ def _trade(
             if answer.stage == stage and answer.status == status
         ]
 
-    vetoes = [answer for answer in answers if answer.stage == TRADE_VETOED]
     final = (
         ("executed", answered(TRADE_ACCEPTED, EXECUTED)),
-        ("vetoed", vetoes + answered(TRADE_ACCEPTED, CANCELED)),
+        # One vote is not a veto where the league needs several; the canceled
+        # acceptance ESPN writes is what marks the trade ended.
+        ("vetoed", answered(TRADE_ACCEPTED, CANCELED)),
         ("declined", [answer for answer in answers if answer.stage == TRADE_DECLINED]),
         # The mirror a decline writes is this same record, so it reads as a
         # withdrawal only where no decline stands beside it.
@@ -2497,7 +2497,7 @@ def build_server(
 
         `to_team_id` is the counterparty, named the way
         `espn_get_standings` names a team. `you_send` and `you_receive` are
-        player ids, taken the way `espn_get_roster` and `espn_get_players`
+        player ids, taken the way `espn_get_roster` and `espn_find_players`
         report them. Either side may be empty, which is a gift; both empty is
         refused.
 
