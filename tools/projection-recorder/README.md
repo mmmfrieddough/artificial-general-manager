@@ -1,9 +1,9 @@
 # Projection recorder
 
-Records when ESPN changes each player's weekly projection, for the current
-scoring period and the three after it, and their rest-of-season projection,
-every five minutes. ADR 0081 is why it
-runs off the host and reads without credentials.
+Records when ESPN changes each player's weekly projections, for the current
+scoring period and every one after it, and their season and rest-of-season
+projections, every five minutes, in one read. ADR 0081 is why it runs off the
+host and reads without credentials.
 
 ```bash
 python3 recorder.py projections.sqlite3 --once   # one poll
@@ -23,20 +23,21 @@ observations.
 
 ## What it records
 
-- `polls`: a row for each week read, every poll, with the time and how many
-  players the read returned. A gap in these is time nothing was observed.
+- `polls`: a row for each period recorded, every poll, with the time and how
+  many players the read returned. A gap in these is time nothing was observed.
 - `projections`: a row only where a player's projection for a week differs
   from the last one kept, in its points or any projected stat. `points` is null
   where ESPN withdrew a projection; a player never projected gets no row.
   `stats` is the projection's stat components as JSON, keyed by ESPN stat id
   (`23` carries, `58` targets, `53` receptions), and `pro_team_id` is the
   player's NFL team at that read. A team change alone adds no row. Scoring
-  period `0` is ESPN's rest-of-season record, `statSplitTypeId` 2, and `polls`
-  carries a row for it too. It is not the season record, `statSplitTypeId` 0,
-  which is not read here.
+  period `-1` is the season projection, `statSplitTypeId` 0, the total of the
+  weekly projections for the weeks still to come, and period `0` is ESPN's
+  rest-of-season record, `statSplitTypeId` 2, which ESPN has left unchanged
+  for weeks at a time.
 - `ratings`: with `--league`, the league's `positionAgainstOpponent` block as
-  JSON, kept for each week read wherever it differs from the last one kept for
-  that week.
+  JSON, for the current week and the three after it, kept wherever it differs
+  from the last one kept for that week.
 
 A change row stamped `seen_at` happened after the latest poll of the same week
 before it:
