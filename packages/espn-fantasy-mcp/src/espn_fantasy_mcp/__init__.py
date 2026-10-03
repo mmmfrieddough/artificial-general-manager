@@ -1544,6 +1544,7 @@ def build_server(
         kinds: Sequence[ActivityKind] | None = None,
         team_id: int | None = None,
         player_id: int | None = None,
+        transaction_id: str | None = None,
         since_week: Annotated[int | None, Field(ge=1)] = None,
         limit: Annotated[int, Field(ge=1, le=20)] = 15,
     ) -> tuple[ActivityRow, ...]:
@@ -1557,6 +1558,9 @@ def build_server(
         out, it shows the first three. `team_id` keeps the moves that team
         filed or that took a player to or from it, and `player_id` the moves
         involving that player, which is how to ask what happened to him.
+        `transaction_id` finds the one row an id belongs to, whatever its kind:
+        the move's own id, or the id of a record that settled it, such as the
+        run that granted a claim, which is the id an event names.
 
         ESPN keeps the history by week. This reads back one week at a time
         from the week the league is on, until `limit` rows match or the
@@ -1622,6 +1626,12 @@ def build_server(
         wanted = set(kinds or DEFAULT_ACTIVITY_KINDS)
 
         def matches(activity: _Activity) -> bool:
+            if transaction_id is not None:
+                return transaction_id == activity.transaction_id or any(
+                    record.transaction_id == transaction_id
+                    and record.related_transaction_id == activity.transaction_id
+                    for record in records.values()
+                )
             items = activity.record.items
             return (
                 activity.kind in wanted
@@ -1651,7 +1661,9 @@ def build_server(
                 for activity in _activities(records.values())
                 if matches(activity)
             ]
-            if since_week is None and len(found) >= limit:
+            if since_week is None and len(found) >= (
+                limit if transaction_id is None else 1
+            ):
                 break
         newest = sorted(
             found,

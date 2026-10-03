@@ -643,6 +643,24 @@ def test_lineup_changes_and_draft_picks_are_shown_only_when_asked_for() -> None:
     assert (drafted["from_slot"], drafted["to_slot"]) == (None, None)
 
 
+def test_the_id_an_event_names_finds_the_row_it_settled() -> None:
+    # An event names the record that settled a move, such as the run that
+    # granted a claim, and a row is keyed by the move it settled.
+    history = {
+        3: [claim(period=3)],
+        4: [added("add", at=CLAIM_FILED, period=4)],
+        CURRENT_WEEK: [claim_run("EXECUTED"), LINEUP_CHANGE],
+    }
+    espn = Espn(history=history)
+
+    (granted,) = espn.result("espn_get_league_activity", transaction_id="claim-run")
+    (lineup,) = activity(history, transaction_id="lineup")
+
+    assert (granted["transaction_id"], granted["outcome"]) == ("claim", "granted")
+    assert espn.weeks_read() == [CURRENT_WEEK]
+    assert lineup["kind"] == "lineup"
+
+
 def test_every_move_names_its_player_from_one_read() -> None:
     """An id alone reaches the owner as "player 4036378", and a read per id
     would spend the request budget on names."""
