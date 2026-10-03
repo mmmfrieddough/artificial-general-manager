@@ -22,6 +22,7 @@ from fantasy_data import (
     read_weekly_report,
 )
 from fantasy_engine import Identity
+from fantasy_mcp import Server
 from fantasy_state import (
     open_read_cache,
     read_installation,
@@ -112,7 +113,7 @@ def open_source() -> PageClient:
 
 
 def build_server(connect: Callable[[], PageClient] = open_source) -> MCPServer:
-    server = MCPServer(name="fantasy-data", version=version("fantasy-data-mcp"))
+    server = Server(name="fantasy-data", version=version("fantasy-data-mcp"))
     source = connect()
 
     @server.tool()

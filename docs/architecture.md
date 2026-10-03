@@ -731,6 +731,15 @@ caller anyway rather than failing to start.
 It performs no rotation, retention, or shipping, and it does not read logs
 back.
 
+### 3.16 `fantasy-mcp` shared server
+
+The three agent-facing adapters build their MCP server from this one, which
+changes a single thing about the release SDK's server: a structured result is
+sent without the SDK's text copy of it. OpenClaw renders `structuredContent`
+for the model itself and keeps any text block that differs from that rendering
+by a character, which the SDK's copy always does, so leaving it in would have
+the model read each result twice.
+
 ## 4. Package and process topology
 
 ### 4.1 Required dependency direction
@@ -742,6 +751,7 @@ fantasy-tools-mcp ─imports──> fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
 fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
 every service ─────imports──> fantasy-telemetry
+every *-mcp adapter ─imports──> fantasy-mcp
 
 OpenClaw ──MCP stdio──> espn-fantasy-mcp
 OpenClaw ──MCP stdio──> fantasy-data-mcp       # when a source is released
@@ -802,6 +812,7 @@ packages/
 ├── fantasy-engine/
 ├── fantasy-state/
 ├── fantasy-telemetry/
+├── fantasy-mcp/
 ├── fantasy-reference/
 ├── espn-fantasy-mcp/
 ├── fantasy-data-mcp/
