@@ -97,5 +97,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0081](0081-projection-recorder-off-the-host.md) | The projection recorder runs off the host, from ESPN's league template | Accepted |
 | [0082](0082-jobs-timed-from-published-instants.md) | Every job is timed from an instant ESPN publishes, plus a fixed offset | Accepted |
 | [0083](0083-every-installation-is-its-own.md) | The repository develops the agent, and every installation is its own | Accepted |
+| [0084](0084-tests-of-text-not-of-code.md) | Tests of code need no argument; checks over text do | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
