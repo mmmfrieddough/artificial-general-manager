@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 import pytest
 from conftest import SWID, FakeClock, build_client
-from espn_fantasy import read_pending_transactions, resolutions
+from espn_fantasy import read_pending_transactions, read_transactions, resolutions
 from espn_fantasy.transactions import (
     LEAGUE_PROCESSOR_MEMBER,
     parse_pending_transactions,
@@ -221,6 +221,29 @@ async def test_the_pending_read_asks_the_league_rather_than_the_sub_resource() -
     assert request.url.path.endswith("/seasons/2026/segments/0/leagues/9998887")
     assert request.url.params.get("view") == "mPendingTransactions"
     assert outstanding == ()
+
+
+async def test_a_past_period_is_asked_for_by_name_and_the_current_one_is_not() -> None:
+    # ESPN answers the history for one period per request, the current one
+    # unless the request names another, so a period lost on the way reads the
+    # current week back as the one asked about.
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"transactions": []})
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        await read_transactions(http, season=2026, league_id=9998887, scoring_period=3)
+        await read_transactions(http, season=2026, league_id=9998887)
+    finally:
+        await http.aclose()
+
+    past, current = seen
+    assert past.url.params.get("view") == "mTransactions2"
+    assert past.url.params.get("scoringPeriodId") == "3"
+    assert "scoringPeriodId" not in current.url.params
 
 
 def test_a_claim_carried_by_two_views_is_one_claim() -> None:
