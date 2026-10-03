@@ -28,7 +28,6 @@ from espn_fantasy import (
     EspnCredentials,
     FantasyLeague,
     LeagueSchedule,
-    LineupMove,
     Matchup,
     MatchupSide,
     NflSeasonSchedule,
@@ -42,7 +41,6 @@ from espn_fantasy import (
     TeamRecord,
     TeamWeekKind,
     TradeAnswer,
-    TradeItem,
     TradeRules,
     Transaction,
     TransactionItem,
@@ -73,6 +71,7 @@ from espn_fantasy.transactions import (
     WITHDRAWN,
 )
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
+from espn_fantasy.writes import LINEUP_ITEM
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
     Installation,
@@ -246,11 +245,7 @@ reply well inside what the runtime passes to the model uncut."""
 
 
 @dataclass(frozen=True)
-class ListedPlayer:
-    player_id: int
-    name: str
-    position: str
-    pro_team: str
+class ListedPlayer(NamedPlayer):
     status: str
     waiver_clears_at: datetime | None
     fantasy_team: str | None
@@ -285,11 +280,7 @@ class SeasonWeek:
 
 
 @dataclass(frozen=True)
-class PlayerCard:
-    player_id: int
-    name: str
-    position: str
-    pro_team: str
+class PlayerCard(NamedPlayer):
     status: str
     waiver_clears_at: datetime | None
     fantasy_team: str | None
@@ -315,11 +306,7 @@ class ProjectedWeek:
 
 
 @dataclass(frozen=True)
-class PlayerProjections:
-    player_id: int
-    name: str
-    position: str
-    pro_team: str
+class PlayerProjections(NamedPlayer):
     rest_of_season_projection: float | None
     weeks: tuple[ProjectedWeek, ...]
 
@@ -485,10 +472,7 @@ def _listed_player(
 ) -> ListedPlayer:
     team = names.teams.get(player.on_team_id)
     return ListedPlayer(
-        player_id=player.player_id,
-        name=player.name,
-        position=_position(player.default_position_id),
-        pro_team=_abbrev(names, player.pro_team_id),
+        **vars(_named_player(player, names)),
         status=STATUS_NAMES.get(player.pool_status, player.pool_status),
         waiver_clears_at=player.waiver_clears_at,
         fantasy_team=None if team is None else team.name,
@@ -508,10 +492,7 @@ def _player_card(
     team = names.teams.get(player.on_team_id)
     current = names.current_scoring_period
     return PlayerCard(
-        player_id=player.player_id,
-        name=player.name,
-        position=_position(player.default_position_id),
-        pro_team=_abbrev(names, player.pro_team_id),
+        **vars(_named_player(player, names)),
         status=STATUS_NAMES.get(player.pool_status, player.pool_status),
         waiver_clears_at=player.waiver_clears_at,
         fantasy_team=None if team is None else team.name,
@@ -574,27 +555,9 @@ class SlotPlacement:
 
 
 @dataclass(frozen=True)
-class LineupChange:
-    player_id: int
-    name: str
-    position: str
-    pro_team: str
+class LineupChange(NamedPlayer):
     from_slot: str
     to_slot: str
-
-
-def _lineup_change(
-    move: LineupMove, names: _LeagueNames, players: Mapping[int, NamedPlayer]
-) -> LineupChange:
-    player = _named(players, move.player_id)
-    return LineupChange(
-        player_id=move.player_id,
-        name=player.name,
-        position=player.position,
-        pro_team=player.pro_team,
-        from_slot=slot_name(names.slots, move.from_slot_id),
-        to_slot=slot_name(names.slots, move.to_slot_id),
-    )
 
 
 @dataclass(frozen=True)
@@ -609,11 +572,7 @@ class LineupResult:
 
 
 @dataclass(frozen=True)
-class TradedPlayer:
-    player_id: int
-    name: str
-    position: str
-    pro_team: str
+class TradedPlayer(NamedPlayer):
     from_team_id: int
     to_team_id: int
 
@@ -627,28 +586,6 @@ class TradeResult:
     transaction_id: str | None
     reason: TradeWriteReason | None
     detail: str | None
-
-
-def _traded_player(item: TradeItem, players: Mapping[int, NamedPlayer]) -> TradedPlayer:
-    player = _named(players, item.player_id)
-    return TradedPlayer(
-        player_id=item.player_id,
-        name=player.name,
-        position=player.position,
-        pro_team=player.pro_team,
-        from_team_id=item.from_team_id,
-        to_team_id=item.to_team_id,
-    )
-
-
-def _trade_result(write: TradeWrite, players: Mapping[int, NamedPlayer]) -> TradeResult:
-    return TradeResult(
-        outcome=write.outcome,
-        offer=tuple(_traded_player(item, players) for item in write.offer),
-        transaction_id=write.transaction_id,
-        reason=write.reason,
-        detail=write.detail,
-    )
 
 
 @dataclass(frozen=True)
@@ -786,10 +723,6 @@ DEFAULT_ACTIVITY_KINDS: tuple[ActivityKind, ...] = ("add_drop", "waiver_claim", 
 lineup change and a draft pick each file a record of their own, and a draft
 alone is one per pick."""
 
-DEFAULT_ACTIVITY_LIMIT = 15
-MAX_ACTIVITY_LIMIT = 50
-
-LINEUP_MOVE = "LINEUP"
 CANCELED = "CANCELED"
 FAILED_PREFIX = "FAILED"
 """What every status ESPN gives a claim that did not go through starts with."""
@@ -826,10 +759,6 @@ class _Activity:
     detail: str | None = None
     settled_at: datetime | None = None
     due_at: datetime | None = None
-
-    @property
-    def newest(self) -> datetime:
-        return self.settled_at or self.record.proposed_at
 
 
 @dataclass(frozen=True)
@@ -917,7 +846,7 @@ def _move(
     item: TransactionItem, names: _LeagueNames, players: Mapping[int, NamedPlayer]
 ) -> TransactionMove:
     player = _named(players, item.player_id)
-    lineup = item.action == LINEUP_MOVE
+    lineup = item.action == LINEUP_ITEM
     return TransactionMove(
         action=item.action,
         player_id=item.player_id,
@@ -1641,9 +1570,7 @@ def build_server(
         team_id: int | None = None,
         player_id: int | None = None,
         since_week: Annotated[int | None, Field(ge=1)] = None,
-        limit: Annotated[
-            int, Field(ge=1, le=MAX_ACTIVITY_LIMIT)
-        ] = DEFAULT_ACTIVITY_LIMIT,
+        limit: Annotated[int, Field(ge=1, le=50)] = 15,
     ) -> tuple[ActivityRow, ...]:
         """What the league has done, one row per move, newest first.
 
@@ -1752,7 +1679,11 @@ def build_server(
             ]
             if since_week is None and len(found) >= limit:
                 break
-        newest = sorted(found, key=lambda activity: activity.newest, reverse=True)
+        newest = sorted(
+            found,
+            key=lambda activity: activity.settled_at or activity.record.proposed_at,
+            reverse=True,
+        )
         shown = newest[:limit]
         players = await named_players(
             installation,
@@ -1822,18 +1753,25 @@ def build_server(
             player.player_id: _named_player(player, names) for player in read.players
         }
 
-    async def named_after_write(
+    async def named_ids(
         installation: Installation, player_ids: Iterable[int]
     ) -> Mapping[int, NamedPlayer]:
-        """Names for a write's result. The write has gone by now, so a read
-        that fails here leaves its players unnamed rather than turning its
-        outcome into an error the agent would answer by sending it again."""
+        """As `named_players`, for a result with no league read of its own,
+        and reading nothing where there is nobody to name."""
         wanted = tuple(player_ids)
         if not wanted:
             return {}
+        names = await league_names(installation, holders=False)
+        return await named_players(installation, names, wanted)
+
+    async def named_after_write(
+        installation: Installation, player_ids: Iterable[int]
+    ) -> Mapping[int, NamedPlayer]:
+        """The write has gone by now, so a read that fails here leaves its
+        players unnamed rather than turning its outcome into an error the
+        agent would answer by sending it again."""
         try:
-            names = await league_names(installation, holders=False)
-            return await named_players(installation, names, wanted)
+            return await named_ids(installation, player_ids)
         except EspnTransportError:
             return {}
 
@@ -1989,12 +1927,9 @@ def build_server(
         record = await read_draft_record(
             espn, season=installation.season, league_id=installation.league_id
         )
-        players: Mapping[int, NamedPlayer] = {}
-        if record.picks:
-            names = await league_names(installation, holders=False)
-            players = await named_players(
-                installation, names, (pick.player_id for pick in record.picks)
-            )
+        players = await named_ids(
+            installation, (pick.player_id for pick in record.picks)
+        )
         return DraftResults(
             drafted=record.drafted,
             slot_count=record.slot_count,
@@ -2315,10 +2250,7 @@ def build_server(
 
         return tuple(
             PlayerProjections(
-                player_id=player.player_id,
-                name=player.name,
-                position=_position(player.default_position_id),
-                pro_team=_abbrev(names, player.pro_team_id),
+                **vars(_named_player(player, names)),
                 rest_of_season_projection=_points(
                     player.season_projection(season=season)
                 ),
@@ -2457,7 +2389,14 @@ def build_server(
         )
         return LineupResult(
             outcome=write.outcome,
-            moves=tuple(_lineup_change(move, names, players) for move in write.moves),
+            moves=tuple(
+                LineupChange(
+                    **vars(_named(players, move.player_id)),
+                    from_slot=slot_name(names.slots, move.from_slot_id),
+                    to_slot=slot_name(names.slots, move.to_slot_id),
+                )
+                for move in write.moves
+            ),
             transaction_id=write.transaction_id,
             reason=write.reason,
             detail=write.detail,
@@ -2469,7 +2408,20 @@ def build_server(
         players = await named_after_write(
             installation, (item.player_id for item in write.offer)
         )
-        return _trade_result(write, players)
+        return TradeResult(
+            outcome=write.outcome,
+            offer=tuple(
+                TradedPlayer(
+                    **vars(_named(players, item.player_id)),
+                    from_team_id=item.from_team_id,
+                    to_team_id=item.to_team_id,
+                )
+                for item in write.offer
+            ),
+            transaction_id=write.transaction_id,
+            reason=write.reason,
+            detail=write.detail,
+        )
 
     async def trade_answer(action: TradeAnswer, transaction_id: str) -> TradeResult:
         installation = read_installation()

@@ -1304,6 +1304,13 @@ def build_server(
             raise ValueError(f"ESPN knows no player with id {missing}")
         return found
 
+    async def named_against_schedule(
+        installation: Installation, players: Iterable[Player]
+    ) -> dict[int, NamedPlayer]:
+        return _named_all(
+            players, await read_nfl_season_schedule(espn, season=installation.season)
+        )
+
     async def named_as_read(
         installation: Installation, wanted: Sequence[int]
     ) -> dict[int, NamedPlayer]:
@@ -1319,10 +1326,7 @@ def build_server(
             scoring_period=_period(league),
             player_ids=wanted,
         )
-        return _named_all(
-            (player for player in read.players if player.player_id in wanted),
-            await read_nfl_season_schedule(espn, season=installation.season),
-        )
+        return await named_against_schedule(installation, read.players)
 
     async def roster_reads(
         installation: Installation, team_id: int | None = None
@@ -1700,9 +1704,7 @@ def build_server(
         installation = read_installation()
         _, board, pool = await league_board(installation)
         wanted = installation.team_id if team_id is None else team_id
-        named_players = _named_all(
-            pool, await read_nfl_season_schedule(espn, season=installation.season)
-        )
+        named_players = await named_against_schedule(installation, pool)
 
         def entry_row(entry: BoardEntry) -> BoardEntryRow:
             return BoardEntryRow(
@@ -1763,10 +1765,7 @@ def build_server(
             player_ids=sorted(held),
         )
         by_id = {player.player_id: player for player in pool.players}
-        named_players = _named_all(
-            pool.players,
-            await read_nfl_season_schedule(espn, season=installation.season),
-        )
+        named_players = await named_against_schedule(installation, pool.players)
 
         def standing_rows(standings: Sequence[Standing]) -> tuple[StandingRow, ...]:
             return tuple(
@@ -2367,9 +2366,7 @@ def build_server(
         league = await league_of(installation)
         pool = await pool_of(installation, league)
         ranking = _price_pool(league, pool, now=datetime.now(UTC))
-        named_players = _named_all(
-            pool, await read_nfl_season_schedule(espn, season=installation.season)
-        )
+        named_players = await named_against_schedule(installation, pool)
         taken: Counter[Position] = Counter()
         entries = []
         for entry in ranking.entries:

@@ -41,7 +41,6 @@ from .players import (
     StatSurface,
 )
 from .reads import (
-    DEFAULT_POOL_LIMIT,
     LAST_PROJECTED_WEEK,
     PlayerRead,
     read_draft_board,
@@ -97,7 +96,6 @@ from .writes import (
 __all__ = [
     "AUTO_DRAFT_NAMES",
     "BENCH_SLOT",
-    "DEFAULT_POOL_LIMIT",
     "DRAFT_PICK",
     "EXECUTED",
     "FREE_AGENCY",

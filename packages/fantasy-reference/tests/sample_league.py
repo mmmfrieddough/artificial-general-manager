@@ -163,7 +163,6 @@ def figures(*players: Player, projection: float | None = 18.75) -> PlayerRead:
         players=tuple(replace(one, stats=stats) for one in players),
         scoring_period=SCORING_PERIOD,
         age_seconds=0.0,
-        more_available=False,
     )
 
 

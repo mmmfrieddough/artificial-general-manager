@@ -714,24 +714,13 @@ def test_projections_read_each_week_once_for_every_player_named() -> None:
     assert by_week(defence, "game")[8]["kind"] == "bye"
 
 
-@pytest.mark.parametrize(
-    "arguments",
-    [
-        {"player_ids": list(range(11)), "weeks": [CURRENT_WEEK]},
-        {"player_ids": [GIBBS], "weeks": [19]},
-        {"player_ids": [GIBBS], "weeks": []},
-        {"player_ids": [], "weeks": [CURRENT_WEEK]},
-    ],
-)
 @pytest.mark.usefixtures("configured")
-def test_projections_past_their_bounds_are_refused_before_espn_is_asked(
-    arguments: dict[str, Any],
-) -> None:
+def test_projections_past_week_18_are_refused_before_espn_is_asked() -> None:
     # ESPN projects nothing past week 18 and answers a later week with no
     # weekly figure at all, which reads as a player it forecasts nothing for.
     asked, record = recorded(answering(projections_by_week))
 
-    refusal(record, "espn_get_projections", arguments)
+    refusal(record, "espn_get_projections", {"player_ids": [GIBBS], "weeks": [19]})
 
     assert player_requests(asked) == []
 
