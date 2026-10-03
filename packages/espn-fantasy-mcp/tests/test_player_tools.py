@@ -448,10 +448,10 @@ def test_more_rows_than_one_reply_carries_are_refused_rather_than_cut() -> None:
     refused = refusal(
         serving(entry()),
         "espn_find_players",
-        {"positions": ["RB", "FLEX"], "limit": 26},
+        {"positions": ["RB", "FLEX"], "limit": 41},
     )
 
-    assert "50" in refused
+    assert "80" in refused
 
 
 SORTED_POOL = (

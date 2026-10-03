@@ -239,7 +239,7 @@ FEWEST_RECENT_RESULTS = 1
 """ESPN refuses a window of none, and a read whose rows carry no past results
 asks for the cheapest it accepts."""
 
-MAX_LISTED_PLAYERS = 50
+MAX_LISTED_PLAYERS = 80
 """The most rows one players list returns across all its groups, which keeps a
 reply well inside what the runtime passes to the model uncut."""
 
@@ -1546,7 +1546,7 @@ def build_server(
         player_id: int | None = None,
         transaction_id: str | None = None,
         since_week: Annotated[int | None, Field(ge=1)] = None,
-        limit: Annotated[int, Field(ge=1, le=20)] = 15,
+        limit: Annotated[int, Field(ge=1, le=40)] = 15,
     ) -> tuple[ActivityRow, ...]:
         """What the league has done, one row per move, newest first.
 
@@ -1923,7 +1923,7 @@ def build_server(
         name: Annotated[str | None, Field(min_length=1)] = None,
         sort: PlayerSort = "rest_of_season",
         week: Annotated[int | None, Field(ge=1, le=LAST_PROJECTED_WEEK)] = None,
-        limit: Annotated[int, Field(ge=1, le=MAX_LISTED_PLAYERS)] = 10,
+        limit: Annotated[int, Field(ge=1, le=50)] = 10,
         offset: Annotated[int, Field(ge=0)] = 0,
     ) -> PlayerList:
         """The league's players list, filtered and sorted.
@@ -1948,8 +1948,8 @@ def build_server(
         the flex admits. Each slot named is a group of its own, in the order
         named, and `limit` and `offset` apply to each, so a player eligible at
         two named slots appears in both. Without it there is one group over
-        every position. A call returns at most 50 players over all its groups,
-        so the slots named times `limit` cannot pass 50.
+        every position. A call returns at most 80 players over all its groups,
+        so the slots named times `limit` cannot pass 80.
 
         `sort` orders each group highest first: `rest_of_season` by
         `rest_of_season_projection`, `week` by `projected_points`, `owned` by
@@ -2137,7 +2137,7 @@ def build_server(
 
     @server.tool()
     async def espn_get_projections(
-        player_ids: Annotated[Sequence[int], Field(min_length=1, max_length=10)],
+        player_ids: Annotated[Sequence[int], Field(min_length=1, max_length=50)],
         weeks: Annotated[
             Sequence[Annotated[int, Field(ge=1, le=LAST_PROJECTED_WEEK)]],
             Field(min_length=1),
