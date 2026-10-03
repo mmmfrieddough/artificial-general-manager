@@ -2019,21 +2019,19 @@ read on September 29:
 - A week at 0.5 keeps its full projected points: against the nearest full
   projection of the same player-week, the median ratio is 1.000 over 139 pairs.
   It lowers the game count and so raises the average, not the total.
-- **Observed: close to a game, the weekly record follows the designation.**
-  A designation is about a player's next game, set on the club's final injury
-  report and kept until the next one, so early in a week it still describes the
-  game just played. Across the deployed host's pool reads from September 5 to
-  October 3, within 48 hours before each player's next kickoff and counting his
-  record once per change: injured reserve carried a zero record in 122 of 122;
-  `OUT` in 97 of 110; `DOUBTFUL` in 9 of 11; `QUESTIONABLE` carried 0.5 in 46,
-  a zero record in 17 and 1 in 7. Every `OUT` or `DOUBTFUL` player with a
-  projection there was a depth player projected under 4 points who did not play,
-  six of them read within 75 minutes of week 1 kickoffs, before ESPN had zeroed
-  them. Of the questionable players at 0.5 whose game is now played, 22 played
-  and 12 did not; at a zero record, 1 played and 12 did not. Earlier in a week
-  the two disagree far more, because the designation is the last game's. How
-  they move together through a week is what the projection recorder's status
-  log, from October 3, is for.
+- **Observed: by the last read before a game, the projection follows the
+  designation.** A designation is about a player's next game and stays until
+  the club's next injury report, so early in a week it still describes the game
+  just played. Taking each player's last read before each kickoff in the
+  deployed host's pool reads from September 5 to October 3, a median of 33 hours
+  before it: injured reserve had no projection in 126 of 126, suspension in 3 of
+  3, `OUT` in 97 of 108 and `DOUBTFUL` in 9 of 11, while `QUESTIONABLE` kept a
+  projection in 47 of 61. Every excluded player still projected was a depth
+  player under 5 points, and none of those whose game is played took the field;
+  six were read in the 15 minutes before week 1 kickoffs. A questionable player
+  keeps his full points. The host reads only when the agent does, so a status
+  that changed after the last read is missed; the projection recorder's status
+  log, from October 3, reads every five minutes.
 - A week already played stays in at its projection, not its result, until the
   window moves past it.
 - Before the season the record is the projection guide's line: on September 9
