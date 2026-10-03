@@ -193,7 +193,7 @@ def refusing(announced: list[Event]) -> Deliver:
 @pytest.mark.usefixtures("configured")
 async def test_a_first_poll_announces_nothing_it_merely_found_there() -> None:
     # The history read returns the whole season every time, so a restart that
-    # treats it as new tells the user about every transaction they have made.
+    # treats it as new tells the owner about every transaction they have made.
     announced: list[Event] = []
 
     await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
@@ -300,7 +300,7 @@ async def test_a_poll_reads_the_surfaces_kept_for_the_record_as_well() -> None:
 async def test_a_deployment_with_no_league_yet_waits_instead_of_failing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The host installs this service before the user has connected anything.
+    # The host installs this service before the owner has connected anything.
     # A run that exits there is restarted until systemd gives up on the unit,
     # and nothing polls again.
     monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(tmp_path / "absent.json"))

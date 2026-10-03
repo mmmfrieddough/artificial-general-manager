@@ -1,5 +1,5 @@
 """A lineup the platform refuses comes back looking ordinary: the write is
-spent, and the change the user was told to expect never lands.
+spent, and the change the owner was told to expect never lands.
 """
 
 from dataclasses import replace

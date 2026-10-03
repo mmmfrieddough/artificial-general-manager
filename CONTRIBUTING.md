@@ -137,7 +137,7 @@ without `direnv`, source it in the shell that runs the work.
 Three test accounts hold teams in the league: an ordinary manager, the league
 commissioner, and a third manager, which is what reading a pending trade from a
 team not party to it takes. The development installation is the manager's, so
-it sees what an installation's user sees; the commissioner is for arranging the
+it sees what an installation's owner sees; the commissioner is for arranging the
 league an experiment needs. `SWID` and `espn_s2` are browser cookies: sign in as
 the account, open a fantasy page for the league, and copy both from that
 session. No published lifetime exists for them, so work that suddenly fails to

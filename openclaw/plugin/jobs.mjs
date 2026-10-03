@@ -1,6 +1,6 @@
 // The agent's scheduled jobs and the reconciliation wake, kept in the Gateway's
 // own scheduler. Every job is a command the scheduler runs when it comes due,
-// which sends the job into the user's conversation the way an event arrives.
+// which sends the job into the owner's conversation the way an event arrives.
 
 const INJECT = "fantasy-events-inject";
 
@@ -14,7 +14,7 @@ const WAKE_MESSAGE =
 
 function command(argv) {
   // An injector that fails exits non-zero, and a one-shot that fails is
-  // disabled rather than retried, so the user hears of it or nobody does.
+  // disabled rather than retried, so the owner hears of it or nobody does.
   // Delivery stays none because the turn the command starts does the talking.
   const owner = process.env.AGM_OWNER_TELEGRAM_ID;
   return {
@@ -34,7 +34,7 @@ export async function convergeWake(cron, everyHours) {
     description: "Asks the agent to reconcile its scheduled jobs against the league.",
     schedule: { kind: "every", everyMs: everyHours * 60 * 60 * 1000 },
     // Waits for a turn already running rather than joining it: nothing in
-    // reconciliation is urgent enough to interrupt the user's conversation.
+    // reconciliation is urgent enough to interrupt the owner's conversation.
     ...command([INJECT, "--wait", WAKE_MESSAGE]),
   });
   // Converging never re-enables a job, and the scheduler disables a recurring
@@ -71,7 +71,7 @@ async function schedule(cron, { name, at, offsetMinutes = 0, cron: expr, tz, ins
     if (dueMs <= Date.now()) throw new Error(`the job would be due at ${due}, which is already past`);
     when = { schedule: { kind: "at", at: due }, deleteAfterRun: true, text: `due ${due}` };
   } else {
-    // Without a zone the expression is read in the host's, which is not the user's.
+    // Without a zone the expression is read in the host's, which is not the owner's.
     if (!tz) throw new Error("a cron needs a tz");
     when = { schedule: { kind: "cron", expr, tz }, text: `recurring ${expr} (${tz})` };
   }

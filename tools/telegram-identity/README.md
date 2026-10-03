@@ -42,7 +42,7 @@ description: applied
 `description.txt` is the one that carries the most weight. Telegram shows it
 only while the conversation has no messages in it, which makes it the whole of
 what a new installation presents before it will answer anyone, and it has to
-read correctly both for a stranger who will get no reply and for the user
+read correctly both for a stranger who will get no reply and for the owner
 whose id is not in the allowlist yet.
 
 A cap is checked here before the request goes out, so an overlong rewrite is

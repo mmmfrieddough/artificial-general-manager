@@ -33,7 +33,7 @@ that argument for this.
 ## What it compares
 
 Section titles, because they are the only join available. The rendering carries
-no identifiers, since the agent has no path to this repository and an
+no identifiers, since the deployed agent has no path to this repository and an
 id it cannot resolve spends tokens and lends unearned authority, which
 `check-doc-references` enforces. So the `STR-PRIN-03` entry, titled `Use ESPN as
 the sole numerical performance forecast`, is expected as a `###` of that title

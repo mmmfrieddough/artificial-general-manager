@@ -798,7 +798,7 @@ def build_server(
         `upstream_unavailable`: ESPN gave no usable answer, which is no
         evidence about the credentials.
         `unknown`: nothing was learned, because ESPN was not asked or answered
-        about something else. Asking again later is the move; nothing the user
+        about something else. Asking again later is the move; nothing the owner
         supplies changes it.
         """
         try:
@@ -828,7 +828,7 @@ def build_server(
         expired. It names no league: ESPN is asked only whether the pair is
         live, so a first connection needs nothing else.
 
-        `swid` and `espn_s2` are the two cookies from the user's own ESPN
+        `swid` and `espn_s2` are the two cookies from the owner's own ESPN
         browser session, and they are the only credential material there is: an
         ESPN password is not one of them and no field here accepts one.
 
@@ -863,7 +863,7 @@ def build_server(
     async def espn_list_leagues() -> tuple[FantasyLeague, ...]:
         """Every fantasy-football league the installed credentials hold a team in.
 
-        What the user picks from before a league is bound, and the only place
+        What the owner picks from before a league is bound, and the only place
         `league_id` comes from. `season` is the season each entry belongs to, so
         a league played several years running appears once per season, and
         `is_commissioner` says whether this account runs that league.

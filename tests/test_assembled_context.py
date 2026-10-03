@@ -68,7 +68,7 @@ def _compiled(
 def _state(
     tmp_path: Path,
     *,
-    contract: str = "# Operating contract\nEverything the user settled.",
+    contract: str = "# Operating contract\nEverything the owner settled.",
     injected: str | None = None,
     truncated: bool = False,
     cut_field: str | None = None,
@@ -247,7 +247,7 @@ def test_a_whole_context_passes_and_carries_the_text_it_measured(
     assert "PASS no credential value or fragment" in result.stdout
 
     artifact = output.read_text(encoding="utf-8")
-    assert "Everything the user settled." in artifact
+    assert "Everything the owner settled." in artifact
     assert "| workspace file AGENTS.md |" in artifact
     assert output.stat().st_mode & 0o077 == 0
 
@@ -276,7 +276,7 @@ def test_a_file_the_deployment_installs_and_the_runtime_missed_fails(
 
 
 def test_a_bootstrap_file_injected_short_fails(tmp_path: Path) -> None:
-    contract = "# Operating contract\n" + "The user settled this.\n" * 40
+    contract = "# Operating contract\n" + "The owner settled this.\n" * 40
     state = _state(tmp_path, contract=contract, injected=contract[:200], truncated=True)
 
     result = _emit(state, tmp_path / "artifact.md")
@@ -292,7 +292,7 @@ def test_an_injected_copy_the_runtime_calls_whole_is_still_compared(
     """The runtime's own accounting is not the check: the injected copy is
     compared against the file on disk.
     """
-    contract = "# Operating contract\nEverything the user settled."
+    contract = "# Operating contract\nEverything the owner settled."
     state = _state(
         tmp_path,
         contract=contract,
@@ -380,7 +380,7 @@ def test_a_cut_system_prompt_reports_what_it_cannot_establish(tmp_path: Path) ->
 
     artifact = output.read_text(encoding="utf-8")
     assert "| workspace file AGENTS.md (counts only) |" in artifact
-    assert "Everything the user settled." not in artifact
+    assert "Everything the owner settled." not in artifact
 
 
 def test_a_short_file_fails_even_where_the_prompt_was_not_recorded(
@@ -389,7 +389,7 @@ def test_a_short_file_fails_even_where_the_prompt_was_not_recorded(
     """The counts are the runtime's own and outlive the marker, which is what
     keeps a file injected short caught once the prompt text is out of reach.
     """
-    contract = "# Operating contract\n" + "The user settled this.\n" * 40
+    contract = "# Operating contract\n" + "The owner settled this.\n" * 40
     state = _state(
         tmp_path,
         contract=contract,

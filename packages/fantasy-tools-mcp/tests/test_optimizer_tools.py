@@ -84,7 +84,7 @@ def test_the_lineup_is_scored_on_this_week_and_not_on_the_season() -> None:
 @pytest.mark.usefixtures("configured")
 def test_a_scenario_carries_the_players_it_names() -> None:
     # Dropped on the way in, both scenarios are the unconstrained answer again
-    # and come back costing nothing, which is what a user reads as a lineup
+    # and come back costing nothing, which is what an owner reads as a lineup
     # with no exposure in it.
     compared = call(
         "fantasy_compare_lineup_scenarios",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail when the agent's configuration widens its capability surface.
+"""Fail when the deployed agent's configuration widens its capability surface.
 
 Every rule guards a silent failure: the runtime starts and the turn succeeds
 whether or not the capability moved.

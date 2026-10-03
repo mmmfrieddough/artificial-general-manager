@@ -1,8 +1,0 @@
-{
-  "$include": "./openclaw.json",
-  "logging": { "file": "/Users/pspagnardi/Documents/Repositories/agm-worktrees/414-installations-anywhere/.run/openclaw.log" },
-  "channels": { "telegram": { "enabled": false } },
-  "secrets": { "providers": { "codex": {
-    "source": "file", "path": "/Users/pspagnardi/.codex/auth.json", "mode": "json"
-  } } }
-}

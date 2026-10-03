@@ -1,4 +1,4 @@
-"""Valuations the user would draft from without seeing that they went wrong."""
+"""Valuations the owner would draft from without seeing that they went wrong."""
 
 import pytest
 from fantasy_engine import (

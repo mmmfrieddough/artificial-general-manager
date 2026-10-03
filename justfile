@@ -251,7 +251,7 @@ _gateway kind subject period="":
             sent = await request(socket, "chat.send", {
                 "sessionKey": "main",
                 "message": sys.argv[1],
-                # Makes the turn the user's Telegram message; without `deliver`
+                # Makes the turn the owner's Telegram message; without `deliver`
                 # the reply is not sent to Telegram.
                 "originatingChannel": "telegram",
                 "originatingTo": os.environ["AGM_OWNER_TELEGRAM_ID"],
@@ -274,7 +274,7 @@ _gateway kind subject period="":
     ASK
     else
     # Returns once the Gateway admits the event; the turn's reply, if it has one,
-    # goes to the user's Telegram chat rather than here.
+    # goes to the owner's Telegram chat rather than here.
     "$python" - "{{ subject }}" "{{ period }}" <<'DELIVER'
     import asyncio
     import sys

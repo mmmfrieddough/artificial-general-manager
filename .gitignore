@@ -235,3 +235,9 @@ profile*/
 #   state. All of it belongs to that one installation rather than to the
 #   repository, and a run recreates whatever it needs.
 .run/
+
+# What development runs wrote beside the tracked configuration before they kept
+#   everything under `.run/`, and which older checkouts still hold
+openclaw/config/installation.json
+openclaw/config/local.json*
+openclaw/config/openclaw.json.last-good

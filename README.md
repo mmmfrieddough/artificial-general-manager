@@ -2,7 +2,7 @@
 An agent for managing fantasy sports rosters.
 
 This repository develops the agent. Anyone can install it, and every
-installation is its own: it answers one user, in one ESPN league, over its own
+installation is its own: it answers one person, in one ESPN league, over its own
 Telegram bot. An installation comes up in one of three ways, and none of them is
 the project's:
 
@@ -28,7 +28,7 @@ curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" |
   python3 -c 'import json,sys; print(*{u["message"]["from"]["id"] for u in json.load(sys.stdin)["result"] if "message" in u})'
 ```
 
-ESPN is supplied once the installation is running: the user hands the agent the
+ESPN is supplied once the installation is running: its owner hands the agent the
 league and the two browser cookies in the conversation, and until then every
 ESPN read reports that nothing is connected. How far an ESPN write may get is
 the installation's own setting, `AGM_ESPN_WRITE_MODE`, which is `disabled`
@@ -57,7 +57,7 @@ release, and a launcher. Write the bot token and the user id into
 ```
 
 The launcher refuses to start without both values, since Telegram is the only
-way a user reaches the installation. It runs the Gateway and the events service
+way anyone reaches the installation. It runs the Gateway and the events service
 in the foreground and stops both together. `<prefix>/bin/agm openclaw ...` runs an `openclaw` command
 against the installation. The checkout it was installed from plays no part in
 running it; running the installer again replaces the source and keeps the
@@ -113,7 +113,7 @@ A turn goes to it from a second terminal:
 just message "what does my roster look like?"
 ```
 
-That sends one turn as the user, into the same conversation a Telegram message
+That sends one turn as the owner, into the same conversation a Telegram message
 from them joins, and prints the reply without sending it to Telegram. It talks
 only to the Gateway this checkout started, and refuses when there is none.
 

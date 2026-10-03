@@ -56,7 +56,7 @@ def test_the_manifest_lists_every_module_on_disk() -> None:
 
 def test_the_installed_modules_are_what_the_build_produces(tmp_path: Path) -> None:
     """They are generated and committed, so the workspace tree stays literally
-    what an installation installs. `just mechanics` is what repairs this.
+    what the deployment installs. `just mechanics` is what repairs this.
     """
     subprocess.run(
         ["node", str(PLUGIN / "mechanics.mjs"), str(tmp_path)],

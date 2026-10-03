@@ -7,7 +7,7 @@ gateway's own user; `infra/host/README.md` covers the units, the ping URL,
 and what the deploy registers.
 
 Silence is this product's normal output, so a dead host, a wedged gateway,
-and a quiet week look identical to the user. The check turns absence into an
+and a quiet week look identical to the owner. The check turns absence into an
 alert: it expects a push every period, and pages past its grace when none
 arrives, or at once when one reports failure.
 
@@ -26,22 +26,22 @@ that layout.
 | state file sizes | the read cache and the observations file, each with its write-ahead log |
 | whether a league is bound with a credential pair | the ESPN profile names a league and the credential file is there. The pair is never opened; its presence is the only fact needed |
 | last successful ESPN read per dataset | `cached_reads.retrieved_at` in the read cache, opened read-only. Both a new document and one ESPN confirmed still stands stamp the row |
-| last user or channel turn | the newest `lastInteractionAt` across the sessions of the channels the configuration enables, which is when a message last arrived on one. The deploy's probe writes that field on a session of its own, so counting it would report the deployment talking to itself as user traffic |
+| last owner or channel turn | the newest `lastInteractionAt` across the sessions of the channels the configuration enables, which is when a message last arrived on one. The deploy's probe writes that field on a session of its own, so counting it would report the deployment talking to itself as owner traffic |
 | the reconciliation wake's last run | the newest `updatedAt` among the runtime's session rows that carry token counts, the deploy's probe sessions excluded. Any completed turn counts, and the wake promises one per cadence, so the newest write is the evidence the runtime is still finishing them |
 | whether the agent holds a model credential, and when it expires | the `provider` and `expires` of the matching profile in the runtime's shared auth store, which it keeps as one row of its shared state, opened read-only. The token material beside them is never read |
 | the wake's cadence and the model's provider | `plugins.entries.agm-context.config.wakeEveryHours` and the provider half of `agents.defaults.model`, in the configuration named by `--config`, so neither alarm is measured against a second copy of the value |
 
 ## What it alarms on
 
-Each names the user action it implies, and none keys on the league being
+Each names the owner action it implies, and none keys on the league being
 quiet: quiet is normal on a bye and in February.
 
-| Reason | Threshold | User action |
+| Reason | Threshold | Owner action |
 | --- | --- | --- |
 | a named unit is not running | `ActiveState` outside active, activating, reloading, deactivating | read its journal on the host, then restart it or redeploy |
 | a named unit is crash-looping | three or more automatic restarts, the latest under ten minutes ago | read its journal on the host, then redeploy |
 | disk above threshold | 90 percent used | free space, or resize the host |
-| no ESPN read has succeeded | six of the events service's polls since the newest read, or since the league was bound where nothing has been read yet. Only while a league is bound with a pair | check the events service; if ESPN refuses the pair, rotate the cookies through `user_setup` |
+| no ESPN read has succeeded | six of the events service's polls since the newest read, or since the league was bound where nothing has been read yet. Only while a league is bound with a pair | check the events service; if ESPN refuses the pair, rotate the cookies through `owner_setup` |
 | the read cache cannot be read | any error opening or querying it | read the collector's journal, then redeploy |
 | the reconciliation wake is overdue | an hour past its configured cadence, measured from the later of its last run and the gateway's own start | read the gateway's journal, then restart it or redeploy |
 | the agent holds no model credential | no profile for the configured provider, or no auth store, once a wake has been owed since the gateway started. The deploy adopts the seed while the gateway is stopped, and its probe turn is what reports a seed it could not adopt, so this waits rather than repeating that report | redeploy, which seeds one; if it stays absent, replace `CODEX_AUTH_JSON` and deploy again |
@@ -53,12 +53,12 @@ like for a few seconds, and a deploy restarts the gateway. A crash loop is
 alarmed separately because it never reaches `failed`: a process that runs for
 more than a moment before dying stays under the start limit, and reads as
 active or restarting on every sample. Restarting the unit resets the count,
-so the user action clears the alarm.
+so the owner action clears the alarm.
 
 The wake is the deepest signal the collector has. Unit state says a process is
 up; only a completed turn says the runtime can still assemble a prompt, reach
 the model, and finish. A gateway wedged after startup stays `active` and shows
-nothing else, so without this alarm it is invisible until the user asks.
+nothing else, so without this alarm it is invisible until the owner asks.
 
 What makes a turn count as completed is token counts rather than a timestamp. A
 turn that fails before it reaches the model still writes `updatedAt` on its
@@ -85,8 +85,8 @@ question each of them is really asking is whether a turn should have happened by
 now, which is the question the cadence already answers. A second window here
 would be a copy of the cadence that nothing keeps in step with it.
 
-The user-or-channel turn line is carried but never alarmed: those turns follow
-the user and have no promised cadence, so any window wide enough to avoid a
+The owner-or-channel turn line is carried but never alarmed: those turns follow
+the owner and have no promised cadence, so any window wide enough to avoid a
 false alarm would prove nothing.
 
 ## What the body carries
@@ -105,14 +105,14 @@ unit fantasy-events.service: active (running), 0 restarts
 espn: bound, last read 2m ago; league 2m, teams 2m, transactions 2m
 model: openai, renews in 8d 3h
 tick: last completed turn 1h 47m ago, cadence 6h 0m
-agent: last user or channel turn 3h 12m ago
+agent: last owner or channel turn 3h 12m ago
 collected: 2026-09-06T14:00:00Z
 ```
 
 A failing push carries the same lines with `status: failing` and one line per
 reason above it. The body reaches a third party, so it holds status facts only:
 no credential value or fragment, no session, and nothing that names the league
-or the user. The ping URL is a bearer token and never appears in the body, in
+or the owner. The ping URL is a bearer token and never appears in the body, in
 the collector's output, or in an error it reports.
 
 What the design also asks for and the system does not yet produce is left out

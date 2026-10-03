@@ -39,7 +39,7 @@ complete like any other, so counting them would let a deploy stand in for the
 wake it restarted."""
 
 DISK_ALARM = 0.90
-"""Fraction of the filesystem in use past which the user is paged."""
+"""Fraction of the filesystem in use past which the owner is paged."""
 
 STALE_AFTER = 6 * POLL_INTERVAL
 """Seconds without a successful ESPN read past which a bound installation is
@@ -101,7 +101,7 @@ class Credential:
     """The model credential in the runtime's own auth store.
 
     `absent` says there is none, and `unreadable` is the collector's own
-    failure to look, which carries a different user action because the
+    failure to look, which carries a different owner action because the
     credential may be perfectly good. A `provider` of `None` is a
     configuration naming no model, which is neither reported nor alarmed.
     """
@@ -271,7 +271,7 @@ def read_last_activity(state_dir: Path, config: Path | None) -> float | None:
 
     Channel sessions only. The deploy's probe writes this field on a session of
     its own, so counting it would report the deployment talking to itself as
-    user traffic.
+    owner traffic.
     """
     prefixes = tuple(f"agent:{AGENT}:{channel}:" for channel in read_channels(config))
     if not prefixes:
@@ -430,7 +430,7 @@ def collect(
 
 
 def failures(facts: Facts) -> list[str]:
-    """Every way the system is failing to work, each with what the user does
+    """Every way the system is failing to work, each with what the owner does
     about it. Nothing here keys on the league being quiet."""
     reasons = []
     for unit in facts.units:
@@ -476,7 +476,7 @@ def failures(facts: Facts) -> list[str]:
             reasons.append(
                 f"no ESPN read has succeeded in {_duration(age)}: check"
                 " fantasy-events on the host, and if ESPN refuses the credential"
-                " pair, hand the assistant fresh cookies through user_setup"
+                " pair, hand the assistant fresh cookies through owner_setup"
             )
     return reasons
 
@@ -558,7 +558,7 @@ def _gateway_started(facts: Facts) -> float | None:
 
 def render(facts: Facts, reasons: Sequence[str]) -> str:
     """The compact status the dashboard shows. Facts only: no credential
-    material, no session, and nothing that names the league or the user."""
+    material, no session, and nothing that names the league or the owner."""
     lines = [f"status: {'failing' if reasons else 'ok'}"]
     lines.extend(f"- {reason}" for reason in reasons)
     lines.append(f"host: up {_duration(facts.uptime)}")
@@ -581,10 +581,10 @@ def render(facts: Facts, reasons: Sequence[str]) -> str:
     lines.append(_credential_line(facts))
     lines.append(_tick_line(facts))
     if facts.last_activity is None:
-        lines.append("agent: nothing the user has not seen")
+        lines.append("agent: nothing the owner has not seen")
     else:
         since = _duration(facts.collected_at - facts.last_activity)
-        lines.append(f"agent: last user or channel turn {since} ago")
+        lines.append(f"agent: last owner or channel turn {since} ago")
     stamp = datetime.fromtimestamp(facts.collected_at, UTC)
     lines.append(f"collected: {stamp.strftime('%Y-%m-%dT%H:%M:%SZ')}")
     return "\n".join(lines) + "\n"

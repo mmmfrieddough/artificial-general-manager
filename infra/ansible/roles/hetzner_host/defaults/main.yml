@@ -24,7 +24,7 @@ hetzner_host_backups: true
 
 # Key-only SSH is what protects this port. Narrowing it to the deployment
 # system's published runner ranges would be close to no restriction at all,
-# and would lock the user out of break-glass access from anywhere else.
+# and would lock the owner out of break-glass access from anywhere else.
 hetzner_host_firewall_rules:
   - description: SSH
     direction: in

@@ -12,7 +12,7 @@ compaction threshold: openai/gpt-5.6-sol mode=safeguard, compacts after delivery
 It imports the pinned release's own `resolveEffectiveCompactionMode`,
 `applyAgentCompactionSettingsFromConfig`, `applyAgentAutoCompactionGuard`, and
 `shouldCompact` rather than restating their arithmetic, so a release that
-changes any of them fails here instead of silently changing when the user
+changes any of them fails here instead of silently changing when the owner
 waits. Each module and each export is located by the source it contains,
 because the release ships one hashed chunk filename and one single-letter
 export name per build and both move every time.
@@ -22,7 +22,7 @@ configuration:
 
 - `compaction.mode` resolving to anything but `safeguard`, including an absent
   mode, which this release resolves to `default`. That keeps the release's
-  compaction inside the turn, where the user waits for the whole summary and
+  compaction inside the turn, where the owner waits for the whole summary and
   the model idle watchdog can abort a slow one along with the finished answer.
 - `compaction.enabled: false`, which turns off the maintenance that compacts
   after delivery, so every compaction waits for the next message instead.

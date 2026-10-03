@@ -57,7 +57,7 @@ def test_the_bench_is_not_a_seat_the_lineup_can_be_placed_into() -> None:
 def test_the_empty_seats_are_the_ones_that_score() -> None:
     # A lineup naming one starter leaves the other two scoring seats empty.
     # With the bench among them the count would be five, and a report of the
-    # seats a user still has to fill would be wrong by the bench's size.
+    # seats an owner still has to fill would be wrong by the bench's size.
     checked = check(CURRENT[:1])
 
     assert sorted(checked["vacant"]) == ["FLEX", "RB"]

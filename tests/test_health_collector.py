@@ -121,7 +121,7 @@ def test_every_alarm_fires_and_a_healthy_deployment_raises_none(
     )
     assert reasons[2].startswith("disk is 95% used, past 90%")
     assert reasons[3].startswith("no ESPN read has succeeded in 2h 0m")
-    assert "user_setup" in reasons[3]
+    assert "owner_setup" in reasons[3]
 
     _bind(read_at=NOW - 120)
     assert collect.failures(_facts(collect)) == []
@@ -154,7 +154,7 @@ def test_a_wake_that_stopped_running_is_alarmed_on(
 def test_a_gateway_that_just_started_owes_no_wake_yet(
     collect: ModuleType, home: None
 ) -> None:
-    """Otherwise every deploy and every reboot pages the user."""
+    """Otherwise every deploy and every reboot pages the owner."""
     restarted = _facts(
         collect,
         units=(collect.Unit(GATEWAY, "active", "running", 0, 120.0),),
@@ -232,11 +232,11 @@ def test_a_turn_that_reached_no_model_is_not_evidence_the_wake_ran(
     assert collect.read_tick(state_dir, None).last_run == NOW - 20 * 3600
 
 
-def test_the_user_turn_line_counts_channel_sessions_and_nothing_else(
+def test_the_owner_turn_line_counts_channel_sessions_and_nothing_else(
     collect: ModuleType, tmp_path: Path
 ) -> None:
     """Counting the sessions the deployment writes to itself leaves this line
-    unable to read older than one wake cadence, however long the user has gone
+    unable to read older than one wake cadence, however long the owner has gone
     unanswered."""
     state_dir = _sessions(
         tmp_path,
@@ -359,7 +359,7 @@ def test_the_collectors_own_failure_to_read_the_store_is_not_a_missing_credentia
     collect: ModuleType, tmp_path: Path, home: None
 ) -> None:
     """The remedy for a stale credential removes the stored profile. Printing
-    it for a store the collector merely could not open tells the user to
+    it for a store the collector merely could not open tells the owner to
     destroy a credential that was working."""
     config = _config(tmp_path)
     store = _auth_store(tmp_path, {})
@@ -407,7 +407,7 @@ def test_a_credential_renewed_on_the_next_turn_is_not_a_failure_between_wakes(
 ) -> None:
     """Renewal happens on a turn rather than on a clock, so a quiet host
     legitimately carries an expiry that has just passed. Alarming there would
-    fire on every wake interval and teach the user to dismiss it."""
+    fire on every wake interval and teach the owner to dismiss it."""
     quiet = _facts(
         collect, credential=collect.Credential("openai", NOW - SIX_HOURS + 60)
     )
@@ -428,7 +428,7 @@ def test_a_credential_renewed_on_the_next_turn_is_not_a_failure_between_wakes(
     ]
 
     # A rebooted gateway has not yet run the wake that renews it, so without
-    # this floor every restart after an outage pages the user at once.
+    # this floor every restart after an outage pages the owner at once.
     rebooted = _facts(
         collect,
         credential=collect.Credential("openai", NOW - 2 * SIX_HOURS),
@@ -479,7 +479,7 @@ def test_a_bound_installation_that_never_read_goes_stale_from_when_it_was_bound(
 def test_a_state_file_the_collector_cannot_read_is_its_own_failure(
     collect: ModuleType, home: None
 ) -> None:
-    """Otherwise it reads as stale ESPN reads, and the user is sent to rotate
+    """Otherwise it reads as stale ESPN reads, and the owner is sent to rotate
     cookies the events service is using successfully."""
     _bind(read_at=NOW - 60)
     state_path().write_bytes(b"not a database")

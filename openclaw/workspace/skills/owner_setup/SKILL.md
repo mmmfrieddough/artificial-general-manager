@@ -1,10 +1,10 @@
 ---
-name: user_setup
-description: Connects this installation to the user's ESPN league, or replaces a cookie pair ESPN has stopped accepting, then reads the league back to prove the connection works. Use it when the user asks, and whenever a read finds the connection is not working.
+name: owner_setup
+description: Connects this installation to the owner's ESPN league, or replaces a cookie pair ESPN has stopped accepting, then reads the league back to prove the connection works. Use it when the owner asks, and whenever a read finds the connection is not working.
 user-invocable: true
 ---
 
-# User setup
+# Owner setup
 
 This connects the installation to ESPN. It performs no fantasy analysis and makes no recommendation.
 
@@ -17,9 +17,9 @@ Nothing records how far an earlier pass got, because the connection itself is th
    - **Connected.** Go to step 6.
    - **Nothing configured.** No credentials starts at step 2; credentials with no league bound starts at step 4.
    - **Refused.** Where ESPN rejected the pair, step 2 and replace it. Where the answer instead says the account no longer manages the team this installation is bound to, a fresh pair from that account is refused for the same reason and the binding is not yours to move, so say what has happened and stop rather than sending them for cookies that cannot be installed.
-   - **Nothing conclusive**, which covers a refusal ESPN gave no reason for, an unreachable ESPN, and a read that learned nothing. None of them is evidence about the pair, so say what happened rather than pronouncing it dead, and do not send the user to a browser on the strength of it: that costs them the trip to replace a pair that is probably fine. Take one they offer anyway.
+   - **Nothing conclusive**, which covers a refusal ESPN gave no reason for, an unreachable ESPN, and a read that learned nothing. None of them is evidence about the pair, so say what happened rather than pronouncing it dead, and do not send the owner to a browser on the strength of it: that costs them the trip to replace a pair that is probably fine. Take one they offer anyway.
 
-2. Tell the user what to fetch. It is two cookies from a browser signed in to ESPN, named `SWID` and `espn_s2`, taken from a session that can already open the league.
+2. Tell the owner what to fetch. It is two cookies from a browser signed in to ESPN, named `SWID` and `espn_s2`, taken from a session that can already open the league.
 
    **On a computer**, sign in at espn.com, open the league's fantasy page, open the browser's developer tools, and read the two values out of the cookies stored for espn.com. `SWID` is wrapped in braces and they are part of the value, so a copy without them is not the same cookie. `espn_s2` is long enough to be truncated by a careless copy and has to arrive whole.
 
@@ -37,7 +37,7 @@ Nothing records how far an earlier pass got, because the connection itself is th
 
 5. Bind it. The listing is the account's own claim rather than proof, so ESPN can still refuse to open a league that appeared in it, and a refusal leaves the installation unbound. Say what came back and stop there.
 
-6. Read the league back and report all five of these: how many teams are in it against how many it is configured for, how it scores, whether it runs waivers or straight free agency, the week the league is on, and the user's team with its record. Store none of it.
+6. Read the league back and report all five of these: how many teams are in it against how many it is configured for, how it scores, whether it runs waivers or straight free agency, the week the league is on, and the owner's team with its record. Store none of it.
 
    The status that got you here already names the league and the team, so that is the overview, the settings, and the standings, and no other read.
 
@@ -47,10 +47,10 @@ Nothing records how far an earlier pass got, because the connection itself is th
 
 The connection status and what each answer means for the pair in place, the league listing, the binding, and every figure in the summary are deterministic. Take them as they come.
 
-Yours is how to explain a refusal, whether an answer that came back ambiguous is worth one more attempt or a wait, and how much of the retrieval guidance a user who has done this before still needs.
+Yours is how to explain a refusal, whether an answer that came back ambiguous is worth one more attempt or a wait, and how much of the retrieval guidance an owner who has done this before still needs.
 
 ## Reporting
 
-Say what the connection was when you started, what you asked the user for, what ESPN did with it, which league was bound, and the summary.
+Say what the connection was when you started, what you asked the owner for, what ESPN did with it, which league was bound, and the summary.
 
-A run that ends without a connection says what stopped it and what happens next, and is plain about which of the two it is: something the user can fix by fetching a fresh pair, or something at ESPN that only waiting answers.
+A run that ends without a connection says what stopped it and what happens next, and is plain about which of the two it is: something the owner can fix by fetching a fresh pair, or something at ESPN that only waiting answers.

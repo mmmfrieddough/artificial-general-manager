@@ -1,7 +1,7 @@
-"""Every failure here reaches the user as a message, or as the absence of one.
+"""Every failure here reaches the owner as a message, or as the absence of one.
 A move announced twice reads as two moves, a refused trade announced from the
 record that refused it reads as a completed one, and a claim collapsed into its
-own execution loses the half the user could still have acted on.
+own execution loses the half the owner could still have acted on.
 """
 
 from dataclasses import replace

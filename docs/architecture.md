@@ -16,13 +16,13 @@ The architecture must preserve these boundaries:
   current-reference assembly, and event observation.
 - MCP is the agent-facing tool boundary, not the internal service-to-service protocol.
 - ESPN wire formats never enter model-visible context. ESPN credentials enter
-  it only during an explicit user-initiated private-chat initialization or
+  it only during an explicit owner-initiated private-chat initialization or
   rotation message; they are never echoed into tool results, normal logs,
   repository files, or fixtures.
-- One installation is durably bound to one user-confirmed ESPN
+- One installation is durably bound to one owner-confirmed ESPN
   fantasy-football league; ordinary tool calls cannot select another league.
 - Portable behavior, mechanics, strategy, safety policy, skills, schemas, and
-  defaults are versioned; installation-specific user and league knowledge is
+  defaults are versioned; installation-specific owner and league knowledge is
   mutable state.
 - Current fantasy facts are rendered as a replaceable, lower-trust reference
   outside conversation history and memory.
@@ -30,24 +30,24 @@ The architecture must preserve these boundaries:
   player-performance forecast.
 - A curated mechanics handbook supplies stable generic fantasy/ESPN semantics;
   current ESPN state supplies league-selected values and actual feasibility.
-- The agent cannot mutate the repository baseline and has no generic
+- The deployed agent cannot mutate the repository baseline and has no generic
   web-search or browser capability.
 - The model sees a positive-allowlisted purpose-built capability catalog;
   prohibited tools and skills are removed before model invocation rather than
   left visible behind permission failures.
 - Agent turns stay short. A turn spans one input through its final output,
   including internal tool calls and model continuations. An event joins a turn
-  already running, but a user message waits for a running injected turn to
-  end, so turn length governs how quickly the user is answered. Nothing may
+  already running, but an owner message waits for a running injected turn to
+  end, so turn length governs how quickly the owner is answered. Nothing may
   park a turn awaiting human input.
-- A turn's final reply is the only thing that reaches the user, and silence is
-  an explicit act. A turn that did not begin with a user message ends in
+- A turn's final reply is the only thing that reaches the owner, and silence is
+  an explicit act. A turn that did not begin with an owner message ends in
   silence unless the agent decides the outcome is worth reporting.
 
 ## 2. System context
 
 ```text
-User
+Owner
  │ Telegram conversation, commands, approvals, notifications
  ▼
 OpenClaw Gateway and main agent session
@@ -96,7 +96,7 @@ Constraints:
   runtimes.
 - OpenClaw must not receive ESPN credentials during ordinary fantasy
   operation. The accepted exception is an explicit initialization or
-  credential-replacement message from the authorized user's private Telegram
+  credential-replacement message from the authorized owner's private Telegram
   chat. OpenClaw and the model may receive that message, but must not repeat
   its values.
 - Generic web search, browser, shell, and elevated tools are unavailable to
@@ -194,12 +194,12 @@ Responsibilities:
 
 It must not expose a generic ESPN request or arbitrary transaction-payload tool.
 Ordinary tools omit league ID and use the confirmed installation profile.
-Initialization accepts an user-supplied league ID only while unconfigured.
+Initialization accepts an owner-supplied league ID only while unconfigured.
 It verifies access to that league and records the authenticated team/owner
 identity. Credential replacement cannot change the league and must match that
 recorded identity. Candidate values are staged and atomically installed only
 after success. A later league change requires a separately designed,
-user-confirmed reconfiguration path.
+owner-confirmed reconfiguration path.
 
 Stdout is reserved for MCP protocol traffic. Diagnostics use stderr and the
 normal structured logging path with credential redaction.
@@ -210,7 +210,7 @@ A pure or mostly pure deterministic domain/calculation library.
 
 It knows fantasy football and nothing about the assistant that runs on top of
 it. When work happens, which procedure answers a situation, and what a
-scheduled job is called are the agent's instructions to carry, not
+scheduled job is called are the deployed agent's instructions to carry, not
 values for a library to hold.
 
 Responsibilities:
@@ -231,8 +231,8 @@ Responsibilities:
   more than one quarterback rather than a board that mis-ranks them (ADR 0036);
 - tier sheet over that board (ADR 0037): tier boundaries cut where a gap
   exceeds the multiple of the median gap in a neighbourhood within position and
-  carrying that gap in points, the user's snake pick numbers, the tiers the
-  market is expected to exhaust before the user's next pick, and the widest
+  carrying that gap in points, the owner's snake pick numbers, the tiers the
+  market is expected to exhaust before the owner's next pick, and the widest
   board-versus-ESPN-rank disagreements;
 - roster-state fingerprints;
 - available-player ranking;
@@ -300,7 +300,7 @@ Responsibilities:
 
 - import and call `espn-fantasy` and, when released, `fantasy-data` directly;
   it does not call MCP;
-- poll the league activity feed, the user's pending transactions and
+- poll the league activity feed, the owner's pending transactions and
   transaction history, the league status, and the ESPN status of watched
   players, and read NFL.com's weekly injury report and game-day inactives at
   their scheduled checks;
@@ -324,7 +324,7 @@ current fantasy reference.
 ADR 0076 lists the events and where each is read. Every event has exactly one
 detected from one source, so no two views of the same move are ever matched.
 The transaction history is read only for the outcomes of offers to or by the
-user, which never reach the feed; it answers for one scoring period per
+owner, which never reach the feed; it answers for one scoring period per
 request, where the feed has no week boundary.
 
 #### Waiver processing window
@@ -377,14 +377,14 @@ openclaw/workspace/
     ├── weekly_plan/SKILL.md
     ├── league_event_review/SKILL.md
     ├── manage_season_phase/SKILL.md
-    └── user_setup/SKILL.md
+    └── owner_setup/SKILL.md
 ```
 
 This `AGENTS.md` is not the repository's own agent guidance file, which sits at
 the repository root and addresses maintainers and coding agents. The two share
 a name, have different audiences, and carry different trust levels: this one is
-repository-controlled content the agent must never modify, while the root file is ordinary developer
-documentation that no installed component reads. An edit landing on the wrong
+repository-controlled content the deployed agent must never modify, while the root file is ordinary developer
+documentation that no deployed component reads. An edit landing on the wrong
 path is security-relevant rather than cosmetic, and neither file may absorb the
 mechanics handbook.
 
@@ -415,7 +415,7 @@ Ownership rules:
 - the autonomous-write allowlist and portable conduct constraints have one
   authoritative version-controlled policy home, which is `AGENTS.md`;
 - personal preferences, house rules, league conventions, and other
-  user/league-specific knowledge belong in mutable installation memory;
+  owner/league-specific knowledge belong in mutable installation memory;
 - persistent strategy context contains complete common researched principles,
   boundaries, and important rationale;
 - mechanics files contain generic descriptive knowledge, not policy or active
@@ -427,7 +427,7 @@ Ownership rules:
 
 The installed OpenClaw workspace is a mixed-permission namespace. Repository
 bootstrap files, mechanics, strategy, and skills are read-only to the
-agent, enforced per file rather than by mode bits.
+deployed agent, enforced per file rather than by mode bits.
 Root `USER.md` and `MEMORY.md` are individually writable installation files,
 written through the workspace-scoped tools; no dated `memory/`
 journal, `DREAMS.md`, or other writable workspace knowledge path exists. They
@@ -489,7 +489,7 @@ generates:
 
 The first-generation and update workflow runs in a separate human-directed
 maintenance-agent session using a repository maintainer skill. It may research
-the web, but it cannot promote unreviewed research. The fantasy agent
+the web, but it cannot promote unreviewed research. The deployed fantasy agent
 receives generated artifacts only.
 
 Prefer full-handbook inclusion on every run. Select the core only after
@@ -525,7 +525,7 @@ separate from the descriptive mechanics handbook.
 
 `docs/strategy-spec.md` is the canonical authoring source for persistent
 common strategy, shared procedure contracts, workflow-specific skill
-procedures, artifact allocation, and stable `STR-*` identifiers. The
+procedures, artifact allocation, and stable `STR-*` identifiers. The deployed
 agent does not query that document; packaging supplies the relevant content
 through persistent context and skill activation.
 
@@ -563,7 +563,7 @@ grammatical mood and authority rather than by topic:
 - **`USER.md`** holds imperative directives, which are complied with. It uses
   OpenClaw's built-in user-model format: one instruction per entry, with
   `observed:` date and `active`/`superseded` status, superseded in place with
-  the retired entry kept adjacent to its replacement. User preferences, player
+  the retired entry kept adjacent to its replacement. Owner preferences, player
   and team priorities, and league conventions ESPN does not model live here.
 - **`MEMORY.md`** holds declarative observations, which are weighed rather than
   obeyed. Manager tendencies, tentative inference, and low-stakes recollection
@@ -578,7 +578,7 @@ component it is installation configuration or state, not memory — memory is
 what the model reads, and the product adds no deterministic enforcement of
 memory contents.
 
-Routing is the agent's responsibility rather than the user's. The user states
+Routing is the agent's responsibility rather than the owner's. The owner states
 information conversationally and the agent selects the layer by mood, naming
 its choice when the classification is not obvious and asking when intent is
 unclear. Where ambiguity survives, the item is stored as an observation: a
@@ -588,8 +588,8 @@ directive is merely weighed.
 The agent reads before editing and replaces or retires stale or duplicate
 entries. Tentative inference is labeled, temporary notes retain source, scope,
 and a review or expiry condition when relevant, and entries distinguish
-user-stated from agent-inferred provenance so the agent revises its own
-inference without silently overwriting user statements. Observational memory
+owner-stated from agent-inferred provenance so the agent revises its own
+inference without silently overwriting owner statements. Observational memory
 remains lower authority than explicit current direction, directive memory,
 repository policy, and authoritative current state.
 
@@ -942,8 +942,8 @@ provider-supplied projection change is visible.
 ```text
 recommendation or allowlisted trigger
   -> agent applies committed autonomy/approval policy
-  -> concrete action stated to the user when approval is required
-  -> user approval or autonomous-policy judgment
+  -> concrete action stated to the owner when approval is required
+  -> owner approval or autonomous-policy judgment
   -> ESPN MCP typed write request
   -> input-schema validation and write-disable check
   -> semantic operation converted to ESPN wire payload
@@ -969,9 +969,9 @@ irreversibility, conduct classification, or authorization requires renewed
 approval.
 
 The portable conduct policy lives in `docs/conduct-policy.md` under ADR 0038.
-Its permission test is any plausible competitive benefit to the user, however
+Its permission test is any plausible competitive benefit to the owner, however
 slight: improving relative standing in a zero-sum league qualifies on its own,
-so denying a rival a player is permitted whether or not the user can use that
+so denying a rival a player is permitted whether or not the owner can use that
 player. What is prohibited is action carrying no upside at all, which binds most
 clearly after elimination.
 
@@ -1123,12 +1123,12 @@ reconciliation tick, preseason phase
 ```
 
 The two workflows are `STR-SKILL-DRAFT-PREP` and `STR-SKILL-DRAFT-RECAP`; the
-workflow policy they serve is `STR-WF-DRAFT`.
+owner-side policy they serve is `STR-WF-DRAFT`.
 
 Four properties of this derivation are load-bearing:
 
 - **Every wake re-reads the settings and re-times the draft jobs, and every
-  run re-reads them before acting.** The user
+  run re-reads them before acting.** The owner
   may move the draft until the room opens, and ESPN deletes `date` and
   `availableDate` outright — rather than restoring a prior value — when the
   league is not full sixty minutes ahead. A job anchored to a date read once can
@@ -1151,7 +1151,7 @@ a refresh rather than the critical path.
 ### 5.7 ESPN connection initialization and recovery
 
 ```text
-authorized user's private Telegram message
+authorized owner private Telegram message
   -> initial: league ID + SWID + espn_s2
      rotation: SWID + espn_s2
   -> agent calls the narrow ESPN connection-maintenance tool over MCP stdio
@@ -1167,10 +1167,10 @@ authorized user's private Telegram message
 Before initialization, connection status reports `not_configured`, normal ESPN
 tools fail with that typed result, and Fantasy Events remains idle. Initial
 setup activates a nonsecret one-league installation profile only after the
-user-supplied league is recognized and the authenticated team/owner identity
+owner-supplied league is recognized and the authenticated team/owner identity
 is retrieved. The result shows the recognized league, season, and team/owner
 without returning credentials. Credential replacement cannot alter that
-binding. A later league change uses a separate explicit user-confirmed
+binding. A later league change uses a separate explicit owner-confirmed
 reconfiguration path, never an ordinary tool parameter.
 
 On suspected authentication failure, writes stop and event checkpoints do not
@@ -1199,7 +1199,7 @@ Version control is authoritative for:
   and portable defaults;
 - written fixtures and documentation.
 
-Repository content is the portable baseline and is immutable to the
+Repository content is the portable baseline and is immutable to the deployed
 agent. A maintenance agent may propose reviewed repository changes under human
 direction; installations must not patch canonical files to store local state.
 
@@ -1363,33 +1363,33 @@ measuring what ESPN permits a commissioner in a test league rather than
 proposing a tool. The draft `date` and `availableDate` are the ones that
 recur, because the draft workflow reads them on every run and a reader
 meeting a writable field infers a write. The product reads them and never
-sets them: the user reschedules their own draft in ESPN's interface, and
+sets them: the owner reschedules their own draft in ESPN's interface, and
 a run that finds them gone reports a lost draft rather than restoring one.
 
 ### 7.2 Telegram
 
-Telegram is the primary private user surface. Only the user's authorized identity/chat may approve or initiate privileged behavior. Ordinary conversation, commands, buttons, stop/queue controls, scheduled notifications, and event results should share the one-assistant experience.
+Telegram is the primary private user surface. Only the owner's authorized identity/chat may approve or initiate privileged behavior. Ordinary conversation, commands, buttons, stop/queue controls, scheduled notifications, and event results should share the one-assistant experience.
 
 It also owns normal ESPN installation onboarding and credential recovery.
-Credential-bearing input is accepted only in the authorized user's private
+Credential-bearing input is accepted only in the authorized owner's private
 chat, never in a group, channel, forwarded-message context, or from another
 identity. This is a deliberate exception to ordinary model-visible secret
-isolation for the low-stakes, single-user personal deployment. The agent may
+isolation for the low-stakes, single-owner personal deployment. The agent may
 send retrieval instructions and classified success/failure, but never repeat
 the submitted values.
 
 Two layers carry that, and they divide at what a turn can still see. The
 channel policy takes the sender: groups are disabled and direct messages run an
 allowlist, so a group, a channel, and an unauthorized identity are refused
-before a turn begins. A forwarded message inside the user's own chat is not
-separable that way, which is why the agent's operating contract states the
+before a turn begins. A forwarded message inside the owner's own chat is not
+separable that way, which is why the deployed operating contract states the
 refusals too.
 
 The initial host still needs a BotFather token before Telegram can start. The
 first command owner arrives in that allowlist rather than through OpenClaw's
 native DM pairing. Holding the configuration immutable is this installation's
 own choice, and pairing's approval is a write to that configuration, so pairing
-cannot complete here. The user's numeric Telegram user id is
+cannot complete here. The owner's numeric Telegram user id is
 therefore one of the installation-specific values kept outside
 the repository, and obtaining it before the host is configured is an operator
 step `openclaw/config/README.md` carries. Exact pinned
@@ -1403,10 +1403,10 @@ key-only administrative access described in §9.
 
 #### Delivery and silence
 
-A user message and an event injection both deliver their final reply to the
-user. An event turn may end in `NO_REPLY`, which sends nothing, because the
+An owner message and an event injection both deliver their final reply to the
+owner. An event turn may end in `NO_REPLY`, which sends nothing, because the
 injection marks it as system input and the Gateway then treats a reply as
-optional; a user message always gets an answer. The agent decides once it
+optional; an owner message always gets an answer. The agent decides once it
 knows what it found, because no injecting component can know in advance whether
 an outcome deserves a message. This is what makes the notification policy
 implementable. Scheduled jobs and the reconciliation wake arrive the same way
@@ -1421,11 +1421,11 @@ periodic status message.
 
 The command menu is written rather than registered. The release's own
 registration admits its entire built-in harness or nothing, so the project
-carries the menu itself and puts only the user's skills in it (ADR 0054).
+carries the menu itself and puts only the owner's skills in it (ADR 0054).
 Command names still use underscores, since the platform rejects hyphens. Skills
 that are not user-invocable, event review and season-phase management, are
 absent from that menu while staying invocable by the model. Absence from it
-decides what the user is offered and not what the surface accepts: the built-in
+decides what the owner is offered and not what the surface accepts: the built-in
 commands still run when typed, and the release's directives cannot be disabled
 at all.
 
@@ -1433,7 +1433,7 @@ The synchronous question facility is not used anywhere. It pauses the agent
 turn while the session queue holds incoming work behind it, which is
 unacceptable for an assistant that must stay responsive to game-day events.
 Approvals therefore remain conversational, which is inherently non-blocking:
-the turn ends and the user's reply begins a new one.
+the turn ends and the owner's reply begins a new one.
 
 The identity the product requires is carried by Telegram's own account
 record rather than by any configuration file, so it is applied to the bot
@@ -1632,14 +1632,14 @@ or expand the autonomous-write allowlist.
 - All released MCP adapters use local stdio and expose no listening sockets.
 - Gateway control interfaces bind to loopback or a private overlay unless explicitly needed externally.
 - Administration uses key-only SSH with password authentication disabled: a
-  dedicated deploy keypair for automated access and the user's key for
+  dedicated deploy keypair for automated access and the owner's key for
   break-glass. No overlay network and no source-IP restriction; restricting to
   a CI provider's published runner ranges would be close to no restriction.
 - Network and firewall rules are declarative through Ansible.
 - Service egress should be limited where practical. Fantasy Tools has no
   network access; Fantasy Data receives only the approved provider egress
   needed by released sources.
-- The fantasy agent has no generic web-search or browser capability.
+- The deployed fantasy agent has no generic web-search or browser capability.
   Approved integrations, not agent-directed browsing, own required egress.
 
 ### 8.3 Credentials
@@ -1664,7 +1664,7 @@ they add egress and untrusted-input boundaries but no deployment secret.
   scoped mutable bundle. Ordinary model tools still have no generic shell or
   secret-reading capability, and no filesystem reach outside the workspace.
 - The model may receive `SWID` and `espn_s2` only in an explicit
-  user-initiated private-chat initialization or replacement message. Those
+  owner-initiated private-chat initialization or replacement message. Those
   values must not be echoed into tool results, normal logs, repository files,
   fixtures, or notifications.
 - Candidate values are accepted only as a complete pair, staged, checked
@@ -1697,7 +1697,7 @@ they add egress and untrusted-input boundaries but no deployment secret.
 - Telegram message deletion is best effort and does not retract copies already
   delivered to Telegram cloud storage, OpenClaw state, model-provider
   requests, or backups. This exposure is accepted only for the initial
-  single-user personal installation and must be reconsidered for a hosted,
+  single-owner personal installation and must be reconsidered for a hosted,
   multi-user, or materially higher-impact deployment.
 
 ### 8.4 Tool and action controls
@@ -1719,7 +1719,7 @@ they add egress and untrusted-input boundaries but no deployment secret.
   selected;
 - apply filtering for the effective provider, agent, channel, sandbox, and
   plugin combination and inspect the resulting catalog;
-- prevent the agent from writing repository-controlled paths;
+- prevent the deployed agent from writing repository-controlled paths;
 - make writes globally disableable;
 - enforce the committed autonomy/approval instructions;
 - state the exact action when asking for approval;
@@ -1857,9 +1857,9 @@ functioning new assistant. This guarantee is load-bearing rather than
 theoretical, because nothing is required to survive a teardown.
 
 `USER.md` and `MEMORY.md` are the only non-regenerable state the assistant
-needs to run, totalling a few kilobytes. The user may copy them off through
+needs to run, totalling a few kilobytes. The owner may copy them off through
 existing SSH access; that is deliberately not integrated into any workflow and
-needs no tooling. Losing them costs a short `user_setup` conversation, which
+needs no tooling. Losing them costs a short `owner_setup` conversation, which
 also refreshes league knowledge against current reality.
 
 The observation file in §6.3 is the other thing with no second source, and it
@@ -1873,7 +1873,7 @@ tooling either, but it is not cheap to lose in the way the rest of this list
 is. A short setup conversation reproduces the memory files and an unattended
 turn recomposes a plan; a season of transcripts has no second source and gains
 value every week it accumulates. Copying before a planned teardown is
-sufficient and is the user's step, not a workflow's. The uncovered case is an
+sufficient and is the owner's step, not a workflow's. The uncovered case is an
 *unplanned* host loss, since provider-native backups below are optional and
 carry no retention policy — a deliberate acceptance rather than an oversight,
 but a reason not to treat teardown as casually as the rest of this section
@@ -1886,19 +1886,19 @@ extraction.
 
 Teardown is available on demand and destroys rather than archives. No season
 concept, calendar assumption, or offseason mode exists in the product; an
-user's teardown cadence is installation behavior. Teardown must also retire the
+owner's teardown cadence is installation behavior. Teardown must also retire the
 ADR 0039 external check: a dead man's switch that outlives its subject alerts
-forever, and a user trained to dismiss it will dismiss the real one.
+forever, and an owner trained to dismiss it will dismiss the real one.
 
-Canonical repository files are deployed read-only. User- or league-specific
+Canonical repository files are deployed read-only. Owner- or league-specific
 installation changes are re-entered through the agent or restored from a copy
-the user chose to keep; they are never recovered by editing the installed Git
+the owner chose to keep; they are never recovered by editing the installed Git
 baseline.
 
 A fresh deployment is useful before ESPN setup: OpenClaw and both first-slice
 stdio MCP definitions load, the packaged Fantasy Data adapter remains disabled
 until an approved source exists, connection status reports `not_configured`,
-and Fantasy Events remains idle. Host bootstrap has already placed the user's
+and Fantasy Events remains idle. Host bootstrap has already placed the owner's
 Telegram identity in the configuration, so their first message opens the
 conversation league ID and ESPN cookies arrive through. It still requires that
 identity, the Telegram bot token, OpenAI/OpenClaw authentication, generated
@@ -1906,7 +1906,7 @@ Gateway/internal secrets, the provider API token, and deploy/administrative SSH
 keys outside that conversation. These are held by the deployment system and
 written to the host at deploy time.
 
-Connection is phase one of the `user_setup` skill. Phase two, driven by the
+Connection is phase one of the `owner_setup` skill. Phase two, driven by the
 now-readable league, covers manager knowledge the data cannot supply, league
 conventions ESPN does not model, and the weekly trade challenge setting. The
 skill resumes by inspecting connection status and recorded memory entries
@@ -2028,7 +2028,7 @@ capture of the request itself, which is the difference.
 Production is host-side and asks nothing of the model. The deploy triggers one
 turn so that a context is assembled and recorded, then builds the artifact from
 that record rather than from anything the agent reports about itself, and the
-artifact does not enter the agent's context or capability surface, the same boundary drawn for health. It carries assembled prompt material and is
+artifact does not enter the deployed agent's context or capability surface — the same boundary drawn for health. It carries assembled prompt material and is
 therefore governed by the redaction discipline wherever it is stored or transferred.
 
 `docs/testing-strategy.md` §2.5 states the invariants asserted against it;
@@ -2086,7 +2086,7 @@ tokens, memory-flush outcome, and queued-message delay.
 
 Everything in §§10.1–10.3 requires someone to look. Because silence is the normal
 output of a healthy system, a dead deployment and a
-quiet week produce identical evidence to the user. ADR 0039 closes that gap
+quiet week produce identical evidence to the owner. ADR 0039 closes that gap
 from outside.
 
 ```text
@@ -2132,7 +2132,7 @@ grace fail safe: a more frequent tick merely pings early.
 
 ### 10.5 Activity record and retention
 
-A durable record of what the assistant did is required, for user
+A durable record of what the assistant did is required, for owner
 review and end-of-season reconstruction. It is assembled from two existing
 sources rather than a new one:
 
@@ -2191,9 +2191,9 @@ the session is still live, so §10.2's artifact is produced at the turn it
 describes rather than recoverable afterwards.
 
 Redaction is best effort at capture, under the §10.1 never-log discipline. The
-transcript necessarily retains the credential exception, the
-user's own ESPN setup and rotation messages, and no retroactive scrubbing is
-planned. This is an accepted single-user, single-machine risk recorded in
+transcript necessarily retains the credential exception — the
+owner's own ESPN setup and rotation messages — and no retroactive scrubbing is
+planned. This is an accepted single-owner, single-machine risk recorded in
 ADR 0022 rather than a control gap; what changes with the durable record is
 duration, since a submitted value now persists on the host across the season
 rather than incidentally.
@@ -2202,7 +2202,7 @@ rather than incidentally.
 
 | Failure | Initial behavior |
 |---|---|
-| ESPN authentication no longer works | Distinguish suspected/confirmed invalid credentials from upstream drift where evidence permits; stop writes, preserve event checkpoints, expose safe health, and send one deduplicated notice with generic and iPhone Safari cookie-retrieval instructions. Stage and verify a complete user-supplied replacement pair against the configured league/team before atomic installation, then send one recovery notice without requiring a restart. |
+| ESPN authentication no longer works | Distinguish suspected/confirmed invalid credentials from upstream drift where evidence permits; stop writes, preserve event checkpoints, expose safe health, and send one deduplicated notice with generic and iPhone Safari cookie-retrieval instructions. Stage and verify a complete owner-supplied replacement pair against the configured league/team before atomic installation, then send one recovery notice without requiring a restart. |
 | ESPN API shape changed | Fail explicitly, preserve raw sanitized diagnostic evidence where safe, avoid interpreting missing data as a real state deletion, and update fixtures/contracts. |
 | ESPN rate limit/transient error | Honor valid `Retry-After` or endpoint-local pacing, otherwise use bounded capped backoff with jitter. Enter cooldown after repeated failures and do not create request storms. |
 | ESPN `403` | Treat as ambiguous among authentication, endpoint drift, policy/edge rejection, and upstream behavior. Cool down, preserve safe diagnostics, and use the credential-health probe before requesting rotation. |
@@ -2215,9 +2215,9 @@ rather than incidentally.
 | Several state changes during outage | Latest snapshot transition may collapse intermediate changes; activity cursors preserve observed chronological entries when available. |
 | Incremental event missed or never delivered | Periodic comprehensive reviews reload full current state and eventually surface actionable current conditions; missed historical transitions may remain unreported. |
 | Any baseline job missing, overdue, or lost | The declared reconciliation tick recreates or invokes it on its next run; a never-created job is indistinguishable from a lost one. |
-| A job's injector cannot reach the Gateway | The injector retries for about a minute; the one-shot is then disabled rather than retried, and its failure alert reaches the user on Telegram. |
+| A job's injector cannot reach the Gateway | The injector retries for about a minute; the one-shot is then disabled rather than retried, and its failure alert reaches the owner on Telegram. |
 | A job is out of phase or from another season | Exit quietly or retire it through the job diff; never perform stale fantasy work. |
-| Comparison-relevant projection unavailable at deadline | Preserve a legal safe state, expose the unknown, and request user direction unless a separately approved degraded-data policy applies. |
+| Comparison-relevant projection unavailable at deadline | Preserve a legal safe state, expose the unknown, and request owner direction unless a separately approved degraded-data policy applies. |
 | Trade counter operation unsupported | Recommend the counter only; do not improvise a write sequence. |
 | Malformed persistent source entry | Bound retries and prevent one entry from blocking all monitoring; exact quarantine mechanism is implementation-time. |
 | OpenClaw/model provider unavailable | Preserve custom service state; retry/notify when practical; provider/model remains configurable. |
@@ -2226,8 +2226,8 @@ rather than incidentally.
 | Current-reference refresh fails | Render the latest safe cached canonical state with exceptional source health; do not discard a cached ESPN projection or manufacture missing facts. |
 | Optional projection observation state is absent | Use the current ESPN value and omit the last-observed-change time; clean startup remains functional. |
 | Source text attempts prompt injection | Preserve only the bounded attributed fact/headline as delimited data and ignore embedded instructions. |
-| Material decision information is unavailable | Name the gap and its effect, then ask the user or qualify the answer; do not browse or store it in personal memory. No gap-capture artifact exists; the conversation is the record. |
-| Waiver order model unreadable from league settings | Stop the acquisition workflow explicitly rather than assuming a model or asking the user. This is an ESPN contract change; handle it under the API-shape row and the RM-02 audit. |
+| Material decision information is unavailable | Name the gap and its effect, then ask the owner or qualify the answer; do not browse or store it in personal memory. No gap-capture artifact exists — the conversation is the record. |
+| Waiver order model unreadable from league settings | Stop the acquisition workflow explicitly rather than assuming a model or asking the owner. This is an ESPN contract change; handle it under the API-shape row and the RM-02 audit. |
 | Model requests a prohibited or nonexistent capability | Do not add prompt explanations or enable a generic escape hatch; verify the effective catalog and treat unexpected visibility as deployment-policy failure. |
 | Handbook build or validation fails | Do not publish new generated artifacts; retain the last reviewed valid version and fail repository validation visibly. |
 | Detailed mechanics file cannot be read | Preserve uncertainty, use current ESPN/deterministic feasibility evidence, and do not invent the mechanic; escalate when the difference would materially change an action. |
@@ -2235,11 +2235,11 @@ rather than incidentally.
 | Runtime attempts repository mutation | Deny through filesystem/tool capability and log the attempt without changing the portable baseline. |
 | SQLite locked/corrupt/full | Fail visibly without advancing checkpoints; recovery/retention details must be defined with implementation. |
 | Host reboot/process crash | systemd restarts services; persisted state remains on disk. The liveness ping stops for the duration, so the grace window must exceed a normal reboot and deploy. |
-| Host or deployment lost | Re-run the deploy workflow for a fresh functional assistant from Git and externally held secrets; `USER.md`, `MEMORY.md`, and prior conversations are lost unless the user kept a copy. The external check alerts on the missing ping rather than waiting for the user to notice. |
+| Host or deployment lost | Re-run the deploy workflow for a fresh functional assistant from Git and externally held secrets; `USER.md`, `MEMORY.md`, and prior conversations are lost unless the owner kept a copy. The external check alerts on the missing ping rather than waiting for the owner to notice. |
 | Health collector fails or the host loses egress | Pings stop and the external check alerts past its grace window. The collector is deliberately not supervised into a retry loop; absence is the signal. |
 | External monitoring service is unavailable or wrong | Degrades to the pre-ADR-0039 situation — no monitoring — rather than to a broken assistant. A false alarm costs attention; a missed alarm costs what it would have cost anyway. Nothing in the product consumes the check's state. |
 | Reconciliation tick stops firing | Detected as an overdue-tick alarm within roughly one cadence plus grace, from outside the deployment. Nothing inside can detect this, since any checker shares the failure. |
-| Alarm thresholds produce repeated false alerts | Treat as a threshold and grace problem and retune, or delete the alarm. An alarm the user learns to dismiss is worse than none. |
+| Alarm thresholds produce repeated false alerts | Treat as a threshold and grace problem and retune, or delete the alarm. An alarm the owner learns to dismiss is worse than none. |
 
 ## 12. Important technical constraints
 
@@ -2257,7 +2257,7 @@ rather than incidentally.
 5. Events enter OpenClaw through Gateway `chat.send` as labelled text, never MCP resources.
 6. The initial system uses no custom debounce and no transactional outbox.
 7. Shared canonical/cache and operational event state use SQLite; portable
-   repository knowledge uses Markdown/YAML; user/league-specific knowledge
+   repository knowledge uses Markdown/YAML; owner/league-specific knowledge
    uses mutable installation memory; no Postgres.
 8. OpenClaw configuration is pinned and declarative; self-mutating install/update flows are not authoritative.
 9. ESPN interfaces are undocumented and must be isolated, fixture-backed, and revalidated by season/version.
@@ -2280,7 +2280,7 @@ rather than incidentally.
 18. The curated mechanics handbook is generated deterministically from
     modular, evidence-linked sources; full inclusion is preferred and
     core-plus-bounded-file access is the only planned fallback.
-19. The fantasy agent has no generic web-search/browser capability
+19. The deployed fantasy agent has no generic web-search/browser capability
     and cannot mutate repository-controlled content.
 20. Complete common strategy is persistent context, complete workflow
     procedures come from skills, and optional strategy examples require
@@ -2304,7 +2304,7 @@ rather than incidentally.
     `USER.md` and `MEMORY.md` are the only writable workspace knowledge files,
     and the default personal-assistant bootstrap, heartbeat, dated journals,
     session-memory hook, and dreaming are disabled.
-26. The model-visible tool, skill, and plugin surface is a positive
+26. The deployed model-visible tool, skill, and plugin surface is a positive
     allowlist. Prohibited capabilities are absent before model invocation,
     with the single permitted exception; sandboxing and permissions
     independently limit blast radius.
@@ -2315,7 +2315,7 @@ rather than incidentally.
     inbound probe, a provider console, or an on-host monitoring stack. The
     health collector is invisible to the model, derives health from real work
     rather than synthetic probes, and its absence — not its content — is what
-    alerts the user.
+    alerts the owner.
 29. Deployed Python dependencies are installed on the host from the workspace
     lockfile, and the OpenClaw release from the version `package.json` pins
     (ADR 0053). A rebuild therefore depends on the package indexes those
@@ -2332,7 +2332,7 @@ The historical numeric phases are superseded as a fixed ordering, while their de
 1. Specification/evidence and supported read slice.
 2. Monorepo, fixtures, CI, and package boundaries.
 3. Reproducible OpenClaw/Telegram host with writes disabled.
-   The host admits its user through the configured Telegram
+   The host admits the first owner through the configured Telegram
    allowlist, starts with `not_configured` ESPN state, and accepts verified
    league ID plus credentials through the private onboarding conversation.
 4. Curated mechanics generation, context-plan measurement, and verified

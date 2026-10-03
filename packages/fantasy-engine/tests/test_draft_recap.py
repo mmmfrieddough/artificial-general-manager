@@ -44,7 +44,7 @@ OWNER = 1
 
 
 OWNER_PICKS = (1, 4, 5)
-"""The first seat of a two-team snake, which is where the user drafts here."""
+"""The first seat of a two-team snake, which is where the owner drafts here."""
 
 
 def picks(*taken: int) -> tuple[DraftedPick, ...]:
@@ -104,7 +104,7 @@ def test_a_position_the_room_emptied_is_left_unpriced_rather_than_guessed() -> N
 
 
 def test_a_pick_is_measured_against_what_the_whole_room_had_left() -> None:
-    # The user takes the second runner at pick 4 with the second quarterback
+    # The owner takes the second runner at pick 4 with the second quarterback
     # still on the board, then takes that quarterback at pick 5.
     log = build_deviation_log(BOARD, picks(101, 102, 103, 106, 105, 104), team_id=OWNER)
 

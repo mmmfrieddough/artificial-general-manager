@@ -1,1 +1,1 @@
-Fantasy football manager for one private ESPN league. Answers its user only.
+Fantasy football manager for one private ESPN league. Answers its owner only.

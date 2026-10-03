@@ -24,11 +24,11 @@ that hold no value.
 ## Decision
 
 **This repository develops an agent that anyone can install, and every
-installation is its own.** An installation answers one user, in one ESPN league,
-over its own Telegram bot. The people and agents developing the agent are the
-maintainer, so an agent working here is the maintainer rather than someone
-acting for one. Whoever an installation answers is its user; "owner" names at
-most the person who runs a particular installation.
+installation is its own.** An installation answers one person, its owner, in
+one ESPN league, over its own Telegram bot. "The owner" always means the owner
+of a particular installation. Development has no owner, and no document uses
+the word for anyone working on the project. A document states a decision
+rather than attributing it to whoever made it.
 
 An installation comes up on a dedicated host through the deploy workflow,
 installed to a prefix of its own on a machine, or as the development
@@ -67,8 +67,8 @@ call and no money or safety at stake, not because one person uses it.
 - The development installation binds the test league from the test credentials
   when it starts, with ESPN writes enabled, and its prefix is the checkout's
   `.run/`. A real installation's write mode stays its own setting.
-- "The owner" leaves the documents and the agent-facing prose in favour of "the
-  user" and "the maintainer".
+- The sentences that used "the owner" for someone working on the project, or for
+  one particular installation, are rewritten to state what they meant.
 - ADR 0052 keeps its text as history and gains a pointer here.
 
 ## Alternatives rejected

@@ -51,7 +51,7 @@ def test_every_skill_declares_what_the_command_menu_needs() -> None:
         assert declared["user-invocable"] in {"true", "false"}
 
 
-def test_the_menu_offers_exactly_the_skills_the_user_can_run() -> None:
+def test_the_menu_offers_exactly_the_skills_the_owner_can_run() -> None:
     configured = json.loads(CONFIGURATION.read_text(encoding="utf-8"))
     packaged = _packaged()
     menu = {
@@ -64,7 +64,7 @@ def test_the_menu_offers_exactly_the_skills_the_user_can_run() -> None:
     assert configured["commands"].get("text", True) is True
 
     # This is the whole menu only while native registration stays off. A skill
-    # left out is one the user is never offered, and an entry naming anything
+    # left out is one the owner is never offered, and an entry naming anything
     # else reaches the model as bare text with no skill behind it.
     assert menu == {
         name

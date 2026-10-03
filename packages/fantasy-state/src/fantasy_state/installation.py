@@ -181,7 +181,7 @@ def open_checkpoints() -> SqliteEventCheckpoints:
     """How far each event source has been delivered.
 
     Beside the projection record rather than in the run's own file, because
-    what the user has already been told about the league does not stop being
+    what the owner has already been told about the league does not stop being
     true when a workspace is rebuilt.
     """
     return open_event_checkpoints(observations_path())

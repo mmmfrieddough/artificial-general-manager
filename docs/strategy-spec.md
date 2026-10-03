@@ -1,17 +1,17 @@
 # Fantasy Strategy and Procedure Specification
 
 **Status:** Living. A change fixes the prose it made untrue and leaves the rest
-alone. The code and the installed workspace remain authoritative for what exists.
+alone. The code and the deployed workspace remain authoritative for what exists.
 It keeps its `STR-` identifiers, which the strategy contract check reads.
 
 ## 1. Purpose and authority
 
 This document is the canonical source for the fantasy-management strategy and
-workflow procedures that the repository must transfer to the agent.
+workflow procedures that the repository must transfer to the deployed agent.
 It consolidates the approved result of the July 2026 strategy design sessions.
 
 This is an authoring and implementation specification, not a runtime library.
-The agent should not need to recognize uncertainty and search this
+The deployed agent should not need to recognize uncertainty and search this
 file. Implementation must deliver:
 
 - the complete common strategy in repository-controlled persistent context;
@@ -36,7 +36,7 @@ authority either.
 
 ### STR-EDGE-01 — Objective
 
-The agent is trying to maximize the user's chance of winning the league by
+The agent is trying to maximize the owner's chance of winning the league by
 repeatedly allocating lineup slots, roster slots, acquisition resources,
 trade assets, attention, and time while avoiding preventable operational
 losses.
@@ -172,7 +172,7 @@ else. Restating it as a view about the player is the prohibited step in
 STR-EDGE-04's operative distinction, and having the numbers in ambient context
 is precisely where that step becomes tempting.
 
-Ownership determines what a surprise means: on the user's own roster it
+Ownership determines what a surprise means: on the owner's own roster it
 supports no action, on a rival's roster it is trade evidence, and in the
 available pool it is acquisition evidence. The same magnitude carries three
 different implications, so never reason from the number alone.
@@ -244,13 +244,13 @@ number.
 
 Use the actual scoring, slots, bench and IR structure, acquisition mechanism,
 trade rules, available-player pool, deadlines, schedule, playoff structure,
-user resources, opponent rosters, and observable transaction behavior.
+owner resources, opponent rosters, and observable transaction behavior.
 Generic rankings and universal rules of thumb cannot override current league
 conditions. Do not present unsupported manager psychology as fact.
 
 ### STR-PRIN-05 — Evaluate the complete marginal decision and its price
 
-Compare the user's full position after each alternative, including no action:
+Compare the owner's full position after each alternative, including no action:
 
 - an acquisition is an add/drop pair plus its FAB, priority, timing, and
   opportunity cost;
@@ -314,7 +314,7 @@ Describe posture operationally—for example immediate repair, near-term win
 urgency, balanced improvement, consolidation, roster protection, or playoff
 optimization. Posture is derived current state, not memory or a permanent
 score. It never overrides feasibility, projection authority, safety, or
-explicit current user direction.
+explicit current owner direction.
 
 ### STR-POL-02 — Compare complete feasible alternatives at the margin
 
@@ -457,8 +457,8 @@ compressed and quiet.
 
 ### STR-WF-DRAFT — Draft policy
 
-**The executor is the user.** ADR 0036 places the draft in ESPN's own client
-with the user selecting manually; the agent supplies the board and the tier
+**The executor is the owner.** ADR 0036 places the draft in ESPN's own client
+with the owner selecting manually; the agent supplies the board and the tier
 sheet and makes no selection. This entry exists anyway, for two reasons:
 `FR-REASON-024` requires a workflow's strategy to be specified whoever executes
 it, and the tier sheet's contents (ADR 0037) are derived from this policy rather
@@ -484,7 +484,7 @@ acquisition decisions, and must not be resourced as though it were.
    gap to the next one. At every pick the operative question is *which tiers do
    not survive to my next pick* — not who is best available.
 3. **Never finish with an unfilled starting slot.** The board encodes value only
-   (ADR 0036), so slot coverage is the user's to track. From the middle rounds
+   (ADR 0036), so slot coverage is the owner's to track. From the middle rounds
    on, compare remaining picks against unfilled starting slots before every
    selection. This is the one failure mode that chasing value reliably produces.
 4. **Know the next pick number and the size of the gap.** In a snake the turn is
@@ -568,7 +568,7 @@ start/sit comparison.
 
 #### Trade-leverage and blocking acquisitions
 
-An add may serve trade leverage or competitive blocking rather than the user's
+An add may serve trade leverage or competitive blocking rather than the owner's
 own lineup. The mechanism is real but narrow: rostering a freely available
 player converts a public option into a private one, so value exists only when a
 counterparty's need materializes *after* the player is off the board. An
@@ -601,10 +601,10 @@ error under the rolling model.
 
 Blocking a competitor is permitted. Denying a direct rival a player is a
 plausible competitive benefit in a zero-sum standings race, not the pure harm
-`FR-AUTO-016` prohibits, and this holds whether or not the user can use the
+`FR-AUTO-016` prohibits, and this holds whether or not the owner can use the
 player — usability is not the test, and treating it as one would refuse most
-ordinary blocking. The purpose statement must still name the user's own
-benefit. Where the user has no remaining competitive stake, the benefit is
+ordinary blocking. The purpose statement must still name the owner's own
+benefit. Where the owner has no remaining competitive stake, the benefit is
 absent and the block becomes prohibited harm. Certain forms are gated rather
 than free: see `docs/conduct-policy.md` §4.
 
@@ -653,12 +653,12 @@ applied to FAB claims or immediate free-agent additions, and the ceiling,
 market-range, and bid-selection reasoning in STR-WF-FAB must not be applied
 here. Priority has no bid dimension: a claim is binary per player and ordinal
 across players, and its price is fixed by the league's order rule rather than
-chosen by the user.
+chosen by the owner.
 
 Resolve the league's waiver order model before any valuation. ESPN league
 settings are authoritative for it. If the model cannot be established, stop and
 report the failure under STR-PROC-COMMON. Do not assume a model, do not ask the
-user to supply one, and do not proceed on the branch-independent analysis
+owner to supply one, and do not proceed on the branch-independent analysis
 alone.
 
 Two order models exist and their strategy is opposite. Keep them separate.
@@ -666,7 +666,7 @@ Two order models exist and their strategy is opposite. Keep them separate.
 #### Reset model
 
 The order is regenerated each waiver period from standings or another league
-rule rather than by use. A successful claim does not degrade the user's future
+rule rather than by use. A successful claim does not degrade the owner's future
 position.
 
 Position is therefore not a consumable resource, and conserving it has no
@@ -675,12 +675,12 @@ STR-WF-ROSTER. Declining a worthwhile claim to preserve priority is an error
 rather than caution, because the unused position does not carry forward.
 
 The remaining judgment is ordinal. When several claims are worth making, rank
-them in true outcome preference, since the user's position may satisfy only
+them in true outcome preference, since the owner's position may satisfy only
 the first.
 
 #### Rolling model
 
-A successful claim moves the user to last. An unsuccessful claim leaves the
+A successful claim moves the owner to last. An unsuccessful claim leaves the
 position unchanged. Position is a genuine consumable resource carrying option
 value over the remaining season.
 
@@ -709,12 +709,12 @@ short-horizon depth, and minimum-value speculation surrender the position
 permanently for a marginal weekly gain.
 
 Displacement cost decays toward zero as useful waiver runs are exhausted and at
-the end of the user's competitive horizon; a final-round claim approaches
+the end of the owner's competitive horizon; a final-round claim approaches
 free. This never becomes an obligation to spend the position merely because it
 is expiring.
 
 Within a single processing run, a successful claim is assumed to change the
-user's position before the remaining claims in that run are evaluated.
+owner's position before the remaining claims in that run are evaluated.
 Simulate conditional claim groups against that changed position, not the
 position held at submission.
 
@@ -725,7 +725,7 @@ consecutively, and therefore do not establish whether that demotion applies
 before the same team's later claims in the same run. Secondary sources assert
 that it does; none of them cite a primary statement. The assumption above is
 the conservative reading, since planning against it costs a claim that might
-have succeeded while the opposite error spends a position the user believed
+have succeeded while the opposite error spends a position the owner believed
 retained. Confirm from observed processing behavior and record the result in
 the mechanics handbook.
 
@@ -758,8 +758,8 @@ Four properties of that window govern strategy:
   claim moves to last, so free agency becomes its only acquisition channel
   until the position recovers. Presence after a successful claim matters more
   than presence after an unsuccessful one, not less.
-- **The outcome is not predictable in advance.** ESPN exposes the user's own
-  pending claims but no other team's, so the run resolves inputs the user
+- **The outcome is not predictable in advance.** ESPN exposes the owner's own
+  pending claims but no other team's, so the run resolves inputs the owner
   cannot see. Waiver position converts directly into confidence: near the top
   of the order the result is close to determined, and further down it is not.
 - **Claims fail for reasons unrelated to priority.** Roster illegality,
@@ -773,7 +773,7 @@ Four properties of that window govern strategy:
 The deliberate wait described above — declining to spend position on an
 uncontested player because they will likely clear — depends on this window.
 Where the strategy chooses to wait, it is choosing to acquire the player in the
-post-clear pool, and that intent is only realized if the user is present when
+post-clear pool, and that intent is only realized if the owner is present when
 the pool opens. Treat the wait and the subsequent acquisition as one decision
 rather than two.
 
@@ -838,7 +838,7 @@ fragility, slots, required drops/adds, and transaction timing.
 For the counterparty use observable needs, surplus, constraints, and available
 alternatives to establish a plausible reason to accept. Do not infer private
 preferences, desperation, or willingness from stereotypes. A trade need not
-be equal in abstract name value, but it must improve the user's complete
+be equal in abstract name value, but it must improve the owner's complete
 position and have credible bilateral fit.
 
 Use current-week ESPN projections numerically. Do not multiply one weekly
@@ -894,7 +894,7 @@ Two rules govern it, and neither is a hard cap.
 
 **A soft weekly target raises the bar rather than blocking.** As the count of
 outbound proposals in the current week rises, the marginal proposal must clear a
-higher value threshold. It never prevents a proposal the user approves. The
+higher value threshold. It never prevents a proposal the owner approves. The
 target is a policy constant rather than a calibration against what other
 managers do: being reasonable is the goal, and their activity level is not the
 standard. The constant itself is unresolved and tracked in `OQ-CONDUCT-02`.
@@ -908,17 +908,17 @@ before it is read as a limit.
 **Do not re-propose a declined package.** Where a counterparty has declined a
 package, its primary assets are off the table with that counterparty until
 something material changes — an injury, a trade altering their needs, or
-information the user relays about what they would accept. Scoping the rule to
+information the owner relays about what they would accept. Scoping the rule to
 primary assets collapses the near-duplicate variations automatically and needs
 no similarity score. Repeatedly re-offering the same trade in slightly different
 clothing is the specific behavior this prevents.
 
 #### Counterparty relay brief
 
-The user conducts all contact with other managers, so a proposal may be worth
-accompanying with the case for it. Supply that case as substance the user can
+The owner conducts all contact with other managers, so a proposal may be worth
+accompanying with the case for it. Supply that case as substance the owner can
 work from — the rationale and the facts behind it — never a drafted message.
-A message composed in the agent's voice and sent under the user's name reads
+A message composed in the agent's voice and sent under the owner's name reads
 wrong and is socially costly in a league where the participants know each other.
 
 Whether a brief is needed is a judgment call. It is unnecessary when mutual
@@ -928,9 +928,9 @@ precisely where STR-EDGE-04's structural edge is largest: a trade that is
 genuinely good for both sides because their marginal needs differ will look
 lopsided from outside, and the brief exists to close that gap.
 
-Deliver it with the approval request so the user can act in one step. Timing
+Deliver it with the approval request so the owner can act in one step. Timing
 toward the counterparty, before or after the offer or not at all, is the
-user's decision.
+owner's decision.
 
 **Ordering is strict.** Evaluate the package, decide, and only then compose. A
 claim written for the brief has no standing in the evaluation and must not
@@ -942,13 +942,13 @@ STR-EDGE-03.
 **Content permission.** The brief argues to someone who is not bound by this
 specification's evidentiary rules, so favorable framing, conventional football
 reasoning, and unfalsifiable characterization are permitted. Leading with the
-counterparty's benefit and not volunteering the user's is ordinary
+counterparty's benefit and not volunteering the owner's is ordinary
 negotiation, not concealment.
 
 **The floor is knowledge, not falsifiability.** The brief may assert only what
 the agent knows to be true. A claim that would be false if checked is obviously
 prohibited — the counterparty can verify roster state, projections, and
-availability in seconds, and a false checkable claim costs the user standing in
+availability in seconds, and a false checkable claim costs the owner standing in
 a league they remain in all season. But checkability is the weaker test, because
 the most useful lie is the one that cannot be checked. A competing offer that
 does not exist and a deadline that was invented are prohibited for the same
@@ -976,18 +976,18 @@ authority for a valuation, because the agent may not hold that view itself and r
 direction would launder a competing forecast through the brief. Reading them to
 judge what a counterparty believes is reasoning, not citation.
 
-**Separate checkable content from framing** so the user knows what they are
+**Separate checkable content from framing** so the owner knows what they are
 standing behind and can edit accordingly. This also preserves STR-PRIN-08:
 labeled framing keeps fact and inference distinct, while unlabeled framing
 presented as analysis would not.
 
-**The user's own position** is stated accurately or omitted. Misrepresenting
-it is not the agent's function; the user adds whatever puffery they choose.
+**The owner's own position** is stated accurately or omitted. Misrepresenting
+it is not the agent's function; the owner adds whatever puffery they choose.
 
 ## 7. Skill procedure contracts
 
 Each contract below is the required content of, or input to, its named skill.
-The skill may be generated from this source, but the agent receives
+The skill may be generated from this source, but the deployed agent receives
 the procedure automatically when the skill is invoked.
 
 ### STR-SKILL-LINEUP — `audit_lineup` and `emergency_lineup`
@@ -995,14 +995,14 @@ the procedure automatically when the skill is invoked.
 Both entry points share one procedure. Emergency mode changes urgency and
 notification behavior, not start/sit strategy.
 
-**Triggers:** user request; the lineup check before each group of kickoffs;
+**Triggers:** owner request; the lineup check before each group of kickoffs;
 roster, projection, availability, eligibility, schedule, or lock change;
 completed transaction; write recovery.
 
 **Required inputs:** exact league/period/timezone; roster and current
 assignments; slots, eligibility, completeness, locks; kickoff/byes/game state;
 hard and soft availability; current ESPN projections and source health;
-pending roster changes; user direction; write policy.
+pending roster changes; owner direction; write policy.
 
 **Ordered procedure:**
 
@@ -1038,13 +1038,13 @@ The agent never supplies its own player scoring opinion.
 **Material output:** league/period; current actionable lineup; exact slot
 changes; recommended lineup; actionable totals/delta; separately labeled
 locked contribution; hard constraints; unresolved players; fallback or
-unfillable state; decision deadline; source limitation; user-directed
+unfillable state; decision deadline; source limitation; owner-directed
 departure; approval/action and verification status.
 
 ### STR-SKILL-ACQUISITION — `waiver_review`
 
 **Triggers:** the weekly plan, the waiver checks, and the review after each
-run; user request; newly available/dropped player; roster/status/projection event; processing result;
+run; owner request; newly available/dropped player; roster/status/projection event; processing result;
 coverage gap; weekly plan.
 
 **Required inputs:** exact acquisition mechanics and windows; the waiver order
@@ -1127,7 +1127,7 @@ prohibited here as everywhere; expressing it as a plan slot would additionally
 place it where no one can review it.
 
 Distinguish the two ways a plan can meet changed state. A failed
-**precondition** means the plan no longer describes the user's situation:
+**precondition** means the plan no longer describes the owner's situation:
 stop, and do not substitute an improvised action for the one that no longer
 applies. A changed **expectation** — a different player being the best
 available than the one anticipated — is not a failure at all, because the
@@ -1146,7 +1146,7 @@ This is orchestration, not a second implementation of lineup, acquisition,
 trade, or phase judgment.
 
 **Triggers:** primary active-period recurrence; setup/onboarding/recovery;
-user request; scoring-period boundary; phase transition; missing planner; or
+owner request; scoring-period boundary; phase transition; missing planner; or
 a broad state change invalidating coverage, priorities, dependencies, or jobs.
 
 **Required inputs:** current time/league/team/phase; league calendar,
@@ -1193,13 +1193,13 @@ notification, and consequential unknowns.
 **Material output:** league/date/timezone/phase; horizon and next planner;
 posture; hard failures; lineup/fallback status; coverage gaps and remedy
 deadlines; acquisition/trade/phase work; transactions; unknowns; ordered work
-with prerequisites/status/approval; schedule diff; user-facing decisions.
+with prerequisites/status/approval; schedule diff; owner-facing decisions.
 A healthy unchanged week remains quiet.
 
 ### STR-SKILL-TRADE-EVAL — `evaluate_trade`
 
 **Triggers:** exact incoming, outgoing, hypothetical, or generated package;
-offer change or deadline; user question; roster/projection/phase change;
+offer change or deadline; owner question; roster/projection/phase change;
 lifecycle event; action recovery.
 
 **Required inputs:** exact teams/assets/offer/state/deadline; both rosters,
@@ -1218,7 +1218,7 @@ authorization.
    and replacement-availability branches.
 6. Calculate separately labeled supported current-week and ESPN
    rest-of-season effects.
-7. Evaluate the user's complete result.
+7. Evaluate the owner's complete result.
 8. Establish the counterparty's observable plausible reason to accept.
 9. Compare no trade, free agency/waivers, waiting, and nearby packages.
 10. Select accept, reject, propose, cancel, exact counter, wait, or no action
@@ -1241,16 +1241,16 @@ counterparty plausibility; contingent/keeper value without invented points;
 alternatives; uncertainty; exact counter construction; explanation.
 
 **Material output:** exact package/state; decision/deadline; both
-before-and-after roster summaries; user best-lineup effect; coverage/depth/
+before-and-after roster summaries; owner best-lineup effect; coverage/depth/
 flexibility/slots; follow-ons; counterparty rationale; supported future/keeper
 evidence; no-trade/nearby alternatives; unknowns; recommendation and exact
 counter; the counterparty relay brief where one is warranted, with its checkable
-content and framing separated and visually distinct from the user-facing
+content and framing separated and visually distinct from the owner-facing
 analysis; approval/action; verification and next check.
 
 ### STR-SKILL-TRADE-FIND — `find_trades`
 
-**Triggers:** user request; material surplus-for-need purpose; phase/roster
+**Triggers:** owner request; material surplus-for-need purpose; phase/roster
 consolidation opportunity; trade deadline; materially different retry; or
 configured weekly trade challenge.
 
@@ -1258,7 +1258,7 @@ A weekly challenge requires a serious search, not a sent offer or completed
 trade. No-offer is valid when nothing is mutually plausible. Sending remains
 approval-gated. Another deliberate outgoing search or proposal satisfies the
 week; merely evaluating an incoming offer does not. Whether the challenge is
-enabled at all is set during user setup.
+enabled at all is set during owner setup.
 
 **Initial redraft bounds:**
 
@@ -1267,37 +1267,37 @@ enabled at all is set during user setup.
 - at most eight candidate assets per side per counterparty;
 - at most five nondominated packages per counterparty;
 - at most ten exact-package reviews league-wide; and
-- at most five meaningfully distinct presentations to the user.
+- at most five meaningfully distinct owner presentations.
 
 Report counts, bounds, pruning, and truncation. Draft picks, auction dollars,
 keeper rights, and more than two assets per side are outside initial automated
-search; a user-supplied exact larger package can still be evaluated.
+search; an owner-supplied exact larger package can still be evaluated.
 
 **Ordered procedure:**
 
 1. Define a concrete trade purpose; stop with no action when none exists.
-2. Calculate user surplus and target profiles.
+2. Calculate owner surplus and target profiles.
 3. Identify complementary counterparties from observable roster state. In
    addition to surplus-for-need complementarity, flag candidates whose current
-   ESPN projection held steady through weak recent actuals, and user assets
+   ESPN projection held steady through weak recent actuals, and owner assets
    whose projection is unchanged after a conspicuous result, as places where
    counterparty valuation is most likely to have diverged. This selects where
    to look; it never changes how a package is scored. Use the positional market
    survey to locate counterparty coverage gaps — thin rostered depth at a
    position, bye collisions, and current availability losses — including for
-   user assets held under a trade-leverage thesis.
+   owner assets held under a trade-leverage thesis.
 4. Build bounded outgoing/incoming shortlists excluding protected,
    conflicted, non-tradeable, and irrelevant assets.
 5. Generate allowed shapes with required follow-on moves.
-6. Prune illegal, duplicate, user-dominated, purposeless, unfillable, or
+6. Prune illegal, duplicate, owner-dominated, purposeless, unfillable, or
    no-observable-counterparty-benefit packages, and packages whose primary
    assets a counterparty has already declined absent a material change or
-   user-relayed information. Establish the current week's outbound proposal
+   owner-relayed information. Establish the current week's outbound proposal
    count and apply the rising bar from STR-WF-TRADE; the count never blocks an
    approved proposal, and one that binds regularly indicates the quality floor
-   is leaking rather than that the user is trading too much.
+   is leaking rather than that the owner is trading too much.
 7. Send survivors through STR-SKILL-TRADE-EVAL.
-8. Rank complete outcomes by user improvement, bilateral fit, feasible
+8. Rank complete outcomes by owner improvement, bilateral fit, feasible
    follow-ons, assumptions, reversibility, and timing—not package projection
    sums.
 9. Remove strategic near-duplicates.
@@ -1306,10 +1306,10 @@ search; a user-supplied exact larger package can still be evaluated.
     authorized proposal.
 
 **Material output:** purpose; deadline; shapes/bounds/counts/truncation;
-counterparties retained; for each package exact assets, complete user
+counterparties retained; for each package exact assets, complete owner
 benefit/cost, current-week lineup effect, coverage/flexibility/follow-ons,
 counterparty benefit, uncertainty, and evaluation; a counterparty relay brief
-for any package presented for approval where one is warranted; no-trade; user
+for any package presented for approval where one is warranted; no-trade; owner
 decision.
 
 ### STR-SKILL-PHASE — `manage_season_phase`
@@ -1330,7 +1330,7 @@ phase from month or generic NFL week when actual league state differs.
 
 **Triggers:** setup/onboarding/recovery/rollover; weekly plan; draft or scoring
 transition; trade deadline; playoff/clinching/elimination/bracket change;
-season completion; rule/schedule change; user request.
+season completion; rule/schedule change; owner request.
 
 **Ordered procedure:**
 
@@ -1415,7 +1415,7 @@ notification and action policy.
    - starter/lock-sensitive status → lineup or emergency lineup;
    - acquisition availability/result → acquisition;
    - exact trade offer/lifecycle → exact trade evaluation;
-   - completed user roster transformation → lineup plus bounded weekly impact;
+   - completed owner roster transformation → lineup plus bounded weekly impact;
    - phase/bracket/deadline/season → phase management;
    - full reconciliation → weekly plan;
    - no current impact → no workflow.
@@ -1423,7 +1423,7 @@ notification and action policy.
    fresh authorization.
 8. Run and verify the owning workflow.
 9. Notify under the §8 policy, which decides an unexpected mutation and a
-   material uncertainty by whether the user's action changes.
+   material uncertainty by whether the owner's action changes.
 10. Leave watcher checkpoints, retries, and delivery guarantees to the
     watcher.
 
@@ -1437,12 +1437,12 @@ expected/duplicate/superseded/unexplained classification; affected
 decisions/deadlines; selected workflow/no action; invalidated work; result;
 notification decision; verification.
 
-### STR-SKILL-SETUP — `user_setup`
+### STR-SKILL-SETUP — `owner_setup`
 
 This skill gathers installation knowledge. It performs no fantasy analysis and
 makes no recommendation.
 
-**Triggers:** user request; unconfigured installation; user-confirmed
+**Triggers:** owner request; unconfigured installation; owner-confirmed
 reconfiguration under ADR 0022.
 
 **Required inputs:** connection status; league manager enumeration once
@@ -1484,7 +1484,7 @@ board is computed. The board is written up to three
 times because the write is idempotent and team-scoped, which is what makes the
 late run a refresh rather than the critical path (ADR 0037).
 
-**Triggers:** the ADR 0037 derived one-shots; user request; a reconciliation
+**Triggers:** the ADR 0037 derived one-shots; owner request; a reconciliation
 tick discovering a draft date for the first time or finding it changed; recovery
 after a refused, failed, or unverified write.
 
@@ -1493,7 +1493,7 @@ after a refused, failed, or unverified write.
 league size, lineup slots, roster size, and exact scoring; league-applied season
 projections for every eligible player with source health; ESPN draft rank for the
 league's scoring archetype; repository availability factors; current
-`draftStrategy`; the user's draft slot where the order is known; write policy.
+`draftStrategy`; the owner's draft slot where the order is known; write policy.
 
 **Ordered procedure:**
 
@@ -1523,7 +1523,7 @@ league's scoring archetype; repository availability factors; current
     payload is recoverable from the status; report the rest unclassified.
 10. In `final` mode, cut tiers and build the tier sheet. A tier breaks where a
     gap exceeds `k` times the median gap in a ±`W` neighbourhood within position
-    (ADR 0037). Carry boundaries **with their value gaps**, the user's pick
+    (ADR 0037). Carry boundaries **with their value gaps**, the owner's pick
     numbers, tiers that cannot reach the next pick, and the largest
     board-versus-rank disagreements.
 11. Deliver the tier sheet as an explicit notification. Report refusals,
@@ -1536,7 +1536,7 @@ tier cutting and gap calculation; pick-number derivation; board-versus-rank
 diffing; typed write; write-result classification.
 
 **Agent ownership:** whether a projection set is complete enough to build on;
-whether a refusal or unverified write is worth waking the user; how to explain a
+whether a refusal or unverified write is worth waking the owner; how to explain a
 board that disagrees sharply with ESPN. The agent never adjusts a board position
 by its own judgment about a player (ADR 0011).
 
@@ -1551,7 +1551,7 @@ its delivery status; the next derived draft job.
 Produces a record, not a verdict. It never grades the board against the
 projections the board was built from.
 
-**Triggers:** draft completion; user request after completion; recovery when a
+**Triggers:** draft completion; owner request after completion; recovery when a
 prior recap did not finish. Never before `draftDetail.drafted`.
 
 **Required inputs:** completed `draftDetail.picks` with `teamId`, `playerId`,
@@ -1564,7 +1564,7 @@ set; league-applied projections; availability factors; ESPN draft rank.
 1. Confirm completion. `playerId: -1` is an unfilled slot, so array length is not
    progress, and negative ids are D/ST (`FR-READ-007`).
 2. Attribute every pick to a team and reconstruct all rosters.
-3. Hand the user's roster forward as the season-long initial state.
+3. Hand the owner's roster forward as the season-long initial state.
 4. Calibrate the baseline: compare the predicted-undrafted set against the actual
    one, per position, reporting direction and magnitude of the error.
 5. Build the deviation log — picks that departed from the board's order at the
@@ -1584,9 +1584,9 @@ solve; both rankings and their gaps; the deviation diff.
 
 **Agent ownership:** whether a baseline error is large enough to matter next
 preseason; how to describe a disagreement between the two rankings without
-asserting which is right; what is worth telling the user at all.
+asserting which is right; what is worth telling the owner at all.
 
-**Material output:** completion state with filled/unfilled counts; the user's
+**Material output:** completion state with filled/unfilled counts; the owner's
 roster; per-position baseline calibration with direction and magnitude; the
 deviation log; both rankings with point gaps and their disagreement; the explicit
 absence of a grade; what was recorded for next preseason.
@@ -1631,7 +1631,7 @@ does not delete one merely because it is absent from the baseline catalog.
   then the claims for the next waiver run, then a trade search. The offset
   stands until the recorded projection history shows when the coming week's
   projections settle.
-- Check the claims with the user 6 hours before the run and once more 30
+- Check the claims with the owner 6 hours before the run and once more 30
   minutes before it, the second acting only within standing authority. Review
   the run an hour after it, once it has finished, acting on the players who cleared to free agency
   and searching for trades again.
@@ -1652,7 +1652,7 @@ does not delete one merely because it is absent from the baseline catalog.
   weekly plan evaluates phase.
 - Derive every draft purpose from the league's live draft settings on each run
   rather than from a time an earlier run established, and confirm the schedule
-  still exists before acting on it. The draft time is commissioner-mutable until the
+  still exists before acting on it. The draft time is owner-mutable until the
   room opens, and ESPN deletes the schedule outright when the league is not full
   sixty minutes ahead, so a lost schedule is a notification rather than an empty
   run.
@@ -1663,19 +1663,19 @@ does not delete one merely because it is absent from the baseline catalog.
   since a turn an event woke attends to what woke it.
 
 Cadence never creates a notification obligation. The threshold is whether the
-user's action changes rather than how far a number moved: a small change that
+owner's action changes rather than how far a number moved: a small change that
 flips the recommended action is worth sending, and a large one that leaves
 every decision where it was is not.
 
-Always notify for a decision the user has to make, a recommendation whose
+Always notify for a decision the owner has to make, a recommendation whose
 action changed since they were last told, an action taken under standing
 authority said once when it is taken, an illegal roster, a phase or capability
-transition that changes what the user can ask for, and any fault that stands:
+transition that changes what the owner can ask for, and any fault that stands:
 a write that failed or whose outcome is unknown, or a source, credential, or
 capability state that stops work the agent would otherwise have done. Never notify on its own for a duplicate, a superseded intermediate state,
 an unchanged conclusion, successful verification, successful internal repair
 including harmless scheduler reconciliation, or a healthy no-action plan.
-Anything neither list names is quiet, unless an action deadline the user can
+Anything neither list names is quiet, unless an action deadline the owner can
 still act on says otherwise, or an obligation stated elsewhere here or in the
 operating contract does: the draft tier sheet and a lost draft schedule are
 both such obligations. The lists close against the agent promoting something on
@@ -1685,7 +1685,7 @@ widen it.
 Rate is bounded by shape rather than by a counter. A message carries a
 conclusion and not an event, so a backlog read at once collapses to the
 decisions it moved. A standing condition speaks when it begins, and again when
-it clears if the user was told about it, rather than on every poll between.
+it clears if the owner was told about it, rather than on every poll between.
 "Already said" covers conclusions and never covers an action taken, which
 always speaks once.
 
@@ -1732,17 +1732,17 @@ an agent that complies until the first case that matters.
 | STR-WF-LINEUP | Lineup skill | Repository |
 | STR-WF-ACQUISITION, STR-WF-PRIORITY, and STR-WF-FAB | Acquisition skill, branch-gated by current league state | Repository |
 | STR-WF-TRADE | Trade skills | Repository |
-| STR-WF-DRAFT | Draft skills, and the user-facing tier sheet whose fields it determines | Repository |
+| STR-WF-DRAFT | Draft skills, and the owner-facing tier sheet whose fields it determines | Repository |
 | STR-SKILL-* contracts | Corresponding skill bodies or generated inputs | Repository |
 | Baseline schedule purposes and cadence constraints | Scheduling policy | Repository |
 | Notification threshold, lists, rate bounds, and loudness | Deployed operating contract | Repository |
 | Concrete timestamps, recurrences, enabled state, and job instances | Runtime scheduler state | Agent/installation |
 | League/season/phase, roster, lineup, projections, resources, offers, jobs | Timestamped current operational context/tools | Approved sources/tools |
-| User preferences, house rules, league conventions | Directive memory (`USER.md`) | Agent under memory policy |
+| Owner preferences, house rules, league conventions | Directive memory (`USER.md`) | Agent under memory policy |
 | Confirmed manager tendencies, sparse installation context, tentative inference | Observational memory (`MEMORY.md`) | Agent under memory policy |
 | Manager skill, activity, and lineup-optimality measures | Computed from league history | Deterministic tools |
 | Enumeration, arithmetic, optimization, simulation, validation, fingerprints, writes | Deterministic tools | Code |
-| Approval, conduct, and autonomous-write authority | Separate persistent policy in `docs/conduct-policy.md` under ADR 0038 | Repository/user |
+| Approval, conduct, and autonomous-write authority | Separate persistent policy in `docs/conduct-policy.md` under ADR 0038 | Repository/owner |
 | Rare do/don't examples with explicit triggers | Optional examples/exceptions material | Repository |
 | Realized operational actions and verification | Automatic logs | Runtime |
 
@@ -1752,13 +1752,13 @@ failure prevented, and removal/review condition.
 
 ### State classification
 
-Directive memory (`USER.md`) may contain user notification/timing/
+Directive memory (`USER.md`) may contain owner notification/timing/
 explanation/risk preferences, approved strategy deviations within the portable
 envelope, house rules, and confirmed league conventions ESPN does not model.
 
 Observational memory (`MEMORY.md`) may contain confirmed manager tendencies,
 provenance-bearing summaries of league bidding/negotiation behavior, explicit
-user corrections, and deliberately retained rejected ideas.
+owner corrections, and deliberately retained rejected ideas.
 
 There is no protected-player, target, or avoidance concept in either layer.
 
@@ -1776,7 +1776,7 @@ removed.
 
 ### Manager knowledge
 
-Retain only what league data cannot supply: private information the user
+Retain only what league data cannot supply: private information the owner
 holds, such as a manager's stated intent, self-reported habits, known team or
 player allegiance, or first-season status. These are observations, weighed and
 revisable, not directives.
@@ -1799,7 +1799,7 @@ may still send a proposal that is good for them, and discounting a proposal by
 its sender is the exploitable direction of manager knowledge.
 
 A counterparty's allegiances are exploitable negotiating context and are
-retained. The user's own affinities are excluded under `FR-COMPACT-011`; the
+retained. The owner's own affinities are excluded under `FR-COMPACT-011`; the
 asymmetry is deliberate.
 
 Operational logs automatically retain recommendation/action, authorization
@@ -1839,7 +1839,7 @@ This specification does not authorize:
 - a numerical option-value or points-to-position model for waiver priority;
 - mandatory offer sending or trade completion;
 - re-proposing a package a counterparty declined, absent a material change or
-  user-relayed information;
+  owner-relayed information;
 - asserting in a relay brief anything the agent does not know to be true,
   including uncheckable claims such as a competing offer or an invented
   deadline;
@@ -1858,7 +1858,7 @@ The following remain open in `docs/open-questions.md`:
 - the exact ESPN fields exposing the waiver order model and current
   league-wide order, tracked under `OQ-ESPN-01`;
 - final degraded-projection autonomous behavior at a consequential deadline;
-- exact OpenClaw scheduler ownership/mutation schema and user-specific times;
+- exact OpenClaw scheduler ownership/mutation schema and owner-specific times;
 - empirical trade-search bound validation;
 - executable counter support;
 - supported phase/bracket fields and calculations;
@@ -1890,6 +1890,6 @@ The following remain open in `docs/open-questions.md`:
 | Draft policy and procedures | `docs/research/draft-strategy.md` (August 1, 2026) and `docs/research/espn-draft-api.md`; no design-session antecedent | ADR 0036, ADR 0037; Product `FR-READ-007`, `FR-SCHED-016`, `FR-WRITE-013`/`-014`, `FR-REASON-022`/`-023`/`-024`; Architecture §5.5; Roadmap §2 step 14; `OQ-DRAFT-B`, `OQ-DRAFT-D` |
 | Delivery, memory, tools, and examples | July 2026 design sessions | Architecture §§3.7–3.10; Context plan |
 
-Earlier draft principles, policies, and pre-review artifact and
-schedule proposals from those sessions are historical. This specification
-contains the approved canonical formulation.
+Earlier draft principles, policies, and pre-review artifact and schedule
+proposals from those sessions are historical. This specification contains the
+approved canonical formulation.

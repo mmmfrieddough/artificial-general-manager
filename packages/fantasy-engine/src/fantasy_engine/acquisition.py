@@ -43,15 +43,15 @@ class WaiverOrderModel(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class WaiverPosition:
-    """One team's place in the order, as the user's own claim meets it."""
+    """One team's place in the order, as the owner's own claim meets it."""
 
     team_id: int
     rank: int
     claims_first: bool
-    """Whether this team's claim on the same player beats the user's."""
+    """Whether this team's claim on the same player beats the owner's."""
 
     passed_by_claim: bool
-    """Whether a successful claim by the user would leave this team ahead of
+    """Whether a successful claim by the owner would leave this team ahead of
     him. Every team not already claiming ahead of him is, since he lands at
     the back of the order. Nobody is under the reset model, where the order is
     rebuilt at the period boundary rather than by use."""
@@ -63,16 +63,16 @@ class WaiverOrder:
 
     model: WaiverOrderModel
     rank: int
-    """Where the user sits. A lower number claims earlier."""
+    """Where the owner sits. A lower number claims earlier."""
 
     positions: tuple[WaiverPosition, ...]
     """Every team, in claiming order."""
 
     rank_after_claim: int | None
-    """Where a successful claim leaves the user, and nothing under the reset
+    """Where a successful claim leaves the owner, and nothing under the reset
     model: there the claim moves no team, and what the next period's order
     holds comes from the league's regeneration rule rather than from this.
-    A user already level with the last place reads unchanged here while the
+    An owner already level with the last place reads unchanged here while the
     teams he was level with still pass him, the number having no room to say
     so."""
 
@@ -94,7 +94,7 @@ def resolve_claim_allocation(
 def waiver_order(
     ranks: Mapping[int, int], *, team_id: int, model: WaiverOrderModel
 ) -> WaiverOrder:
-    """Read the user's position out of the league-wide order.
+    """Read the owner's position out of the league-wide order.
 
     `ranks` is every team's published place, which is the whole exposure: no
     read states which end of it claims first, and that the lowest number does
@@ -102,7 +102,7 @@ def waiver_order(
     numbers rather than by counting from either end, so an order a commissioner
     has edited into something other than one number per team still answers.
 
-    A team level with the user is passed by his claim, since landing at the
+    A team level with the owner is passed by his claim, since landing at the
     back leaves it above him.
     """
     if team_id not in ranks:
@@ -137,7 +137,7 @@ class BudgetStanding:
     team_id: int
     spent: int
     remaining: int
-    """What is left to bid. The user's outstanding claims are taken out of
+    """What is left to bid. The owner's outstanding claims are taken out of
     his; no other team's are visible, so another team's is the most it could
     bring rather than what it has kept back."""
 
@@ -148,7 +148,7 @@ def budget_standing(
     """What each team has left of its budget, in team order.
 
     `spent` is what the league counts each team as having used and `committed`
-    what the user's outstanding claims would spend on top of that. Filing a
+    what the owner's outstanding claims would spend on top of that. Filing a
     claim reserves nothing, so a figure taken from the count alone offers money
     already promised.
     """

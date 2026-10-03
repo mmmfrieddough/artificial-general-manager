@@ -7,9 +7,9 @@ installation rather than against `~/.openclaw`.
 
 Installed as `<prefix>/bin/agm`, it runs that prefix from the source copied into
 `<prefix>/source`; `--prefix` and `--source`, given first, point it elsewhere.
-Telegram is how a user reaches an installation, so it refuses to start without a
-bot token. `--without-telegram` is for the development installation, which is
-reached through its Gateway instead.
+Telegram is the only way anyone reaches an installation, so it refuses to start
+without a bot token. `--without-telegram` is for the development installation,
+which is reached through its Gateway instead.
 Everything that belongs to the installation comes from its prefix, never from
 the environment it was started in, which may belong to another installation.
 """

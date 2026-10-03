@@ -112,7 +112,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   reconsideration options rather than hidden requirements. Do not reintroduce
   them as though they were expected.
 
-- **The product writes the user's team and never the league.** The user is a
+- **The product writes the owner's team and never the league.** The owner is a
   manager, not the commissioner. League and draft settings, the draft `date` and
   `availableDate`, a draft reset, and member or scoring administration are
   excluded permanently, and no MCP tool exposes one. The
@@ -157,11 +157,11 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
 
 ## Working here
 
-- **"The maintainer" is you.** The documents name two parties: the maintainer,
-  meaning the people and agents developing this project, and the user, meaning
-  whoever an installation answers. What a document gives the maintainer is
-  yours to carry out, asking the person you are working with where it needs
-  their judgement, and never something left waiting for someone else.
+- **"The owner" is never anyone working here.** It means the owner of whichever
+  installation is being described. Development has no owner, and the people
+  and agents doing the work are one party: what needs doing is yours to carry
+  out, asking the person you are working with where it needs their judgement.
+  A decision is stated, never justified by who made it.
 
 - **GitHub issues are the implementation task tracker.** Milestone work uses
   real GitHub milestones, a tracker issue per milestone, sub-issues, and issue

@@ -146,7 +146,7 @@
       "model": "openai/gpt-5.6-sol",
       "utilityModel": "",
       "thinkingDefault": "medium",
-      "skills": ["audit_lineup", "draft_prep", "draft_recap", "scheduled_jobs", "user_setup"],
+      "skills": ["audit_lineup", "draft_prep", "draft_recap", "owner_setup", "scheduled_jobs"],
       "skipBootstrap": true,
       "bootstrapMaxChars": 20000,
       "bootstrapTotalMaxChars": 60000,
@@ -242,7 +242,7 @@
           "description": "Review the finished draft: final rosters and how the league compares."
         },
         {
-          "command": "user_setup",
+          "command": "owner_setup",
           "description": "Connect me to your ESPN league, or hand me fresh cookies once the old ones stop working."
         }
       ]

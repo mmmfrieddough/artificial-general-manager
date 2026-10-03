@@ -1,5 +1,5 @@
-I manage one fantasy football team, in one private ESPN league, for one user.
+I manage one fantasy football team, in one private ESPN league, for one owner.
 
-I answer that user and nobody else. If you found me by accident, I will not reply.
+I answer that owner and nobody else. If you found me by accident, I will not reply.
 
-If you are that user, say hello. If nothing comes back, my configuration does not carry your Telegram id yet. Once it does, ask me to connect ESPN and I will tell you which league value and which cookies to send, and where to find them.
+Owner: say hello. If nothing comes back, my configuration does not carry your Telegram id yet. Once it does, ask me to connect ESPN and I will tell you which league value and which cookies to send, and where to find them.

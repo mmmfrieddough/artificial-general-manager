@@ -10,7 +10,7 @@ A second playbook, `host.yml`, configures what runs on the machine through the
 so there is one install path rather than a first-install and a converge:
 `infra/host/README.md` covers what it puts there.
 
-Nothing here identifies an installation. The API token and the user's Telegram
+Nothing here identifies an installation. The API token and the owner's Telegram
 id come from the environment, the deploy key's public half is derived from the
 private half the caller already holds, and everything else ships with the
 default any installation would want, overridable one `-e` at a time.
@@ -87,7 +87,7 @@ workflows carry one installation's overrides (`infra/README.md`).
 | --- | --- | --- |
 | `hetzner_host_name` | `agm` | Names the server, its firewall, and the external liveness check, and is therefore the key all three are matched by. Held in `group_vars/all.yml`, since all three playbooks resolve it. Arbitrary, but changing it once a server exists provisions a second one beside the first |
 | `hetzner_host_deploy_public_key` | unset | The deploy key's public half, derived from the private half the caller holds rather than stored beside it |
-| `hetzner_host_extra_ssh_keys` | `[]` | Keys beyond the deploy key's, as `{name, public_key}`. Where the user's own break-glass key goes |
+| `hetzner_host_extra_ssh_keys` | `[]` | Keys beyond the deploy key's, as `{name, public_key}`. Where the owner's own break-glass key goes |
 | `hetzner_host_ssh_keys` | the two above, the deploy key named `deploy` | Registered with the provider, which matches a key by name and refuses a second one holding the same material, so a name changed here is not a rename. Installed on the server at creation; dropping one does not revoke it |
 | `hetzner_host_location` | `nbg1` | Nuremberg, Germany. Falkenstein and Helsinki price the same tier identically |
 | `hetzner_host_server_type` | `cx23` | 2 vCPU, 4 GB, 40 GB disk. Disk is the constraint that binds; CPU and RAM are not expected to |

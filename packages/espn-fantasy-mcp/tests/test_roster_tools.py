@@ -196,9 +196,9 @@ def structured(handler: MockHandler, tool: str, **arguments: Any) -> Any:
 
 
 @pytest.mark.usefixtures("configured")
-def test_the_user_s_team_is_the_one_the_profile_names() -> None:
+def test_the_owner_s_team_is_the_one_the_profile_names() -> None:
     # Every team in the read carries the same owner and the same abbreviation,
-    # so marking by anything but the profile's id lands on a team the user
+    # so marking by anything but the profile's id lands on a team the owner
     # does not manage and reports it as theirs.
     standings = structured(answer, "espn_get_standings")["result"]
 

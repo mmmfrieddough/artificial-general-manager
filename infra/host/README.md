@@ -10,7 +10,7 @@ The server keeps the distribution image it was created from. Nothing repartition
 it, and the keys the provider installed at creation are what reach it, so the
 only things delivered from outside the repository are the three the agent needs
 and one the host needs for itself. The agent's three: the bot token, which
-reaches the Gateway through `/etc/openclaw/secrets.env`; the user's numeric
+reaches the Gateway through `/etc/openclaw/secrets.env`; the owner's numeric
 Telegram id, which the role renders into the `/etc/openclaw/installation.json`
 the configuration includes; and the Codex credential the model route
 authenticates with. The host's one is the ping URL of the external liveness
@@ -48,7 +48,7 @@ file reports an authentication failure once the token lapses.
 `openclaw.json` is installed as it stands and includes `./installation.json`
 beside it, which holds what belongs to one installation. Its workspace value is
 rendered from the same variable the assembly unit is given, so the configuration
-cannot name a directory nothing assembles; the user's numeric Telegram id is
+cannot name a directory nothing assembles; the owner's numeric Telegram id is
 the only half the deployment carries. It is rendered twice, as the one sender
 the bot admits and as the one sender treated as the owner, and a wrong or
 absent one presents as a bot that does not answer.
@@ -130,10 +130,10 @@ The check it pushes to is registered by the deploy, from the runner, before
 anything on the host changes: matched by the server's name and converged on
 every run, with its period set to the timer's cadence and its grace from the
 same defaults, so the two cannot disagree. The grace is what stops a reboot or
-a deploy onto a bare server from paging the user; a host that stays silent
+a deploy onto a bare server from paging the owner; a host that stays silent
 past it is what does.
 `docs/adr/0061-liveness-check-registered-by-the-deploy.md` is why the deploy
-does this rather than the user.
+does this rather than the owner.
 
 The service is deliberately not supervised into a retry loop and the timer is
 not persistent: a push that never arrives is the signal, and the check is what

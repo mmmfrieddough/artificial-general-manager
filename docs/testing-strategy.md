@@ -13,15 +13,15 @@ expensive.**
 The distinction that matters is not formal versus informal, unit versus
 integration, or automated versus manual. It is whether the failure announces
 itself. A broken parser raises. A failed deploy does not come up. A wrong
-lineup recommendation is visible in the message the user is reading. A
+lineup recommendation is visible in the message the owner is reading. A
 mis-shaped MCP response fails at the call site. Catching a loud failure with a
 test buys minutes of debugging and costs permanent maintenance.
 
 This project manages fantasy leagues. Its worst outcome is a bad lineup, nobody
 is on call, no money or safety is at stake, and its deadline is set by the
-season. Assurance beyond what ordinary use reveals buys nothing here, and a verification plan that cannot be satisfied inside a task does not
-slow work down — it gets skipped, which leaves review-by-reading as the only
-real gate.
+season. Assurance beyond what ordinary use reveals buys nothing here, and a
+verification plan that cannot be satisfied inside a task does not slow work
+down: it gets skipped, which leaves review-by-reading as the only real gate.
 
 ADR 0040 records the reasoning, the alternatives, and what was removed.
 Re-expanding this document is permitted; an addition is argued against the
@@ -48,10 +48,10 @@ Further packages gain tests as they gain logic worth being wrong about. Tests
 are written for the behavior being built, not against a checklist written
 before the code existed.
 
-These exist for a specific reason. Agents write essentially all of this code
-and a person is present at two moments; without tests, reviewing
-ESPN parsing by eye is the only gate, which is strictly worse than running the
-assertions. They are a velocity measure, not a tax on one.
+These exist for a specific reason. Agents write essentially all of this code and
+a person is present at two moments; without tests, reviewing ESPN parsing by eye
+is the only gate, which is strictly worse than running the assertions. They are
+a velocity measure, not a tax on one.
 
 Property-based tests and comparison against an exhaustive oracle for small
 rosters stay available where they are cheaper than the equivalent example
@@ -108,7 +108,7 @@ league with a completed draft and populated rosters is not a toy: what makes
 an exercise catalog weak is the situation it invents, not the league it runs
 in.
 
-Nothing in development or research connects to a real league. What a user
+Nothing in development or research connects to a real league. What an owner
 judges from watching their own installation is listed with the other manual
 checks in §6.
 

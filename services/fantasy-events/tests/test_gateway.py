@@ -30,15 +30,15 @@ def delivery() -> GatewayDelivery:
     return GatewayDelivery(token="a-token", owner=OWNER, url=GATEWAY_URL)
 
 
-def test_the_injection_joins_the_users_conversation() -> None:
-    # Any other key starts a second session beside the user's, where the agent
+def test_the_injection_joins_the_owners_conversation() -> None:
+    # Any other key starts a second session beside the owner's, where the agent
     # reasons without the conversation and an approval lands nowhere.
     assert delivery()._event_injection(EVENT)["sessionKey"] == "main"
 
 
-def test_the_injection_delivers_its_reply_to_the_user() -> None:
+def test_the_injection_delivers_its_reply_to_the_owner() -> None:
     # Without `deliver` the reply goes back down this connection, which has
-    # closed, and the user never hears it.
+    # closed, and the owner never hears it.
     injection = delivery()._event_injection(EVENT)
 
     assert injection["deliver"] is True
@@ -52,7 +52,7 @@ def test_the_injection_steers_into_a_running_turn() -> None:
 
 
 def test_a_message_asked_to_wait_does_not_join_a_running_turn() -> None:
-    # Steering anyway would land it in the middle of the user's conversation,
+    # Steering anyway would land it in the middle of the owner's conversation,
     # and nothing would show that it had.
     injection = delivery()._injection("a message", source="s", key="k", steer=False)
 
@@ -86,7 +86,7 @@ def test_delivery_without_a_token_is_refused_rather_than_attempted(
         configured_delivery()
 
 
-def test_delivery_without_a_user_is_refused_rather_than_attempted(
+def test_delivery_without_an_owner_is_refused_rather_than_attempted(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv(TOKEN_VARIABLE, "a-token")

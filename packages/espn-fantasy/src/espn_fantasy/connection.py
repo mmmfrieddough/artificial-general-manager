@@ -37,7 +37,7 @@ ESPN the account is active, and nothing published fixes its shape."""
 
 FAN_PROFILE_URL = "https://fan.api.espn.com/apis/v2/fans/"
 """Where an account's leagues are listed. Keyed on the `SWID` alone and served
-to anyone holding one, so what it returns is the user's own claim rather than
+to anyone holding one, so what it returns is the owner's own claim rather than
 proof of anything."""
 
 CREDENTIALS = "credentials"
