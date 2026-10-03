@@ -130,10 +130,11 @@ in the environment. A lost push is what the check's grace is for, so nothing
 here retries.
 
 `--no-ping` prints the body and pushes nothing, which is how to read the status
-by hand or run it from a checkout against a local run's state:
+by hand or run it from a checkout against the development installation's state:
 
 ```console
-$ uv run python infra/health/collect.py --state-dir ~/.openclaw \
+$ AGM_STATE_DIR=.run/state uv run python infra/health/collect.py \
+    --state-dir .run/state/openclaw \
     --config openclaw/config/openclaw.json --no-ping
 ```
 

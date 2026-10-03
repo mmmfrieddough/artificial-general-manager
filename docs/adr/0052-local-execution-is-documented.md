@@ -1,6 +1,7 @@
 # ADR 0052: Local execution is a documented way to run the installation
 
-**Status:** Accepted; amends ADR 0042; rewrites `NFR-OPS-011`,
+**Status:** Accepted; amended by ADR 0083, which withdraws the ranking of the
+deployed host as the real installation; amends ADR 0042; rewrites `NFR-OPS-011`,
 `docs/architecture.md` §9.5 and its §12 item 30, and the local-run text in
 `docs/roadmap.md` §2 and `README.md`; removes a `docs/product-spec.md` §7
 non-goal and the same claim from `docs/testing-strategy.md` §1 and

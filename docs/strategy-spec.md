@@ -1890,6 +1890,6 @@ The following remain open in `docs/open-questions.md`:
 | Draft policy and procedures | `docs/research/draft-strategy.md` (August 1, 2026) and `docs/research/espn-draft-api.md`; no design-session antecedent | ADR 0036, ADR 0037; Product `FR-READ-007`, `FR-SCHED-016`, `FR-WRITE-013`/`-014`, `FR-REASON-022`/`-023`/`-024`; Architecture §5.5; Roadmap §2 step 14; `OQ-DRAFT-B`, `OQ-DRAFT-D` |
 | Delivery, memory, tools, and examples | July 2026 design sessions | Architecture §§3.7–3.10; Context plan |
 
-Earlier draft principles, policies, and pre-owner-review artifact and schedule
+Earlier draft principles, policies, and pre-review artifact and schedule
 proposals from those sessions are historical. This specification contains the
 approved canonical formulation.

@@ -16,7 +16,7 @@ installs the `pre-commit` hook and `blame.ignoreRevsFile`, so the credential
 scan arrives with the environment rather than with a reminder. `uv`, Node, and
 `just` are installed by hand; everything else that runs below comes from
 `uv.lock`, from a `rev` in `.pre-commit-config.yaml`, or from `package.json`,
-which pins the OpenClaw release the deployed host and a local run both install.
+which pins the OpenClaw release every installation installs.
 
 `just check` runs the format check, the `ruff` lint over every Python file,
 `mypy` in strict mode over the workspace members and the test suites, the
@@ -45,7 +45,7 @@ them as a set is not the intended entry point.
 | the change touches what the product does, or refuses to do | `docs/product-spec.md` (find by section; don't read whole) |
 | the change touches system structure, components, or constraints | `docs/architecture.md` (find by section; don't read whole) |
 | the change touches what reaches the agent's prompt | `docs/context-plan.md` |
-| the change touches verification, release gates, or live-write rollout | `docs/testing-strategy.md` — §1 is the rule that decides whether a test is worth writing, §4 is the write-enablement order |
+| the change touches verification or what an installation lets a write do | `docs/testing-strategy.md`: §1 is the rule that decides whether a test is worth writing, §3.2 is the test league |
 | the change touches fantasy strategy or procedure — anything with a `STR-` id | `docs/strategy-spec.md` (find by id; don't read whole) |
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
 | you are working in `tools/` | that tool's own README, and the research document it cites |
@@ -59,10 +59,21 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
 
 ## Traps
 
+- **Development reaches nothing real, so test anything.** This repository
+  develops an agent that anyone installs; no installation, including one
+  someone working here runs, belongs to it or shares anything with
+  development. `just agent` runs the development installation from test
+  credentials alone (`CONTRIBUTING.md`, "Test credentials"): the test bot, the
+  test accounts, and the test league, all throwaway. Write, reconfigure, and
+  reset there whenever the work wants it, without asking, restoring, or
+  reporting what changed. A reason not to test that would hold on every run is
+  a misreading, not a constraint: find the connection it assumes in
+  `README.md` before acting on it.
+
 - **`AGENTS.md` means two different things here.** This file is repository
   guidance for coding agents. The `AGENTS.md` named throughout
-  `docs/product-spec.md` and `docs/architecture.md` is a *different, deployed*
-  artifact — the operating contract shipped in the OpenClaw workspace. What
+  `docs/product-spec.md` and `docs/architecture.md` is a *different* artifact:
+  the operating contract shipped in every installation's workspace. What
   those documents say about that file does not describe this one, and neither
   file may absorb the mechanics handbook.
 
@@ -70,7 +81,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   before trusting the contents. A living document carries both what is built
   and what is planned, and tense is what separates them: "the engine ranks"
   is a claim about now, "the engine will rank" is not. Where one conflicts
-  with the code, the deployed workspace, or a later ADR, those win.
+  with the code, the shipped workspace, or a later ADR, those win.
   `docs/roadmap.md` and `docs/open-questions.md` are archived and not
   maintained; read one when a decision record cites it.
 
@@ -116,7 +127,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   not add a fallback projection when it is unavailable — missing stays missing
   and unknown stays unknown.
 
-- **The deployed agent's capability surface is deliberately minimal.** No
+- **The agent's capability surface is deliberately minimal.** No
   generic web search or browser (ADR 0015), and absence from the model-visible
   catalog is the primary control for anything unsupported (ADR 0020). Widening
   that surface needs the argument written down in the same pull request.
@@ -131,12 +142,12 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   `docs/` path, or handbook claim id under `packages/`, `services/`,
   `openclaw/`, `tests/`, or in a mechanics module that ships. State the reason instead:
   it stays true when an id is renumbered or its record superseded, and the
-  deployed agent has no path to this repository's documents to resolve one
+  installed agent has no path to this repository's documents to resolve one
   anyway. Traceability goes in the commit message and the pull request.
   `tools/` is outside this — a tool is neither imported nor shipped, and names
   the record it supplies evidence for. `check-doc-references` enforces it.
 
-- **Prose the deployed agent reads verbatim is one line per paragraph and per
+- **Prose the agent reads verbatim is one line per paragraph and per
   list item**: `openclaw/workspace/`, `openclaw/memory-seed/`, and
   `knowledge/strategy.md`. The agent is its only reader, and wrapping turns a
   one-word edit into a repainted paragraph. Do not reflow it to 80 columns to
@@ -145,6 +156,12 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   cut down before they ship.
 
 ## Working here
+
+- **"The owner" is never anyone working here.** It means the owner of whichever
+  installation is being described. Development has no owner, and the people
+  and agents doing the work are one party: what needs doing is yours to carry
+  out, asking the person you are working with where it needs their judgement.
+  A decision is stated, never justified by who made it.
 
 - **GitHub issues are the implementation task tracker.** Milestone work uses
   real GitHub milestones, a tracker issue per milestone, sub-issues, and issue
@@ -158,24 +175,23 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   | --- | --- | --- |
   | `area:` | `espn`, `engine`, `data`, `state`, `reference`, `agent`, `events`, `infra`, `tools`, `docs` | which area of `docs/architecture.md` §4.3 the work lands in |
   | `type:` | `task`, `research` | `research` produces dated evidence under `docs/research/`; everything else is a task |
-  | `execution:` | `live-espn`, `in-season` | needs a live ESPN league, or a particular season phase. Absent means fixtures suffice |
-  | `verification:` | `live-espn` | buildable and testable against fixtures, but needs a controlled live check before the capability is enabled |
+  | `execution:` | `live-espn`, `in-season` | needs the test league, or a particular season phase. Absent means fixtures suffice |
+  | `verification:` | `live-espn` | buildable and testable against fixtures, then exercised in the test league |
 
 - **When choosing the next issue**, take a `type: task` or `type: research`
   issue in the active milestone that is attached to its tracker
   and has no open blockers. Treat an issue missing that metadata as intake
   rather than as available work. An `execution:` label means the work cannot be
   finished without that access. A `verification:` label means it can be built
-  and reviewed without it, leaving the live check to be routed separately.
+  and reviewed without it; where the test credentials are present, the test
+  league exercise belongs to the same work.
 
 - **Evidence comes before the pull request is ready.** A change carries tests
   for the behavior it adds and the three standing checks
-  (`docs/testing-strategy.md` §5). Enabling a write follows the §4 rollout: a
-  later stage does not become available merely because an earlier one
-  succeeded.
+  (`docs/testing-strategy.md` §5).
 
-- **A change is shown working in a local agent run.** Start the agent in the
-  checkout with `just agent`, exercise what changed from a second terminal with
+- **A change is shown working in the development installation.** Start it with
+  `just agent`, exercise what changed from a second terminal with
   `just message "..."`, and quote the exchange in the pull request. The test
   suite shows the code agrees with itself; the run shows the agent can reach the
   change at all. `README.md` carries the setup, and the trap above about a

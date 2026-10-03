@@ -6,6 +6,7 @@ keep.
 
 import json
 import logging
+import os
 import sys
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -48,8 +49,11 @@ _RESERVED = frozenset(
 
 def log_file(service: str) -> Path:
     """Where a service writes when its standard error reaches no log."""
-    # An MCP child is launched with a minimal environment, and `HOME` is in it.
-    return Path.home() / ".local" / "state" / "agm" / "logs" / f"{service}.jsonl"
+    # Beside the installation's other state, which `AGM_STATE_DIR` moves. An MCP
+    # child is launched with a minimal environment, and `HOME` is in it.
+    configured = os.environ.get("AGM_STATE_DIR")
+    root = Path(configured) if configured else Path.home() / ".local" / "state" / "agm"
+    return root / "logs" / f"{service}.jsonl"
 
 
 def configure(*, service: str, destination: Path) -> None:

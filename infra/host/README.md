@@ -90,9 +90,9 @@ immutable attribute that it did not install, so a file dropped from
 injected on every turn. The attribute is the record of what an earlier run put
 there; nothing is stored beside the workspace.
 
-A local run calls the same script with no owner and no group, so it gets no
-retirement either and a dropped file lingers there. `README.md` covers that
-path.
+An installation off a dedicated host calls the same script with no owner and
+no group, so it gets no retirement either and a dropped file lingers there.
+`README.md` covers those.
 
 This path is what `installation.json` names, and the deploy asserts afterwards
 that the runtime assembled the one it named. The two memory files are outside
