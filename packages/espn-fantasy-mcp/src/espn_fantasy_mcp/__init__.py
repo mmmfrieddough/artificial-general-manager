@@ -3,7 +3,7 @@
 import asyncio
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from importlib.metadata import version
@@ -11,10 +11,14 @@ from typing import Annotated, Literal
 
 from espn_fantasy import (
     AUTO_DRAFT_NAMES,
+    DRAFT_PICK,
+    EXECUTED,
+    FREE_AGENCY,
     LAST_PROJECTED_WEEK,
     LINEUP_SLOT_NAMES,
     POSITION_NAMES,
     STAT_NAMES,
+    WAIVER_CLAIM,
     AcquisitionRules,
     ConnectionCheck,
     ConnectionHealth,
@@ -24,9 +28,9 @@ from espn_fantasy import (
     EspnCredentials,
     FantasyLeague,
     LeagueSchedule,
+    LineupMove,
     Matchup,
     MatchupSide,
-    MoveStage,
     NflSeasonSchedule,
     Player,
     Roster,
@@ -38,12 +42,13 @@ from espn_fantasy import (
     TeamRecord,
     TeamWeekKind,
     TradeAnswer,
+    TradeItem,
     TradeRules,
     Transaction,
+    TransactionItem,
     check_connection,
     check_credentials,
     happened_at,
-    move_stage,
     read_draft_board,
     read_draft_record,
     read_draft_schedule,
@@ -57,11 +62,18 @@ from espn_fantasy import (
     read_rosters,
     read_teams,
     read_transactions,
+    resolutions,
     slot_name,
     staged_credentials,
 )
-from espn_fantasy.transport import EspnHttpClient
-from fantasy_mcp import Server
+from espn_fantasy.transactions import (
+    TRADE_ACCEPTED,
+    TRADE_DECLINED,
+    TRADE_OFFER,
+    WITHDRAWN,
+)
+from espn_fantasy.transport import EspnHttpClient, EspnTransportError
+from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
     Installation,
     NotConfigured,
@@ -338,11 +350,6 @@ class TeamRoster:
     players: tuple[RosterSlot, ...]
 
 
-DEFAULT_HISTORY_LIMIT = 50
-"""How many past transactions a caller gets without asking for more. A league's
-history runs to one record per draft pick before a season's first waiver run,
-and the newest are the ones a question is nearly always about."""
-
 STATUS_NAMES = {
     "ONTEAM": "rostered",
     "FREEAGENT": "free agent",
@@ -569,8 +576,25 @@ class SlotPlacement:
 @dataclass(frozen=True)
 class LineupChange:
     player_id: int
+    name: str
+    position: str
+    pro_team: str
     from_slot: str
     to_slot: str
+
+
+def _lineup_change(
+    move: LineupMove, names: _LeagueNames, players: Mapping[int, NamedPlayer]
+) -> LineupChange:
+    player = _named(players, move.player_id)
+    return LineupChange(
+        player_id=move.player_id,
+        name=player.name,
+        position=player.position,
+        pro_team=player.pro_team,
+        from_slot=slot_name(names.slots, move.from_slot_id),
+        to_slot=slot_name(names.slots, move.to_slot_id),
+    )
 
 
 @dataclass(frozen=True)
@@ -587,6 +611,9 @@ class LineupResult:
 @dataclass(frozen=True)
 class TradedPlayer:
     player_id: int
+    name: str
+    position: str
+    pro_team: str
     from_team_id: int
     to_team_id: int
 
@@ -602,17 +629,22 @@ class TradeResult:
     detail: str | None
 
 
-def _trade_result(write: TradeWrite) -> TradeResult:
+def _traded_player(item: TradeItem, players: Mapping[int, NamedPlayer]) -> TradedPlayer:
+    player = _named(players, item.player_id)
+    return TradedPlayer(
+        player_id=item.player_id,
+        name=player.name,
+        position=player.position,
+        pro_team=player.pro_team,
+        from_team_id=item.from_team_id,
+        to_team_id=item.to_team_id,
+    )
+
+
+def _trade_result(write: TradeWrite, players: Mapping[int, NamedPlayer]) -> TradeResult:
     return TradeResult(
         outcome=write.outcome,
-        offer=tuple(
-            TradedPlayer(
-                player_id=item.player_id,
-                from_team_id=item.from_team_id,
-                to_team_id=item.to_team_id,
-            )
-            for item in write.offer
-        ),
+        offer=tuple(_traded_player(item, players) for item in write.offer),
         transaction_id=write.transaction_id,
         reason=write.reason,
         detail=write.detail,
@@ -626,6 +658,9 @@ class DraftResultPick:
     round_pick_number: int
     team_id: int
     player_id: int
+    name: str
+    position: str
+    pro_team: str
     slot: str
     made_by: str
 
@@ -637,14 +672,20 @@ class DraftResults:
     picks: tuple[DraftResultPick, ...]
 
 
-def _draft_result_pick(pick: DraftPick) -> DraftResultPick:
+def _draft_result_pick(
+    pick: DraftPick, players: Mapping[int, NamedPlayer]
+) -> DraftResultPick:
     made = pick.auto_draft_type_id
+    player = _named(players, pick.player_id)
     return DraftResultPick(
         overall_pick_number=pick.overall_pick_number,
         round_number=pick.round_number,
         round_pick_number=pick.round_pick_number,
         team_id=pick.team_id,
         player_id=pick.player_id,
+        name=player.name,
+        position=player.position,
+        pro_team=player.pro_team,
         slot=slot_name(LINEUP_SLOT_NAMES, pick.lineup_slot_id),
         made_by=AUTO_DRAFT_NAMES.get(made, f"auto draft type {made}"),
     )
@@ -703,8 +744,15 @@ class RemainingSchedule:
 class TransactionMove:
     action: str
     player_id: int
+    name: str
+    position: str
+    pro_team: str
     from_team_id: int
+    from_team: str | None
     to_team_id: int
+    to_team: str | None
+    from_slot: str | None
+    to_slot: str | None
 
 
 @dataclass(frozen=True)
@@ -722,23 +770,67 @@ class PendingTransaction:
     moves: tuple[TransactionMove, ...]
 
 
+type ActivityKind = Literal["add_drop", "waiver_claim", "trade", "lineup", "draft"]
+
+ACTIVITY_KINDS: Mapping[str, ActivityKind] = {
+    "FREEAGENT": "add_drop",
+    WAIVER_CLAIM: "waiver_claim",
+    TRADE_OFFER: "trade",
+    "ROSTER": "lineup",
+    DRAFT_PICK: "draft",
+}
+"""The kind of move each root record's stage files, in the agent's words."""
+
+DEFAULT_ACTIVITY_KINDS: tuple[ActivityKind, ...] = ("add_drop", "waiver_claim", "trade")
+"""What a question about the league's activity is nearly always about. A
+lineup change and a draft pick each file a record of their own, and a draft
+alone is one per pick."""
+
+DEFAULT_ACTIVITY_LIMIT = 15
+MAX_ACTIVITY_LIMIT = 50
+
+LINEUP_MOVE = "LINEUP"
+TRADE_VETOED = "TRADE_VETO"
+CANCELED = "CANCELED"
+FAILED_PREFIX = "FAILED"
+"""What every status ESPN gives a claim that did not go through starts with."""
+
+
 @dataclass(frozen=True)
-class LeagueTransaction:
+class ActivityRow:
     transaction_id: str
-    stage: str
-    status: str | None
-    execution_type: str
+    kind: str
+    outcome: str
+    detail: str | None
     team_id: int
     team_name: str
     is_yours: bool
-    filed_by_league_processor: bool
     scoring_period: int
+    filed_at: datetime
+    settled_at: datetime | None
+    due_at: datetime | None
     bid_amount: int | None
-    proposed_at: datetime
-    processed_at: datetime | None
-    players_moved: bool
-    answers_transaction_id: str | None
     moves: tuple[TransactionMove, ...]
+
+
+@dataclass(frozen=True)
+class _Activity:
+    """One row before its players are named."""
+
+    transaction_id: str
+    kind: str
+    record: Transaction
+    """The root, or where the root was not read, the answer standing in for
+    it. Either carries the filing team, the period and the moves."""
+
+    outcome: str
+    detail: str | None = None
+    settled_at: datetime | None = None
+    due_at: datetime | None = None
+
+    @property
+    def newest(self) -> datetime:
+        return self.settled_at or self.record.proposed_at
 
 
 @dataclass(frozen=True)
@@ -798,9 +890,62 @@ def _fixture(
     )
 
 
+def _named(players: Mapping[int, NamedPlayer], player_id: int) -> NamedPlayer:
+    """A player ESPN returned nothing for keeps his id and reads as unknown
+    rather than as someone."""
+    return players.get(player_id) or NamedPlayer(
+        player_id=player_id,
+        name=f"player {player_id}",
+        position="unknown",
+        pro_team="unknown",
+    )
+
+
+def _named_player(player: Player, names: _LeagueNames) -> NamedPlayer:
+    return NamedPlayer(
+        player_id=player.player_id,
+        name=player.name,
+        position=_position(player.default_position_id),
+        pro_team=_abbrev(names, player.pro_team_id),
+    )
+
+
+def _holder(team_id: int, teams: Mapping[int, Team]) -> str | None:
+    return None if team_id == FREE_AGENCY else _team_name(team_id, teams)
+
+
+def _move(
+    item: TransactionItem, names: _LeagueNames, players: Mapping[int, NamedPlayer]
+) -> TransactionMove:
+    player = _named(players, item.player_id)
+    lineup = item.action == LINEUP_MOVE
+    return TransactionMove(
+        action=item.action,
+        player_id=item.player_id,
+        name=player.name,
+        position=player.position,
+        pro_team=player.pro_team,
+        from_team_id=item.from_team_id,
+        from_team=_holder(item.from_team_id, names.teams),
+        to_team_id=item.to_team_id,
+        to_team=_holder(item.to_team_id, names.teams),
+        from_slot=slot_name(names.slots, item.from_lineup_slot_id) if lineup else None,
+        to_slot=slot_name(names.slots, item.to_lineup_slot_id) if lineup else None,
+    )
+
+
+def _moves(
+    transaction: Transaction,
+    names: _LeagueNames,
+    players: Mapping[int, NamedPlayer],
+) -> tuple[TransactionMove, ...]:
+    return tuple(_move(item, names, players) for item in transaction.items)
+
+
 def _pending_transaction(
     transaction: Transaction,
-    teams: Mapping[int, Team],
+    names: _LeagueNames,
+    players: Mapping[int, NamedPlayer],
     *,
     your_team_id: int,
     bids: bool,
@@ -809,7 +954,7 @@ def _pending_transaction(
         transaction_id=transaction.transaction_id,
         stage=transaction.stage,
         team_id=transaction.team_id,
-        team_name=_team_name(transaction.team_id, teams),
+        team_name=_team_name(transaction.team_id, names.teams),
         is_yours=transaction.team_id == your_team_id,
         scoring_period=transaction.scoring_period,
         # Zero is a bid a league with no minimum accepts, so what decides
@@ -819,51 +964,199 @@ def _pending_transaction(
         proposed_at=transaction.proposed_at,
         processes_at=transaction.processed_at,
         expires_at=transaction.expires_at,
-        moves=_moves(transaction),
+        moves=_moves(transaction, names, players),
     )
 
 
-def _moves(transaction: Transaction) -> tuple[TransactionMove, ...]:
-    return tuple(
-        TransactionMove(
-            action=item.action,
-            player_id=item.player_id,
-            from_team_id=item.from_team_id,
-            to_team_id=item.to_team_id,
+def _as_recorded(
+    record: Transaction, said_by: Transaction, *, kind: str, transaction_id: str
+) -> _Activity:
+    """A row whose outcome is ESPN's own status on `said_by`, for a record
+    nothing here reads a lifecycle into."""
+    outcome = (said_by.status or "unknown").lower()
+    return _Activity(
+        transaction_id=transaction_id,
+        kind=kind,
+        record=record,
+        outcome=outcome,
+        settled_at=None if outcome == "pending" else happened_at(said_by),
+    )
+
+
+def _claim(
+    claim: Transaction, answers: Sequence[Transaction], *, transaction_id: str
+) -> _Activity:
+    def settled(
+        outcome: str, answer: Transaction, detail: str | None = None
+    ) -> _Activity:
+        return _Activity(
+            transaction_id=transaction_id,
+            kind="waiver_claim",
+            record=claim,
+            outcome=outcome,
+            detail=detail,
+            settled_at=happened_at(answer),
         )
-        for item in transaction.items
+
+    for answer in answers:
+        if answer.execution_type == WITHDRAWN:
+            return settled("canceled", answer)
+        if answer.status == EXECUTED:
+            return settled("granted", answer)
+        if answer.status is not None and answer.status.startswith(FAILED_PREFIX):
+            return settled("failed", answer, detail=answer.status)
+    if answers:
+        return _as_recorded(
+            claim, answers[-1], kind="waiver_claim", transaction_id=transaction_id
+        )
+    return _Activity(
+        transaction_id=transaction_id,
+        kind="waiver_claim",
+        record=claim,
+        outcome="pending",
+        due_at=claim.processed_at,
     )
 
 
-def _league_transaction(
-    transaction: Transaction,
-    teams: Mapping[int, Team],
+def _trade(
+    offer: Transaction, answers: Sequence[Transaction], *, transaction_id: str
+) -> _Activity:
+    def answered(stage: str, status: str | None) -> list[Transaction]:
+        return [
+            answer
+            for answer in answers
+            if answer.stage == stage and answer.status == status
+        ]
+
+    vetoes = [answer for answer in answers if answer.stage == TRADE_VETOED]
+    final = (
+        ("executed", answered(TRADE_ACCEPTED, EXECUTED)),
+        ("vetoed", vetoes + answered(TRADE_ACCEPTED, CANCELED)),
+        ("declined", [answer for answer in answers if answer.stage == TRADE_DECLINED]),
+        # The mirror a decline writes is this same record, so it reads as a
+        # withdrawal only where no decline stands beside it.
+        ("canceled", answered(TRADE_OFFER, CANCELED)),
+    )
+    for outcome, deciding in final:
+        if deciding:
+            return _Activity(
+                transaction_id=transaction_id,
+                kind="trade",
+                record=offer,
+                outcome=outcome,
+                settled_at=max(happened_at(answer) for answer in deciding),
+            )
+    # An acceptance is the one record ESPN writes with no status at all.
+    acceptances = answered(TRADE_ACCEPTED, None)
+    if acceptances:
+        return _Activity(
+            transaction_id=transaction_id,
+            kind="trade",
+            record=offer,
+            outcome="accepted",
+            due_at=acceptances[-1].processed_at or offer.processed_at,
+        )
+    if answers:
+        return _as_recorded(
+            offer, answers[-1], kind="trade", transaction_id=transaction_id
+        )
+    return _Activity(
+        transaction_id=transaction_id, kind="trade", record=offer, outcome="pending"
+    )
+
+
+def _activity(
+    root: Transaction, answers: Sequence[Transaction], *, transaction_id: str
+) -> _Activity:
+    stage = root.stage
+    if stage == WAIVER_CLAIM:
+        return _claim(root, answers, transaction_id=transaction_id)
+    if stage == TRADE_OFFER:
+        return _trade(root, answers, transaction_id=transaction_id)
+    kind = ACTIVITY_KINDS.get(stage, stage.lower())
+    if stage in ACTIVITY_KINDS:
+        return _Activity(
+            transaction_id=transaction_id,
+            kind=kind,
+            record=root,
+            outcome="executed",
+            settled_at=happened_at(root),
+        )
+    return _as_recorded(root, root, kind=kind, transaction_id=transaction_id)
+
+
+def _unread_root(transaction_id: str, answers: Sequence[Transaction]) -> _Activity:
+    """A row for a transaction whose own record lies in a period not read,
+    built from what answered it.
+
+    A mirror repeats the transaction's own team and moves, where a decline or
+    a veto is filed by whoever made it, so a mirror stands in where there is
+    one.
+    """
+    mirrors = [
+        answer
+        for answer in answers
+        if answer.stage in (WAIVER_CLAIM, TRADE_OFFER, TRADE_ACCEPTED)
+        and answer.status is not None
+    ]
+    stand_in = (mirrors or list(answers))[0]
+    if any(answer.stage == WAIVER_CLAIM for answer in answers):
+        return _claim(stand_in, answers, transaction_id=transaction_id)
+    if any(answer.stage.startswith("TRADE_") for answer in answers):
+        return _trade(stand_in, answers, transaction_id=transaction_id)
+    return _activity(stand_in, (), transaction_id=transaction_id)
+
+
+def _activities(records: Iterable[Transaction]) -> list[_Activity]:
+    """One row per root record, with what answered it folded in.
+
+    Resolving a transaction writes new records naming it rather than changing
+    it, so a root's own status says where it started and never where it
+    stands.
+    """
+    ordered = sorted(records, key=lambda record: record.proposed_at)
+    read = {record.transaction_id for record in ordered}
+    answered = resolutions(ordered)
+    rows = [
+        _activity(
+            record,
+            answered.get(record.transaction_id, ()),
+            transaction_id=record.transaction_id,
+        )
+        for record in ordered
+        if record.related_transaction_id is None
+    ]
+    rows.extend(
+        _unread_root(target, answers)
+        for target, answers in answered.items()
+        if target not in read
+    )
+    return rows
+
+
+def _activity_row(
+    activity: _Activity,
+    names: _LeagueNames,
+    players: Mapping[int, NamedPlayer],
     *,
     your_team_id: int,
     bids: bool,
-) -> LeagueTransaction:
-    # ESPN's status says the stage a record was created at and never advances,
-    # so a decline repeating the offer's own moves reads EXECUTED while nothing
-    # moved.
-    moved = move_stage(transaction) is MoveStage.EXECUTED and any(
-        move.from_team_id != move.to_team_id for move in transaction.items
-    )
-    return LeagueTransaction(
-        transaction_id=transaction.transaction_id,
-        stage=transaction.stage,
-        status=transaction.status,
-        execution_type=transaction.execution_type,
-        team_id=transaction.team_id,
-        team_name=_team_name(transaction.team_id, teams),
-        is_yours=transaction.team_id == your_team_id,
-        filed_by_league_processor=transaction.filed_by_league_processor,
-        scoring_period=transaction.scoring_period,
-        bid_amount=transaction.bid_amount if bids else None,
-        proposed_at=transaction.proposed_at,
-        processed_at=transaction.processed_at,
-        players_moved=moved,
-        answers_transaction_id=transaction.related_transaction_id,
-        moves=_moves(transaction),
+) -> ActivityRow:
+    record = activity.record
+    return ActivityRow(
+        transaction_id=activity.transaction_id,
+        kind=activity.kind,
+        outcome=activity.outcome,
+        detail=activity.detail,
+        team_id=record.team_id,
+        team_name=_team_name(record.team_id, names.teams),
+        is_yours=record.team_id == your_team_id,
+        scoring_period=record.scoring_period,
+        filed_at=record.proposed_at,
+        settled_at=activity.settled_at,
+        due_at=activity.due_at,
+        bid_amount=record.bid_amount if bids else None,
+        moves=_moves(record, names, players),
     )
 
 
@@ -1302,10 +1595,11 @@ def build_server(
         it as this installation's own, so a trade offered to you is another
         team's record and reads false.
 
-        `moves` is what the transaction does, naming each player by the id
-        `espn_get_players` reports him under. `from_team_id` and `to_team_id`
-        match a team to its standings row, and are `0` on the side that is the
-        free-agent pool rather than a team.
+        `moves` is what the transaction does, one entry per player, each named
+        beside his `player_id`. `from_team` and `to_team` name the sides he
+        leaves and joins, and are null on the side that is the free-agent pool
+        rather than a team, whose id is `0`. The ids match a team to its
+        standings row.
 
         `bid_amount` is null where this league does not acquire on a budget,
         which is not a bid of nothing. Where it does, zero is a real bid and
@@ -1321,15 +1615,20 @@ def build_server(
         installation = read_installation()
         season, league_id = installation.season, installation.league_id
         league = await read_league(espn, season=season, league_id=league_id)
-        teams = await read_teams(espn, season=season, league_id=league_id)
+        names = await league_names(installation)
         pending = await read_pending_transactions(
             espn, season=season, league_id=league_id
         )
-        by_id = {team.team_id: team for team in teams}
+        players = await named_players(
+            installation,
+            names,
+            (item.player_id for transaction in pending for item in transaction.items),
+        )
         return tuple(
             _pending_transaction(
                 transaction,
-                by_id,
+                names,
+                players,
                 your_team_id=installation.team_id,
                 bids=league.acquisition.uses_acquisition_budget,
             )
@@ -1337,63 +1636,138 @@ def build_server(
         )
 
     @server.tool()
-    async def espn_get_transactions(
-        limit: Annotated[int, Field(ge=1)] = DEFAULT_HISTORY_LIMIT,
-    ) -> tuple[LeagueTransaction, ...]:
-        """What this league has already done, newest first.
+    async def espn_get_league_activity(
+        kinds: Sequence[ActivityKind] | None = None,
+        team_id: int | None = None,
+        player_id: int | None = None,
+        since_week: Annotated[int | None, Field(ge=1)] = None,
+        limit: Annotated[
+            int, Field(ge=1, le=MAX_ACTIVITY_LIMIT)
+        ] = DEFAULT_ACTIVITY_LIMIT,
+    ) -> tuple[ActivityRow, ...]:
+        """What the league has done, one row per move, newest first.
 
-        The reading account's own history rather than the league's: another
-        team's claim is absent here whether it is waiting or has already run.
+        The history, read the way ESPN's Recent Activity reads. What is still
+        waiting on an answer or a run is `espn_get_pending_transactions`,
+        which is the dependable view of that.
 
-        Every record ESPN keeps is here, including one per draft pick and one
-        per lineup change. `moves` names the players and the direction: a
-        player went between the two sides where `from_team_id` and
-        `to_team_id` differ, and `0` on one side is the free-agent pool rather
-        than a team.
+        `kinds` picks what to show: `add_drop` (a free-agent add, a drop, or
+        both at once), `waiver_claim`, `trade`, `lineup` and `draft`. Left
+        out, it shows the first three. `team_id` keeps the moves that team
+        filed or that took a player to or from it, and `player_id` the moves
+        involving that player, which is how to ask what happened to him.
 
-        `players_moved` is whether this record changed a roster, as against
-        describing, refusing, or scheduling a change. Read it rather than
-        `status`, which names the stage a record was created at and never
-        advances: a decline and a veto each repeat the refused offer's own
-        moves while reading `EXECUTED`, and the offer they ended still reads
-        `PENDING` long afterwards. `answers_transaction_id` names the record
-        this one answers, where it answers one. A draft pick reads false and
-        says `DRAFT` in `stage`; `espn_get_draft_results` is the record for
-        those.
+        ESPN keeps the history by week. This reads back one week at a time
+        from the week the league is on, until `limit` rows match or the
+        season's first week has been read. `since_week` reads back to that
+        week instead, and `limit` then keeps the newest. Every week read is
+        one request to ESPN, so a narrow filter over a long season costs more
+        than a broad one.
 
-        `stage` names the view being read rather than a property of the
-        transaction, and one id reports a different token here than in
-        `espn_get_pending_transactions`. `transaction_id` is the identity that
-        holds across both.
+        This is the reading account's history rather than the league's:
+        another team's waiver claim is absent while it waits, and appears only
+        once it has run or been withdrawn.
 
-        `proposed_at` is when the record was filed and `processed_at` when
-        ESPN's own run acted on it, which is null on a move that took effect
-        immediately. `filed_by_league_processor` marks a record ESPN's nightly
-        job wrote rather than a manager, which carries no member of its own.
+        `outcome` is what became of the move. An add or drop, a lineup
+        change and a draft pick are `executed` when filed. A waiver claim is
+        `pending` until its run, then `granted` or `failed`, with ESPN's own
+        reason in `detail`; a claim its filer withdrew is `canceled`. A trade
+        is `pending` while the offer is unanswered and `accepted` while it
+        waits out the league's review, then `executed`, `vetoed`, `declined`
+        by the team it was offered to, or `canceled`, meaning withdrawn by
+        its proposer or lapsed unanswered. Anything else carries ESPN's own
+        status, lowercased.
+
+        `team_id` and `team_name` are the team that filed it, and `is_yours`
+        marks this installation's own, so an offer made to you is another
+        team's row. `scoring_period` is the week it is filed under.
+
+        `filed_at` is when it was filed and `settled_at` when its outcome
+        happened, null while pending or accepted. Rows are ordered by
+        `settled_at`, or `filed_at` where nothing has settled, so a claim
+        filed last week and granted last night counts as last night. `due_at`
+        is when ESPN is due to act: the run a pending claim processes at, or
+        the end of an accepted trade's review, when it executes unless a veto
+        ends it first. It is null otherwise, and wherever ESPN publishes none.
 
         `bid_amount` is null where this league does not acquire on a budget.
-        Where it does, ESPN carries the field on every record including a
-        trade, where it is always zero and means nothing.
+        Where it does, ESPN carries it on every row including a trade, where
+        it is zero and means nothing.
 
-        `limit` cuts to the newest by when each record took effect, so a claim
-        filed a fortnight ago and granted last night counts as last night. The
-        oldest records are the draft.
+        `moves` is what the transaction moved or would have moved, one entry
+        per player, each named beside his `player_id`. `action` is ESPN's own
+        token: `ADD`, `DROP`, `TRADE`, `DRAFT` or `LINEUP`. `from_team` and
+        `to_team` name the sides, and are null for the free-agent pool, whose
+        id is `0`. A `LINEUP` move names no team, since the row's own team is
+        the one it moves within, and is the only move carrying `from_slot` and
+        `to_slot`. On a row that did not go through, the moves are what was
+        asked for and never happened.
+
+        A transaction whose own record was not read, because it lies in a week
+        not read or because ESPN shows this account only what answered it,
+        appears built from that answer, and its `filed_at` is then when the
+        answer was filed.
         """
         installation = read_installation()
         season, league_id = installation.season, installation.league_id
         league = await read_league(espn, season=season, league_id=league_id)
-        teams = await read_teams(espn, season=season, league_id=league_id)
-        history = await read_transactions(espn, season=season, league_id=league_id)
-        by_id = {team.team_id: team for team in teams}
-        newest = sorted(history, key=happened_at, reverse=True)
+        names = await league_names(installation)
+        current = names.current_scoring_period
+        if since_week is not None and since_week > current:
+            raise ValueError(
+                f"the league is on week {current}, so there is no week "
+                f"{since_week} to read back to"
+            )
+        wanted = set(kinds or DEFAULT_ACTIVITY_KINDS)
+
+        def matches(activity: _Activity) -> bool:
+            items = activity.record.items
+            return (
+                activity.kind in wanted
+                and (
+                    team_id is None
+                    or activity.record.team_id == team_id
+                    or any(
+                        team_id in (item.from_team_id, item.to_team_id)
+                        for item in items
+                    )
+                )
+                and (
+                    player_id is None
+                    or any(item.player_id == player_id for item in items)
+                )
+            )
+
+        records: dict[str, Transaction] = {}
+        found: list[_Activity] = []
+        for period in range(current, (since_week or 1) - 1, -1):
+            for record in await read_transactions(
+                espn, season=season, league_id=league_id, scoring_period=period
+            ):
+                records[record.transaction_id] = record
+            found = [
+                activity
+                for activity in _activities(records.values())
+                if matches(activity)
+            ]
+            if since_week is None and len(found) >= limit:
+                break
+        newest = sorted(found, key=lambda activity: activity.newest, reverse=True)
+        shown = newest[:limit]
+        players = await named_players(
+            installation,
+            names,
+            (item.player_id for activity in shown for item in activity.record.items),
+        )
         return tuple(
-            _league_transaction(
-                transaction,
-                by_id,
+            _activity_row(
+                activity,
+                names,
+                players,
                 your_team_id=installation.team_id,
                 bids=league.acquisition.uses_acquisition_budget,
             )
-            for transaction in newest[:limit]
+            for activity in shown
         )
 
     async def league_names(
@@ -1429,6 +1803,39 @@ def build_server(
                 league.first_scoring_period, league.final_scoring_period + 1
             ),
         )
+
+    async def named_players(
+        installation: Installation, names: _LeagueNames, player_ids: Iterable[int]
+    ) -> Mapping[int, NamedPlayer]:
+        """The players these ids name, from one read however many there are."""
+        wanted = sorted(set(player_ids))
+        if not wanted:
+            return {}
+        read = await read_players(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            scoring_period=names.current_scoring_period,
+            player_ids=wanted,
+        )
+        return {
+            player.player_id: _named_player(player, names) for player in read.players
+        }
+
+    async def named_after_write(
+        installation: Installation, player_ids: Iterable[int]
+    ) -> Mapping[int, NamedPlayer]:
+        """Names for a write's result. The write has gone by now, so a read
+        that fails here leaves its players unnamed rather than turning its
+        outcome into an error the agent would answer by sending it again."""
+        wanted = tuple(player_ids)
+        if not wanted:
+            return {}
+        try:
+            names = await league_names(installation, holders=False)
+            return await named_players(installation, names, wanted)
+        except EspnTransportError:
+            return {}
 
     @server.tool()
     async def espn_get_roster(team_id: int | None = None) -> TeamRoster:
@@ -1541,19 +1948,25 @@ def build_server(
         )
 
     @server.tool()
-    async def espn_get_draft_board() -> tuple[int, ...]:
-        """The draft list ESPN holds for this team, in the order it holds it.
+    async def espn_get_draft_board() -> tuple[NamedPlayer, ...]:
+        """The draft list ESPN holds for this team, in the order it holds it,
+        each player named beside his `player_id`.
 
         Empty where ESPN is storing no list. This is what settles a write ESPN
         never acknowledged; sending the list again is not.
         """
         installation = read_installation()
-        return await read_draft_board(
+        board = await read_draft_board(
             espn,
             season=installation.season,
             league_id=installation.league_id,
             team_id=installation.team_id,
         )
+        if not board:
+            return ()
+        names = await league_names(installation, holders=False)
+        players = await named_players(installation, names, board)
+        return tuple(_named(players, player_id) for player_id in board)
 
     @server.tool()
     async def espn_get_draft_results() -> DraftResults:
@@ -1568,17 +1981,24 @@ def build_server(
         row spells it, and `made_by` is the mechanism ESPN recorded against the
         pick: `owner`, `commissioner`, `autopick from queue`, or `autopick from
         rankings`. An id nothing here has decoded keeps its number instead, as
-        `slot 22` or `auto draft type 9`. `player_id` is what
-        `espn_get_players` takes and `team_id` a row of `espn_get_standings`.
+        `slot 22` or `auto draft type 9`. `name`, `position` and `pro_team`
+        name the player picked, and `team_id` matches a row of
+        `espn_get_standings`.
         """
         installation = read_installation()
         record = await read_draft_record(
             espn, season=installation.season, league_id=installation.league_id
         )
+        players: Mapping[int, NamedPlayer] = {}
+        if record.picks:
+            names = await league_names(installation, holders=False)
+            players = await named_players(
+                installation, names, (pick.player_id for pick in record.picks)
+            )
         return DraftResults(
             drafted=record.drafted,
             slot_count=record.slot_count,
-            picks=tuple(_draft_result_pick(pick) for pick in record.picks),
+            picks=tuple(_draft_result_pick(pick, players) for pick in record.picks),
         )
 
     @server.tool()
@@ -1977,8 +2397,9 @@ def build_server(
         this runs, not against an earlier reading, so it is safe close to a
         deadline.
 
-        `moves` is what the change does, and a dry run reports it having sent
-        nothing. Only the players it names are touched. It is empty where the
+        `moves` is what the change does, each player named beside his
+        `player_id`, and a dry run reports it having sent nothing. Only the
+        players it names are touched. It is empty where the
         lineup already stands as asked, and empty too where this installation
         permits no writes.
 
@@ -2031,24 +2452,29 @@ def build_server(
             placements=placed,
             mode=configured_write_mode(),
         )
+        players = await named_after_write(
+            installation, (move.player_id for move in write.moves)
+        )
         return LineupResult(
             outcome=write.outcome,
-            moves=tuple(
-                LineupChange(
-                    player_id=move.player_id,
-                    from_slot=slot_name(names.slots, move.from_slot_id),
-                    to_slot=slot_name(names.slots, move.to_slot_id),
-                )
-                for move in write.moves
-            ),
+            moves=tuple(_lineup_change(move, names, players) for move in write.moves),
             transaction_id=write.transaction_id,
             reason=write.reason,
             detail=write.detail,
         )
 
+    async def trade_result(
+        installation: Installation, write: TradeWrite
+    ) -> TradeResult:
+        players = await named_after_write(
+            installation, (item.player_id for item in write.offer)
+        )
+        return _trade_result(write, players)
+
     async def trade_answer(action: TradeAnswer, transaction_id: str) -> TradeResult:
         installation = read_installation()
-        return _trade_result(
+        return await trade_result(
+            installation,
             await submit_trade_answer(
                 espn,
                 action=action,
@@ -2058,7 +2484,7 @@ def build_server(
                 member_id=read_credentials().swid,
                 transaction_id=transaction_id,
                 mode=configured_write_mode(),
-            )
+            ),
         )
 
     @server.tool()
@@ -2091,8 +2517,8 @@ def build_server(
         `espn_get_pending_transactions` carries the offer once it is filed,
         with the moment it lapses as `expires_at`.
 
-        `offer` is what the trade moves, and a dry run reports it having sent
-        nothing. It is empty where this installation permits no writes.
+        `offer` is what the trade moves, each player named beside his
+        `player_id`, and a dry run reports it having sent nothing. It is empty where this installation permits no writes.
 
         Four outcomes come back and they ask different things of you:
 
@@ -2112,7 +2538,8 @@ def build_server(
         where the adapter is holding back from ESPN.
         """
         installation = read_installation()
-        return _trade_result(
+        return await trade_result(
+            installation,
             await submit_trade_proposal(
                 espn,
                 season=installation.season,
@@ -2123,7 +2550,7 @@ def build_server(
                 sends=you_send,
                 receives=you_receive,
                 mode=configured_write_mode(),
-            )
+            ),
         )
 
     @server.tool()

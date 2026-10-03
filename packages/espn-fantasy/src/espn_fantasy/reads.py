@@ -378,18 +378,28 @@ async def read_transactions(
     *,
     season: int,
     league_id: int,
+    scoring_period: int | None = None,
     max_age: float = DEFAULT_MAX_AGE,
 ) -> tuple[Transaction, ...]:
-    """Every transaction the reading session may see, oldest first.
+    """The transactions the reading session may see in one scoring period,
+    oldest first.
+
+    ESPN answers for one period per request: the current one, or the one
+    `scoring_period` names. It answers a list of periods with the first alone
+    and ignores a period filter, so reading several weeks takes a read per
+    week.
 
     This is one account's history rather than the league's: another team's
     pending claim is absent here even when the reading account created the
     league.
     """
+    params: dict[str, Any] = {"view": "mTransactions2"}
+    if scoring_period is not None:
+        params["scoringPeriodId"] = scoring_period
     answer = await http.get_json(
         operation=TRANSACTIONS,
         url=_league_url(season, league_id),
-        params={"view": "mTransactions2"},
+        params=params,
         max_age=max_age,
     )
     return _parsed(TRANSACTIONS, answer.payload, parse_transactions)

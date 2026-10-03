@@ -14,7 +14,17 @@ from espn_fantasy_mcp.writes import WRITE_MODE_VARIABLE
 from fantasy_state import read_credentials
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
-from synthetic import LEAGUE_ID, SEASON, SWID, install, league_body, rosters_body
+from synthetic import (
+    KANSAS_CITY,
+    LEAGUE_ID,
+    NFL_BODY,
+    SEASON,
+    SWID,
+    install,
+    league_body,
+    named_players_body,
+    rosters_body,
+)
 
 type MockHandler = Callable[[httpx.Request], httpx.Response]
 
@@ -35,6 +45,9 @@ LEAGUE_BODY = league_body(
 ROSTERS_BODY = rosters_body(
     {OUR_TEAM_ID: {OURS: RUNNING_BACK}, THEIR_TEAM_ID: {THEIRS: BENCH}}
 )
+PLAYERS_BODY = named_players_body(
+    {OURS: ("Owen Ours", 2, KANSAS_CITY), THEIRS: ("Theo Theirs", 3, KANSAS_CITY)}
+)
 
 
 @pytest.fixture
@@ -47,8 +60,13 @@ def answering(write: httpx.Response) -> MockHandler:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.method == "POST":
             return write
-        if request.url.params.get("view") == "mRoster":
+        view = request.url.params.get("view")
+        if view == "mRoster":
             return httpx.Response(200, json=ROSTERS_BODY)
+        if view == "proTeamSchedules_wl":
+            return httpx.Response(200, json=NFL_BODY)
+        if view == "kona_player_info":
+            return httpx.Response(200, json=PLAYERS_BODY)
         return httpx.Response(200, json=LEAGUE_BODY)
 
     return handler
@@ -62,7 +80,7 @@ def call(tool: str, handler: MockHandler, **arguments: Any) -> CallToolResult:
     def connect() -> EspnHttpClient:
         return EspnHttpClient(
             credentials=read_credentials,
-            policy=TransportPolicy(max_attempts=1),
+            policy=TransportPolicy(max_attempts=1, burst_requests=100),
             transport=httpx.MockTransport(handler),
             telemetry=lambda record: None,
         )
@@ -130,11 +148,17 @@ def test_the_offer_names_each_player_against_the_team_actually_holding_him() -> 
         "offer": [
             {
                 "player_id": OURS,
+                "name": "Owen Ours",
+                "position": "RB",
+                "pro_team": "KC",
                 "from_team_id": OUR_TEAM_ID,
                 "to_team_id": THEIR_TEAM_ID,
             },
             {
                 "player_id": THEIRS,
+                "name": "Theo Theirs",
+                "position": "WR",
+                "pro_team": "KC",
                 "from_team_id": THEIR_TEAM_ID,
                 "to_team_id": OUR_TEAM_ID,
             },
