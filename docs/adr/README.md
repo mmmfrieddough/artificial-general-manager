@@ -89,7 +89,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0073](0073-living-documents-without-identifiers.md) | The documents are living again, and the identifier system is retired | Accepted |
 | [0074](0074-opinion-and-ownership-as-counterparty-evidence.md) | Analyst opinion and ESPN's ownership figures are admitted as evidence about managers, never about players | Accepted |
 | [0075](0075-whole-league-reference-in-labelled-facts.md) | The current fantasy reference covers the whole league, written as labelled facts | Accepted |
-| [0076](0076-what-wakes-the-agent.md) | What wakes the agent, from which source, and in what words | Accepted |
+| [0076](0076-what-wakes-the-agent.md) | What wakes the agent, from which source, and in what words | Accepted; amended by ADR 0086 |
 | [0077](0077-compact-after-delivery.md) | Compaction runs after the reply is delivered, in safeguard mode | Accepted |
 | [0078](0078-one-session-final-reply-only.md) | Every input reaches one session, and the final reply is the only voice | Accepted |
 | [0079](0079-projection-change-log-for-the-owner.md) | A projection change log kept for the owner, out of the agent's reach | Superseded by ADR 0081 |
@@ -99,6 +99,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0083](0083-every-installation-is-its-own.md) | The repository develops the agent, and every installation is its own | Accepted |
 | [0084](0084-tests-of-text-not-of-code.md) | Tests of code need no argument; checks over text do | Accepted |
 | [0085](0085-old-tool-results-pruned.md) | Old tool results are pruned from the prompt | Accepted |
-| [0086](0086-reads-shaped-by-use.md) | Player and league-activity reads are shaped by how the agent uses them | Accepted |
+| [0086](0086-reads-shaped-by-use.md) | Player and league-activity reads are shaped by how the agent uses them | Accepted; amends ADR 0076 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
