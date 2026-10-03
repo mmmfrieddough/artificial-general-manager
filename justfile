@@ -105,15 +105,15 @@ if [ ! -f "$credentials" ]; then
     echo "no test credentials at $credentials; CONTRIBUTING.md says what goes in it" >&2
     exit 1
 fi
+# Values another installation's shell may carry would otherwise steer this one.
+unset AGM_ESPN_PROFILE AGM_ESPN_CREDENTIALS AGM_STATE_DB AGM_OBSERVATIONS_DB TELEGRAM_BOT_TOKEN
 set -a
 . "$credentials"
 set +a
 : "${AGM_TEST_TELEGRAM_USER_ID:?not set in $credentials}"
 export AGM_OWNER_TELEGRAM_ID="$AGM_TEST_TELEGRAM_USER_ID"
-export AGM_ESPN_WRITE_MODE=enabled
-export AGM_PREFIX="''' + agm_run + '''"
-export AGM_SOURCE="''' + justfile_directory() + '''"
 export AGM_STATE_DIR="''' + agm_state + '''"
+launch=(python3 infra/local/agm.py --prefix "''' + agm_run + '''" --source "''' + justfile_directory() + '''")
 '''
 
 # Run the development installation from this checkout.
@@ -167,13 +167,19 @@ agent:
             raise SystemExit(f"could not bind the test league: {failure}")
         print(f"kept the existing test league binding: {failure}", file=sys.stderr)
     BIND
+    : "${AGM_TEST_TELEGRAM_BOT_TOKEN:?not set in $credentials}"
+    mkdir -p "{{ agm_run }}"
+    (umask 077; printf '%s\n' \
+        "TELEGRAM_BOT_TOKEN=$AGM_TEST_TELEGRAM_BOT_TOKEN" \
+        "AGM_OWNER_TELEGRAM_ID=$AGM_TEST_TELEGRAM_USER_ID" \
+        "AGM_ESPN_WRITE_MODE=enabled" >"{{ agm_run }}/secrets.env")
     # Every checkout on a machine shares the one test bot, and Telegram allows one
     # poller per bot, so a checkout takes the channel only when asked.
     # `just message` reaches the agent without it.
-    if [ -n "${AGM_LOCAL_TELEGRAM:-}" ]; then
-        export TELEGRAM_BOT_TOKEN="${AGM_TEST_TELEGRAM_BOT_TOKEN:?not set in $credentials}"
+    if [ -z "${AGM_LOCAL_TELEGRAM:-}" ]; then
+        launch+=(--without-telegram)
     fi
-    exec python3 infra/local/agm.py
+    exec "${launch[@]}"
 
 # Run an `openclaw` command against this checkout's development installation, not `~/.openclaw`.
 [positional-arguments]
@@ -181,7 +187,7 @@ openclaw *args:
     #!/usr/bin/env bash
     set -euo pipefail
     {{ agm_load_test_credentials }}
-    exec python3 infra/local/agm.py openclaw "$@"
+    exec "${launch[@]}" openclaw "$@"
 
 # Send one message to the agent this checkout is running, and print its reply.
 message text: (_gateway "message" text)

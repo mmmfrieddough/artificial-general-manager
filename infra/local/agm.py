@@ -6,7 +6,12 @@ when either ends. `agm openclaw ...` runs an `openclaw` command against the
 installation rather than against `~/.openclaw`.
 
 Installed as `<prefix>/bin/agm`, it runs that prefix from the source copied into
-`<prefix>/source`. `AGM_PREFIX` and `AGM_SOURCE` point it elsewhere.
+`<prefix>/source`; `--prefix` and `--source`, given first, point it elsewhere.
+Telegram is how a user reaches an installation, so it refuses to start without a
+bot token. `--without-telegram` is for the development installation, which is
+reached through its Gateway instead.
+Everything that belongs to the installation comes from its prefix, never from
+the environment it was started in, which may belong to another installation.
 """
 
 import json
@@ -20,14 +25,28 @@ import sys
 import time
 from pathlib import Path
 
-PREFIX = Path(os.environ.get("AGM_PREFIX") or Path(__file__).resolve().parents[1])
-SOURCE = Path(os.environ.get("AGM_SOURCE") or PREFIX / "source")
+
+def options(arguments: list[str]) -> tuple[Path, Path, bool, list[str]]:
+    prefix = Path(__file__).resolve().parents[1]
+    source = None
+    telegram = True
+    while arguments[:1] in (["--prefix"], ["--source"], ["--without-telegram"]):
+        flag, *arguments = arguments
+        if flag == "--without-telegram":
+            telegram = False
+            continue
+        value, *arguments = arguments
+        if flag == "--prefix":
+            prefix = Path(value).resolve()
+        else:
+            source = Path(value).resolve()
+    return prefix, source or prefix / "source", telegram, arguments
+
+
+PREFIX, SOURCE, TELEGRAM, ARGUMENTS = options(sys.argv[1:])
 CONFIG = PREFIX / "config"
 STATE = PREFIX / "state"
 WORKSPACE = PREFIX / "workspace"
-
-# Taken from the environment, where it sets them, over `secrets.env`.
-VALUES = ("TELEGRAM_BOT_TOKEN", "AGM_OWNER_TELEGRAM_ID", "AGM_ESPN_WRITE_MODE")
 
 
 def read_values() -> dict[str, str]:
@@ -38,9 +57,10 @@ def read_values() -> dict[str, str]:
             name, separator, value = line.partition("=")
             if separator and not name.lstrip().startswith("#"):
                 values[name.strip()] = value.strip()
-    values.update({name: os.environ[name] for name in VALUES if os.environ.get(name)})
-    if not values.get("AGM_OWNER_TELEGRAM_ID"):
-        raise SystemExit(f"no AGM_OWNER_TELEGRAM_ID in {path}")
+    required = ["AGM_OWNER_TELEGRAM_ID"] + (["TELEGRAM_BOT_TOKEN"] if TELEGRAM else [])
+    missing = [name for name in required if not values.get(name)]
+    if missing:
+        raise SystemExit(f"no {' or '.join(missing)} in {path}")
     return values
 
 
@@ -115,8 +135,7 @@ def write_config(values: dict[str, str]) -> None:
     local = {
         "$include": "./openclaw.json",
         "logging": {"file": str(STATE / "openclaw.log")},
-        # A Telegram channel without a bot token would retry forever.
-        "channels": {"telegram": {"enabled": bool(values.get("TELEGRAM_BOT_TOKEN"))}},
+        "channels": {"telegram": {"enabled": TELEGRAM}},
         "secrets": {
             "providers": {
                 "codex": {"source": "file", "path": str(codex_auth()), "mode": "json"}
@@ -127,8 +146,13 @@ def write_config(values: dict[str, str]) -> None:
 
 
 def environment(values: dict[str, str], port: int) -> dict[str, str]:
+    inherited = {
+        name: value
+        for name, value in os.environ.items()
+        if not name.startswith(("AGM_", "OPENCLAW_")) and name != "TELEGRAM_BOT_TOKEN"
+    }
     return {
-        **os.environ,
+        **inherited,
         **values,
         "AGM_STATE_DIR": str(STATE),
         "OPENCLAW_CONFIG_PATH": str(CONFIG / "local.json"),
@@ -219,12 +243,12 @@ def serve(env: dict[str, str], port: int) -> int:
 def main() -> None:
     values = read_values()
     STATE.mkdir(parents=True, exist_ok=True)
-    if sys.argv[1:2] == ["openclaw"]:
+    if ARGUMENTS[:1] == ["openclaw"]:
         # The running Gateway holds the recorded port, so it is read rather
         # than probed.
         recorded = STATE / "gateway-port"
         port = int(recorded.read_text()) if recorded.exists() else gateway_port()
-        os.execvpe("openclaw", sys.argv[1:], environment(values, port))
+        os.execvpe("openclaw", ARGUMENTS, environment(values, port))
     port = gateway_port()
     write_config(values)
     # Reinstalls the shipped half of the workspace on every start, and seeds the

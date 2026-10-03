@@ -56,8 +56,9 @@ release, and a launcher. Write the bot token and the user id into
 <prefix>/bin/agm
 ```
 
-The launcher runs the Gateway and the events service in the foreground and
-stops both together. `<prefix>/bin/agm openclaw ...` runs an `openclaw` command
+The launcher refuses to start without both values, since Telegram is the only
+way a user reaches the installation. It runs the Gateway and the events service
+in the foreground and stops both together. `<prefix>/bin/agm openclaw ...` runs an `openclaw` command
 against the installation. The checkout it was installed from plays no part in
 running it; running the installer again replaces the source and keeps the
 secrets, the state, and the memory files. Nothing keeps it running past the
@@ -147,7 +148,8 @@ rather than an error. The shipped half is reinstalled on every run and the two
 memory files are left alone once they exist.
 
 `.run/` is everything the development installation keeps, and it is ignored by
-git: its configuration, its workspace, and under `state/` the test league
+git: its `secrets.env`, written from the test credentials on every start, its
+configuration, its workspace, and under `state/` the test league
 binding and cookies, the Gateway's sessions, trajectories, and scheduled jobs,
 the ESPN read cache, the record of what ESPN returned, the services' logs, and
 the Gateway's own log in `openclaw.log`. None of it carries into another
