@@ -77,7 +77,9 @@ SEASON_PROJECTION = {
 }
 
 
-def player_body(*stats: dict[str, object]) -> dict[str, object]:
+def player_body(
+    *stats: dict[str, object], ownership: dict[str, object] | None = None
+) -> dict[str, object]:
     return {
         "players": [
             {
@@ -100,6 +102,7 @@ def player_body(*stats: dict[str, object]) -> dict[str, object]:
                         "PPR": {"rank": 1, "rankType": "PPR"},
                         "SUPERFLEX": {"rank": None, "rankType": "SUPERFLEX"},
                     },
+                    **({} if ownership is None else {"ownership": ownership}),
                     "stats": list(stats),
                 },
             }
@@ -202,3 +205,16 @@ async def test_the_market_ordering_a_board_prices_against_is_kept() -> None:
     # A rank ESPN carries as null is absent rather than zero, which would sort
     # ahead of every real one.
     assert player.draft_ranks == {"STANDARD": 3, "PPR": 1}
+
+
+async def test_the_share_of_leagues_rostering_him_is_read_and_an_absent_one_is_unknown() -> (
+    None
+):
+    # An absent share read as zero would sort a player ESPN said nothing about
+    # beneath every one nobody rosters.
+    _, owned = await read_one(
+        player_body(ownership={"percentOwned": 99.94, "percentStarted": 97.1})
+    )
+    _, unreported = await read_one(player_body())
+
+    assert [player.percent_owned for player in owned + unreported] == [99.94, None]

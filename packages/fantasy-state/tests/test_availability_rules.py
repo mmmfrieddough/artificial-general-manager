@@ -83,6 +83,7 @@ def player(injury_status: str | None) -> Player:
         roster_locked=False,
         draft_ranks={},
         trade_locked=False,
+        percent_owned=None,
         stats=(),
     )
 
