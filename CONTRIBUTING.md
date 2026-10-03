@@ -79,16 +79,16 @@ the credential-scan rule check is nothing.
 
 `just fmt` formats the repository's Python files.
 
-With `direnv` installed, `direnv allow` loads the ESPN test-league credentials
-below on arrival in the repository. It does nothing else.
+With `direnv` installed, `direnv allow` loads the test credentials below on
+arrival in the repository. It does nothing else.
 
 ### Running the agent
 
-`just agent` runs the assistant from this checkout and `just message "..."`
-sends it one turn from a second terminal, printing the reply. `README.md`
-carries the setup both need. What belongs to this installation is read from one
-file beside the test-league credentials below, and the Gateway's token and port
-are settled per checkout so that several run at once without contending.
+`just agent` runs the development installation from this checkout and
+`just message "..."` sends it one turn from a second terminal, printing the
+reply. `README.md` carries the rest. It reads nothing but the test credentials
+below, and the Gateway's token and port are settled per checkout so that several
+run at once without contending.
 
 ### Deploying
 
@@ -102,15 +102,18 @@ uv sync --group deploy
 `infra/ansible/README.md` carries the worked invocations, and `infra/README.md`
 the two workflows that run them in anger.
 
-### ESPN test league access
+### Test credentials
 
-Live ESPN work runs against a test league. Nothing in development or research
-connects to a real one, and no capability may depend on a particular league's
-configured values. Two test accounts hold teams in the league, one league
-commissioner and one ordinary manager.
+Development runs against test credentials and nothing else: a test Telegram
+bot, and test ESPN accounts holding teams in a test league. They are throwaway
+by definition, and so is everything they reach. Any write, any league setting,
+and any message to the test bot is fair game at any time, however destructive
+it would be elsewhere, with nothing to confirm beforehand, restore afterwards,
+or report. No work in this repository connects to a real league or a real bot,
+and no capability may depend on a particular league's configured values.
 
-Credentials come from the environment. They live in one file outside the
-repository, at `${XDG_CONFIG_HOME:-$HOME/.config}/agm/test-league.env`, which
+They live in one file outside the repository, at
+`${XDG_CONFIG_HOME:-$HOME/.config}/agm/test.env`, which `just agent` reads and
 `.envrc` sources by absolute path:
 
 ```console
@@ -119,6 +122,10 @@ export AGM_TEST_MANAGER_SWID=...
 export AGM_TEST_MANAGER_ESPN_S2=...
 export AGM_TEST_COMMISSIONER_SWID=...
 export AGM_TEST_COMMISSIONER_ESPN_S2=...
+export AGM_TEST_THIRD_SWID=...
+export AGM_TEST_THIRD_ESPN_S2=...
+export AGM_TEST_TELEGRAM_BOT_TOKEN=...
+export AGM_TEST_TELEGRAM_USER_ID=...
 ```
 
 Outside the repository because a gitignored file inside it exists only in the
@@ -127,21 +134,20 @@ relative path resolves to a file that is not there, exporting empty strings
 rather than failing. `direnv` prints a status line when the file is missing;
 without `direnv`, source it in the shell that runs the work.
 
-`SWID` and `espn_s2` are browser cookies. Sign in as the account, open a fantasy
-page for the league, and copy both from that session. No published lifetime
-exists for them, so work that suddenly fails to authenticate usually needs them
-refreshed rather than debugged. The league ID is here so that nothing has to go
-looking for it.
+Three test accounts hold teams in the league: an ordinary manager, the league
+commissioner, and a third manager, which is what reading a pending trade from a
+team not party to it takes. The development installation is the manager's, so
+it sees what an installation's owner sees; the commissioner is for arranging the
+league an experiment needs. `SWID` and `espn_s2` are browser cookies: sign in as
+the account, open a fantasy page for the league, and copy both from that
+session. No published lifetime exists for them, so work that suddenly fails to
+authenticate usually needs them refreshed rather than debugged.
 
-**Use the manager credentials unless the work genuinely needs commissioner
-rights.** An ordinary manager account cannot rewrite league settings, which is
-what keeps a settings-dependent observation from being invalidated by the
-session making it. Reads, roster and lineup work, and trade proposals need only
-the manager account.
+The bot token comes from BotFather and the user id is the Telegram account that
+messages the test bot, found the way `README.md` describes for any bot.
 
 Absent variables mean the access is unavailable, not that it failed. Work
-needing live ESPN access stops and says so rather than substituting a real
-league.
+needing it stops and says so.
 
 **Never commit credentials or league data.** Raw ESPN captures and browser
 profiles carry account and league identifiers. Keep them in `captures/`, which

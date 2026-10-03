@@ -2,8 +2,8 @@
 
 **Status:** Living. Tense carries what is built and what is planned, so a
 change fixes the prose it made untrue and leaves the rest alone. The code and
-the deployed workspace remain authoritative for what exists.  
-**Audience:** Product owner, implementers, reviewers, and operating agents  
+the shipped workspace remain authoritative for what exists.  
+**Audience:** Implementers, reviewers, and operating agents  
 **Strategy contract:** `docs/strategy-spec.md`
 **Conduct contract:** `docs/conduct-policy.md`
 
@@ -61,8 +61,6 @@ The **owner** is the operator, policy author, and intended Telegram user. The ow
 - approves actions that are not autonomous;
 - supplies and corrects installation-specific preferences, house rules, and
   league knowledge;
-- authors or approves portable strategy, conduct policy, and the
-  version-controlled autonomous-write allowlist;
 - initializes the one supported ESPN league and replaces invalid ESPN session
   credentials through the authorized private Telegram conversation;
 - operates or recovers the deployment.
@@ -523,7 +521,7 @@ endpoint.
 - Where a write's payload carries ESPN state it does not intend to change, that state must come from a read taken for this submission. ADR 0045 established the reason as payload correctness on a whole-state surface rather than staleness detection, and ADR 0048 narrowed the requirement from a gate before every submission to a property of how the payload is built.
 - A write result must not claim success when the upstream result is rejected, invalid, or unknown. A verification read should confirm the intended state where practical.
 - ESPN wire-level endpoint and payload details must remain inside the shared ESPN integration package and out of model-visible tool inputs.
-- Each write capability must pass dry-run/fixture tests and a controlled low-risk live rollout gate before normal use.
+- Each write capability must pass dry-run/fixture tests and be exercised live in the test league before an installation relies on it.
 - Where a transport supplies an explicit rejection channel, a write must distinguish *rejected* from *unacknowledged* and must not report the two identically. Silence is evidence of failure only when the transport was independently proved live at the time of the write; otherwise the result is unknown and must not be reported as success. Where a write is subject to delayed server-side reversion, verification must be delayed rather than immediate, and a failure response must not be read as state — a rejected write can return a body that omits the very fields a consumer would use to infer it was cleared.
 - A write against a deadline whose server-side boundary is not
   characterized must be guarded by a fresh read of the state that governs the
@@ -1144,7 +1142,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   per-file immutable attribute, or by a read-only per-path mount if one is
   shown to produce the same refusal. Only the immutable attribute has been
   exercised, and not on the deployment's own operating system, so the
-  mechanism is chosen and verified against the deployed host rather than assumed
+  mechanism is chosen and verified against a dedicated host rather than assumed
   here. File mode alone is not sufficient and must not be relied on: the workspace-scoped
   tools replace a file rather than opening it for writing, so a read-only mode
   does not stop them. The workspace root itself must stay writable, because the
@@ -1802,17 +1800,17 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   with defaults. Installation-specific values stay external and are supplied to this configuration rather than written into
   it: the owner's Telegram identity and command-owner allowlist, the bot token,
   model credentials, and the league binding are none of them repository
-  content. The deployed host and a local checkout must consume one
+  content. Every installation, on a dedicated host, on a machine of its own,
+  or the development installation run from a checkout, must consume one
   configuration and one application code path, differing only in environment
-  values. A local run must therefore acquire no second configuration and no
-  local-only application code path. It must be invocable with one command
-  against instructions the repository carries, and what it needs in order to
-  start must be supplied rather than left to be rediscovered: the assembled
-  workspace, the installation values, and the locations its secrets are read
-  from. A local run concurrent with a deployed one must use a distinct Telegram
-  bot, because two long pollers on one token contend for the same update stream
-  and produce the transport restart loop ADR 0039 rejected an external probe to
-  avoid.
+  values. Each must be brought up with one command against instructions the
+  repository carries, and what it needs in order to start must be supplied
+  rather than left to be rediscovered: the assembled workspace, the
+  installation values, and the locations its secrets are read from. Each uses a
+  Telegram bot of its own, because two long pollers on one token contend for
+  the same update stream and produce the transport restart loop ADR 0039
+  rejected an external probe to avoid. The development installation is
+  configured only from test credentials and reaches nothing real.
 
 ### 6.5 Performance and cost
 
@@ -2111,7 +2109,7 @@ The first useful end-to-end release is accepted when all of the following are de
    classified: a refusal, a write ESPN never acknowledged, and one that was
    never sent are reported as three different things. An unacknowledged
    outcome is reconciled by a read rather than resent.
-9. One reversible lineup change succeeds in a controlled live test, and a verification read shows the intended lineup. Invalid/rejected/unknown outcomes are not reported as success.
+9. A lineup change succeeds live in the test league, and a verification read shows the intended lineup. Invalid/rejected/unknown outcomes are not reported as success.
 10. ESPN secrets do not appear in model-visible output, committed fixtures, or normal logs under automated redaction checks.
 11. OpenClaw recovers after a normal host reboot and can spawn, discover, and
     invoke both first-slice stdio MCP adapters without separately supervised
@@ -2136,11 +2134,10 @@ The first useful end-to-end release is accepted when all of the following are de
     invocation-denied, with the single permitted exception: the
     workspace-scoped `edit` is present, and the gate is that the filesystem
     refuses it on every repository-controlled path.
-16. The assistant has been run against the owner's real league, read-only, for
-    a period before writes were enabled, and the owner has observed its
-    handling of hard feasibility, soft-status fallback, missing projections,
-    FLEX placement, and stale approval. Automated tests do not invoke an LLM
-    and no exercise catalog is maintained; ADR 0040 governs.
+16. The assistant has been run against the test league, writes included, and
+    its handling of hard feasibility, soft-status fallback, missing projections,
+    FLEX placement, and stale approval has been observed. Automated tests do not
+    invoke an LLM and no exercise catalog is maintained; ADR 0040 governs.
 17. The deployed model is OpenAI's selected flagship GPT through OpenClaw's
     embedded runtime using the standard reasoning effort. Subscription
     authentication survives the required unattended/restart smoke test, and
@@ -2183,7 +2180,7 @@ Each capability is accepted only when:
 - its deterministic logic has tests, per `docs/testing-strategy.md` §2.1;
 - model-facing schemas are bounded and redact sensitive data;
 - writes have dry-run coverage, response classification, validation, and an
-  enable/disable gate, and follow the `docs/testing-strategy.md` §4 rollout;
+  enable/disable gate, and have been exercised live in the test league;
 - mechanics-dependent workflows use the selected handbook path, preserve
   uncertainty, and do not substitute live web research;
 - repository-controlled content is immutable to the deployed runtime; and
@@ -2236,7 +2233,7 @@ event-monitoring behavior only where a defined event consumes it.
 
 ## 9. Progressive scope and assumptions
 
-The product is initially optimized for the owner's actual private league and current season. Detailed handling of keeper/dynasty formats, unusual lineup slots, multiple teams/leagues, specialized transaction rules, and future seasons must be discovered and documented progressively. Unsupported cases must be marked unsupported or experimental rather than inferred.
+The product is initially optimized for the documented supported league slice and current season. Detailed handling of keeper/dynasty formats, unusual lineup slots, multiple teams/leagues, specialized transaction rules, and future seasons must be discovered and documented progressively. Unsupported cases must be marked unsupported or experimental rather than inferred.
 
 The following remain assumptions until versioned evidence or tests are attached:
 

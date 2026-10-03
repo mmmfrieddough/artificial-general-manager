@@ -231,21 +231,13 @@ captures/
 profile*/
 *-profile/
 
-# Installation values the portable agent configuration includes
-#   The workspace path and the owner's Telegram identity belong to one
-#   installation, so each one supplies its own.
-openclaw/config/installation.json
-openclaw/config/local.json
-
-# The Gateway's own snapshot of the last configuration that validated
-#   A local run writes it beside the configuration it loaded.
-openclaw/config/openclaw.json.last-good
-openclaw/config/local.json.last-good
-
-# The copy `secrets apply` keeps of the configuration it stamped
-openclaw/config/local.json.bak
-
-# What a local run accumulates in the checkout it ran in
-#   All of it belongs to that one installation rather than to the repository,
-#   and a run recreates whatever it needs.
+# The development installation's prefix: its configuration, workspace, and
+#   state. All of it belongs to that one installation rather than to the
+#   repository, and a run recreates whatever it needs.
 .run/
+
+# What development runs wrote beside the tracked configuration before they kept
+#   everything under `.run/`, and which older checkouts still hold
+openclaw/config/installation.json
+openclaw/config/local.json*
+openclaw/config/openclaw.json.last-good
