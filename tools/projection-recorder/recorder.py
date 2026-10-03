@@ -1,4 +1,4 @@
-"""Record when ESPN changes each player's weekly and season projections."""
+"""Record when ESPN changes each player's projections and injury status."""
 
 import argparse
 import gzip
@@ -50,6 +50,12 @@ CREATE TABLE IF NOT EXISTS projections (
     pro_team_id    INTEGER,
     stats          TEXT
 );
+CREATE TABLE IF NOT EXISTS statuses (
+    seen_at        REAL NOT NULL,
+    season         INTEGER NOT NULL,
+    player_id      INTEGER NOT NULL,
+    injury_status  TEXT
+);
 CREATE TABLE IF NOT EXISTS ratings (
     seen_at        REAL NOT NULL,
     season         INTEGER NOT NULL,
@@ -88,6 +94,12 @@ class Recorder:
             for season, period, player_id, points, stats in self._connection.execute(
                 "SELECT season, scoring_period, player_id, points, stats"
                 " FROM projections ORDER BY rowid"
+            )
+        }
+        self._statuses: dict[tuple[int, int], str | None] = {
+            (season, player_id): status
+            for season, player_id, status in self._connection.execute(
+                "SELECT season, player_id, injury_status FROM statuses ORDER BY rowid"
             )
         }
         self._ratings: dict[tuple[int, int], str] = {
@@ -132,6 +144,26 @@ class Recorder:
             )
         for player_id, line in changed:
             self._latest[(season, scoring_period, player_id)] = line[1:]
+        return len(changed)
+
+    def record_statuses(
+        self, *, season: int, statuses: Mapping[int, str | None], at: float
+    ) -> int:
+        # As with projections, an unseen player compares as no status.
+        changed = [
+            (player_id, status)
+            for player_id, status in statuses.items()
+            if self._statuses.get((season, player_id)) != status
+        ]
+        with self._connection:
+            self._connection.execute("BEGIN")
+            self._connection.executemany(
+                "INSERT INTO statuses (seen_at, season, player_id, injury_status)"
+                " VALUES (?, ?, ?, ?)",
+                [(at, season, player_id, status) for player_id, status in changed],
+            )
+        for player_id, status in changed:
+            self._statuses[(season, player_id)] = status
         return len(changed)
 
     def record_ratings(
@@ -188,6 +220,13 @@ def projections(payload: Any, stat_id: str) -> dict[int, Line]:
     return lines
 
 
+def statuses(payload: Any) -> dict[int, str | None]:
+    return {
+        entry["player"]["id"]: entry["player"].get("injuryStatus")
+        for entry in payload["players"]
+    }
+
+
 def canonical(value: Any) -> str:
     """One spelling per value, so an unchanged block compares equal."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
@@ -226,6 +265,10 @@ def poll(recorder: Recorder, league: int | None, cookie: str | None) -> None:
             season=season, scoring_period=period, lines=lines, at=time.time()
         )
         print(f"period {period}: {len(lines)} players, {changed} changed", flush=True)
+    changed = recorder.record_statuses(
+        season=season, statuses=statuses(payload), at=time.time()
+    )
+    print(f"injury status: {changed} changed", flush=True)
     # Last, because the projections need no login: cookies ESPN has stopped
     # accepting then fail only the ratings.
     if league is not None and cookie is not None:

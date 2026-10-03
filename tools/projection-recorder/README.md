@@ -1,8 +1,8 @@
 # Projection recorder
 
 Records when ESPN changes each player's weekly projections, for the current
-scoring period and every one after it, and their season and rest-of-season
-projections, every five minutes, in one read. ADR 0081 is why it runs off the
+scoring period and every one after it, their season and rest-of-season
+projections, and their injury status, every five minutes, in one read. ADR 0081 is why it runs off the
 host and reads without credentials.
 
 ```bash
@@ -35,6 +35,8 @@ observations.
   weekly projections for the weeks still to come, and period `0` is ESPN's
   rest-of-season record, `statSplitTypeId` 2, which ESPN has left unchanged
   for weeks at a time.
+- `statuses`: a row only where a player's `injuryStatus` differs from the last
+  one kept, such as `QUESTIONABLE` or `OUT`; null where ESPN carries none.
 - `ratings`: with `--league`, the league's `positionAgainstOpponent` block as
   JSON, for the current week and the three after it, kept wherever it differs
   from the last one kept for that week.
