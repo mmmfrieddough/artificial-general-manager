@@ -142,6 +142,16 @@ def test_each_position_leader_sits_at_its_own_replacement() -> None:
     assert values[BEST_FREE_QUARTERBACK] == 0.0
     assert values[BEST_FREE_RUNNER] == 0.0
     assert values[SECOND_FREE_QUARTERBACK] == pytest.approx(-20.0 / WEEKS)
+    leader = next(
+        entry
+        for entry in ranking["entries"]
+        if entry["player_id"] == BEST_FREE_QUARTERBACK
+    )
+    assert (leader["name"], leader["position"], leader["pro_team"]) == (
+        "Player 300",
+        "QB",
+        "DET",
+    )
 
 
 @pytest.mark.usefixtures("configured")
@@ -176,8 +186,9 @@ def test_the_player_on_injured_reserve_fills_no_seat() -> None:
     horizon = call("fantasy_calculate_coverage_horizon")
 
     runners = cell(horizon["rows"], TEAM_ID, "RB", PERIOD)
-    assert RESERVE_RUNNER not in runners["players"]
-    assert runners["players"] == [102, FLEX_RUNNER, BENCH_RUNNER]
+    ids = [player["player_id"] for player in runners["players"]]
+    assert RESERVE_RUNNER not in ids
+    assert ids == [102, FLEX_RUNNER, BENCH_RUNNER]
 
 
 @pytest.mark.usefixtures("configured")
@@ -198,7 +209,12 @@ def test_a_locked_starter_still_fills_the_seat_he_holds() -> None:
     horizon = call("fantasy_calculate_coverage_horizon")
 
     assert cell(horizon["rows"], TEAM_ID, "QB", PERIOD)["players"] == [
-        LOCKED_QUARTERBACK
+        {
+            "player_id": LOCKED_QUARTERBACK,
+            "name": "Player 101",
+            "position": "QB",
+            "pro_team": "KC",
+        }
     ]
 
 

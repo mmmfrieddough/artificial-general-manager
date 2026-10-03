@@ -70,7 +70,15 @@ def test_the_injured_reserve_place_is_not_one_the_roster_can_add_into() -> None:
     assert checked["open_spots"] == 0
     assert checked["open_spots_after"] == -1
     assert not checked["legal"]
-    assert checked["problems"] == [{"fault": "over_roster_limit", "player_id": None}]
+    assert checked["problems"] == [
+        {
+            "fault": "over_roster_limit",
+            "player_id": None,
+            "name": None,
+            "position": None,
+            "pro_team": None,
+        }
+    ]
 
 
 @pytest.mark.usefixtures("configured")
@@ -92,7 +100,13 @@ def test_a_player_another_team_holds_is_read_as_theirs_rather_than_available() -
     )
 
     assert checked["problems"] == [
-        {"fault": "unavailable", "player_id": RIVAL_RECEIVER}
+        {
+            "fault": "unavailable",
+            "player_id": RIVAL_RECEIVER,
+            "name": "Player 204",
+            "position": "WR",
+            "pro_team": "DET",
+        }
     ]
 
 
@@ -107,8 +121,18 @@ def test_the_quarterback_whose_game_has_started_cannot_be_dropped() -> None:
         drop=[LOCKED_QUARTERBACK],
     )
 
-    assert checked["problems"] == [{"fault": "locked", "player_id": 101}]
-    assert checked["deadline"]["locked"] == [LOCKED_QUARTERBACK]
+    assert [
+        (problem["fault"], problem["player_id"], problem["name"])
+        for problem in checked["problems"]
+    ] == [("locked", LOCKED_QUARTERBACK, "Player 101")]
+    assert checked["deadline"]["locked"] == [
+        {
+            "player_id": LOCKED_QUARTERBACK,
+            "name": "Player 101",
+            "position": "QB",
+            "pro_team": "KC",
+        }
+    ]
 
 
 @pytest.mark.usefixtures("configured", "upgrade_available")
@@ -162,10 +186,13 @@ def test_an_illegal_change_carries_its_problems_and_no_lineup() -> None:
     assert not outcome["check"]["legal"]
     assert outcome["lineup"] is None
     assert outcome["gain"] is None
-    assert report["current"]["placements"] == [
-        {"slot": "QB", "player_id": LOCKED_QUARTERBACK},
-        {"slot": "RB", "player_id": RUNNER},
-        {"slot": "FLEX", "player_id": FLEX_RUNNER},
+    assert [
+        (seat["slot"], seat["player_id"], seat["name"], seat["position"])
+        for seat in report["current"]["placements"]
+    ] == [
+        ("QB", LOCKED_QUARTERBACK, "Player 101", "QB"),
+        ("RB", RUNNER, "Player 102", "RB"),
+        ("FLEX", FLEX_RUNNER, "Player 103", "RB"),
     ]
 
 

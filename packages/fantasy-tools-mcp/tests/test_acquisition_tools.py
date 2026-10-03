@@ -241,7 +241,14 @@ def test_both_transaction_views_reach_the_bids_newest_first() -> None:
         "history-1",
     ]
     assert [row["bid"] for row in context["bids"]] == [7, 15]
-    assert context["bids"][0]["adds"] == [FREE_QUARTERBACK]
+    assert context["bids"][0]["adds"] == [
+        {
+            "player_id": FREE_QUARTERBACK,
+            "name": f"Player {FREE_QUARTERBACK}",
+            "position": "QB",
+            "pro_team": "DET",
+        }
+    ]
     assert context["bids"][1]["status"] == "EXECUTED"
     assert context["bids_seen"] == 2
 
