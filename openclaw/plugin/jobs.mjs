@@ -19,7 +19,6 @@ function command(argv) {
   const owner = process.env.AGM_OWNER_TELEGRAM_ID;
   return {
     enabled: true,
-    sessionTarget: "isolated",
     wakeMode: "now",
     payload: { kind: "command", argv },
     delivery: { mode: "none" },

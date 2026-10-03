@@ -49,7 +49,8 @@ as_agent agent --agent main \
 # The plugin itself, so the size asserted against is what its hook returns.
 contributed=$(node {{ agm_source_dir }}/openclaw/plugin/index.mjs)
 
-exec python3 /usr/local/lib/agm/emit.py \
+status=0
+python3 /usr/local/lib/agm/emit.py \
     --state-dir {{ agm_state_dir }} \
     --agent main \
     --session-key "$session" \
@@ -57,4 +58,10 @@ exec python3 /usr/local/lib/agm/emit.py \
     --installed {{ agm_source_dir }}/openclaw/workspace \
     --secret-env TELEGRAM_BOT_TOKEN \
     --plugin-system-chars "$contributed" \
-    --output {{ agm_artifacts }}/"${session#agent:main:}".md
+    --output {{ agm_artifacts }}/"${session#agent:main:}".md || status=$?
+
+# The runtime keeps a session's MCP servers running until the session ends, so
+# a probe session left behind holds a second set of them until the gateway
+# restarts. Archiving would not stop them; deleting does.
+as_agent sessions delete "$session" --yes > /dev/null
+exit "$status"
