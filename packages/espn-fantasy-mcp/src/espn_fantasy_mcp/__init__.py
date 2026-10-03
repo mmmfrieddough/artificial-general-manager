@@ -20,6 +20,7 @@ from espn_fantasy import (
     STAT_NAMES,
     WAIVER_CLAIM,
     AcquisitionRules,
+    BoxScoreSide,
     ConnectionCheck,
     ConnectionHealth,
     ConnectionIdentity,
@@ -28,6 +29,7 @@ from espn_fantasy import (
     EspnCredentials,
     FantasyLeague,
     LeagueSchedule,
+    LineupEntry,
     Matchup,
     MatchupSide,
     NflSeasonSchedule,
@@ -47,6 +49,7 @@ from espn_fantasy import (
     check_connection,
     check_credentials,
     happened_at,
+    read_box_scores,
     read_draft_board,
     read_draft_record,
     read_draft_schedule,
@@ -642,6 +645,35 @@ class MatchupReport:
 
 
 @dataclass(frozen=True)
+class BoxScoreRow:
+    slot: str
+    player_id: int | None
+    name: str | None
+    position: str | None
+    pro_team: str | None
+    projected_points: float | None
+    points: float | None
+
+
+@dataclass(frozen=True)
+class BoxScoreTeam:
+    team_id: int
+    team_name: str
+    is_yours: bool
+    points: float | None
+    projected_points: float | None
+    lineup: tuple[BoxScoreRow, ...]
+
+
+@dataclass(frozen=True)
+class BoxScoreReport:
+    matchup_period: int
+    week: int
+    home: BoxScoreTeam
+    away: BoxScoreTeam | None
+
+
+@dataclass(frozen=True)
 class Fixture:
     home_team_id: int
     home_team: str
@@ -788,6 +820,59 @@ def _matchup_row(
             if matchup.away is None
             else _matchup_side(matchup.away, teams, your_team_id=your_team_id)
         ),
+    )
+
+
+def _lineup_row(entry: LineupEntry, names: _LeagueNames) -> BoxScoreRow:
+    return BoxScoreRow(
+        slot=slot_name(names.slots, entry.lineup_slot_id),
+        player_id=entry.player_id,
+        name=entry.name,
+        position=_position(entry.default_position_id),
+        pro_team=_abbrev(names, entry.pro_team_id),
+        projected_points=_points(entry.projection),
+        points=_points(entry.result),
+    )
+
+
+def _box_score_team(
+    side: BoxScoreSide, names: _LeagueNames, *, your_team_id: int
+) -> BoxScoreTeam:
+    starting = set(names.startable.values())
+    filled = Counter(entry.lineup_slot_id for entry in side.lineup)
+    placed = [
+        (entry.lineup_slot_id, _lineup_row(entry, names))
+        for entry in sorted(side.lineup, key=lambda entry: entry.player_id)
+    ]
+    # ESPN sends nothing for a seat nobody filled.
+    unfilled = [
+        (
+            slot,
+            BoxScoreRow(
+                slot=name,
+                player_id=None,
+                name=None,
+                position=None,
+                pro_team=None,
+                projected_points=None,
+                points=None,
+            ),
+        )
+        for name, slot in names.startable.items()
+        for _ in range(names.seats[name] - filled[slot])
+    ]
+    rows = sorted(
+        placed + unfilled,
+        # Bench before IR falls out of ESPN's own numbering, 20 then 21.
+        key=lambda row: (row[0] not in starting, row[0]),
+    )
+    return BoxScoreTeam(
+        team_id=side.team_id,
+        team_name=side.team_name,
+        is_yours=side.team_id == your_team_id,
+        points=side.points,
+        projected_points=side.projected_points,
+        lineup=tuple(row for _, row in rows),
     )
 
 
@@ -1431,6 +1516,87 @@ def build_server(
             matchups=tuple(
                 _matchup_row(matchup, teams, your_team_id=installation.team_id)
                 for matchup in matchups
+            ),
+        )
+
+    @server.tool()
+    async def espn_get_box_score(
+        week: Annotated[int | None, Field(ge=1)] = None,
+        team_id: int | None = None,
+    ) -> BoxScoreReport:
+        """One matchup's box score for one week: both lineups slot by slot,
+        with each player's projection for the week beside what he scored.
+
+        What reviews a lineup decision after the fact, and follows a matchup
+        player by player while it is played. `espn_get_matchups` is every
+        matchup's score at once, and `espn_get_roster` the lineup as it
+        stands now.
+
+        `week` is an NFL week of this league's season, the one the league is
+        on unless named. `team_id` picks the matchup that team plays, yours
+        unless named, by the `team_id` on its standings row. A past week shows
+        each lineup as it stood that week, and a week still to come shows it as
+        it stands now. A matchup period covering two weeks is read one week at
+        a time, and `matchup_period` names the period the week belongs to.
+
+        `home` and `away` are the two sides, and `is_yours` marks your team.
+        `away` is null where the period left the team unpaired, a fantasy bye.
+
+        `points` on a side is what its starters scored in the week, so far
+        while it is played, and null for a week not yet started.
+        `projected_points` on a side is ESPN's pregame projection for its
+        starters, which it does not revise as games are played.
+
+        `lineup` runs the starters in slot order, then the bench and injured
+        reserve. `slot` is where the player sat that week. A starting slot
+        nobody filled is a row whose `player_id` is null; it scored nothing.
+
+        `projected_points` on a row is ESPN's pregame projection for him that
+        week, and `points` what he scored in it, so far while his game is
+        played. A bench player's points are what he would have added had he
+        started. **Either is null where ESPN holds no figure, which is
+        unknown, never zero**: before his game, in his team's bye week, in a
+        week he did not play, and where ESPN projected nothing for him.
+        """
+        installation = read_installation()
+        names = await league_names(installation, holders=False)
+        wanted = names.current_scoring_period if week is None else week
+        season_weeks = names.season_periods
+        if wanted not in season_weeks:
+            raise ValueError(
+                f"this league's season runs weeks {season_weeks[0]} to "
+                f"{season_weeks[-1]}, so it has no week {wanted}"
+            )
+        team = installation.team_id if team_id is None else team_id
+        box_scores = await read_box_scores(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            scoring_period=wanted,
+        )
+        if not box_scores:
+            raise ValueError(
+                f"ESPN has published no matchups for week {wanted}, which is "
+                "what a playoff round looks like before the bracket that fills "
+                "it is determined"
+            )
+        playing = [
+            box
+            for box in box_scores
+            if team
+            in {box.home.team_id, None if box.away is None else box.away.team_id}
+        ]
+        if not playing:
+            raise ValueError(f"team {team} plays no matchup in week {wanted}")
+        (box,) = playing
+        return BoxScoreReport(
+            matchup_period=box.matchup_period,
+            week=wanted,
+            home=_box_score_team(box.home, names, your_team_id=installation.team_id),
+            away=(
+                None
+                if box.away is None
+                else _box_score_team(box.away, names, your_team_id=installation.team_id)
             ),
         )
 

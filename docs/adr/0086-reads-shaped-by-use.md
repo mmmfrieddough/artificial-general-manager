@@ -30,6 +30,9 @@ The reads follow what a manager does on ESPN's own site.
 - **League activity** is one row per move with its outcome folded in,
   filterable by kind, team, player and week, without lineup changes unless
   asked, and reading back past the current week.
+- **A box score** is one matchup's two lineups for one week, slot by slot,
+  each player's projection beside what he scored, so a past lineup is
+  reviewed and a live matchup followed in one read.
 - **Every result that mentions a player names him** beside the id. Tools take
   ids, and the agent speaks to the owner in names.
 

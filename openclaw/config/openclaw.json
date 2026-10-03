@@ -18,6 +18,7 @@
             "espn_get_league_settings",
             "espn_get_standings",
             "espn_get_matchups",
+            "espn_get_box_score",
             "espn_get_schedule",
             "espn_get_pending_transactions",
             "espn_get_league_activity",

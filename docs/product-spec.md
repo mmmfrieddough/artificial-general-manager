@@ -384,6 +384,7 @@ espn_get_team
 espn_get_roster
 espn_get_all_rosters
 espn_get_matchups
+espn_get_box_score
 espn_get_schedule
 espn_find_players
 espn_get_player
