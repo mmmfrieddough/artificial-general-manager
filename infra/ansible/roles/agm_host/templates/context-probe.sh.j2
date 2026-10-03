@@ -42,6 +42,17 @@ done
 # local turn beside it; the token comes from the environment sourced above
 # rather than the command line. A reply reaches nobody without `--deliver`, and
 # one is asked for because the release fails a turn that ends without one.
+#
+# The runtime keeps a session's MCP servers running until the session ends, so
+# a probe session left behind holds a second set of them until the gateway
+# restarts. Archiving would not stop them; deleting does, on every way out.
+forget_session() {
+    status=$?
+    as_agent sessions delete "$session" --yes > /dev/null ||
+        echo "could not delete the probe's session $session" >&2
+    exit "$status"
+}
+trap forget_session EXIT
 as_agent agent --agent main \
     --session-key "$session" \
     --message 'Deploy context probe. Reply with the single word: ok.' > /dev/null
@@ -49,7 +60,6 @@ as_agent agent --agent main \
 # The plugin itself, so the size asserted against is what its hook returns.
 contributed=$(node {{ agm_source_dir }}/openclaw/plugin/index.mjs)
 
-status=0
 python3 /usr/local/lib/agm/emit.py \
     --state-dir {{ agm_state_dir }} \
     --agent main \
@@ -58,10 +68,4 @@ python3 /usr/local/lib/agm/emit.py \
     --installed {{ agm_source_dir }}/openclaw/workspace \
     --secret-env TELEGRAM_BOT_TOKEN \
     --plugin-system-chars "$contributed" \
-    --output {{ agm_artifacts }}/"${session#agent:main:}".md || status=$?
-
-# The runtime keeps a session's MCP servers running until the session ends, so
-# a probe session left behind holds a second set of them until the gateway
-# restarts. Archiving would not stop them; deleting does.
-as_agent sessions delete "$session" --yes > /dev/null
-exit "$status"
+    --output {{ agm_artifacts }}/"${session#agent:main:}".md
