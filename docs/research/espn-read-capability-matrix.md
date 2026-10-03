@@ -2019,22 +2019,21 @@ read on September 29:
 - A week at 0.5 keeps its full projected points: against the nearest full
   projection of the same player-week, the median ratio is 1.000 over 139 pairs.
   It lowers the game count and so raises the average, not the total.
-- **Observed: the weekly record follows ESPN's own expectation more than the
-  designation.** Across the deployed host's pool reads from September 5 to
-  October 3, taking each player's next game not yet under way and counting his
-  record once per change of status or record: a player listed `QUESTIONABLE`
-  carried 0.5 in 137 cases, 1 in 124 and a zero record in 38; `DOUBTFUL` a zero
-  record in 31 and a projection in 7; `OUT` a zero record in 117 and a
-  projection in 44, 17 of them with no stat `210` just after a turnover, when
-  the status may still describe the week before; injured reserve a zero record
-  in 127 and a projection in 2. Two projections beside an exclusion are near
-  zero with stat `210` at 1, which reads as a minimal role rather than an
-  absence: TreVeyon Henderson at 0.01 for week 1 while `OUT`, and Savion
-  Williams at 0.43 while on injured reserve. A game already under way keeps its
-  pregame projection whatever the status becomes: A.J. Brown went to `OUT`
-  during his week 1 game with his 14.19 in place. How status and projection
-  move together is what the projection recorder's status log, from October 3,
-  is for.
+- **Observed: close to a game, the weekly record follows the designation.**
+  A designation is about a player's next game, set on the club's final injury
+  report and kept until the next one, so early in a week it still describes the
+  game just played. Across the deployed host's pool reads from September 5 to
+  October 3, within 48 hours before each player's next kickoff and counting his
+  record once per change: injured reserve carried a zero record in 122 of 122;
+  `OUT` in 97 of 110; `DOUBTFUL` in 9 of 11; `QUESTIONABLE` carried 0.5 in 46,
+  a zero record in 17 and 1 in 7. Every `OUT` or `DOUBTFUL` player with a
+  projection there was a depth player projected under 4 points who did not play,
+  six of them read within 75 minutes of week 1 kickoffs, before ESPN had zeroed
+  them. Of the questionable players at 0.5 whose game is now played, 22 played
+  and 12 did not; at a zero record, 1 played and 12 did not. Earlier in a week
+  the two disagree far more, because the designation is the last game's. How
+  they move together through a week is what the projection recorder's status
+  log, from October 3, is for.
 - A week already played stays in at its projection, not its result, until the
   window moves past it.
 - Before the season the record is the projection guide's line: on September 9
