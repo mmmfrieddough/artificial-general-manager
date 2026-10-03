@@ -110,3 +110,37 @@ def test_an_empty_line_is_no_projection(recorder: ModuleType) -> None:
         2: (None, None, None),
         3: (None, None, None),
     }
+
+
+def test_keeps_a_status_row_only_where_one_changed(
+    recorder: ModuleType, tmp_path: Path
+) -> None:
+    path = tmp_path / "log.sqlite3"
+    season = {"season": 2026}
+    first = recorder.Recorder(str(path))
+    assert (
+        first.record_statuses(**season, statuses={10: "ACTIVE", 11: None}, at=1.0) == 1
+    )
+    assert (
+        first.record_statuses(**season, statuses={10: "ACTIVE", 11: None}, at=2.0) == 0
+    )
+    first.close()
+
+    second = recorder.Recorder(str(path))
+    assert (
+        second.record_statuses(
+            **season, statuses={10: "QUESTIONABLE", 11: None}, at=3.0
+        )
+        == 1
+    )
+    assert second.record_statuses(**season, statuses={10: None, 11: None}, at=4.0) == 1
+    second.close()
+
+    with sqlite3.connect(path) as connection:
+        assert connection.execute(
+            "SELECT seen_at, player_id, injury_status FROM statuses ORDER BY rowid"
+        ).fetchall() == [
+            (1.0, 10, "ACTIVE"),
+            (3.0, 10, "QUESTIONABLE"),
+            (4.0, 10, None),
+        ]
