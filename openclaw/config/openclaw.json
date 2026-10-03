@@ -20,7 +20,7 @@
             "espn_get_matchups",
             "espn_get_schedule",
             "espn_get_pending_transactions",
-            "espn_get_transactions",
+            "espn_get_league_activity",
             "espn_get_roster",
             "espn_get_all_rosters",
             "espn_get_draft_schedule",

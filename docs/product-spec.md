@@ -388,7 +388,7 @@ espn_get_schedule
 espn_get_free_agents
 espn_get_players
 espn_get_recent_activity
-espn_get_transactions
+espn_get_league_activity
 espn_get_pending_transactions
 espn_get_trade_inbox
 espn_get_draft_results

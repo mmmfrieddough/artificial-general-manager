@@ -15,12 +15,14 @@ from fantasy_state import read_credentials
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 from synthetic import (
+    KANSAS_CITY,
     LEAGUE_ID,
     NFL_BODY,
     SEASON,
     SWID,
     install,
     league_body,
+    named_players_body,
     roster_body,
 )
 
@@ -53,6 +55,13 @@ ROSTER_BODY = roster_body(
     }
 )
 
+PLAYERS_BODY = named_players_body(
+    {
+        STARTING_BACK: ("Sol Starter", 2, KANSAS_CITY),
+        BENCHED_BACK: ("Ben Benched", 2, KANSAS_CITY),
+    }
+)
+
 
 @pytest.fixture
 def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -69,6 +78,8 @@ def answering(write: httpx.Response) -> MockHandler:
             return httpx.Response(200, json=NFL_BODY)
         if view == "mRoster":
             return httpx.Response(200, json=ROSTER_BODY)
+        if view == "kona_player_info":
+            return httpx.Response(200, json=PLAYERS_BODY)
         return httpx.Response(200, json=LEAGUE_BODY)
 
     return handler
@@ -82,7 +93,7 @@ def call(handler: MockHandler, **arguments: Any) -> CallToolResult:
     def connect() -> EspnHttpClient:
         return EspnHttpClient(
             credentials=read_credentials,
-            policy=TransportPolicy(max_attempts=1),
+            policy=TransportPolicy(max_attempts=1, burst_requests=100),
             transport=httpx.MockTransport(handler),
             telemetry=lambda record: None,
         )
@@ -118,13 +129,51 @@ def test_the_agent_names_slots_rather_than_the_ids_espn_numbers_them_by() -> Non
     assert result == {
         "outcome": "accepted",
         "moves": [
-            {"player_id": STARTING_BACK, "from_slot": "RB", "to_slot": "Bench"},
-            {"player_id": BENCHED_BACK, "from_slot": "Bench", "to_slot": "RB"},
+            {
+                "player_id": STARTING_BACK,
+                "name": "Sol Starter",
+                "position": "RB",
+                "pro_team": "KC",
+                "from_slot": "RB",
+                "to_slot": "Bench",
+            },
+            {
+                "player_id": BENCHED_BACK,
+                "name": "Ben Benched",
+                "position": "RB",
+                "pro_team": "KC",
+                "from_slot": "Bench",
+                "to_slot": "RB",
+            },
         ],
         "transaction_id": FILED,
         "reason": None,
         "detail": None,
     }
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_change_espn_took_is_reported_taken_when_its_players_cannot_be_named() -> (
+    None
+):
+    # The names are read after the write has gone, and an error there would
+    # read as a write that failed, which the agent answers by sending it again.
+    write = accepted()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("view") == "kona_player_info":
+            return httpx.Response(500)
+        return write(request)
+
+    result = structured(
+        handler, placements=[STARTER, {"slot": "RB", "player_id": BENCHED_BACK}]
+    )
+
+    assert (result["outcome"], result["transaction_id"]) == ("accepted", FILED)
+    assert [(move["player_id"], move["name"]) for move in result["moves"]] == [
+        (STARTING_BACK, f"player {STARTING_BACK}"),
+        (BENCHED_BACK, f"player {BENCHED_BACK}"),
+    ]
 
 
 @pytest.mark.usefixtures("configured")
@@ -200,9 +249,10 @@ def test_a_seat_left_empty_on_purpose_is_a_lineup_rather_than_a_gap() -> None:
     )
 
     assert result["outcome"] == "accepted"
-    assert result["moves"] == [
-        {"player_id": STARTING_BACK, "from_slot": "RB", "to_slot": "Bench"}
-    ]
+    assert [
+        (move["player_id"], move["from_slot"], move["to_slot"])
+        for move in result["moves"]
+    ] == [(STARTING_BACK, "RB", "Bench")]
 
 
 @pytest.mark.usefixtures("configured")
