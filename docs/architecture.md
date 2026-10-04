@@ -1558,9 +1558,13 @@ assume is permanent:
   therefore takes the top N in returned order rather than imposing a sort.
 
 The block is rendered from a single call per reference build and no news
-state is retained. The feed's NFL-only address, `/v1/sports/football/nfl/news`,
-does page back a week and more, but nothing in it ranks a week's items by
-importance, so ESPN's current order is kept. The week-scale picture is carried
+state is retained. It reads the feed's NFL-only address,
+`/v1/sports/football/nfl/news`, because the general one carries every sport:
+on September 25, 2026, 35 of its top 50 were not NFL items. Unasked, the
+NFL-only address serves ten items, so the call asks for the cap of 50, which
+ran to about a megabyte on October 4, 2026, and is reused for fifteen minutes.
+That address does page back a week and more, but nothing in it ranks a week's
+items by importance, so ESPN's current order is kept. The week-scale picture is carried
 by each player's designation and injury-report status and by the surprise
 block, so accumulation would buy little for the persistence it costs.
 

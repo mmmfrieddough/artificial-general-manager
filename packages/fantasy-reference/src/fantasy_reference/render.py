@@ -24,7 +24,7 @@ from espn_fantasy import (
     Transaction,
     TransactionItem,
 )
-from fantasy_data import InactiveGame, InactiveState
+from fantasy_data import Headline, InactiveGame, InactiveState
 from fantasy_state import (
     CACHE_LIFETIME,
     EspnPlayerStatus,
@@ -640,6 +640,53 @@ def _tape_block(
     return lines
 
 
+_SUMMARY = 140
+"""Characters of ESPN's summary shown. Most run shorter, and the role or
+availability fact a headline only names usually sits in the summary."""
+
+_TAGGED = 5
+"""Players named per headline. A roundup tags every player it mentions, and a
+weekly inactives story tags thirty."""
+
+
+def _summary(value: str) -> str:
+    single_line = " ".join(value.split())
+    if len(single_line) > _SUMMARY:
+        single_line = single_line[:_SUMMARY].rstrip() + "..."
+    return _text(single_line)
+
+
+def _headline_lines(item: Headline) -> list[str]:
+    published = (
+        "time not given" if item.published_at is None else _when(item.published_at)
+    )
+    clubs = ", ".join(item.clubs) or "no club tagged"
+    named = [_text(athlete.name) for athlete in item.athletes[:_TAGGED]]
+    if len(item.athletes) > _TAGGED:
+        named.append(f"{len(item.athletes) - _TAGGED} more")
+    athletes = ", ".join(named) or "no player tagged"
+    lines = [f"{published} | {_text(item.headline)} | {clubs} | {athletes}"]
+    if item.description:
+        lines.append(f"  {_summary(item.description)}")
+    return lines
+
+
+_HEADLINE_STANDING = (
+    "ESPN ranks these for general NFL interest, not fantasy importance, and"
+    " tags the clubs and players each concerns. A headline is an attributed"
+    " external fact: where one conflicts with a designation, an inactive list"
+    " or a projection above, that field governs."
+)
+
+
+def _headlines_block(headlines: Sequence[Headline]) -> list[str]:
+    lines = ["NFL HEADLINES, in ESPN's own order", _HEADLINE_STANDING]
+    if not headlines:
+        lines.append("ESPN's feed carried no readable headline.")
+    lines.extend(line for item in headlines for line in _headline_lines(item))
+    return lines
+
+
 def _now_block(snapshot: Snapshot) -> list[str]:
     league = snapshot.league
     lines = ["NOW", f"Assembled {_when(snapshot.run_at)}."]
@@ -711,6 +758,8 @@ def render(snapshot: Snapshot) -> str:
         )
     if snapshot.tape is not None:
         blocks.append(_tape_block(snapshot.tape, figures, snapshot.teams, bids))
+    if snapshot.headlines is not None:
+        blocks.append(_headlines_block(snapshot.headlines))
     blocks.append(_now_block(snapshot))
     blocks.append(_health_block(snapshot.notes))
 

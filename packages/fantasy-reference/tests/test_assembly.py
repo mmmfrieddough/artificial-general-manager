@@ -17,8 +17,10 @@ from espn_fantasy.transport import EspnUnavailableError
 from fantasy_data import PageClient
 from fantasy_reference import DatasetState, SourceNote
 from fantasy_reference.assembly import (
+    NFL_HEADLINES,
     OFFICIAL_INACTIVES,
     _dataset,
+    _headlines,
     _named_players,
     _official_inactives,
     _projection_changes,
@@ -165,6 +167,26 @@ async def test_a_refused_inactive_source_is_noted_rather_than_rendering_as_quiet
     assert found is None
     assert [note.dataset for note in notes] == [OFFICIAL_INACTIVES]
     assert notes[0].state is DatasetState.UNAVAILABLE
+
+
+@pytest.mark.anyio
+async def test_a_refused_headline_feed_is_noted_rather_than_rendering_as_no_news() -> (
+    None
+):
+    def refuse(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503)
+
+    client = PageClient(httpx.AsyncClient(transport=httpx.MockTransport(refuse)))
+    notes: list[SourceNote] = []
+    try:
+        found = await _headlines(notes, client)
+    finally:
+        await client.aclose()
+
+    assert found is None
+    assert [(note.dataset, note.state) for note in notes] == [
+        (NFL_HEADLINES, DatasetState.UNAVAILABLE)
+    ]
 
 
 def test_a_player_the_tape_names_is_read_alongside_the_roster() -> None:

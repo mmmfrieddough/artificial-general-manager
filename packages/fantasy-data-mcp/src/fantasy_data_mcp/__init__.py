@@ -10,6 +10,7 @@ from fantasy_data import (
     CACHE_SOURCE,
     FINAL_WEEK,
     FIRST_WEEK,
+    Headlines,
     InactiveReport,
     InjuryReport,
     Match,
@@ -19,6 +20,7 @@ from fantasy_data import (
     games_for,
     open_client,
     read_current_inactives,
+    read_headlines,
     read_weekly_report,
 )
 from fantasy_engine import Identity
@@ -104,6 +106,27 @@ class InactivesView:
     age_seconds: float
     games: tuple[GameInactives, ...]
     clubs_without_a_listed_game: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class TaggedPlayer:
+    player: str
+    player_id: int
+
+
+@dataclass(frozen=True)
+class HeadlineItem:
+    headline: str
+    summary: str | None
+    published_at: str | None
+    clubs: tuple[str, ...]
+    players: tuple[TaggedPlayer, ...]
+
+
+@dataclass(frozen=True)
+class HeadlinesView:
+    age_seconds: float
+    headlines: tuple[HeadlineItem, ...]
 
 
 def open_source() -> PageClient:
@@ -232,7 +255,51 @@ def build_server(connect: Callable[[], PageClient] = open_source) -> MCPServer:
         reports = await read_current_inactives(source, observed_at=datetime.now(UTC))
         return _inactives(reports, clubs, season=installation.season, week=week)
 
+    @server.tool()
+    async def football_get_headlines() -> HeadlinesView:
+        """ESPN's current top NFL headlines, in ESPN's own order.
+
+        The same headlines the reference shows, read again: ask when they may
+        have moved during a long turn, or for a summary or a tag the reference
+        cut short. It takes nothing because there is nothing to search; it is
+        not a news search and reaches no other article.
+
+        ESPN ranks for general NFL interest rather than fantasy importance, so
+        a player's absence here says nothing about him. `clubs` are the NFL
+        abbreviations and `players` the players ESPN tagged, with the ESPN
+        player id the league uses.
+
+        A headline may establish a role or availability fact, as an attributed
+        external fact. Where one conflicts with an ESPN designation, an official
+        inactive list, or a projection, that field governs.
+
+        `published_at` is when ESPN published the item, and `age_seconds` how
+        long ago the feed was fetched.
+        """
+        return _headlines(await read_headlines(source))
+
     return server
+
+
+def _headlines(headlines: Headlines) -> HeadlinesView:
+    return HeadlinesView(
+        age_seconds=headlines.age,
+        headlines=tuple(
+            HeadlineItem(
+                headline=item.headline,
+                summary=item.description,
+                published_at=None
+                if item.published_at is None
+                else item.published_at.isoformat(),
+                clubs=item.clubs,
+                players=tuple(
+                    TaggedPlayer(player=athlete.name, player_id=athlete.athlete_id)
+                    for athlete in item.athletes
+                ),
+            )
+            for item in headlines.items
+        ),
+    )
 
 
 def _inactives(

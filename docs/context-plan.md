@@ -82,7 +82,7 @@ under the step-1 requirement below.
 Measured August 1, 2026 from ESPN's general NFL news endpoint. Mean headline
 length was 58 characters and mean full description length 122, so the
 140-character truncation rarely binds and the two-line form is close to its
-ceiling. Ten items is the planned cap.
+ceiling. Ten items is the cap.
 
 The two-line form is the default. It roughly doubles the cost for the
 description text, which is where the role or availability fact usually sits —
