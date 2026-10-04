@@ -156,6 +156,8 @@ def test_a_pair_is_priced_on_this_week_and_on_the_whole_resulting_lineup() -> No
     assert outcome["check"]["legal"]
     assert outcome["lineup"]["total_points"] == pytest.approx((300 + 400 + 200) / WEEKS)
     assert outcome["gain"] == pytest.approx((400 + 200 - 200 - 150) / WEEKS)
+    assert "gain" not in outcome["lineup"]
+    assert outcome["lineup"]["recommended_gain"] is not None
     assert outcome["check"]["open_spots_after"] == 0
 
 

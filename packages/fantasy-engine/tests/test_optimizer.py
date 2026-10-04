@@ -248,7 +248,7 @@ def test_a_seat_stays_swappable_where_the_points_are_the_same() -> None:
 
     assert held(best.placements, FLEX) == {WR2}
     assert held(best.placements, WR_SLOT) == {WR1, WR3}
-    assert best.gain == 0.0
+    assert best.recommended_gain == 0.0
     assert best.deadline.at == THURSDAY
 
 
@@ -263,7 +263,7 @@ def test_the_recommendation_is_where_the_optimizer_stops() -> None:
 
     assert once.changes != ()
     assert again.changes == ()
-    assert again.gain == 0.0
+    assert again.recommended_gain == 0.0
     assert again.recommended_points == once.recommended_points
 
 
@@ -293,7 +293,7 @@ def test_two_seats_closing_together_are_not_swapped_for_nothing() -> None:
     )
 
     assert best.changes == ()
-    assert best.gain == 0.0
+    assert best.recommended_gain == 0.0
 
 
 def test_a_starter_nobody_published_a_number_for_keeps_his_seat() -> None:
@@ -309,7 +309,7 @@ def test_a_starter_nobody_published_a_number_for_keeps_his_seat() -> None:
     assert Placement(slot=FLEX, player_id=WR3) in best.placements
     assert all(move.player_id != WR3 for move in best.changes)
     assert best.unprojected == (WR3,)
-    assert best.gain == 1.0
+    assert best.recommended_gain == 1.0
 
 
 def test_an_unprojected_player_is_named_rather_than_started_or_valued() -> None:
@@ -441,7 +441,7 @@ def test_a_scenario_that_seats_an_unpublished_figure_withholds_its_total() -> No
     assert forced.lineup is not None
     assert RB3 in {p.player_id for p in forced.lineup.placements}
     assert forced.lineup.recommended_points is None
-    assert forced.lineup.gain is None
+    assert forced.lineup.recommended_gain is None
     assert forced.lineup.unprojected == (RB3,)
 
 

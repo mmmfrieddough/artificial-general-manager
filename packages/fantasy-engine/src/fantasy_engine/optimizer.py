@@ -75,7 +75,7 @@ class OptimalLineup:
     seat whose player a scenario holds out as already empty, and withheld for
     the same reason `recommended_points` is."""
 
-    gain: float | None
+    recommended_gain: float | None
     locked_points: float | None
     """What the locked seats are projected for. Kept out of the comparison,
     since no decision reaches them, and withheld for the same reason
@@ -402,7 +402,7 @@ def _solve(
         total_points=_total(roster[placement.player_id] for placement in placements),
         recommended_points=recommended,
         current_points=current,
-        gain=(
+        recommended_gain=(
             None if recommended is None or current is None else recommended - current
         ),
         locked_points=_total(roster[placement.player_id] for placement in locked_seats),

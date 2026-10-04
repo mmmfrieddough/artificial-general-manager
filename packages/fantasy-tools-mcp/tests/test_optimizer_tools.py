@@ -78,7 +78,7 @@ def test_the_lineup_is_scored_on_this_week_and_not_on_the_season() -> None:
     best = call("fantasy_optimize_current_lineup")
 
     assert best["recommended_points"] == pytest.approx((200 + 150) / WEEKS)
-    assert best["gain"] == pytest.approx(0.0)
+    assert best["recommended_gain"] == pytest.approx(0.0)
 
 
 @pytest.mark.usefixtures("configured")
@@ -122,7 +122,7 @@ def test_a_total_over_a_seat_carrying_no_figure_reaches_the_agent_as_nothing() -
 
     assert BENCH_RUNNER in {p["player_id"] for p in forced["lineup"]["placements"]}
     assert forced["lineup"]["recommended_points"] is None
-    assert forced["lineup"]["gain"] is None
+    assert forced["lineup"]["recommended_gain"] is None
     assert forced["lineup"]["unprojected"] == [
         {
             "player_id": BENCH_RUNNER,
