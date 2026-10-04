@@ -247,7 +247,8 @@ Responsibilities:
   signals for the teams ahead;
 - recent-result surprise: per-player actual-versus-in-force-projection
   difference for one scoring period, two-tailed selection of the largest
-  departures in each direction, and ownership tagging, emitting actual,
+  departures in each direction scaled by the miss usual for the position and
+  projection, and ownership tagging, emitting actual,
   projection, and difference as separate components and never a composite
   score;
 - unattended plan evaluation under ADR 0034: expiry, precondition checks, and
@@ -750,6 +751,7 @@ fantasy-data-mcp ───imports──> fantasy-data + fantasy-state compositio
 fantasy-tools-mcp ─imports──> fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
 fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
+                              + fantasy-engine
 every service ─────imports──> fantasy-telemetry
 every *-mcp adapter ─imports──> fantasy-mcp
 

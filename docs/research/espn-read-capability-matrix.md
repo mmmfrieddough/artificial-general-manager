@@ -2199,3 +2199,23 @@ only the current week show the same doubling. Why is not established.
 its own after week 1; whether the preseason record equals a weeks 1 to 18 sum,
 since no read before September 15 held every weekly projection; and when a
 completed season's record goes back to the preseason figure Barkley's shows.
+
+### 11.11 A finished week read for every player
+
+**Observed**, October 4, 2026, around noon Eastern, with week 4's Thursday game
+and morning game played and `scoringPeriodId` 4 current. `kona_player_info` at
+`scoringPeriodId` 3, `filterStatus` `["FREEAGENT","WAIVERS","ONTEAM"]` and no
+`limit` returned 1,050 players, about 6.2 MB decoded with
+`filterStatsForTopScoringPeriodIds` at 2, rising to 6.7 MB at 4.
+
+**Observed.** `filterStatsForTopScoringPeriodIds` counts back from the latest
+week each player has a result in, not from the `scoringPeriodId` asked for. At
+a value of 1, 370 players carried both a week 3 projection and a week 3 result;
+at 2, 426 did, and 3 and 4 added none. The 56 missing at 1 had already played
+in week 4.
+
+**Observed.** `onTeamId` is the team holding a player now whatever
+`scoringPeriodId` is asked for: reads at periods 1, 3 and 4 agreed for every
+player. `status` does not. The same 901 unrostered players read `WAIVERS` at
+periods 1 and 3 and `FREEAGENT` at period 4, so only a read at the current
+period says whether an unrostered player is on waivers.

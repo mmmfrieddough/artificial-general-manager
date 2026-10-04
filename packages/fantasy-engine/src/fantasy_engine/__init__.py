@@ -99,6 +99,15 @@ from .scarcity import (
     select_survey_rows,
     team_coverage,
 )
+from .surprise import (
+    MISS_VARIANCE,
+    SMALLEST_SCALED_PROJECTION,
+    SURPRISES_PER_DIRECTION,
+    PeriodResult,
+    Surprises,
+    largest_surprises,
+    typical_miss,
+)
 from .tier_sheet import (
     PickOutlook,
     RankDisagreement,
@@ -136,8 +145,11 @@ from .trade_search import (
 
 __all__ = [
     "FORMULA_VERSION",
+    "MISS_VARIANCE",
     "NEAR_MISS",
+    "SMALLEST_SCALED_PROJECTION",
     "SURPLUS_FLOOR",
+    "SURPRISES_PER_DIRECTION",
     "WORKING_BOUNDS",
     "AvailablePlayer",
     "BaselineError",
@@ -170,6 +182,7 @@ __all__ = [
     "OptimalLineup",
     "PackageSearch",
     "PackageSide",
+    "PeriodResult",
     "PickOutlook",
     "PlaceDisagreement",
     "Placement",
@@ -196,6 +209,7 @@ __all__ = [
     "SeasonProjection",
     "SlotGraph",
     "Standing",
+    "Surprises",
     "SurveySelection",
     "TeamOutcome",
     "Tier",
@@ -228,6 +242,7 @@ __all__ = [
     "enumerate_trade_packages",
     "evaluate_trade",
     "join_identity",
+    "largest_surprises",
     "normalized_name",
     "optimize_current_lineup",
     "owner_pick_numbers",
@@ -240,6 +255,7 @@ __all__ = [
     "select_survey_rows",
     "simulate_roster_change",
     "team_coverage",
+    "typical_miss",
     "validate_lineup_change",
     "validate_transaction",
     "waiver_order",

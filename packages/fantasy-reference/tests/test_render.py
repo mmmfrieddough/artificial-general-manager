@@ -4,8 +4,9 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import sample_league
-from espn_fantasy import StatKind, Transaction
+from espn_fantasy import FREE_AGENCY, StatKind, Transaction
 from fantasy_data import InactiveState
+from fantasy_engine import PeriodResult, Position
 from fantasy_reference import (
     CLOSING,
     OPENING,
@@ -14,7 +15,7 @@ from fantasy_reference import (
     Snapshot,
     SourceNote,
 )
-from fantasy_reference.assembly import PLAYER_FIGURES
+from fantasy_reference.assembly import PLAYER_FIGURES, RecentSurprises, Surprise
 from fantasy_reference.render import render
 from fantasy_reference.tape import CAP, material
 from sample_league import (
@@ -31,6 +32,7 @@ from sample_league import (
 BLOCKS = (
     "LEAGUE",
     "STANDINGS",
+    "RECENT-RESULT SURPRISE",
     "YOUR ROSTER",
     "MATCHUP PERIOD",
     "OUTSTANDING TRANSACTIONS",
@@ -58,7 +60,7 @@ def test_the_same_state_renders_the_same_text() -> None:
 
 
 def test_blocks_run_from_the_season_to_this_turn() -> None:
-    text = render(_with_tape(filed("added", move(11))))
+    text = render(replace(_with_tape(filed("added", move(11))), surprises=_surprises()))
     positions = _positions(text, BLOCKS)
     assert positions == sorted(positions)
 
@@ -446,3 +448,65 @@ def test_the_period_in_play_is_scored_apart_from_the_weeks_before_it() -> None:
 
     assert "pregame proj 18.8, scored 35.3 so far, recent p2 21.0" in text
     assert "p3 35.3" not in text
+
+
+def _surprise(
+    player_id: int, name: str, team_id: int, projection: float, actual: float
+) -> Surprise:
+    held = replace(sample_league.player(player_id, name), on_team_id=team_id)
+    return Surprise(
+        player=held,
+        result=PeriodResult(
+            player_id=player_id,
+            position=Position.QB,
+            projection=projection,
+            actual=actual,
+        ),
+    )
+
+
+def _surprises() -> RecentSurprises:
+    return RecentSurprises(
+        scoring_period=2,
+        above=(
+            _surprise(31, "Rival Quarterback", 2, 12.0, 31.5),
+            _surprise(32, "Loose Quarterback", FREE_AGENCY, 3.0, 19.0),
+        ),
+        below=(_surprise(33, "Own Quarterback", 1, 22.0, 6.0),),
+    )
+
+
+def _surprise_block(turn: Snapshot) -> str:
+    body = render(turn)
+    start = body.index("RECENT-RESULT SURPRISE")
+    return body[start : body.index("\n\n", start)]
+
+
+def test_a_surprise_shows_its_period_its_holder_and_each_component() -> None:
+    block = _surprise_block(replace(snapshot(), surprises=_surprises()))
+
+    assert block.startswith("RECENT-RESULT SURPRISE, scoring period 2\n")
+    assert (
+        'QB "Rival Quarterback", "Away Team": scored 31.5, projected 12.0, +19.5'
+        in block
+    )
+    assert 'QB "Loose Quarterback", available: scored 19.0, projected 3.0, +16.0' in (
+        block
+    )
+    assert 'QB "Own Quarterback", your team: scored 6.0, projected 22.0, -16.0' in (
+        block
+    )
+    assert block.index("Above projection:") < block.index("Rival Quarterback")
+    assert block.index("Below projection:") < block.index("Own Quarterback")
+
+
+def test_a_direction_with_nobody_in_it_says_so() -> None:
+    quiet = replace(_surprises(), below=())
+
+    block = _surprise_block(replace(snapshot(), surprises=quiet))
+
+    assert block.endswith("Below projection:\nNobody.")
+
+
+def test_no_finished_period_renders_no_surprise_block() -> None:
+    assert "RECENT-RESULT SURPRISE" not in render(snapshot())
