@@ -1071,7 +1071,7 @@ the server returns. The server adds one the client has no reason to send:
 | `bidAmount` | all | FAAB bid. `0` throughout here because nothing had bid; §7.7 files one and it is stored and validated |
 | `isLeagueManager`, `isActingAsTeamOwner` | all | Whether a commissioner filed it |
 | `expirationDate` | `TRADE_PROPOSAL`, and inherited by its mirrors | **The offer's** expiry, observed as `proposedDate` plus 48 hours, to within 19 ms rather than exactly. Not the review deadline, and **no settings field carries the 48**, so it is readable here and not computable from the league. A mirror record carries the original's rather than deriving one from its own `proposedDate` |
-| `acceptedDate` | trades that reached acceptance | When the counterparty accepted. **The review window is this plus `revisionHours`** unless it would outlast a traded player's kickoff, which §7.9.4 finds defers it to the period's end; `processDate` carries the deadline either way (§7.6) |
+| `acceptedDate` | trades that reached acceptance | When the counterparty accepted. **The review window is this plus `revisionHours`** unless it would outlast a traded player's kickoff, which §7.9.4 finds defers it to the period's end; `processDate` carries the deadline either way (§7.6, §7.9.4) |
 | `processDate` | records ESPN's own job created, **and pending items ESPN has scheduled** | When a claim was processed. On a pending claim or a trade under review it is the deadline instead, published ahead of time (§7.6, §7.7) |
 | `teamActions` | the trade family | Per-team response, keyed by team id, holding each team's latest action. **It is also the veto tally**, which retracts what this row said: §7.6 records `VETOED` arriving in the same map from a team party to nothing, and from a participant who had accepted. `rating` read `0` throughout and carries nothing |
 | `rating` | all | `0` throughout, meaning unobserved |
@@ -1119,8 +1119,8 @@ previously guessed at as `id`:
 | Offer a trade | `TRADE_PROPOSAL` | one `TRADE` item per player, each naming both teams | yes, §7.3.2 |
 | Withdraw your own offer | `TRADE_PROPOSAL` | `relatedTransactionId`, `executionType: CANCEL` | yes, §7.3.1 |
 | Cancel a waiver claim | `WAIVER` | `relatedTransactionId`, `executionType: CANCEL` | no |
-| League manager approves | `TRADE_UPHOLD` | `relatedTransactionId`, `isLeagueManager: true` | yes, §7.9.3 |
-| Vote to approve | `TRADE_UPHOLD` | `relatedTransactionId`, `isLeagueManager: false` | yes, §7.9.2 |
+| League manager approves | `TRADE_UPHOLD` | `relatedTransactionId`, `isLeagueManager: true`, the commissioner's own `teamId` | yes, §7.9.3 |
+| Vote to approve | `TRADE_UPHOLD` | `relatedTransactionId`, `isLeagueManager: false`, or acting as another team's owner | yes, §7.9.2 |
 | Vote to veto | `TRADE_VETO` | `relatedTransactionId`, optional `comment` | yes, §7.5 |
 
 `memberId` is the acting account's `SWID`. This is the path the earlier cancel
@@ -1532,13 +1532,13 @@ against the slot the player holds or ignored.
 ### 7.9 Offer retention, the approval vote, and the review deadline in season
 
 **Observed on October 4, 2026**, against `2078126874` at `scoringPeriodId` 4,
-between 11:44 AM and 12:50 PM EDT, with Thursday's game played, the 9:30 AM
-game in progress, and every other week 4 game still to start. Three accounts: the manager on team 4, the
-commissioner on team 1, the third account on team 3. Team 2 belongs to a member
-with no test credentials. `vetoVotesRequired` read `1` throughout.
-`revisionHours` read `24`, was set to `1`, `2` and `3` for §7.9.4, and was
-restored to `24`. Team 4 made eight offers, each one player for one, with the
-payload §7.3.2 records:
+between 11:44 AM and 12:53 PM EDT, with Thursday's game played, the 9:30 AM
+game in progress, and every other week 4 game still to start. Three accounts:
+the manager on team 4, the commissioner on team 1, the third account on team 3.
+Team 2 belongs to a member with no test credentials. `vetoVotesRequired` read
+`1` except for offer I in §7.9.2, and was restored to it. `revisionHours` read
+`24`, was set to `1`, `2` and `3` for §7.9.4, and was restored to `24`. Team 4
+made eight offers, each one player for one, with the payload §7.3.2 records:
 
 | Offer | Id | With | What was staged |
 |---|---|---|---|
@@ -1570,9 +1570,15 @@ period 3  861ebcf3  TRADE_PROPOSAL  PENDING   EXECUTE  {SWID}              propo
 period 3  fa24f8dd  TRADE_PROPOSAL  CANCELED  CANCEL   TradeTaskProcessor  proposed 09-28 03:46:01.473Z  related 861ebcf3
 ```
 
-The second lapse was written **55 seconds before** the `expirationDate` it
-enforces. The expiry task runs at the expiry truncated to the minute (§11.9), so
-an offer can be gone up to a minute before the instant its record names.
+The first lapse was written 51 seconds after the `expirationDate` it enforces
+and the second **55 seconds before** it. The expiry task is due at the expiry
+truncated to the minute and has finished up to 99.5 s after that (§11.9), so an
+offer can be gone up to a minute before the instant its record names, or still
+open well over a minute after it.
+
+The decline itself is retained in the same way: `3e2cc250`, `TRADE_DECLINE` /
+`EXECUTED`, filed under team 1 with the declining member's SWID and its own
+`proposedDate`, and returned to all three accounts.
 
 **Derived: a team's offers in a period are countable from its own history.**
 The count is the `TRADE_PROPOSAL` records in that period's read whose `teamId`
@@ -1583,10 +1589,13 @@ what does the work. A decline mirror and a withdrawal mirror are both
 the declining member's SWID, but the withdrawal mirror `eb03907e` carries the
 proposer's own. Reading several periods takes one request each (§11.9). The
 eight offers carried the `scoringPeriodId` they were sent with; whether ESPN
-would file one under a period other than the one sent is **untested**.
+would file one under a period other than the one sent is **untested**. So is a
+counter-offer: the bundle knows a `TRADE_AND_COUNTER` type (§7), and whether
+one is filed as a fresh `TRADE_PROPOSAL`, as another type, or with a
+`relatedTransactionId` that this count would drop was not tried.
 
-**What the other teams saw.** The same view read as each account, once every
-write below had been made and E had executed:
+**What the other teams saw.** The same view read as each account, once E had
+executed and before offer I was made:
 
 | Read as | Trade records returned | Of offers A to H |
 |---|---|---|
@@ -1603,7 +1612,7 @@ cancelled mirror that ends a trade it is not party to, even where its own
 action ended it: the commissioner's read lacks the mirrors its own uphold of D
 and veto of G wrote.
 
-#### 7.9.2 An approval is a vote, and is distinct from abstaining
+#### 7.9.2 An approval is recorded apart from abstaining, and decided nothing
 
 **Observed.** Team 3, an ordinary member party to nothing, posted the bundle's
 `TRADE_UPHOLD` against trade C, which was in review:
@@ -1630,12 +1639,14 @@ after   {"4": "ACCEPTED", "1": "ACCEPTED", "3": "APPROVED"}
 So the tally holds three values: a party's `ACCEPTED`, and a voter's `APPROVED`
 or `VETOED`. A team that has not voted has **no key**, which is what abstention
 reads as. `TRADE_UPHOLD` is the client's name for the write and `APPROVED` the
-value it leaves.
+value it leaves. That difference is in the record only: in the probes below an
+approval changed no outcome that abstaining would have left differently.
 
 | Probe | Result |
 |---|---|
 | Team 1 approved G, then vetoed it | Both `200`. Team 1's entry moved from `APPROVED` to `VETOED`, and with a threshold of one the veto ended the trade at once. The latest vote is the one that counts |
 | Every team outside E approved it, team 2 through the commissioner acting as its owner | Both `200`. The tally read `APPROVED` for both and E stayed in review until its deadline. Unanimous approval does not end review early |
+| With `vetoVotesRequired` at 2, team 4 offered I (`f3c7c0c8`) to team 1, which accepted. Team 3 approved, team 2 vetoed through the commissioner acting as its owner, then team 1 vetoed | All `200`. After one veto the trade stayed in review; the second ended it, the mirror reading `{"4": "ACCEPTED", "1": "VETOED", "3": "APPROVED", "2": "VETOED"}`. An approval does not offset a veto |
 | Team 1 voted on G after G had ended | `409 TRAN_NOT_FOUND`, "Transaction with ID b9ff86a2-… could not be found." |
 | Team 3 sent `TRADE_UPHOLD` with `isLeagueManager: true` | `401 AUTH_NOT_LEAGUE_MANAGER`, "This action can only be performed by the League Manager." |
 
@@ -1729,12 +1740,18 @@ enough.
 
 **Untested:** whether the trigger is the kickoff or the player's lock, which
 were the same instant here; the boundary case of a window ending at a kickoff;
-and a period whose last game is not on a Monday.
+a trade accepted after one of its players' games has already started; and a
+period whose last game is not on a Monday.
 
-So **`processDate` is the only source for when a trade under review will
-execute.** It is not computable from the settings in season, and it is carried
-by the pending record and the mirror that resolves the trade, never by the
-acceptance record in the history.
+**Inferred: a deferred trade executes at its deferred `processDate`.** E
+executed at an undeferred one, and D and H were upheld before theirs. C and F
+were left in review for 03:00 EDT on October 6 and had not resolved when this
+was written. Reading them after that is what would establish it.
+
+The deadline is carried by the pending record and by the mirror that resolves
+the trade, never by the acceptance record in the history, and in season it is
+not computable from the settings. So `processDate` is the only source for when
+a trade under review is due to execute.
 
 ## 8. The activity feed
 
@@ -1813,7 +1830,7 @@ Named so none of it is mistaken for established.
 | A trade a league manager upheld | Every other outcome is now observed (§7.5, §7.6, and a lapse in §11.9). `TRADE_UPHOLD` has still never been sent | Whether it produces a record shape the observed paths do not. **Taken up on October 4, 2026** in §7.9.3: it executes the trade at once, and its mirror carries the commissioner's flag and SWID |
 | A claim carrying a bid, processed | §7.7 cancelled its claim rather than leave it to run, so that the settings it needed could be restored the same day | Whether `transactionCounter.acquisitionBudgetSpent` advances, and what a losing bid leaves behind |
 | A veto tally needing three or more votes | Four teams cap `vetoVotesRequired` at 2 (§4.9), so this league cannot stage one | Nothing: §7.6 answers how a tally reads. What stays open is what the ceiling is a function of, which needs a league of another size |
-| The withdraw and veto paths | Their shapes are recovered in §7.3 but were not sent | Nothing here; they belong to `OQ-ESPN-02` |
+| The withdraw and veto paths | Their shapes are recovered in §7.3 but were not sent | Nothing here; they belong to `OQ-ESPN-02`. Both have since been sent: §7.3.1, §7.5 and §7.9 |
 | Postponement, cancellation, relocation, rescheduling | No such NFL game existed, and the schedule document carries no status field that would express one | The four disruption cases the canonical game record has to represent. A start time ESPN has not set yet, §4.5, is a game not scheduled rather than one moved, and covers none of them |
 | A decided matchup | Preseason: `winner` read `UNDECIDED` on all 28 | What the won, lost and tied tokens are, and whether a tie is one of them |
 | A playoff matchup | Periods 15 and 16 hold none before the bracket is set | `playoffTierType` beyond `NONE`, and how a two-week round reports its weeks |
