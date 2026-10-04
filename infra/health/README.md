@@ -64,7 +64,7 @@ it. A scheduler that drops the job, or a gateway wedged after startup, stays
 until the owner asks.
 
 A run is the scheduler handing the wake to the gateway, and it ends once the
-gateway has accepted it, in under a second. Whether the turn that follows
+gateway has accepted it. Whether the turn that follows
 reaches the model and finishes is not part of it, and nothing here alarms on
 that: a turn has no promised cadence of its own, and the wake runs in the
 owner's conversation, whose history already carries token counts, so they
@@ -77,13 +77,14 @@ leaves the deadline measured from the gateway's start alone, which pages at
 once on a gateway that has been up a while and lets the restart the remedy
 names clear it.
 
-Its floor is the later of the wake's last run and the gateway's start, because
-a gateway that has only just started has not yet run the wake it owes. Without
-that, a deploy or reboot after an outage would page before the wake had a chance
-to run. A wake declared in the configuration but missing from the scheduler
-reads as never run, and pages once a cadence has passed since that start.
-Nothing here raises the cadence to shorten detection: the wake does real work,
-and what it costs is a scheduling decision rather than a monitoring one.
+Its floor is the later of the wake's last `ok` run and the gateway's start,
+because a gateway that has only just started has not yet run the wake it owes.
+Without that, a deploy or reboot after an outage would page before the wake had
+a chance to run. A wake declared in the configuration but missing from the
+scheduler reads as never run, and pages once a cadence and its grace have
+passed since that start. Nothing here raises the cadence to shorten detection:
+the wake does real work, and what it costs is a scheduling decision rather than
+a monitoring one.
 
 Both credential alarms are measured against the wake's own deadline rather than
 against a window of their own. The runtime writes that store on a turn, so the

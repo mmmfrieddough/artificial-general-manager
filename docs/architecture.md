@@ -2387,9 +2387,7 @@ The following are not silently resolved here:
   source polling cadence, identity fallback, and Fantasy Data MCP schemas;
 - runtime phase-field capability, and whether the pinned scheduler's firing,
   stagger, retry, and overdue-at-startup behavior match its documentation;
-- whether the pinned release exposes readable last-run and last-turn state to a
-  host-side collector, which decides whether ADR 0039 needs one external check
-  or two, plus the collector cadence, grace windows, and alarm thresholds;
+- the liveness collector's cadence, grace windows, and alarm thresholds;
 - degraded-projection behavior at a final consequential deadline;
 - executable trade-counter support;
 - exact autonomous-write allowlist entries;
