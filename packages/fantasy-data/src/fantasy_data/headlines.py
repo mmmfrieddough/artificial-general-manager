@@ -73,12 +73,19 @@ def _published(value: Any) -> datetime | None:
 def _headline(item: dict[str, Any]) -> Headline:
     clubs: list[str] = []
     athletes: list[TaggedAthlete] = []
-    for category in item.get("categories") or ():
+    categories = item.get("categories")
+    for category in categories if isinstance(categories, list) else ():
         if not isinstance(category, dict):
             continue
-        if category.get("type") == "team":
-            abbreviation = (category.get("team") or {}).get("abbreviation")
-            if isinstance(abbreviation, str) and abbreviation not in clubs:
+        team = category.get("team")
+        if category.get("type") == "team" and isinstance(team, dict):
+            abbreviation = team.get("abbreviation")
+            # Rendered unquoted, so anything but a bare code is not one.
+            if (
+                isinstance(abbreviation, str)
+                and abbreviation.isalnum()
+                and abbreviation not in clubs
+            ):
                 clubs.append(abbreviation)
         elif category.get("type") == "athlete":
             athlete_id, name = category.get("athleteId"), category.get("description")

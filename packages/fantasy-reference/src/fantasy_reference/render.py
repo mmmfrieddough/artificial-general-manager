@@ -640,9 +640,10 @@ def _tape_block(
     return lines
 
 
-_SUMMARY = 140
-"""Characters of ESPN's summary shown. Most run shorter, and the role or
-availability fact a headline only names usually sits in the summary."""
+_SUMMARY = 260
+"""Characters of ESPN's summary shown, which holds the longest ESPN has been seen
+to write. The role or availability fact a headline only names usually sits in
+the summary, often with the source it came from at the end."""
 
 _TAGGED = 5
 """Players named per headline. A roundup tags every player it mentions, and a
@@ -652,7 +653,7 @@ weekly inactives story tags thirty."""
 def _summary(value: str) -> str:
     single_line = " ".join(value.split())
     if len(single_line) > _SUMMARY:
-        single_line = single_line[:_SUMMARY].rstrip() + "..."
+        single_line = single_line[:_SUMMARY].rsplit(" ", 1)[0] + "..."
     return _text(single_line)
 
 

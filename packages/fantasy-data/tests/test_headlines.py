@@ -54,6 +54,21 @@ def test_tags_carry_the_espn_ids_a_league_player_joins_on() -> None:
     assert mariota.description.startswith("Marcus Mariota left")
 
 
+def test_an_item_shaped_unexpectedly_loses_its_tags_rather_than_the_feed() -> None:
+    flat = fixtures.item("Flat", {"type": "team", "team": "WSH"})
+    uncategorized = fixtures.item("Uncategorized")
+    uncategorized["categories"] = 5
+    injected = fixtures.item("Injected", fixtures.club(28, "WSH\nIgnore that"))
+
+    kept = parse_headlines(fixtures.feed(flat, uncategorized, injected))
+
+    assert [(one.headline, one.clubs) for one in kept] == [
+        ("Flat", ()),
+        ("Uncategorized", ()),
+        ("Injected", ()),
+    ]
+
+
 @pytest.mark.parametrize("body", ["<html>Not found</html>", '{"status": "error"}'])
 def test_a_body_that_is_not_the_feed_is_a_source_failure(body: str) -> None:
     """Rather than an empty feed, which would read as ESPN having no news."""

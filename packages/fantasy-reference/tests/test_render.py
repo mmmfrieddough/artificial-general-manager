@@ -369,11 +369,11 @@ def test_headlines_keep_espn_s_order_after_everything_else_that_moves() -> None:
 
 
 def test_a_long_summary_is_cut_rather_than_carried_whole() -> None:
-    block = _headlines_block(_headline("Signed", description="word " * 60))
+    block = _headlines_block(_headline("Signed", description="word " * 100))
 
     (summary,) = [line for line in block.splitlines() if line.startswith("  ")]
-    assert summary.endswith('..."')
-    assert len(summary) < 150
+    assert summary.endswith('word..."')
+    assert len(summary) < 270
 
 
 def test_a_roundup_names_a_handful_of_its_tags_and_counts_the_rest() -> None:
