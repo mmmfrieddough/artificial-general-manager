@@ -63,10 +63,6 @@ def typical_miss(position: Position, projection: float) -> float:
     return math.sqrt(MISS_VARIANCE[position] * scaled)
 
 
-def _scaled(result: PeriodResult) -> float:
-    return result.difference / typical_miss(result.position, result.projection)
-
-
 def largest_surprises(
     results: Sequence[PeriodResult], *, count: int = SURPRISES_PER_DIRECTION
 ) -> Surprises:
@@ -78,7 +74,8 @@ def largest_surprises(
     """
 
     def furthest(result: PeriodResult) -> tuple[float, float, int]:
-        return (-abs(_scaled(result)), -abs(result.difference), result.player_id)
+        scaled = result.difference / typical_miss(result.position, result.projection)
+        return (-abs(scaled), -abs(result.difference), result.player_id)
 
     above = sorted((r for r in results if r.difference > 0), key=furthest)
     below = sorted((r for r in results if r.difference < 0), key=furthest)

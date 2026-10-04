@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from enum import Enum
 
 from espn_fantasy import (
+    POSITION_NAMES,
     League,
     LeagueSchedule,
     NflSeasonSchedule,
@@ -77,15 +78,9 @@ megabytes of it. Who holds each player is read with the turn's own figures."""
 EVERY_PLAYER = ("FREEAGENT", "WAIVERS", "ONTEAM")
 
 POSITIONS = {
-    1: Position.QB,
-    2: Position.RB,
-    3: Position.WR,
-    4: Position.TE,
-    5: Position.K,
-    16: Position.DST,
+    position_id: Position(name.replace("/", ""))
+    for position_id, name in POSITION_NAMES.items()
 }
-"""ESPN's `defaultPositionId`, which is a different space from the lineup slot
-ids beside it."""
 
 
 class DatasetState(Enum):
@@ -257,9 +252,12 @@ def _period_result(
     position = POSITIONS.get(player.default_position_id)
     projection = _projected(player, season=season, scoring_period=scoring_period)
     actual = player.weekly_result(season=season, scoring_period=scoring_period)
-    if position is None or projection is None or actual is None:
-        return None
-    if actual.points is None:
+    if (
+        position is None
+        or projection is None
+        or actual is None
+        or actual.points is None
+    ):
         return None
     return PeriodResult(
         player_id=player.player_id,
