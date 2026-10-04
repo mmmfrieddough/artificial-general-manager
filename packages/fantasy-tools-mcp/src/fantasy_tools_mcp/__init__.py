@@ -6,9 +6,11 @@ answer rather than the figures an answer was computed from, so a pool larger
 than one tool result and a kickoff no read publishes are both reachable.
 """
 
+import logging
+import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from importlib.metadata import version
 from typing import Any
@@ -43,6 +45,7 @@ from fantasy_engine import (
     FORMULA_VERSION,
     NEAR_MISS,
     SURPLUS_FLOOR,
+    WORKING_BOUNDS,
     AvailablePlayer,
     BaselineError,
     BindingDeadline,
@@ -67,10 +70,12 @@ from fantasy_engine import (
     RosterChange,
     RosterPlayer,
     Scenario,
+    SearchSide,
     SeasonProjection,
     Standing,
     TradeCheck,
     TradedPlayer,
+    TradePackage,
     TradeTeam,
     TransactionCheck,
     TransactionPlayer,
@@ -84,6 +89,7 @@ from fantasy_engine import (
     calibrate_baselines,
     compare_lineup_scenarios,
     convert_preseason_projections,
+    enumerate_trade_packages,
     evaluate_trade,
     optimize_current_lineup,
     rank_available_players,
@@ -113,6 +119,8 @@ from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
 
 SERVICE = "fantasy-tools-mcp"
+
+_logger = logging.getLogger(__name__)
 
 BOARD_POSITIONS = {
     1: Position.QB,
@@ -380,6 +388,27 @@ class TeamOutcomeRow:
 class TradeReport:
     check: TradeCheckRow
     teams: tuple[TeamOutcomeRow, ...]
+
+
+@dataclass(frozen=True)
+class CounterpartyRow:
+    team_id: int
+    thin: tuple[str, ...]
+    offered: tuple[int, ...]
+    wanted: tuple[int, ...]
+    unpriced: int
+    locked_out: int
+
+
+@dataclass(frozen=True)
+class PackageSearchReport:
+    packages: tuple[TradePackage, ...]
+    counterparties: tuple[CounterpartyRow, ...]
+    owner_thin: tuple[str, ...]
+    weeks: tuple[int, ...]
+    locked_out: int
+    truncated: int
+    past_deadline: bool
 
 
 @dataclass(frozen=True)
@@ -1052,6 +1081,36 @@ def _coverage_of(
 
 
 @dataclass(frozen=True)
+class LeagueReads:
+    """Every roster in the league, read once against one reading of the clock."""
+
+    league: League
+    schedule: NflSeasonSchedule
+    period: int
+    rosters: tuple[Roster, ...]
+    teams: Mapping[int, LineupReads]
+    coverage: CoverageReads
+
+
+@dataclass(frozen=True)
+class SearchReads:
+    """The league facts a trade search is run against."""
+
+    teams: Mapping[int, LineupReads]
+    games: Mapping[int, Mapping[int, PlayerGame | None]]
+    """The game each rostered player's trade lock is read from, by team."""
+
+    starting: Mapping[int, int]
+    capacity: int
+    trades_close: datetime
+    arrivals: tuple[LineupCandidate, ...]
+    """Every rostered player as the roster receiving him would find him."""
+
+    coverage: CoverageReads
+    horizon: Horizon
+
+
+@dataclass(frozen=True)
 class TradeReads:
     """The league facts a trade is evaluated against."""
 
@@ -1106,6 +1165,49 @@ def _coverage_grid(
 
 def _demanded(required: Mapping[Position, int]) -> dict[str, int]:
     return {position.value: seats for position, seats in required.items()}
+
+
+def _named_positions(positions: Sequence[Position]) -> tuple[str, ...]:
+    return tuple(position.value for position in positions)
+
+
+def _search_side(reads: SearchReads, team_id: int) -> SearchSide:
+    return SearchSide(
+        team_id=team_id,
+        players=reads.teams[team_id].players,
+        coverage=reads.coverage.teams[team_id],
+        games=reads.games[team_id],
+    )
+
+
+def _counterparties(
+    reads: SearchReads, team_id: int, named: Sequence[int] | None
+) -> tuple[int, ...]:
+    """Who to search against, refusing a team this league does not field.
+
+    Your own team is not one of them: a trade has two sides, and a search
+    answering about one roster twice would price both halves of it against
+    itself.
+    """
+    fields = sorted(reads.teams)
+    listed = ", ".join(str(other) for other in fields)
+    if team_id not in reads.teams:
+        raise ValueError(
+            f"this installation is bound to team {team_id}, which this league "
+            f"does not field; it fields {listed}"
+        )
+    if named is None:
+        return tuple(other for other in fields if other != team_id)
+    wanted = sorted(set(named))
+    if missing := [other for other in wanted if other not in reads.teams]:
+        raise ValueError(
+            "this league fields no team "
+            + ", ".join(str(other) for other in missing)
+            + f"; it fields {listed}"
+        )
+    if team_id in wanted:
+        raise ValueError(f"team {team_id} is your own, so it is not a counterparty")
+    return tuple(wanted)
 
 
 def _price_pool(
@@ -1468,21 +1570,9 @@ def build_server(
         so the flag carried for each player here is the one for the move this
         trade makes of him.
         """
-        league = await league_of(installation)
-        period = _period(league)
-        rosters = await read_rosters(
-            espn,
-            season=installation.season,
-            league_id=installation.league_id,
-            scoring_period=period,
-        )
-        schedule = await read_nfl_season_schedule(espn, season=installation.season)
-        coverage = _coverage_of(
-            league, rosters, schedule, weeks=weeks, now=datetime.now(UTC)
-        )
-        teams = {
-            roster.team_id: lineup_reads(league, roster, schedule) for roster in rosters
-        }
+        read = await league_reads(installation, weeks=weeks)
+        league, schedule, period = read.league, read.schedule, read.period
+        rosters, teams, coverage = read.rosters, read.teams, read.coverage
         for side in sides:
             if side.team_id not in teams:
                 raise ValueError(
@@ -1587,6 +1677,75 @@ def build_server(
                 **coverage.named_players,
                 **_named_all(found.values(), schedule),
             },
+        )
+
+    async def league_reads(installation: Installation, *, weeks: int) -> LeagueReads:
+        league = await league_of(installation)
+        period = _period(league)
+        rosters = await read_rosters(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            scoring_period=period,
+        )
+        schedule = await read_nfl_season_schedule(espn, season=installation.season)
+        return LeagueReads(
+            league=league,
+            schedule=schedule,
+            period=period,
+            rosters=tuple(rosters),
+            teams={
+                roster.team_id: lineup_reads(league, roster, schedule)
+                for roster in rosters
+            },
+            coverage=_coverage_of(
+                league, rosters, schedule, weeks=weeks, now=datetime.now(UTC)
+            ),
+        )
+
+    async def search_of(installation: Installation, *, weeks: int) -> SearchReads:
+        """Every roster in the league, as a trade search needs them.
+
+        Nothing is read from the pool: every player a package can move is held
+        by somebody already.
+        """
+        read = await league_reads(installation, weeks=weeks)
+        league, schedule, period = read.league, read.schedule, read.period
+        rosters, teams, coverage = read.rosters, read.teams, read.coverage
+        return SearchReads(
+            teams=teams,
+            games={
+                roster.team_id: {
+                    entry.player.player_id: _game_for(
+                        schedule,
+                        entry.player,
+                        scoring_period=period,
+                        locked=entry.player.trade_locked,
+                    )
+                    for entry in roster.entries
+                    if entry.lineup_slot_id != INJURED_RESERVE_SLOT
+                }
+                for roster in rosters
+            },
+            starting=league.roster.starting_slot_counts,
+            capacity=league.roster.roster_capacity,
+            trades_close=league.trade.deadline,
+            arrivals=tuple(
+                replace(player, slot=BENCH_SLOT)
+                for reads in teams.values()
+                for player in reads.players
+            ),
+            coverage=coverage,
+            horizon=Horizon(
+                periods=coverage.periods,
+                current_period=period,
+                required=coverage.required,
+                arriving=tuple(
+                    replace(player, slot=BENCH_SLOT)
+                    for players in coverage.teams.values()
+                    for player in players
+                ),
+            ),
         )
 
     async def picks_of(installation: Installation) -> tuple[DraftedPick, ...]:
@@ -2302,6 +2461,111 @@ def build_server(
                 )
                 for outcome in evaluated.teams
             ),
+        )
+
+    @server.tool()
+    async def fantasy_enumerate_trade_packages(
+        counterparty_team_ids: Sequence[int] | None = None,
+        weeks: int = DEFAULT_HORIZON_WEEKS,
+    ) -> PackageSearchReport:
+        """Which trades are worth pricing exactly, out of every one the league
+        allows.
+
+        Two rosters offer more exchanges than anything can evaluate, so this
+        builds the 1-for-1, 2-for-1, 1-for-2 and 2-for-2 packages a bounded
+        shortlist supports and returns the few worth taking further. Every team
+        but yours unless `counterparty_team_ids` names some. A package is two
+        halves, yours as `owner` and theirs as `counterparty`, and each names
+        what that side `sends`: one side's sends are what the other receives.
+        `counterparties` is one row per team searched, not a list of trades. An
+        empty `packages` is an ordinary answer rather than a failure: a league
+        where nobody is short of anything you can spare holds no trade, and
+        reporting one would be inventing it.
+
+        Each side is offered only players at a position the other is thin at,
+        which `fantasy_survey_positional_market` computes and `owner_thin` and
+        each counterparty's `thin` repeat here: where a roster is one deep or
+        short in some week ahead at a position the lineup demands a dedicated
+        start at. What comes back is packages both sides gain from, in points or
+        in `exposure` falling. `exposure` is how far a roster sits from having
+        somebody spare at every one of those positions, added over the weeks the
+        horizon covers, and it is where a surplus one team cannot start becomes
+        worth something to a team that cannot field one at all. A package the
+        counterparty gains nothing either way from is dropped rather than
+        offered.
+
+        `gain` is the best lineup the resulting roster could be set to against
+        the best one that side can set now, on this period's projections alone,
+        which is what `fantasy_evaluate_trade` answers with. It is that tool's
+        figure for the same package rather than an estimate of it, so what this
+        adds is the whole resulting roster: the seats, the moves to reach them,
+        the legality of the exchange, and the coverage week by week rather than
+        one number for it. A side with a negative `gain` is one the package
+        leaves worse off this week and deeper across the weeks ahead, and
+        nothing here weighs those against each other. `drops_required` is what
+        a side must drop to fit what arrives, priced nowhere here: name the
+        drops to that tool and the package is priced with them in.
+
+        `truncated` counts packages the bounds left out, unsolved or cut from a
+        full answer. Zero means `packages` is the whole of what the search
+        found; a nonzero one says there was more, not that it was better.
+        `locked_out` counts players whose trade has locked, yours at the top and
+        each counterparty's in its row. While games are in progress that is
+        most of a roster, and an empty answer then means search again once they
+        finish rather than that no trade exists. A counterparty whose
+        `unpriced` covers every asset is one the search could not read, ESPN
+        publishing no projection for a player in a lineup it would be read
+        across, rather than one with nothing to trade. `offered` and `wanted`
+        are the shortlists each side was built from, and an exact package
+        outside what came back can still be evaluated by naming those players.
+        """
+        installation = read_installation()
+        _refuse_unsupported_horizon(weeks)
+        reads = await search_of(installation, weeks=weeks)
+        against = _counterparties(reads, installation.team_id, counterparty_team_ids)
+        started = time.perf_counter()
+        found = enumerate_trade_packages(
+            _search_side(reads, installation.team_id),
+            [_search_side(reads, team_id) for team_id in against],
+            arrivals=reads.arrivals,
+            horizon=reads.horizon,
+            starting_slots=reads.starting,
+            capacity=reads.capacity,
+            now=reads.coverage.now,
+            trades_close=reads.trades_close,
+        )
+        _logger.info(
+            "trade packages searched",
+            extra={
+                "league_id": installation.league_id,
+                "team_id": installation.team_id,
+                "weeks": weeks,
+                "counterparties": len(against),
+                "bounds": asdict(WORKING_BOUNDS),
+                **asdict(found.tally),
+                "truncated": found.truncated,
+                "returned": len(found.packages),
+                "seconds": round(time.perf_counter() - started, 3),
+            },
+        )
+        return PackageSearchReport(
+            packages=found.packages,
+            counterparties=tuple(
+                CounterpartyRow(
+                    team_id=row.team_id,
+                    thin=_named_positions(row.thin),
+                    offered=row.offered,
+                    wanted=row.wanted,
+                    unpriced=row.unpriced,
+                    locked_out=row.locked_out,
+                )
+                for row in found.counterparties
+            ),
+            owner_thin=_named_positions(found.owner_thin),
+            weeks=reads.coverage.periods,
+            locked_out=found.locked_out,
+            truncated=found.truncated,
+            past_deadline=found.past_deadline,
         )
 
     @server.tool()

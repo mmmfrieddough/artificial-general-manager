@@ -28,7 +28,7 @@ from mcp.types import CallToolResult
 
 LOCKED_QUARTERBACK, RUNNER, FLEX_RUNNER = 101, 102, 103
 BENCH_RUNNER, BENCH_RECEIVER, RESERVE_RUNNER = 104, 105, 106
-RIVAL_FLEX_RECEIVER, RIVAL_BENCH_RECEIVER = 203, 204
+RIVAL_FLEX_RECEIVER, RIVAL_BENCH_RECEIVER, RIVAL_LAST_RECEIVER = 203, 204, 205
 WEEKS = 17
 """Every season projection in the fixture is this week's, seventeen times."""
 
@@ -47,6 +47,19 @@ def trade_locked_receiver(monkeypatch: pytest.MonkeyPatch) -> None:
     for _, entry in league_fixture.ROSTERS[OTHER_TEAM_ID]:
         if entry["id"] == RIVAL_FLEX_RECEIVER:
             monkeypatch.setitem(entry, "tradeLocked", True)
+
+
+def seated_league() -> dict[str, Any]:
+    """The same league with a receiver seat of its own.
+
+    The fixture's lineup starts a quarterback, a runner and a flex, so no seat
+    demands a receiver and a roster carrying one is short of nothing. A search
+    reads where a team is thin from the seats its lineup demands, so without
+    this the two rosters have nothing either of them needs.
+    """
+    return league_body(
+        lineup_slot_counts={"0": 1, "2": 1, "4": 1, "23": 1, "20": 2, "21": 1}
+    )
 
 
 def closed_league() -> dict[str, Any]:
@@ -341,3 +354,81 @@ def test_another_team_is_priced_the_same_way_as_your_own() -> None:
     assert report["lineup"]["total_points"] == pytest.approx((290 + 195 + 185) / WEEKS)
     assert costs[RIVAL_FLEX_RECEIVER] == pytest.approx((185 - 20) / WEEKS)
     assert costs[RIVAL_BENCH_RECEIVER] == pytest.approx(0.0)
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_search_offers_a_bench_runner_for_the_receiver_it_can_start() -> None:
+    # The season figure beside the weekly one would make every figure here
+    # seventeen times too large, and the other team is the counterparty by
+    # default rather than by being named.
+    report = call("fantasy_enumerate_trade_packages", seated_league())
+    package = report["packages"][0]
+
+    assert package["owner"]["sends"] == [BENCH_RUNNER]
+    assert package["counterparty"]["sends"] == [RIVAL_FLEX_RECEIVER]
+    assert package["owner"]["gain"] == pytest.approx((185 - 90) / WEEKS)
+    assert package["counterparty"]["gain"] == pytest.approx((100 - 185) / WEEKS)
+    assert report["owner_thin"] == ["QB", "WR"]
+    assert report["counterparties"][0]["team_id"] == OTHER_TEAM_ID
+    assert report["counterparties"][0]["thin"] == ["QB", "RB"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_neither_a_reserved_player_nor_a_locked_one_is_ever_offered() -> None:
+    # The quarterback's game has started and the runner is held beside the
+    # roster rather than in it, so no package the search builds can carry
+    # either. ESPN reports the reserve place and the kickoff separately.
+    report = call("fantasy_enumerate_trade_packages", seated_league())
+    offered = report["counterparties"][0]["offered"]
+
+    assert sorted(offered) == [RUNNER, FLEX_RUNNER, BENCH_RUNNER]
+    assert (LOCKED_QUARTERBACK not in offered) and (RESERVE_RUNNER not in offered)
+    assert report["locked_out"] == 1
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_player_neither_side_gains_from_does_not_make_a_second_package() -> None:
+    # The other team's last receiver adds nothing to either lineup, so the
+    # bench receiver with him is the bench receiver alone written longer. Both
+    # score the same for both sides, and only the smaller one comes back.
+    report = call("fantasy_enumerate_trade_packages", seated_league())
+    exchanges = [
+        (package["owner"]["sends"], package["counterparty"]["sends"])
+        for package in report["packages"]
+    ]
+
+    assert ([BENCH_RUNNER], [RIVAL_BENCH_RECEIVER]) in exchanges
+    assert (
+        [BENCH_RUNNER],
+        [RIVAL_BENCH_RECEIVER, RIVAL_LAST_RECEIVER],
+    ) not in exchanges
+
+
+@pytest.mark.usefixtures("configured", "trade_locked_receiver")
+def test_a_receiver_espn_has_locked_out_of_a_trade_is_never_asked_for() -> None:
+    # He is the best receiver the other roster holds, and his trade flag is the
+    # one that decides it: his kickoff is still ahead and ESPN reports him
+    # movable into a lineup. The count is per roster, so it is the
+    # counterparty's rather than the owner's.
+    report = call("fantasy_enumerate_trade_packages", seated_league())
+
+    assert RIVAL_FLEX_RECEIVER not in report["counterparties"][0]["wanted"]
+    assert (report["locked_out"], report["counterparties"][0]["locked_out"]) == (1, 1)
+    assert all(
+        RIVAL_FLEX_RECEIVER not in package["counterparty"]["sends"]
+        for package in report["packages"]
+    )
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_league_that_has_stopped_accepting_trades_searches_nothing() -> None:
+    report = call("fantasy_enumerate_trade_packages", closed_league())
+
+    assert report["past_deadline"]
+    assert (report["packages"], report["counterparties"]) == ([], [])
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_counterparty_this_league_does_not_field_is_refused() -> None:
+    with pytest.raises(ToolError, match="fields no team 99; it fields 1, 2"):
+        call("fantasy_enumerate_trade_packages", counterparty_team_ids=[99])

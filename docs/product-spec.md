@@ -168,8 +168,9 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
 3. Generate bounded 1-for-1, 2-for-1, 1-for-2, and 2-for-2 packages, disclose
    truncation, and evaluate complete resulting rosters. Initial working bounds
    are eight candidate assets, five packages per counterparty, ten exact
-   package reviews, and five presented results, subject to latency and pruning-quality
-   validation.
+   package reviews, and five presented results, and the search itself prices at
+   most thirty-two packages of each shape per counterparty, all subject to
+   latency and pruning-quality validation.
 4. Prefer mutually plausible offers over one-sided value extraction and
    permit a no-trade result.
 5. Enter from an owner request, an identified opportunity, or the optional

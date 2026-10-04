@@ -12,7 +12,7 @@ has to. A package that wins the week it is made can be the one that empties a
 position in the next, and no projection says so.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum, auto
@@ -345,14 +345,16 @@ def evaluate_trade(
         current = optimize_current_lineup(
             team.players, starting_slots=starting_slots, now=now
         )
-        lineup = None
+        lineup, gain = None, None
         coverage: tuple[CoverageChange, ...] = ()
         if check.legal:
             gone = team.sends | team.drops
             arriving = sorted(other.sends | team.adds)
-            lineup = optimize_current_lineup(
-                [player for player in team.players if player.player_id not in gone]
-                + [pool[player_id] for player_id in arriving],
+            lineup, gain = price_exchange(
+                team.players,
+                current.total_points,
+                gone=gone,
+                arriving=[pool[player_id] for player_id in arriving],
                 starting_slots=starting_slots,
                 now=now,
             )
@@ -375,17 +377,40 @@ def evaluate_trade(
                 open_spots_after=left[team.team_id],
                 current=current,
                 lineup=lineup,
-                gain=(
-                    None
-                    if lineup is None
-                    or lineup.total_points is None
-                    or current.total_points is None
-                    else lineup.total_points - current.total_points
-                ),
+                gain=gain,
                 coverage=coverage,
             )
         )
     return TradeEvaluation(check=check, teams=tuple(outcomes))
+
+
+def price_exchange(
+    players: Sequence[LineupCandidate],
+    current: float | None,
+    *,
+    gone: Container[int],
+    arriving: Sequence[LineupCandidate],
+    starting_slots: Mapping[int, int],
+    now: datetime,
+) -> tuple[OptimalLineup, float | None]:
+    """The best lineup an exchange leaves this side, and what it gains by it.
+
+    `current` is what the best lineup this side can set now is projected for.
+    Both are read on `total_points`, the whole projected total, rather than on
+    the seat-level figures beside it, which cover what a decision can still
+    reach and so cover different seats on each roster. Nothing comes back for
+    the gain where either total is withheld.
+    """
+    lineup = optimize_current_lineup(
+        [player for player in players if player.player_id not in gone] + list(arriving),
+        starting_slots=starting_slots,
+        now=now,
+    )
+    return lineup, (
+        None
+        if lineup.total_points is None or current is None
+        else lineup.total_points - current
+    )
 
 
 def _coverage_changes(
