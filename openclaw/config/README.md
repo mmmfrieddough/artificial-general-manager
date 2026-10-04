@@ -287,6 +287,16 @@ compacted before that message is answered instead, so that message waits.
 fits the result to a budget, and audits that its required sections survive,
 where `default` accumulates until a hard cut drops whatever comes last.
 
+The summary is written by `gpt-5.6-luna` rather than the conversation's own
+model: on the deployed host's history it compacted in 55 to 62 seconds against
+73 to 93. `keepRecentTokens` is 30,000 against the release's 20,000. It is the
+recent history kept word for word, tool results included, and the cut falls on
+a turn boundary, so a turn larger than the budget keeps nothing: the host's
+old history, whose recent turns carried 60,000-character results, kept no
+message at either figure, while a session on the reshaped reads kept its last
+six exchanges at 30,000. Raising it raises what each compaction resets to, so
+compaction comes sooner.
+
 There is no reserve to set. The release stopped accepting
 `compaction.reserveTokens`, raises the runtime's own figure to a floor of
 20,000, and caps it at a quarter of the route budget, so compaction fires at
