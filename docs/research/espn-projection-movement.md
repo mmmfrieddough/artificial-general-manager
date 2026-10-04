@@ -259,6 +259,15 @@ This rests on one season at one decision point.
 
 ## 7. Choosing bench holds
 
+**Derived.** Below the line, before weeks 3 to 11, each point of next-game
+projection raises the chance of a starter-level rest of season by 5.1 (RB), 5.9
+(WR), 5.3 (TE) and 6.1 (QB) percentage points, from about 8% at 6 points below
+to 34 to 42% at less than 1 point below. On the reading of 3 or more later weeks
+projected as a starter it is 7 to 9 points. A single week is different: there,
+the higher of two players projected within a point outscores the other only
+52% of the time (`espn-projection-accuracy.md` §3). Over a rest of season the
+gap compounds.
+
 **Derived.** Ranking each week's below-the-line pool (RB and WR ranks 21 to 60,
 TE 9 to 20, QB 9 to 16, before weeks 3 to 11) by next-game projection gives an
 RB pick 2.24 and a WR pick 2.52 later weeks projected as a starter. A score

@@ -586,8 +586,10 @@ those slots:
   Upside sits mostly at RB and WR, which fill two starting slots each and
   nearly all of the FLEX; hold a QB or TE for upside only where the owner's
   starter there is weak.
-- Between candidates within a point or two a game, hold the one other managers
-  are likelier to claim. This is a judgement about the market, not a
+- Each point a game of projection is worth about 5 to 6 percentage points of
+  the chance of becoming a starter, so a gap of a point or more decides it.
+  Between candidates within about half a point a game, hold the one other
+  managers are likelier to claim. That is a judgement about the market, not a
   measurement: an unclaimed player can be picked up later if his projection
   rises, and a contested one cannot.
 - Replace a hold when a clearly better-projected candidate is worth what
