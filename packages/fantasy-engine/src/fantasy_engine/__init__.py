@@ -100,11 +100,7 @@ from .scarcity import (
     team_coverage,
 )
 from .surprise import (
-    MISS_VARIANCE,
-    SMALLEST_SCALED_PROJECTION,
-    SURPRISES_PER_DIRECTION,
     PeriodResult,
-    Surprises,
     largest_surprises,
     typical_miss,
 )
@@ -145,11 +141,8 @@ from .trade_search import (
 
 __all__ = [
     "FORMULA_VERSION",
-    "MISS_VARIANCE",
     "NEAR_MISS",
-    "SMALLEST_SCALED_PROJECTION",
     "SURPLUS_FLOOR",
-    "SURPRISES_PER_DIRECTION",
     "WORKING_BOUNDS",
     "AvailablePlayer",
     "BaselineError",
@@ -209,7 +202,6 @@ __all__ = [
     "SeasonProjection",
     "SlotGraph",
     "Standing",
-    "Surprises",
     "SurveySelection",
     "TeamOutcome",
     "Tier",

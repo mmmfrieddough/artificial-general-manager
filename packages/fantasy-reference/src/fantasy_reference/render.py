@@ -196,31 +196,40 @@ def _standings_block(teams: Sequence[Team], installation: Installation) -> list[
 
 
 def _holder(
-    player: Player, teams: Sequence[Team] | None, installation: Installation
+    current: Player | None, teams: Sequence[Team] | None, installation: Installation
 ) -> str:
-    if player.on_team_id == installation.team_id:
+    """Who holds him now, from this turn's figures. A read of a finished period
+    reports a different waiver status from the current one."""
+    if current is None:
+        return "holder not read"
+    if current.on_team_id == installation.team_id:
         return "your team"
-    if player.on_team_id == FREE_AGENCY:
-        return "available"
-    return _team_name(teams, player.on_team_id)
+    if current.on_team_id != FREE_AGENCY:
+        return _team_name(teams, current.on_team_id)
+    return "on waivers" if current.pool_status == "WAIVERS" else "free agent"
 
 
 def _surprise_line(
-    surprise: Surprise, teams: Sequence[Team] | None, installation: Installation
+    surprise: Surprise,
+    current: Player | None,
+    teams: Sequence[Team] | None,
+    installation: Installation,
 ) -> str:
     player, result = surprise.player, surprise.result
-    position = POSITION_NAMES.get(
-        player.default_position_id, f"position {player.default_position_id}"
-    )
+    actual, projection = round(result.actual, 1), round(result.projection, 1)
+    holder = _holder(current, teams, installation)
     return (
-        f"{position} {_text(player.name)}, {_holder(player, teams, installation)}:"
-        f" scored {_points(result.actual)}, projected {_points(result.projection)},"
-        f" {result.difference:+.1f}"
+        f"{POSITION_NAMES[player.default_position_id]} {_text(player.name)},"
+        f" {holder}: scored {_points(actual)}, projected {_points(projection)},"
+        f" {actual - projection:+.1f}"
     )
 
 
 def _surprise_block(
-    surprises: RecentSurprises, teams: Sequence[Team] | None, installation: Installation
+    surprises: RecentSurprises,
+    figures: Mapping[int, Player],
+    teams: Sequence[Team] | None,
+    installation: Installation,
 ) -> list[str]:
     period = surprises.scoring_period
     ordered = (
@@ -237,7 +246,10 @@ def _surprise_block(
     ):
         lines.append(heading)
         lines.extend(
-            _surprise_line(surprise, teams, installation) for surprise in chosen
+            _surprise_line(
+                surprise, figures.get(surprise.player.player_id), teams, installation
+            )
+            for surprise in chosen
         )
         if not chosen:
             lines.append("Nobody.")
@@ -745,7 +757,9 @@ def render(snapshot: Snapshot) -> str:
         blocks.append(_standings_block(snapshot.teams, snapshot.installation))
     if snapshot.surprises is not None and snapshot.installation is not None:
         blocks.append(
-            _surprise_block(snapshot.surprises, snapshot.teams, snapshot.installation)
+            _surprise_block(
+                snapshot.surprises, figures, snapshot.teams, snapshot.installation
+            )
         )
     if snapshot.roster is not None and snapshot.installation is not None:
         blocks.append(

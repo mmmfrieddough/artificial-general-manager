@@ -16,9 +16,12 @@ import pytest
 from espn_fantasy import Player, PlayerRead, StatKind
 from espn_fantasy.transport import EspnUnavailableError
 from fantasy_data import PageClient
+from fantasy_engine import PeriodResult, Position
 from fantasy_reference import DatasetState, SourceNote
 from fantasy_reference.assembly import (
     OFFICIAL_INACTIVES,
+    RecentSurprises,
+    Surprise,
     _dataset,
     _named_players,
     _official_inactives,
@@ -178,6 +181,20 @@ def test_a_player_the_tape_names_is_read_alongside_the_roster() -> None:
     tape = material([filed("trade", move(traded, sender=2, receiver=3))], now=RUN_AT)
 
     assert _named_players(None, pending(claimed), tape) == (traded, claimed)
+
+
+def test_a_surprising_player_is_read_with_the_turn_for_who_holds_him_now() -> None:
+    surprising = player(31, "Surprising Quarterback")
+    finished = PeriodResult(
+        player_id=31, position=Position.QB, projection=2.0, actual=20.0
+    )
+    surprises = RecentSurprises(
+        scoring_period=SCORING_PERIOD - 1,
+        above=(Surprise(surprising, finished),),
+        below=(),
+    )
+
+    assert _named_players(None, None, None, surprises) == (31,)
 
 
 def test_only_a_player_both_projected_and_scored_in_the_period_is_ranked() -> None:

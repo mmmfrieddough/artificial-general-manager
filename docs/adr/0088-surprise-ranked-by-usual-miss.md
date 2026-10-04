@@ -38,8 +38,6 @@ already keeps a small projection's small move near zero.
 
 ## Consequences
 
-- The variance constants live in the domain library, where the calibrated win
-  probability uses the same ones.
 - An available player who scored well past a tiny projection can take a place
   in the upper tail. That is intended: it is the player most likely to draw
   claims.

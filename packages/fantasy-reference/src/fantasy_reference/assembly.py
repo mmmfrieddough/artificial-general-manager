@@ -69,10 +69,10 @@ LIVE = 60.0
 """Seconds a roster, a projection, a score, or an outstanding claim is oriented
 from. Short enough that a lineup set a minute ago is not reported as it was."""
 
-FINISHED_PERIOD = 3600.0
+FINISHED_PERIOD = 21600.0
 """Seconds a finished period's results are oriented from. Only a stat correction
 moves one, and the read behind them carries the whole player pool, several
-megabytes of it."""
+megabytes of it. Who holds each player is read with the turn's own figures."""
 
 EVERY_PLAYER = ("FREEAGENT", "WAIVERS", "ONTEAM")
 
@@ -127,7 +127,8 @@ class Inactives:
 @dataclass(frozen=True, slots=True)
 class Surprise:
     player: Player
-    """Read for the finished period, though the team holding him is today's."""
+    """As read for the finished period, which says nothing current about who
+    holds him or whether he is on waivers."""
 
     result: PeriodResult
 
@@ -230,6 +231,7 @@ def _named_players(
     roster: Roster | None,
     pending: Sequence[Transaction] | None,
     tape: Tape | None,
+    surprises: RecentSurprises | None = None,
 ) -> tuple[int, ...]:
     """Every player this turn will name, so one read carries all their figures."""
     wanted = {entry.player.player_id for entry in roster.entries} if roster else set()
@@ -237,6 +239,10 @@ def _named_players(
         wanted.update(item.player_id for item in transaction.items)
     if tape is not None:
         wanted.update(tape.players)
+    if surprises is not None:
+        wanted.update(
+            one.player.player_id for one in (*surprises.above, *surprises.below)
+        )
     return tuple(sorted(wanted))
 
 
@@ -420,7 +426,7 @@ async def assemble(
 
     figures = None
     changes: Mapping[int, datetime] = {}
-    player_ids = _named_players(roster, pending, tape)
+    player_ids = _named_players(roster, pending, tape, surprises)
     if league is not None and player_ids:
         scoring_period = league.current_scoring_period
         figures = await _dataset(
