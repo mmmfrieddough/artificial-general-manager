@@ -276,6 +276,10 @@ remains. Convert it when immediate wins or coverage are needed, a deadline or
 resource expiration approaches, redundant depth can improve a starter, the
 playoff horizon dominates, or the speculative path no longer earns its slot.
 
+A bench slot held for future upside, and any bench slot with no other assigned
+purpose, holds the players likeliest to become starters for this roster, judged
+by ESPN's rest-of-season projection. STR-WF-ROSTER carries how.
+
 ### STR-PRIN-07 — Update from changed evidence, not isolated outcomes
 
 Reconsider a decision when relevant underlying evidence changes: availability,
@@ -567,6 +571,34 @@ acquisition cost, substitutes, weeks remaining, posture, and whether the
 triggering state has actually begun. Never transfer an absent starter's whole
 opportunity automatically or use contingent reasoning to override ESPN in a
 start/sit comparison.
+
+#### Holding for upside
+
+An upside hold is worth the chance he becomes a starter for this roster; the
+points he scores on the bench count for nothing. This is the projected part of
+contingent value: a hold whose upside waits on a triggering event, such as a
+starter's injury, is still judged on the terms above. Among candidates for
+those slots:
+
+- Judge by ESPN's rest-of-season projection, converted to expected points as
+  STR-EDGE-03 and ADR 0033 require. Across positions, compare how far each
+  sits below the starter level at his own position in this league, per game.
+  Upside sits mostly at RB and WR, which fill two starting slots each and
+  nearly all of the FLEX; hold a QB or TE for upside only where the owner's
+  starter there is weak.
+- Each point a game of projection is worth about 5 to 6 percentage points of
+  the chance of becoming a starter, so a gap of a point or more decides it.
+  Between candidates within about half a point a game, hold the one other
+  managers are likelier to claim. That is a judgement about the market, not a
+  measurement: an unclaimed player can be picked up later if his projection
+  rises, and a contested one cannot.
+- Replace a hold when a clearly better-projected candidate is worth what
+  acquiring him costs. Time already held is not a reason either way.
+- A hot start, a big game, an improving trend, week-to-week volatility, rising
+  usage, or beating the projection is not a reason to hold or add. At equal
+  projection none has been found to make a player likelier to become a
+  starter, because ESPN's projection already moves about as far as such results
+  justify on average (`docs/research/espn-projection-movement.md` §4 and §5).
 
 #### Trade-leverage and blocking acquisitions
 
@@ -1882,6 +1914,7 @@ The following remain open in `docs/open-questions.md`:
 | Processing run, post-clear window, and unattended plans | Newly authored August 1, 2026 from ESPN waiver documentation capture; no design-session antecedent | ADR 0034; Product WF-04, §5.6; `OQ-ESPN-01`, `OQ-ESPN-05` |
 | Recent-result surprise, and news, opinion, and ownership as background context | Newly authored August 1, 2026 from projection-accuracy research and a measured ESPN news endpoint capture; opinion and ownership admitted September 24, 2026; the positional scale of a surprise measured September 30, 2026 in `docs/research/espn-projection-accuracy.md` §2 | Product §5.4 `FR-REASON-020`/`FR-REASON-021` and §7; Architecture §§3.4, 3.12, 7.4; Context plan §3.1; ADR 0074; `OQ-ESPN-03` |
 | Multi-game availability conversion | ESPN published projection guide, July 31 2026 capture; injury-predictability literature; the in-season change of the season projection observed September 29, 2026 in `docs/research/espn-read-capability-matrix.md` §11.10 | ADR 0033; ADR 0011; Product WF-06 and `FR-REASON-018`; `OQ-ESPN-03`; RM-02 |
+| Upside holds (STR-PRIN-06, STR-WF-ROSTER) | Newly authored October 3, 2026 from `docs/research/espn-projection-movement.md`; the claim tiebreak is a judgement about the market, not measured | ADR 0011; ADR 0033 |
 | Shared and acquisition procedures | July 2026 design sessions | Product WF-04; Architecture §§3.4–3.5 |
 | Lineup procedure | July 2026 design sessions | Product WF-02/WF-03; Roadmap §1 |
 | Weekly plan and scheduler reconciliation | July 2026 design sessions | Product WF-07/WF-09 and §5.8; Architecture §§5.5–5.6; ADR 0016 |

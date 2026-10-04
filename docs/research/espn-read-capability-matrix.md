@@ -1993,6 +1993,27 @@ season. 2010 to 2017 answered `404`.
 
   So §4.4's discriminator, measured on later seasons, fails for 2018: a
   populated component map there is not an appearance.
+
+  **Derived**, October 3, 2026, from the same read: the season projection
+  record keeps its preseason total, but its stat 210 is the number of games the
+  player actually played, not the number ESPN projected. It is a whole number
+  for all 490 players with a record, and equals the player's appearances for
+  54.3% of them, against 0 to 7.2% in 2019 to 2024 and 18.5% in 2025, whose
+  counts behave as projections. Its `appliedAverage`, the total over that
+  count, therefore uses the outcome. Jimmy Garoppolo's, with its 52 components
+  left out, beside his actual record; both carry stat 210 of 3.0:
+
+  ```json
+  {"appliedAverage": 87.27423576599999, "appliedTotal": 261.8227073,
+   "externalId": "2018", "id": "102018", "proTeamId": 0, "scoringPeriodId": 0,
+   "seasonId": 2018, "statSourceId": 1, "statSplitTypeId": 0}
+  {"appliedAverage": 16.006666666666664, "appliedTotal": 48.02,
+   "externalId": "2018", "id": "002018", "proTeamId": 0, "scoringPeriodId": 0,
+   "seasonId": 2018, "statSourceId": 0, "statSplitTypeId": 0}
+  ```
+
+  A 2018 preseason per-game rate is best approximated by the total over the
+  16-game schedule, which ignores games ESPN expected him to miss.
 - **2021, weeks 1 to 14.** The line for an appearance with no statistic, which
   carries stat 210 beside the club's result and nothing else, almost never
   appears: 0 to 15 a week, against 71 to 78 in weeks 15 to 18 and 51 to 86 in
