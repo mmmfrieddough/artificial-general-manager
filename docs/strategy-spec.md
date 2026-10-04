@@ -1703,8 +1703,9 @@ every decision where it was is not.
 
 Always notify for a decision the owner has to make, a recommendation whose
 action changed since they were last told, a change the agent itself made to
-the league said once when it is made, an illegal roster, a phase or capability
-transition that changes what the owner can ask for, and any fault that stands:
+the league said once when it is made (its own jobs and memory files are not the
+league), an illegal roster, a phase or capability transition that changes what
+the owner can ask for, and any fault that stands:
 a write that failed or whose outcome is unknown, or a source, credential, or
 capability state that stops work the agent would otherwise have done. Never notify on its own for a duplicate, a superseded intermediate state,
 an unchanged conclusion, successful verification, successful internal repair
