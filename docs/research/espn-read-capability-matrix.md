@@ -95,9 +95,8 @@ reader as a bare id without them.
 
 The trade lifecycle in season, §7.9, was staged on **October 4, 2026** against
 the same league in week 4, with all three test accounts. It retracts nothing,
-and finds §7.5's review deadline deferred in season. `revisionHours` was
-restored; the trades it executed stand, and two it accepted were left in
-review.
+and finds §7.5's review deadline deferred in season. The trades it executed
+stand, and two it accepted were left in review.
 
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
@@ -1071,7 +1070,7 @@ the server returns. The server adds one the client has no reason to send:
 | `bidAmount` | all | FAAB bid. `0` throughout here because nothing had bid; §7.7 files one and it is stored and validated |
 | `isLeagueManager`, `isActingAsTeamOwner` | all | Whether a commissioner filed it |
 | `expirationDate` | `TRADE_PROPOSAL`, and inherited by its mirrors | **The offer's** expiry, observed as `proposedDate` plus 48 hours, to within 19 ms rather than exactly. Not the review deadline, and **no settings field carries the 48**, so it is readable here and not computable from the league. A mirror record carries the original's rather than deriving one from its own `proposedDate` |
-| `acceptedDate` | trades that reached acceptance | When the counterparty accepted. **The review window is this plus `revisionHours`** unless it would outlast a traded player's kickoff, which §7.9.4 finds defers it to the period's end; `processDate` carries the deadline either way (§7.6, §7.9.4) |
+| `acceptedDate` | trades that reached acceptance | When the counterparty accepted. **The review window is this plus `revisionHours`** unless that would outlast a traded player's kickoff, when it runs to the period's end; `processDate` carries the deadline either way (§7.6, §7.9.4) |
 | `processDate` | records ESPN's own job created, **and pending items ESPN has scheduled** | When a claim was processed. On a pending claim or a trade under review it is the deadline instead, published ahead of time (§7.6, §7.7) |
 | `teamActions` | the trade family | Per-team response, keyed by team id, holding each team's latest action. **It is also the veto tally**, which retracts what this row said: §7.6 records `VETOED` arriving in the same map from a team party to nothing, and from a participant who had accepted. `rating` read `0` throughout and carries nothing |
 | `rating` | all | `0` throughout, meaning unobserved |
@@ -1580,19 +1579,19 @@ The decline itself is retained in the same way: `3e2cc250`, `TRADE_DECLINE` /
 `EXECUTED`, filed under team 1 with the declining member's SWID and its own
 `proposedDate`, and returned to all three accounts.
 
-**Derived: a team's offers in a period are countable from its own history.**
-The count is the `TRADE_PROPOSAL` records in that period's read whose `teamId`
-is the team's and that carry no `relatedTransactionId`. The last condition is
-what does the work. A decline mirror and a withdrawal mirror are both
-`TRADE_PROPOSAL` records under the proposer's `teamId`, and filtering on
-`memberId` instead does not separate them: the decline mirror `2fc7f44f` carries
-the declining member's SWID, but the withdrawal mirror `eb03907e` carries the
-proposer's own. Reading several periods takes one request each (§11.9). The
-eight offers carried the `scoringPeriodId` they were sent with; whether ESPN
-would file one under a period other than the one sent is **untested**. So is a
-counter-offer: the bundle knows a `TRADE_AND_COUNTER` type (§7), and whether
-one is filed as a fresh `TRADE_PROPOSAL`, as another type, or with a
-`relatedTransactionId` that this count would drop was not tried.
+**Derived: a team's offers in a period are countable from its own history.** The
+count is the `TRADE_PROPOSAL` records in that period's read whose `teamId` is
+the team's and that carry no `relatedTransactionId`. A decline mirror and a
+withdrawal mirror are both `TRADE_PROPOSAL` records under the proposer's
+`teamId`, and filtering on `memberId` instead does not separate them: the
+decline mirror `2fc7f44f` carries the declining member's SWID, but the
+withdrawal mirror `eb03907e` carries the proposer's own. Reading several periods
+takes one request each (§11.9). The eight offers carried the `scoringPeriodId`
+they were sent with; whether ESPN would file one under a period other than the
+one sent is **untested**. So is a counter-offer: the bundle knows a
+`TRADE_AND_COUNTER` type (§7), and whether one is filed as a fresh
+`TRADE_PROPOSAL`, as another type, or with a `relatedTransactionId` that this
+count would drop was not tried.
 
 **What the other teams saw.** The same view read as each account, once E had
 executed and before offer I was made:
@@ -1603,14 +1602,14 @@ executed and before offer I was made:
 | Team 1, party to A, B, C, E, F | 23 | its own five |
 | Team 3, party to D, G, H | 22 | its own three |
 
-**Derived, and it held for all 29 records against all three readers:** a record carrying `teamActions`
-is returned only to a team party to the trade, and a record without it is
-returned to every team. That is the shape §7.4 describes from the other side.
-A non-party sees the decline, the withdrawal, every acceptance and every vote,
-and never the offer they answer. It also does not see the executed or
-cancelled mirror that ends a trade it is not party to, even where its own
-action ended it: the commissioner's read lacks the mirrors its own uphold of D
-and veto of G wrote.
+**Derived, and it held for all 29 records against all three readers:** a record
+carrying `teamActions` is returned only to a team party to the trade, and a
+record without it is returned to every team. That is the shape §7.4 describes
+from the other side. A non-party sees the decline, the withdrawal, every
+acceptance and every vote, and never the offer they answer. It also does not see
+the executed or cancelled mirror that ends a trade it is not party to, even
+where its own action ended it: the commissioner's read lacks the mirrors its own
+uphold of D and veto of G wrote.
 
 #### 7.9.2 An approval is recorded apart from abstaining, and decided nothing
 
@@ -1638,8 +1637,7 @@ after   {"4": "ACCEPTED", "1": "ACCEPTED", "3": "APPROVED"}
 
 So the tally holds three values: a party's `ACCEPTED`, and a voter's `APPROVED`
 or `VETOED`. A team that has not voted has **no key**, which is what abstention
-reads as. `TRADE_UPHOLD` is the client's name for the write and `APPROVED` the
-value it leaves. That difference is in the record only: in the probes below an
+reads as. That difference is in the record only: in the probes below an
 approval changed no outcome that abstaining would have left differently.
 
 | Probe | Result |
@@ -1689,10 +1687,10 @@ ESPN's own author on a trade that completed review: E's mirror, below.
 
 The flag alone does not make an uphold. The commissioner's approval of E for
 team 2 was sent with `isLeagueManager: true` and `isActingAsTeamOwner: true`,
-and it was recorded as team 2's `APPROVED` vote, with E left in review.
+and it was recorded as team 2's `APPROVED` vote.
 
-E completed review on its own, and the mirror carries the expiry task's
-author rather than a member:
+E completed review on its own, and the mirror carries ESPN's trade task as
+its author, the same one §11.9 records on a lapse, rather than a member:
 
 ```json
 {"id": "cc320f26-…", "type": "TRADE_ACCEPT", "status": "EXECUTED",
@@ -1712,10 +1710,9 @@ players had moved by the next read.
 
 **Observed.** Under a 24-hour window, C's deadline read 03:00 EDT on Tuesday
 October 6, not the Monday 11:44 AM the sum of `acceptedDate` and
-`revisionHours` gives. §7.5 found that sum exact to the second before the season
-began. The window was then shortened and a trade accepted under each, and each
-deadline read back from `mPendingTransactions`. Times are EDT on October 4
-unless named:
+`revisionHours` gives. The window was then shortened and a trade accepted under
+each, and each deadline read back from `mPendingTransactions`. Times are EDT on
+October 4 unless named:
 
 | Trade | `revisionHours` | Accepted | Accepted plus window | Kickoffs of the two players | `processDate` |
 |---|---|---|---|---|---|
@@ -1731,12 +1728,11 @@ Tuesday after week 4's last game, which is Monday night's.
 
 **Derived.** A deadline is the plain sum unless the sum falls after the kickoff
 of a game, in the current period, of **any** player in the trade, and then it
-is 03:00 Eastern on the Tuesday that ends the period. Two pairs carry the rule.
-G and H share a window and nearly an acceptance time, and differ only in H
-holding a player whose game starts inside the window. G's window also contains
-the 1:00 PM slate, so it is the trade's own players' games that matter rather
-than the league's. H holds one early and one late game, so one player is
-enough.
+is 03:00 Eastern on the Tuesday that ends the period. G and H share a window
+and nearly an acceptance time, and differ only in H holding a player whose game
+starts inside the window. G's window also contains the 1:00 PM slate, so it is
+the trade's own players' games that matter rather than the league's. H holds
+one early and one late game, so one player is enough.
 
 **Untested:** whether the trigger is the kickoff or the player's lock, which
 were the same instant here; the boundary case of a window ending at a kickoff;
@@ -1746,7 +1742,7 @@ period whose last game is not on a Monday.
 **Inferred: a deferred trade executes at its deferred `processDate`.** E
 executed at an undeferred one, and D and H were upheld before theirs. C and F
 were left in review for 03:00 EDT on October 6 and had not resolved when this
-was written. Reading them after that is what would establish it.
+was written.
 
 The deadline is carried by the pending record and by the mirror that resolves
 the trade, never by the acceptance record in the history, and in season it is
