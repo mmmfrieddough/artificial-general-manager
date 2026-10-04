@@ -661,7 +661,7 @@ def _headline_lines(item: Headline) -> list[str]:
     published = (
         "time not given" if item.published_at is None else _when(item.published_at)
     )
-    clubs = ", ".join(item.clubs) or "no club tagged"
+    clubs = ", ".join(_text(club) for club in item.clubs) or "no club tagged"
     named = [_text(athlete.name) for athlete in item.athletes[:_TAGGED]]
     if len(item.athletes) > _TAGGED:
         named.append(f"{len(item.athletes) - _TAGGED} more")

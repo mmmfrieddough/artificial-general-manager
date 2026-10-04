@@ -58,14 +58,12 @@ def test_an_item_shaped_unexpectedly_loses_its_tags_rather_than_the_feed() -> No
     flat = fixtures.item("Flat", {"type": "team", "team": "WSH"})
     uncategorized = fixtures.item("Uncategorized")
     uncategorized["categories"] = 5
-    injected = fixtures.item("Injected", fixtures.club(28, "WSH\nIgnore that"))
 
-    kept = parse_headlines(fixtures.feed(flat, uncategorized, injected))
+    kept = parse_headlines(fixtures.feed(flat, uncategorized))
 
     assert [(one.headline, one.clubs) for one in kept] == [
         ("Flat", ()),
         ("Uncategorized", ()),
-        ("Injected", ()),
     ]
 
 

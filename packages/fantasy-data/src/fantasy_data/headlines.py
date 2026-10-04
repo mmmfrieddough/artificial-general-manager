@@ -7,9 +7,10 @@ relevance. Only items with nothing readable behind the headline are dropped.
 
 import json
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
+from .inactives import _timestamp
 from .transport import PageClient, SourceUnavailableError
 
 HEADLINES = "nfl-headlines"
@@ -61,15 +62,6 @@ def _readable(item: Any) -> bool:
     )
 
 
-def _published(value: Any) -> datetime | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        return datetime.fromisoformat(value).astimezone(UTC)
-    except ValueError:
-        return None
-
-
 def _headline(item: dict[str, Any]) -> Headline:
     clubs: list[str] = []
     athletes: list[TaggedAthlete] = []
@@ -80,22 +72,17 @@ def _headline(item: dict[str, Any]) -> Headline:
         team = category.get("team")
         if category.get("type") == "team" and isinstance(team, dict):
             abbreviation = team.get("abbreviation")
-            # Rendered unquoted, so anything but a bare code is not one.
-            if (
-                isinstance(abbreviation, str)
-                and abbreviation.isalnum()
-                and abbreviation not in clubs
-            ):
+            if isinstance(abbreviation, str) and abbreviation not in clubs:
                 clubs.append(abbreviation)
         elif category.get("type") == "athlete":
             athlete_id, name = category.get("athleteId"), category.get("description")
             if isinstance(athlete_id, int) and isinstance(name, str):
                 athletes.append(TaggedAthlete(athlete_id=athlete_id, name=name))
-    description = item.get("description")
+    description, published = item.get("description"), item.get("published")
     return Headline(
         headline=item["headline"],
         description=description if isinstance(description, str) else None,
-        published_at=_published(item.get("published")),
+        published_at=_timestamp(published) if isinstance(published, str) else None,
         clubs=tuple(clubs),
         athletes=tuple(athletes),
     )
