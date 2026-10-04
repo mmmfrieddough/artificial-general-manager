@@ -260,13 +260,6 @@ def _named_sessions(state_dir: Path) -> list[tuple[str, dict[str, Any]]]:
     return named
 
 
-def _newest(sessions: list[dict[str, Any]], field: str) -> float | None:
-    stamps = [
-        entry[field] for entry in sessions if isinstance(entry.get(field), int | float)
-    ]
-    return max(stamps) / 1000.0 if stamps else None
-
-
 def read_last_activity(state_dir: Path, config: Path | None) -> float | None:
     """When a message last arrived on a channel for this agent to answer.
 
@@ -278,9 +271,12 @@ def read_last_activity(state_dir: Path, config: Path | None) -> float | None:
     if not prefixes:
         return None
     arrived = [
-        entry for key, entry in _named_sessions(state_dir) if key.startswith(prefixes)
+        entry["lastInteractionAt"]
+        for key, entry in _named_sessions(state_dir)
+        if key.startswith(prefixes)
+        and isinstance(entry.get("lastInteractionAt"), int | float)
     ]
-    return _newest(arrived, "lastInteractionAt")
+    return max(arrived) / 1000.0 if arrived else None
 
 
 def _configured(config: Path | None) -> dict[str, Any]:
@@ -319,12 +315,13 @@ def read_tick(state_dir: Path, config: Path | None) -> Tick:
     if interval is None or not store.is_file():
         return Tick(interval, None)
     try:
-        return _last_wake_run(store, interval)
+        started, status = _last_wake_run(store)
     except (sqlite3.Error, ValueError) as failure:
         return Tick(interval, None, unreadable=str(failure))
+    return Tick(interval, started, status)
 
 
-def _last_wake_run(store: Path, interval: float) -> Tick:
+def _last_wake_run(store: Path) -> tuple[float | None, str | None]:
     """The scheduler keeps each job's latest run in the job's own row, beside
     the auth profiles. A job declared but missing has no row, and reads the same
     as one that has never run."""
@@ -339,11 +336,10 @@ def _last_wake_run(store: Path, interval: float) -> Tick:
         connection.close()
     state = json.loads(row[0]) if row else None
     if not isinstance(state, dict):
-        return Tick(interval, None)
+        return None, None
     started = state.get("lastRunAtMs")
     status = state.get("lastRunStatus")
-    return Tick(
-        interval,
+    return (
         started / 1000.0 if isinstance(started, int | float) else None,
         status if isinstance(status, str) else None,
     )
