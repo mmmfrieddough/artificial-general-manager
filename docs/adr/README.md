@@ -101,5 +101,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0085](0085-old-tool-results-pruned.md) | Old tool results are pruned from the prompt | Accepted |
 | [0086](0086-reads-shaped-by-use.md) | Player and league-activity reads are shaped by how the agent uses them | Accepted |
 | [0087](0087-compaction-model-and-kept-history.md) | A faster model writes the compaction summary, and more recent history is kept | Accepted |
+| [0088](0088-wake-liveness-from-the-scheduler.md) | The wake's liveness is read from the scheduler's own record | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

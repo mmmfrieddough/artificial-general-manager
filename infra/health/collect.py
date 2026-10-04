@@ -33,10 +33,9 @@ from fantasy_state.store import open_database
 
 AGENT = "main"
 
-PROBE_SESSION = f"agent:{AGENT}:deploy-"
-"""Prefix of the session keys the deploy's own context probe opens. Its turns
-complete like any other, so counting them would let a deploy stand in for the
-wake it restarted."""
+WAKE_JOB = "agm.wake"
+"""The declaration key the agent's plugin keeps the reconciliation wake under
+in the runtime's scheduler."""
 
 DISK_ALARM = 0.90
 """Fraction of the filesystem in use past which the owner is paged."""
@@ -46,9 +45,8 @@ STALE_AFTER = 6 * POLL_INTERVAL
 failing to work: six polls lost in a row rather than one slow one."""
 
 TICK_GRACE = 3600.0
-"""Seconds past the reconciliation cadence before a turn that should have run
-counts as overdue. A turn takes minutes, and the floor below already absorbs a
-gateway restart."""
+"""Seconds past the reconciliation cadence before a wake that should have run
+counts as overdue. The floor below already absorbs a gateway restart."""
 
 LOOPING_RESTARTS = 3
 RECENT_RESTART = 600.0
@@ -114,15 +112,18 @@ class Credential:
 
 @dataclass(frozen=True)
 class Tick:
-    """The reconciliation wake's cadence, and when a turn last completed.
+    """The reconciliation wake's cadence, and the scheduler's record of its
+    latest run: when it started and the status the scheduler gave it.
 
-    Any completed turn counts, since what is being asked is whether the runtime
-    can still finish one; the wake is what bounds how long that can go
-    unanswered.
+    A run is the scheduler handing the wake to the gateway and the gateway
+    accepting it. It says nothing about whether the turn that follows finishes.
+    `unreadable` is the collector's own failure to read the record.
     """
 
     interval: float | None
     last_run: float | None
+    status: str | None = None
+    unreadable: str | None = None
 
 
 @dataclass(frozen=True)
@@ -308,30 +309,51 @@ def read_channels(config: Path | None) -> tuple[str, ...]:
     )
 
 
+def _shared_store(state_dir: Path) -> Path:
+    return state_dir / "state" / "openclaw.sqlite"
+
+
 def read_tick(state_dir: Path, config: Path | None) -> Tick:
-    completed = [
-        entry
-        for key, entry in _named_sessions(state_dir)
-        if not key.startswith(PROBE_SESSION) and _reached_the_model(entry)
-    ]
+    interval = read_tick_interval(config)
+    store = _shared_store(state_dir)
+    if interval is None or not store.is_file():
+        return Tick(interval, None)
+    try:
+        return _last_wake_run(store, interval)
+    except (sqlite3.Error, ValueError) as failure:
+        return Tick(interval, None, unreadable=str(failure))
+
+
+def _last_wake_run(store: Path, interval: float) -> Tick:
+    """The scheduler keeps each job's latest run in the job's own row, beside
+    the auth profiles. A job declared but missing has no row, and reads the same
+    as one that has never run."""
+    connection = open_database(store, (), readonly=True)
+    try:
+        row = connection.execute(
+            "select state_json from cron_jobs where declaration_key = ?"
+            " order by updated_at desc limit 1",
+            (WAKE_JOB,),
+        ).fetchone()
+    finally:
+        connection.close()
+    state = json.loads(row[0]) if row else None
+    if not isinstance(state, dict):
+        return Tick(interval, None)
+    started = state.get("lastRunAtMs")
+    status = state.get("lastRunStatus")
     return Tick(
-        interval=read_tick_interval(config),
-        last_run=_newest(completed, "updatedAt"),
+        interval,
+        started / 1000.0 if isinstance(started, int | float) else None,
+        status if isinstance(status, str) else None,
     )
-
-
-def _reached_the_model(session: dict[str, Any]) -> bool:
-    """Token counts are written from a model reply, so a session holding none
-    has never had a turn get that far however recently it was written to."""
-    total = session.get("totalTokens")
-    return isinstance(total, int | float) and total > 0
 
 
 def read_credential(state_dir: Path, config: Path | None) -> Credential:
     provider = read_model_provider(config)
     if provider is None:
         return Credential(None, None)
-    store = state_dir / "state" / "openclaw.sqlite"
+    store = _shared_store(state_dir)
     if not store.is_file():
         return Credential(provider, None, absent="no auth store")
     try:
@@ -455,13 +477,7 @@ def failures(facts: Facts) -> list[str]:
             f"disk is {_percent(facts.disk.fraction)} used, past"
             f" {_percent(DISK_ALARM)}: free space on the host, or resize it"
         )
-    overdue = tick_overdue(facts)
-    if overdue is not None:
-        reasons.append(
-            f"no reconciliation wake has run in {_duration(overdue)}: read the"
-            " gateway's journal on the host with journalctl -u"
-            f" {facts.gateway_unit}, then restart it or redeploy"
-        )
+    reasons.extend(tick_failures(facts))
     reasons.extend(credential_failures(facts))
     espn = facts.espn
     if espn.unreadable is not None:
@@ -481,9 +497,36 @@ def failures(facts: Facts) -> list[str]:
     return reasons
 
 
-def tick_overdue(facts: Facts) -> float | None:
-    """How long the wake has been overdue, or `None` where it is not."""
-    return _overdue_since(facts, facts.tick.last_run)
+def tick_failures(facts: Facts) -> list[str]:
+    """Whether the scheduler is still running the wake and the gateway still
+    accepting it. Only a run the scheduler recorded as ok counts, so a wake whose
+    latest run failed is overdue from the gateway's start alone."""
+    tick = facts.tick
+    if tick.unreadable is not None:
+        return [
+            (
+                "the collector could not read the scheduler's record of the"
+                f" reconciliation wake ({tick.unreadable}): read its journal on"
+                " the host with journalctl -u agm-health.service, then redeploy"
+            )
+        ]
+    succeeded = tick.last_run if tick.status == "ok" else None
+    overdue = _overdue_since(facts, succeeded)
+    if overdue is None:
+        return []
+    remedy = (
+        "read the gateway's journal on the host with journalctl -u"
+        f" {facts.gateway_unit}, then restart it or redeploy"
+    )
+    if tick.last_run is not None and succeeded is None:
+        since = _duration(facts.collected_at - tick.last_run)
+        return [
+            (
+                f"the reconciliation wake's last run, {since} ago, was recorded"
+                f" as {tick.status or 'unknown'}: {remedy}"
+            )
+        ]
+    return [f"no reconciliation wake has run in {_duration(overdue)}: {remedy}"]
 
 
 def _overdue_since(facts: Facts, *stamps: float | None) -> float | None:
@@ -595,10 +638,13 @@ def _tick_line(facts: Facts) -> str:
     if tick.interval is None:
         return "tick: no wake configured"
     cadence = _duration(tick.interval)
+    if tick.unreadable is not None:
+        return f"tick: run record unreadable, cadence {cadence}"
     if tick.last_run is None:
-        return f"tick: no turn recorded, cadence {cadence}"
+        return f"tick: no run recorded, cadence {cadence}"
     since = _duration(facts.collected_at - tick.last_run)
-    return f"tick: last completed turn {since} ago, cadence {cadence}"
+    status = tick.status or "unknown"
+    return f"tick: last run {since} ago, {status}, cadence {cadence}"
 
 
 def _credential_line(facts: Facts) -> str:

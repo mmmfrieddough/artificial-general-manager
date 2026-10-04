@@ -2125,16 +2125,14 @@ work rather than preceding it, since a signal emitted independently of the work
 proves only that the emitter ran.
 
 Detection depth is layered and bounded. The collector covers host, network,
-units, disk, freshness, and credentials every five minutes. That OpenClaw can
-complete a turn end to end is proven only as often as the reconciliation tick
-runs, which is why ADR 0039 moves the tick default to six-hourly. Between ticks,
-a process that is up but unable to complete a turn is visible only through unit
-state and watchdog restarts; this is accepted rather than solved.
-
-Whether the tick needs a check of its own depends on whether the pinned release
-exposes readable last-run state. If it does, one check carries everything and
-`tick overdue` is a failure reason like any other; if it does not, the tick pings
-a second check with its own period and grace.
+units, disk, freshness, and credentials every five minutes. That the scheduler
+still fires the reconciliation tick and OpenClaw still accepts it is proven only
+as often as the tick runs, which is why ADR 0039 moves the tick default to
+six-hourly. One check carries everything: the collector reads the tick's last
+run from the scheduler's own record, and `tick overdue` is a failure reason like
+any other (ADR 0088). A process that accepts the tick but cannot complete a
+turn is visible only where the credential alarms catch its cause; this is
+accepted rather than solved.
 
 Checks are configured by period and grace, never by expected clock time. The
 tick's hour is arbitrary under ADR 0029 and its cadence is configuration, so an

@@ -89,7 +89,7 @@ def _facts(collect: ModuleType, **overrides: Any) -> Any:
         "espn": collect.read_espn(),
         "credential": collect.Credential(provider="openai", expires=NOW + 9 * 86400),
         "last_activity": NOW - 600,
-        "tick": collect.Tick(interval=SIX_HOURS, last_run=NOW - 600),
+        "tick": collect.Tick(interval=SIX_HOURS, last_run=NOW - 600, status="ok"),
         "gateway_unit": GATEWAY,
     }
     facts.update(overrides)
@@ -130,10 +130,11 @@ def test_every_alarm_fires_and_a_healthy_deployment_raises_none(
 def test_a_wake_that_stopped_running_is_alarmed_on(
     collect: ModuleType, home: None
 ) -> None:
-    """The deepest signal there is: a gateway that is up but can no longer
-    complete a turn shows nothing else, because its unit stays active."""
+    """A scheduler that has dropped the wake, or a gateway that no longer
+    accepts it, shows nothing else, because its unit stays active."""
     overdue = _facts(
-        collect, tick=collect.Tick(interval=SIX_HOURS, last_run=NOW - 8 * 3600)
+        collect,
+        tick=collect.Tick(interval=SIX_HOURS, last_run=NOW - 8 * 3600, status="ok"),
     )
 
     reasons = collect.failures(overdue)
@@ -141,14 +142,43 @@ def test_a_wake_that_stopped_running_is_alarmed_on(
     assert len(reasons) == 1
     assert reasons[0].startswith("no reconciliation wake has run in 8h 0m")
     assert f"journalctl -u {GATEWAY}" in reasons[0]
-    assert "tick: last completed turn 8h 0m ago, cadence 6h 0m" in collect.render(
+    assert "tick: last run 8h 0m ago, ok, cadence 6h 0m" in collect.render(
         overdue, reasons
     )
 
     late = _facts(
-        collect, tick=collect.Tick(interval=SIX_HOURS, last_run=NOW - 6.5 * 3600)
+        collect,
+        tick=collect.Tick(interval=SIX_HOURS, last_run=NOW - 6.5 * 3600, status="ok"),
     )
     assert collect.failures(late) == [], "an hour of grace absorbs a slow wake"
+
+
+def test_a_wake_whose_last_run_failed_has_not_run(
+    collect: ModuleType, home: None
+) -> None:
+    """The scheduler records a run that could not hand the wake over as
+    readily as one that did, so counting it would keep this alarm quiet for as
+    long as every wake is failing."""
+    failed = _facts(
+        collect,
+        tick=collect.Tick(interval=SIX_HOURS, last_run=NOW - 600, status="error"),
+    )
+
+    reasons = collect.failures(failed)
+
+    assert len(reasons) == 1
+    assert reasons[0].startswith(
+        "the reconciliation wake's last run, 10m ago, was recorded as error"
+    )
+    assert f"journalctl -u {GATEWAY}" in reasons[0]
+
+    # The restart the remedy names clears it until the next wake is owed.
+    restarted = _facts(
+        collect,
+        units=(collect.Unit(GATEWAY, "active", "running", 0, 120.0),),
+        tick=collect.Tick(interval=SIX_HOURS, last_run=NOW - 600, status="error"),
+    )
+    assert collect.failures(restarted) == []
 
 
 def test_a_gateway_that_just_started_owes_no_wake_yet(
@@ -158,7 +188,7 @@ def test_a_gateway_that_just_started_owes_no_wake_yet(
     restarted = _facts(
         collect,
         units=(collect.Unit(GATEWAY, "active", "running", 0, 120.0),),
-        tick=collect.Tick(interval=SIX_HOURS, last_run=NOW - 3 * 86400),
+        tick=collect.Tick(interval=SIX_HOURS, last_run=NOW - 3 * 86400, status="ok"),
     )
 
     assert collect.failures(restarted) == []
@@ -200,36 +230,79 @@ def _sessions(tmp_path: Path, index: dict[str, Any]) -> Path:
     return state_dir
 
 
-def test_a_turn_that_reached_no_model_is_not_evidence_the_wake_ran(
+def _scheduler(tmp_path: Path, jobs: dict[str, Any]) -> Path:
+    """The runtime's scheduler rows as it lays them out, each job's latest run
+    held in its own row."""
+    state_dir = tmp_path / "state"
+    shared = state_dir / "state"
+    shared.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(shared / "openclaw.sqlite")
+    connection.execute(
+        "create table cron_jobs (job_id text primary key, declaration_key text,"
+        " state_json text not null default '{}', updated_at integer not null)"
+    )
+    connection.executemany(
+        "insert into cron_jobs values (?, ?, ?, 0)",
+        [(key, key, json.dumps(state)) for key, state in jobs.items()],
+    )
+    connection.commit()
+    connection.close()
+    return state_dir
+
+
+def test_the_wake_is_read_from_the_schedulers_own_record_of_it(
     collect: ModuleType, tmp_path: Path
 ) -> None:
-    """The failure this alarm exists for writes `updatedAt` on its way past.
-    Reading that field alone reports a healthy wake for as long as the turns
-    keep failing, which is exactly as long as nobody is being told."""
-    state_dir = _sessions(
+    """Another job's run would stand in for a wake the scheduler has dropped,
+    which is the failure this exists to see."""
+    config = _config(tmp_path)
+    state_dir = _scheduler(
         tmp_path,
         {
-            "agent:main:main": {
-                "updatedAt": (NOW - 60) * 1000,
-                "totalTokens": 0,
-                "model": None,
+            "agm.wake": {
+                "nextRunAtMs": (NOW + 3600) * 1000,
+                "lastRunAtMs": (NOW - 5 * 3600) * 1000,
+                "lastRunStatus": "ok",
+                "lastDurationMs": 430,
+                "consecutiveErrors": 0,
             },
-            # A completed turn, but the deployment talking to itself, so
-            # counting it would reset this clock on every deploy.
-            "agent:main:deploy-20260909-235951": {
-                "updatedAt": (NOW - 120) * 1000,
-                "totalTokens": 31787,
-                "model": "gpt-5.6-sol",
-            },
-            "agent:main:telegram:1": {
-                "updatedAt": (NOW - 20 * 3600) * 1000,
-                "totalTokens": 41576,
-                "model": "gpt-5.6-sol",
+            "agm.job:waivers": {
+                "lastRunAtMs": (NOW - 60) * 1000,
+                "lastRunStatus": "ok",
             },
         },
     )
 
-    assert collect.read_tick(state_dir, None).last_run == NOW - 20 * 3600
+    assert collect.read_tick(state_dir, config) == collect.Tick(
+        SIX_HOURS, NOW - 5 * 3600, "ok"
+    )
+
+    # Declared but missing reads as never run, so the gateway's start is what
+    # the deadline runs from.
+    missing = _scheduler(tmp_path / "other", {"agm.job:waivers": {}})
+    assert collect.read_tick(missing, config) == collect.Tick(SIX_HOURS, None)
+
+
+def test_the_collectors_own_failure_to_read_the_wake_is_not_an_overdue_wake(
+    collect: ModuleType, tmp_path: Path, home: None
+) -> None:
+    """A restart cannot repair the collector's read, so the overdue remedy
+    would clear the alarm for one cadence and then bring it straight back."""
+    state_dir = _auth_store(tmp_path, {})
+
+    unreadable = collect.read_tick(state_dir, _config(tmp_path))
+    assert unreadable.unreadable is not None
+    facts = _facts(collect, tick=unreadable)
+    reasons = collect.failures(facts)
+    assert len(reasons) == 1
+    assert reasons[0].startswith(
+        "the collector could not read the scheduler's record of the"
+        " reconciliation wake (no such table: cron_jobs)"
+    )
+    assert "journalctl -u agm-health.service" in reasons[0]
+    assert "tick: run record unreadable, cadence 6h 0m" in collect.render(
+        facts, reasons
+    )
 
 
 def test_the_owner_turn_line_counts_channel_sessions_and_nothing_else(

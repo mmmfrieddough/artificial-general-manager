@@ -27,7 +27,7 @@ that layout.
 | whether a league is bound with a credential pair | the ESPN profile names a league and the credential file is there. The pair is never opened; its presence is the only fact needed |
 | last successful ESPN read per dataset | `cached_reads.retrieved_at` in the read cache, opened read-only. Both a new document and one ESPN confirmed still stands stamp the row |
 | last owner or channel turn | the newest `lastInteractionAt` across the sessions of the channels the configuration enables, which is when a message last arrived on one. The deploy's probe writes that field on a session of its own, so counting it would report the deployment talking to itself as owner traffic |
-| the reconciliation wake's last run | the newest `updatedAt` among the runtime's session rows that carry token counts, the deploy's probe sessions excluded. Any completed turn counts, and the wake promises one per cadence, so the newest write is the evidence the runtime is still finishing them |
+| the reconciliation wake's last run | `lastRunAtMs` and `lastRunStatus` in the state of the scheduler's job declared as `agm.wake`, which the runtime keeps in the same shared state as the auth profiles, opened read-only. The scheduler records the run itself, so nothing on the agent's path reports it |
 | whether the agent holds a model credential, and when it expires | the `provider` and `expires` of the matching profile in the runtime's shared auth store, which it keeps as one row of its shared state, opened read-only. The token material beside them is never read |
 | the wake's cadence and the model's provider | `plugins.entries.agm-context.config.wakeEveryHours` and the provider half of `agents.defaults.model`, in the configuration named by `--config`, so neither alarm is measured against a second copy of the value |
 
@@ -43,7 +43,8 @@ quiet: quiet is normal on a bye and in February.
 | disk above threshold | 90 percent used | free space, or resize the host |
 | no ESPN read has succeeded | six of the events service's polls since the newest read, or since the league was bound where nothing has been read yet. Only while a league is bound with a pair | check the events service; if ESPN refuses the pair, rotate the cookies through `owner_setup` |
 | the read cache cannot be read | any error opening or querying it | read the collector's journal, then redeploy |
-| the reconciliation wake is overdue | an hour past its configured cadence, measured from the later of its last run and the gateway's own start | read the gateway's journal, then restart it or redeploy |
+| the reconciliation wake is overdue | an hour past its configured cadence, measured from the later of its last run the scheduler recorded as `ok` and the gateway's own start | read the gateway's journal, then restart it or redeploy |
+| the collector cannot read the wake's run record | any error opening or querying it | read the collector's journal, then redeploy |
 | the agent holds no model credential | no profile for the configured provider, or no auth store, once a wake has been owed since the gateway started. The deploy adopts the seed while the gateway is stopped, and its probe turn is what reports a seed it could not adopt, so this waits rather than repeating that report | redeploy, which seeds one; if it stays absent, replace `CODEX_AUTH_JSON` and deploy again |
 | the collector cannot read the auth store | any error opening or querying it | read the collector's journal, then redeploy. Never the remedy above: the credential may be perfectly good |
 | the model credential is not being renewed | its stored expiry is past the same deadline, measured from the later of that expiry and the gateway's own start | read the gateway's journal for the refresh failure, then replace `CODEX_AUTH_JSON`, remove the stored profile as `infra/README.md` describes, and deploy again |
@@ -55,29 +56,34 @@ more than a moment before dying stays under the start limit, and reads as
 active or restarting on every sample. Restarting the unit resets the count,
 so the owner action clears the alarm.
 
-The wake is the deepest signal the collector has. Unit state says a process is
-up; only a completed turn says the runtime can still assemble a prompt, reach
-the model, and finish. A gateway wedged after startup stays `active` and shows
-nothing else, so without this alarm it is invisible until the owner asks.
+The wake is the one job the agent did not ask for, and it promises a run every
+cadence. Unit state says a process is up; only the wake's run says the
+scheduler is still firing what was declared and the gateway is still accepting
+it. A scheduler that drops the job, or a gateway wedged after startup, stays
+`active` and shows nothing else, so without this alarm either is invisible
+until the owner asks.
 
-What makes a turn count as completed is token counts rather than a timestamp. A
-turn that fails before it reaches the model still writes `updatedAt` on its
-session, so reading that field alone reports a healthy wake for exactly as long
-as every turn is failing. A session the runtime has never returned a reply into
-carries no tokens, and its writes are excluded.
+A run is the scheduler handing the wake to the gateway, and it ends once the
+gateway has accepted it, in under a second. Whether the turn that follows
+reaches the model and finishes is not part of it, and nothing here alarms on
+that: a turn has no promised cadence of its own, and the wake runs in the
+owner's conversation, whose history already carries token counts, so they
+cannot tell a turn that completed from one that failed. The credential alarms
+below cover the cause of a failing turn that has actually been seen.
 
-That test is per session rather than per turn, so a session that completed turns
-before the model route broke keeps this alarm quiet while it fails. The
-credential alarms below are what cover the cause that has actually been seen;
-nothing here covers a route that breaks for some other reason inside a session
-with a history.
+Only a run recorded as `ok` counts. The scheduler records a run that could not
+hand the wake over just as it records one that did, so a failed latest run
+leaves the deadline measured from the gateway's start alone, which pages at
+once on a gateway that has been up a while and lets the restart the remedy
+names clear it.
 
 Its floor is the later of the wake's last run and the gateway's start, because
 a gateway that has only just started has not yet run the wake it owes. Without
 that, a deploy or reboot after an outage would page before the wake had a chance
-to run. Nothing here
-raises the cadence to shorten detection: the wake does real work, and what it
-costs is a scheduling decision rather than a monitoring one.
+to run. A wake declared in the configuration but missing from the scheduler
+reads as never run, and pages once a cadence has passed since that start.
+Nothing here raises the cadence to shorten detection: the wake does real work,
+and what it costs is a scheduling decision rather than a monitoring one.
 
 Both credential alarms are measured against the wake's own deadline rather than
 against a window of their own. The runtime writes that store on a turn, so the
@@ -104,7 +110,7 @@ unit openclaw-gateway.service: active (running), 0 restarts
 unit fantasy-events.service: active (running), 0 restarts
 espn: bound, last read 2m ago; league 2m, teams 2m, transactions 2m
 model: openai, renews in 8d 3h
-tick: last completed turn 1h 47m ago, cadence 6h 0m
+tick: last run 1h 47m ago, ok, cadence 6h 0m
 agent: last owner or channel turn 3h 12m ago
 collected: 2026-09-06T14:00:00Z
 ```
@@ -116,8 +122,8 @@ or the owner. The ping URL is a bearer token and never appears in the body, in
 the collector's output, or in an error it reports.
 
 What the design also asks for and the system does not yet produce is left out
-rather than invented: event cursor lag and the last reconciliation tick arrive
-when the components that write them do.
+rather than invented: event cursor lag arrives when the component that writes
+it does.
 
 ## Running it
 
