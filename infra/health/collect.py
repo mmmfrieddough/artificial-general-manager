@@ -113,7 +113,7 @@ class Credential:
 @dataclass(frozen=True)
 class Tick:
     """The reconciliation wake's cadence, and the scheduler's record of its
-    latest run: when it started and the status the scheduler gave it.
+    latest run.
 
     A run is the scheduler handing the wake to the gateway and the gateway
     accepting it. It says nothing about whether the turn that follows finishes.
@@ -322,9 +322,9 @@ def read_tick(state_dir: Path, config: Path | None) -> Tick:
 
 
 def _last_wake_run(store: Path) -> tuple[float | None, str | None]:
-    """The scheduler keeps each job's latest run in the job's own row, beside
-    the auth profiles. A job declared but missing has no row, and reads the same
-    as one that has never run."""
+    """The scheduler keeps each job's latest run in the job's own row. A job
+    declared but missing has no row, and reads the same as one that has never
+    run."""
     connection = open_database(store, (), readonly=True)
     try:
         row = connection.execute(

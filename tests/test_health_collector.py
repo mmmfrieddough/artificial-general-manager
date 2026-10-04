@@ -231,8 +231,7 @@ def _sessions(tmp_path: Path, index: dict[str, Any]) -> Path:
 
 
 def _scheduler(tmp_path: Path, jobs: dict[str, Any]) -> Path:
-    """The runtime's scheduler rows as it lays them out, each job's latest run
-    held in its own row."""
+    """The runtime's scheduler table as it lays it out."""
     state_dir = tmp_path / "state"
     shared = state_dir / "state"
     shared.mkdir(parents=True, exist_ok=True)
