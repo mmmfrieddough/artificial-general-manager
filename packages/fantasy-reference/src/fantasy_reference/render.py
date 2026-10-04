@@ -198,8 +198,6 @@ def _standings_block(teams: Sequence[Team], installation: Installation) -> list[
 def _holder(
     current: Player | None, teams: Sequence[Team] | None, installation: Installation
 ) -> str:
-    """Who holds him now, from this turn's figures. A read of a finished period
-    reports a different waiver status from the current one."""
     if current is None:
         return "holder not read"
     if current.on_team_id == installation.team_id:

@@ -1,11 +1,7 @@
 """How far a finished week's results landed from the projections in force for it.
 
-A surprise is measured against how far ESPN usually misses for that position
-and projection, so that a backup who was projected for nothing and scored
-nothing does not read as a large departure, and a quarterback's ordinary week
-does not crowd out every other position. That scaled figure only chooses and
-orders the players; what is shown of each is the result, the projection, and
-the difference between them.
+A departure is measured in the miss usual for its position and projection, so
+neither the widest-spread positions nor the smallest projections fill the list.
 """
 
 import math
