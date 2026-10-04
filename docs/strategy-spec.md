@@ -1665,10 +1665,10 @@ does not delete one merely because it is absent from the baseline catalog.
   then the claims for the next waiver run, then a trade search. The offset
   stands until the recorded projection history shows when the coming week's
   projections settle.
-- Check the claims with the owner 6 hours before the run and once more 30
-  minutes before it, the second acting only within standing authority. Review
-  the run an hour after it, once it has finished, acting on the players who cleared to free agency
-  and searching for trades again.
+- Check the claims 6 hours before the run and again 30 minutes before it, the
+  same check both times. Review the run an hour after it, once it has finished,
+  acting on the players who cleared to free agency and searching for trades
+  again.
 - Search for trades again at the week's main kickoff, the one the most games
   share, less the review window less 48 hours: the last point
   an offer can stand its full 48 hours and still be through review before that
@@ -1702,9 +1702,10 @@ flips the recommended action is worth sending, and a large one that leaves
 every decision where it was is not.
 
 Always notify for a decision the owner has to make, a recommendation whose
-action changed since they were last told, an action taken under standing
-authority said once when it is taken, an illegal roster, a phase or capability
-transition that changes what the owner can ask for, and any fault that stands:
+action changed since they were last told, a change the agent itself made to
+the league said once when it is made (its own jobs and memory files are not the
+league), an illegal roster, a phase or capability transition that changes what
+the owner can ask for, and any fault that stands:
 a write that failed or whose outcome is unknown, or a source, credential, or
 capability state that stops work the agent would otherwise have done. Never notify on its own for a duplicate, a superseded intermediate state,
 an unchanged conclusion, successful verification, successful internal repair
