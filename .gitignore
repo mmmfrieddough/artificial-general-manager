@@ -241,3 +241,6 @@ profile*/
 openclaw/config/installation.json
 openclaw/config/local.json*
 openclaw/config/openclaw.json.last-good
+
+# Claude Code's personal instructions for one checkout, never shared
+CLAUDE.local.md
