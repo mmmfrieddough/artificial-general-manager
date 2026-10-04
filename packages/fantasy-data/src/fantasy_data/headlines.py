@@ -1,8 +1,7 @@
-"""ESPN's general NFL headlines, in the order ESPN ranks them.
+"""ESPN's top NFL headlines, in the order ESPN ranks them.
 
-The feed is ESPN's own editorial ranking for a general NFL audience, so its
-order is kept as served: it is neither sorted by time nor filtered for
-relevance. Only items with nothing readable behind the headline are dropped.
+That order is an editorial ranking for a general NFL audience, so it is kept as
+served rather than sorted by time or filtered for fantasy relevance.
 """
 
 import json

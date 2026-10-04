@@ -641,9 +641,9 @@ def _tape_block(
 
 
 _SUMMARY = 260
-"""Characters of ESPN's summary shown, which holds the longest ESPN has been seen
-to write. The role or availability fact a headline only names usually sits in
-the summary, often with the source it came from at the end."""
+"""Characters of ESPN's summary shown, enough for the longest it writes. The role
+or availability fact a headline only names sits in the summary, often with its
+source at the end, so a shorter cut drops the attribution."""
 
 _TAGGED = 5
 """Players named per headline. A roundup tags every player it mentions, and a
