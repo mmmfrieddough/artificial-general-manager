@@ -1400,12 +1400,11 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 ### 5.7 Events and notifications
 
-- A long-running watcher wakes the agent for these, and nothing else (ADR 0076):
+- A long-running watcher wakes the agent for these, and nothing else (ADR 0076,
+  ADR 0089):
   - a player added or dropped by any team, the owner's included, read from the
-    league activity feed;
-  - a waiver run that processed a claim, seen as a change in the league
-    status's record of the latest such run. Claims the run granted are not reported one
-    by one;
+    league activity feed. Claims a waiver run granted are not among them; the
+    check scheduled after the run reviews what it did;
   - a trade offered to or by the owner; the owner's offer declined, withdrawn
     or lapsed; an offer to the owner withdrawn or lapsed;
   - any trade accepted, with when its review ends, a veto vote, and a trade

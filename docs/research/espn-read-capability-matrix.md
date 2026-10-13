@@ -2219,3 +2219,21 @@ in week 4.
 player. `status` does not. The same 901 unrostered players read `WAIVERS` at
 periods 1 and 3 and `FREEAGENT` at period 4, so only a read at the current
 period says whether an unrostered player is on waivers.
+
+### 11.12 How the feed files a move
+
+**Observed**, October 13, 2026, reading fifty `ACTIVITY_TRANSACTIONS` topics as
+team 4.
+
+**Each move is a topic of its own.** A free-agent pickup is one topic holding
+its `178` and `179`, a trade's execution one topic holding a `244` per player,
+and an offer, an acceptance and a veto vote on the same trade each a separate
+topic.
+
+**A drop names the dropping team in `to`.** `178` and `179` both carry the
+acting team in `to` and no `from`, so the drop's `to` is the team the player
+left. A waiver claim's `180` carries `from` `0`, and its `181` matches `179`.
+
+**`244` carries both ends.** Each message has `from`, `to` and `targetId` for one
+player. Four of the six trades read were written by `TradeTaskProcessor`; the
+other two carry a member's SWID as their author.

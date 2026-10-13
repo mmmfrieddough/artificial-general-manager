@@ -12,13 +12,12 @@ import json
 import logging
 import os
 import uuid
-from dataclasses import asdict
 from typing import Any
 
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.exceptions import WebSocketException
 
-from .events import Event
+from .events import Wake
 
 GATEWAY_URL = "ws://127.0.0.1:18789/"
 """The deployed Gateway, which runs beside this service on the same host."""
@@ -69,15 +68,6 @@ class DeliveryFailed(Exception):
     """The injection was not admitted."""
 
 
-def _message(event: Event) -> str:
-    """The envelope, and the one thing the receiving turn must do with it."""
-    return (
-        f"Fantasy event: {json.dumps(asdict(event), sort_keys=True)}\n"
-        "This names what changed and carries no league state. "
-        "Reload the authoritative state before deciding anything from it."
-    )
-
-
 class GatewayDelivery:
     """One connection, opened to carry one message and closed after it."""
 
@@ -86,12 +76,22 @@ class GatewayDelivery:
         self._owner = owner
         self._url = url
 
-    async def __call__(self, event: Event) -> None:
-        """Inject `event` into the owner's session, returning once the Gateway
+    async def __call__(self, wake: Wake) -> None:
+        """Inject `wake` into the owner's session, returning once the Gateway
         has admitted it."""
-        admitted = await self._send(self._event_injection(event))
+        admitted = await self._send(
+            # The key collapses a repeat while the run is live and returns the
+            # finished result afterwards. It does not survive a Gateway
+            # restart, so a retry spanning one runs the turn a second time.
+            self._injection(wake.message, source=SERVICE, key=wake.key, steer=True)
+        )
         _logger.info(
-            "event delivered", extra={"event": asdict(event), "admitted": admitted}
+            "event delivered",
+            extra={
+                "key": wake.key,
+                "subjects": len(wake.subjects),
+                "admitted": admitted,
+            },
         )
 
     async def inject(self, message: str, *, source: str, key: str, steer: bool) -> None:
@@ -125,17 +125,6 @@ class GatewayDelivery:
             "scopes": [ADMIN_SCOPE],
             "auth": {"token": self._token},
         }
-
-    def _event_injection(self, event: Event) -> dict[str, Any]:
-        return self._injection(
-            _message(event),
-            source=SERVICE,
-            # Collapses a repeat while the run is live and returns the finished
-            # result afterwards. It does not survive a Gateway restart, so a
-            # retry spanning one runs the turn a second time.
-            key=f"{event.kind}:{event.subject}",
-            steer=True,
-        )
 
     def _injection(
         self, message: str, *, source: str, key: str, steer: bool

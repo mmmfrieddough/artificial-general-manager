@@ -332,16 +332,9 @@ request, where the feed has no week boundary.
 
 Under Standard waivers ESPN processes claims in a nightly task due at 03:00
 Eastern, which finishes anywhere from seconds to about three quarters of an hour later;
-`docs/research/espn-scheduling-inputs.md` carries the measured band. `status.waiverProcessStatus` holds the latest run that processed a claim, and a
-change in it, not a clock, is the event. Events
-polls at a raised cadence across the band so the entry is seen soon after it
-appears.
-
-Covering the full window is affordable and requires no prior observation: at a
-roughly ninety-second cadence it is on the order of eighty additional requests
-per night, small against the request budget. Narrowing the
-window to an observed band is a later request-economy optimization and is not
-a prerequisite for the capability.
+`docs/research/espn-scheduling-inputs.md` carries the measured band. Events does
+not watch for it: the check scheduled after each waiver run reviews what the run
+did, and the claims a run grants wake nothing of their own (ADR 0089).
 
 Whether processing exposes a detectable **start** is unknown and materially
 useful if it does, because a start signal converts a blind race into a warm-up

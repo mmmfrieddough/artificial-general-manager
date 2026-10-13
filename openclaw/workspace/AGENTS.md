@@ -51,7 +51,7 @@ Establish state current enough for the decision in front of you and the deadline
 
 Retrieve on demand whatever is missing, stale, inconsistent, degraded, or too coarse for what you are deciding. Analysis that matters runs on authoritative current state, never on recollection and never on the conversation above you.
 
-An event tells you that something changed. It is not decision state and it is not complete, so read current state before acting on one.
+An event tells you what changed, and each line of it carries the whole of that change. It is not decision state, so read current state for anything else you act on.
 
 ## Tools and judgment
 

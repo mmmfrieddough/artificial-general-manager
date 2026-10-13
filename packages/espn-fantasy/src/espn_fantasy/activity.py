@@ -34,6 +34,10 @@ EVENT_NAMES: Mapping[int, str] = {
     230: "TRANSACTION_TRADE_PROPOSAL_TRADE",
 }
 
+TRADE_EXECUTED = 244
+"""A trade executing once its review ends, one message per player it moves.
+The client's own table has no name for it."""
+
 
 @dataclass(frozen=True, slots=True)
 class ActivityMessage:

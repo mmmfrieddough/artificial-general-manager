@@ -1,6 +1,6 @@
 """ESPN Fantasy league-API integration."""
 
-from .activity import ActivityMessage, ActivityTopic
+from .activity import TRADE_EXECUTED, ActivityMessage, ActivityTopic
 from .connection import (
     ConnectionCheck,
     ConnectionHealth,
@@ -112,6 +112,7 @@ __all__ = [
     "LINEUP_SLOT_NAMES",
     "POSITION_NAMES",
     "STAT_NAMES",
+    "TRADE_EXECUTED",
     "WAIVER_CLAIM",
     "AcquisitionRules",
     "ActivityMessage",
