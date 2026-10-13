@@ -14,8 +14,8 @@ player in return. An unanswered offer is cancelled automatically, 48 hours after
 Acceptance does not complete a trade. Once accepted, the whole league is
 notified and a **review period** begins during which uninvolved managers may
 vote against it. Its length is the league's configured count of
-hours, and that count governs: ESPN also states a fixed 48 hours, which does not
-bind under a shorter setting [observed]. If the veto threshold is not
+hours; ESPN's stated fixed 48 hours does not bind under a shorter setting
+[observed]. If the veto threshold is not
 reached — including when nobody votes at all — the trade proceeds.
 A vote to uphold is recorded, but it neither ends the review early nor offsets
 a veto [observed].
@@ -53,7 +53,7 @@ period elapses.
 | Setting | Values | Lock point |
 | --- | --- | --- |
 | Trade Deadline | A date and time; ESPN sets a default for Standard leagues | Never locks |
-| Trade Review Period | A count of hours; ESPN's menu offers 1, 2, or 3 days, or No Trade Review [contradictory] | Never locks |
+| Trade Review Period | A count of hours; ESPN's menu offers 1, 2, or 3 days, or No Trade Review [observed] | Never locks |
 | Votes Required to Veto Trade | Threshold count | Never locks |
 | Trade Limit | No Trades, No Limit (default), or a specific number | Never locks |
 
@@ -69,8 +69,7 @@ grandfathered to the settings in force when it was accepted.
 1. A manager proposes; the offer appears as a pending move on both teams.
 2. The recipient accepts, declines, or lets it expire.
 3. On acceptance the league is emailed and review begins.
-4. Uninvolved managers vote to uphold or veto. An uphold changes no outcome
-   [observed].
+4. Uninvolved managers vote to uphold or veto.
 5. At the end of the review period, the trade processes unless vetoed. The
    processing time is the acceptance time plus the review period, so a trade
    accepted at 8:30 p.m. under a two-day review processes at 8:30 p.m. two days
@@ -110,8 +109,7 @@ members are expected to veto them (`MECH-COND`).
 
 ## Failure behavior
 
-- An offer left unanswered expires and disappears from both teams,
-  48 hours after it was sent [observed].
+- An offer left unanswered expires and disappears from both teams.
 - A trade reaching the veto threshold is cancelled immediately.
 - A declined trade notifies the proposer by email.
 - If an LM wants to act on a trade after the deadline has passed, the only

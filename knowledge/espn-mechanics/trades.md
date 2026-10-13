@@ -41,8 +41,8 @@ player in return [TRAD-C02]. An unanswered offer is cancelled automatically
 Acceptance does not complete a trade. Once accepted, the whole league is
 notified and a **review period** begins during which uninvolved managers may
 vote against it [TRAD-C04]. Its length is the league's configured count of
-hours, and that count governs: ESPN also states a fixed 48 hours, which does not
-bind under a shorter setting [TRAD-C26 · observed]. If the veto threshold is not
+hours; ESPN's stated fixed 48 hours does not bind under a shorter setting
+[TRAD-C26 · observed]. If the veto threshold is not
 reached — including when nobody votes at all — the trade proceeds [TRAD-C05].
 A vote to uphold is recorded, but it neither ends the review early nor offsets
 a veto [TRAD-C30 · observed].
@@ -80,7 +80,7 @@ period elapses [TRAD-C10].
 | Setting | Values | Lock point |
 | --- | --- | --- |
 | Trade Deadline | A date and time; ESPN sets a default for Standard leagues | Never locks [TRAD-C11] |
-| Trade Review Period | A count of hours; ESPN's menu offers 1, 2, or 3 days, or No Trade Review [TRAD-C26 · contradictory] | Never locks [TRAD-C12] |
+| Trade Review Period | A count of hours; ESPN's menu offers 1, 2, or 3 days, or No Trade Review [TRAD-C26 · observed] | Never locks [TRAD-C12] |
 | Votes Required to Veto Trade | Threshold count | Never locks [TRAD-C07] |
 | Trade Limit | No Trades, No Limit (default), or a specific number | Never locks [TRAD-C13] |
 
@@ -97,8 +97,7 @@ grandfathered to the settings in force when it was accepted [TRAD-C14].
 1. A manager proposes; the offer appears as a pending move on both teams.
 2. The recipient accepts, declines, or lets it expire.
 3. On acceptance the league is emailed and review begins.
-4. Uninvolved managers vote to uphold or veto. An uphold changes no outcome
-   [TRAD-C30 · observed].
+4. Uninvolved managers vote to uphold or veto.
 5. At the end of the review period, the trade processes unless vetoed. The
    processing time is the acceptance time plus the review period, so a trade
    accepted at 8:30 p.m. under a two-day review processes at 8:30 p.m. two days
@@ -139,8 +138,7 @@ members are expected to veto them (`MECH-COND`) [TRAD-C19].
 
 ## Failure behavior
 
-- An offer left unanswered expires and disappears from both teams [TRAD-C03],
-  48 hours after it was sent [TRAD-C28 · observed].
+- An offer left unanswered expires and disappears from both teams [TRAD-C03].
 - A trade reaching the veto threshold is cancelled immediately [TRAD-C22].
 - A declined trade notifies the proposer by email [TRAD-C23].
 - If an LM wants to act on a trade after the deadline has passed, the only
@@ -161,14 +159,13 @@ ESPN's trade-review article states both that the review period is an LM setting
 of 1, 2, or 3 days and, three paragraphs later, that "there is a 48-hour trade
 review period after a trade is accepted". The setting is an hours count with no
 mode field beside it, so the menu of days is the interface rather than the
-field, and a trade accepted under a one-hour setting processed an hour later, so
-48 hours does not bind beneath it [TRAD-C26 · observed]. See
+field, and 48 hours does not bind beneath it [TRAD-C26 · observed]. See
 `evidence/contradictions.md` C-05 and `evidence/observations.md` O-07 and O-14.
 
-How the in-season deferral is triggered beyond what O-14 records is open: a
-window ending exactly at a kickoff, a trade accepted after one of its players
-has already played, and a period whose last game is not on a Monday were not
-observed [TRAD-C31 · observed].
+Not observed for the in-season deferral: whether the trigger is the kickoff or
+the player's lock, a window ending exactly at a kickoff, a trade accepted after
+one of its players' games has started, and a period whose last game is not on a
+Monday [TRAD-C31 · observed].
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
@@ -200,6 +197,6 @@ observed [TRAD-C31 · observed].
 | TRAD-C26 | observed | SRC-HC-360000036731, SRC-OBS-DEFAULTS-20260901, SRC-OBS-TRADES-20261004 | The setting is an hours count and governs; a one-hour window processed after one hour. |
 | TRAD-C27 | documented | SRC-HC-115003850331 | A review window outrunning the deadline is cut short by it; processing still follows on schedule. |
 | TRAD-C28 | observed | SRC-OBS-TRADES-20261004 | Offers lapse 48 hours after they are sent; no setting carries the span. |
-| TRAD-C29 | contradictory | SRC-HC-115003850351, SRC-HC-47191636761492, SRC-OBS-TRADES-20261004 | ESPN excludes the trade's own teams from voting; a party's veto was accepted and counted. |
+| TRAD-C29 | contradictory | SRC-HC-115003850351, SRC-HC-47191636761492, SRC-OBS-TRADES-20261004 | ESPN excludes the trade's own teams from voting; a party's veto was accepted and counted, in an LM league with a veto threshold of 1 or 2. |
 | TRAD-C30 | observed | SRC-OBS-TRADES-20261004 | An uphold vote is recorded, ends no review early and offsets no veto. |
 | TRAD-C31 | observed | SRC-OBS-TRADES-20261004 | In season, a review outlasting a traded player's kickoff runs to the period's end. |

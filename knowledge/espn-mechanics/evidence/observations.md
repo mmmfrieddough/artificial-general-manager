@@ -385,7 +385,7 @@ week 1 (PROJ-C11).
 · **Source:** SRC-OBS-TRADES-20261004
 
 `docs/research/espn-read-capability-matrix.md` §7.5, §7.6 and §7.9 carry the
-payloads. Five things reach the module from them. Every offer's expiry is 48
+payloads. Every offer's expiry is 48
 hours after it was sent and no league setting carries the span (TRAD-C28). A
 team party to a trade under review posted a veto, which was accepted and, at a
 threshold of two, was the vote that ended it (TRAD-C29). An uphold from an
@@ -394,6 +394,7 @@ a review early and one did not offset two vetoes (TRAD-C30). A trade accepted
 under a one-hour window processed one hour later, so ESPN's stated 48 hours does
 not bind beneath the setting (TRAD-C26). And in week 4, every trade whose
 acceptance plus window fell after the kickoff of any of its players' games was
-held to the overnight run after Monday night's game and processed in it, while
-two whose window ended before both players' kickoffs processed on time, one of
-them with the 1:00 PM slate already under way (TRAD-C31).
+given the overnight run after Monday night's game as its deadline, and the two
+left in review executed in that run; two whose window ended before both
+players' kickoffs, one of them with the 1:00 PM slate already under way, were
+given the plain sum, and the one not vetoed executed at it (TRAD-C31).

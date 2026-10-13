@@ -655,6 +655,7 @@ sources:
       and restored. A veto threshold above two cannot be set there, and the
       in-season deadline was read in one week, whose last game was on Monday.
 
+  - id: SRC-OBS-DEFAULTS-20260901
     title: "ESPN league format defaults, read for every format served"
     type: espn-api-observation
     authority: tier-3-empirical-observation
