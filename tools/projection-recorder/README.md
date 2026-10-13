@@ -51,6 +51,25 @@ SELECT p.*, (SELECT MAX(q.polled_at) FROM polls q
 FROM projections p;
 ```
 
+## Whether a projection has absorbed its game
+
+`staleness.py` decides, from one read and no stored history, whether each
+game's players' coming-week projections already account for that game. It
+compares, within each team, the targets share projected for the coming weeks
+with the share the player was projected and the share he actually saw. ESPN
+absorbs every game already over when it runs a batch, so the verdict places one
+cut in the games' finish order that best explains every game's evidence at
+once. A game not yet started is fresh, one in play is stale.
+
+`backtest.py` replays that verdict every half hour over one played week of this
+recorder's log, beside the first pass in which each game's players visibly
+moved with their own results. It reads the schedule, each game's final whistle
+and the week's results from ESPN, so it needs the network but no login:
+
+```bash
+python3 backtest.py projections.sqlite3 5
+```
+
 ## Running it as a service
 
 On a Linux machine whose user has lingering enabled, a user unit starts at
