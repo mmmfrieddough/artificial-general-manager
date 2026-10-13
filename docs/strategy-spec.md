@@ -1678,10 +1678,13 @@ does not delete one merely because it is absent from the baseline catalog.
   minutes apart, whoever plays in it, since the roster can change between
   wakes. By then the game-day inactives for the whole group are published, so
   an unresolved starter needs no recheck of his own.
-- An offer is useful for the week only while it can be through review before
-  the earliest kickoff among its players. Every offer carries a withdrawal at
-  that point, or at the trade deadline where that comes first, scheduled when
-  the offer is sent.
+- An offer can be withdrawn only while it is unanswered: once accepted it
+  executes unless vetoed, and in season a review that would end after one of
+  its players kicks off runs to the end of the scoring period. When an offer is
+  sent, the agent decides whether there is a point within its 48 hours after
+  which it should no longer be accepted, such as its purpose being this week's
+  lineup, and schedules a withdrawal there. Otherwise the offer stands its full
+  48 hours.
 - The season's first and final scoring periods bound every weekly job, and the
   weekly plan evaluates phase.
 - Derive every draft purpose from the league's live draft settings on each run

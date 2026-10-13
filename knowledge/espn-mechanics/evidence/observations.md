@@ -381,8 +381,8 @@ week 1 (PROJ-C11).
 
 ## O-14: Trades staged through every outcome
 
-**Related claims:** `TRAD-C26`, `TRAD-C28`, `TRAD-C29`, `TRAD-C30`, `TRAD-C31`
-· **Source:** SRC-OBS-TRADES-20261004
+**Related claims:** `TRAD-C26`, `TRAD-C28`, `TRAD-C29`, `TRAD-C30`, `TRAD-C31`,
+`TRAD-C32` · **Source:** SRC-OBS-TRADES-20261004
 
 `docs/research/espn-read-capability-matrix.md` §7.5, §7.6 and §7.9 carry the
 payloads. Every offer's expiry is 48
@@ -397,4 +397,7 @@ acceptance plus window fell after the kickoff of any of its players' games was
 given the overnight run after Monday night's game as its deadline, and the two
 left in review executed in that run; two whose window ended before both
 players' kickoffs, one of them with the 1:00 PM slate already under way, were
-given the plain sum, and the one not vetoed executed at it (TRAD-C31).
+given the plain sum, and the one not vetoed executed at it (TRAD-C31). On
+October 13, each side of an accepted trade tried to withdraw it in every form
+the client knows, and ESPN refused them all; a veto from the proposer ended it
+(TRAD-C32).
