@@ -328,24 +328,6 @@ The transaction history is read only for the outcomes of offers to or by the
 owner, which never reach the feed; it answers for one scoring period per
 request, where the feed has no week boundary.
 
-#### Waiver processing window
-
-Under Standard waivers ESPN processes claims in a nightly task due at 03:00
-Eastern, which finishes anywhere from seconds to about three quarters of an hour later;
-`docs/research/espn-scheduling-inputs.md` carries the measured band. Events does
-not watch for it: the check scheduled after each waiver run reviews what the run
-did, and the claims a run grants wake nothing of their own (ADR 0089).
-
-Whether processing exposes a detectable **start** is unknown and materially
-useful if it does, because a start signal converts a blind race into a warm-up
-window in which state can be pre-fetched and an action staged. Claims must
-resolve sequentially within a league, since each claim's legality depends on
-prior outcomes, so an ordering exists; whether it is externally observable is
-not established. Events records the timestamps of waiver-related state
-transitions across the window from first operation so that the question is
-answerable from the first weeks of real data. This is instrumentation only; no
-initial behavior depends on the answer.
-
 ### 3.7 Versioned OpenClaw workspace
 
 Planned content:

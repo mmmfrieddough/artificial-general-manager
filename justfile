@@ -287,6 +287,8 @@ _gateway kind subject:
 
 
     async def main(count: int) -> None:
+        if count < 1:
+            sys.exit("give a count of one or more")
         installation = read_installation()
         where = {"season": installation.season, "league_id": installation.league_id}
         http = open_connection()

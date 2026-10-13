@@ -8,7 +8,13 @@ from espn_fantasy import ProTeam
 from espn_fantasy.activity import parse_activity
 from espn_fantasy.players import parse_players
 from espn_fantasy.teams import parse_teams
-from fantasy_events.events import Names, compose, named_players, unannounced
+from fantasy_events.events import (
+    Names,
+    compose,
+    named_players,
+    passed_over,
+    unannounced,
+)
 from league_feed import (
     FALCONS,
     HAPPENED_AT,
@@ -96,6 +102,17 @@ def test_only_adds_drops_and_executed_trades_wake_the_agent() -> None:
     ]
 
     assert unannounced(read(*quiet), set()) == ()
+
+
+def test_what_wakes_nothing_is_offered_for_recording_and_the_rest_is_not() -> None:
+    # Unrecorded, a lineup change makes every later read page back past it, and
+    # an offer still in the feed when offers start waking the agent arrives as
+    # news.
+    lineup = topic("lineup", message("lineup", LINEUP, target=ADDED, source=20, to=4))
+    pickup = add_and_drop("pickup", team=4, added=ADDED, dropped=DROPPED)
+
+    assert passed_over(read(lineup, pickup), set()) == ("lineup",)
+    assert passed_over(read(lineup, pickup), {"lineup"}) == ()
 
 
 def test_changes_are_announced_oldest_first() -> None:

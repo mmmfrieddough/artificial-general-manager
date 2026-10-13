@@ -7,10 +7,11 @@ whatever will carry it to the agent.
 import asyncio
 import logging
 import sqlite3
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Container
 from datetime import UTC, datetime
 
 from espn_fantasy import (
+    ActivityTopic,
     read_league,
     read_nfl_season_schedule,
     read_pending_transactions,
@@ -19,6 +20,7 @@ from espn_fantasy import (
     read_teams,
     read_transactions,
 )
+from espn_fantasy.reads import DEFAULT_ACTIVITY_LIMIT
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from fantasy_state import (
     Installation,
@@ -39,6 +41,7 @@ from .events import (
     Wake,
     compose,
     named_players,
+    passed_over,
     unannounced,
 )
 from .gateway import SERVICE, DeliveryFailed, configured_delivery
@@ -136,16 +139,44 @@ async def _poll(
     source = activity_source(installation)
     where = {"season": installation.season, "league_id": installation.league_id}
     # First: a failure in one of the observed reads must not cost the detection.
-    feed = await read_recent_activity(http, **where, max_age=FRESH)
     if not checkpoints.established(source):
+        feed = await read_recent_activity(http, **where, max_age=FRESH)
         checkpoints.establish(
             source, (message.message_id for topic in feed for message in topic.messages)
         )
-    elif changes := unannounced(feed, checkpoints.delivered(source)):
-        await _announce(http, source, changes, deliver, checkpoints, **where)
+    else:
+        seen = checkpoints.delivered(source)
+        feed = await _unread(http, seen, **where)
+        for subject in passed_over(feed, seen):
+            checkpoints.record(source, subject)
+        if changes := unannounced(feed, seen):
+            await _announce(http, source, changes, deliver, checkpoints, **where)
 
     for read in OBSERVED:
         await read(http, **where, max_age=FRESH)
+
+
+async def _unread(
+    http: EspnHttpClient, seen: Container[str], *, season: int, league_id: int
+) -> tuple[ActivityTopic, ...]:
+    """The feed back to the newest message already recorded, a page at a time,
+    so a backlog longer than one page is not lost behind it."""
+    topics: dict[str, ActivityTopic] = {}
+    while True:
+        page = await read_recent_activity(
+            http,
+            season=season,
+            league_id=league_id,
+            offset=len(topics),
+            max_age=FRESH,
+        )
+        # A topic filed while paging shifts the next page by one, repeating
+        # the last topic of this one.
+        topics |= {topic.topic_id: topic for topic in page}
+        if len(page) < DEFAULT_ACTIVITY_LIMIT or any(
+            message.message_id in seen for topic in page for message in topic.messages
+        ):
+            return tuple(topics.values())
 
 
 async def _announce(

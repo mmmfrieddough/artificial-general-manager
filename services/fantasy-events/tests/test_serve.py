@@ -20,6 +20,7 @@ from fantasy_state import (
     UnknownSchema,
 )
 from league_feed import (
+    HAPPENED_AT,
     JETS,
     WIDE_RECEIVER,
     add_and_drop,
@@ -116,17 +117,40 @@ def teams_body() -> dict[str, Any]:
     }
 
 
+class Clock:
+    """Time that passes only when the client waits, so the request budget
+    paces the stand-in without the test waiting on it."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    async def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
 def league(
-    topics: list[dict[str, Any]], asked: list[str] | None = None
+    topics: list[dict[str, Any]],
+    asked: list[str] | None = None,
+    *,
+    players_unreadable: bool = False,
 ) -> Callable[[], EspnHttpClient]:
-    """A stand-in whose activity feed the caller can grow between polls."""
+    """A stand-in whose activity feed the caller can grow between polls, and
+    which pages it the way ESPN does."""
 
     def handle(request: httpx.Request) -> httpx.Response:
         views = request.url.params.get_list("view")
         if asked is not None:
             asked.extend(views)
         if "kona_league_communication" in views:
-            return httpx.Response(200, json=feed(*reversed(topics)))
+            window = json.loads(request.headers["X-Fantasy-Filter"])["topics"]
+            newest_first = list(reversed(topics))
+            page = newest_first[window["offset"] : window["offset"] + window["limit"]]
+            return httpx.Response(200, json=feed(*page))
+        if "kona_player_info" in views and players_unreadable:
+            return httpx.Response(200, json={})
         if "kona_player_info" in views:
             return httpx.Response(
                 200,
@@ -148,10 +172,13 @@ def league(
         return httpx.Response(200, json=league_body())
 
     def connect() -> EspnHttpClient:
+        clock = Clock()
         return EspnHttpClient(
             credentials=lambda: EspnCredentials(swid="{SWID}", espn_s2="S2"),
             transport=httpx.MockTransport(handle),
             telemetry=lambda record: None,
+            sleep=clock.sleep,
+            monotonic=clock.monotonic,
         )
 
     return connect
@@ -224,6 +251,66 @@ async def test_a_move_that_appeared_between_polls_reaches_delivery_named() -> No
     (wake,) = announced
     assert wake.subjects == NEW_SUBJECTS
     assert '"Breece Hall" (RB, NYJ, 4685307)' in wake.message
+
+
+@pytest.mark.usefixtures("configured")
+async def test_everything_one_poll_found_arrives_as_one_message() -> None:
+    # One injection per move would wake the agent once per move and have it
+    # decide about each without seeing the rest.
+    announced: list[Wake] = []
+    later = add_and_drop(
+        "later", team=1, added=4683243, dropped=4685307, at=HAPPENED_AT + 60_000
+    )
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(
+        connect=league([EXISTING, NEW, later]), deliver=collector(announced), polls=1
+    )
+
+    (wake,) = announced
+    assert wake.subjects == (*NEW_SUBJECTS, "later-add", "later-drop")
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_backlog_longer_than_one_page_is_announced_whole() -> None:
+    # The feed answers a page at a time, newest first, so a read that stops at
+    # the first page loses whatever an outage pushed past it.
+    announced: list[Wake] = []
+    backlog = [
+        add_and_drop(
+            f"move-{number}",
+            team=1,
+            added=4683243,
+            dropped=4685307,
+            at=HAPPENED_AT + number * 60_000,
+        )
+        for number in range(1, 31)
+    ]
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(
+        connect=league([EXISTING, *backlog]), deliver=collector(announced), polls=1
+    )
+
+    (wake,) = announced
+    assert len(wake.subjects) == 2 * len(backlog)
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_move_the_names_could_not_be_read_for_is_offered_again() -> None:
+    # The players named are read before anything is sent, and a failure there
+    # must leave the move unrecorded rather than lose it.
+    announced: list[Wake] = []
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(
+        connect=league([EXISTING, NEW], players_unreadable=True),
+        deliver=collector(announced),
+        polls=1,
+    )
+    await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
+
+    assert [wake.subjects for wake in announced] == [NEW_SUBJECTS]
 
 
 @pytest.mark.usefixtures("configured")
