@@ -2659,7 +2659,11 @@ def build_server(
 
         **Accepting is not executing.** The trade then waits out this league's
         review window, which `espn_get_league_settings` reports as revision
-        hours, and the rosters do not move until it ends. A league that
+        hours, and the rosters do not move until it ends. In season, a window
+        that would end after any of the trade's players kicks off runs instead
+        to the end of the scoring period, so those players play the week for
+        the teams they are on. `processes_at` in
+        `espn_get_pending_transactions` is when it is due. A league that
         reviews for no hours executes at once. During review the trade is
         visible to every team, and where the league requires veto votes it can
         still be stopped.

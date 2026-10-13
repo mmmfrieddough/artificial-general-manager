@@ -636,7 +636,25 @@ sources:
       before, so how it behaved at the first week's turnover was never
       observed.
 
-  - id: SRC-OBS-DEFAULTS-20260901
+  - id: SRC-OBS-TRADES-20261004
+    title: "Trades staged through their outcomes in the project's private ESPN test league"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-10-04
+    revalidate: RM-01
+    retrieval: >-
+      Offers, answers, votes and league manager upholds POSTed to the ESPN
+      Fantasy write host from three test accounts, one of them the league's
+      commissioner, then read back through `mPendingTransactions`,
+      `mTransactions2` and `mRoster`, on August 21, September 7 to 26, and in
+      week 4 on October 4, 2026, with the trades left in review read again on
+      October 12. `docs/research/espn-read-capability-matrix.md` §7 holds the
+      payloads.
+    limitations: >-
+      One four-team league, whose settings were changed for the experiments
+      and restored. A veto threshold above two cannot be set there, and the
+      in-season deadline was read in one week, whose last game was on Monday.
+
     title: "ESPN league format defaults, read for every format served"
     type: espn-api-observation
     authority: tier-3-empirical-observation

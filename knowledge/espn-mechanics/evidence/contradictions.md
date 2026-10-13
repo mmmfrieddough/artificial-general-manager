@@ -1,7 +1,7 @@
 # Recorded contradictions
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1 and September 6, 2026 ·
+**Extended:** September 1, September 6 and October 12, 2026 ·
 **Applicability:** 2026 NFL season
 
 Places where ESPN's own current documentation disagrees with itself. Each is
@@ -19,7 +19,8 @@ established that C-12 cannot be answered without a write. The acceptance review
 of September 6, 2026 re-read every cited article against the claim it backs and
 added none: the two candidates it raised were a standing reservation of rights
 and an observation narrower than a published sentence, and neither is this
-file's subject.
+file's subject. Trades staged in the test league on October 4, 2026 resolved
+C-05.
 
 ---
 
@@ -131,6 +132,11 @@ article's list of 1, 2, 3 or none is a set of offered values rather than the
 shape of the field. Whether 48 hours binds as a floor underneath a configured
 value is still open: it is a question about what the platform enforces during a
 review, which no settings read answers. See O-07.
+
+**Resolved, October 4, 2026, in favour of the setting.** A trade accepted under
+a one-hour window processed one hour later, and one under the default 24 hours
+before the season processed 24 hours later to the second. The 48 hours binds
+nowhere beneath the configured count. See O-14.
 
 ---
 

@@ -122,7 +122,9 @@ class Transaction:
 
     accepted_at: datetime | None
     """When the counterparty accepted. The review window runs from here for the
-    league's configured revision hours."""
+    league's configured revision hours, except that in season a window that
+    would end after one of the trade's players kicks off runs to the end of the
+    scoring period. `processed_at` carries the deadline either way."""
 
     processed_at: datetime | None
     """When ESPN's own job acted on it or, on a record still outstanding, when
@@ -132,8 +134,9 @@ class Transaction:
     """The record this one answers."""
 
     team_responses: Mapping[int, str]
-    """Each participant's answer to a trade offer, keyed by team id. This is
-    participant accept and reject, not the veto tally a league vote counts."""
+    """Each team's latest action on a trade, keyed by team id: a party's
+    `ACCEPTED`, and a voter's `APPROVED` or `VETOED`. It is the veto tally, and
+    a team that has not voted has no key."""
 
     items: tuple[TransactionItem, ...]
 

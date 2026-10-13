@@ -8,22 +8,31 @@ A trade moves players between two teams and passes through four states:
 expiry, or veto ending it at various points.
 
 The proposing manager selects players to receive and must give up at least one
-player in return. An unanswered offer is cancelled automatically
-after a configured number of days.
+player in return. An unanswered offer is cancelled automatically, 48 hours after it was sent, a span no league setting carries
+[observed].
 
 Acceptance does not complete a trade. Once accepted, the whole league is
 notified and a **review period** begins during which uninvolved managers may
-vote against it. Its length is a configured value, carried as a
-count of hours, and ESPN separately states it as a fixed 48 hours
-[contradictory]. If the veto threshold is not reached — including
-when nobody votes at all — the trade proceeds.
+vote against it. Its length is the league's configured count of
+hours, and that count governs: ESPN also states a fixed 48 hours, which does not
+bind under a shorter setting [observed]. If the veto threshold is not
+reached — including when nobody votes at all — the trade proceeds.
+A vote to uphold is recorded, but it neither ends the review early nor offsets
+a veto [observed].
+
+**In season, a review that would end after any traded player's game has kicked
+off waits for the scoring period to end.** The trade then processes in ESPN's
+overnight run that opens the next period, so every player in it stays with his
+team for the rest of the week, and ESPN publishes that time on the pending
+trade [observed].
 
 ESPN gives the default veto threshold as **50% of the teams not involved in the
 trade**, four votes in a ten-team league, but its own format defaults do not
 follow that percentage at every league size [contradictory]. What
-the platform enforces is the configured count. The two teams in the trade
-cannot vote, and a team with several co-managers still gets one vote. An LM may
-raise or lower the threshold.
+the platform enforces is the configured count. ESPN states that the two teams
+in the trade cannot vote, yet a veto from one of them has been accepted and
+counted [contradictory]. A team with several co-managers still gets
+one vote. An LM may raise or lower the threshold.
 
 The **trade deadline** ends trading for the season. After it passes, offers can
 neither be sent nor accepted; adds and drops through waivers and free agency
@@ -60,11 +69,14 @@ grandfathered to the settings in force when it was accepted.
 1. A manager proposes; the offer appears as a pending move on both teams.
 2. The recipient accepts, declines, or lets it expire.
 3. On acceptance the league is emailed and review begins.
-4. Uninvolved managers vote to uphold or veto.
+4. Uninvolved managers vote to uphold or veto. An uphold changes no outcome
+   [observed].
 5. At the end of the review period, the trade processes unless vetoed. The
    processing time is the acceptance time plus the review period, so a trade
    accepted at 8:30 p.m. under a two-day review processes at 8:30 p.m. two days
-   later.
+   later. In season, a review that would end after a traded
+   player's kickoff runs instead to the end of the scoring period
+   [observed].
 6. Players land on the receiving benches.
 
 Around the deadline, ESPN states the rule as: trades must be **accepted**
@@ -98,7 +110,8 @@ members are expected to veto them (`MECH-COND`).
 
 ## Failure behavior
 
-- An offer left unanswered expires and disappears from both teams.
+- An offer left unanswered expires and disappears from both teams,
+  48 hours after it was sent [observed].
 - A trade reaching the veto threshold is cancelled immediately.
 - A declined trade notifies the proposer by email.
 - If an LM wants to act on a trade after the deadline has passed, the only
