@@ -99,6 +99,11 @@ from .scarcity import (
     select_survey_rows,
     team_coverage,
 )
+from .surprise import (
+    PeriodResult,
+    largest_surprises,
+    typical_miss,
+)
 from .tier_sheet import (
     PickOutlook,
     RankDisagreement,
@@ -170,6 +175,7 @@ __all__ = [
     "OptimalLineup",
     "PackageSearch",
     "PackageSide",
+    "PeriodResult",
     "PickOutlook",
     "PlaceDisagreement",
     "Placement",
@@ -228,6 +234,7 @@ __all__ = [
     "enumerate_trade_packages",
     "evaluate_trade",
     "join_identity",
+    "largest_surprises",
     "normalized_name",
     "optimize_current_lineup",
     "owner_pick_numbers",
@@ -240,6 +247,7 @@ __all__ = [
     "select_survey_rows",
     "simulate_roster_change",
     "team_coverage",
+    "typical_miss",
     "validate_lineup_change",
     "validate_transaction",
     "waiver_order",

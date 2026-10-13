@@ -617,7 +617,9 @@ Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modi
   player's actual league-scored result against the projection in force for
   that same scoring period. It must be two-tailed, must carry ownership, and
   must present actual, projection, and difference as separate components
-  rather than a normalized surprise score. It is a counterparty signal only:
+  rather than a normalized surprise score. Scaling a departure by the miss
+  usual for the position and projection chooses and orders the players, and
+  the scaled figure is never presented. It is a counterparty signal only:
   it must never adjust, dispute, or supersede the current projection, and a
   large surprise must never become a claim about the player's value.
 - Headlines and player notes may establish role and availability facts.
@@ -826,8 +828,9 @@ The target current fantasy reference includes:
 - pending transactions, naming who sends which player to whom, with each
   offer's lapse and each claim's scheduled run;
 - a bounded two-tailed recent-result surprise block giving, for the largest
-  departures in each direction, the player's actual league-scored result, the
-  projection in force for that period, the difference, and ownership;
+  departures in each direction in the last completed scoring period, the
+  player's actual league-scored result, the projection in force for that
+  period, the difference, and ownership;
 - a small block of current NFL headlines with publication time and any
   ESPN-tagged athlete and team, presented as attributed external facts,
   carrying NFL signings, releases and trades that concern a player or club the

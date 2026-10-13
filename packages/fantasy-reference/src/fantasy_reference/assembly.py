@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from enum import Enum
 
 from espn_fantasy import (
+    POSITION_NAMES,
     League,
     LeagueSchedule,
     NflSeasonSchedule,
@@ -43,6 +44,7 @@ from fantasy_data import (
     games_for,
     read_current_inactives,
 )
+from fantasy_engine import PeriodResult, Position, largest_surprises
 from fantasy_state import (
     CACHE_LIFETIME,
     Installation,
@@ -53,6 +55,7 @@ from .tape import Tape, material
 
 PLAYER_FIGURES = "player figures"
 OFFICIAL_INACTIVES = "official inactives"
+RECENT_RESULTS = "recent results"
 
 SEASON_STRUCTURE = 21600.0
 """Seconds a season-long structure is oriented from before it is asked for
@@ -66,6 +69,18 @@ moves when the owner moves it, and a standing when a matchup finishes."""
 LIVE = 60.0
 """Seconds a roster, a projection, a score, or an outstanding claim is oriented
 from. Short enough that a lineup set a minute ago is not reported as it was."""
+
+FINISHED_PERIOD = 21600.0
+"""Seconds a finished period's results are oriented from. Only a stat correction
+moves one, and the read behind them carries the whole player pool, several
+megabytes of it. Who holds each player is read with the turn's own figures."""
+
+EVERY_PLAYER = ("FREEAGENT", "WAIVERS", "ONTEAM")
+
+POSITIONS = {
+    position_id: Position(name.replace("/", ""))
+    for position_id, name in POSITION_NAMES.items()
+}
 
 
 class DatasetState(Enum):
@@ -104,6 +119,24 @@ class Inactives:
     games: tuple[InactiveGame, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class Surprise:
+    player: Player
+    """As read for the finished period, which says nothing current about who
+    holds him or whether he is on waivers."""
+
+    result: PeriodResult
+
+
+@dataclass(frozen=True, slots=True)
+class RecentSurprises:
+    """The players furthest from their projection in the last finished period."""
+
+    scoring_period: int
+    above: tuple[Surprise, ...]
+    below: tuple[Surprise, ...]
+
+
 @dataclass(frozen=True)
 class Snapshot:
     """One outer turn's view of the league.
@@ -122,6 +155,7 @@ class Snapshot:
     pending: tuple[Transaction, ...] | None = None
     inactives: Inactives | None = None
     tape: Tape | None = None
+    surprises: RecentSurprises | None = None
     notes: tuple[SourceNote, ...] = ()
     projection_changes: Mapping[int, datetime] = field(default_factory=dict)
     """When the projection a player carries now was first seen here, by
@@ -192,6 +226,7 @@ def _named_players(
     roster: Roster | None,
     pending: Sequence[Transaction] | None,
     tape: Tape | None,
+    surprises: RecentSurprises | None = None,
 ) -> tuple[int, ...]:
     """Every player this turn will name, so one read carries all their figures."""
     wanted = {entry.player.player_id for entry in roster.entries} if roster else set()
@@ -199,12 +234,54 @@ def _named_players(
         wanted.update(item.player_id for item in transaction.items)
     if tape is not None:
         wanted.update(tape.players)
+    if surprises is not None:
+        wanted.update(
+            one.player.player_id for one in (*surprises.above, *surprises.below)
+        )
     return tuple(sorted(wanted))
 
 
 def _projected(player: Player, *, season: int, scoring_period: int) -> float | None:
     line = player.pregame_projection(season=season, scoring_period=scoring_period)
     return None if line is None else line.points
+
+
+def _period_result(
+    player: Player, *, season: int, scoring_period: int
+) -> PeriodResult | None:
+    position = POSITIONS.get(player.default_position_id)
+    projection = _projected(player, season=season, scoring_period=scoring_period)
+    actual = player.weekly_result(season=season, scoring_period=scoring_period)
+    if (
+        position is None
+        or projection is None
+        or actual is None
+        or actual.points is None
+    ):
+        return None
+    return PeriodResult(
+        player_id=player.player_id,
+        position=position,
+        projection=projection,
+        actual=actual.points,
+    )
+
+
+def _surprises(pool: PlayerRead, *, season: int) -> RecentSurprises:
+    period = pool.scoring_period
+    by_id = {player.player_id: player for player in pool.players}
+    results = [
+        result
+        for player in pool.players
+        if (result := _period_result(player, season=season, scoring_period=period))
+        is not None
+    ]
+    chosen = largest_surprises(results)
+    return RecentSurprises(
+        scoring_period=period,
+        above=tuple(Surprise(by_id[one.player_id], one) for one in chosen.above),
+        below=tuple(Surprise(by_id[one.player_id], one) for one in chosen.below),
+    )
 
 
 def _projection_changes(
@@ -319,9 +396,35 @@ async def assemble(
             week=league.current_scoring_period,
         )
 
+    surprises = None
+    if league is not None and league.current_scoring_period > (
+        league.first_scoring_period
+    ):
+        finished = league.current_scoring_period - 1
+        pool = await _dataset(
+            notes,
+            RECENT_RESULTS,
+            lambda age: read_players(
+                http,
+                season=installation.season,
+                league_id=installation.league_id,
+                scoring_period=finished,
+                pool_statuses=EVERY_PLAYER,
+                limit=None,
+                # ESPN counts results back from the latest week a player has
+                # scored in, so once his game this week is played the finished
+                # week is his second.
+                recent_results=2,
+                max_age=age,
+            ),
+            FINISHED_PERIOD,
+        )
+        if pool is not None:
+            surprises = _surprises(pool, season=installation.season)
+
     figures = None
     changes: Mapping[int, datetime] = {}
-    player_ids = _named_players(roster, pending, tape)
+    player_ids = _named_players(roster, pending, tape, surprises)
     if league is not None and player_ids:
         scoring_period = league.current_scoring_period
         figures = await _dataset(
@@ -358,6 +461,7 @@ async def assemble(
         pending=pending,
         inactives=official,
         tape=tape,
+        surprises=surprises,
         notes=tuple(notes),
         projection_changes=changes,
     )
