@@ -96,7 +96,7 @@ reader as a bare id without them.
 The trade lifecycle in season, §7.9, was staged on **October 4, 2026** against
 the same league in week 4, with all three test accounts. It retracts nothing,
 and finds §7.5's review deadline deferred in season. The trades it executed
-stand, and two it accepted were left in review.
+stand, and the two it left in review executed at their deferred deadline.
 
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
@@ -1543,10 +1543,10 @@ made eight offers, each one player for one, with the payload §7.3.2 records:
 |---|---|---|---|
 | A | `a42eb96a` | team 1 | Declined |
 | B | `3f08efdb` | team 1 | Withdrawn by team 4 |
-| C | `54ac6c6c` | team 1 | Accepted, approved by team 3, left in review |
+| C | `54ac6c6c` | team 1 | Accepted, approved by team 3, left to execute at its deferred deadline |
 | D | `cf2a5e50` | team 3 | Accepted, approved by team 1, then upheld by the commissioner |
 | E | `aea37365` | team 1 | Accepted, approved by teams 2 and 3, left to execute |
-| F | `c60539e2` | team 1 | Accepted, left in review |
+| F | `c60539e2` | team 1 | Accepted, left to execute at its deferred deadline |
 | G | `b9ff86a2` | team 3 | Accepted, approved by team 1, then vetoed by team 1 |
 | H | `63e5f92d` | team 3 | Accepted, upheld by the commissioner |
 
@@ -1739,10 +1739,19 @@ were the same instant here; the boundary case of a window ending at a kickoff;
 a trade accepted after one of its players' games has already started; and a
 period whose last game is not on a Monday.
 
-**Inferred: a deferred trade executes at its deferred `processDate`.** E
-executed at an undeferred one, and D and H were upheld before theirs. C and F
-were left in review for 03:00 EDT on October 6 and had not resolved when this
-was written.
+**A deferred trade executes at its deferred `processDate`.** C and F were left
+in review, and read again on October 12 both had executed. Each gained a mirror
+written by ESPN's trade task at 03:04:01 EDT on October 6, four minutes after
+the deadline it carries:
+
+```
+428a5647  TRADE_ACCEPT  EXECUTED  PROCESS  TradeTaskProcessor  related 54ac6c6c  period 5  proposed 1791270241761  processDate 1791270000000
+cfc844c5  TRADE_ACCEPT  EXECUTED  PROCESS  TradeTaskProcessor  related c60539e2  period 5  proposed 1791270241761  processDate 1791270000000
+```
+
+The players had moved. **Both mirrors are filed under period 5**, the week the
+run opened, while the offers and acceptances they resolve are under period 4.
+A reader of period 4 alone sees C and F still accepted and in review.
 
 The deadline is carried by the pending record and by the mirror that resolves
 the trade, never by the acceptance record in the history, and in season it is
