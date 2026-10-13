@@ -102,3 +102,11 @@ async def test_the_feed_is_asked_for_with_the_sort_its_limit_requires() -> None:
     assert topics["limit"] == 10
     assert topics["offset"] == 25
     assert topics["sortMessageDate"] == {"sortPriority": 1, "sortAsc": False}
+
+
+def test_a_trade_executing_is_named_though_the_clients_table_omits_it() -> None:
+    (topic,) = parse_activity(
+        {"topics": [topic_body("executed", messages=[message_body(244, to=4)])]}
+    )
+
+    assert topic.messages[0].event == "TRADE_EXECUTED"

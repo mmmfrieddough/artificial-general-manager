@@ -55,6 +55,12 @@ LAST_PROJECTED_WEEK = 18
 league of its own sets. Beyond it a read comes back carrying none, which reads
 exactly like a player ESPN forecasts nothing for."""
 
+NFL_SCHEDULE_MAX_AGE = 21600.0
+"""Six hours, in the seconds `max_age` takes. The season document carries the
+pro-team abbreviation, the bye week, and the game a team plays in a week. A
+flexed kickoff is the only one of the three that moves inside a season, and it
+moves days ahead of the game rather than hours."""
+
 DEFAULT_POOL_LIMIT = 50
 """A filter carrying no bound returns the entire pool, several megabytes of it."""
 

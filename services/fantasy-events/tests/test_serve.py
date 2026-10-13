@@ -22,12 +22,15 @@ from fantasy_state import (
 from league_feed import (
     HAPPENED_AT,
     JETS,
+    LINEUP,
     WIDE_RECEIVER,
     add_and_drop,
     feed,
+    message,
     player,
     players,
     pro_teams,
+    topic,
 )
 
 pytestmark = pytest.mark.anyio
@@ -291,6 +294,37 @@ async def test_a_backlog_longer_than_one_page_is_announced_whole() -> None:
     await serve(
         connect=league([EXISTING, *backlog]), deliver=collector(announced), polls=1
     )
+
+    (wake,) = announced
+    assert len(wake.subjects) == 2 * len(backlog)
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_refused_backlog_is_offered_whole_past_newer_quiet_activity() -> None:
+    # Recording the lineup change while the moves behind it went undelivered
+    # would stop the next read at the first page, short of the older moves.
+    refused: list[Wake] = []
+    announced: list[Wake] = []
+    backlog = [
+        add_and_drop(
+            f"move-{number}",
+            team=1,
+            added=4683243,
+            dropped=4685307,
+            at=HAPPENED_AT + number * 60_000,
+        )
+        for number in range(1, 31)
+    ]
+    lineup = topic(
+        "lineup",
+        message("lineup", LINEUP, target=4683243, source=20, to=1),
+        at=HAPPENED_AT + 31 * 60_000,
+    )
+    later = [EXISTING, *backlog, lineup]
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(connect=league(later), deliver=refusing(refused), polls=1)
+    await serve(connect=league(later), deliver=collector(announced), polls=1)
 
     (wake,) = announced
     assert len(wake.subjects) == 2 * len(backlog)

@@ -34,9 +34,12 @@ EVENT_NAMES: Mapping[int, str] = {
     230: "TRANSACTION_TRADE_PROPOSAL_TRADE",
 }
 
-TRADE_EXECUTED = 244
-"""A trade executing once its review ends, one message per player it moves.
-The client's own table has no name for it."""
+UNLISTED_EVENT_NAMES: Mapping[int, str] = {
+    # A trade executing once its review ends, one message per player it moves.
+    244: "TRADE_EXECUTED",
+}
+"""Ids the live feed emits that the client's own table has no name for, named
+here for what they were observed to carry."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,7 +47,8 @@ class ActivityMessage:
     message_id: str
     event_type_id: int
     event: str | None
-    """ESPN's own name for that type, and nothing for an id outside the table."""
+    """ESPN's own name for that type, ours for an id only the live feed
+    emits, and nothing for any other."""
 
     occurred_at: datetime | None
     author: str | None
@@ -78,7 +82,7 @@ def _message(payload: Mapping[str, Any]) -> ActivityMessage:
     return ActivityMessage(
         message_id=payload["id"],
         event_type_id=event_type_id,
-        event=EVENT_NAMES.get(event_type_id),
+        event=EVENT_NAMES.get(event_type_id) or UNLISTED_EVENT_NAMES.get(event_type_id),
         occurred_at=_instant(payload.get("date")),
         author=payload.get("author"),
         target_id=payload.get("targetId"),

@@ -79,11 +79,11 @@ class GatewayDelivery:
     async def __call__(self, wake: Wake) -> None:
         """Inject `wake` into the owner's session, returning once the Gateway
         has admitted it."""
-        admitted = await self._send(
-            # The key collapses a repeat while the run is live and returns the
-            # finished result afterwards. It does not survive a Gateway
-            # restart, so a retry spanning one runs the turn a second time.
-            self._injection(wake.message, source=SERVICE, key=wake.key, steer=True)
+        # The key collapses a repeat while the run is live and returns the
+        # finished result afterwards. It does not survive a Gateway restart, so
+        # a retry spanning one runs the turn a second time.
+        admitted = await self.inject(
+            wake.message, source=SERVICE, key=wake.key, steer=True
         )
         _logger.info(
             "event delivered",
@@ -94,11 +94,13 @@ class GatewayDelivery:
             },
         )
 
-    async def inject(self, message: str, *, source: str, key: str, steer: bool) -> None:
+    async def inject(self, message: str, *, source: str, key: str, steer: bool) -> Any:
         """Inject `message` into the owner's session as `source` speaking,
         returning once the Gateway has admitted it. Retrying under the same
         `key` collapses onto a turn an earlier attempt already started."""
-        await self._send(self._injection(message, source=source, key=key, steer=steer))
+        return await self._send(
+            self._injection(message, source=source, key=key, steer=steer)
+        )
 
     async def _send(self, injection: dict[str, Any]) -> Any:
         try:

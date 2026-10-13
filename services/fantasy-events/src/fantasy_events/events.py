@@ -11,7 +11,6 @@ from datetime import UTC, datetime
 
 from espn_fantasy import (
     POSITION_NAMES,
-    TRADE_EXECUTED,
     ActivityMessage,
     ActivityTopic,
     Player,
@@ -19,8 +18,9 @@ from espn_fantasy import (
     Team,
 )
 
-ADDED = 178
-DROPPED = 179
+ADDED = "TRANSACTION_FREEAGENT_ADD"
+DROPPED = "TRANSACTION_FREEAGENT_DROP"
+TRADE_EXECUTED = "TRADE_EXECUTED"
 
 ANNOUNCED = frozenset({ADDED, DROPPED, TRADE_EXECUTED})
 """The feed messages that wake the agent. A claim a waiver run grants writes a
@@ -81,7 +81,7 @@ def unannounced(
             messages := tuple(
                 message
                 for message in topic.messages
-                if message.event_type_id in ANNOUNCED and message.message_id not in seen
+                if message.event in ANNOUNCED and message.message_id not in seen
             )
         )
     ]
@@ -102,7 +102,7 @@ def passed_over(feed: Iterable[ActivityTopic], seen: Container[str]) -> tuple[st
         message.message_id
         for topic in feed
         for message in topic.messages
-        if message.event_type_id not in ANNOUNCED and message.message_id not in seen
+        if message.event not in ANNOUNCED and message.message_id not in seen
     )
 
 
@@ -120,8 +120,7 @@ def named_players(changes: Iterable[Change]) -> tuple[int, ...]:
     )
 
 
-def compose(changes: Iterable[Change], *, seen_at: datetime, names: Names) -> Wake:
-    changes = tuple(changes)
+def compose(changes: tuple[Change, ...], *, seen_at: datetime, names: Names) -> Wake:
     subjects = tuple(
         message.message_id for change in changes for message in change.messages
     )
@@ -147,7 +146,7 @@ def _text(value: str) -> str:
 
 def _line(change: Change, names: Names) -> str:
     when = "" if change.at is None else f"{_when(change.at)} "
-    if any(message.event_type_id == TRADE_EXECUTED for message in change.messages):
+    if any(message.event == TRADE_EXECUTED for message in change.messages):
         actor = "trade executed"
     else:
         # ESPN puts the acting team in `to` on a drop as well as on an add.
@@ -158,9 +157,9 @@ def _line(change: Change, names: Names) -> str:
 
 def _move(message: ActivityMessage, names: Names) -> str:
     player = _player(names, message.target_id)
-    if message.event_type_id == ADDED:
+    if message.event == ADDED:
         return f"added {player}"
-    if message.event_type_id == DROPPED:
+    if message.event == DROPPED:
         return f"dropped {player}"
     return (
         f"{player} from {_team(names, message.from_team_id)}"

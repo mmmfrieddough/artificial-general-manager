@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable, Container
 from datetime import UTC, datetime
 
 from espn_fantasy import (
+    NFL_SCHEDULE_MAX_AGE,
     ActivityTopic,
     read_league,
     read_nfl_season_schedule,
@@ -53,10 +54,6 @@ POLL_INTERVAL = 300.0
 has to catch a transition rather than be timed to one."""
 
 FRESH = 0.0
-
-PRO_TEAMS_MAX_AGE = 21600.0
-"""NFL clubs' abbreviations do not change in season, and the read carrying them
-is the whole season's schedule."""
 
 OBSERVED = (
     read_league,
@@ -147,10 +144,14 @@ async def _poll(
     else:
         seen = checkpoints.delivered(source)
         feed = await _unread(http, seen, **where)
-        for subject in passed_over(feed, seen):
-            checkpoints.record(source, subject)
-        if changes := unannounced(feed, seen):
-            await _announce(http, source, changes, deliver, checkpoints, **where)
+        changes = unannounced(feed, seen)
+        # Held back with the changes until they land: a newer message recorded
+        # ahead of an undelivered change would stop the next read short of it.
+        if not changes or await _announce(
+            source, await wake_for(http, changes, **where), deliver, checkpoints
+        ):
+            for subject in passed_over(feed, seen):
+                checkpoints.record(source, subject)
 
     for read in OBSERVED:
         await read(http, **where, max_age=FRESH)
@@ -180,18 +181,10 @@ async def _unread(
 
 
 async def _announce(
-    http: EspnHttpClient,
-    source: str,
-    changes: tuple[Change, ...],
-    deliver: Deliver,
-    checkpoints: SqliteEventCheckpoints,
-    *,
-    season: int,
-    league_id: int,
-) -> None:
-    """Deliver one message naming every change, checkpointing them once it
-    lands. A failure leaves all of them to be offered again next poll."""
-    wake = await wake_for(http, changes, season=season, league_id=league_id)
+    source: str, wake: Wake, deliver: Deliver, checkpoints: SqliteEventCheckpoints
+) -> bool:
+    """Deliver `wake`, checkpointing what it names once it lands. A failure
+    leaves all of it to be offered again next poll."""
     try:
         await deliver(wake)
     except DeliveryFailed as failure:
@@ -202,9 +195,10 @@ async def _announce(
         _logger.warning(
             "activity undelivered", extra={"key": wake.key, "detail": str(failure)}
         )
-        return
+        return False
     for subject in wake.subjects:
         checkpoints.record(source, subject)
+    return True
 
 
 async def wake_for(
@@ -221,7 +215,9 @@ async def wake_for(
         scoring_period=league.current_scoring_period,
         player_ids=named_players(changes),
     )
-    nfl = await read_nfl_season_schedule(http, season=season, max_age=PRO_TEAMS_MAX_AGE)
+    nfl = await read_nfl_season_schedule(
+        http, season=season, max_age=NFL_SCHEDULE_MAX_AGE
+    )
     return compose(
         changes,
         seen_at=datetime.now(UTC),
