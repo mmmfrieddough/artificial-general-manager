@@ -1758,6 +1758,26 @@ the trade, never by the acceptance record in the history, and in season it is
 not computable from the settings. So `processDate` is the only source for when
 a trade under review is due to execute.
 
+#### 7.9.5 An accepted trade cannot be withdrawn
+
+**Observed on October 13, 2026**, at `scoringPeriodId` 5 with
+`vetoVotesRequired` 1. Team 4 offered `68a55480` to team 1, which accepted, and
+each party then tried to back out. Every attempt was refused and left the trade
+in review with its tally unchanged:
+
+| Sent by | `type` / `executionType` | Result |
+|---|---|---|
+| Team 4, proposer | `TRADE_PROPOSAL` / `CANCEL`, the §7.3.1 withdrawal | `409 TRAN_TRADE_NOT_PROPOSAL`, "The transaction is not a trade proposal." |
+| Team 4 | `CANCEL_TRADE` / `EXECUTE`, from the bundle's enum | `400`, "Invalid Input." |
+| Team 4 | `TRADE_ACCEPT` / `CANCEL` | `409 TRAN_INVALID_EXECUTIONTYPE`, "Transaction ExecutionType CANCEL is not supported for this Transaction Type." |
+| Team 1, accepter | `TRADE_ACCEPT` / `CANCEL` | the same `409` |
+| Team 1 | `TRADE_DECLINE` / `EXECUTE` | `409 TRAN_TRADE_NOT_PROPOSAL` |
+| Team 4 | `TRADE_VETO` / `EXECUTE` | `200`, and the trade left the pending view |
+
+So once an offer is accepted, a party's only exit is a veto, as §7.6 found for
+the accepting side and this for the proposer. It ends the trade alone only
+where the league needs a single veto.
+
 ## 8. The activity feed
 
 **Observed.** `GET …/leagues/{id}/communication/?view=kona_league_communication`
