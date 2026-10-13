@@ -1,9 +1,9 @@
 """The league's activity feed, and what each of its events means.
 
 ESPN carries activity and chat on one communication surface, one topic per
-event, and says what an event is only through a numeric message type. The table
-below names the transaction events out of a set running to well over a hundred,
-so an id outside it keeps its number and gets no name.
+event, and says what an event is only through a numeric message type. The tables
+below name the transaction events out of a set running to well over a hundred,
+so an id outside them keeps its number and gets no name.
 """
 
 from collections.abc import Mapping
@@ -38,8 +38,8 @@ UNLISTED_EVENT_NAMES: Mapping[int, str] = {
     # A trade executing once its review ends, one message per player it moves.
     244: "TRADE_EXECUTED",
 }
-"""Ids the live feed emits that the client's own table has no name for, named
-here for what they were observed to carry."""
+"""Ids the live feed emits that ESPN's own table above leaves unnamed, under
+names of our own."""
 
 
 @dataclass(frozen=True, slots=True)

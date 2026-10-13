@@ -61,8 +61,7 @@ def feed(*topics: dict[str, Any]) -> dict[str, Any]:
 def add_and_drop(
     topic_id: str, *, team: int, added: int, dropped: int, at: int = HAPPENED_AT
 ) -> dict[str, Any]:
-    """A free-agent pickup as ESPN files it: both halves name the acting team
-    in `to`, the drop included."""
+    """A free-agent pickup as ESPN files it."""
     return topic(
         topic_id,
         message(f"{topic_id}-add", FREE_AGENT_ADD, target=added, to=team, at=at),

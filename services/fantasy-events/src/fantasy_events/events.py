@@ -58,7 +58,7 @@ class Wake:
     earlier attempt started."""
 
     subjects: tuple[str, ...]
-    """The feed messages announced, each checkpointed once this is admitted."""
+    """The feed messages announced."""
 
 
 type Deliver = Callable[[Wake], Awaitable[None]]
@@ -138,7 +138,8 @@ def _when(moment: datetime) -> str:
 
 
 def _text(value: str) -> str:
-    """One line of ESPN-supplied text, marked as ESPN's own words."""
+    """Text ESPN or a league member wrote, as one quoted line it cannot break
+    out of."""
     single_line = " ".join(value.split())
     cleaned = "".join(character for character in single_line if character.isprintable())
     return '"{}"'.format(cleaned.replace('"', "'"))

@@ -87,9 +87,8 @@ def test_a_pickup_is_one_change_naming_both_halves() -> None:
 
 
 def test_only_adds_drops_and_executed_trades_wake_the_agent() -> None:
-    # A granted claim reaches the agent through the check scheduled after the
-    # waiver run, a lineup change is the owner's own business, and every stage
-    # of a trade short of executing is a later event of its own.
+    # A lineup change is the owner's own business, and a trade changes no
+    # roster until it executes.
     quiet = [
         topic("claim", message("claim-add", WAIVER_ADD, target=ADDED, to=4)),
         topic("claim-drop", message("claim-drop", WAIVER_DROP, target=DROPPED, to=4)),

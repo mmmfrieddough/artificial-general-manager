@@ -145,8 +145,9 @@ async def _poll(
         seen = checkpoints.delivered(source)
         feed = await _unread(http, seen, **where)
         changes = unannounced(feed, seen)
-        # Held back with the changes until they land: a newer message recorded
-        # ahead of an undelivered change would stop the next read short of it.
+        # Quiet messages are recorded only once the changes land: one recorded
+        # ahead of an undelivered change would stop the next read's paging short
+        # of it.
         if not changes or await _announce(
             source, await wake_for(http, changes, **where), deliver, checkpoints
         ):
