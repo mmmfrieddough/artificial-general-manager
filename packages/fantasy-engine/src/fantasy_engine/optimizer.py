@@ -11,7 +11,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cache
-from math import inf
+from math import fsum, inf
 
 from .lineups import (
     LineupPlayer,
@@ -211,12 +211,14 @@ def _total(seated: Iterable[LineupCandidate]) -> float | None:
     """What these seats are projected for, and nothing where one holds a player
     with no published figure. Unlike `_points`, a reported total cannot pass
     that unknown off as zero."""
-    worth = 0.0
+    figures: list[float] = []
     for player in seated:
         if player.projection is None:
             return None
-        worth += player.projection
-    return worth
+        figures.append(player.projection)
+    # Exact, so two totals over the same players are equal whatever order
+    # they were seated in, and a lineup left alone gains zero.
+    return fsum(figures)
 
 
 def _lateness(

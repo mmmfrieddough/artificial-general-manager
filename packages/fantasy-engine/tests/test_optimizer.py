@@ -267,6 +267,36 @@ def test_the_recommendation_is_where_the_optimizer_stops() -> None:
     assert again.recommended_points == once.recommended_points
 
 
+def test_a_lineup_left_alone_gains_exactly_nothing_at_published_precision() -> None:
+    # ESPN publishes figures to eight places, and summing those in two orders
+    # differs in the last bit: a lineup nobody touched reported a gain just
+    # off zero, which reads as a recommendation worth something.
+    published = revised(
+        {
+            QB: None,
+            RB1: 16.19558458,
+            RB2: 20.32962969,
+            RB3: 12.96908994,
+            WR1: 16.88544031,
+            WR2: 20.42562957,
+            WR3: 18.23699198,
+            TE: 11.22364671,
+            K: 9.78021051,
+            DST: 8.06225504,
+        }
+    )
+    once = optimize_current_lineup(
+        published, starting_slots=STARTING, now=BEFORE_KICKOFF
+    )
+
+    again = optimize_current_lineup(
+        applied(published, once), starting_slots=STARTING, now=BEFORE_KICKOFF
+    )
+
+    assert again.changes == ()
+    assert again.recommended_gain == 0.0
+
+
 def test_an_empty_seat_beats_a_player_projected_below_zero() -> None:
     # A defense can lose a league points outright, and a seat nobody worth
     # starting is left for is better held open than filled.
