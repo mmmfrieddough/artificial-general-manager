@@ -2307,7 +2307,9 @@ def build_server(
         `freshness` says whether `projected_points` has taken in the
         player's most recent game. ESPN works each game's result into the
         projections for the weeks after it in batches over the next day or
-        two, and a result can move them a long way. `settled`: it has, and
+        two, and a result can move them a long way. ESPN publishes nothing
+        about this: the value is this system's judgement, from how the
+        projections themselves have moved. `settled`: it has, and
         nothing more is expected. `likely fresh`: the first update carrying it
         has landed, though ESPN has sometimes added to it the next day. `not
         played`, `stale` (in play), `likely stale` and `unclear`: the
