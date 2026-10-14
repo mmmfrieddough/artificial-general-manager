@@ -80,9 +80,13 @@ under the step-1 requirement below.
 | Every ESPN Fantasy block, 4-team league | League configuration, standings, a 16-player roster carrying each player's game, eligibility, projection and recent results, the matchup period, outstanding transactions, run time, and source health | 51 | 4,946 | ~1,340 |
 
 Measured August 1, 2026 from ESPN's general NFL news endpoint. Mean headline
-length was 58 characters and mean full description length 122, so the
-140-character truncation rarely binds and the two-line form is close to its
-ceiling. Ten items is the planned cap.
+length was 58 characters and mean full description length 122. The NFL-only
+address the block reads writes longer ones: on October 4, 2026, half of its top
+50 ran past 140 characters and the longest reached 250, and a 140-character cut
+broke player names and dropped the source a report was attributed to. The
+block therefore cuts descriptions at 260 characters, which carries every one
+observed whole; the block rendered at 3,019 characters that day. Ten
+items is the cap.
 
 The two-line form is the default. It roughly doubles the cost for the
 description text, which is where the role or availability fact usually sits —

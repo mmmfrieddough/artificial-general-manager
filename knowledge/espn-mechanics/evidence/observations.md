@@ -379,14 +379,31 @@ week 1 (PROJ-C11).
 
 ---
 
-## O-14: Trades staged through every outcome
+## O-14: A played game reaches later weeks in batches
+
+**Related claims:** `PROJ-C12` · **Sources:** SRC-OBS-PROJBATCH-20261013
+
+`docs/research/espn-read-capability-matrix.md` §11.14 carries the batch times
+for weeks 3 to 5 and how a game was judged absorbed. Three things reach the
+module from it. ESPN took each played game into the following weeks'
+projections in a few batches rather than as games ended: a Sunday-night batch
+took in every game then over, a pass the next day took in the Sunday-night
+game, and the Monday-night game followed the next morning, with the Thursday
+and morning games sometimes taken in by a pass on Sunday afternoon. Each batch
+took in every game already over and none still in play, the soonest 2.2 hours
+after a final whistle. A kicker's projection moved in the next day's pass in
+weeks 4 and 5, and in the Sunday-night batch as well in week 3.
+
+---
+
+## O-15: Trades staged through every outcome
 
 **Related claims:** `TRAD-C26`, `TRAD-C28`, `TRAD-C29`, `TRAD-C30`, `TRAD-C31`,
 `TRAD-C32` · **Source:** SRC-OBS-TRADES-20261004
 
 `docs/research/espn-read-capability-matrix.md` §7.5, §7.6 and §7.9 carry the
-payloads. Every offer's expiry is 48
-hours after it was sent and no league setting carries the span (TRAD-C28). A
+payloads. Every offer's expiry is 48 hours after it was sent and no league
+setting carries the span (TRAD-C28). A
 team party to a trade under review posted a veto, which was accepted and, at a
 threshold of two, was the vote that ended it (TRAD-C29). An uphold from an
 ordinary member is recorded beside the vetoes, but unanimous upholds did not end
@@ -399,5 +416,4 @@ left in review executed in that run; two whose window ended before both
 players' kickoffs, one of them with the 1:00 PM slate already under way, were
 given the plain sum, and the one not vetoed executed at it (TRAD-C31). On
 October 13, ESPN refused every attempt by either side to withdraw an accepted
-trade; a veto from the proposer ended it
-(TRAD-C32).
+trade; a veto from the proposer ended it (TRAD-C32).

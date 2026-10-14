@@ -28,6 +28,7 @@ from .logged_reads import LoggingReadCache
 from .observations import open_observations
 from .projections import SqliteProjectionObservations, open_projection_observations
 from .read_cache import open_read_cache
+from .snapshots import SqliteProjectionSnapshots, open_projection_snapshots
 
 STATE_DIR_VARIABLE = "AGM_STATE_DIR"
 PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
@@ -175,6 +176,12 @@ def open_espn_cache() -> LoggingReadCache:
 def open_projections() -> SqliteProjectionObservations:
     """The record of when each projection value was first seen here."""
     return open_projection_observations(observations_path())
+
+
+def open_snapshots() -> SqliteProjectionSnapshots:
+    """Each game's projected roles at its final whistle, which the events
+    service takes and the freshness check reads."""
+    return open_projection_snapshots(observations_path())
 
 
 def open_checkpoints() -> SqliteEventCheckpoints:

@@ -636,6 +636,24 @@ sources:
       before, so how it behaved at the first week's turnover was never
       observed.
 
+  - id: SRC-OBS-PROJBATCH-20261013
+    title: "When ESPN takes a played game into later weeks' projections"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-10-13
+    revalidate: RM-01
+    retrieval: >-
+      GET on the ESPN Fantasy read host for `kona_player_info` from
+      `leaguedefaults/3` with no login, the whole pool every five minutes from
+      September 27 to October 13, 2026, each weekly projection's points and
+      stat components kept wherever they changed; and the ESPN Site API's game
+      summary for each game's last play. Read-only throughout.
+    limitations: >-
+      Three weeks of one season, weeks 3 to 5. ESPN publishes no schedule for
+      these batches, so their times are what was seen rather than what is
+      promised, and a batch that took in a game is inferred from its players'
+      projected roles moving with what they saw.
+
   - id: SRC-OBS-TRADES-20261004
     title: "Trades staged through their outcomes in the project's private ESPN test league"
     type: espn-api-observation
@@ -648,8 +666,8 @@ sources:
       commissioner, then read back through `mPendingTransactions`,
       `mTransactions2` and `mRoster`, on August 21, September 7 to 26, and in
       week 4 on October 4, 2026, with the trades left in review read again on
-      October 12 and withdrawals of an accepted trade tried on October 13. `docs/research/espn-read-capability-matrix.md` §7 holds the
-      payloads.
+      October 12 and withdrawals of an accepted trade tried on October 13.
+      `docs/research/espn-read-capability-matrix.md` §7 holds the payloads.
     limitations: >-
       One four-team league, whose settings were changed for the experiments
       and restored. A veto threshold above two cannot be set there, and the

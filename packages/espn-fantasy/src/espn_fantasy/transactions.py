@@ -14,6 +14,10 @@ LEAGUE_PROCESSOR_MEMBER = "NightlyLeagueUpdateTaskProcessor"
 """What ESPN's own nightly job writes where a member's SWID goes. It matches no
 member, so joining it against the league's members silently finds nobody."""
 
+TRADE_PROCESSOR_MEMBER = "TradeTaskProcessor"
+"""What ESPN's own trade job writes where a member's SWID goes, as on the record
+it files when an offer lapses."""
+
 EXECUTED = "EXECUTED"
 """The status of a record describing something that happened, as against one
 describing a stage something passed through. A decline and a draft pick carry
@@ -23,7 +27,9 @@ PENDING = "PENDING"
 """The status of a record still waiting on the run or the answer that resolves
 it."""
 
-STANDING_STATUSES = frozenset({PENDING, EXECUTED, "CANCELED"})
+CANCELED = "CANCELED"
+
+STANDING_STATUSES = frozenset({PENDING, EXECUTED, CANCELED})
 """The statuses ESPN's own table does not count as failures, against thirty-odd
 it does. A record answering a write under any other status did not succeed,
 however the request itself was answered. Absence is not one of them: a record
@@ -313,7 +319,7 @@ def waiver_claims(records: Sequence[Transaction]) -> tuple[Transaction, ...]:
     return tuple(sorted(claims.values(), key=lambda record: record.proposed_at))
 
 
-def _moves_for(record: Transaction, team_id: int) -> bool:
+def moves_for(record: Transaction, team_id: int) -> bool:
     return any(
         item.from_team_id == team_id or item.to_team_id == team_id
         for item in record.items
@@ -335,7 +341,7 @@ def trade_inbox(pending: Sequence[Transaction], *, team_id: int) -> TradeInbox:
             # Session scoping leaves only offers this team filed or received.
             party = outgoing if record.team_id == team_id else incoming
             party.append(record)
-        elif record.stage == TRADE_ACCEPTED and _moves_for(record, team_id):
+        elif record.stage == TRADE_ACCEPTED and moves_for(record, team_id):
             under_review.append(record)
     return TradeInbox(
         incoming=tuple(incoming),

@@ -159,7 +159,7 @@ of 1, 2, or 3 days and, three paragraphs later, that "there is a 48-hour trade
 review period after a trade is accepted". The setting is an hours count with no
 mode field beside it, so the menu of days is the interface rather than the
 field, and 48 hours does not bind beneath it [TRAD-C26 · observed]. See
-`evidence/contradictions.md` C-05 and `evidence/observations.md` O-07 and O-14.
+`evidence/contradictions.md` C-05 and `evidence/observations.md` O-07 and O-15.
 
 Not observed for the in-season deferral: whether the trigger is the kickoff or
 the player's lock, a window ending exactly at a kickoff, a trade accepted after

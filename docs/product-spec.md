@@ -260,8 +260,8 @@ precondition for correct operation.
 Applicable only where the configured review mode is a league vote.
 
 1. Detect a pending trade between other teams and derive the decision point
-   from the review window, which bounds the whole exchange including the
-   owner's reply.
+   from the trade's published processing deadline, which bounds the whole
+   exchange including the owner's reply.
 2. Evaluate the trade bilaterally using the WF-06 procedure, against the effect
    on the owner's competitive position rather than on the two participants.
 3. Establish the current vote tally where ESPN exposes it. A vote that cannot
@@ -505,7 +505,7 @@ endpoint.
   own roster, and the only released action publicly attributed to the owner and
   aimed at a named person. It is released only with the `docs/conduct-policy.md`
   §4.1 gate, a read of third-party pending trades, and a deadline-bound
-  decision point derived from the review window. Where the configured mode is
+  decision point derived from the trade's published processing deadline. Where the configured mode is
   commissioner review or no review, the capability is absent rather than idle.
 - Potential later actions may include reordering or canceling waiver claims and modifying trades; these are not initial requirements.
 - League administration is permanently outside the write
@@ -682,8 +682,6 @@ The deterministic engine must support, progressively:
   over a bounded week horizon;
 - coverage-horizon and bye/absence calculations;
 - complete add/drop and roster-change simulation;
-- conditional-claim portfolio validation, including the position change a
-  successful priority claim causes within one processing run;
 - waiver order model resolution, current league-wide order, resulting position
   after a successful claim, and computable need signals for the teams ahead;
 - FAB budget/history context and model-selected ceiling enforcement;
@@ -702,7 +700,6 @@ fantasy_rank_available_players
 fantasy_survey_positional_market
 fantasy_calculate_coverage_horizon
 fantasy_simulate_roster_change
-fantasy_validate_claim_portfolio
 fantasy_calculate_waiver_priority_context
 fantasy_calculate_fab_context
 fantasy_evaluate_trade
@@ -1306,9 +1303,6 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   may state its intended default in the request so that silence executes a
   disclosed action rather than a silent one, bounded to reversible lineup
   changes and never to drops, FAAB, or trades.
-- Irreversible actions warrant a stricter bar than reversible
-  ones. A lineup change can be undone; a dropped player claimed by another team
-  cannot.
 - Approval must be accepted only from the owner's authorized Telegram identity/chat.
 - The system should record the recommendation, approval, attempted write, autonomy-policy basis where applicable, and result in non-secret operational logs where practical.
 - A global mechanism must be able to disable all ESPN write tools for testing or unexpected behavior.
@@ -1400,12 +1394,11 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 ### 5.7 Events and notifications
 
-- A long-running watcher wakes the agent for these, and nothing else (ADR 0076):
+- A long-running watcher wakes the agent for these, and nothing else (ADR 0076,
+  ADR 0089):
   - a player added or dropped by any team, the owner's included, read from the
-    league activity feed;
-  - a waiver run that processed a claim, seen as a change in the league
-    status's record of the latest such run. Claims the run granted are not reported one
-    by one;
+    league activity feed. Claims a waiver run granted are not among them; the
+    check scheduled after the run reviews what it did;
   - a trade offered to or by the owner; the owner's offer declined, withdrawn
     or lapsed; an offer to the owner withdrawn or lapsed;
   - any trade accepted, with when its review ends, a veto vote, and a trade
@@ -1727,7 +1720,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   MCP, Events, and reference preparation. The profile includes a stable
   mainstream browser `User-Agent` and required ESPN application headers, but
   no fabricated full-browser fingerprint or independently constructed caller
-  headers.
+  headers. ESPN's Site host, which refuses that profile, is read with the HTTP
+  library's own `User-Agent` and no credentials.
 - The product must maintain three distinct agent-facing MCP
   domains: ESPN Fantasy league data/actions, non-ESPN-Fantasy current data,
   and pure deterministic Fantasy Tools. Only servers and tools required by a

@@ -58,6 +58,18 @@ MIGRATIONS = (
         ) WITHOUT ROWID
         """,
     ),
+    (
+        """
+        CREATE TABLE projection_snapshots (
+            season   INTEGER NOT NULL,
+            game_id  INTEGER NOT NULL,
+            ended_at REAL NOT NULL,
+            taken_at REAL NOT NULL,
+            players  TEXT NOT NULL,
+            PRIMARY KEY (season, game_id)
+        ) WITHOUT ROWID
+        """,
+    ),
 )
 
 

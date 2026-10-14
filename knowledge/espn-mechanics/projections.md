@@ -12,6 +12,7 @@ evidence:
   - SRC-HC-360003914032
   - SRC-OBS-LEAGUE-20260901
   - SRC-OBS-SEASONPROJ-20260930
+  - SRC-OBS-PROJBATCH-20261013
 ---
 
 # Projection surface semantics
@@ -76,7 +77,12 @@ underlying forecast [PROJ-C02 · inferred].
 The projection guide is republished through the preseason and carries its own
 "Updated" date; the version this module cites is dated September 2, 2026
 [PROJ-C05]. In-game projections update on ESPN's own cadence, which no source
-found describes.
+found describes. Once a week's games are played, ESPN has taken each result
+into the following weeks' projections in a few batches over the next day or
+two: a Sunday-night batch taking in every game then over, a pass the next day
+taking in the Sunday-night game and moving kickers, and the Monday-night game
+the next morning. Until its batch, a game's players' projections for later
+weeks predate it [PROJ-C12 · observed]. See `evidence/observations.md` O-14.
 
 ## Interactions
 
@@ -142,3 +148,4 @@ describes any rest-of-season surface [PROJ-C08 · unresolved].
 | PROJ-C09 | observed | SRC-OBS-SEASONPROJ-20260930 | The season projection is the total of the weekly projections for the weeks still to come, week 18 included, so the full season before it starts; a missed week adds nothing, and a D/ST's is not that sum. |
 | PROJ-C10 | observed | SRC-OBS-SEASONPROJ-20260930 | ESPN's rest-of-season record is built the same way but has gone weeks without updating. |
 | PROJ-C11 | observed | SRC-OBS-SEASONPROJ-20260930 | A weekly projection is published ahead of time for every week through 18. |
+| PROJ-C12 | observed | SRC-OBS-PROJBATCH-20261013 | A played game reaches later weeks' projections in batches over the next day or two, each taking in every game then over. |

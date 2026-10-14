@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import sample_league
 from espn_fantasy import FREE_AGENCY, Player, StatKind, Transaction
-from fantasy_data import InactiveState
+from fantasy_data import Headline, InactiveState, TaggedAthlete
 from fantasy_engine import PeriodResult, Position
 from fantasy_reference import (
     CLOSING,
@@ -337,6 +337,60 @@ def test_a_club_with_no_list_is_absent_rather_than_shown_holding_nobody() -> Non
 
 def test_no_block_at_all_where_the_source_was_never_read() -> None:
     assert "OFFICIAL INACTIVES" not in render(sample_league.snapshot())
+
+
+def _headline(
+    text: str, *, description: str | None = None, tagged: int = 0
+) -> Headline:
+    return Headline(
+        headline=text,
+        description=description,
+        published_at=RUN_AT,
+        clubs=("WSH",),
+        athletes=tuple(
+            TaggedAthlete(athlete_id=index, name=f"Player {index}")
+            for index in range(tagged)
+        ),
+    )
+
+
+def _headlines_block(*items: Headline) -> str:
+    body = render(replace(_with_tape(), headlines=items))
+    start = body.index("NFL HEADLINES")
+    return body[start : body.index("\n\n", start)]
+
+
+def test_headlines_keep_espn_s_order_after_everything_else_that_moves() -> None:
+    body = render(
+        replace(_with_tape(), headlines=(_headline("First"), _headline("Second")))
+    )
+
+    assert body.index('"First"') < body.index('"Second"')
+    assert body.index("\nMATERIAL EVENTS") < body.index("\nNFL HEADLINES")
+    assert body.index("\nNFL HEADLINES") < body.index("\nNOW")
+
+
+def test_a_long_summary_is_cut_rather_than_carried_whole() -> None:
+    block = _headlines_block(_headline("Signed", description="word " * 100))
+
+    (summary,) = [line for line in block.splitlines() if line.startswith("  ")]
+    assert summary.endswith('word..."')
+    assert len(summary) < 270
+
+
+def test_a_roundup_names_a_handful_of_its_tags_and_counts_the_rest() -> None:
+    block = _headlines_block(_headline("Week 4 inactives", tagged=32))
+
+    assert '"Player 4", 27 more' in block
+    assert '"Player 5"' not in block
+
+
+def test_an_empty_feed_says_so_rather_than_rendering_a_bare_heading() -> None:
+    assert "no readable headline" in _headlines_block()
+
+
+def test_no_headline_block_where_the_feed_was_never_read() -> None:
+    assert "NFL HEADLINES" not in render(snapshot())
 
 
 def _with_tape(*history: Transaction) -> Snapshot:

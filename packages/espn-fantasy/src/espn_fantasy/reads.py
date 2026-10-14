@@ -55,6 +55,12 @@ LAST_PROJECTED_WEEK = 18
 league of its own sets. Beyond it a read comes back carrying none, which reads
 exactly like a player ESPN forecasts nothing for."""
 
+NFL_SCHEDULE_MAX_AGE = 21600.0
+"""Six hours, in the seconds `max_age` takes. The season document carries the
+pro-team abbreviation, the bye week, and the game a team plays in a week. A
+flexed kickoff is the only one of the three that moves inside a season, and it
+moves days ahead of the game rather than hours."""
+
 DEFAULT_POOL_LIMIT = 50
 """A filter carrying no bound returns the entire pool, several megabytes of it."""
 
@@ -301,6 +307,48 @@ async def read_players(
     )
 
 
+async def read_template_players(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    scoring_period: int,
+    also_projected: Sequence[int],
+    recent_results: int,
+    max_age: float = DEFAULT_MAX_AGE,
+) -> PlayerRead:
+    """Every player, from ESPN's PPR league template rather than a league.
+
+    A league answers with the projection for `scoring_period` alone, whatever
+    else the filter names, so this is the one read carrying several weeks'
+    projections at once: `scoring_period` and each week in `also_projected`.
+    Its points are PPR's whatever a league scores, while the stat components
+    behind them are the same in every league.
+    """
+    answer = await http.get_json(
+        operation=PLAYERS,
+        url=f"{READS_BASE}/seasons/{season}/segments/0/leaguedefaults/3",
+        params={"view": "kona_player_info", "scoringPeriodId": scoring_period},
+        fantasy_filter=json.dumps(
+            player_stat_filter(
+                season=season,
+                scoring_period=scoring_period,
+                recent_results=recent_results,
+                player_ids=None,
+                pool_statuses=None,
+                slot_ids=None,
+                limit=None,
+                also_projected=also_projected,
+            )
+        ),
+        max_age=max_age,
+    )
+    return PlayerRead(
+        players=_parsed(PLAYERS, answer.payload, parse_players),
+        scoring_period=scoring_period,
+        age_seconds=answer.age,
+    )
+
+
 async def read_teams(
     http: EspnHttpClient,
     *,
@@ -384,10 +432,11 @@ async def read_recent_activity(
 ) -> tuple[ActivityTopic, ...]:
     """What the league has done lately, newest first.
 
-    Every member sees the same feed, unlike the transaction views, but it
-    carries executed transactions and trade offers only: a waiver claim waiting
-    to process writes nothing here for anyone, including the team that filed
-    it.
+    Every member sees the same feed, unlike the transaction views, except that
+    an offer reaches only its two teams. It carries what happened to rosters and
+    trades, and changes to the league's settings. A waiver claim waiting to
+    process writes nothing here for anyone, including the team that filed it,
+    and neither does a declined or withdrawn offer.
     """
     answer = await http.get_json(
         operation=ACTIVITY,

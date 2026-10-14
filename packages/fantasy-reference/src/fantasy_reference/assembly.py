@@ -36,6 +36,7 @@ from espn_fantasy.transport import (
     EspnUnreadableError,
 )
 from fantasy_data import (
+    Headline,
     InactiveGame,
     InactiveState,
     PageClient,
@@ -43,6 +44,7 @@ from fantasy_data import (
     current_state,
     games_for,
     read_current_inactives,
+    read_headlines,
 )
 from fantasy_engine import PeriodResult, Position, largest_surprises
 from fantasy_state import (
@@ -55,6 +57,7 @@ from .tape import Tape, material
 
 PLAYER_FIGURES = "player figures"
 OFFICIAL_INACTIVES = "official inactives"
+NFL_HEADLINES = "NFL headlines"
 RECENT_RESULTS = "recent results"
 
 SEASON_STRUCTURE = 21600.0
@@ -155,6 +158,7 @@ class Snapshot:
     pending: tuple[Transaction, ...] | None = None
     inactives: Inactives | None = None
     tape: Tape | None = None
+    headlines: tuple[Headline, ...] | None = None
     surprises: RecentSurprises | None = None
     notes: tuple[SourceNote, ...] = ()
     projection_changes: Mapping[int, datetime] = field(default_factory=dict)
@@ -220,6 +224,16 @@ async def _official_inactives(
         state=current_state(reports),
         games=games_for(reports, season=season, week=week),
     )
+
+
+async def _headlines(
+    notes: list[SourceNote], client: PageClient
+) -> tuple[Headline, ...] | None:
+    try:
+        return (await read_headlines(client)).items
+    except (SourceError, OSError, sqlite3.Error) as refused:
+        notes.append(SourceNote(NFL_HEADLINES, DatasetState.UNAVAILABLE, str(refused)))
+        return None
 
 
 def _named_players(
@@ -330,7 +344,7 @@ async def assemble(
     http: EspnHttpClient,
     installation: Installation,
     projections: SqliteProjectionObservations | None = None,
-    inactives: PageClient | None = None,
+    football: PageClient | None = None,
 ) -> Snapshot:
     """Read the league as it stands, without letting one refusal cost the rest."""
     # One clock for the turn, so the tape's window and the assembled time cannot
@@ -388,14 +402,15 @@ async def assemble(
     tape = None if history is None else material(history, now=run_at)
 
     official = None
-    if inactives is not None and league is not None:
+    if football is not None and league is not None:
         official = await _official_inactives(
             notes,
-            inactives,
+            football,
             season=installation.season,
             week=league.current_scoring_period,
         )
 
+    headlines = None if football is None else await _headlines(notes, football)
     surprises = None
     if league is not None and league.current_scoring_period > (
         league.first_scoring_period
@@ -461,6 +476,7 @@ async def assemble(
         pending=pending,
         inactives=official,
         tape=tape,
+        headlines=headlines,
         surprises=surprises,
         notes=tuple(notes),
         projection_changes=changes,

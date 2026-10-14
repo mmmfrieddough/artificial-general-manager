@@ -3,15 +3,16 @@
 A seat is searched only where a decision can still reach it: its holder has not
 kicked off, and ESPN publishes a projection to weigh him against. What the
 answer is worth is what those seats are worth, and every assignment is scored
-on that projection and nothing else.
+on that projection and nothing else, save that a player with no game in the
+period scores zero and is never started.
 """
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import cache
-from math import inf
+from math import fsum, inf
 
 from .lineups import (
     LineupPlayer,
@@ -29,7 +30,8 @@ class LineupCandidate(LineupPlayer):
 
     projection: float | None
     """ESPN's league-applied projection for the period, and nothing where ESPN
-    publishes none. Nothing is unknown rather than zero."""
+    publishes none. Nothing is unknown rather than zero, except for a player
+    with no game in the period, who is scored zero whatever this holds."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,7 +161,9 @@ def optimize_current_lineup(
     A roster with nobody on it, a player on it twice, or a lineup with no
     starting slot is refused rather than answered.
     """
-    return _solve(players, _UNCONSTRAINED, starting_slots=starting_slots, now=now)
+    return _solve(
+        _scheduled(players), _UNCONSTRAINED, starting_slots=starting_slots, now=now
+    )
 
 
 def compare_lineup_scenarios(
@@ -182,6 +186,7 @@ def compare_lineup_scenarios(
     """
     if not scenarios:
         raise ValueError("no scenarios to compare against the lineup as it stands")
+    players = _scheduled(players)
     baseline = _solve(players, _UNCONSTRAINED, starting_slots=starting_slots, now=now)
     unpriced = {player.player_id for player in players if player.projection is None}
     outcomes: list[ScenarioOutcome] = []
@@ -203,6 +208,15 @@ def compare_lineup_scenarios(
     return ScenarioComparison(baseline=baseline, scenarios=tuple(outcomes))
 
 
+def _scheduled(players: Sequence[LineupCandidate]) -> list[LineupCandidate]:
+    """A player with no game in the period scores nothing, whatever figure ESPN
+    attached to him. That is the schedule rather than a forecast."""
+    return [
+        player if player.game is not None else replace(player, projection=0.0)
+        for player in players
+    ]
+
+
 def _points(candidate: LineupCandidate) -> float:
     return 0.0 if candidate.projection is None else candidate.projection
 
@@ -211,12 +225,14 @@ def _total(seated: Iterable[LineupCandidate]) -> float | None:
     """What these seats are projected for, and nothing where one holds a player
     with no published figure. Unlike `_points`, a reported total cannot pass
     that unknown off as zero."""
-    worth = 0.0
+    figures: list[float] = []
     for player in seated:
         if player.projection is None:
             return None
-        worth += player.projection
-    return worth
+        figures.append(player.projection)
+    # Exact, so totals over the same players are equal whatever order they
+    # were seated in.
+    return fsum(figures)
 
 
 def _lateness(
@@ -302,12 +318,20 @@ def _solve(
                 f"slot {placement.slot} holds more players than this league seats there"
             )
 
+    # A player with no game would tie an empty seat at zero and could keep
+    # his seat on the tiebreak, so he is left out of the search.
     pool = [
         player
         for player_id, player in sorted(roster.items())
         if not locked(player_id)
         and player_id not in scenario.without
-        and (player.projection is not None or player_id in scenario.require)
+        and (
+            player_id in scenario.require
+            or (
+                player.projection is not None
+                and locks[player_id].state is not LockState.NO_GAME
+            )
+        )
     ]
     required = scenario.require - frozen_ids
     if not required <= {player.player_id for player in pool}:

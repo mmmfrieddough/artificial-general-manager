@@ -336,9 +336,11 @@ Include no action. For each feasible alternative:
 8. compare acting now with waiting; and
 9. interpret the complete result through objective, posture, and horizon.
 
-Prefer the strongest complete improvement. When results are strategically
-equivalent, prefer the more reversible, flexible, cheaper, and
-assumption-light alternative.
+Take the strongest complete improvement, however small its gain. Passing on one
+needs a cost that can be named. The effort of a move, how often the roster
+changes, and that a move cannot be undone are not costs of their own; what a
+move gives up, a player who may not come back included, is already counted
+above.
 
 ### STR-POL-03 — Use current evidence and define re-evaluation
 
@@ -379,6 +381,25 @@ waiting. Step 4 governs absolutely. The agent never substitutes a number of its
 own, however obvious the direction of the error appears, because supplying the
 missing value is the competing forecast STR-EDGE-03 prohibits.
 
+After games are played, a projection for a later week may not yet hold its
+player's last game: ESPN works each result into the following weeks over the
+next day or two, and a result can move them a long way. Every projection a read
+shows carries its freshness, which says whether it has taken in that game.
+
+- A settled game's result is in, and its players' projections are planned on.
+- `likely fresh` means the result has very probably landed, though ESPN has
+  sometimes added to it the next day. Plan on it, and recheck before a binding
+  deadline where a small move would change the answer.
+- `not played`, `stale`, `likely stale` and `unclear` mean the projection may
+  not reflect the game yet. This procedure applies: treat the number as
+  degraded comparison data, commit no decision that turns on it while waiting
+  costs nothing, and where a deadline forces one, disclose that the projection
+  predates the game.
+- A kicker's projection updates later than the rest of his game's, so it
+  carries its own verdict.
+
+The agent never estimates where a projection will land.
+
 Freshness reasoning here stays soft by necessity. A retrieval timestamp records
 when the value was read, not when its publisher last recomputed it, so an
 observed change time bounds staleness from one side only and can never license
@@ -388,7 +409,7 @@ a categorical rule about what ESPN currently knows.
 
 Use deterministic results directly when they settle the decision. Spend
 additional reasoning only where uncertainty, opportunity cost, timing, market
-behavior, irreversibility, or authorization can change the recommendation.
+behavior, or authorization can change the recommendation.
 
 ## 5. Shared procedure contract
 
@@ -591,9 +612,14 @@ those slots:
   Between candidates within about half a point a game, hold the one other
   managers are likelier to claim. That is a judgement about the market, not a
   measurement: an unclaimed player can be picked up later if his projection
-  rises, and a contested one cannot.
-- Replace a hold when a clearly better-projected candidate is worth what
-  acquiring him costs. Time already held is not a reason either way.
+  rises, and a contested one cannot. Judge it from this league first, from
+  which teams need the position; ESPN's ownership figures describe leagues in
+  general and are one piece of it. Where nothing says one is likelier, the
+  higher projection decides.
+- Replace a hold when a better-projected candidate is worth what acquiring him
+  costs. Time already held is not a reason either way.
+- Whenever the pool gains a player, judge again the holds at his position: a
+  hold is worth little while an equal player sits unclaimed.
 - A hot start, a big game, an improving trend, week-to-week volatility, rising
   usage, or beating the projection is not a reason to hold or add. At equal
   projection none has been found to make a player likelier to become a
@@ -1332,7 +1358,7 @@ search; an owner-supplied exact larger package can still be evaluated.
    is leaking rather than that the owner is trading too much.
 7. Send survivors through STR-SKILL-TRADE-EVAL.
 8. Rank complete outcomes by owner improvement, bilateral fit, feasible
-   follow-ons, assumptions, reversibility, and timing—not package projection
+   follow-ons, assumptions, and timing—not package projection
    sums.
 9. Remove strategic near-duplicates.
 10. Present bounded proposals and no-trade before submission.
@@ -1848,9 +1874,9 @@ journal.
 
 Deterministic tools own current-state assembly, normalization, legality,
 eligibility, locks, lineup optimization, projection deltas, coverage,
-deadlines, roster transformations, conditional claims, budget and priority
-arithmetic, package enumeration/pruning, phase calculations, scheduler diffs,
-fingerprints, typed writes, and verification.
+deadlines, roster transformations, budget and priority arithmetic, package
+enumeration/pruning, phase calculations, scheduler diffs, fingerprints, typed
+writes, and verification.
 
 Agent judgment owns posture, materiality, roster fit, scarcity, optionality,
 private FAB ceiling, market confidence, waiver-priority displacement cost and
@@ -1917,7 +1943,7 @@ The following remain open in `docs/open-questions.md`:
 | Processing run, post-clear window, and unattended plans | Newly authored August 1, 2026 from ESPN waiver documentation capture; no design-session antecedent | ADR 0034; Product WF-04, §5.6; `OQ-ESPN-01`, `OQ-ESPN-05` |
 | Recent-result surprise, and news, opinion, and ownership as background context | Newly authored August 1, 2026 from projection-accuracy research and a measured ESPN news endpoint capture; opinion and ownership admitted September 24, 2026; the positional scale of a surprise measured September 30, 2026 in `docs/research/espn-projection-accuracy.md` §2 | Product §5.4 `FR-REASON-020`/`FR-REASON-021` and §7; Architecture §§3.4, 3.12, 7.4; Context plan §3.1; ADR 0074; `OQ-ESPN-03` |
 | Multi-game availability conversion | ESPN published projection guide, July 31 2026 capture; injury-predictability literature; the in-season change of the season projection observed September 29, 2026 in `docs/research/espn-read-capability-matrix.md` §11.10 | ADR 0033; ADR 0011; Product WF-06 and `FR-REASON-018`; `OQ-ESPN-03`; RM-02 |
-| Upside holds (STR-PRIN-06, STR-WF-ROSTER) | Newly authored October 3, 2026 from `docs/research/espn-projection-movement.md`; the claim tiebreak is a judgement about the market, not measured | ADR 0011; ADR 0033 |
+| Upside holds (STR-PRIN-06, STR-WF-ROSTER) | Newly authored October 3, 2026 from `docs/research/espn-projection-movement.md`; the claim tiebreak is a judgement about the market, not measured; the free-pool comparison and the league-first claim judgement added October 14, 2026 from an owner review of a declined swap | ADR 0011; ADR 0033 |
 | Shared and acquisition procedures | July 2026 design sessions | Product WF-04; Architecture §§3.4–3.5 |
 | Lineup procedure | July 2026 design sessions | Product WF-02/WF-03; Roadmap §1 |
 | Weekly plan and scheduler reconciliation | July 2026 design sessions | Product WF-07/WF-09 and §5.8; Architecture §§5.5–5.6; ADR 0016 |

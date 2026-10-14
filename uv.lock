@@ -416,6 +416,7 @@ version = "0.1.0"
 source = { editable = "packages/espn-fantasy-mcp" }
 dependencies = [
     { name = "espn-fantasy" },
+    { name = "fantasy-engine" },
     { name = "fantasy-mcp" },
     { name = "fantasy-state" },
     { name = "fantasy-telemetry" },
@@ -426,6 +427,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "espn-fantasy", editable = "packages/espn-fantasy" },
+    { name = "fantasy-engine", editable = "packages/fantasy-engine" },
     { name = "fantasy-mcp", editable = "packages/fantasy-mcp" },
     { name = "fantasy-state", editable = "packages/fantasy-state" },
     { name = "fantasy-telemetry", editable = "packages/fantasy-telemetry" },
@@ -487,6 +489,7 @@ dependencies = [
     { name = "fantasy-data" },
     { name = "fantasy-state" },
     { name = "fantasy-telemetry" },
+    { name = "httpx" },
     { name = "websockets" },
 ]
 
@@ -496,6 +499,7 @@ requires-dist = [
     { name = "fantasy-data", editable = "packages/fantasy-data" },
     { name = "fantasy-state", editable = "packages/fantasy-state" },
     { name = "fantasy-telemetry", editable = "packages/fantasy-telemetry" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "websockets", specifier = ">=15" },
 ]
 

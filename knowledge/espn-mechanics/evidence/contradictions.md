@@ -136,7 +136,7 @@ review, which no settings read answers. See O-07.
 **Resolved, October 4, 2026, in favour of the setting.** A trade accepted under
 a one-hour window processed one hour later, and one under the default 24 hours
 before the season processed 24 hours later to the second. The 48 hours binds
-nowhere beneath the configured count. See O-14.
+nowhere beneath the configured count. See O-15.
 
 ---
 

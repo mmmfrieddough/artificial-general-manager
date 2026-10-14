@@ -158,7 +158,9 @@ meaningful current ESPN Fantasy application headers. It does not reproduce a
 whole browser header set or fingerprint. It sends only `SWID` and `espn_s2`,
 leaves transport headers to the HTTP library, and omits fabricated navigation,
 client-hint, fetch-metadata, and priority headers. ESPN Fantasy MCP, Events,
-and reference preparation never construct ESPN headers independently.
+and reference preparation never construct ESPN headers independently. ESPN's
+Site host refuses that `User-Agent` from this library, so its live games feed
+is read with the library's own and no credentials.
 
 Eligible reads use a short-lived process-local hot cache plus shared
 persistent canonical/cache state and exact-request ETag revalidation.
@@ -240,8 +242,7 @@ Responsibilities:
   outlier gap, and per-team positional depth/bye/availability coverage over a
   bounded week horizon;
 - coverage-horizon and bye/absence calculation;
-- complete roster-change and conditional-claim portfolio simulation, including
-  the position change a successful priority claim causes within one run;
+- complete roster-change simulation;
 - waiver order model resolution, waiver period including the "no waivers"
   setting, current league-wide order, post-claim position, and computable need
   signals for the teams ahead;
@@ -311,6 +312,9 @@ Responsibilities:
 - retain the affected source checkpoint after an ordinary delivery failure and retry later;
 - persist canonical source state and health through the shared repository and
   keep event cursors/delivery checkpoints in SQLite;
+- watch ESPN's live games feed while a game could be ending, and keep each
+  game's players' projected roles for the coming weeks as it ends, which the
+  projection freshness check compares against;
 - retain the last complete game-scoped inactive snapshot needed for exact
   published/addition/correction events, with a bounded current-state fallback
   when prior state is unavailable; and
@@ -327,31 +331,6 @@ detected from one source, so no two views of the same move are ever matched.
 The transaction history is read only for the outcomes of offers to or by the
 owner, which never reach the feed; it answers for one scoring period per
 request, where the feed has no week boundary.
-
-#### Waiver processing window
-
-Under Standard waivers ESPN processes claims in a nightly task due at 03:00
-Eastern, which finishes anywhere from seconds to about three quarters of an hour later;
-`docs/research/espn-scheduling-inputs.md` carries the measured band. `status.waiverProcessStatus` holds the latest run that processed a claim, and a
-change in it, not a clock, is the event. Events
-polls at a raised cadence across the band so the entry is seen soon after it
-appears.
-
-Covering the full window is affordable and requires no prior observation: at a
-roughly ninety-second cadence it is on the order of eighty additional requests
-per night, small against the request budget. Narrowing the
-window to an observed band is a later request-economy optimization and is not
-a prerequisite for the capability.
-
-Whether processing exposes a detectable **start** is unknown and materially
-useful if it does, because a start signal converts a blind race into a warm-up
-window in which state can be pre-fetched and an action staged. Claims must
-resolve sequentially within a league, since each claim's legality depends on
-prior outcomes, so an ordering exists; whether it is externally observable is
-not established. Events records the timestamps of waiver-related state
-transitions across the window from first operation so that the question is
-answerable from the first weeks of real data. This is instrumentation only; no
-initial behavior depends on the answer.
 
 ### 3.7 Versioned OpenClaw workspace
 
@@ -747,6 +726,7 @@ the model read each result twice.
 
 ```text
 espn-fantasy-mcp ──imports──> espn-fantasy + fantasy-state composition
+                              + fantasy-engine (projection freshness)
 fantasy-data-mcp ───imports──> fantasy-data + fantasy-state composition
 fantasy-tools-mcp ─imports──> fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
@@ -1560,9 +1540,13 @@ assume is permanent:
   therefore takes the top N in returned order rather than imposing a sort.
 
 The block is rendered from a single call per reference build and no news
-state is retained. The feed's NFL-only address, `/v1/sports/football/nfl/news`,
-does page back a week and more, but nothing in it ranks a week's items by
-importance, so ESPN's current order is kept. The week-scale picture is carried
+state is retained. It reads the feed's NFL-only address,
+`/v1/sports/football/nfl/news`, because the general one carries every sport:
+on September 25, 2026, 35 of its top 50 were not NFL items. Unasked, the
+NFL-only address serves ten items, so the call asks for the cap of 50, which
+ran to about a megabyte on October 4, 2026, and is reused for fifteen minutes.
+That address does page back a week and more, but nothing in it ranks a week's
+items by importance, so ESPN's current order is kept. The week-scale picture is carried
 by each player's designation and injury-report status and by the surprise
 block, so accumulation would buy little for the persistence it costs.
 
@@ -2127,16 +2111,14 @@ work rather than preceding it, since a signal emitted independently of the work
 proves only that the emitter ran.
 
 Detection depth is layered and bounded. The collector covers host, network,
-units, disk, freshness, and credentials every five minutes. That OpenClaw can
-complete a turn end to end is proven only as often as the reconciliation tick
-runs, which is why ADR 0039 moves the tick default to six-hourly. Between ticks,
-a process that is up but unable to complete a turn is visible only through unit
-state and watchdog restarts; this is accepted rather than solved.
-
-Whether the tick needs a check of its own depends on whether the pinned release
-exposes readable last-run state. If it does, one check carries everything and
-`tick overdue` is a failure reason like any other; if it does not, the tick pings
-a second check with its own period and grace.
+units, disk, freshness, and credentials every five minutes. That the scheduler
+still fires the reconciliation tick and OpenClaw still accepts it is proven only
+as often as the tick runs, which is why ADR 0039 moves the tick default to
+six-hourly. One check carries everything: the collector reads the tick's last
+run from the scheduler's own record, and `tick overdue` is a failure reason like
+any other (ADR 0092). A process that accepts the tick but cannot complete a
+turn is visible only where the credential alarms catch its cause; this is
+accepted rather than solved.
 
 Checks are configured by period and grace, never by expected clock time. The
 tick's hour is arbitrary under ADR 0029 and its cadence is configuration, so an
@@ -2391,9 +2373,7 @@ The following are not silently resolved here:
   source polling cadence, identity fallback, and Fantasy Data MCP schemas;
 - runtime phase-field capability, and whether the pinned scheduler's firing,
   stagger, retry, and overdue-at-startup behavior match its documentation;
-- whether the pinned release exposes readable last-run and last-turn state to a
-  host-side collector, which decides whether ADR 0039 needs one external check
-  or two, plus the collector cadence, grace windows, and alarm thresholds;
+- the liveness collector's cadence, grace windows, and alarm thresholds;
 - degraded-projection behavior at a final consequential deadline;
 - executable trade-counter support;
 - exact autonomous-write allowlist entries;

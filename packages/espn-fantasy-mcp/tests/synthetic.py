@@ -1,12 +1,17 @@
 """The installation these tools read against, and the ESPN bodies behind it."""
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
-from fantasy_state import CREDENTIALS_PATH_VARIABLE, PROFILE_PATH_VARIABLE
+from fantasy_state import (
+    CREDENTIALS_PATH_VARIABLE,
+    OBSERVATIONS_PATH_VARIABLE,
+    PROFILE_PATH_VARIABLE,
+    STATE_PATH_VARIABLE,
+)
 
 SEASON = 2026
 LEAGUE_ID = 9998887
@@ -25,6 +30,10 @@ plays at Detroit in it and Chicago takes its bye; a team absent from
 `proTeams` is the third thing a player's week can be."""
 
 KICKOFF = datetime(2026, 10, 11, 17, 0, tzinfo=UTC)
+
+BEFORE_KICKOFF = KICKOFF - timedelta(days=1)
+"""When the suites read, unless they ask otherwise: no game has a result yet,
+so no projection waits on one."""
 
 NFL_GAME: dict[str, Any] = {
     "id": 401772911,
@@ -197,3 +206,6 @@ def install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     credentials.write_text(json.dumps({"swid": SWID, "espn_s2": "SYNTHETIC"}))
     monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(profile))
     monkeypatch.setenv(CREDENTIALS_PATH_VARIABLE, str(credentials))
+    # The default for both is the user's own state directory.
+    monkeypatch.setenv(OBSERVATIONS_PATH_VARIABLE, str(tmp_path / "durable.sqlite3"))
+    monkeypatch.setenv(STATE_PATH_VARIABLE, str(tmp_path / "state.sqlite3"))

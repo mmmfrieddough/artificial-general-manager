@@ -1059,6 +1059,15 @@ client that treats absence as an error reports a failure that is not one.
 the server returns. The server adds one the client has no reason to send:
 `executionType: PROCESS`, on records its own nightly job writes.
 
+**A drop with no add is a `ROSTER` transaction.** Observed on October 14,
+2026, from team 4 in scoring period 6. `FREEAGENT` carrying a single `DROP`
+item is refused with `409`, "TransactionType FREEAGENT may only contain one
+item for MoveType: ADD". The same item under `type: ROSTER`, with
+`fromTeamId` 4 and `toTeamId` 0, returned `200` and `status: EXECUTED`, and
+the player read as on waivers immediately afterwards. A fresh `mRoster` read
+taken within seconds still listed him on the team, so a drop can lag on the
+roster view while the player read already reflects it.
+
 | Field | Present on | Authoritative for |
 |---|---|---|
 | `id` | all | A UUID, stable across reads |
@@ -2476,3 +2485,95 @@ in week 4.
 player. `status` does not. The same 901 unrostered players read `WAIVERS` at
 periods 1 and 3 and `FREEAGENT` at period 4, so only a read at the current
 period says whether an unrostered player is on waivers.
+
+### 11.12 How the feed files a move
+
+**Observed**, October 13, 2026, reading fifty `ACTIVITY_TRANSACTIONS` topics as
+team 4.
+
+**Each move is a topic of its own.** A free-agent pickup is one topic holding
+its `178` and `179`, a trade's execution one topic holding a `244` per player,
+and an offer, an acceptance and a veto vote on the same trade each a separate
+topic.
+
+**A drop names the dropping team in `to`.** `178` and `179` both carry the
+acting team in `to` and no `from`, so the drop's `to` is the team the player
+left. A waiver claim's `180` carries `from` `0`, and its `181` matches `179`.
+
+**`244` carries both ends.** Each message has `from`, `to` and `targetId` for one
+player. Four of the six trades read were written by `TradeTaskProcessor`; the
+other two carry a member's SWID as their author.
+
+### 11.13 What a veto, a decline and a withdrawal leave behind
+
+**Observed**, October 13, 2026, driving trades between teams 4 and 1 with
+`revisionHours: 24` and `vetoVotesRequired: 1`, and reading as team 3, party to
+none of them, and as team 4.
+
+**A veto leaves a team outside the trade only a vote.** While the trade was
+under review, team 3's pending view carried it as a `TRADE_ACCEPT` with
+`processDate` the review end, and its history carried nothing of the trade. Team
+1's veto, the one vote required, emptied team 3's pending view at once. Team 3's
+history still carried nothing, and its feed held the acceptance (`224`) and the
+vote (`236`) and no message saying the trade had ended. Team 4's history gained
+the `TRADE_ACCEPT` / `CANCELED` mirror §7.5 records, with the voter's SWID as
+its author; the `TRADE_VETO` record itself was not in it.
+
+**A vote short of the threshold writes nothing to the feed.** With
+`vetoVotesRequired` raised to 2 and a trade between teams 3 and 1 under review,
+team 3's vote put `"3": "VETOED"` in the tally team 4 and team 3 both read, and
+no `236`. Team 1's vote, the second, ended the trade and wrote one `236` topic
+with team 1's SWID as its author. So `236` marks the veto rather than each vote,
+and a vote that does not decide the trade is in the pending view's tally and
+nowhere else.
+
+**A decline and a withdrawal, as the owner reads them.** Team 1 declining team
+4's offer put two records in team 4's history: a `TRADE_DECLINE` / `EXECUTED`
+with team 1 as its team and no items, and a `TRADE_PROPOSAL` / `CANCELED` copy
+of the offer with team 4 as its team and team 1's SWID as its author. Team 1
+withdrawing its own offer to team 4 put one: the `CANCELED` copy, with team 1 as
+its team and its author. An offer to team 4 sat in team 4's pending view until
+withdrawn. Neither ending reached the feed.
+
+**One feed read carries both topic types.** A `filterType` of
+`["ACTIVITY_TRANSACTIONS", "ACTIVITY_SETTINGS"]` returned both, interleaved by
+date. A settings message carries the new value in `to` and, where ESPN gives
+one, the old in `from`, in the setting's own encoding: hours for `176`, a vote
+count for `177`, an epoch instant for `111`, and for `163` a team abbreviation and a division.
+
+### 11.14 When a played game reaches the weeks after it
+
+**Method:** the projection recorder's log (`tools/projection-recorder`), which
+reads the whole pool from `leaguedefaults/3` every five minutes and keeps each
+change to a weekly projection, its points and its stat components, from
+September 27 to October 13, 2026, covering the games of weeks 3 to 5. Each
+game's final whistle is the wall clock of its last play in the ESPN Site API's
+game summary. A game counts as absorbed once its players' projected shares of
+their team's targets and carries for the next two weeks move in line with the
+shares they actually saw. `tools/projection-recorder/backtest.py` replays it.
+Times are Eastern.
+
+**Observed.** ESPN takes a played game into later weeks' projections in a few
+batches, not as each game ends:
+
+| Batch | Week 3 | Week 4 | Week 5 | Took in |
+| --- | --- | --- | --- | --- |
+| Sunday afternoon | none seen | 3:13 PM | 3:28 PM | the Thursday game and the morning game |
+| Sunday night | 10:38 PM | 11:17 PM | 11:06 PM | every game then over |
+| Next day | Mon 1:46 PM | Mon 12:58 PM | Mon 11:47 and 11:52 AM | the Sunday-night game, and kickers |
+| Following morning | Tue 12:40 PM | Tue 9:32 AM | Tue 9:37 AM | the Monday-night game |
+
+**Observed.** Each batch took in every game already over when it ran, and none
+still in play: in finish order, the absorbed games were always the earliest.
+The soonest ESPN absorbed a game was 2.2 hours after its final whistle. From a
+whistle until its batch, a game's players' projected shares barely moved.
+
+**Observed.** A kicker's projection moved in the next day's pass in weeks 4 and
+5: the Sunday-night batch moved 4 of 28 and 1 of 26 kickers whose games were
+over, and the next day's pass moved all of them, in line with each kicker's own
+result. In week 3 the Sunday-night batch moved 22 of 28, in line with their
+teams' offensive results, and the next day's pass moved them again.
+
+**Observed.** The current scoring period rolled over at about 3:00 AM on each
+Tuesday, so for the hours until the Monday-night game was absorbed, the new
+current week's projections for that game's players predated it.

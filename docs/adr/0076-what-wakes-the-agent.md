@@ -1,6 +1,6 @@
 # ADR 0076: What wakes the agent, from which source, and in what words
 
-**Status:** Accepted; amends ADR 0006, ADR 0032 and ADR 0056; supersedes ADR 0058
+**Status:** Accepted; amends ADR 0006, ADR 0032 and ADR 0056; supersedes ADR 0058; amended by ADR 0089 and ADR 0090
 **Date:** September 26, 2026
 
 ## Context

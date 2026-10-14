@@ -1,12 +1,11 @@
-"""How often each monitored source is read, and at what clock times.
+"""At what clock times each NFL.com source is read.
 
-ESPN publishes no request quota and neither NFL.com page announces a
-publication schedule, so every interval and offset below is a conservative
-choice rather than a measured limit, and a season of running is what corrects
-them.
+Neither NFL.com page announces a publication schedule, so every offset below is
+a conservative choice rather than a measured one, and a season of running is
+what corrects them.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from enum import Enum, auto
@@ -21,26 +20,9 @@ PUBLICATION_ZONE = ZoneInfo("America/New_York")
 class MonitoredSource(Enum):
     """A source the service reads on a schedule of its own."""
 
-    LEAGUE_SNAPSHOT = auto()
-    RECENT_ACTIVITY = auto()
-    TRANSACTIONS = auto()
-    PENDING_TRANSACTIONS = auto()
     WEEKLY_INJURY_REPORT = auto()
     CURRENT_INACTIVES = auto()
 
-
-POLL_INTERVALS: Mapping[MonitoredSource, timedelta] = {
-    MonitoredSource.RECENT_ACTIVITY: timedelta(minutes=2),
-    MonitoredSource.TRANSACTIONS: timedelta(minutes=5),
-    MonitoredSource.PENDING_TRANSACTIONS: timedelta(minutes=5),
-    MonitoredSource.LEAGUE_SNAPSHOT: timedelta(minutes=10),
-}
-"""Activity is the feed an executed transaction and a trade offer both reach
-first, so its interval bounds how late any of them can be seen. The roster
-snapshot is several times the size of the others and catches only what the
-feeds missed, so it runs slowest. An interval is also the oldest shared-cache
-answer a monitoring read of that source can accept and still see the change it
-is watching for."""
 
 WEEKLY_REPORT_CHECKS: tuple[time, ...] = (time(16, 15), time(17, 30), time(19, 0))
 """Eastern times bracketing the afternoon the report has been seen to publish

@@ -49,6 +49,7 @@ from .players import (
 )
 from .reads import (
     LAST_PROJECTED_WEEK,
+    NFL_SCHEDULE_MAX_AGE,
     PlayerRead,
     read_box_scores,
     read_draft_board,
@@ -63,6 +64,7 @@ from .reads import (
     read_roster,
     read_rosters,
     read_teams,
+    read_template_players,
     read_transactions,
 )
 from .rosters import Roster, RosterEntry
@@ -110,6 +112,7 @@ __all__ = [
     "INJURED_RESERVE_SLOT",
     "LAST_PROJECTED_WEEK",
     "LINEUP_SLOT_NAMES",
+    "NFL_SCHEDULE_MAX_AGE",
     "POSITION_NAMES",
     "STAT_NAMES",
     "WAIVER_CLAIM",
@@ -187,6 +190,7 @@ __all__ = [
     "read_roster",
     "read_rosters",
     "read_teams",
+    "read_template_players",
     "read_transactions",
     "replace_json",
     "resolutions",
