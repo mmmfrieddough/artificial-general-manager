@@ -14,6 +14,7 @@ from espn_fantasy_mcp import build_server
 from fantasy_state import read_credentials
 from mcp.types import CallToolResult
 from synthetic import (
+    BEFORE_KICKOFF,
     GAME_WEEK,
     KANSAS_CITY,
     KICKOFF,
@@ -189,7 +190,8 @@ def structured(handler: MockHandler, tool: str, **arguments: Any) -> Any:
             telemetry=lambda record: None,
         )
 
-    result = anyio.run(build_server(connect).call_tool, tool, arguments)
+    server = build_server(connect, clock=lambda: BEFORE_KICKOFF)
+    result = anyio.run(server.call_tool, tool, arguments)
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content

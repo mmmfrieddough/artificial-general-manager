@@ -636,6 +636,24 @@ sources:
       before, so how it behaved at the first week's turnover was never
       observed.
 
+  - id: SRC-OBS-PROJBATCH-20261013
+    title: "When ESPN takes a played game into later weeks' projections"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-10-13
+    revalidate: RM-01
+    retrieval: >-
+      GET on the ESPN Fantasy read host for `kona_player_info` from
+      `leaguedefaults/3` with no login, the whole pool every five minutes from
+      September 27 to October 13, 2026, each weekly projection's points and
+      stat components kept wherever they changed; and the ESPN Site API's game
+      summary for each game's last play. Read-only throughout.
+    limitations: >-
+      Three weeks of one season, weeks 3 to 5. ESPN publishes no schedule for
+      these batches, so their times are what was seen rather than what is
+      promised, and a batch that took in a game is inferred from its players'
+      projected roles moving with what they saw.
+
   - id: SRC-OBS-DEFAULTS-20260901
     title: "ESPN league format defaults, read for every format served"
     type: espn-api-observation

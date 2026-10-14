@@ -100,6 +100,12 @@ class StatLine:
     game_id: int | None
     """The NFL game a weekly result was scored in. Projections carry none."""
 
+    targets: float | None = None
+    carries: float | None = None
+    """Passes thrown his way and rushing attempts, projected or seen. ESPN
+    leaves a zero out of the components, so either is zero wherever the record
+    carries any, and unknown only where it carries none."""
+
 
 @dataclass(frozen=True, slots=True)
 class Player:
@@ -227,6 +233,11 @@ def _surface(payload: Mapping[str, Any]) -> StatSurface:
     )
 
 
+TARGETS = "58"
+CARRIES = "23"
+"""Component keys, which are ESPN's stat ids as strings."""
+
+
 def _stat_line(payload: Mapping[str, Any]) -> StatLine:
     surface = _surface(payload)
     components = payload.get("stats") or {}
@@ -238,6 +249,8 @@ def _stat_line(payload: Mapping[str, Any]) -> StatLine:
         # `externalId` carries the game only on a weekly result; every other
         # surface puts a season or a week in the same field.
         game_id=int(payload["externalId"]) if surface.is_weekly_result else None,
+        targets=components.get(TARGETS, 0.0) if components else None,
+        carries=components.get(CARRIES, 0.0) if components else None,
     )
 
 
@@ -347,6 +360,7 @@ def player_stat_filter(
     pool_statuses: Sequence[str] | None,
     slot_ids: Sequence[int] | None,
     limit: int | None,
+    also_projected: Sequence[int] = (),
 ) -> dict[str, Any]:
     """The `X-Fantasy-Filter` body selecting players and the surfaces wanted.
 
@@ -358,11 +372,14 @@ def player_stat_filter(
     a wider question than the position a player is listed at.
     """
     surfaces = [
-        StatSurface(
-            kind=StatKind.PROJECTION,
-            horizon=StatHorizon.WEEK,
-            season=season,
-            scoring_period=scoring_period,
+        *(
+            StatSurface(
+                kind=StatKind.PROJECTION,
+                horizon=StatHorizon.WEEK,
+                season=season,
+                scoring_period=week,
+            )
+            for week in (scoring_period, *also_projected)
         ),
         StatSurface(
             kind=StatKind.PROJECTION,
