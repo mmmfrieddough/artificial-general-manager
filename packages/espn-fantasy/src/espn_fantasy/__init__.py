@@ -63,6 +63,7 @@ from .reads import (
     read_roster,
     read_rosters,
     read_teams,
+    read_template_players,
     read_transactions,
 )
 from .rosters import Roster, RosterEntry
@@ -187,6 +188,7 @@ __all__ = [
     "read_roster",
     "read_rosters",
     "read_teams",
+    "read_template_players",
     "read_transactions",
     "replace_json",
     "resolutions",

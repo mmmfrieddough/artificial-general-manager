@@ -6,6 +6,7 @@ requires-python = ">=3.14"
 license = "MIT"
 dependencies = [
     "espn-fantasy",
+    "fantasy-engine",
     "fantasy-mcp",
     "fantasy-state",
     "fantasy-telemetry",

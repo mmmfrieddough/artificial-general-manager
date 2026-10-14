@@ -2219,3 +2219,40 @@ in week 4.
 player. `status` does not. The same 901 unrostered players read `WAIVERS` at
 periods 1 and 3 and `FREEAGENT` at period 4, so only a read at the current
 period says whether an unrostered player is on waivers.
+
+### 11.12 When a played game reaches the weeks after it
+
+**Method:** the projection recorder's log (`tools/projection-recorder`), which
+reads the whole pool from `leaguedefaults/3` every five minutes and keeps each
+change to a weekly projection, its points and its stat components, from
+September 27 to October 13, 2026, covering the games of weeks 3 to 5. Each
+game's final whistle is the wall clock of its last play in the ESPN Site API's
+game summary. A game counts as absorbed once its players' projected shares of
+their team's targets and carries for the next two weeks move in line with the
+shares they actually saw. `tools/projection-recorder/backtest.py` replays it.
+Times are Eastern.
+
+**Observed.** ESPN takes a played game into later weeks' projections in a few
+batches, not as each game ends:
+
+| Batch | Week 3 | Week 4 | Week 5 | Took in |
+| --- | --- | --- | --- | --- |
+| Sunday afternoon | none seen | 3:13 PM | 3:28 PM | the Thursday game and the morning game |
+| Sunday night | 10:38 PM | 11:17 PM | 11:06 PM | every game then over |
+| Next day | Mon 1:46 PM | Mon 12:58 PM | Mon 11:47 and 11:52 AM | the Sunday-night game, and kickers |
+| Following morning | Tue 12:40 PM | Tue 9:32 AM | Tue 9:37 AM | the Monday-night game |
+
+**Observed.** Each batch took in every game already over when it ran, and none
+still in play: in finish order, the absorbed games were always the earliest.
+The soonest ESPN absorbed a game was 2.2 hours after its final whistle. From a
+whistle until its batch, a game's players' projected shares barely moved.
+
+**Observed.** A kicker's projection moved in the next day's pass in weeks 4 and
+5: the Sunday-night batch moved 4 of 28 and 1 of 26 kickers whose games were
+over, and the next day's pass moved all of them, in line with each kicker's own
+result. In week 3 the Sunday-night batch moved 22 of 28, in line with their
+teams' offensive results, and the next day's pass moved them again.
+
+**Observed.** The current scoring period rolled over at about 3:00 AM on each
+Tuesday, so for the hours until the Monday-night game was absorbed, the new
+current week's projections for that game's players predated it.

@@ -17,6 +17,7 @@ from fantasy_state import read_credentials
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 from synthetic import (
+    BEFORE_KICKOFF,
     DETROIT,
     KANSAS_CITY,
     NFL_BODY,
@@ -283,7 +284,7 @@ def server(asked: list[httpx.Request]) -> Any:
             telemetry=lambda record: None,
         )
 
-    return build_server(connect)
+    return build_server(connect, clock=lambda: BEFORE_KICKOFF)
 
 
 def box_score(**arguments: Any) -> Any:

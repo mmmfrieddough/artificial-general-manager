@@ -6,6 +6,7 @@ wanted falls out of it, and a cached projection read as the one ESPN holds now.
 
 import json
 from collections.abc import Callable, Sequence
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -19,9 +20,12 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
 from synthetic import (
+    BEFORE_KICKOFF,
     CHICAGO,
     DETROIT,
     GAME_WEEK,
+    KANSAS_CITY,
+    KICKOFF,
     MEMBERS,
     NFL_BODY,
     SEASON,
@@ -244,7 +248,11 @@ def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     install(tmp_path, monkeypatch)
 
 
-def server(handler: MockHandler, cache: SqliteReadCache | None = None) -> MCPServer:
+def server(
+    handler: MockHandler,
+    cache: SqliteReadCache | None = None,
+    now: datetime = BEFORE_KICKOFF,
+) -> MCPServer:
     def connect_espn() -> EspnHttpClient:
         return EspnHttpClient(
             credentials=read_credentials,
@@ -255,7 +263,7 @@ def server(handler: MockHandler, cache: SqliteReadCache | None = None) -> MCPSer
             telemetry=lambda record: None,
         )
 
-    return build_server(connect_espn)
+    return build_server(connect_espn, clock=lambda: now)
 
 
 def call(
@@ -701,7 +709,8 @@ def test_projections_read_each_week_once_for_every_player_named() -> None:
         player_filter(one)["filterIds"] == {"value": [GIBBS, DETROIT_DEFENCE]}
         for one in requests
     )
-    back, defence = read["result"]
+    back, defence = read["players"]
+    assert read["projection_freshness"] is None
     assert (back["name"], back["position"], back["pro_team"]) == (
         "Jahmyr Gibbs",
         "RB",
@@ -768,3 +777,164 @@ def test_a_figure_served_from_the_cache_says_how_old_it_is(tmp_path: Path) -> No
     # made was answered from what the first one stored: the league, the NFL
     # season, and the pool.
     assert len(asked) == 3
+
+
+AFTER_THE_GAME = KICKOFF + timedelta(hours=5)
+
+PROJECTED_TARGETS = [9.0, 7.0, 5.5, 4.0]
+SEEN_TARGETS = [5.0, 10.0, 2.0, 7.0]
+PROJECTED_CARRIES = [14.0, 6.0, 2.0, 1.0]
+SEEN_CARRIES = [9.0, 11.0, 1.0, 3.0]
+UNRELATED = [0.2, -0.1, -0.3, 0.1]
+"""Small moves that track neither the projection nor the result."""
+
+
+def usage(stat: dict[str, Any], targets: float, carries: float) -> dict[str, Any]:
+    return {**stat, "stats": {"58": targets, "23": carries}}
+
+
+def week_players(*, absorbed: bool) -> list[dict[str, Any]]:
+    """Four players a side of the week's one game, their coming weeks leaning
+    toward what they saw where ESPN has absorbed it."""
+    players = []
+    for team in (DETROIT, KANSAS_CITY):
+        for i, (pt, st, pc, sc, noise) in enumerate(
+            zip(
+                PROJECTED_TARGETS,
+                SEEN_TARGETS,
+                PROJECTED_CARRIES,
+                SEEN_CARRIES,
+                UNRELATED,
+                strict=True,
+            )
+        ):
+            nt, nc = (
+                ((pt + st) / 2, (pc + sc) / 2) if absorbed else (pt + noise, pc - noise)
+            )
+            players.append(
+                entry(
+                    team * 100 + i,
+                    f"Player {team}-{i}",
+                    usage(week_projection(CURRENT_WEEK, 10.0), pt, pc),
+                    usage(weekly_result(CURRENT_WEEK, 10.0), st, sc),
+                    usage(week_projection(6, 10.0), nt, nc),
+                    usage(week_projection(7, 10.0), nt, nc),
+                    pro_team=team,
+                )
+            )
+    return players
+
+
+def freshness_read(request: httpx.Request) -> bool:
+    return "filterIds" not in player_filter(request)
+
+
+def projections_after_the_game(handler: MockHandler) -> Any:
+    result = anyio.run(
+        server(handler, now=AFTER_THE_GAME).call_tool,
+        "espn_get_projections",
+        {"player_ids": [DETROIT * 100], "weeks": [6]},
+    )
+    assert isinstance(result, CallToolResult)
+    assert not result.is_error, result.content
+    return result.structured_content
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_projection_after_a_game_espn_has_not_absorbed_says_so() -> None:
+    asked, record = recorded(serving(*week_players(absorbed=False)))
+
+    read = projections_after_the_game(record)
+
+    (pool,) = [one for one in player_requests(asked) if freshness_read(one)]
+    sent = player_filter(pool)
+    assert sent["filterStatsForTopScoringPeriodIds"]["additionalValue"][:3] == [
+        f"11{SEASON}{CURRENT_WEEK}",
+        f"11{SEASON}6",
+        f"11{SEASON}7",
+    ]
+    # A league answers with the week asked for alone; the template carries all.
+    assert pool.url.path.endswith("/leaguedefaults/3")
+    freshness = read["projection_freshness"]
+    assert freshness["played_week"] == CURRENT_WEEK
+    (game,) = freshness["pending"]
+    assert (game["game"], game["players"]) == ("KC@DET", "likely stale")
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_settled_week_says_nothing_and_is_not_read_again() -> None:
+    asked, record = recorded(serving(*week_players(absorbed=True)))
+    shared = server(record, now=AFTER_THE_GAME)
+
+    def projections() -> Any:
+        result = anyio.run(
+            shared.call_tool,
+            "espn_get_projections",
+            {"player_ids": [DETROIT * 100], "weeks": [6]},
+        )
+        assert isinstance(result, CallToolResult)
+        return result.structured_content
+
+    assert projections()["projection_freshness"] is None
+    assert projections()["projection_freshness"] is None
+    assert len([one for one in player_requests(asked) if freshness_read(one)]) == 1
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_week_already_on_shows_no_freshness_and_reads_nothing_for_it() -> None:
+    asked, record = recorded(serving(*week_players(absorbed=False)))
+
+    result = anyio.run(
+        server(record, now=AFTER_THE_GAME).call_tool,
+        "espn_get_projections",
+        {"player_ids": [DETROIT * 100], "weeks": [CURRENT_WEEK]},
+    )
+
+    assert isinstance(result, CallToolResult)
+    assert result.structured_content is not None
+    assert result.structured_content["projection_freshness"] is None
+    assert not [one for one in player_requests(asked) if freshness_read(one)]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_freshness_check_that_could_not_run_says_why() -> None:
+    players = serving(*week_players(absorbed=False))
+
+    def failing(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("view") == "kona_player_info" and freshness_read(
+            request
+        ):
+            return httpx.Response(503)
+        return players(request)
+
+    read = projections_after_the_game(failing)
+
+    freshness = read["projection_freshness"]
+    assert freshness["pending"] == []
+    assert freshness["unchecked"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_read_carrying_no_roles_to_compare_is_unchecked_not_unclear() -> None:
+    # Without the coming weeks' projections every game is a coin flip, which
+    # would read as a verdict about ESPN rather than about the read.
+    bare = [
+        {
+            **one,
+            "player": {
+                **one["player"],
+                "stats": [
+                    stat
+                    for stat in one["player"]["stats"]
+                    if stat.get("scoringPeriodId") == CURRENT_WEEK
+                ],
+            },
+        }
+        for one in week_players(absorbed=False)
+    ]
+
+    read = projections_after_the_game(serving(*bare))
+
+    freshness = read["projection_freshness"]
+    assert freshness["pending"] == []
+    assert "no projected roles" in freshness["unchecked"]

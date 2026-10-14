@@ -376,3 +376,20 @@ has not updated since September 20 (PROJ-C10). The sum rests on a weekly
 projection record for every week still to come, through 18, each published
 ahead of the week it covers; §4.4 of the same record found the same before
 week 1 (PROJ-C11).
+
+---
+
+## O-14: A played game reaches later weeks in batches
+
+**Related claims:** `PROJ-C12` · **Sources:** SRC-OBS-PROJBATCH-20261013
+
+`docs/research/espn-read-capability-matrix.md` §11.12 carries the batch times
+for weeks 3 to 5 and how a game was judged absorbed. Three things reach the
+module from it. ESPN took each played game into the following weeks'
+projections in a few batches rather than as games ended: a Sunday-night batch
+took in every game then over, a pass the next day took in the Sunday-night
+game, and the Monday-night game followed the next morning, with the Thursday
+and morning games sometimes taken in by a pass on Sunday afternoon. Each batch
+took in every game already over and none still in play, the soonest 2.2 hours
+after a final whistle. A kicker's projection moved in the next day's pass in
+weeks 4 and 5, and in the Sunday-night batch as well in week 3.

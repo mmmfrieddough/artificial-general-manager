@@ -1,12 +1,13 @@
-"""Whether each game's players' next-week projections have absorbed that game.
+"""Whether each game's players' projections for the weeks after it have
+absorbed that game.
 
-A read carries, per player: his team, last week's pregame projected targets
-and carries (ESPN keeps the played week's projection as it stood before
-kickoff), last week's actual targets and carries, and his projected targets
-and carries for the coming weeks. Before ESPN absorbs a game, the coming
-weeks' shares follow last week's projected shares; after, they lean toward the
-shares actually seen. Comparing shares within a team strips out what moves a
-whole team.
+For each player the evidence needs his team, the targets and carries he was
+projected for the played week (ESPN keeps that week's projection as it stood
+before kickoff), the ones he actually saw, and the ones projected for him over
+the coming weeks. Before ESPN absorbs a game, the coming weeks' shares follow
+the played week's projected shares; after, they lean toward the shares
+actually seen. Comparing shares within a team strips out what moves a whole
+team.
 
 A snapshot of the coming weeks taken just after a game's final whistle makes
 that much sharper: from then until ESPN absorbs the game, its players' shares
@@ -20,31 +21,47 @@ the finish order that best explains every game's evidence together.
 
 import math
 import statistics
+from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Literal
+
+type Verdict = Literal[
+    "not played", "stale", "likely stale", "likely fresh", "settled", "unclear"
+]
+""""not played": no result exists yet. "stale": the game is in play, so its
+result cannot be in the projections. "likely stale": it is over and the
+evidence says its result is not in them yet. "likely fresh": the first update
+carrying the result has landed; ESPN has sometimes added to it in the next
+day's pass. "settled": the week's last game is absorbed too, by which point
+every such addition seen so far had landed, so the projections can be counted
+on. "unclear": the evidence cannot tell."""
 
 ONE_READ = ((0.0, 1.15), (3.9, 1.5))
 SNAPSHOT = ((0.0, 1.0), (7.1, 2.21))
-"""Mean and spread of a game's evidence before and after ESPN absorbs it, as
-the recorder's log has measured them for each source. Before its batch a
-game's shares move only with news, which owes nothing to its results, so a
-snapshot's unabsorbed shape is the correlation's null."""
+"""Mean and spread of a game's evidence before and after ESPN absorbs it, for
+each source, as measured over three weeks of recorded projections. Before its
+batch a game's shares move only with news, which owes nothing to its results,
+so a snapshot's unabsorbed shape is the correlation's null."""
 
-SNAPSHOT_WINDOW = 3600
+SNAPSHOT_WINDOW = timedelta(hours=1)
 """How long after a game's final whistle a read still serves as its snapshot.
 The soonest ESPN has absorbed a game is 2.2 hours after its final whistle."""
+
+SURELY_IN_PLAY = timedelta(hours=2)
+"""How long after kickoff a game with no known final whistle is taken to be in
+play. None has finished in under 2.8 hours, and one still in play after this
+shows the evidence of a game not absorbed, so the evidence decides."""
 
 FRESH_AT = 0.95
 STALE_AT = 0.05
 
-KICKER = 5
-"""ESPN's position id for kickers."""
-
 KICKERS_MOVED = 0.75
-"""The share of kickers whose games ended no later than a kicker's own that
-must have moved since their snapshots before his counts as updated."""
+"""The share of kickers whose games kicked off no later than a kicker's own
+that must have moved since their snapshots before his counts as updated."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Line:
     """One player's targets, or one player's carries."""
 
@@ -57,7 +74,7 @@ class Line:
     """Projected over the coming weeks in the game's snapshot."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Kicker:
     """One kicker's projected points for the coming weeks."""
 
@@ -66,17 +83,21 @@ class Kicker:
     now: float
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Game:
     id: str
-    kickoff: float
-    end: float | None
-    """The final play's time, or None while the game is unfinished."""
+    kickoff: datetime
+    end: datetime | None
+    """The final whistle, where it is known."""
     targets: tuple[Line, ...]
     carries: tuple[Line, ...]
-    snapshot: float | None = None
+    snapshot: datetime | None = None
     """When the read behind each line's `projected_then` was taken."""
     kickers: tuple[Kicker, ...] = ()
+
+
+def _in_play(game: Game, now: datetime) -> bool:
+    return game.end is None and now - game.kickoff < SURELY_IN_PLAY
 
 
 def _snapshotted(game: Game) -> bool:
@@ -87,7 +108,7 @@ def _snapshotted(game: Game) -> bool:
     )
 
 
-def _shares(lines: list[Line]) -> list[tuple[float, float, float]]:
+def _shares(lines: Sequence[Line]) -> list[tuple[float, float, float]]:
     totals = [
         sum(getattr(l, f) for l in lines) or 1.0
         for f in ("projected_last", "actual_last", "projected_next")
@@ -110,9 +131,9 @@ def _residual(ys: list[float], xs: list[float]) -> list[float]:
     return [y - my - slope * (x - mx) for x, y in zip(xs, ys)]
 
 
-def evidence(lines: list[Line]) -> float | None:
+def evidence(lines: Sequence[Line]) -> float | None:
     """How strongly the coming weeks' shares follow the shares actually seen,
-    holding last week's projected shares fixed: the within-team partial
+    holding the played week's projected shares fixed: the within-team partial
     correlation on the Fisher scale."""
     rows = []
     for team in {l.team for l in lines}:
@@ -133,7 +154,7 @@ def evidence(lines: list[Line]) -> float | None:
     return math.atanh(r) * math.sqrt(max(len(rows) - 5, 1))
 
 
-def change_evidence(lines: list[Line]) -> float | None:
+def change_evidence(lines: Sequence[Line]) -> float | None:
     """How strongly each player's change in coming-week share since the
     snapshot follows how far his share beat his projected one: the within-team
     correlation on the Fisher scale. Shares that have not moved at all are
@@ -163,7 +184,7 @@ def change_evidence(lines: list[Line]) -> float | None:
     return math.atanh(max(min(r, 0.999), -0.999)) * math.sqrt(len(surprise) - 4)
 
 
-def _combined(scores: list[float | None]) -> float | None:
+def _combined(scores: Sequence[float | None]) -> float | None:
     found = [z for z in scores if z is not None]
     return sum(found) / math.sqrt(len(found)) if found else None
 
@@ -173,15 +194,10 @@ def game_evidence(game: Game) -> tuple[str, float | None]:
     once. The snapshot and the one read share the same results, so a game is
     judged by one of them only."""
     if _snapshotted(game):
-        z = _combined(
-            [change_evidence(list(game.targets)), change_evidence(list(game.carries))]
-        )
+        z = _combined([change_evidence(game.targets), change_evidence(game.carries)])
         if z is not None:
             return ("snapshot", z)
-    return (
-        "one read",
-        _combined([evidence(list(game.targets)), evidence(list(game.carries))]),
-    )
+    return ("one read", _combined([evidence(game.targets), evidence(game.carries)]))
 
 
 def _log_density(z: float, shape: tuple[float, float]) -> float:
@@ -200,73 +216,67 @@ def _log_ratio(source: str, z: float | None) -> float:
     return _log_density(z, absorbed) - _log_density(z, not_absorbed)
 
 
-def verdicts(games: list[Game], now: float) -> dict[str, tuple[str, str]]:
-    """A verdict and its reason for every game of one week, whose players'
-    coming-week projections it describes.
+def verdicts(games: Sequence[Game], now: datetime) -> dict[str, tuple[Verdict, str]]:
+    """A verdict and its reason for every game of one played week, describing
+    its players' projections for the weeks after it.
 
-    "not played": no result exists yet. "stale": the game is in play, so its
-    result cannot be in the projections. "likely stale": it is over and the
-    evidence says its result is not in them yet. "likely fresh": the first
-    update carrying the result has landed; ESPN has sometimes added to it in
-    the next day's pass. "settled": the week's last game is absorbed too, by
-    which point every such addition seen so far had landed; it is the one
-    verdict drawn from evidence that is not hedged, so there is a point at
-    which the projections can be counted on. "unclear": the evidence cannot
-    tell, including a game whose own snapshot says it was passed over by a
-    batch that absorbed games after it.
+    A game whose own snapshot says a batch passed it over while absorbing
+    games that finished after it is unclear, and the week does not settle
+    around it.
     """
-    out: dict[str, tuple[str, str]] = {}
-    started = sorted(
-        (g for g in games if g.kickoff <= now),
-        key=lambda g: g.end if g.end is not None else math.inf,
-    )
+    out: dict[str, tuple[Verdict, str]] = {}
     for g in games:
         if g.kickoff > now:
             out[g.id] = ("not played", "not started")
-    # A game still in play cannot have been absorbed; it sorts last and adds
-    # no evidence either way.
-    found = [game_evidence(g) if g.end is not None else ("", None) for g in started]
+        elif _in_play(g, now):
+            out[g.id] = ("stale", "in play")
+    # A game in play cannot have been absorbed, so the cut falls before it.
+    # Finish order follows kickoff order: no game has finished after one that
+    # kicked off half an hour or more after it. Games kicking off together
+    # finish within an hour of each other, and no batch has come that soon
+    # after a final whistle, so the cut falls between kickoffs.
+    judged = sorted((g for g in games if g.id not in out), key=lambda g: g.kickoff)
+    found = [game_evidence(g) for g in judged]
     ratios = [_log_ratio(source, z) for source, z in found]
-    prefix = [sum(ratios[:k]) for k in range(len(started) + 1)]
+    kickoffs = sorted({g.kickoff for g in judged})
+    slot_ratios = [
+        sum(r for g, r in zip(judged, ratios) if g.kickoff == k) for k in kickoffs
+    ]
+    prefix = [sum(slot_ratios[:k]) for k in range(len(kickoffs) + 1)]
     weights = [math.exp(x - max(prefix)) for x in prefix]
     total = sum(weights)
-    absorbed = [sum(weights[i + 1 :]) / total for i in range(len(started))]
+    absorbed = [sum(weights[kickoffs.index(g.kickoff) + 1 :]) / total for g in judged]
     passed_over = {
         g.id
-        for g, (source, _), ratio, p in zip(started, found, ratios, absorbed)
+        for g, (source, _), ratio, p in zip(judged, found, ratios, absorbed)
         if source == "snapshot"
         and p >= FRESH_AT
         and ratio <= math.log(STALE_AT / (1 - STALE_AT))
     }
-    settled = (
-        len(started) == len(games)
-        and all(g.end is not None for g in started)
-        and absorbed[-1] >= FRESH_AT
-        and not passed_over
-    )
-    for g, (source, _), p in zip(started, found, absorbed):
-        if g.end is None:
-            out[g.id] = ("stale", "in play")
-        elif g.id in passed_over:
+    settled = not out and bool(judged) and absorbed[-1] >= FRESH_AT and not passed_over
+    for g, (source, _), p in zip(judged, found, absorbed):
+        if g.id in passed_over:
             out[g.id] = (
                 "unclear",
                 "its own snapshot says a later batch passed it over",
             )
         elif settled:
-            out[g.id] = (
-                "settled",
-                f"the week's last game absorbed ({absorbed[-1]:.3f})",
-            )
+            out[g.id] = ("settled", "the week's last game is absorbed")
         elif p >= FRESH_AT:
-            out[g.id] = ("likely fresh", f"P(absorbed)={p:.3f}, {source}")
+            out[g.id] = ("likely fresh", f"{p:.0%} sure it is absorbed, by {source}")
         elif p <= STALE_AT:
-            out[g.id] = ("likely stale", f"P(absorbed)={p:.3f}, {source}")
+            out[g.id] = (
+                "likely stale",
+                f"{1 - p:.0%} sure it is not absorbed, by {source}",
+            )
         else:
-            out[g.id] = ("unclear", f"P(absorbed)={p:.3f}, {source}")
+            out[g.id] = ("unclear", f"{p:.0%} sure it is absorbed, by {source}")
     return out
 
 
-def kicker_verdicts(games: list[Game], now: float) -> dict[str, tuple[str, str]]:
+def kicker_verdicts(
+    games: Sequence[Game], now: datetime
+) -> dict[str, tuple[Verdict, str]]:
     """Each game's verdict as it applies to its kickers.
 
     A kicker's projection follows his team's projected offense, and he has no
@@ -280,15 +290,14 @@ def kicker_verdicts(games: list[Game], now: float) -> dict[str, tuple[str, str]]
     for g in games:
         if out[g.id][0] != "likely fresh":
             continue
-        assert g.end is not None
         kickers = [
             k
             for other in games
-            if other.end is not None and other.end <= g.end and _snapshotted(other)
+            if other.kickoff <= g.kickoff and _snapshotted(other)
             for k in other.kickers
         ]
         if not kickers:
-            out[g.id] = ("unclear", "no snapshots to show the kickers' own pass")
+            out[g.id] = ("unclear", "a kicker's own update comes in a later pass")
             continue
         moved = sum(abs(k.now - k.then) > 0.005 for k in kickers) / len(kickers)
         out[g.id] = (

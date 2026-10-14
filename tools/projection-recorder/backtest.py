@@ -1,4 +1,4 @@
-"""Replay the staleness check over one played week of the recorder's log, and
+"""Replay the freshness check over one played week of the recorder's log, and
 set each game's verdicts beside the pass in which its players visibly
 absorbed it. The log's first poll after each final whistle stands in for that
 game's snapshot."""
@@ -10,10 +10,11 @@ import json
 import random
 import sqlite3
 import statistics
+import sys
 import urllib.request
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -38,18 +39,25 @@ ABSORBING_SLOPE = 0.04
 
 TARGETS = "58"
 CARRIES = "23"
+KICKER = 5
 
 
-def load(name: str) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(name, HERE / f"{name}.py")
+def load(name: str, path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
+    # Dataclasses look their module up by name while they are built.
+    sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 
 
-recorder = load("recorder")
-staleness = load("staleness")
+recorder = load("recorder", HERE / "recorder.py")
+freshness = load(
+    "projection_freshness",
+    HERE.parents[1]
+    / "packages/fantasy-engine/src/fantasy_engine/projection_freshness.py",
+)
 
 
 @dataclass(frozen=True)
@@ -318,7 +326,7 @@ def kickers_moved(
             kept = [
                 (log.coming_points(p, snapshot), log.coming_points(p, when + 30))
                 for p, line in players.items()
-                if line.team in g.teams and line.position == staleness.KICKER
+                if line.team in g.teams and line.position == KICKER
             ]
             pairs = [(a, b) for a, b in kept if a is not None and b is not None]
             if pairs and all(abs(b - a) > 0.005 for a, b in pairs):
@@ -334,7 +342,8 @@ def replayed(
     snapshotted: set[str],
 ) -> list[Any]:
     """The week's games as a read at `when` would have shown them, with
-    snapshots for the games in `snapshotted` once they were taken."""
+    snapshots for the games in `snapshotted` once they were taken. Only what
+    takes a snapshot knows a game's final whistle."""
     out = []
     for g in games:
         ended = g.end if g.end is not None and g.end <= when else None
@@ -350,7 +359,7 @@ def replayed(
                 coming = log.coming(player, when, stat)
                 if coming is not None:
                     kept.append(
-                        staleness.Line(
+                        freshness.Line(
                             line.team,
                             line.projected.get(stat, 0.0),
                             line.actual.get(stat, 0.0),
@@ -358,25 +367,29 @@ def replayed(
                             log.coming(player, snapshot, stat) if snapshot else None,
                         )
                     )
-            if snapshot and line.position == staleness.KICKER:
+            if snapshot and line.position == KICKER:
                 then, now = (
                     log.coming_points(player, snapshot),
                     log.coming_points(player, when),
                 )
                 if then is not None and now is not None:
-                    kickers.append(staleness.Kicker(then, now))
+                    kickers.append(freshness.Kicker(then, now))
         out.append(
-            staleness.Game(
+            freshness.Game(
                 g.name,
-                g.kickoff,
-                ended,
+                instant(g.kickoff),
+                instant(ended) if snapshot else None,
                 tuple(lines[TARGETS]),
                 tuple(lines[CARRIES]),
-                snapshot,
+                instant(snapshot) if snapshot else None,
                 tuple(kickers),
             )
         )
     return out
+
+
+def instant(when: float) -> datetime:
+    return datetime.fromtimestamp(when, UTC)
 
 
 def label(when: float) -> str:
@@ -418,8 +431,8 @@ def main() -> None:
     when = start
     while when <= stop:
         replay = replayed(games, players, log, when, set(names) - dropped)
-        kickers = staleness.kicker_verdicts(replay, when)
-        for name, (state, _) in staleness.verdicts(replay, when).items():
+        kickers = freshness.kicker_verdicts(replay, instant(when))
+        for name, (state, _) in freshness.verdicts(replay, instant(when)).items():
             if next(g for g in games if g.name == name).kickoff > when:
                 continue
             if state in ("likely fresh", "settled"):

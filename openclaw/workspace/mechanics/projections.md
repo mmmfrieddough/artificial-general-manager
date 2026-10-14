@@ -59,7 +59,12 @@ underlying forecast [inferred].
 
 The projection guide is republished through the preseason and carries its own
 "Updated" date; the version this module cites is dated September 2, 2026. In-game projections update on ESPN's own cadence, which no source
-found describes.
+found describes. Once a week's games are played, ESPN has taken each result
+into the following weeks' projections in a few batches over the next day or
+two: a Sunday-night batch taking in every game then over, a pass the next day
+taking in the Sunday-night game and moving kickers, and the Monday-night game
+the next morning. Until its batch, a game's players' projections for later
+weeks predate it [observed]. See `evidence/observations.md` O-14.
 
 ## Interactions
 

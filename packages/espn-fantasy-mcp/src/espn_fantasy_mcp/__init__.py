@@ -4,8 +4,8 @@ import asyncio
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from importlib.metadata import version
 from typing import Annotated, Literal
 
@@ -62,6 +62,7 @@ from espn_fantasy import (
     read_roster,
     read_rosters,
     read_teams,
+    read_template_players,
     read_transactions,
     resolutions,
     slot_name,
@@ -91,6 +92,12 @@ from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
+from .freshness import (
+    COMING_WEEKS,
+    ProjectionFreshness,
+    assess,
+    played_week,
+)
 from .writes import (
     BoardWrite,
     LineupWriteReason,
@@ -273,6 +280,7 @@ class PlayerList:
     sort: PlayerSort
     age_seconds: float
     groups: tuple[PlayerGroup, ...]
+    projection_freshness: ProjectionFreshness | None = None
 
 
 @dataclass(frozen=True)
@@ -299,12 +307,19 @@ class PlayerCard(NamedPlayer):
     rest_of_season_projection: float | None
     weeks: tuple[SeasonWeek, ...]
     age_seconds: float
+    projection_freshness: ProjectionFreshness | None = None
 
 
 @dataclass(frozen=True)
 class PlayerProjections(NamedPlayer):
     rest_of_season_projection: float | None
     projections: Mapping[int, float | Literal["bye"] | None]
+
+
+@dataclass(frozen=True)
+class ProjectedPlayers:
+    players: tuple[PlayerProjections, ...]
+    projection_freshness: ProjectionFreshness | None
 
 
 @dataclass(frozen=True)
@@ -331,6 +346,7 @@ class TeamRoster:
     is_yours: bool
     scoring_period: int
     players: tuple[RosterSlot, ...]
+    projection_freshness: ProjectionFreshness | None = None
 
 
 STATUS_NAMES = {
@@ -671,6 +687,7 @@ class BoxScoreReport:
     week: int
     home: BoxScoreTeam
     away: BoxScoreTeam | None
+    projection_freshness: ProjectionFreshness | None = None
 
 
 @dataclass(frozen=True)
@@ -1159,12 +1176,58 @@ def open_probe(credentials: EspnCredentials) -> EspnHttpClient:
     return EspnHttpClient(credentials=lambda: credentials)
 
 
+FRESHNESS_MAX_AGE = 300.0
+"""Seconds the whole pool's read behind a freshness check is reused for. ESPN
+publishes the batches that change the answer a few times a day."""
+
+
 def build_server(
     connect: Callable[[], EspnHttpClient] = open_connection,
     probe: Callable[[EspnCredentials], EspnHttpClient] = open_probe,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> MCPServer:
     server = Server(name="espn-fantasy", version=version("espn-fantasy-mcp"))
     espn = connect()
+    # A settled week stays settled, so it is not read again.
+    settled_weeks: set[int] = set()
+
+    async def freshness_for(
+        installation: Installation, names: _LeagueNames, *, week: int
+    ) -> Callable[[Iterable[int]], ProjectionFreshness | None]:
+        """Whether projections for `week` held by players of the NFL teams
+        named may still lack their last game, where they might."""
+        now = clock()
+        played = played_week(names.nfl, now)
+        if played is None or week <= played or played in settled_weeks:
+            return lambda teams: None
+
+        def unchecked(why: str) -> Callable[[Iterable[int]], ProjectionFreshness]:
+            found = ProjectionFreshness(played_week=played, pending=(), unchecked=why)
+            return lambda teams: found
+
+        try:
+            read = await read_template_players(
+                espn,
+                season=installation.season,
+                scoring_period=played,
+                also_projected=range(
+                    played + 1, min(played + COMING_WEEKS, LAST_PROJECTED_WEEK) + 1
+                ),
+                recent_results=FEWEST_RECENT_RESULTS,
+                max_age=FRESHNESS_MAX_AGE,
+            )
+        except EspnTransportError as exc:
+            return unchecked(str(exc))
+        assessment = assess(
+            read.players, names.nfl, season=installation.season, week=played, now=now
+        )
+        if assessment is None:
+            return unchecked(
+                f"ESPN returned no projected roles for week {played}'s players"
+            )
+        if not assessment.pending:
+            settled_weeks.add(played)
+        return assessment.for_teams
 
     @server.tool()
     async def espn_get_auth_status() -> ConnectionStatus:
@@ -1557,6 +1620,8 @@ def build_server(
         started. **Either is null where ESPN holds no figure, which is
         unknown, never zero**: before his game, in his team's bye week, in a
         week he did not play, and where ESPN projected nothing for him.
+
+        `projection_freshness` reads as `espn_find_players` describes it.
         """
         installation = read_installation()
         names = await league_names(installation, holders=False)
@@ -1589,6 +1654,8 @@ def build_server(
         if not playing:
             raise ValueError(f"team {team} plays no matchup in week {wanted}")
         (box,) = playing
+        freshness = await freshness_for(installation, names, week=wanted)
+        sides = [box.home] if box.away is None else [box.home, box.away]
         return BoxScoreReport(
             matchup_period=box.matchup_period,
             week=wanted,
@@ -1597,6 +1664,9 @@ def build_server(
                 None
                 if box.away is None
                 else _box_score_team(box.away, names, your_team_id=installation.team_id)
+            ),
+            projection_freshness=freshness(
+                entry.pro_team_id for side in sides for entry in side.lineup
             ),
         )
 
@@ -1973,6 +2043,8 @@ def build_server(
         published no figure, which is never the same as zero. Another week's
         projection comes from `espn_get_projections`, and every other figure
         from `espn_get_player`.
+
+        `projection_freshness` reads as `espn_find_players` describes it.
         """
         installation = read_installation()
         names = await league_names(installation)
@@ -1986,7 +2058,15 @@ def build_server(
             team_id=wanted,
             scoring_period=names.current_scoring_period,
         )
-        return _team_roster(roster, names, your_team_id=installation.team_id)
+        freshness = await freshness_for(
+            installation, names, week=names.current_scoring_period
+        )
+        return replace(
+            _team_roster(roster, names, your_team_id=installation.team_id),
+            projection_freshness=freshness(
+                entry.player.pro_team_id for entry in roster.entries
+            ),
+        )
 
     @server.tool()
     async def espn_get_all_rosters() -> tuple[TeamRoster, ...]:
@@ -2004,8 +2084,16 @@ def build_server(
             league_id=installation.league_id,
             scoring_period=names.current_scoring_period,
         )
+        freshness = await freshness_for(
+            installation, names, week=names.current_scoring_period
+        )
         return tuple(
-            _team_roster(roster, names, your_team_id=installation.team_id)
+            replace(
+                _team_roster(roster, names, your_team_id=installation.team_id),
+                projection_freshness=freshness(
+                    entry.player.pro_team_id for entry in roster.entries
+                ),
+            )
             for roster in rosters
         )
 
@@ -2160,6 +2248,20 @@ def build_server(
 
         `age_seconds` is how long ago ESPN last confirmed these figures. Zero
         is a figure ESPN stands behind now, and anything above it was reused.
+
+        `projection_freshness` is null unless a projection shown may not yet
+        hold its player's last game. ESPN works each game's result into the
+        projections for the weeks after it in batches over the next day or
+        two, and a result can move them a long way. Where some may still be
+        waiting, `played_week` is the week whose results these are, and only
+        projections for later weeks are affected. `pending` lists each of its
+        games involving a team shown that has not settled, with a verdict for
+        its players and one for its kickers: `not played` (no result yet),
+        `stale` (in play), `likely stale` (over, and its result not in yet),
+        `likely fresh` (the first update carrying it has landed, though ESPN
+        has sometimes added to it the next day), or `unclear`, and `reason`.
+        A shown team's game not listed has settled: its result is in, and
+        nothing more is expected. `unchecked` says why nothing could be said.
         """
         installation = read_installation()
         season = installation.season
@@ -2220,6 +2322,7 @@ def build_server(
 
         found.sort(key=order)
         groups = []
+        shown: set[int] = set()
         for slot in slots:
             matched = [
                 player
@@ -2227,6 +2330,7 @@ def build_server(
                 if slot is None or names.startable[slot] in player.eligible_slots
             ]
             page = matched[offset : offset + limit]
+            shown.update(player.pro_team_id for player in page)
             groups.append(
                 PlayerGroup(
                     position=slot,
@@ -2238,8 +2342,13 @@ def build_server(
                     ),
                 )
             )
+        freshness = await freshness_for(installation, names, week=wanted)
         return PlayerList(
-            week=wanted, sort=sort, age_seconds=read.age_seconds, groups=tuple(groups)
+            week=wanted,
+            sort=sort,
+            age_seconds=read.age_seconds,
+            groups=tuple(groups),
+            projection_freshness=freshness(shown),
         )
 
     @server.tool()
@@ -2252,8 +2361,8 @@ def build_server(
         defence carries a negative one. An id ESPN does not know is refused.
 
         `status`, `waiver_clears_at`, `fantasy_team`, `percent_owned`,
-        `injury`, `rest_of_season_projection` and `age_seconds` read as
-        `espn_find_players` describes them.
+        `injury`, `rest_of_season_projection`, `age_seconds` and
+        `projection_freshness` read as `espn_find_players` describes them.
 
         `eligible` is where this league's lineup could start him, which
         `position` does not settle: the flex slots admit different sets. A
@@ -2297,8 +2406,12 @@ def build_server(
         if not read.players:
             raise ValueError(f"ESPN knows no player {player_id}")
         (player,) = read.players
-        return _player_card(
-            player, names, season=installation.season, age_seconds=read.age_seconds
+        freshness = await freshness_for(installation, names, week=current)
+        return replace(
+            _player_card(
+                player, names, season=installation.season, age_seconds=read.age_seconds
+            ),
+            projection_freshness=freshness([player.pro_team_id]),
         )
 
     @server.tool()
@@ -2308,7 +2421,7 @@ def build_server(
             Sequence[Annotated[int, Field(ge=1, le=LAST_PROJECTED_WEEK)]],
             Field(min_length=1),
         ],
-    ) -> tuple[PlayerProjections, ...]:
+    ) -> ProjectedPlayers:
         """ESPN's weekly projections for named players over named weeks, to
         compare players across weeks or to look ahead.
 
@@ -2326,7 +2439,8 @@ def build_server(
         nothing may stand in for it. A defence's bye reads `bye` too, although
         ESPN publishes a projection for it that week.
 
-        `rest_of_season_projection` reads as `espn_find_players` describes it.
+        `players` comes back in the order named. `rest_of_season_projection`
+        and `projection_freshness` read as `espn_find_players` describes them.
         """
         installation = read_installation()
         season = installation.season
@@ -2370,15 +2484,23 @@ def build_server(
                 )
             )
 
-        return tuple(
-            PlayerProjections(
-                **vars(_named_player(player, names)),
-                rest_of_season_projection=_points(
-                    player.season_projection(season=season)
-                ),
-                projections={period: projected(player, period) for period in periods},
-            )
-            for player in (known[player_id] for player_id in ids)
+        freshness = await freshness_for(installation, names, week=periods[-1])
+        return ProjectedPlayers(
+            players=tuple(
+                PlayerProjections(
+                    **vars(_named_player(player, names)),
+                    rest_of_season_projection=_points(
+                        player.season_projection(season=season)
+                    ),
+                    projections={
+                        period: projected(player, period) for period in periods
+                    },
+                )
+                for player in (known[player_id] for player_id in ids)
+            ),
+            projection_freshness=freshness(
+                player.pro_team_id for player in known.values()
+            ),
         )
 
     @server.tool()

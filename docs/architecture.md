@@ -747,6 +747,7 @@ the model read each result twice.
 
 ```text
 espn-fantasy-mcp ──imports──> espn-fantasy + fantasy-state composition
+                              + fantasy-engine (projection freshness)
 fantasy-data-mcp ───imports──> fantasy-data + fantasy-state composition
 fantasy-tools-mcp ─imports──> fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
