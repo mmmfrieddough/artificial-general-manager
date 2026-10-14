@@ -55,6 +55,12 @@ LAST_PROJECTED_WEEK = 18
 league of its own sets. Beyond it a read comes back carrying none, which reads
 exactly like a player ESPN forecasts nothing for."""
 
+NFL_SCHEDULE_MAX_AGE = 21600.0
+"""Six hours, in the seconds `max_age` takes. The season document carries the
+pro-team abbreviation, the bye week, and the game a team plays in a week. A
+flexed kickoff is the only one of the three that moves inside a season, and it
+moves days ahead of the game rather than hours."""
+
 DEFAULT_POOL_LIMIT = 50
 """A filter carrying no bound returns the entire pool, several megabytes of it."""
 
@@ -426,10 +432,11 @@ async def read_recent_activity(
 ) -> tuple[ActivityTopic, ...]:
     """What the league has done lately, newest first.
 
-    Every member sees the same feed, unlike the transaction views, but it
-    carries executed transactions and trade offers only: a waiver claim waiting
-    to process writes nothing here for anyone, including the team that filed
-    it.
+    Every member sees the same feed, unlike the transaction views, except that
+    an offer reaches only its two teams. It carries what happened to rosters and
+    trades, and changes to the league's settings. A waiver claim waiting to
+    process writes nothing here for anyone, including the team that filed it,
+    and neither does a declined or withdrawn offer.
     """
     answer = await http.get_json(
         operation=ACTIVITY,

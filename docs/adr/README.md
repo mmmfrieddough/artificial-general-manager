@@ -76,7 +76,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0060](0060-frozen-specifications.md) | The specifications are frozen and the queue carries the obligations they held | Superseded by ADR 0073 |
 | [0061](0061-liveness-check-registered-by-the-deploy.md) | The liveness check is registered by the deploy, matched by the installation's name | Accepted |
 | [0062](0062-fantasy-data-tool-surface.md) | The Fantasy Data surface is domain-named, scope-bound, and admitted one consumer at a time | Accepted |
-| [0063](0063-composed-tools-read-their-own-sources.md) | Composed manager tools read their own sources; the platform adapter keeps reads and writes | Accepted |
+| [0063](0063-composed-tools-read-their-own-sources.md) | Composed manager tools read their own sources; the platform adapter keeps reads and writes | Accepted; amended by ADR 0091 |
 | [0064](0064-repository-shipped-context-plugin.md) | A repository-shipped plugin carries what has to be in every prompt | Accepted |
 | [0065](0065-mechanics-core-in-context-modules-on-demand.md) | The mechanics core is in every prompt and the modules are read on demand | Accepted |
 | [0066](0066-messaging-reach-is-the-transports-not-the-schemas.md) | The messaging tool's reach is the transport's, and the addressing parameters advertise a capability the bot does not have | Accepted |
@@ -89,7 +89,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0073](0073-living-documents-without-identifiers.md) | The documents are living again, and the identifier system is retired | Accepted |
 | [0074](0074-opinion-and-ownership-as-counterparty-evidence.md) | Analyst opinion and ESPN's ownership figures are admitted as evidence about managers, never about players | Accepted |
 | [0075](0075-whole-league-reference-in-labelled-facts.md) | The current fantasy reference covers the whole league, written as labelled facts | Accepted |
-| [0076](0076-what-wakes-the-agent.md) | What wakes the agent, from which source, and in what words | Accepted |
+| [0076](0076-what-wakes-the-agent.md) | What wakes the agent, from which source, and in what words | Accepted; amended by ADR 0089 and ADR 0090 |
 | [0077](0077-compact-after-delivery.md) | Compaction runs after the reply is delivered, in safeguard mode | Accepted |
 | [0078](0078-one-session-final-reply-only.md) | Every input reaches one session, and the final reply is the only voice | Accepted |
 | [0079](0079-projection-change-log-for-the-owner.md) | A projection change log kept for the owner, out of the agent's reach | Superseded by ADR 0081 |
@@ -102,6 +102,8 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0086](0086-reads-shaped-by-use.md) | Player and league-activity reads are shaped by how the agent uses them | Accepted |
 | [0087](0087-compaction-model-and-kept-history.md) | A faster model writes the compaction summary, and more recent history is kept | Accepted |
 | [0088](0088-surprise-ranked-by-usual-miss.md) | Recent-result surprises are ranked by the miss usual for the position and projection | Accepted |
+| [0089](0089-waiver-run-reviewed-not-woken.md) | A waiver run is reviewed by its scheduled check, not woken for | Accepted |
+| [0090](0090-veto-votes-from-the-pending-tally.md) | A veto vote short of the threshold is read from the pending tally | Accepted |
 | [0091](0091-projections-say-whether-their-game-is-in.md) | Projections say whether their player's last game is in them | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

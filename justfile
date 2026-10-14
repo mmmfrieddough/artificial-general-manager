@@ -192,13 +192,13 @@ openclaw *args:
 # Send one message to the agent this checkout is running, and print its reply.
 message text: (_gateway "message" text)
 
-# The service keys a repeat on the transaction, so the same one again within
-# minutes answers with the earlier turn rather than starting another.
-# Deliver one executed transaction to the agent this checkout is running, as the events service would.
-event transaction period="3": (_gateway "event" transaction period)
+# The service keys a repeat on the moves it names, so the same ones again within
+# minutes answer with the earlier turn rather than starting another.
+# Deliver the test league's latest moves to the agent this checkout is running, as the events service would.
+event count="1": (_gateway "event" count)
 
 [private]
-_gateway kind subject period="":
+_gateway kind subject:
     #!/usr/bin/env bash
     set -euo pipefail
     if [ ! -f "{{ agm_state }}/gateway-port" ] || [ ! -f "{{ agm_state }}/gateway-token" ]; then
@@ -275,16 +275,35 @@ _gateway kind subject period="":
     else
     # Returns once the Gateway admits the event; the turn's reply, if it has one,
     # goes to the owner's Telegram chat rather than here.
-    "$python" - "{{ subject }}" "{{ period }}" <<'DELIVER'
+    "$python" - "{{ subject }}" <<'DELIVER'
     import asyncio
     import sys
 
-    from fantasy_events.events import TRANSACTION_EXECUTED, Event
+    from espn_fantasy import read_recent_activity
+    from fantasy_events import open_connection, wake_for
+    from fantasy_events.events import unannounced
     from fantasy_events.gateway import configured_delivery
+    from fantasy_state import read_installation
 
-    subject, period = sys.argv[1], int(sys.argv[2])
-    event = Event(kind=TRANSACTION_EXECUTED, subject=subject, scoring_period=period)
-    asyncio.run(configured_delivery()(event))
-    print(f"delivered {subject}")
+
+    async def main(count: int) -> None:
+        if count < 1:
+            sys.exit("give a count of one or more")
+        installation = read_installation()
+        where = {"season": installation.season, "league_id": installation.league_id}
+        http = open_connection()
+        try:
+            feed = await read_recent_activity(http, **where)
+            changes = unannounced(feed, set())[-count:]
+            if not changes:
+                sys.exit("the test league's feed holds no move the service announces")
+            wake = await wake_for(http, changes, **where)
+        finally:
+            await http.aclose()
+        await configured_delivery()(wake)
+        print(wake.message)
+
+
+    asyncio.run(main(int(sys.argv[1])))
     DELIVER
     fi

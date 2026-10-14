@@ -383,7 +383,7 @@ week 1 (PROJ-C11).
 
 **Related claims:** `PROJ-C12` · **Sources:** SRC-OBS-PROJBATCH-20261013
 
-`docs/research/espn-read-capability-matrix.md` §11.12 carries the batch times
+`docs/research/espn-read-capability-matrix.md` §11.14 carries the batch times
 for weeks 3 to 5 and how a game was judged absorbed. Three things reach the
 module from it. ESPN took each played game into the following weeks'
 projections in a few batches rather than as games ended: a Sunday-night batch
