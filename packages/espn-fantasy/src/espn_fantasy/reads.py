@@ -390,10 +390,11 @@ async def read_recent_activity(
 ) -> tuple[ActivityTopic, ...]:
     """What the league has done lately, newest first.
 
-    Every member sees the same feed, unlike the transaction views, but it
-    carries executed transactions and trade offers only: a waiver claim waiting
-    to process writes nothing here for anyone, including the team that filed
-    it.
+    Every member sees the same feed, unlike the transaction views, except that
+    an offer reaches only its two teams. It carries what happened to rosters and
+    trades, and changes to the league's settings. A waiver claim waiting to
+    process writes nothing here for anyone, including the team that filed it,
+    and neither does a declined or withdrawn offer.
     """
     answer = await http.get_json(
         operation=ACTIVITY,

@@ -2,8 +2,8 @@
 
 ESPN carries activity and chat on one communication surface, one topic per
 event, and says what an event is only through a numeric message type. The tables
-below name the transaction events out of a set running to well over a hundred,
-so an id outside them keeps its number and gets no name.
+below name the transaction and settings events out of a set running to well over
+a hundred, so an id outside them keeps its number and gets no name.
 """
 
 from collections.abc import Mapping
@@ -12,12 +12,24 @@ from datetime import UTC, datetime
 from typing import Any
 
 TRANSACTION_TOPIC = "ACTIVITY_TRANSACTIONS"
-"""The topic type carrying adds, drops and trade events, and the only one asked
-for. The surface also holds `ACTIVITY_STATUS`, `ACTIVITY_SETTINGS`,
-`CHAT_ALL_MEMBERS` and `CHAT_DIRECT_MESSAGE`, whose messages put other things
-in the same keys."""
+"""The topic type carrying adds, drops and trade events."""
+
+SETTINGS_TOPIC = "ACTIVITY_SETTINGS"
+"""The topic type carrying a change to the league's settings.
+
+These two are the ones asked for. The surface also holds `ACTIVITY_STATUS`,
+`CHAT_ALL_MEMBERS` and `CHAT_DIRECT_MESSAGE`, whose messages put other things in
+the same keys."""
 
 EVENT_NAMES: Mapping[int, str] = {
+    103: "ACQUISITION_SETTINGS_TYPE_CHANGE",
+    105: "DIVISION_ADD",
+    106: "DIVISION_MODIFY",
+    107: "DIVISION_REMOVE",
+    111: "DRAFT_SETTINGS_DATE_CHANGE",
+    163: "TEAM_DIVISION_CHANGE",
+    176: "TRADE_SETTINGS_REVISION_HOURS_CHANGE",
+    177: "TRADE_SETTINGS_VOTES_REQ_CHANGE",
     178: "TRANSACTION_FREEAGENT_ADD",
     179: "TRANSACTION_FREEAGENT_DROP",
     180: "TRANSACTION_WAIVER_ADD",
@@ -30,8 +42,12 @@ EVENT_NAMES: Mapping[int, str] = {
     187: "TRANSACTION_TRADE_PROCESSED",
     188: "TRANSACTION_ROSTER",
     189: "TRANSACTION_DRAFT",
+    219: "ACQUISITION_SETTINGS_WAIVER_ORDER_RESET_ENABLED",
+    220: "ACQUISITION_SETTINGS_WAIVER_ORDER_RESET_DISABLED",
+    224: "TRANSACTION_TRADE_ACCEPT_TRADE",
     # A second id for a trade offer. Matching on 184 alone misses the event.
     230: "TRANSACTION_TRADE_PROPOSAL_TRADE",
+    236: "TRANSACTION_TRADE_VETO_TRADE",
 }
 
 UNLISTED_EVENT_NAMES: Mapping[int, str] = {
@@ -60,6 +76,12 @@ class ActivityMessage:
     from_team_id: int | None
     to_team_id: int | None
 
+    previous_value: str | None
+    value: str | None
+    """A setting's old and new value, in that setting's own encoding, where the
+    two team fields would otherwise carry them: a count, an id, an epoch
+    instant, or an abbreviation. Nothing outside a settings topic."""
+
 
 @dataclass(frozen=True, slots=True)
 class ActivityTopic:
@@ -77,8 +99,13 @@ def _instant(value: Any) -> datetime | None:
     return None if value is None else datetime.fromtimestamp(value / 1000, UTC)
 
 
-def _message(payload: Mapping[str, Any]) -> ActivityMessage:
+def _message(payload: Mapping[str, Any], *, setting: bool) -> ActivityMessage:
     event_type_id = payload["messageTypeId"]
+    teams: tuple[Any, Any] = (payload.get("from"), payload.get("to"))
+    values: tuple[str | None, str | None] = (None, None)
+    if setting:
+        values = (_value(teams[0]), _value(teams[1]))
+        teams = (None, None)
     return ActivityMessage(
         message_id=payload["id"],
         event_type_id=event_type_id,
@@ -86,9 +113,15 @@ def _message(payload: Mapping[str, Any]) -> ActivityMessage:
         occurred_at=_instant(payload.get("date")),
         author=payload.get("author"),
         target_id=payload.get("targetId"),
-        from_team_id=payload.get("from"),
-        to_team_id=payload.get("to"),
+        from_team_id=teams[0],
+        to_team_id=teams[1],
+        previous_value=values[0],
+        value=values[1],
     )
+
+
+def _value(raw: Any) -> str | None:
+    return None if raw is None else str(raw)
 
 
 def _topic(payload: Mapping[str, Any]) -> ActivityTopic:
@@ -96,7 +129,10 @@ def _topic(payload: Mapping[str, Any]) -> ActivityTopic:
         topic_id=payload["id"],
         topic_type=payload["type"],
         occurred_at=_instant(payload.get("date")),
-        messages=tuple(_message(message) for message in payload.get("messages") or ()),
+        messages=tuple(
+            _message(message, setting=payload["type"] == SETTINGS_TOPIC)
+            for message in payload.get("messages") or ()
+        ),
     )
 
 
@@ -112,7 +148,7 @@ def activity_filter(*, limit: int, offset: int) -> dict[str, Any]:
     """The `X-Fantasy-Filter` body selecting which slice of the feed to return."""
     return {
         "topics": {
-            "filterType": {"value": [TRANSACTION_TOPIC]},
+            "filterType": {"value": [TRANSACTION_TOPIC, SETTINGS_TOPIC]},
             "limit": limit,
             "offset": offset,
             # ESPN rejects a limit with no sort, and the sort decides which
