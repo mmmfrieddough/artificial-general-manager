@@ -17,6 +17,10 @@ const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 const run = promisify(execFile);
 
+// The release's default budget for the hook, so a render it has stopped waiting
+// for is stopped too rather than left calling ESPN.
+const REFERENCE_BUDGET_MS = 15_000;
+
 // The runtime prepends this under a header of its own, so it is bound by no
 // bootstrap file cap and keeps no filename. The mechanics lead because they are
 // what the strategy is applied to, and the strategy then sits next to the
@@ -48,7 +52,7 @@ export default {
     // call, so every call after a tool result carries the same snapshot. The
     // command resolves from the Gateway's PATH, as the MCP servers do.
     api.on("before_prompt_build", async () => ({
-      prependContext: (await run("fantasy-reference")).stdout,
+      prependContext: (await run("fantasy-reference", { timeout: REFERENCE_BUDGET_MS })).stdout,
     }));
 
     // A service is what the release hands its scheduler to, and only while it

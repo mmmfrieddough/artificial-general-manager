@@ -508,11 +508,6 @@ def main() -> int:
     )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
-        "--reference-read-back",
-        action="store_true",
-        help="the turn asked the agent for the reference's assembly time",
-    )
-    parser.add_argument(
         "--secret-env",
         action="append",
         required=True,
@@ -541,8 +536,10 @@ def main() -> int:
         budget = entry["contextBudgetStatus"]
         completed = _last(records, "model.completed")
         usage = completed.get("usage") or {}
-        # The owner's words alone, before anything was prepended to them.
+        # The owner's words alone, before anything was prepended to them. The
+        # recorder keeps a prefix of long ones and their length beside it.
         trigger = completed["finalPromptText"]
+        trigger_length = completed.get("finalPromptTextOriginalLength", len(trigger))
         for field, kind in COMPILED_FIELDS.items():
             value = compiled[field]
             marker = _truncation(value)
@@ -584,7 +581,7 @@ def main() -> int:
     else:
         trigger_chars = len(compiled["prompt"])
     trigger_recorded = not trigger_cut and trigger_chars is not None
-    prepended = None if trigger_chars is None else trigger_chars - len(trigger)
+    prepended = None if trigger_chars is None else trigger_chars - trigger_length
     assembled = None if cut or not trigger_recorded else _assembled_text(compiled)
     # The report describes the prompt before a plugin prepends to it, and the
     # compiled record describes it after.
