@@ -49,6 +49,7 @@ from .players import (
 )
 from .reads import (
     LAST_PROJECTED_WEEK,
+    NFL_SCHEDULE_MAX_AGE,
     PlayerRead,
     read_box_scores,
     read_draft_board,
@@ -110,6 +111,7 @@ __all__ = [
     "INJURED_RESERVE_SLOT",
     "LAST_PROJECTED_WEEK",
     "LINEUP_SLOT_NAMES",
+    "NFL_SCHEDULE_MAX_AGE",
     "POSITION_NAMES",
     "STAT_NAMES",
     "WAIVER_CLAIM",

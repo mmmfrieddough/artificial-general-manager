@@ -10,7 +10,7 @@ import pytest
 from espn_fantasy import EspnCredentials
 from espn_fantasy.transport import EspnHttpClient
 from fantasy_events import serve
-from fantasy_events.events import Deliver, Event
+from fantasy_events.events import Deliver, Wake
 from fantasy_events.gateway import DeliveryFailed
 from fantasy_state import (
     CREDENTIALS_PATH_VARIABLE,
@@ -19,34 +19,32 @@ from fantasy_state import (
     STATE_PATH_VARIABLE,
     UnknownSchema,
 )
+from league_feed import (
+    HAPPENED_AT,
+    JETS,
+    LINEUP,
+    WIDE_RECEIVER,
+    add_and_drop,
+    feed,
+    message,
+    player,
+    players,
+    pro_teams,
+    topic,
+)
 
 pytestmark = pytest.mark.anyio
 
 SEASON = 2026
 LEAGUE_ID = 9998887
-EXISTING = "006e2049-fae1-4a9d-ad4b-725b7e0c6d54"
-NEW = "bb95c842-0000-4000-8000-000000000001"
+EXISTING = add_and_drop("existing", team=1, added=4683243, dropped=4685307)
+NEW = add_and_drop("new", team=1, added=4685307, dropped=4683243)
+NEW_SUBJECTS = ("new-add", "new-drop")
 
 
 @pytest.fixture
 def anyio_backend() -> str:
     return "asyncio"
-
-
-def transaction(transaction_id: str) -> dict[str, Any]:
-    return {
-        "id": transaction_id,
-        "type": "WAIVER",
-        "status": "EXECUTED",
-        "executionType": "EXECUTE",
-        "teamId": 1,
-        "memberId": "{SWID}",
-        "bidAmount": 0,
-        "isLeagueManager": False,
-        "scoringPeriodId": 3,
-        "proposedDate": 1787292996379,
-        "items": [],
-    }
 
 
 def league_body() -> dict[str, Any]:
@@ -122,31 +120,68 @@ def teams_body() -> dict[str, Any]:
     }
 
 
+class Clock:
+    """Time that passes only when the client waits, so the request budget
+    paces the stand-in without the test waiting on it."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def monotonic(self) -> float:
+        return self.now
+
+    async def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
 def league(
-    history: list[str], asked: list[str] | None = None
+    topics: list[dict[str, Any]],
+    asked: list[str] | None = None,
+    *,
+    players_unreadable: bool = False,
 ) -> Callable[[], EspnHttpClient]:
-    """A stand-in whose transaction history the caller can grow between polls."""
+    """A stand-in whose activity feed the caller can grow between polls, and
+    which pages it the way ESPN does."""
 
     def handle(request: httpx.Request) -> httpx.Response:
-        if asked is not None:
-            asked.extend(request.url.params.get_list("view"))
         views = request.url.params.get_list("view")
+        if asked is not None:
+            asked.extend(views)
+        if "kona_league_communication" in views:
+            window = json.loads(request.headers["X-Fantasy-Filter"])["topics"]
+            newest_first = list(reversed(topics))
+            page = newest_first[window["offset"] : window["offset"] + window["limit"]]
+            return httpx.Response(200, json=feed(*page))
+        if "kona_player_info" in views and players_unreadable:
+            return httpx.Response(200, json={})
+        if "kona_player_info" in views:
+            return httpx.Response(
+                200,
+                json=players(
+                    player(
+                        4683243, "Garrett Wilson", position=WIDE_RECEIVER, pro_team=JETS
+                    ),
+                    player(4685307, "Breece Hall", position=2, pro_team=JETS),
+                ),
+            )
+        if "proTeamSchedules_wl" in views:
+            return httpx.Response(200, json=pro_teams((JETS, "NYJ")))
         if "mTeam" in views:
             return httpx.Response(200, json=teams_body())
         if "mPendingTransactions" in views:
             return httpx.Response(200, json={"pendingTransactions": []})
         if "mTransactions2" in views:
-            return httpx.Response(
-                200,
-                json={"transactions": [transaction(one) for one in history]},
-            )
+            return httpx.Response(200, json={"transactions": []})
         return httpx.Response(200, json=league_body())
 
     def connect() -> EspnHttpClient:
+        clock = Clock()
         return EspnHttpClient(
             credentials=lambda: EspnCredentials(swid="{SWID}", espn_s2="S2"),
             transport=httpx.MockTransport(handle),
             telemetry=lambda record: None,
+            sleep=clock.sleep,
+            monotonic=clock.monotonic,
         )
 
     return connect
@@ -172,19 +207,19 @@ def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _isolated(tmp_path, monkeypatch)
 
 
-def collector(announced: list[Event]) -> Deliver:
-    async def deliver(event: Event) -> None:
-        announced.append(event)
+def collector(announced: list[Wake]) -> Deliver:
+    async def deliver(wake: Wake) -> None:
+        announced.append(wake)
 
     return deliver
 
 
-def refusing(announced: list[Event]) -> Deliver:
+def refusing(announced: list[Wake]) -> Deliver:
     """A delivery that admits nothing, so the checkpoint has nothing to advance
     on."""
 
-    async def deliver(event: Event) -> None:
-        announced.append(event)
+    async def deliver(wake: Wake) -> None:
+        announced.append(wake)
         raise DeliveryFailed("gateway down")
 
     return deliver
@@ -192,9 +227,9 @@ def refusing(announced: list[Event]) -> Deliver:
 
 @pytest.mark.usefixtures("configured")
 async def test_a_first_poll_announces_nothing_it_merely_found_there() -> None:
-    # The history read returns the whole season every time, so a restart that
-    # treats it as new tells the owner about every transaction they have made.
-    announced: list[Event] = []
+    # The feed returns its recent topics every time, so a restart that treats
+    # them as new tells the owner about everything the league did lately.
+    announced: list[Wake] = []
 
     await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
 
@@ -202,62 +237,153 @@ async def test_a_first_poll_announces_nothing_it_merely_found_there() -> None:
 
 
 @pytest.mark.usefixtures("configured")
-async def test_a_transaction_that_appeared_between_polls_reaches_delivery() -> None:
-    history = [EXISTING]
-    announced: list[Event] = []
+async def test_a_move_that_appeared_between_polls_reaches_delivery_named() -> None:
+    topics = [EXISTING]
+    announced: list[Wake] = []
 
     async def add_one(_: float) -> None:
-        history.append(NEW)
+        topics.append(NEW)
 
     await serve(
-        connect=league(history),
+        connect=league(topics),
         deliver=collector(announced),
         polls=2,
         sleep=add_one,
     )
 
-    assert [event.subject for event in announced] == [NEW]
+    (wake,) = announced
+    assert wake.subjects == NEW_SUBJECTS
+    assert '"Breece Hall" (RB, NYJ, 4685307)' in wake.message
 
 
 @pytest.mark.usefixtures("configured")
-async def test_a_transaction_that_landed_while_the_service_was_down_is_announced() -> (
-    None
-):
+async def test_everything_one_poll_found_arrives_as_one_message() -> None:
+    # One injection per move would wake the agent once per move and have it
+    # decide about each without seeing the rest.
+    announced: list[Wake] = []
+    later = add_and_drop(
+        "later", team=1, added=4683243, dropped=4685307, at=HAPPENED_AT + 60_000
+    )
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(
+        connect=league([EXISTING, NEW, later]), deliver=collector(announced), polls=1
+    )
+
+    (wake,) = announced
+    assert wake.subjects == (*NEW_SUBJECTS, "later-add", "later-drop")
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_backlog_longer_than_one_page_is_announced_whole() -> None:
+    # The feed answers a page at a time, newest first, so a read that stops at
+    # the first page loses whatever an outage pushed past it.
+    announced: list[Wake] = []
+    backlog = [
+        add_and_drop(
+            f"move-{number}",
+            team=1,
+            added=4683243,
+            dropped=4685307,
+            at=HAPPENED_AT + number * 60_000,
+        )
+        for number in range(1, 31)
+    ]
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(
+        connect=league([EXISTING, *backlog]), deliver=collector(announced), polls=1
+    )
+
+    (wake,) = announced
+    assert len(wake.subjects) == 2 * len(backlog)
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_refused_backlog_is_offered_whole_past_newer_quiet_activity() -> None:
+    # Recording the lineup change while the moves behind it went undelivered
+    # would stop the next read at the first page, short of the older moves.
+    refused: list[Wake] = []
+    announced: list[Wake] = []
+    backlog = [
+        add_and_drop(
+            f"move-{number}",
+            team=1,
+            added=4683243,
+            dropped=4685307,
+            at=HAPPENED_AT + number * 60_000,
+        )
+        for number in range(1, 31)
+    ]
+    lineup = topic(
+        "lineup",
+        message("lineup", LINEUP, target=4683243, source=20, to=1),
+        at=HAPPENED_AT + 31 * 60_000,
+    )
+    later = [EXISTING, *backlog, lineup]
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(connect=league(later), deliver=refusing(refused), polls=1)
+    await serve(connect=league(later), deliver=collector(announced), polls=1)
+
+    (wake,) = announced
+    assert len(wake.subjects) == 2 * len(backlog)
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_move_the_names_could_not_be_read_for_is_offered_again() -> None:
+    # The players named are read before anything is sent, and a failure there
+    # must leave the move unrecorded rather than lose it.
+    announced: list[Wake] = []
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(
+        connect=league([EXISTING, NEW], players_unreadable=True),
+        deliver=collector(announced),
+        polls=1,
+    )
+    await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
+
+    assert [wake.subjects for wake in announced] == [NEW_SUBJECTS]
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_move_that_landed_while_the_service_was_down_is_announced() -> None:
     # A restart that adopted whatever ESPN then showed would lose everything
     # that happened while the process was stopped, which is the whole of what
     # the kept checkpoint is for.
-    announced: list[Event] = []
+    announced: list[Wake] = []
 
     await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
     await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
 
-    assert [event.subject for event in announced] == [NEW]
+    assert [wake.subjects for wake in announced] == [NEW_SUBJECTS]
 
 
 @pytest.mark.usefixtures("configured")
 async def test_a_restart_does_not_re_announce_what_was_already_delivered() -> None:
-    announced: list[Event] = []
+    announced: list[Wake] = []
 
     await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
     await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
     await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
 
-    assert [event.subject for event in announced] == [NEW]
+    assert [wake.subjects for wake in announced] == [NEW_SUBJECTS]
 
 
 @pytest.mark.usefixtures("configured")
 async def test_an_event_the_gateway_refused_is_offered_again() -> None:
     # Send before save: an injection that was never admitted ran no turn, so
     # the checkpoint must not move past it.
-    refused: list[Event] = []
-    announced: list[Event] = []
+    refused: list[Wake] = []
+    announced: list[Wake] = []
 
     await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
     await serve(connect=league([EXISTING, NEW]), deliver=refusing(refused), polls=1)
     await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
 
-    assert [event.subject for event in refused] == [NEW]
-    assert [event.subject for event in announced] == [NEW]
+    assert [wake.subjects for wake in refused] == [NEW_SUBJECTS]
+    assert [wake.subjects for wake in announced] == [NEW_SUBJECTS]
 
 
 @pytest.mark.usefixtures("configured")
@@ -266,8 +392,8 @@ async def test_rebinding_to_another_league_does_not_inject_its_whole_history(
 ) -> None:
     # The checkpoint's subjects belong to one league. A source established
     # under a name that ignored the league would find every id in the new one
-    # unseen, and announce a season of transactions one turn at a time.
-    announced: list[Event] = []
+    # unseen, and announce its recent activity as news.
+    announced: list[Wake] = []
 
     await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
 
@@ -283,13 +409,14 @@ async def test_rebinding_to_another_league_does_not_inject_its_whole_history(
 
 @pytest.mark.usefixtures("configured")
 async def test_a_poll_reads_the_surfaces_kept_for_the_record_as_well() -> None:
-    # Nothing consumes three of these four reads, so a tidy-up that drops them
-    # fails no test and stops the record accumulating.
+    # Nothing consumes four of these five reads on a quiet poll, so a tidy-up
+    # that drops them fails no test and stops the record accumulating.
     asked: list[str] = []
 
     await serve(connect=league([EXISTING], asked), deliver=collector([]), polls=1)
 
     assert set(asked) == {
+        "kona_league_communication",
         "mTransactions2",
         "mSettings",
         "mTeam",

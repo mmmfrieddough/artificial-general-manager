@@ -1,21 +1,27 @@
 """The Fantasy Events service.
 
-It polls the league, notices what changed, and hands an event to whatever will
-carry it to the agent.
+It polls the league, notices what changed, and hands a message saying so to
+whatever will carry it to the agent.
 """
 
 import asyncio
 import logging
 import sqlite3
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Container
+from datetime import UTC, datetime
 
 from espn_fantasy import (
-    Transaction,
+    NFL_SCHEDULE_MAX_AGE,
+    ActivityTopic,
     read_league,
+    read_nfl_season_schedule,
     read_pending_transactions,
+    read_players,
+    read_recent_activity,
     read_teams,
     read_transactions,
 )
+from espn_fantasy.reads import DEFAULT_ACTIVITY_LIMIT
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from fantasy_state import (
     Installation,
@@ -29,10 +35,19 @@ from fantasy_state import (
 )
 from fantasy_telemetry import configure, log_file
 
-from .events import Deliver, executed_transactions
+from .events import (
+    Change,
+    Deliver,
+    Names,
+    Wake,
+    compose,
+    named_players,
+    passed_over,
+    unannounced,
+)
 from .gateway import SERVICE, DeliveryFailed, configured_delivery
 
-TRANSACTIONS = "espn.transactions"
+ACTIVITY = "espn.activity"
 
 POLL_INTERVAL = 300.0
 """Seconds between polls. ESPN stamps a waiver run to the millisecond, so this
@@ -40,7 +55,12 @@ has to catch a transition rather than be timed to one."""
 
 FRESH = 0.0
 
-OBSERVED = (read_league, read_teams, read_pending_transactions)
+OBSERVED = (
+    read_league,
+    read_teams,
+    read_transactions,
+    read_pending_transactions,
+)
 """Read every poll and consumed by nothing. Deleting them as dead calls fails
 no test and silently stops the league's waiver state reaching the record kept
 beneath the cache."""
@@ -98,59 +118,116 @@ async def serve(
             checkpoints.close()
 
 
-def transactions_source(installation: Installation) -> str:
-    """The checkpoint name for one league's transaction history.
+def activity_source(installation: Installation) -> str:
+    """The checkpoint name for one league's activity feed.
 
     The league and season are in the name because the subjects underneath it
     are one league's. Rebinding the installation would otherwise find the
-    source established and every id in the new league unseen, and inject the
-    whole of its history one turn at a time.
+    source established and every message in the new league unseen, and
+    announce the whole of its recent activity.
     """
-    return f"{TRANSACTIONS}:{installation.season}:{installation.league_id}"
+    return f"{ACTIVITY}:{installation.season}:{installation.league_id}"
 
 
 async def _poll(
     http: EspnHttpClient, deliver: Deliver, checkpoints: SqliteEventCheckpoints
 ) -> None:
     installation = read_installation()
-    source = transactions_source(installation)
+    source = activity_source(installation)
     where = {"season": installation.season, "league_id": installation.league_id}
     # First: a failure in one of the observed reads must not cost the detection.
-    history = await read_transactions(http, **where, max_age=FRESH)
     if not checkpoints.established(source):
-        checkpoints.establish(source, (record.transaction_id for record in history))
+        feed = await read_recent_activity(http, **where, max_age=FRESH)
+        checkpoints.establish(
+            source, (message.message_id for topic in feed for message in topic.messages)
+        )
     else:
-        await _announce(source, history, deliver, checkpoints)
+        seen = checkpoints.delivered(source)
+        feed = await _unread(http, seen, **where)
+        changes = unannounced(feed, seen)
+        # Quiet messages are recorded only once the changes land: one recorded
+        # ahead of an undelivered change would stop the next read's paging short
+        # of it.
+        if not changes or await _announce(
+            source, await wake_for(http, changes, **where), deliver, checkpoints
+        ):
+            for subject in passed_over(feed, seen):
+                checkpoints.record(source, subject)
 
     for read in OBSERVED:
         await read(http, **where, max_age=FRESH)
 
 
-async def _announce(
-    source: str,
-    history: Iterable[Transaction],
-    deliver: Deliver,
-    checkpoints: SqliteEventCheckpoints,
-) -> None:
-    """Deliver what has not been delivered, checkpointing each as it lands.
+async def _unread(
+    http: EspnHttpClient, seen: Container[str], *, season: int, league_id: int
+) -> tuple[ActivityTopic, ...]:
+    """The feed back to the newest message already recorded, a page at a time,
+    so a backlog longer than one page is not lost behind it."""
+    topics: dict[str, ActivityTopic] = {}
+    while True:
+        page = await read_recent_activity(
+            http,
+            season=season,
+            league_id=league_id,
+            offset=len(topics),
+            max_age=FRESH,
+        )
+        # A topic filed while paging shifts the next page by one, repeating
+        # the last topic of this one.
+        topics |= {topic.topic_id: topic for topic in page}
+        if len(page) < DEFAULT_ACTIVITY_LIMIT or any(
+            message.message_id in seen for topic in page for message in topic.messages
+        ):
+            return tuple(topics.values())
 
-    A failure stops the rest of this poll rather than working past it, so the
-    order events reach the owner in is the order they happened.
-    """
-    for event in executed_transactions(history, checkpoints.delivered(source)):
-        try:
-            await deliver(event)
-        except DeliveryFailed as failure:
-            # Nothing here distinguishes a refusal worth retrying from one that
-            # is not: an injection is the same shape every time, so a rejection
-            # is a fact about this installation rather than about this event,
-            # and it will still be true for the next one.
-            _logger.warning(
-                "event undelivered",
-                extra={"subject": event.subject, "detail": str(failure)},
-            )
-            return
-        checkpoints.record(source, event.subject)
+
+async def _announce(
+    source: str, wake: Wake, deliver: Deliver, checkpoints: SqliteEventCheckpoints
+) -> bool:
+    """Deliver `wake`, checkpointing what it names once it lands. A failure
+    leaves all of it to be offered again next poll."""
+    try:
+        await deliver(wake)
+    except DeliveryFailed as failure:
+        # Nothing here distinguishes a refusal worth retrying from one that is
+        # not: an injection is the same shape every time, so a rejection is a
+        # fact about this installation rather than about this message, and it
+        # will still be true for the next one.
+        _logger.warning(
+            "activity undelivered", extra={"key": wake.key, "detail": str(failure)}
+        )
+        return False
+    for subject in wake.subjects:
+        checkpoints.record(source, subject)
+    return True
+
+
+async def wake_for(
+    http: EspnHttpClient, changes: tuple[Change, ...], *, season: int, league_id: int
+) -> Wake:
+    """The message announcing `changes`, with every team and player in them
+    named."""
+    league = await read_league(http, season=season, league_id=league_id)
+    teams = await read_teams(http, season=season, league_id=league_id)
+    players = await read_players(
+        http,
+        season=season,
+        league_id=league_id,
+        scoring_period=league.current_scoring_period,
+        player_ids=named_players(changes),
+    )
+    nfl = await read_nfl_season_schedule(
+        http, season=season, max_age=NFL_SCHEDULE_MAX_AGE
+    )
+    return compose(
+        changes,
+        seen_at=datetime.now(UTC),
+        names=Names(
+            teams={team.team_id: team for team in teams},
+            players={player.player_id: player for player in players.players},
+            pro_teams=nfl.teams,
+        ),
+    )
 
 
 def main() -> None:

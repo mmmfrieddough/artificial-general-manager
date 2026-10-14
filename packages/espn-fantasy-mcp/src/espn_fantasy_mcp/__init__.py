@@ -16,6 +16,7 @@ from espn_fantasy import (
     FREE_AGENCY,
     LAST_PROJECTED_WEEK,
     LINEUP_SLOT_NAMES,
+    NFL_SCHEDULE_MAX_AGE,
     POSITION_NAMES,
     STAT_NAMES,
     WAIVER_CLAIM,
@@ -210,13 +211,6 @@ def _lineup_rules(roster: RosterStructure) -> LineupRules:
         roster_lock=roster.roster_lock,
         uses_undroppable_list=roster.uses_undroppable_list,
     )
-
-
-PRO_TEAM_MAX_AGE = 21600.0
-"""Six hours, in the seconds `max_age` takes. The season document carries the
-pro-team abbreviation, the bye week, and the game a team plays in a week. A
-flexed kickoff is the only one of the three that moves inside a season, and it
-moves days ahead of the game rather than hours."""
 
 
 @dataclass(frozen=True)
@@ -1312,7 +1306,7 @@ def build_server(
         season, league_id = installation.season, installation.league_id
         league = await read_league(espn, season=season, league_id=league_id)
         nfl = await read_nfl_season_schedule(
-            espn, season=season, max_age=PRO_TEAM_MAX_AGE
+            espn, season=season, max_age=NFL_SCHEDULE_MAX_AGE
         )
         waivers = await read_players(
             espn,
@@ -1866,7 +1860,7 @@ def build_server(
             else ()
         )
         nfl = await read_nfl_season_schedule(
-            espn, season=season, max_age=PRO_TEAM_MAX_AGE
+            espn, season=season, max_age=NFL_SCHEDULE_MAX_AGE
         )
         slots = league.roster.lineup_slot_names
         return _LeagueNames(
