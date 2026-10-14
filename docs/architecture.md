@@ -240,8 +240,7 @@ Responsibilities:
   outlier gap, and per-team positional depth/bye/availability coverage over a
   bounded week horizon;
 - coverage-horizon and bye/absence calculation;
-- complete roster-change and conditional-claim portfolio simulation, including
-  the position change a successful priority claim causes within one run;
+- complete roster-change simulation;
 - waiver order model resolution, waiver period including the "no waivers"
   setting, current league-wide order, post-claim position, and computable need
   signals for the teams ahead;

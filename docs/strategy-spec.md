@@ -1846,9 +1846,9 @@ journal.
 
 Deterministic tools own current-state assembly, normalization, legality,
 eligibility, locks, lineup optimization, projection deltas, coverage,
-deadlines, roster transformations, conditional claims, budget and priority
-arithmetic, package enumeration/pruning, phase calculations, scheduler diffs,
-fingerprints, typed writes, and verification.
+deadlines, roster transformations, budget and priority arithmetic, package
+enumeration/pruning, phase calculations, scheduler diffs, fingerprints, typed
+writes, and verification.
 
 Agent judgment owns posture, materiality, roster fit, scarcity, optionality,
 private FAB ceiling, market confidence, waiver-priority displacement cost and

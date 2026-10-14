@@ -682,8 +682,6 @@ The deterministic engine must support, progressively:
   over a bounded week horizon;
 - coverage-horizon and bye/absence calculations;
 - complete add/drop and roster-change simulation;
-- conditional-claim portfolio validation, including the position change a
-  successful priority claim causes within one processing run;
 - waiver order model resolution, current league-wide order, resulting position
   after a successful claim, and computable need signals for the teams ahead;
 - FAB budget/history context and model-selected ceiling enforcement;
@@ -702,7 +700,6 @@ fantasy_rank_available_players
 fantasy_survey_positional_market
 fantasy_calculate_coverage_horizon
 fantasy_simulate_roster_change
-fantasy_validate_claim_portfolio
 fantasy_calculate_waiver_priority_context
 fantasy_calculate_fab_context
 fantasy_evaluate_trade
