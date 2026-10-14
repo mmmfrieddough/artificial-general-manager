@@ -571,6 +571,8 @@ async def test_a_poll_reads_the_surfaces_kept_for_the_record_as_well() -> None:
         "mSettings",
         "mTeam",
         "mPendingTransactions",
+        # Which games could be ending, for their projection snapshots.
+        "proTeamSchedules_wl",
     }
 
 

@@ -1,6 +1,7 @@
 """Agent-facing stdio MCP adapter for ESPN Fantasy."""
 
 import asyncio
+import sqlite3
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -81,11 +82,15 @@ from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
     Installation,
     NotConfigured,
+    ProjectionSnapshot,
+    SqliteProjectionSnapshots,
+    UnknownSchema,
     bind_league,
     bound_league,
     install_credentials,
     is_bound,
     open_espn_cache,
+    open_snapshots,
     read_credentials,
     read_installation,
 )
@@ -1215,6 +1220,24 @@ def build_server(
     espn = connect()
     # A settled week stays settled, so it is not read again.
     settled_weeks: set[int] = set()
+    snapshots: list[SqliteProjectionSnapshots] = []
+
+    def taken(
+        season: int, week: int, nfl: NflSeasonSchedule
+    ) -> Mapping[int, ProjectionSnapshot]:
+        """The week's games' final-whistle snapshots, which the events service
+        takes, and none where it has taken none or its file cannot be read."""
+        try:
+            if not snapshots:
+                snapshots.append(open_snapshots())
+        except (OSError, UnknownSchema, sqlite3.Error):
+            return {}
+        return snapshots[0].read(
+            season=season,
+            game_ids={
+                g.game_id for g in nfl.games.values() if g.scoring_period == week
+            },
+        )
 
     async def freshness_for(
         installation: Installation, names: _LeagueNames, *, weeks: Iterable[int]
@@ -1259,6 +1282,7 @@ def build_server(
                 season=installation.season,
                 week=played,
                 now=now,
+                snapshots=taken(installation.season, played, names.nfl),
             )
             if assessment is not None:
                 if assessment.settled:

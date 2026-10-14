@@ -15,7 +15,14 @@ import httpx
 import pytest
 from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp import build_server
-from fantasy_state import SqliteReadCache, connect, read_credentials
+from fantasy_state import (
+    ProjectionSnapshot,
+    SnapshotPlayer,
+    SqliteReadCache,
+    connect,
+    open_snapshots,
+    read_credentials,
+)
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
@@ -28,6 +35,7 @@ from synthetic import (
     KICKOFF,
     MEMBERS,
     NFL_BODY,
+    NFL_GAME,
     SEASON,
     SWID,
     install,
@@ -926,3 +934,34 @@ def test_a_read_carrying_no_roles_to_compare_is_unchecked_not_unclear() -> None:
     ]
 
     assert freshness_after_the_game(serving(*bare)) == {"6": "unchecked"}
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_final_whistle_snapshot_outweighs_what_one_read_suggests() -> None:
+    # The coming weeks lean toward what each player saw, which one read takes
+    # as absorbed. Nothing has moved since the whistle, which says otherwise.
+    players = week_players(absorbed=True)
+    end = KICKOFF + timedelta(hours=3)
+    kept = {}
+    for one in players:
+        stats = {
+            stat["scoringPeriodId"]: stat["stats"] for stat in one["player"]["stats"]
+        }
+        kept[one["id"]] = SnapshotPlayer(
+            team=one["player"]["proTeamId"],
+            position=one["player"]["defaultPositionId"],
+            weeks={
+                week: (stats[week]["58"], stats[week]["23"], 10.0) for week in (6, 7)
+            },
+        )
+    open_snapshots().record(
+        season=SEASON,
+        snapshot=ProjectionSnapshot(
+            game_id=NFL_GAME["id"],
+            ended_at=end.timestamp(),
+            taken_at=(end + timedelta(minutes=5)).timestamp(),
+            players=kept,
+        ),
+    )
+
+    assert freshness_after_the_game(serving(*players)) == {"6": "likely stale"}

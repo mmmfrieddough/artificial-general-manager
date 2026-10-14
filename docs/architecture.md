@@ -158,7 +158,9 @@ meaningful current ESPN Fantasy application headers. It does not reproduce a
 whole browser header set or fingerprint. It sends only `SWID` and `espn_s2`,
 leaves transport headers to the HTTP library, and omits fabricated navigation,
 client-hint, fetch-metadata, and priority headers. ESPN Fantasy MCP, Events,
-and reference preparation never construct ESPN headers independently.
+and reference preparation never construct ESPN headers independently. ESPN's
+Site host refuses that `User-Agent` from this library, so its live games feed
+is read with the library's own and no credentials.
 
 Eligible reads use a short-lived process-local hot cache plus shared
 persistent canonical/cache state and exact-request ETag revalidation.
@@ -310,6 +312,9 @@ Responsibilities:
 - retain the affected source checkpoint after an ordinary delivery failure and retry later;
 - persist canonical source state and health through the shared repository and
   keep event cursors/delivery checkpoints in SQLite;
+- watch ESPN's live games feed while a game could be ending, and keep each
+  game's players' projected roles for the coming weeks as it ends, which the
+  projection freshness check compares against;
 - retain the last complete game-scoped inactive snapshot needed for exact
   published/addition/correction events, with a bounded current-state fallback
   when prior state is unavailable; and

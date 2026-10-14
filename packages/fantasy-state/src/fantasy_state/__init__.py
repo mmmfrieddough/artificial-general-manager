@@ -37,6 +37,7 @@ from .installation import (
     open_checkpoints,
     open_espn_cache,
     open_projections,
+    open_snapshots,
     profile_path,
     read_credentials,
     read_installation,
@@ -51,6 +52,12 @@ from .read_cache import (
     SqliteReadCache,
     connect,
     open_read_cache,
+)
+from .snapshots import (
+    ProjectionSnapshot,
+    SnapshotPlayer,
+    SqliteProjectionSnapshots,
+    open_projection_snapshots,
 )
 from .store import UnknownSchema
 
@@ -76,9 +83,12 @@ __all__ = [
     "Participation",
     "ParticipationVerdict",
     "PracticeParticipation",
+    "ProjectionSnapshot",
+    "SnapshotPlayer",
     "SourceAttribution",
     "SqliteEventCheckpoints",
     "SqliteProjectionObservations",
+    "SqliteProjectionSnapshots",
     "SqliteReadCache",
     "UnknownSchema",
     "WeeklyInjuryReport",
@@ -97,8 +107,10 @@ __all__ = [
     "open_event_checkpoints",
     "open_observations",
     "open_projection_observations",
+    "open_projection_snapshots",
     "open_projections",
     "open_read_cache",
+    "open_snapshots",
     "profile_path",
     "read_credentials",
     "read_installation",
