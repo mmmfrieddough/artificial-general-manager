@@ -38,9 +38,8 @@ player in return [TRAD-C02]. An unanswered offer is cancelled automatically
 [TRAD-C03], 48 hours after it was sent, a span no league setting carries
 [TRAD-C28 · observed].
 
-Acceptance does not complete a trade, and it cannot be taken back: once an
-offer is accepted, neither side can withdraw it, and only a veto stops it
-[TRAD-C32 · observed]. The whole league is notified and a **review period**
+Acceptance does not complete a trade, and neither side can withdraw it once
+given; only a veto stops it [TRAD-C32 · observed]. The whole league is notified and a **review period**
 begins during which uninvolved managers may vote against it [TRAD-C04]. Its length is the league's configured count of
 hours; ESPN's stated fixed 48 hours does not bind under a shorter setting
 [TRAD-C26 · observed]. If the veto threshold is not

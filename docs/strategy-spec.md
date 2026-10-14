@@ -1683,8 +1683,7 @@ does not delete one merely because it is absent from the baseline catalog.
   its players kicks off runs to the end of the scoring period. When an offer is
   sent, the agent decides whether there is a point within its 48 hours after
   which it should no longer be accepted, such as its purpose being this week's
-  lineup, and schedules a withdrawal there. Otherwise the offer stands its full
-  48 hours.
+  lineup, and schedules a withdrawal there.
 - The season's first and final scoring periods bound every weekly job, and the
   weekly plan evaluates phase.
 - Derive every draft purpose from the league's live draft settings on each run

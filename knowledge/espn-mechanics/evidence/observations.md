@@ -398,6 +398,6 @@ given the overnight run after Monday night's game as its deadline, and the two
 left in review executed in that run; two whose window ended before both
 players' kickoffs, one of them with the 1:00 PM slate already under way, were
 given the plain sum, and the one not vetoed executed at it (TRAD-C31). On
-October 13, each side of an accepted trade tried to withdraw it in every form
-the client knows, and ESPN refused them all; a veto from the proposer ended it
+October 13, ESPN refused every attempt by either side to withdraw an accepted
+trade; a veto from the proposer ended it
 (TRAD-C32).
