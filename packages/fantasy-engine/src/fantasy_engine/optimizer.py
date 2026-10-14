@@ -8,7 +8,7 @@ on that projection and nothing else.
 
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import cache
 from math import fsum, inf
@@ -29,7 +29,8 @@ class LineupCandidate(LineupPlayer):
 
     projection: float | None
     """ESPN's league-applied projection for the period, and nothing where ESPN
-    publishes none. Nothing is unknown rather than zero."""
+    publishes none. Nothing is unknown rather than zero, except for a player
+    with no game in the period, who is scored zero whatever this holds."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,7 +184,9 @@ def compare_lineup_scenarios(
     if not scenarios:
         raise ValueError("no scenarios to compare against the lineup as it stands")
     baseline = _solve(players, _UNCONSTRAINED, starting_slots=starting_slots, now=now)
-    unpriced = {player.player_id for player in players if player.projection is None}
+    unpriced = {
+        player.player_id for player in players if _scheduled(player).projection is None
+    }
     outcomes: list[ScenarioOutcome] = []
     for scenario in scenarios:
         try:
@@ -201,6 +204,13 @@ def compare_lineup_scenarios(
             cost = baseline.recommended_points - lineup.recommended_points
         outcomes.append(ScenarioOutcome(scenario.name, lineup=lineup, cost=cost))
     return ScenarioComparison(baseline=baseline, scenarios=tuple(outcomes))
+
+
+def _scheduled(player: LineupCandidate) -> LineupCandidate:
+    """A player with no game in the period scores nothing. That is the schedule
+    rather than a forecast, so it needs no figure from ESPN, which publishes an
+    empty one for a bye."""
+    return player if player.game is not None else replace(player, projection=0.0)
 
 
 def _points(candidate: LineupCandidate) -> float:
@@ -258,7 +268,7 @@ def _solve(
     starting_slots: Mapping[int, int],
     now: datetime,
 ) -> OptimalLineup:
-    roster = {player.player_id: player for player in players}
+    roster = {player.player_id: _scheduled(player) for player in players}
     named = scenario.without | scenario.require
     if not named <= roster.keys():
         raise ValueError(

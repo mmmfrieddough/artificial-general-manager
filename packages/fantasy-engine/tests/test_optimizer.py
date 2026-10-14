@@ -342,6 +342,23 @@ def test_a_starter_nobody_published_a_number_for_keeps_his_seat() -> None:
     assert best.recommended_gain == 1.0
 
 
+def test_a_starter_on_a_bye_is_benched_rather_than_kept_as_unknown() -> None:
+    # ESPN attaches an empty projection to a player on a bye, which reads as no
+    # figure at all. Kept as unknown, he would hold his seat and score nothing.
+    on_bye = tuple(
+        replace(player, game=None, projection=None)
+        if player.player_id == WR1
+        else player
+        for player in ROSTER
+    )
+
+    best = optimize_current_lineup(on_bye, starting_slots=STARTING, now=BEFORE_KICKOFF)
+
+    assert WR1 not in {placement.player_id for placement in best.placements}
+    assert best.unprojected == ()
+    assert best.total_points is not None
+
+
 def test_an_unprojected_player_is_named_rather_than_started_or_valued() -> None:
     unknown = revised({RB3: None})
 
