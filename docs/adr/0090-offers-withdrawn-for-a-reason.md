@@ -25,8 +25,10 @@ fixed point gives away the rest of its 48 hours without a reason to.
 **When an offer is sent, the agent decides whether there is a point within its
 48 hours after which it should no longer be accepted**, and schedules the
 withdrawal there only where there is one. An offer whose purpose is this week's
-lineup is the common case; another is a player in it about to play, since past
-his kickoff the other side could accept knowing how his game went. The request
+lineup is the common case; another is a player in it about to play, where the
+other side might accept knowing how his game went. Whether ESPN accepts an offer
+after one of its players kicks off has not been observed, so that one is a
+judgement rather than a rule. The request
 to send the offer names the withdrawal, so approving the offer approves it, as
 before.
 
