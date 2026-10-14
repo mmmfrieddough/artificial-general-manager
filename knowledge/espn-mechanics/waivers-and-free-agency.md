@@ -52,9 +52,7 @@ It takes effect when it executes, which has been between about 3:05 and
 3:50 a.m. ET, and every claim in it is decided in that one instant
 [WAIV-C30 · observed]. A player on waivers clears at the first run at least a
 full waiver period after he was dropped, and every claim on him is settled at
-that run [WAIV-C06 · observed]. In season, the run that opens a
-new week puts every unrostered player, free agents included, on waivers until
-the next night's run [WAIV-C34 · observed].
+that run [WAIV-C06 · observed].
 
 **How one run settles claims.** The team highest in the order that still has a
 claim on an available player gets its highest-priority one. If that claim
@@ -63,20 +61,17 @@ the step repeats until no claim is left. Rank 1 claims first. So a team that
 wins its first claim competes for its second from last place, behind every
 team still waiting. A claim on a player another team already took fails and
 costs its team nothing, and a team's place changes only when it wins
-[WAIV-C29 · observed].
-
-A successful claim sends the claiming team to the bottom of the order under
-both waiver-order settings, and the demotion stands after the run
-[WAIV-C12 · observed]. Under the weekly-reset setting the whole order is
-rebuilt as each new fantasy week opens, so a win costs position only for the
-rest of that week's runs [WAIV-C35]. The rebuilt order is the reverse of the
-playoff seeding [WAIV-C33 · observed]. Under the move-to-last setting nothing rebuilds it, and
-a team climbs back only as other teams win claims and drop behind it
+[WAIV-C29 · observed]. This holds under both waiver-order settings, and the
+demotion stands after the run [WAIV-C12 · observed]. The weekly-reset setting
+rebuilds the order as each new fantasy week opens, so a win costs position only
+for the rest of that week's runs; under move-to-last nothing rebuilds it
 [WAIV-C35].
 
 Once a run completes, everyone unclaimed becomes a free agent on a
 first-come, first-served basis **under Standard Waivers and FAB**
-[WAIV-C07], except at the week's first run, above [WAIV-C34 · observed]. Under FAB (Continuous) that step does not exist: unclaimed players
+[WAIV-C07]. In season the run that opens a new week is the exception: it puts
+every unrostered player, free agents included, on waivers until the next
+night's run [WAIV-C34 · observed]. Under FAB (Continuous) that step does not exist: unclaimed players
 stay on waivers and must be bid for again [WAIV-C08].
 
 A claim can fail for reasons that have nothing to do with priority: a roster
@@ -130,9 +125,7 @@ than assuming either answer.
    team drops to the bottom of the order before the next claim is taken
    [WAIV-C29 · observed] [WAIV-C12 · observed].
 6. Everyone unclaimed becomes a free agent — except under FAB (Continuous),
-   where they return to waivers [WAIV-C07], and at the run that opens a new
-   week, which puts every unrostered player on waivers until the next night
-   [WAIV-C34 · observed].
+   where they return to waivers [WAIV-C07].
 
 **Waiver order at its start.** After a snake draft the order is the inverse of
 the draft order — last drafting team holds first priority. After a salary-cap

@@ -29,9 +29,7 @@ It takes effect when it executes, which has been between about 3:05 and
 3:50 a.m. ET, and every claim in it is decided in that one instant
 [observed]. A player on waivers clears at the first run at least a
 full waiver period after he was dropped, and every claim on him is settled at
-that run [observed]. In season, the run that opens a
-new week puts every unrostered player, free agents included, on waivers until
-the next night's run [observed].
+that run [observed].
 
 **How one run settles claims.** The team highest in the order that still has a
 claim on an available player gets its highest-priority one. If that claim
@@ -40,18 +38,15 @@ the step repeats until no claim is left. Rank 1 claims first. So a team that
 wins its first claim competes for its second from last place, behind every
 team still waiting. A claim on a player another team already took fails and
 costs its team nothing, and a team's place changes only when it wins
-[observed].
-
-A successful claim sends the claiming team to the bottom of the order under
-both waiver-order settings, and the demotion stands after the run
-[observed]. Under the weekly-reset setting the whole order is
-rebuilt as each new fantasy week opens, so a win costs position only for the
-rest of that week's runs. The rebuilt order is the reverse of the
-playoff seeding [observed]. Under the move-to-last setting nothing rebuilds it, and
-a team climbs back only as other teams win claims and drop behind it.
+[observed]. This holds under both waiver-order settings, and the
+demotion stands after the run [observed]. The weekly-reset setting
+rebuilds the order as each new fantasy week opens, so a win costs position only
+for the rest of that week's runs; under move-to-last nothing rebuilds it.
 
 Once a run completes, everyone unclaimed becomes a free agent on a
-first-come, first-served basis **under Standard Waivers and FAB**, except at the week's first run, above [observed]. Under FAB (Continuous) that step does not exist: unclaimed players
+first-come, first-served basis **under Standard Waivers and FAB**. In season the run that opens a new week is the exception: it puts
+every unrostered player, free agents included, on waivers until the next
+night's run [observed]. Under FAB (Continuous) that step does not exist: unclaimed players
 stay on waivers and must be bid for again.
 
 A claim can fail for reasons that have nothing to do with priority: a roster
@@ -105,9 +100,7 @@ than assuming either answer.
    team drops to the bottom of the order before the next claim is taken
    [observed] [observed].
 6. Everyone unclaimed becomes a free agent — except under FAB (Continuous),
-   where they return to waivers, and at the run that opens a new
-   week, which puts every unrostered player on waivers until the next night
-   [observed].
+   where they return to waivers.
 
 **Waiver order at its start.** After a snake draft the order is the inverse of
 the draft order — last drafting team holds first priority. After a salary-cap

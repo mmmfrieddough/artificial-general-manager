@@ -2797,12 +2797,12 @@ def build_server(
         much of the season is left to claim in, are what surrendering it costs.
 
         `rank` is your place and `order` is the league's, first to last.
-        `claims_first` marks a team whose claim on the same player beats yours
-        unless that team has already won an earlier claim in the run and
-        dropped behind you, which is the only thing priority itself decides; a
-        claim can still fail
-        for roster illegality or a status change from any place in the order,
-        so treat your own success as an observation rather than an assumption.
+        `claims_first` marks a team whose claim on the same player beats yours,
+        which is the only thing priority itself decides, unless that team has
+        already won an earlier claim in the run and dropped behind you. A claim
+        can still fail for roster illegality or a status change from any place
+        in the order, so treat your own success as an observation rather than
+        an assumption.
 
         `open_roster_spots` is the places a team is holding nobody in. A team
         with one open can claim without giving a player up. That is one of the observable grounds

@@ -30,15 +30,11 @@ class ClaimAllocation(StrEnum):
 
 
 class WaiverOrderModel(StrEnum):
-    """How long the place a successful claim gives up stays given up.
-
-    Under either model the claimant drops to last as soon as the claim wins,
-    before the run takes anyone's next claim.
-    """
+    """How long the place a successful claim gives up stays given up."""
 
     RESET = auto()
-    """The order is rebuilt from the reverse of the playoff seeding as each
-    fantasy week opens, so the place is lost for the rest of the week."""
+    """The order is rebuilt as each fantasy week opens, so the place is lost
+    for the rest of the week."""
 
     ROLLING = auto()
     """Nothing rebuilds the order, so the place is lost until other teams'
@@ -52,9 +48,7 @@ class WaiverPosition:
     team_id: int
     rank: int
     claims_first: bool
-    """Whether this team's claim on the same player beats the owner's, as long
-    as the team has not already won an earlier claim in the run and dropped
-    behind him."""
+    """Whether this team's claim on the same player beats the owner's."""
 
     passed_by_claim: bool
     """Whether a successful claim by the owner would leave this team ahead of

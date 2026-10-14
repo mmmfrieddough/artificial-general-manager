@@ -154,12 +154,9 @@ def _league_block(league: League) -> list[str]:
         f" Per season: {_limit(acquisition.season_acquisition_limit)}."
         f" Per {span} period: {_limit(acquisition.matchup_acquisition_limit)}."
     )
-    order = (
-        "sends a claiming team to last and is rebuilt from the reverse of the"
-        " playoff seeding each week"
-        if acquisition.waiver_order_reset
-        else "sends a claiming team to last"
-    )
+    order = "sends a claiming team to last"
+    if acquisition.waiver_order_reset:
+        order += " and is rebuilt from the reverse of the playoff seeding each week"
     waivers = (
         f"A player sits on waivers {acquisition.waiver_hours} hours, and a claim"
         " on him processes at the waiver run he clears at."
