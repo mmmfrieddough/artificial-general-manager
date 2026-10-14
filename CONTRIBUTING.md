@@ -32,7 +32,7 @@ Keep each pull request cohesive and reviewable. In the description:
   passed;
 - call out limitations and follow-up work.
 
-**Each document under `docs/` says in its status line how it is kept,** and
+**Each document under `docs/` says in its status line what it is,** and
 `AGENTS.md` says what a change owes it: a living document has the sentence the
 change made untrue fixed, a decision record ships with the change it justifies,
 and an observation of an external system is a dated record under
