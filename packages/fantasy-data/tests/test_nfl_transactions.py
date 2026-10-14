@@ -1,6 +1,6 @@
 """Transaction readings that would lose a move or misdate one."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 import anyio
 import httpx
@@ -26,19 +26,22 @@ def test_an_entry_keeps_its_club_its_day_and_espn_s_own_words() -> None:
     )
 
 
-def test_the_read_keeps_the_last_seven_days_including_today() -> None:
-    body = fixtures.transactions(fixtures.BROWNS, fixtures.EAGLES, fixtures.CARDINALS)
-    client = PageClient(
-        httpx.AsyncClient(
-            transport=httpx.MockTransport(lambda _: httpx.Response(200, text=body))
-        )
-    )
+def test_the_read_asks_for_the_seven_filing_days_ending_today() -> None:
+    """An evening in the East is already tomorrow in UTC and still today on
+    ESPN's calendar, which is the one its entries are dated in."""
+    asked: list[httpx.URL] = []
 
-    async def read() -> tuple[str, ...]:
-        moves = await read_nfl_transactions(client, today=date(2026, 10, 13))
-        return tuple(move.club for move in moves.items)
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url)
+        return httpx.Response(200, text=fixtures.transactions(fixtures.BROWNS))
 
-    assert anyio.run(read) == ("CLE", "PHI")
+    client = PageClient(httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+    sunday_night = datetime(2026, 10, 19, 1, 0, tzinfo=UTC)
+
+    anyio.run(lambda: read_nfl_transactions(client, now=sunday_night))
+
+    (url,) = asked
+    assert url.params["dates"] == "20261012-20261018"
 
 
 def test_an_entry_shaped_unexpectedly_is_dropped_rather_than_the_feed() -> None:

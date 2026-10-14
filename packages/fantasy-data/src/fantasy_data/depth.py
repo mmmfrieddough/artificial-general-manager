@@ -82,6 +82,10 @@ def parse_depth_chart(document: str) -> tuple[DepthSlot, ...]:
             player for player in map(_listed, athletes) if player is not None
         )
         slots.append(DepthSlot(slot=key.upper(), players=listed))
+    if not slots:
+        raise SourceUnavailableError(
+            "read_depth_chart", "the provider's chart listed no fantasy slot"
+        )
     return tuple(slots)
 
 

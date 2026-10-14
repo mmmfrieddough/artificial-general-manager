@@ -9,21 +9,25 @@ import json
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from .transport import PageClient, SourceUnavailableError
 
 NFL_TRANSACTIONS = "nfl-transactions"
 """The cache dataset the feed is held under."""
 
-_URL = (
-    "https://site.api.espn.com/apis/site/v2/sports/football/nfl/transactions?limit=150"
-)
-"""The newest entries across every club. A regular-season week files about a
-hundred, so this reaches a week back in season and less in the preseason, when
-a single cut-down day files more."""
+_FEED = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/transactions"
+
+_PAGE = 1000
+"""The most the server returns in one page, and far above the 224 a week of one
+entry per club per day can reach."""
+
+_FILING_ZONE = ZoneInfo("America/Los_Angeles")
+"""ESPN stamps each entry 07:00Z, which is midnight here, so this is the
+calendar its days are counted in."""
 
 TRANSACTION_WINDOW = timedelta(days=7)
-"""How far back an entry is still recent: one fantasy week."""
+"""How far back an entry is still recent: one fantasy week, today included."""
 
 TRANSACTIONS_MAX_AGE = 3600.0
 """Seconds a retrieved feed is reused for. ESPN files entries by day."""
@@ -63,9 +67,7 @@ def _transaction(entry: Any) -> NflTransaction | None:
     if not isinstance(club, str) or not isinstance(filed, str):
         return None
     try:
-        # Stamped at 07:00Z, midnight in the Pacific, so the stamp's own date
-        # is the day the entry is filed under.
-        day = datetime.fromisoformat(filed).date()
+        day = datetime.fromisoformat(filed).astimezone(_FILING_ZONE).date()
     except ValueError:
         return None
     return NflTransaction(
@@ -91,20 +93,16 @@ def parse_nfl_transactions(document: str) -> tuple[NflTransaction, ...]:
 
 
 async def read_nfl_transactions(
-    client: PageClient, *, today: date, max_age: float = TRANSACTIONS_MAX_AGE
+    client: PageClient, *, now: datetime, max_age: float = TRANSACTIONS_MAX_AGE
 ) -> NflTransactions:
-    """The entries ESPN filed in the window ending `today`."""
+    """The entries ESPN filed in the window ending on the filing day `now`
+    falls in."""
+    last = now.astimezone(_FILING_ZONE).date()
+    first = last - TRANSACTION_WINDOW + timedelta(days=1)
     page = await client.get_page(
         operation="read_nfl_transactions",
         dataset=NFL_TRANSACTIONS,
-        url=_URL,
+        url=f"{_FEED}?dates={first:%Y%m%d}-{last:%Y%m%d}&limit={_PAGE}",
         max_age=max_age,
     )
-    return NflTransactions(
-        items=tuple(
-            item
-            for item in parse_nfl_transactions(page.text)
-            if today - item.day < TRANSACTION_WINDOW
-        ),
-        age=page.age,
-    )
+    return NflTransactions(items=parse_nfl_transactions(page.text), age=page.age)

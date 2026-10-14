@@ -53,7 +53,6 @@ from .injuries import (
 )
 from .nfl_transactions import (
     NFL_TRANSACTIONS,
-    TRANSACTION_WINDOW,
     TRANSACTIONS_MAX_AGE,
     NflTransaction,
     NflTransactions,
@@ -85,7 +84,6 @@ __all__ = [
     "PROVIDER",
     "TOP_HEADLINES",
     "TRANSACTIONS_MAX_AGE",
-    "TRANSACTION_WINDOW",
     "WEEKLY_MAX_AGE",
     "WEEKLY_REPORT",
     "DepthChart",

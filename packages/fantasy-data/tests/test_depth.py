@@ -48,7 +48,12 @@ def test_a_listed_athlete_without_an_id_is_dropped_rather_than_the_slot() -> Non
 
 
 @pytest.mark.parametrize(
-    "body", ['{"code":500,"message":"An unexpected error occurred"}', "<html/>"]
+    "body",
+    [
+        '{"code":500,"message":"An unexpected error occurred"}',
+        "<html/>",
+        fixtures.depth_chart(fixtures.EAGLES_DEFENSE),
+    ],
 )
 def test_a_body_that_is_not_a_chart_is_a_source_failure(body: str) -> None:
     """ESPN answers an abbreviation it does not know this way, and an empty

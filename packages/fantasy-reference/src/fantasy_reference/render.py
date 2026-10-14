@@ -787,6 +787,10 @@ def _concerning(
     ]
 
 
+_MOVES_SHOWN = 10
+"""Moves carried, newest first. A defense brings every move its club files, and
+a club files most days."""
+
 _MOVES_STANDING = (
     "NFL moves of the last seven days that name a player above or were filed by"
     " the club of a defense above, newest first. ESPN files one entry per club"
@@ -800,7 +804,9 @@ def _headlines_block(
     moves: Sequence[NflTransaction] | None,
     figures: Mapping[int, Player],
 ) -> list[str]:
-    lines = ["NFL HEADLINES, in ESPN's own order"]
+    lines = [
+        "NFL HEADLINES, in ESPN's own order" if headlines is not None else "NFL MOVES"
+    ]
     if headlines is not None:
         lines.append(_HEADLINE_STANDING)
         if not headlines:
@@ -812,9 +818,13 @@ def _headlines_block(
         if not concerning:
             lines.append("No move of the last seven days concerns one.")
         lines.extend(
-            f"{move.day:%a %Y-%m-%d} | {move.club} | {_text(move.description)}"
-            for move in concerning
+            f"{move.day:%a %Y-%m-%d} | {_text(move.club)} | {_text(move.description)}"
+            for move in concerning[:_MOVES_SHOWN]
         )
+        if len(concerning) > _MOVES_SHOWN:
+            lines.append(
+                f"{len(concerning) - _MOVES_SHOWN} older move(s) are not shown."
+            )
     return lines
 
 

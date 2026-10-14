@@ -403,9 +403,9 @@ def _moves_block(*moves: NflTransaction) -> str:
     return _headlines_block_of(replace(snapshot(), headlines=(), nfl_moves=moves))
 
 
-def _headlines_block_of(turn: Snapshot) -> str:
+def _headlines_block_of(turn: Snapshot, heading: str = "NFL HEADLINES") -> str:
     body = render(turn)
-    start = body.index("NFL HEADLINES")
+    start = body.index(heading)
     return body[start : body.index("\n\n", start)]
 
 
@@ -442,10 +442,20 @@ def test_every_move_of_a_shown_defense_s_club_is_carried() -> None:
 
 def test_moves_render_where_the_headline_feed_was_refused() -> None:
     signed = _filed_move("Signed QB Starting Quarterback.")
-    block = _headlines_block_of(replace(snapshot(), nfl_moves=(signed,)))
+    block = _headlines_block_of(replace(snapshot(), nfl_moves=(signed,)), "NFL MOVES")
 
     assert "Starting Quarterback" in block
-    assert "no readable headline" not in block
+    assert "NFL HEADLINES" not in block
+
+
+def test_a_busy_week_carries_the_newest_moves_and_counts_the_rest() -> None:
+    block = _moves_block(
+        *(_filed_move(f"Signed DT Lineman {index}.", club_id=2) for index in range(12))
+    )
+
+    assert "Lineman 9." in block
+    assert "Lineman 10." not in block
+    assert "2 older move(s) are not shown." in block
 
 
 def _with_tape(*history: Transaction) -> Snapshot:

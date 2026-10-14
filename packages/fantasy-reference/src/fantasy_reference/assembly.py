@@ -244,7 +244,7 @@ async def _nfl_moves(
     notes: list[SourceNote], client: PageClient, *, run_at: datetime
 ) -> tuple[NflTransaction, ...] | None:
     try:
-        return (await read_nfl_transactions(client, today=run_at.date())).items
+        return (await read_nfl_transactions(client, now=run_at)).items
     except (SourceError, OSError, sqlite3.Error) as refused:
         notes.append(SourceNote(NFL_MOVES, DatasetState.UNAVAILABLE, str(refused)))
         return None

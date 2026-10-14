@@ -392,7 +392,7 @@ def build_server(
         `age_seconds` is how long ago the feed was fetched.
         """
         wanted = {club.upper() for club in clubs}
-        moves = await read_nfl_transactions(site, today=datetime.now(UTC).date())
+        moves = await read_nfl_transactions(site, now=datetime.now(UTC))
         return _transactions(moves, wanted)
 
     return server
