@@ -2,7 +2,7 @@
 
 import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +11,15 @@ import pytest
 from espn_fantasy import EspnCredentials
 from espn_fantasy.transport import EspnHttpClient
 from fantasy_events import serve
-from fantasy_events.events import FEED, OFFERS, SETTINGS, VOTES, Deliver, Wake
+from fantasy_events.events import (
+    CREDENTIALS,
+    FEED,
+    OFFERS,
+    SETTINGS,
+    VOTES,
+    Deliver,
+    Wake,
+)
 from fantasy_events.gateway import DeliveryFailed
 from fantasy_state import (
     CREDENTIALS_PATH_VARIABLE,
@@ -19,6 +27,7 @@ from fantasy_state import (
     PROFILE_PATH_VARIABLE,
     STATE_PATH_VARIABLE,
     UnknownSchema,
+    install_credentials,
 )
 from league_feed import (
     HAPPENED_AT,
@@ -39,6 +48,7 @@ from league_feed import (
 pytestmark = pytest.mark.anyio
 
 SEASON = 2026
+PAIR = EspnCredentials(swid="{SWID}", espn_s2="S2")
 LEAGUE_ID = 9998887
 EXISTING = add_and_drop("existing", team=1, added=4683243, dropped=4685307)
 NEW = add_and_drop("new", team=1, added=4685307, dropped=4683243)
@@ -105,7 +115,7 @@ def teams_body() -> dict[str, Any]:
                 "id": 1,
                 "abbrev": "JST",
                 "name": "John's Supreme Team",
-                "owners": [],
+                "owners": [PAIR.swid],
                 "playoffSeed": 1,
                 "waiverRank": 1,
                 "transactionCounter": {"acquisitionBudgetSpent": 0},
@@ -145,12 +155,23 @@ def league(
     history: list[dict[str, Any]] | None = None,
     pending: list[dict[str, Any]] | None = None,
     history_unreadable: bool = False,
+    refusal: Mapping[str, tuple[int, str]] | None = None,
 ) -> Callable[[], EspnHttpClient]:
     """A stand-in whose activity feed the caller can grow between polls, and
-    which pages it the way ESPN does."""
+    which pages it the way ESPN does. A view named in `refusal` is refused with
+    that status and ESPN error type instead."""
 
     def handle(request: httpx.Request) -> httpx.Response:
         views = request.url.params.get_list("view")
+        for view, (status, error_type) in (refusal or {}).items():
+            if view in views:
+                return httpx.Response(
+                    status,
+                    json={
+                        "messages": ["You are not authorized to view this."],
+                        "details": [{"message": "", "type": error_type}],
+                    },
+                )
         if asked is not None:
             asked.extend(views)
         if "kona_league_communication" in views:
@@ -194,7 +215,7 @@ def league(
     def connect() -> EspnHttpClient:
         clock = Clock()
         return EspnHttpClient(
-            credentials=lambda: EspnCredentials(swid="{SWID}", espn_s2="S2"),
+            credentials=lambda: PAIR,
             transport=httpx.MockTransport(handle),
             telemetry=lambda record: None,
             sleep=clock.sleep,
@@ -222,6 +243,13 @@ def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(profile))
     _isolated(tmp_path, monkeypatch)
+    # A refusal is checked by matching this pair's SWID to the stand-in team's owner.
+    monkeypatch.setenv(CREDENTIALS_PATH_VARIABLE, str(tmp_path / "cookies.json"))
+    install_credentials(PAIR)
+
+
+FEED_HIDDEN = {"kona_league_communication": (401, "AUTH_COMMUNICATION_NOT_VISIBLE")}
+REFUSED_PAIR = {**FEED_HIDDEN, "mSettings": (401, "AUTH_LEAGUE_NOT_VISIBLE")}
 
 
 def collector(announced: list[Wake]) -> Deliver:
@@ -447,6 +475,125 @@ async def test_a_veto_vote_in_the_tally_reaches_delivery_once() -> None:
 
     (wake,) = announced
     assert wake.subjects == {VOTES: ("trade:1",)}
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_refused_pair_is_said_once_and_its_return_once() -> None:
+    # A standing fault is said when it begins and when it clears, so a refusal
+    # announced on every poll, or again after a restart, is noise.
+    announced: list[Wake] = []
+
+    async def no_wait(_: float) -> None:
+        pass
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(
+        connect=league([EXISTING], refusal=REFUSED_PAIR),
+        deliver=collector(announced),
+        polls=3,
+        sleep=no_wait,
+    )
+    await serve(
+        connect=league([EXISTING], refusal=REFUSED_PAIR),
+        deliver=collector(announced),
+        polls=1,
+    )
+    for _ in range(2):
+        await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+
+    assert [wake.subjects for wake in announced] == [
+        {CREDENTIALS: ("refused:1",)},
+        {CREDENTIALS: ("restored:1",)},
+    ]
+    assert "stopped working" in announced[0].message
+    assert "again" in announced[1].message
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_pair_refused_again_after_recovering_is_said_again() -> None:
+    announced: list[Wake] = []
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    for _ in range(2):
+        await serve(
+            connect=league([EXISTING], refusal=REFUSED_PAIR),
+            deliver=collector(announced),
+            polls=1,
+        )
+        await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+
+    assert [wake.subjects[CREDENTIALS] for wake in announced] == [
+        ("refused:1",),
+        ("restored:1",),
+        ("refused:2",),
+        ("restored:2",),
+    ]
+
+
+@pytest.mark.usefixtures("configured")
+async def test_what_happened_while_refused_arrives_with_the_recovery() -> None:
+    # One message per poll, and the checkpoint held still through the refusal,
+    # so the move made meanwhile is still news.
+    announced: list[Wake] = []
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(
+        connect=league([EXISTING, NEW], refusal=REFUSED_PAIR),
+        deliver=collector(announced),
+        polls=1,
+    )
+    await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
+
+    _, recovered = announced
+    assert recovered.subjects == {
+        CREDENTIALS: ("restored:1",),
+        FEED: NEW_SUBJECTS,
+    }
+    assert '"Breece Hall" (RB, NYJ, 4685307)' in recovered.message
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_refusal_the_gateway_did_not_admit_is_offered_again() -> None:
+    refused: list[Wake] = []
+    announced: list[Wake] = []
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(
+        connect=league([EXISTING], refusal=REFUSED_PAIR),
+        deliver=refusing(refused),
+        polls=1,
+    )
+    await serve(
+        connect=league([EXISTING], refusal=REFUSED_PAIR),
+        deliver=collector(announced),
+        polls=1,
+    )
+
+    assert [wake.subjects for wake in announced] == [{CREDENTIALS: ("refused:1",)}]
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        # The league still opens, so the feed's refusal is about the feed.
+        FEED_HIDDEN,
+        {"kona_league_communication": (403, "AUTH_LEAGUE_NOT_VISIBLE")},
+    ],
+)
+@pytest.mark.usefixtures("configured")
+async def test_a_refusal_a_healthy_pair_explains_says_nothing(
+    refusal: Mapping[str, tuple[int, str]],
+) -> None:
+    announced: list[Wake] = []
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(
+        connect=league([EXISTING], refusal=refusal),
+        deliver=collector(announced),
+        polls=1,
+    )
+
+    assert announced == []
 
 
 @pytest.mark.usefixtures("configured")

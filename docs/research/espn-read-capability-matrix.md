@@ -991,6 +991,13 @@ after that same read has previously succeeded. Every other type in the table is
 consistent with a healthy credential. What a classifier does with that is
 `espn-credential-lifecycle.md`'s to say, not this record's.
 
+**Observed October 14, 2026**, against `2078126874` with `espn_s2` truncated by
+one character: the activity feed (`kona_league_communication`) refuses with 401
+`AUTH_COMMUNICATION_NOT_VISIBLE`, "You are not authorized to view this
+communication group.", while the league read at the same moment refuses with
+`AUTH_LEAGUE_NOT_VISIBLE`. The feed's refusal has a type of its own, and whether
+a valid pair outside the league draws the same one was not tried.
+
 **Observed.** Three distinct error envelopes are in use, and a parser has to
 tolerate all three:
 
