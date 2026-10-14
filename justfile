@@ -19,7 +19,7 @@ install:
     uv run pre-commit install-hooks
 
 # What CI runs on every change.
-check: fmt-check lint types workflows doc-references doc-links catalog parity strategy compaction secrets secret-rules test jobs verify-harness
+check: fmt-check lint types workflows doc-references doc-links catalog parity compaction secrets secret-rules test jobs verify-harness
 
 # Format the Python files.
 fmt:
@@ -57,10 +57,6 @@ catalog:
 # Fail when the reference reads a source the agent has no tool to read.
 parity:
     uv run python tools/check-reference-parity/check.py
-
-# Fail when the strategy in every prompt stops covering the canonical contract.
-strategy:
-    uv run python tools/check-strategy-contract/check.py
 
 # Fail when the agent's configuration compacts inside the turn rather than after delivery.
 compaction:

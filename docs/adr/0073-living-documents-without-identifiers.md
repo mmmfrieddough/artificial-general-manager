@@ -1,6 +1,6 @@
 # ADR 0073: The documents are living again, and the identifier system is retired
 
-**Status:** Accepted; supersedes ADR 0060 (frozen specifications)
+**Status:** Accepted; supersedes ADR 0060 (frozen specifications); amended by ADR 0095
 **Date:** September 20, 2026
 
 ## Context

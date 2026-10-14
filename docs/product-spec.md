@@ -4,7 +4,7 @@
 change fixes the prose it made untrue and leaves the rest alone. The code and
 the shipped workspace remain authoritative for what exists.  
 **Audience:** Implementers, reviewers, and operating agents  
-**Strategy contract:** `docs/strategy-spec.md`
+**Strategy:** `knowledge/strategy.md`
 **Conduct contract:** `docs/conduct-policy.md`
 
 ## 1. Product definition
@@ -196,8 +196,8 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
    bound. It is governed by a soft weekly target that raises the bar on the
    marginal proposal rather than blocking it, and by a prohibition on
    re-proposing a package a counterparty has already declined absent a material
-   change or owner-relayed information. Both belong to `docs/strategy-spec.md`
-   as strategy rather than to conduct policy.
+   change or owner-relayed information. Both are strategy rather than conduct
+   policy.
 
 ### WF-06 — Trade evaluation
 
@@ -647,9 +647,9 @@ Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modi
   recommendations were derived from.
 - Guidance the agent emits must be derived from current
   league, roster, or market state. Strategy that does not depend on that state
-  belongs in the version-controlled strategy specification as an `STR-*` entry,
+  belongs in `knowledge/strategy.md` or in the skill that carries its workflow,
   and mechanics that do not depend on it belong in the curated handbook. Neither may be regenerated per run. A workflow that assigns a
-  decision to the owner rather than the agent still requires its `STR-*` entry:
+  decision to the owner rather than the agent is still written into its skill:
   the responsibility is specified whoever executes it.
 - A deadline bounds when work must finish, not when it may
   begin. The agent must budget the whole process against it — reads,
@@ -893,7 +893,7 @@ explicit workflow. It is not a miscellaneous on-demand category.
 
 ##### Initial positional scarcity calculation
 
-Scarcity is referenced by WF-04 and `STR-WF-ROSTER`.
+Scarcity is referenced by WF-04 and the roster strategy.
 Its initial definition is:
 
 ```text
@@ -911,8 +911,7 @@ required starts.
 For every result, show the raw values, the pool size, the week horizon, and the
 formula version. Scarcity is a property of a player, a team, and a week
 together, not of a player alone. A large pool outlier gap alone is not a
-recommendation; materiality and actionability remain agent judgment under §10 of
-`docs/strategy-spec.md`.
+recommendation; materiality and actionability remain agent judgment.
 
 The survey computes the complete team/position/week grid — the arithmetic is
 trivial — and the constraint is model context rather than compute, since tool output stays bounded. Filtering is therefore a display rule, not a search bound, and
@@ -920,7 +919,7 @@ must be deterministic and two-tailed:
 
 - return coverage at or below zero, where a team cannot fill its required
   starts, plus near-misses one deep;
-- return material surplus, since `STR-SKILL-TRADE-FIND` matches need against
+- return material surplus, since trade finding matches need against
   surplus and a deficit-only survey serves half of trade discovery;
 - omit the uninformative middle, which is most of the grid in a normal week;
   and
@@ -1161,8 +1160,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Complete common research-backed strategy, boundaries, and
   important rationale must be present in repository-controlled persistent
   context. Complete repeatable procedures and workflow-specific strategy must
-  be supplied automatically by the invoked skill. `docs/strategy-spec.md` is
-  the canonical authoring source for both.
+  be supplied automatically by the invoked skill.
 - Initial named workflows must include `audit_lineup`,
   `emergency_lineup`, `waiver_review`, `find_trades`, `evaluate_trade`,
   `weekly_plan`, `league_event_review`, `manage_season_phase`, and
@@ -1208,11 +1206,6 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Ordinary strategy use must not depend on generic library
   search. An optional read-only examples/exceptions collection may contain
   only narrow do/don't cases with explicit owning-skill retrieval triggers.
-- Persistent strategy and skill implementations must preserve
-  the stable `STR-*` contracts and artifact mapping in
-  `docs/strategy-spec.md`. Generation from that source is optional, but
-  implementations must not select earlier formulations from the exploration
-  history.
 - The deployed workspace must be pre-seeded as a
   purpose-built agent with starter bootstrap generation disabled. Completely
   replace OpenClaw's generic `AGENTS.md`; do not inherit its self-editing,
@@ -1437,7 +1430,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Permanently malformed data should not block useful monitoring forever; the initial handling may remain simple and bounded.
 - The agent must notify when the owner's action changes
   rather than when a value moves, under the two closed lists and the quiet
-  default that `docs/strategy-spec.md` §8 states and ADR 0056 reasons for. The
+  default ADR 0056 reasons for. The
   mechanism that makes this implementable is simple: an event turn
   concluding that nothing is notable ends in the silent reply.
 - Independent periodic reconciliation triggers must make the agent reload and analyze the complete relevant current league state, so missed or collapsed incremental updates are eventually reconciled into current recommendations and notifications.
@@ -2097,9 +2090,8 @@ The first useful end-to-end release is accepted when all of the following are de
    transcript memory. The same immutable snapshot remains in place across
    internal tool/model continuations, and `/audit_lineup` uses the current
    league-applied ESPN projection without independently adjusting it.
-   `STR-EDGE-*`, `STR-PRIN-*`, and `STR-POL-*` from
-   `docs/strategy-spec.md` are present, and the lineup skill receives
-   `STR-SKILL-LINEUP` plus its applicable workflow policy automatically.
+   The common strategy in `knowledge/strategy.md` is present, and the lineup
+   skill receives its procedure and applicable workflow policy automatically.
 5. The reference renderer produces canonical-once output with deterministic
    filtering and source/freshness attribution, starts cleanly without local
    projection history, and retains a marked cached projection when a refresh

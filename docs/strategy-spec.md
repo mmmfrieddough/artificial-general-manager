@@ -1,8 +1,9 @@
 # Fantasy Strategy and Procedure Specification
 
-**Status:** Living. A change fixes the prose it made untrue and leaves the rest
-alone. The code and the deployed workspace remain authoritative for what exists.
-It keeps its `STR-` identifiers, which the strategy contract check reads.
+**Status:** Archived by ADR 0095 and not maintained. `knowledge/strategy.md` is
+the source of the common strategy; what is here is design intent for workflows
+no skill carries yet. Instructions in the body about keeping documents current,
+and claims that it controls over implementation, no longer apply.
 
 ## 1. Purpose and authority
 

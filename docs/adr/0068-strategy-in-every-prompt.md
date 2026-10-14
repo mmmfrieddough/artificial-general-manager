@@ -1,6 +1,6 @@
 # ADR 0068: The common strategy is in every prompt, and the contract keeps the state-refresh rule
 
-**Status:** Accepted; amends ADR 0064  
+**Status:** Accepted; amends ADR 0064; amended by ADR 0095  
 **Date:** September 7, 2026  
 **Relates to:** ADR 0065 (the same treatment for the mechanics), ADR 0011 (the
 projection boundary the strategy carries the reasoning for)

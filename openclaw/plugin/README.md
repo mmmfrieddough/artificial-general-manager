@@ -20,10 +20,6 @@ below rather than behind the mechanics it is applied to. It is whole because the
 whole of it is what the agent needs without a retrieval step: there is no
 core-and-detail split here and no file to open.
 
-`tools/check-strategy-contract/` is what holds it against the specification it
-renders, and its own README covers that. The join is section titles, since the
-rendering carries none of the identifiers the specification is organized by.
-
 ## The two halves it cuts
 
 `mechanics.mjs` reads `knowledge/espn-mechanics/` and produces both:
