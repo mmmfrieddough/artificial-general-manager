@@ -118,14 +118,16 @@ from them joins, and prints the reply without sending it to Telegram. It talks
 only to the Gateway this checkout started, and refuses when there is none.
 
 An event reaches that conversation the way the events service delivers one,
-given a transaction id from the test league:
+naming the test league's latest move, or the latest few given a count:
 
 ```console
-just event 4ff66285-2706-4ec7-a9ce-303f55c96ecd
+just event
+just event 3
 ```
 
-The service keys a repeat on the transaction, so the same id again within a few
-minutes answers with the earlier turn rather than starting another.
+It prints the message it delivered. The service keys a repeat on the moves the
+message names, so the same ones again within a few minutes answer with the
+earlier turn rather than starting another.
 
 Telegram is off unless the run asks for it, because every checkout on a machine
 shares the one test bot and Telegram allows one poller per bot. Turn it on when
