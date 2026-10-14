@@ -94,7 +94,15 @@ def _log_ratio(z: float | None) -> float:
 
 
 def verdicts(games: list[Game], now: float) -> dict[str, tuple[str, str]]:
-    """("fresh" | "stale" | "unknown", why) for every game's players."""
+    """A verdict and its reason for every game of one week, whose players'
+    coming-week projections it describes.
+
+    "not played": no result exists yet. "stale": the game is in play or over
+    and its result is not in the projections. "likely fresh": the first update
+    carrying the result has landed; ESPN has sometimes added to it in a later
+    pass. "settled": the week's last game has been absorbed too, by which point
+    those later passes have landed. "unclear": the evidence cannot tell.
+    """
     out: dict[str, tuple[str, str]] = {}
     started = sorted(
         (g for g in games if g.kickoff <= now),
@@ -102,7 +110,7 @@ def verdicts(games: list[Game], now: float) -> dict[str, tuple[str, str]]:
     )
     for g in games:
         if g.kickoff > now:
-            out[g.id] = ("fresh", "not started")
+            out[g.id] = ("not played", "not started")
     # A game still in play cannot have been absorbed; it sorts last and adds
     # no evidence either way.
     ratios = [
@@ -112,11 +120,24 @@ def verdicts(games: list[Game], now: float) -> dict[str, tuple[str, str]]:
     prefix = [sum(ratios[:k]) for k in range(len(started) + 1)]
     weights = [math.exp(x - max(prefix)) for x in prefix]
     total = sum(weights)
-    for i, g in enumerate(started):
+    absorbed = [sum(weights[i + 1 :]) / total for i in range(len(started))]
+    settled = (
+        len(started) == len(games)
+        and all(g.end is not None for g in started)
+        and absorbed[-1] >= FRESH_AT
+    )
+    for g, p in zip(started, absorbed):
         if g.end is None:
             out[g.id] = ("stale", "in play")
-            continue
-        p = sum(weights[i + 1 :]) / total
-        state = "fresh" if p >= FRESH_AT else "stale" if p <= STALE_AT else "unknown"
-        out[g.id] = (state, f"P(absorbed)={p:.3f}")
+        elif settled:
+            out[g.id] = (
+                "settled",
+                f"the week's last game absorbed ({absorbed[-1]:.3f})",
+            )
+        elif p >= FRESH_AT:
+            out[g.id] = ("likely fresh", f"P(absorbed)={p:.3f}")
+        elif p <= STALE_AT:
+            out[g.id] = ("stale", f"P(absorbed)={p:.3f}")
+        else:
+            out[g.id] = ("unclear", f"P(absorbed)={p:.3f}")
     return out

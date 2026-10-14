@@ -59,7 +59,10 @@ compares, within each team, the targets share projected for the coming weeks
 with the share the player was projected and the share he actually saw. ESPN
 absorbs every game already over when it runs a batch, so the verdict places one
 cut in the games' finish order that best explains every game's evidence at
-once. A game not yet started is fresh, one in play is stale.
+once. A game not yet started has no result to absorb, and one in play is
+stale. A game whose first update has landed is likely fresh rather than fresh,
+since ESPN has sometimes added to that update in a later pass; once the week's
+last game is absorbed too, every game is settled.
 
 `backtest.py` replays that verdict every half hour over one played week of this
 recorder's log, beside the first pass in which each game's players visibly

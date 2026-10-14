@@ -297,7 +297,8 @@ def main() -> None:
                 absorbed[g.name] = when
 
     fresh: dict[str, float] = {}
-    unknown = 0
+    settled: dict[str, float] = {}
+    unclear = 0
     when = start
     while when <= stop:
         replay = []
@@ -316,18 +317,22 @@ def main() -> None:
         for name, (state, _) in staleness.verdicts(replay, when).items():
             if next(g for g in games if g.name == name).kickoff > when:
                 continue
-            if state == "fresh":
+            if state in ("likely fresh", "settled"):
                 fresh.setdefault(name, when)
-            elif state == "unknown":
-                unknown += 1
+            if state == "settled":
+                settled.setdefault(name, when)
+            elif state == "unclear":
+                unclear += 1
         when += STEP
 
     early = 0
     print(
-        f"{'game':<9} {'final whistle':>24} {'absorbed in pass':>24} {'check first fresh':>24}"
+        f"{'game':<9} {'final whistle':>24} {'absorbed in pass':>24}"
+        f" {'first likely fresh':>24} {'settled':>24}"
     )
     for g in games:
         seen, called = absorbed.get(g.name), fresh.get(g.name)
+        done = settled.get(g.name)
         note = ""
         if seen and called and called < seen - 60:
             early += 1
@@ -335,11 +340,12 @@ def main() -> None:
         print(
             f"{g.name:<9} {label(g.end) if g.end else 'unfinished':>24}"
             f" {label(seen) if seen else 'none clear':>24}"
-            f" {label(called) if called else 'never':>24}{note}"
+            f" {label(called) if called else 'never':>24}"
+            f" {label(done) if done else 'never':>24}{note}"
         )
-    print(f"\nfresh before the game's absorbing pass: {early}")
+    print(f"\nlikely fresh before the game's absorbing pass: {early}")
     print(
-        f"replayed verdicts left unknown: {unknown} (one per game every {STEP // 60} min)"
+        f"replayed verdicts left unclear: {unclear} (one per game every {STEP // 60} min)"
     )
 
 
