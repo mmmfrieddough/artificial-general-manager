@@ -1,11 +1,11 @@
 """What the rendered reference has to hold true whatever the league looks like."""
 
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import sample_league
 from espn_fantasy import FREE_AGENCY, Player, StatKind, Transaction
-from fantasy_data import Headline, InactiveState, TaggedAthlete
+from fantasy_data import Headline, InactiveState, NflTransaction, TaggedAthlete
 from fantasy_engine import PeriodResult, Position
 from fantasy_reference import (
     CLOSING,
@@ -391,6 +391,61 @@ def test_an_empty_feed_says_so_rather_than_rendering_a_bare_heading() -> None:
 
 def test_no_headline_block_where_the_feed_was_never_read() -> None:
     assert "NFL HEADLINES" not in render(snapshot())
+
+
+def _filed_move(description: str, *, club_id: int = 15) -> NflTransaction:
+    return NflTransaction(
+        day=date(2026, 10, 13), club_id=club_id, club="MIA", description=description
+    )
+
+
+def _moves_block(*moves: NflTransaction) -> str:
+    return _headlines_block_of(replace(snapshot(), headlines=(), nfl_moves=moves))
+
+
+def _headlines_block_of(turn: Snapshot) -> str:
+    body = render(turn)
+    start = body.index("NFL HEADLINES")
+    return body[start : body.index("\n\n", start)]
+
+
+def test_a_move_naming_a_shown_player_at_his_position_is_carried() -> None:
+    signed = "Signed QB Starting Quarterback to the active roster."
+
+    assert f'"{signed}"' in _moves_block(_filed_move(signed))
+
+
+def test_a_namesake_at_another_position_is_not_taken_for_him() -> None:
+    """Two NFL players can share a name, and the position the club files is
+    what tells the one a fantasy roster holds from the one it does not."""
+    block = _moves_block(_filed_move("Released LB Starting Quarterback."))
+
+    assert "Starting Quarterback." not in block
+    assert "No move of the last seven days concerns one." in block
+
+
+def test_a_dual_role_still_names_the_player() -> None:
+    block = _moves_block(_filed_move("Designated DL/QB Starting Quarterback."))
+
+    assert "DL/QB Starting Quarterback" in block
+
+
+def test_every_move_of_a_shown_defense_s_club_is_carried() -> None:
+    """A defense is a club, and a lineman placed on injured reserve is a move
+    about it even though no fantasy roster holds him."""
+    block = _moves_block(
+        _filed_move("Placed DT Somebody Else on injured reserve.", club_id=2)
+    )
+
+    assert "Somebody Else" in block
+
+
+def test_moves_render_where_the_headline_feed_was_refused() -> None:
+    signed = _filed_move("Signed QB Starting Quarterback.")
+    block = _headlines_block_of(replace(snapshot(), nfl_moves=(signed,)))
+
+    assert "Starting Quarterback" in block
+    assert "no readable headline" not in block
 
 
 def _with_tape(*history: Transaction) -> Snapshot:

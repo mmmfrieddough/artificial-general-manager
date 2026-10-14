@@ -143,3 +143,12 @@ def open_client(cache: ReadCache | None = None) -> PageClient:
         ),
         cache,
     )
+
+
+def open_site_client(cache: ReadCache | None = None) -> PageClient:
+    """A client for ESPN's Site host, which refuses the browser identity the
+    other pages are read under and serves this library's own."""
+    return PageClient(
+        httpx.AsyncClient(timeout=httpx.Timeout(READ_TIMEOUT), follow_redirects=True),
+        cache,
+    )

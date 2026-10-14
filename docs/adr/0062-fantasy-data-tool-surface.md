@@ -1,6 +1,6 @@
 # ADR 0062: The Fantasy Data surface is domain-named, scope-bound, and admitted one consumer at a time
 
-**Status:** Accepted
+**Status:** Accepted; ADR 0096 admits the listed-depth and NFL transaction reads
 
 **Date:** September 6, 2026
 

@@ -1,5 +1,14 @@
 """Current football data from outside the ESPN Fantasy league API."""
 
+from .depth import (
+    DEPTH_CHARTS,
+    DEPTH_MAX_AGE,
+    DepthChart,
+    DepthSlot,
+    ListedPlayer,
+    parse_depth_chart,
+    read_depth_chart,
+)
 from .headlines import (
     HEADLINES,
     HEADLINES_MAX_AGE,
@@ -42,17 +51,29 @@ from .injuries import (
     parse_weekly_report,
     read_weekly_report,
 )
+from .nfl_transactions import (
+    NFL_TRANSACTIONS,
+    TRANSACTION_WINDOW,
+    TRANSACTIONS_MAX_AGE,
+    NflTransaction,
+    NflTransactions,
+    parse_nfl_transactions,
+    read_nfl_transactions,
+)
 from .transport import (
     CACHE_SOURCE,
     PageClient,
     SourceError,
     SourceUnavailableError,
     open_client,
+    open_site_client,
 )
 
 __all__ = [
     "ARTICLE_MAX_AGE",
     "CACHE_SOURCE",
+    "DEPTH_CHARTS",
+    "DEPTH_MAX_AGE",
     "FINAL_WEEK",
     "FIRST_WEEK",
     "HEADLINES",
@@ -60,10 +81,15 @@ __all__ = [
     "INACTIVES",
     "INDEX",
     "INDEX_MAX_AGE",
+    "NFL_TRANSACTIONS",
     "PROVIDER",
     "TOP_HEADLINES",
+    "TRANSACTIONS_MAX_AGE",
+    "TRANSACTION_WINDOW",
     "WEEKLY_MAX_AGE",
     "WEEKLY_REPORT",
+    "DepthChart",
+    "DepthSlot",
     "Headline",
     "Headlines",
     "InactiveGame",
@@ -71,7 +97,10 @@ __all__ = [
     "InactiveReport",
     "InactiveState",
     "InjuryReport",
+    "ListedPlayer",
     "Match",
+    "NflTransaction",
+    "NflTransactions",
     "PageClient",
     "Publication",
     "ReportState",
@@ -83,13 +112,18 @@ __all__ = [
     "find_players",
     "games_for",
     "open_client",
+    "open_site_client",
+    "parse_depth_chart",
     "parse_headlines",
     "parse_inactives",
     "parse_index",
+    "parse_nfl_transactions",
     "parse_weekly_report",
     "read_current_inactives",
+    "read_depth_chart",
     "read_headlines",
     "read_inactives",
     "read_index",
+    "read_nfl_transactions",
     "read_weekly_report",
 ]

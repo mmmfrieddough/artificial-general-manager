@@ -124,6 +124,31 @@ Important constraints:
   roster-list states remains unproven.
 - A depth chart is a descriptive listed order, not a workload forecast.
 
+### 3.1 Depth charts and transactions, read again
+
+**Observed October 14, 2026**, under `httpx`'s default client, which the host
+serves (`docs/research/nfl-com-source-review.md` §4.7.1).
+
+`teams/{team}/depthcharts` answered `200` for all 32 clubs by lowercase
+abbreviation, and for PHI identically by its numeric id. Every club carried a
+base defense chart, a `Special Teams` chart and one `3WR 1TE` offense chart,
+keyed by slot: `qb`, `rb`, `wr1` to `wr3`, `te`, the linemen, and `fb` at 13
+clubs; special teams carries `pk`. Each slot lists athletes starter first, with
+the ESPN player id the fantasy league uses and an `injuries` array carrying
+ESPN's designation and note text. A body runs to about 220 KB. An unknown
+abbreviation answers `500` with
+`{"code":500,"message":"An unexpected error occurred"}`; the numeric id `99`
+answers `200` for a placeholder club named "Southern Cali Sun".
+
+`transactions` returns newest first, one entry per club per day: `date` stamped
+`07:00Z`, a `team` object with id and abbreviation, and a prose `description`
+that names each player after his position word (`Signed RB Audric Estime`, with
+dual roles written `FB/DL`). No athlete id is carried. `limit` is honoured up to
+1000; above that the server silently falls back to its default page of 25.
+`dates=YYYYMMDD-YYYYMMDD` scopes the range, and October 7 to 14 held 95 entries
+in about 390 KB, most of it club logos. `team={abbreviation}` filters to one
+club and drops the `team` object from each entry.
+
 ## 4. NFL.com findings
 
 Historical weekly injury pages follow a stable observed pattern such as:

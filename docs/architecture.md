@@ -608,8 +608,11 @@ Responsibilities:
   on-demand depth on a player under evaluation rather than ambient context;
 - an HTML client/parser for NFL.com's complete current game-day inactive
   publication, retaining offensive, defensive, and special-teams source rows;
-- optional ESPN general NFL JSON clients for released roster/list, listed-depth,
-  transaction, game-status, and attributed availability fields;
+- JSON clients for ESPN's general NFL listed depth, read on demand a club at a
+  time, and its transaction feed, read for the moves concerning a player or
+  defense the reference shows, both from the Site host under the HTTP
+  library's own identity, which that host serves and the browser one it
+  refuses;
 - provider authentication and source-specific pacing where required;
 - normalized attributed records with provider, authority, effective time,
   observed time, freshness, coverage, and health;

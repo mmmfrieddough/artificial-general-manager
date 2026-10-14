@@ -5,6 +5,7 @@ the prefix a model has already been sent stays byte for byte what it was.
 """
 
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
@@ -25,7 +26,7 @@ from espn_fantasy import (
     Transaction,
     TransactionItem,
 )
-from fantasy_data import Headline, InactiveGame, InactiveState
+from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
 from fantasy_state import (
     CACHE_LIFETIME,
     EspnPlayerStatus,
@@ -747,11 +748,73 @@ _HEADLINE_STANDING = (
 )
 
 
-def _headlines_block(headlines: Sequence[Headline]) -> list[str]:
-    lines = ["NFL HEADLINES, in ESPN's own order", _HEADLINE_STANDING]
-    if not headlines:
-        lines.append("ESPN's feed carried no readable headline.")
-    lines.extend(line for item in headlines for line in _headline_lines(item))
+_FILED_AS: Mapping[str, str] = {
+    "QB": "QB",
+    "RB": "RB|FB",
+    "WR": "WR",
+    "TE": "TE",
+    "K": "K|PK",
+}
+"""The position words a club files each fantasy position under. A club writes
+a dual role as `FB/DL`."""
+
+
+def _filed_name(player: Player) -> re.Pattern[str] | None:
+    """A player as a filed move names him: his position word, then his name.
+    The position is what tells him apart from another player of the same
+    name, who is usually at a position no fantasy lineup starts."""
+    words = _FILED_AS.get(POSITION_NAMES.get(player.default_position_id, ""))
+    if words is None:
+        return None
+    return re.compile(
+        rf"\b(?:[A-Z]+/)*(?:{words})(?:/[A-Z]+)* {re.escape(player.name)}(?![\w'])"
+    )
+
+
+def _concerning(
+    moves: Sequence[NflTransaction], figures: Mapping[int, Player]
+) -> list[NflTransaction]:
+    """The moves naming a player the reference shows, or filed by the club of
+    a defense it shows."""
+    clubs = {player.pro_team_id for player in figures.values() if player.player_id < 0}
+    names = [
+        pattern for pattern in map(_filed_name, figures.values()) if pattern is not None
+    ]
+    return [
+        move
+        for move in moves
+        if move.club_id in clubs or any(name.search(move.description) for name in names)
+    ]
+
+
+_MOVES_STANDING = (
+    "NFL moves of the last seven days that name a player above or were filed by"
+    " the club of a defense above, newest first. ESPN files one entry per club"
+    " per day and it is not a complete ledger. Where a move conflicts with a"
+    " player's club, designation or projection above, that field governs."
+)
+
+
+def _headlines_block(
+    headlines: Sequence[Headline] | None,
+    moves: Sequence[NflTransaction] | None,
+    figures: Mapping[int, Player],
+) -> list[str]:
+    lines = ["NFL HEADLINES, in ESPN's own order"]
+    if headlines is not None:
+        lines.append(_HEADLINE_STANDING)
+        if not headlines:
+            lines.append("ESPN's feed carried no readable headline.")
+        lines.extend(line for item in headlines for line in _headline_lines(item))
+    if moves is not None:
+        lines.append(_MOVES_STANDING)
+        concerning = _concerning(moves, figures)
+        if not concerning:
+            lines.append("No move of the last seven days concerns one.")
+        lines.extend(
+            f"{move.day:%a %Y-%m-%d} | {move.club} | {_text(move.description)}"
+            for move in concerning
+        )
     return lines
 
 
@@ -832,8 +895,8 @@ def render(snapshot: Snapshot) -> str:
         )
     if snapshot.tape is not None:
         blocks.append(_tape_block(snapshot.tape, figures, snapshot.teams, bids))
-    if snapshot.headlines is not None:
-        blocks.append(_headlines_block(snapshot.headlines))
+    if snapshot.headlines is not None or snapshot.nfl_moves is not None:
+        blocks.append(_headlines_block(snapshot.headlines, snapshot.nfl_moves, figures))
     blocks.append(_now_block(snapshot))
     blocks.append(_health_block(snapshot.notes))
 
