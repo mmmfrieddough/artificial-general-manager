@@ -1,13 +1,15 @@
 # ADR 0096: Listed depth is read on demand, and NFL moves ride with the headlines
 
-**Status:** Accepted; amends ADR 0062 on which enrichment reads are admitted
+**Status:** Accepted; amends ADR 0062 on which tools are admitted
 **Date:** October 14, 2026
 
 ## Context
 
 ADR 0062 admitted ESPN's general NFL enrichments one field at a time, each with
-a named consumer, and admitted a tool only behind a fact the reference renders.
-It also recorded those endpoints as refused under the client string this project
+a named consumer. Its parity rule was written both ways: a fact the reference
+renders must have a read behind it, and a fact nothing renders gets no tool.
+Only the first was intended, so the agent can always check what it is shown. It
+also recorded those endpoints as refused under the client string this project
 pins. That refusal no longer stands: the host serves the HTTP library's own
 identity.
 
@@ -18,7 +20,11 @@ NFL transactions.
 
 ## Decision
 
-**Listed depth is a read with no rendered fact behind it.** A depth rank on a
+**Parity runs one way.** Every fact the reference renders has a read the agent
+can check it with. A tool needs no rendered fact behind it, and ADR 0062's
+clause saying otherwise is withdrawn.
+
+**Listed depth is read on demand and not rendered.** A depth rank on a
 player row adds little, because ESPN's projection already reflects his role.
 What a manager needs is who takes over when a starter is hurt, which is asked at
 that moment. The tool reads one or a few clubs, at the slots a fantasy lineup
@@ -39,9 +45,8 @@ transaction ledger or an independent depth authority.
 
 ## Consequences
 
-- The Fantasy Data surface gains a tool that no rendered fact requires. The
-  admission test for this kind of read is a decision the agent makes at the
-  moment it needs the answer, named in the record that admits it.
+- A tool is admitted on the decision it serves. Absence from the catalog is
+  still the primary control, so each one is still argued for where it is added.
 - A move that spells a player's name differently from the league, or files him
   under an unexpected position word, is missed rather than guessed at. The tool
   still returns it.
