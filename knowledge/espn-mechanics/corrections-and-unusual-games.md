@@ -72,9 +72,8 @@ the LM's manual score adjustment, available in LM H2H points leagues
 3. The NFL or ESPN revises, up to seven days out.
 4. The system's in-season correction deadline passes on the Saturday following
    the game's week [CORR-C03].
-5. Standings, seeding, and waiver order update at the nightly run, due at
-   3 a.m. ET and landing as late as about 3:50 a.m. ET (`MECH-SCHD`)
-   [CORR-C09 · observed].
+5. Standings, seeding, and waiver order update at the nightly run, between
+   3 a.m. and 4 a.m. ET (`MECH-SCHD`) [CORR-C09 · observed].
 
 Statistics from a resumed suspended game may not appear immediately and land
 overnight after the game concludes [CORR-C10].
@@ -101,9 +100,8 @@ documented remedy is for the LM to reverse the manual adjustment [CORR-C11].
 
 **Platform unavailability is scheduled, not exceptional.** Fantasy Football may
 be inaccessible daily from 4 a.m. to 7 a.m. ET, and on Wednesdays from 4 a.m.
-to 10 a.m. ET [CORR-C12]. Both windows open at 4 a.m. ET, after the nightly
-run, which has landed by about 3:50 a.m. ET each time it has been seen
-[CORR-C15 · observed].
+to 10 a.m. ET [CORR-C12]. Both windows open at 4 a.m. ET, once the nightly run
+has processed [CORR-C15 · observed].
 
 ## Edge cases
 
@@ -141,10 +139,10 @@ Nothing here should be extended to those cases by analogy.
 | CORR-C06 | documented | SRC-HC-360000099732 | Only official NFL corrections appear on the corrections page. |
 | CORR-C07 | documented | SRC-HC-47160137571988 | LM adjustment is limited to LM H2H points leagues. |
 | CORR-C08 | documented | SRC-HC-360000099732 | Live statistics are provisional until final. |
-| CORR-C09 | observed | SRC-HC-360000095931, SRC-OBS-WAIVERS-20261014 | Update at the nightly run, due 3 a.m. ET and landing by about 3:50. |
+| CORR-C09 | observed | SRC-HC-360000095931, SRC-OBS-WAIVERS-20261014 | Update at the nightly run, between 3 a.m. and 4 a.m. ET. |
 | CORR-C10 | documented | SRC-HC-360047750711 | Resumed-game statistics appear overnight. |
 | CORR-C11 | documented | SRC-HC-360000099732 | Double-credit hazard and its remedy. |
 | CORR-C12 | documented | SRC-HC-360012762891 | Daily and Wednesday maintenance windows. |
 | CORR-C13 | contradictory | SRC-HC-360000099732 | Seven-day window versus the Saturday deadline. |
 | CORR-C14 | unresolved | — | Cancelled, relocated, and never-resumed games are unaddressed. |
-| CORR-C15 | observed | SRC-HC-360012762891, SRC-HC-360012531592, SRC-OBS-WAIVERS-20261014 | The maintenance windows open at 4 a.m. ET; the nightly run has landed before then each time it was seen. |
+| CORR-C15 | observed | SRC-HC-360012762891, SRC-HC-360012531592, SRC-OBS-WAIVERS-20261014 | The maintenance windows open at 4 a.m. ET, after the nightly run has processed. |

@@ -47,10 +47,10 @@ decision in this domain:
 | Costs waiver priority | Yes, on success | No [WAIV-C13] |
 | On-screen control | Yellow "Claim" | Green "Add" [WAIV-C21] |
 
-**A waiver run happens every night**, due at 3:00 a.m. ET [WAIV-C10 · observed].
-It takes effect when it executes, which has been between about 3:05 and
-3:50 a.m. ET, and every claim in it is decided in that one instant
-[WAIV-C30 · observed]. A player on waivers clears at the first run at least a
+**A waiver run happens every night**, scheduled for 3:00 a.m. ET
+[WAIV-C10 · observed]. A waiting player's clearing time and a pending claim's
+processing time both show that scheduled time. The run itself processes before
+4:00 a.m. ET and decides every claim at the same moment [WAIV-C30 · observed]. A player on waivers clears at the first run at least a
 full waiver period after he was dropped, and every claim on him is settled at
 that run [WAIV-C06 · observed].
 
@@ -239,7 +239,7 @@ move-to-last setting.
 | WAIV-C07 | documented | SRC-HC-360000041152, SRC-HC-360000036711 | Unclaimed players clear to first-come-first-served free agency under Standard Waivers and FAB, but not under FAB (Continuous). |
 | WAIV-C08 | documented | SRC-HC-360000041152 | FAB Continuous keeps every unrostered player on waivers; LM-only additions. |
 | WAIV-C09 | documented | SRC-HC-360000041152 | No Waivers makes every unrostered player a free agent immediately. |
-| WAIV-C10 | observed | SRC-HC-360012531592, SRC-HC-360000041152, SRC-HC-360000036711, SRC-OBS-WAIVERS-20261014 | A run every night, due at 3:00 a.m. ET. Resolves C-01. |
+| WAIV-C10 | observed | SRC-HC-360012531592, SRC-HC-360000041152, SRC-HC-360000036711, SRC-OBS-WAIVERS-20261014 | A run every night, scheduled for 3:00 a.m. ET. Resolves C-01. |
 | WAIV-C11 | documented | SRC-HC-4407164936980 | Initial order from draft type; salary-cap tie by roster completion. |
 | WAIV-C12 | observed | SRC-HC-4407164936980, SRC-OBS-WAIVERS-20261014 | Demotion applies under both settings and stands after the run; seen under the reset setting. |
 | WAIV-C13 | documented | SRC-HC-4407164936980, SRC-HC-360000036711 | Free-agent adds do not affect waiver order. |
@@ -259,7 +259,7 @@ move-to-last setting.
 | WAIV-C27 | documented | SRC-HC-360012409752 | Eliminating waivers leaves already-waived players until the following day. |
 | WAIV-C28 | documented | SRC-HC-115003863672 | Watch list is a private marker only. |
 | WAIV-C29 | observed | SRC-OBS-WAIVERS-20261014 | Front of the order takes its best available claim; a win demotes before the next claim; a claim on a taken player costs nothing. |
-| WAIV-C30 | observed | SRC-OBS-WAIVERS-20261014 | A run executes some minutes after 3:00 a.m. and decides every claim at once. |
+| WAIV-C30 | observed | SRC-OBS-WAIVERS-20261014 | A run processes before 4:00 a.m. ET and decides every claim at once. |
 | WAIV-C31 | unresolved | — | Bid visibility before FAB processing is unaddressed by any source. |
 | WAIV-C32 | contradictory | SRC-HC-360000041152, SRC-HC-360012531592, SRC-HC-360012409752 | "No Waivers" as a draft-locked acquisition system versus an always-editable waiver period, with the settings-lock table agreeing with both at once. See C-10. |
 | WAIV-C33 | observed | SRC-HC-4407164936980, SRC-OBS-WAIVERS-20261014 | The weekly reset is the playoff seeding reversed. |

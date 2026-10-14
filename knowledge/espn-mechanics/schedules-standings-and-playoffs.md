@@ -71,8 +71,7 @@ Points Against is used deliberately as a proxy for strength of schedule: more
 points allowed implies a harder schedule and **wins** the tie [SCHD-C06].
 
 Standings, playoff seeding, and waiver order are all updated by the nightly
-run, which is due at 3 a.m. ET and lands some minutes later, as late as about
-3:50 a.m. ET [SCHD-C07 · observed].
+run, which processes between 3 a.m. and 4 a.m. ET [SCHD-C07 · observed].
 
 ## Concepts and terminology
 

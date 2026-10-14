@@ -24,10 +24,10 @@ decision in this domain:
 | Costs waiver priority | Yes, on success | No |
 | On-screen control | Yellow "Claim" | Green "Add" |
 
-**A waiver run happens every night**, due at 3:00 a.m. ET [observed].
-It takes effect when it executes, which has been between about 3:05 and
-3:50 a.m. ET, and every claim in it is decided in that one instant
-[observed]. A player on waivers clears at the first run at least a
+**A waiver run happens every night**, scheduled for 3:00 a.m. ET
+[observed]. A waiting player's clearing time and a pending claim's
+processing time both show that scheduled time. The run itself processes before
+4:00 a.m. ET and decides every claim at the same moment [observed]. A player on waivers clears at the first run at least a
 full waiver period after he was dropped, and every claim on him is settled at
 that run [observed].
 
