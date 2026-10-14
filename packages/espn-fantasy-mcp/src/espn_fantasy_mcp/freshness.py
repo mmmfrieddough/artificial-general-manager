@@ -1,12 +1,12 @@
-"""Whether the projections a result shows have taken in their players' last
-game."""
+"""Whether a projection shown has taken in its player's most recent game."""
 
 import statistics
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Literal
 
-from espn_fantasy import NflGame, NflSeasonSchedule, Player, StatLine
+from espn_fantasy import POSITION_NAMES, NflSeasonSchedule, Player, StatLine
 from fantasy_engine.projection_freshness import (
     Game,
     Line,
@@ -15,6 +15,11 @@ from fantasy_engine.projection_freshness import (
     verdicts,
 )
 
+type Freshness = Verdict | Literal["unchecked"]
+
+type FreshnessOf = Callable[[int, int], Freshness]
+"""A projection's freshness from its player's NFL team and position."""
+
 COMING_WEEKS = 2
 """Weeks past the played one whose projected roles are compared with it. A
 second week keeps a bye from leaving a player without one, and evens out one
@@ -22,43 +27,21 @@ week's matchup."""
 
 
 @dataclass(frozen=True)
-class PendingGame:
-    """A game of the played week whose result the projections after it may not
-    hold yet."""
-
-    game: str
-    players: Verdict
-    kickers: Verdict
-    reason: str
-
-
-@dataclass(frozen=True)
-class ProjectionFreshness:
-    played_week: int
-    pending: tuple[PendingGame, ...]
-    unchecked: str | None
-    """Why nothing could be said, where the check could not run."""
-
-
-@dataclass(frozen=True)
 class WeekAssessment:
-    """Every game of the played week that has not settled, by the NFL teams
-    playing in it."""
+    """Each game of the played week's verdict, for its players and for its
+    kickers, by the NFL teams playing in it."""
 
-    played_week: int
-    pending: dict[int, PendingGame]
+    by_team: Mapping[int, tuple[Verdict, Verdict]]
 
-    def for_teams(self, teams: Iterable[int]) -> ProjectionFreshness | None:
-        shown = {
-            self.pending[t].game: self.pending[t] for t in teams if t in self.pending
-        }
-        if not shown:
-            return None
-        return ProjectionFreshness(
-            played_week=self.played_week,
-            pending=tuple(shown[name] for name in sorted(shown)),
-            unchecked=None,
-        )
+    @property
+    def settled(self) -> bool:
+        return all(found == ("settled", "settled") for found in self.by_team.values())
+
+    def of(self, team_id: int, position_id: int) -> Verdict:
+        # A team with no game that week last played the week before, which
+        # settled before this one began.
+        players, kickers = self.by_team.get(team_id, ("settled", "settled"))
+        return kickers if POSITION_NAMES.get(position_id) == "K" else players
 
 
 def played_week(nfl: NflSeasonSchedule, now: datetime) -> int | None:
@@ -77,14 +60,6 @@ def _usage(line: StatLine | None) -> tuple[float, float] | None:
     if line is None or line.targets is None or line.carries is None:
         return None
     return (line.targets, line.carries)
-
-
-def _game_name(game: NflGame, nfl: NflSeasonSchedule) -> str:
-    def abbrev(team_id: int) -> str:
-        team = nfl.teams.get(team_id)
-        return f"NFL team {team_id}" if team is None else team.abbrev
-
-    return f"{abbrev(game.away_team_id)}@{abbrev(game.home_team_id)}"
 
 
 def _coming(player: Player, *, season: int, week: int) -> list[tuple[float, float]]:
@@ -151,16 +126,8 @@ def assess(
         for game_id, (_, kickoff) in kickoffs.items()
     ]
     found, kickers = verdicts(judged, now), kicker_verdicts(judged, now)
-    pending: dict[int, PendingGame] = {}
+    by_team: dict[int, tuple[Verdict, Verdict]] = {}
     for game_id, (game, _) in kickoffs.items():
-        verdict, reason = found[str(game_id)]
-        if verdict == "settled":
-            continue
-        entry = PendingGame(
-            game=_game_name(game, nfl),
-            players=verdict,
-            kickers=kickers[str(game_id)][0],
-            reason=reason,
-        )
-        pending[game.home_team_id] = pending[game.away_team_id] = entry
-    return WeekAssessment(played_week=week, pending=pending)
+        both = (found[str(game_id)][0], kickers[str(game_id)][0])
+        by_team[game.home_team_id] = by_team[game.away_team_id] = both
+    return WeekAssessment(by_team=by_team)

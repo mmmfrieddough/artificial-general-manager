@@ -29,10 +29,10 @@ together. The verdicts are hedged, `likely fresh` and `likely stale`, except
 `settled`, which follows once the week's last game is in. A kicker's projection
 moves in a later pass than the rest of his game's, so it carries its own.
 
-Every ESPN read that shows a projection for a week after the latest one played
-carries the verdicts for the unsettled games of the teams it shows, once per
-result rather than per player, and nothing once a game has settled. A check
-that could not run says so rather than reading as settled.
+Every projection an ESPN read shows carries its player's verdict beside it. A
+week's own projection is the one in force before its games, so it waits only on
+the week before, which has settled by then. A check that could not run says so
+rather than reading as settled.
 
 This amends ADR 0063, which took calculation out of the ESPN adapter. Whether a
 figure is current is a property of the figure, in the way its age is, and the

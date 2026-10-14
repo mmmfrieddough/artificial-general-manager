@@ -381,9 +381,8 @@ missing value is the competing forecast STR-EDGE-03 prohibits.
 
 After games are played, a projection for a later week may not yet hold its
 player's last game: ESPN works each result into the following weeks over the
-next day or two, and a result can move them a long way. The reads that show a
-projection report, game by game, where its game's result may still be missing,
-and report nothing once a game has settled.
+next day or two, and a result can move them a long way. Every projection a read
+shows carries its freshness, which says whether it has taken in that game.
 
 - A settled game's result is in, and its players' projections are planned on.
 - `likely fresh` means the result has very probably landed, though ESPN has

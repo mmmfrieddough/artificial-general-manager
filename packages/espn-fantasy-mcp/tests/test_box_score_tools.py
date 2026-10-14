@@ -325,6 +325,7 @@ def test_a_past_week_carries_each_player_projection_beside_what_he_scored() -> N
         "position": "QB",
         "pro_team": "DET",
         "projected_points": 20.0,
+        "freshness": "settled",
         "points": 25.5,
     }
     # The bench player's figures are his own, not added to the side's.
@@ -368,6 +369,7 @@ def test_an_empty_starting_slot_is_a_row_with_no_player() -> None:
         "position": None,
         "pro_team": None,
         "projected_points": None,
+        "freshness": None,
         "points": None,
     }
 

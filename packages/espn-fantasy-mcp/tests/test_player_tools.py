@@ -709,8 +709,7 @@ def test_projections_read_each_week_once_for_every_player_named() -> None:
         player_filter(one)["filterIds"] == {"value": [GIBBS, DETROIT_DEFENCE]}
         for one in requests
     )
-    back, defence = read["players"]
-    assert read["projection_freshness"] is None
+    back, defence = read["result"]
     assert (back["name"], back["position"], back["pro_team"]) == (
         "Jahmyr Gibbs",
         "RB",
@@ -829,22 +828,27 @@ def freshness_read(request: httpx.Request) -> bool:
     return "filterIds" not in player_filter(request)
 
 
-def projections_after_the_game(handler: MockHandler) -> Any:
+def freshness_after_the_game(
+    handler: MockHandler, weeks: Sequence[int] = (6,), shared: MCPServer | None = None
+) -> Any:
+    """The freshness by week of one Detroit receiver's projections."""
     result = anyio.run(
-        server(handler, now=AFTER_THE_GAME).call_tool,
+        (shared or server(handler, now=AFTER_THE_GAME)).call_tool,
         "espn_get_projections",
-        {"player_ids": [DETROIT * 100], "weeks": [6]},
+        {"player_ids": [DETROIT * 100], "weeks": list(weeks)},
     )
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
-    return result.structured_content
+    assert result.structured_content is not None
+    (player,) = result.structured_content["result"]
+    return player["freshness"]
 
 
 @pytest.mark.usefixtures("configured")
 def test_a_projection_after_a_game_espn_has_not_absorbed_says_so() -> None:
     asked, record = recorded(serving(*week_players(absorbed=False)))
 
-    read = projections_after_the_game(record)
+    freshness = freshness_after_the_game(record, weeks=(CURRENT_WEEK, 6))
 
     (pool,) = [one for one in player_requests(asked) if freshness_read(one)]
     sent = player_filter(pool)
@@ -855,49 +859,32 @@ def test_a_projection_after_a_game_espn_has_not_absorbed_says_so() -> None:
     ]
     # A league answers with the week asked for alone; the template carries all.
     assert pool.url.path.endswith("/leaguedefaults/3")
-    freshness = read["projection_freshness"]
-    assert freshness["played_week"] == CURRENT_WEEK
-    (game,) = freshness["pending"]
-    assert (game["game"], game["players"]) == ("KC@DET", "likely stale")
+    # The week's own projection is the pregame one, so only the next waits.
+    assert freshness == {str(CURRENT_WEEK): "settled", "6": "likely stale"}
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_settled_week_says_nothing_and_is_not_read_again() -> None:
+def test_a_settled_week_is_not_read_again() -> None:
     asked, record = recorded(serving(*week_players(absorbed=True)))
     shared = server(record, now=AFTER_THE_GAME)
 
-    def projections() -> Any:
-        result = anyio.run(
-            shared.call_tool,
-            "espn_get_projections",
-            {"player_ids": [DETROIT * 100], "weeks": [6]},
-        )
-        assert isinstance(result, CallToolResult)
-        return result.structured_content
-
-    assert projections()["projection_freshness"] is None
-    assert projections()["projection_freshness"] is None
+    assert freshness_after_the_game(record, shared=shared) == {"6": "settled"}
+    assert freshness_after_the_game(record, shared=shared) == {"6": "settled"}
     assert len([one for one in player_requests(asked) if freshness_read(one)]) == 1
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_week_already_on_shows_no_freshness_and_reads_nothing_for_it() -> None:
+def test_a_week_already_on_is_settled_without_a_read() -> None:
     asked, record = recorded(serving(*week_players(absorbed=False)))
 
-    result = anyio.run(
-        server(record, now=AFTER_THE_GAME).call_tool,
-        "espn_get_projections",
-        {"player_ids": [DETROIT * 100], "weeks": [CURRENT_WEEK]},
-    )
+    freshness = freshness_after_the_game(record, weeks=(CURRENT_WEEK,))
 
-    assert isinstance(result, CallToolResult)
-    assert result.structured_content is not None
-    assert result.structured_content["projection_freshness"] is None
+    assert freshness == {str(CURRENT_WEEK): "settled"}
     assert not [one for one in player_requests(asked) if freshness_read(one)]
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_freshness_check_that_could_not_run_says_why() -> None:
+def test_a_freshness_check_that_could_not_run_is_unchecked() -> None:
     players = serving(*week_players(absorbed=False))
 
     def failing(request: httpx.Request) -> httpx.Response:
@@ -907,11 +894,7 @@ def test_a_freshness_check_that_could_not_run_says_why() -> None:
             return httpx.Response(503)
         return players(request)
 
-    read = projections_after_the_game(failing)
-
-    freshness = read["projection_freshness"]
-    assert freshness["pending"] == []
-    assert freshness["unchecked"]
+    assert freshness_after_the_game(failing) == {"6": "unchecked"}
 
 
 @pytest.mark.usefixtures("configured")
@@ -933,8 +916,4 @@ def test_a_read_carrying_no_roles_to_compare_is_unchecked_not_unclear() -> None:
         for one in week_players(absorbed=False)
     ]
 
-    read = projections_after_the_game(serving(*bare))
-
-    freshness = read["projection_freshness"]
-    assert freshness["pending"] == []
-    assert "no projected roles" in freshness["unchecked"]
+    assert freshness_after_the_game(serving(*bare)) == {"6": "unchecked"}
