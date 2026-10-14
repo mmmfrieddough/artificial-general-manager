@@ -97,11 +97,12 @@ def verdicts(games: list[Game], now: float) -> dict[str, tuple[str, str]]:
     """A verdict and its reason for every game of one week, whose players'
     coming-week projections it describes.
 
-    "not played": no result exists yet. "stale": the game is in play or over
-    and its result is not in the projections. "likely fresh": the first update
-    carrying the result has landed; ESPN has sometimes added to it in a later
-    pass. "settled": the week's last game has been absorbed too, by which point
-    those later passes have landed. "unclear": the evidence cannot tell.
+    "not played": no result exists yet. "stale": the game is in play, so its
+    result cannot be in the projections. "likely stale": it is over and the
+    evidence says its result is not in them yet. "likely fresh": the first
+    update carrying the result has landed; ESPN has sometimes added to it in a
+    later pass. "settled": the week's last game has been absorbed too, by which
+    point those later passes have landed. "unclear": the evidence cannot tell.
     """
     out: dict[str, tuple[str, str]] = {}
     started = sorted(
@@ -137,7 +138,7 @@ def verdicts(games: list[Game], now: float) -> dict[str, tuple[str, str]]:
         elif p >= FRESH_AT:
             out[g.id] = ("likely fresh", f"P(absorbed)={p:.3f}")
         elif p <= STALE_AT:
-            out[g.id] = ("stale", f"P(absorbed)={p:.3f}")
+            out[g.id] = ("likely stale", f"P(absorbed)={p:.3f}")
         else:
             out[g.id] = ("unclear", f"P(absorbed)={p:.3f}")
     return out

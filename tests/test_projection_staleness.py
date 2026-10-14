@@ -37,9 +37,11 @@ def game(staleness: ModuleType, name: str, end: float | None, absorbed: bool) ->
     return staleness.Game(name, NOW - 4 * HOUR, end, tuple(lines))
 
 
-def test_a_game_not_yet_absorbed_is_stale(staleness: ModuleType) -> None:
+def test_a_game_over_but_not_yet_absorbed_is_likely_stale(
+    staleness: ModuleType,
+) -> None:
     verdicts = staleness.verdicts([game(staleness, "g", NOW - HOUR, False)], NOW)
-    assert verdicts["g"][0] == "stale"
+    assert verdicts["g"][0] == "likely stale"
 
 
 def test_an_absorbed_game_is_likely_fresh_while_the_week_goes_on(
@@ -91,5 +93,5 @@ def test_a_later_game_is_not_absorbed_before_an_earlier_unabsorbed_one(
         ],
         NOW,
     )
-    assert verdicts["early"][0] == "stale"
-    assert verdicts["late"][0] == "stale"
+    assert verdicts["early"][0] == "likely stale"
+    assert verdicts["late"][0] == "likely stale"
