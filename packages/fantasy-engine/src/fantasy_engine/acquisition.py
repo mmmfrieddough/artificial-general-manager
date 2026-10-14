@@ -100,7 +100,8 @@ def waiver_order(
     than one number per team still answers.
 
     A team level with the owner is passed by his claim, since landing at the
-    back leaves it above him.
+    back leaves it above him. The drop is the same under either `model`, which
+    is carried through rather than consulted.
     """
     if team_id not in ranks:
         raise ValueError(

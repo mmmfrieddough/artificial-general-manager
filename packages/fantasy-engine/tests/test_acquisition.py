@@ -55,8 +55,6 @@ def test_only_a_lower_rank_claims_before_the_owner() -> None:
 def test_a_claim_lands_the_owner_last_and_every_team_behind_passes(
     model: WaiverOrderModel,
 ) -> None:
-    # The weekly rebuild limits how long the place stays lost; it does not
-    # spare the claimant the drop, which the run applies before his next claim.
     order = waiver_order(ORDER, team_id=OWNER, model=model)
 
     assert order.model is model
