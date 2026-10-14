@@ -15,6 +15,7 @@ from espn_fantasy import (
     NFL_SCHEDULE_MAX_AGE,
     ActivityTopic,
     Transaction,
+    check_connection,
     read_league,
     read_nfl_season_schedule,
     read_pending_transactions,
@@ -25,7 +26,11 @@ from espn_fantasy import (
 )
 from espn_fantasy.games_feed import open_site_client
 from espn_fantasy.reads import DEFAULT_ACTIVITY_LIMIT
-from espn_fantasy.transport import EspnHttpClient, EspnTransportError
+from espn_fantasy.transport import (
+    EspnHttpClient,
+    EspnStatusError,
+    EspnTransportError,
+)
 from fantasy_state import (
     Installation,
     NotConfigured,
@@ -40,6 +45,7 @@ from fantasy_state import (
 from fantasy_telemetry import configure, log_file
 
 from .events import (
+    CREDENTIALS,
     FEED,
     OFFERS,
     SETTINGS,
@@ -51,6 +57,8 @@ from .events import (
     VoteCast,
     Wake,
     compose,
+    connection_wake,
+    credentials_change,
     named_players,
     offers_ended,
     passed_over,
@@ -74,7 +82,7 @@ OBSERVED = (read_teams,)
 no test and silently stops the league's state reaching the record kept beneath
 the cache."""
 
-KINDS = (FEED, SETTINGS, OFFERS, VOTES)
+KINDS = (FEED, SETTINGS, OFFERS, VOTES, CREDENTIALS)
 
 _logger = logging.getLogger(__name__)
 
@@ -166,14 +174,47 @@ async def _poll(
     installation = read_installation()
     sources = {kind: checkpoint_source(kind, installation) for kind in KINDS}
     where = {"season": installation.season, "league_id": installation.league_id}
+    credentials = checkpoints.delivered(sources[CREDENTIALS])
     # First: a failure in one of the observed reads must not cost the detection.
-    changes, quiet = await _feed_changes(http, checkpoints, sources, **where)
+    try:
+        changes, quiet = await _feed_changes(http, checkpoints, sources, **where)
+    except EspnStatusError as failure:
+        refused = credentials_change(credentials, refused=True)
+        if failure.status_code == 401 and refused is not None:
+            # The feed's 401 has an error type of its own that is not known to
+            # mean a stale pair, so the league read decides.
+            checked = await check_connection(
+                http,
+                **where,
+                swid=read_credentials().swid,
+                expected_team_id=installation.team_id,
+            )
+            if checked.health == "invalid":
+                refusal = connection_wake(
+                    refused, seen_at=datetime.now(UTC), detail=checked.detail
+                )
+                if await _delivered(refusal, deliver):
+                    checkpoints.record(sources[CREDENTIALS], refused)
+        raise
+    restored = credentials_change(credentials, refused=False)
     ended, votes, reviewing = await _transaction_changes(
         http, checkpoints, sources, installation
     )
 
+    wake: Wake | None = None
     if changes or ended or votes:
-        wake = await wake_for(http, changes, ended, votes, reviewing=reviewing, **where)
+        wake = await wake_for(
+            http,
+            changes,
+            ended,
+            votes,
+            reviewing=reviewing,
+            credentials=restored,
+            **where,
+        )
+    elif restored is not None:
+        wake = connection_wake(restored, seen_at=datetime.now(UTC))
+    if wake is not None:
         if not await _delivered(wake, deliver):
             # Quiet messages are held back with the changes: one recorded ahead
             # of an undelivered change would stop the next read's paging short
@@ -337,6 +378,7 @@ async def wake_for(
     votes: tuple[VoteCast, ...] = (),
     *,
     reviewing: Sequence[Transaction] = (),
+    credentials: str | None = None,
     season: int,
     league_id: int,
 ) -> Wake:
@@ -367,6 +409,7 @@ async def wake_for(
             under_review=reviewing,
             veto_votes_required=league.trade.veto_votes_required,
         ),
+        credentials=credentials,
     )
 
 

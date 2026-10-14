@@ -5,7 +5,15 @@ the tools take, and nothing about the league beyond that.
 """
 
 import hashlib
-from collections.abc import Awaitable, Callable, Container, Iterable, Mapping, Sequence
+from collections.abc import (
+    Awaitable,
+    Callable,
+    Collection,
+    Container,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
@@ -51,9 +59,13 @@ FEED = "espn.activity"
 SETTINGS = "espn.settings"
 OFFERS = "espn.offers"
 VOTES = "espn.veto-votes"
+CREDENTIALS = "espn.credentials"
 """What each announced subject is checkpointed under: a feed message about a
-move, one about a setting, a transaction record, or a team's vote on a trade
-under review."""
+move, one about a setting, a transaction record, a team's vote on a trade
+under review, or ESPN starting or stopping refusing the stored credentials."""
+
+REFUSED = "refused"
+RESTORED = "restored"
 
 DRAFT_DATE = "DRAFT_SETTINGS_DATE_CHANGE"
 TEAM_DIVISION = "TEAM_DIVISION_CHANGE"
@@ -274,6 +286,43 @@ def named_players(
     return tuple(sorted(from_feed | from_records))
 
 
+def credentials_change(seen: Collection[str], *, refused: bool) -> str | None:
+    """The subject announcing that ESPN began or stopped refusing the stored
+    credentials, or nothing where `seen` already says what `refused` does.
+
+    Each refusal is numbered and its end carries the same number, so a pair
+    refused again after a recovery is announced again.
+    """
+    episode = sum(subject.startswith(f"{REFUSED}:") for subject in seen)
+    standing = episode > 0 and f"{RESTORED}:{episode}" not in seen
+    if refused and not standing:
+        return f"{REFUSED}:{episode + 1}"
+    if not refused and standing:
+        return f"{RESTORED}:{episode}"
+    return None
+
+
+def connection_wake(
+    subject: str, *, seen_at: datetime, detail: str | None = None
+) -> Wake:
+    """A wake about the credentials alone: refused, with `detail` saying why,
+    or accepted again."""
+    return _wake(_connection_lines(subject, seen_at, detail), {CREDENTIALS: [subject]})
+
+
+def _connection_lines(
+    subject: str | None, seen_at: datetime, detail: str | None = None
+) -> list[str]:
+    if subject is None:
+        return []
+    said = (
+        f"The stored credentials stopped working: {detail}."
+        if subject.startswith(REFUSED)
+        else "ESPN opens the league with the stored credentials again."
+    )
+    return [f"ESPN CONNECTION, seen {_when(seen_at)}.", said]
+
+
 def compose(
     changes: tuple[Change, ...],
     offers: tuple[OfferEnded, ...] = (),
@@ -281,10 +330,12 @@ def compose(
     *,
     seen_at: datetime,
     names: Names,
+    credentials: str | None = None,
 ) -> Wake:
     subjects: dict[str, list[str]] = {
         OFFERS: [one.record.transaction_id for one in offers],
         VOTES: [vote_subject(one.record, one.team_id) for one in votes],
+        CREDENTIALS: [] if credentials is None else [credentials],
     }
     for change in changes:
         subjects.setdefault(change.kind, []).extend(
@@ -296,12 +347,17 @@ def compose(
     ]
     dated.sort(key=lambda pair: pair[0] or _UNDATED)
     lines = [
+        *_connection_lines(credentials, seen_at),
         f"LEAGUE ACTIVITY, seen {_when(seen_at)}.",
         *(line for _, line in dated),
         # The tally records no time, so a vote is listed as of this read.
         *(_vote_line(one, names) for one in votes),
         CLOSING,
     ]
+    return _wake(lines, subjects)
+
+
+def _wake(lines: Sequence[str], subjects: Mapping[str, Sequence[str]]) -> Wake:
     named = sorted(subject for kind in subjects.values() for subject in kind)
     digest = hashlib.sha256("\n".join(named).encode()).hexdigest()
     return Wake(
