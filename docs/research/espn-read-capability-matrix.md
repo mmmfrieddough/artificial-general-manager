@@ -1054,6 +1054,15 @@ client that treats absence as an error reports a failure that is not one.
 the server returns. The server adds one the client has no reason to send:
 `executionType: PROCESS`, on records its own nightly job writes.
 
+**A drop with no add is a `ROSTER` transaction.** Observed on October 14,
+2026, from team 4 in scoring period 6. `FREEAGENT` carrying a single `DROP`
+item is refused with `409`, "TransactionType FREEAGENT may only contain one
+item for MoveType: ADD". The same item under `type: ROSTER`, with
+`fromTeamId` 4 and `toTeamId` 0, returned `200` and `status: EXECUTED`, and
+the player read as on waivers immediately afterwards. A fresh `mRoster` read
+taken within seconds still listed him on the team, so a drop can lag on the
+roster view while the player read already reflects it.
+
 | Field | Present on | Authoritative for |
 |---|---|---|
 | `id` | all | A UUID, stable across reads |
