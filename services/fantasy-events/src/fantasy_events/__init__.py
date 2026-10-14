@@ -7,12 +7,13 @@ whatever will carry it to the agent.
 import asyncio
 import logging
 import sqlite3
-from collections.abc import Awaitable, Callable, Container
+from collections.abc import Awaitable, Callable, Container, Mapping, Sequence
 from datetime import UTC, datetime
 
 from espn_fantasy import (
     NFL_SCHEDULE_MAX_AGE,
     ActivityTopic,
+    Transaction,
     read_league,
     read_nfl_season_schedule,
     read_pending_transactions,
@@ -36,18 +37,27 @@ from fantasy_state import (
 from fantasy_telemetry import configure, log_file
 
 from .events import (
+    FEED,
+    OFFERS,
+    SETTINGS,
+    VOTES,
     Change,
     Deliver,
     Names,
+    OfferEnded,
+    VoteCast,
     Wake,
     compose,
     named_players,
+    offers_ended,
     passed_over,
+    settings_messages,
     unannounced,
+    under_review,
+    veto_votes,
+    vote_subject,
 )
 from .gateway import SERVICE, DeliveryFailed, configured_delivery
-
-ACTIVITY = "espn.activity"
 
 POLL_INTERVAL = 300.0
 """Seconds between polls. ESPN stamps a waiver run to the millisecond, so this
@@ -55,15 +65,12 @@ has to catch a transition rather than be timed to one."""
 
 FRESH = 0.0
 
-OBSERVED = (
-    read_league,
-    read_teams,
-    read_transactions,
-    read_pending_transactions,
-)
+OBSERVED = (read_teams,)
 """Read every poll and consumed by nothing. Deleting them as dead calls fails
-no test and silently stops the league's waiver state reaching the record kept
-beneath the cache."""
+no test and silently stops the league's state reaching the record kept beneath
+the cache."""
+
+KINDS = (FEED, SETTINGS, OFFERS, VOTES)
 
 _logger = logging.getLogger(__name__)
 
@@ -118,44 +125,146 @@ async def serve(
             checkpoints.close()
 
 
-def activity_source(installation: Installation) -> str:
-    """The checkpoint name for one league's activity feed.
+def checkpoint_source(kind: str, installation: Installation) -> str:
+    """The checkpoint name for one league's source of `kind`.
 
     The league and season are in the name because the subjects underneath it
     are one league's. Rebinding the installation would otherwise find the
-    source established and every message in the new league unseen, and
+    source established and every subject in the new league unseen, and
     announce the whole of its recent activity.
     """
-    return f"{ACTIVITY}:{installation.season}:{installation.league_id}"
+    return f"{kind}:{installation.season}:{installation.league_id}"
 
 
 async def _poll(
     http: EspnHttpClient, deliver: Deliver, checkpoints: SqliteEventCheckpoints
 ) -> None:
     installation = read_installation()
-    source = activity_source(installation)
+    sources = {kind: checkpoint_source(kind, installation) for kind in KINDS}
     where = {"season": installation.season, "league_id": installation.league_id}
     # First: a failure in one of the observed reads must not cost the detection.
-    if not checkpoints.established(source):
-        feed = await read_recent_activity(http, **where, max_age=FRESH)
-        checkpoints.establish(
-            source, (message.message_id for topic in feed for message in topic.messages)
-        )
-    else:
-        seen = checkpoints.delivered(source)
-        feed = await _unread(http, seen, **where)
-        changes = unannounced(feed, seen)
-        # Quiet messages are recorded only once the changes land: one recorded
-        # ahead of an undelivered change would stop the next read's paging short
-        # of it.
-        if not changes or await _announce(
-            source, await wake_for(http, changes, **where), deliver, checkpoints
-        ):
-            for subject in passed_over(feed, seen):
-                checkpoints.record(source, subject)
+    changes, quiet = await _feed_changes(http, checkpoints, sources, **where)
+    ended, votes, reviewing = await _transaction_changes(
+        http, checkpoints, sources, installation
+    )
+
+    if changes or ended or votes:
+        wake = await wake_for(http, changes, ended, votes, reviewing=reviewing, **where)
+        if not await _delivered(wake, deliver):
+            # Quiet messages are held back with the changes: one recorded ahead
+            # of an undelivered change would stop the next read's paging short
+            # of it.
+            quiet = ()
+        else:
+            for kind, subjects in wake.subjects.items():
+                for subject in subjects:
+                    checkpoints.record(sources[kind], subject)
+    for subject in quiet:
+        checkpoints.record(sources[FEED], subject)
 
     for read in OBSERVED:
         await read(http, **where, max_age=FRESH)
+
+
+async def _feed_changes(
+    http: EspnHttpClient,
+    checkpoints: SqliteEventCheckpoints,
+    sources: Mapping[str, str],
+    *,
+    season: int,
+    league_id: int,
+) -> tuple[tuple[Change, ...], tuple[str, ...]]:
+    """The feed's unannounced changes, and the messages that wake nothing.
+
+    Settings are checkpointed under a source of their own, established the
+    first time the feed is read for them. A feed source established without one
+    takes the settings already in the feed as known rather than as news.
+    """
+    if not checkpoints.established(sources[FEED]):
+        feed = await read_recent_activity(
+            http, season=season, league_id=league_id, max_age=FRESH
+        )
+        checkpoints.establish(
+            sources[FEED],
+            (message.message_id for topic in feed for message in topic.messages),
+        )
+        checkpoints.establish(sources[SETTINGS], settings_messages(feed))
+        return (), ()
+    seen = checkpoints.delivered(sources[FEED]) | checkpoints.delivered(
+        sources[SETTINGS]
+    )
+    feed = await _unread(http, seen, season=season, league_id=league_id)
+    if not checkpoints.established(sources[SETTINGS]):
+        known = settings_messages(feed)
+        checkpoints.establish(sources[SETTINGS], known)
+        seen.update(known)
+    return unannounced(feed, seen), passed_over(feed, seen)
+
+
+async def _transaction_changes(
+    http: EspnHttpClient,
+    checkpoints: SqliteEventCheckpoints,
+    sources: Mapping[str, str],
+    installation: Installation,
+) -> tuple[tuple[OfferEnded, ...], tuple[VoteCast, ...], tuple[Transaction, ...]]:
+    """The owner's offers that ended, the veto votes cast, and the trades under
+    review, from the two transaction views, or none of them where those views
+    could not be read: the feed's own changes go out whatever they do."""
+    try:
+        return await _read_transaction_changes(http, checkpoints, sources, installation)
+    except EspnTransportError as failure:
+        _logger.warning("transaction views unread", extra={"detail": str(failure)})
+        return (), (), ()
+
+
+async def _read_transaction_changes(
+    http: EspnHttpClient,
+    checkpoints: SqliteEventCheckpoints,
+    sources: Mapping[str, str],
+    installation: Installation,
+) -> tuple[tuple[OfferEnded, ...], tuple[VoteCast, ...], tuple[Transaction, ...]]:
+    where = {"season": installation.season, "league_id": installation.league_id}
+    league = await read_league(http, **where, max_age=FRESH)
+    # The history answers for one scoring period, and an ending filed just
+    # before the week turned over is in the one that has closed.
+    periods = range(
+        max(league.first_scoring_period, league.current_scoring_period - 1),
+        league.current_scoring_period + 1,
+    )
+    history = [
+        record
+        for period in periods
+        for record in await read_transactions(
+            http, **where, scoring_period=period, max_age=FRESH
+        )
+    ]
+    ended: tuple[OfferEnded, ...] = ()
+    if not checkpoints.established(sources[OFFERS]):
+        checkpoints.establish(
+            sources[OFFERS], (record.transaction_id for record in history)
+        )
+    else:
+        ended = offers_ended(
+            history,
+            checkpoints.delivered(sources[OFFERS]),
+            team_id=installation.team_id,
+        )
+
+    reviewing = under_review(
+        await read_pending_transactions(http, **where, max_age=FRESH)
+    )
+    votes: tuple[VoteCast, ...] = ()
+    if not checkpoints.established(sources[VOTES]):
+        checkpoints.establish(
+            sources[VOTES],
+            (
+                vote_subject(one.record, one.team_id)
+                for one in veto_votes(reviewing, ())
+            ),
+        )
+    else:
+        votes = veto_votes(reviewing, checkpoints.delivered(sources[VOTES]))
+    return ended, votes, reviewing
 
 
 async def _unread(
@@ -181,11 +290,8 @@ async def _unread(
             return tuple(topics.values())
 
 
-async def _announce(
-    source: str, wake: Wake, deliver: Deliver, checkpoints: SqliteEventCheckpoints
-) -> bool:
-    """Deliver `wake`, checkpointing what it names once it lands. A failure
-    leaves all of it to be offered again next poll."""
+async def _delivered(wake: Wake, deliver: Deliver) -> bool:
+    """Whether `wake` landed."""
     try:
         await deliver(wake)
     except DeliveryFailed as failure:
@@ -197,16 +303,22 @@ async def _announce(
             "activity undelivered", extra={"key": wake.key, "detail": str(failure)}
         )
         return False
-    for subject in wake.subjects:
-        checkpoints.record(source, subject)
     return True
 
 
 async def wake_for(
-    http: EspnHttpClient, changes: tuple[Change, ...], *, season: int, league_id: int
+    http: EspnHttpClient,
+    changes: tuple[Change, ...],
+    offers: tuple[OfferEnded, ...] = (),
+    votes: tuple[VoteCast, ...] = (),
+    *,
+    reviewing: Sequence[Transaction] = (),
+    season: int,
+    league_id: int,
 ) -> Wake:
-    """The message announcing `changes`, with every team and player in them
-    named."""
+    """The message announcing what it is given, with every team and player in it
+    named. Without the trades under review, an acceptance goes out without its
+    review end."""
     league = await read_league(http, season=season, league_id=league_id)
     teams = await read_teams(http, season=season, league_id=league_id)
     players = await read_players(
@@ -214,18 +326,22 @@ async def wake_for(
         season=season,
         league_id=league_id,
         scoring_period=league.current_scoring_period,
-        player_ids=named_players(changes),
+        player_ids=named_players(changes, offers, votes),
     )
     nfl = await read_nfl_season_schedule(
         http, season=season, max_age=NFL_SCHEDULE_MAX_AGE
     )
     return compose(
         changes,
+        offers,
+        votes,
         seen_at=datetime.now(UTC),
         names=Names(
             teams={team.team_id: team for team in teams},
             players={player.player_id: player for player in players.players},
             pro_teams=nfl.teams,
+            under_review=reviewing,
+            veto_votes_required=league.trade.veto_votes_required,
         ),
     )
 

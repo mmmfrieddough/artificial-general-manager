@@ -89,7 +89,7 @@ class GatewayDelivery:
             "event delivered",
             extra={
                 "key": wake.key,
-                "subjects": len(wake.subjects),
+                "announced": sum(len(found) for found in wake.subjects.values()),
                 "admitted": admitted,
             },
         )

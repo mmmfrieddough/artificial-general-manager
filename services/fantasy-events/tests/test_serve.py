@@ -1,6 +1,7 @@
 """The service failing in a way that stops it polling, or starting too loudly."""
 
 import json
+import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,7 @@ import pytest
 from espn_fantasy import EspnCredentials
 from espn_fantasy.transport import EspnHttpClient
 from fantasy_events import serve
-from fantasy_events.events import Deliver, Wake
+from fantasy_events.events import FEED, OFFERS, SETTINGS, VOTES, Deliver, Wake
 from fantasy_events.gateway import DeliveryFailed
 from fantasy_state import (
     CREDENTIALS_PATH_VARIABLE,
@@ -23,6 +24,7 @@ from league_feed import (
     HAPPENED_AT,
     JETS,
     LINEUP,
+    REVISION_HOURS_CHANGED,
     WIDE_RECEIVER,
     add_and_drop,
     feed,
@@ -30,6 +32,7 @@ from league_feed import (
     player,
     players,
     pro_teams,
+    record,
     topic,
 )
 
@@ -139,6 +142,9 @@ def league(
     asked: list[str] | None = None,
     *,
     players_unreadable: bool = False,
+    history: list[dict[str, Any]] | None = None,
+    pending: list[dict[str, Any]] | None = None,
+    history_unreadable: bool = False,
 ) -> Callable[[], EspnHttpClient]:
     """A stand-in whose activity feed the caller can grow between polls, and
     which pages it the way ESPN does."""
@@ -169,9 +175,20 @@ def league(
         if "mTeam" in views:
             return httpx.Response(200, json=teams_body())
         if "mPendingTransactions" in views:
-            return httpx.Response(200, json={"pendingTransactions": []})
+            return httpx.Response(200, json={"pendingTransactions": pending or []})
+        if "mTransactions2" in views and history_unreadable:
+            return httpx.Response(200, json={})
         if "mTransactions2" in views:
-            return httpx.Response(200, json={"transactions": []})
+            # Each record answers for the scoring period it was filed in.
+            period = int(request.url.params.get("scoringPeriodId", "3"))
+            return httpx.Response(
+                200,
+                json={
+                    "transactions": [
+                        one for one in history or [] if one["scoringPeriodId"] == period
+                    ]
+                },
+            )
         return httpx.Response(200, json=league_body())
 
     def connect() -> EspnHttpClient:
@@ -252,7 +269,7 @@ async def test_a_move_that_appeared_between_polls_reaches_delivery_named() -> No
     )
 
     (wake,) = announced
-    assert wake.subjects == NEW_SUBJECTS
+    assert wake.subjects[FEED] == NEW_SUBJECTS
     assert '"Breece Hall" (RB, NYJ, 4685307)' in wake.message
 
 
@@ -271,7 +288,7 @@ async def test_everything_one_poll_found_arrives_as_one_message() -> None:
     )
 
     (wake,) = announced
-    assert wake.subjects == (*NEW_SUBJECTS, "later-add", "later-drop")
+    assert wake.subjects[FEED] == (*NEW_SUBJECTS, "later-add", "later-drop")
 
 
 @pytest.mark.usefixtures("configured")
@@ -296,7 +313,7 @@ async def test_a_backlog_longer_than_one_page_is_announced_whole() -> None:
     )
 
     (wake,) = announced
-    assert len(wake.subjects) == 2 * len(backlog)
+    assert len(wake.subjects[FEED]) == 2 * len(backlog)
 
 
 @pytest.mark.usefixtures("configured")
@@ -327,7 +344,140 @@ async def test_a_refused_backlog_is_offered_whole_past_newer_quiet_activity() ->
     await serve(connect=league(later), deliver=collector(announced), polls=1)
 
     (wake,) = announced
-    assert len(wake.subjects) == 2 * len(backlog)
+    assert len(wake.subjects[FEED]) == 2 * len(backlog)
+
+
+@pytest.mark.usefixtures("configured")
+async def test_an_offer_ending_in_the_history_reaches_delivery_once() -> None:
+    # The first poll takes what the history already holds as known, so only an
+    # ending that appears afterwards is news, and only once.
+    announced: list[Wake] = []
+    earlier = record("old", "TRADE_PROPOSAL", team=4, related="a", moves=((1, 4, 2),))
+    ending = record(
+        "pulled", "TRADE_PROPOSAL", team=2, related="b", moves=((4683243, 2, 1),)
+    )
+
+    await serve(
+        connect=league([EXISTING], history=[earlier]),
+        deliver=collector(announced),
+        polls=1,
+    )
+    for _ in range(2):
+        await serve(
+            connect=league([EXISTING], history=[earlier, ending]),
+            deliver=collector(announced),
+            polls=1,
+        )
+
+    (wake,) = announced
+    assert wake.subjects[OFFERS] == ("pulled",)
+    assert FEED not in wake.subjects
+    assert "withdrawn" in wake.message
+
+
+@pytest.mark.usefixtures("configured")
+async def test_an_ending_filed_in_the_week_just_closed_is_still_found() -> None:
+    announced: list[Wake] = []
+    ending = dict(
+        record(
+            "pulled", "TRADE_PROPOSAL", team=2, related="b", moves=((4683243, 2, 1),)
+        ),
+        scoringPeriodId=2,
+    )
+
+    await serve(
+        connect=league([EXISTING], history=[]), deliver=collector(announced), polls=1
+    )
+    await serve(
+        connect=league([EXISTING], history=[ending]),
+        deliver=collector(announced),
+        polls=1,
+    )
+
+    (wake,) = announced
+    assert wake.subjects == {OFFERS: ("pulled",)}
+
+
+@pytest.mark.usefixtures("configured")
+async def test_an_unreadable_history_does_not_cost_the_feed() -> None:
+    announced: list[Wake] = []
+
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    await serve(
+        connect=league([EXISTING, NEW], history_unreadable=True),
+        deliver=collector(announced),
+        polls=1,
+    )
+
+    assert [wake.subjects[FEED] for wake in announced] == [NEW_SUBJECTS]
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_veto_vote_in_the_tally_reaches_delivery_once() -> None:
+    # A vote already in the tally when the source is first read is known, not
+    # news, and a later one is announced a single time.
+    announced: list[Wake] = []
+
+    def reviewing(**actions: str) -> list[dict[str, Any]]:
+        return [
+            record(
+                "trade",
+                "TRADE_ACCEPT",
+                team=2,
+                status="PENDING",
+                moves=((4683243, 2, 3), (4685307, 3, 2)),
+                processed=HAPPENED_AT + 86_400_000,
+                actions=actions,
+            )
+        ]
+
+    await serve(
+        connect=league([EXISTING], pending=reviewing(**{"4": "VETOED"})),
+        deliver=collector(announced),
+        polls=1,
+    )
+    for _ in range(2):
+        await serve(
+            connect=league(
+                [EXISTING], pending=reviewing(**{"4": "VETOED", "1": "VETOED"})
+            ),
+            deliver=collector(announced),
+            polls=1,
+        )
+
+    (wake,) = announced
+    assert wake.subjects == {VOTES: ("trade:1",)}
+
+
+@pytest.mark.usefixtures("configured")
+async def test_settings_changed_before_they_were_read_are_not_news(
+    tmp_path: Path,
+) -> None:
+    # Dropping the settings source leaves a feed source established without one.
+    announced: list[Wake] = []
+    old = topic(
+        "old",
+        message("old", REVISION_HOURS_CHANGED, target=0, to=24),
+        kind="ACTIVITY_SETTINGS",
+        at=HAPPENED_AT - 60_000,
+    )
+    later = topic(
+        "later",
+        message("later", REVISION_HOURS_CHANGED, target=0, to=12),
+        kind="ACTIVITY_SETTINGS",
+        at=HAPPENED_AT + 60_000,
+    )
+    await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
+    with sqlite3.connect(tmp_path / "observations.sqlite3") as kept:
+        kept.execute("DELETE FROM event_sources WHERE source LIKE 'espn.settings:%'")
+
+    await serve(connect=league([old, EXISTING]), deliver=collector(announced), polls=1)
+    await serve(
+        connect=league([old, EXISTING, later]), deliver=collector(announced), polls=1
+    )
+
+    (wake,) = announced
+    assert wake.subjects == {SETTINGS: ("later",)}
 
 
 @pytest.mark.usefixtures("configured")
@@ -344,7 +494,7 @@ async def test_a_move_the_names_could_not_be_read_for_is_offered_again() -> None
     )
     await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
 
-    assert [wake.subjects for wake in announced] == [NEW_SUBJECTS]
+    assert [wake.subjects[FEED] for wake in announced] == [NEW_SUBJECTS]
 
 
 @pytest.mark.usefixtures("configured")
@@ -357,7 +507,7 @@ async def test_a_move_that_landed_while_the_service_was_down_is_announced() -> N
     await serve(connect=league([EXISTING]), deliver=collector(announced), polls=1)
     await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
 
-    assert [wake.subjects for wake in announced] == [NEW_SUBJECTS]
+    assert [wake.subjects[FEED] for wake in announced] == [NEW_SUBJECTS]
 
 
 @pytest.mark.usefixtures("configured")
@@ -368,7 +518,7 @@ async def test_a_restart_does_not_re_announce_what_was_already_delivered() -> No
     await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
     await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
 
-    assert [wake.subjects for wake in announced] == [NEW_SUBJECTS]
+    assert [wake.subjects[FEED] for wake in announced] == [NEW_SUBJECTS]
 
 
 @pytest.mark.usefixtures("configured")
@@ -382,8 +532,8 @@ async def test_an_event_the_gateway_refused_is_offered_again() -> None:
     await serve(connect=league([EXISTING, NEW]), deliver=refusing(refused), polls=1)
     await serve(connect=league([EXISTING, NEW]), deliver=collector(announced), polls=1)
 
-    assert [wake.subjects for wake in refused] == [NEW_SUBJECTS]
-    assert [wake.subjects for wake in announced] == [NEW_SUBJECTS]
+    assert [wake.subjects[FEED] for wake in refused] == [NEW_SUBJECTS]
+    assert [wake.subjects[FEED] for wake in announced] == [NEW_SUBJECTS]
 
 
 @pytest.mark.usefixtures("configured")

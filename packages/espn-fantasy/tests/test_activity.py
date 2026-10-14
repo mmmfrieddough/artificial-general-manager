@@ -98,7 +98,10 @@ async def test_the_feed_is_asked_for_with_the_sort_its_limit_requires() -> None:
     (request,) = seen
     assert request.url.path.endswith("/leagues/9998887/communication/")
     topics = json.loads(request.headers["X-Fantasy-Filter"])["topics"]
-    assert topics["filterType"]["value"] == ["ACTIVITY_TRANSACTIONS"]
+    assert topics["filterType"]["value"] == [
+        "ACTIVITY_TRANSACTIONS",
+        "ACTIVITY_SETTINGS",
+    ]
     assert topics["limit"] == 10
     assert topics["offset"] == 25
     assert topics["sortMessageDate"] == {"sortPriority": 1, "sortAsc": False}

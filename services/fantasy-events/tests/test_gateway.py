@@ -3,7 +3,7 @@
 from typing import Any
 
 import pytest
-from fantasy_events.events import Wake
+from fantasy_events.events import FEED, Wake
 from fantasy_events.gateway import (
     ADMIN_SCOPE,
     GATEWAY_URL,
@@ -18,7 +18,11 @@ from fantasy_events.gateway import (
 pytestmark = pytest.mark.anyio
 
 OWNER = "12345"
-WAKE = Wake(message="LEAGUE ACTIVITY", key="activity:a-digest", subjects=("a-message",))
+WAKE = Wake(
+    message="LEAGUE ACTIVITY",
+    key="activity:a-digest",
+    subjects={FEED: ("a-message",)},
+)
 
 
 @pytest.fixture
