@@ -5,21 +5,12 @@
 
 ## Context
 
-The common strategy existed twice. `knowledge/strategy.md` is what the plugin
-puts in every prompt, written to the agent. `docs/strategy-spec.md` held the
-same rules again in an authoring voice, with `STR-` identifiers, a map from
-each section to the artifact meant to carry it, a provenance table, and a claim
-that it controlled any implementation that disagreed with it. ADR 0068 added
-the strategy contract check to keep the two in step, and the identifiers
-survived ADR 0073 only because that check reads them.
-
-ADR 0073 left the specification out of its scope, and its status line kept
-saying frozen. An agent in #442 then read that exclusion as covering only the
-identifiers and marked it living, to restore edits a review had withdrawn. No
-one decided it. Both states cost something. Living, every strategy change is
-written twice, as #492 was. Frozen, the routing table sends agents to a
-document that still claims authority while it drifts, which is the failure ADR
-0073 ended for the other specifications.
+The common strategy existed twice: `knowledge/strategy.md`, which the plugin
+puts in every prompt, and `docs/strategy-spec.md`, which ADR 0073 left out of
+its scope so the check ADR 0068 added could keep reading its identifiers. #442
+then marked the specification living on an agent's reading of that exclusion,
+not on a decision. Living, every strategy change is written twice, as #492 was;
+frozen, a routed document claims authority while it drifts.
 
 ## Decision
 

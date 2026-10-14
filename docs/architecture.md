@@ -505,9 +505,8 @@ separate from the descriptive mechanics handbook.
 
 `knowledge/strategy.md` is the source of the common strategy, and the plugin
 puts it in every prompt as written. A workflow's procedure is the text of its
-skill. The archived `docs/strategy-spec.md` holds design intent for workflows
-no skill carries yet. The deployed agent queries none of these; packaging
-supplies them through persistent context and skill activation.
+skill. The deployed agent queries neither; packaging supplies them through
+persistent context and skill activation.
 
 ### 3.11 Session history, compaction, and open-memory boundary
 

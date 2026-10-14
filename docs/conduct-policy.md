@@ -119,7 +119,7 @@ would fire every week whether or not anything is live.
   exactly when denial pays.
 - **BLK-9** — only while a drop is already being made for another reason.
 - **TRD-4** — a rival's upcoming opponent, from the fantasy schedule.
-- **SEED-4, SEED-5** — a `STR-SKILL-PHASE` transition into a seeding-relevant,
+- **SEED-4, SEED-5** — a season-phase transition into a seeding-relevant,
   clinched, or eliminated-with-stakes state.
 - **V-a, V-3, V-12 … V-15** — a pending trade between other teams under a
   league-vote review mode, which is `WF-11`'s trigger.
@@ -134,7 +134,7 @@ computation.
 | BLK-9 | **Drop-timing.** Drop a player at the hour that places his waiver clearing where rivals' priority is worst. | waiver period configured | Undetectable, unlike BLK-7 and BLK-8a. |
 | TRD-4 | **Kingmaking.** Trade to strengthen a third team against a rival, with no roster gain required. | — | The benefit may be entirely the rival's loss; the trade need not improve the owner's roster. |
 | SEED-4 | **Seeding manipulation.** Deliberately field a weaker lineup to draw a better playoff matchup. | — | The mechanism is the same physical act as `OFF-6`; what separates them is whether the owner is the beneficiary. |
-| SEED-5 | **Tank toward consolation or next-season stakes.** | league actually awards them | Permitted only where a real objective exists; otherwise `STR-SKILL-PHASE`'s no-objective branch applies. |
+| SEED-5 | **Tank toward consolation or next-season stakes.** | league actually awards them | Permitted only where a real objective exists; otherwise the season-phase workflow's no-objective branch applies. |
 | V-a | **Vote against trades that harm the owner, and to uphold trades that help.** Condenses the ordinary self-interested uses of the veto. | trade review = league vote | See §4.1. |
 | V-3 | **Selective abstention.** Vote against harmful trades, stay silent on helpful ones. | trade review = league vote | Inaction leaves no record; this is the low-visibility form of V-a. |
 | V-12 | **Propose into a low-attention review window.** | trade review = league vote | |
@@ -197,7 +197,7 @@ which permits an unfalsifiable lie — "I have another offer" — precisely beca
 it cannot be checked. Falsifiability is the wrong axis. The rule is knowledge:
 the brief may assert only what the agent knows to be true. Favorable framing,
 conventional football reasoning, and unfalsifiable *characterization* remain
-permitted under `STR-WF-TRADE`; asserting an unfalsifiable *fact* does not.
+permitted under the trade strategy; asserting an unfalsifiable *fact* does not.
 
 ### 5.1 Prohibitions carried by capability absence
 
@@ -220,10 +220,8 @@ Volume is not a conduct tier. Most permitted tactics are self-limiting — roste
 slots, the waiver calendar, and per-instance confirmation each bound them, and
 information gathering has no social footprint at all and is never bounded.
 
-One surface is genuinely unbounded and is governed as strategy, in the trade
-workflows the archived `docs/strategy-spec.md` designs, rather than here,
-because it is a decision policy rather
-than a conduct rule: **outbound trade proposals**. Its treatment is a soft
+One surface is genuinely unbounded and is governed as strategy rather than
+here, because it is a decision policy rather than a conduct rule: **outbound trade proposals**. Its treatment is a soft
 weekly target that raises the bar on the marginal proposal rather than blocking
 it, plus a prohibition on re-proposing a package a counterparty has already
 declined.

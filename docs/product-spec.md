@@ -197,8 +197,7 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
    marginal proposal rather than blocking it, and by a prohibition on
    re-proposing a package a counterparty has already declined absent a material
    change or owner-relayed information. Both are strategy rather than conduct
-   policy, designed for the trade workflows in the archived
-   `docs/strategy-spec.md`.
+   policy.
 
 ### WF-06 — Trade evaluation
 
@@ -920,7 +919,7 @@ must be deterministic and two-tailed:
 
 - return coverage at or below zero, where a team cannot fill its required
   starts, plus near-misses one deep;
-- return material surplus, since `STR-SKILL-TRADE-FIND` matches need against
+- return material surplus, since trade finding matches need against
   surplus and a deficit-only survey serves half of trade discovery;
 - omit the uninformative middle, which is most of the grid in a normal week;
   and
@@ -1161,8 +1160,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Complete common research-backed strategy, boundaries, and
   important rationale must be present in repository-controlled persistent
   context. Complete repeatable procedures and workflow-specific strategy must
-  be supplied automatically by the invoked skill. `knowledge/strategy.md` is
-  the source of the first, and each skill's own text of the second.
+  be supplied automatically by the invoked skill.
 - Initial named workflows must include `audit_lineup`,
   `emergency_lineup`, `waiver_review`, `find_trades`, `evaluate_trade`,
   `weekly_plan`, `league_event_review`, `manage_season_phase`, and
@@ -1432,7 +1430,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Permanently malformed data should not block useful monitoring forever; the initial handling may remain simple and bounded.
 - The agent must notify when the owner's action changes
   rather than when a value moves, under the two closed lists and the quiet
-  default that the deployed operating contract states and ADR 0056 reasons for. The
+  default ADR 0056 reasons for. The
   mechanism that makes this implementable is simple: an event turn
   concluding that nothing is notable ends in the silent reply.
 - Independent periodic reconciliation triggers must make the agent reload and analyze the complete relevant current league state, so missed or collapsed incremental updates are eventually reconciled into current recommendations and notifications.

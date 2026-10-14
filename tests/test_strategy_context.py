@@ -1,9 +1,4 @@
-"""The strategy stops reaching the agent when the plugin stops assembling it.
-
-The plugin assembles what a turn carries, so nothing in the repository holds it:
-a contribution dropped from that assembly leaves the file on disk whole and
-every prompt without it.
-"""
+"""The strategy and mechanics reach every turn only if the plugin assembles them."""
 
 import subprocess
 from pathlib import Path

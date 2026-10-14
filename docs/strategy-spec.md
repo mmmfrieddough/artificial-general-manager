@@ -1,11 +1,9 @@
 # Fantasy Strategy and Procedure Specification
 
-**Status:** Archived. `knowledge/strategy.md` is the source of the common
-strategy, and this document is not maintained. Its procedures for workflows no
-skill carries yet are design intent to start from; wherever
-`knowledge/strategy.md` or a shipped skill covers the same ground, those win.
-Instructions in the body about keeping this or another document current, and
-claims that it controls over implementation, no longer apply.
+**Status:** Archived by ADR 0095 and not maintained. `knowledge/strategy.md` is
+the source of the common strategy; what is here is design intent for workflows
+no skill carries yet. Instructions in the body about keeping documents current,
+and claims that it controls over implementation, no longer apply.
 
 ## 1. Purpose and authority
 

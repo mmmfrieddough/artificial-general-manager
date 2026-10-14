@@ -46,7 +46,7 @@ them as a set is not the intended entry point.
 | the change touches system structure, components, or constraints | `docs/architecture.md` (find by section; don't read whole) |
 | the change touches what reaches the agent's prompt | `docs/context-plan.md` |
 | the change touches verification or what an installation lets a write do | `docs/testing-strategy.md`: §1 is what decides whether a check over text is worth adding, §3.2 is the test league |
-| the change touches fantasy strategy | `knowledge/strategy.md`, which reaches the agent exactly as written; for a workflow no skill carries yet, the archived `docs/strategy-spec.md` holds its design intent (find by section; don't read whole) |
+| the change touches fantasy strategy | `knowledge/strategy.md`, which reaches the agent exactly as written |
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
 | you are working in `tools/` | that tool's own README, and the research document it cites |
 | you are touching ESPN wire behaviour, football data, or draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts. `docs/research/README.md` carries how to investigate and record one, and a wire fact you learn while implementing is appended to the document that owns it |
@@ -83,7 +83,8 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   is a claim about now, "the engine will rank" is not. Where one conflicts
   with the code, the shipped workspace, or a later ADR, those win.
   `docs/roadmap.md` and `docs/open-questions.md` are archived and not
-  maintained; read one when a decision record cites it.
+  maintained; read one when a decision record cites it. `docs/strategy-spec.md`
+  is archived too, and is also where to start a workflow no skill carries yet.
 
 - **`docs/archive/` is history and is not extended.** It holds what was
   observed about the OpenClaw release the project runs on. Read a record there
