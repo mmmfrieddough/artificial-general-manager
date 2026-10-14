@@ -29,8 +29,7 @@ It takes effect when it executes, which has been between about 3:05 and
 3:50 a.m. ET, and every claim in it is decided in that one instant
 [observed]. A player on waivers clears at the first run at least a
 full waiver period after he was dropped, and every claim on him is settled at
-that run. A player dropped by a run counts from that run's 3:00 a.m., so he
-clears the next night [observed]. In season, the run that opens a
+that run [observed]. In season, the run that opens a
 new week puts every unrostered player, free agents included, on waivers until
 the next night's run [observed].
 
@@ -46,13 +45,13 @@ costs its team nothing, and a team's place changes only when it wins
 A successful claim sends the claiming team to the bottom of the order under
 both waiver-order settings, and the demotion stands after the run
 [observed]. Under the weekly-reset setting the whole order is
-rebuilt as each new fantasy week opens, as the reverse of the playoff seeding,
-so a win costs position only for the rest of that week's runs
-[observed]. Under the move-to-last setting nothing rebuilds it, and
+rebuilt as each new fantasy week opens, so a win costs position only for the
+rest of that week's runs. The rebuilt order is the reverse of the
+playoff seeding [observed]. Under the move-to-last setting nothing rebuilds it, and
 a team climbs back only as other teams win claims and drop behind it.
 
 Once a run completes, everyone unclaimed becomes a free agent on a
-first-come, first-served basis **under Standard Waivers and FAB**. Under FAB (Continuous) that step does not exist: unclaimed players
+first-come, first-served basis **under Standard Waivers and FAB**, except at the week's first run, above [observed]. Under FAB (Continuous) that step does not exist: unclaimed players
 stay on waivers and must be bid for again.
 
 A claim can fail for reasons that have nothing to do with priority: a roster
@@ -106,7 +105,9 @@ than assuming either answer.
    team drops to the bottom of the order before the next claim is taken
    [observed] [observed].
 6. Everyone unclaimed becomes a free agent — except under FAB (Continuous),
-   where they return to waivers.
+   where they return to waivers, and at the run that opens a new
+   week, which puts every unrostered player on waivers until the next night
+   [observed].
 
 **Waiver order at its start.** After a snake draft the order is the inverse of
 the draft order — last drafting team holds first priority. After a salary-cap

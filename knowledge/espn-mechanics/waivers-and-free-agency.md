@@ -52,8 +52,7 @@ It takes effect when it executes, which has been between about 3:05 and
 3:50 a.m. ET, and every claim in it is decided in that one instant
 [WAIV-C30 · observed]. A player on waivers clears at the first run at least a
 full waiver period after he was dropped, and every claim on him is settled at
-that run. A player dropped by a run counts from that run's 3:00 a.m., so he
-clears the next night [WAIV-C06 · observed]. In season, the run that opens a
+that run [WAIV-C06 · observed]. In season, the run that opens a
 new week puts every unrostered player, free agents included, on waivers until
 the next night's run [WAIV-C34 · observed].
 
@@ -69,15 +68,15 @@ costs its team nothing, and a team's place changes only when it wins
 A successful claim sends the claiming team to the bottom of the order under
 both waiver-order settings, and the demotion stands after the run
 [WAIV-C12 · observed]. Under the weekly-reset setting the whole order is
-rebuilt as each new fantasy week opens, as the reverse of the playoff seeding,
-so a win costs position only for the rest of that week's runs
-[WAIV-C33 · observed]. Under the move-to-last setting nothing rebuilds it, and
+rebuilt as each new fantasy week opens, so a win costs position only for the
+rest of that week's runs [WAIV-C35]. The rebuilt order is the reverse of the
+playoff seeding [WAIV-C33 · observed]. Under the move-to-last setting nothing rebuilds it, and
 a team climbs back only as other teams win claims and drop behind it
 [WAIV-C35].
 
 Once a run completes, everyone unclaimed becomes a free agent on a
 first-come, first-served basis **under Standard Waivers and FAB**
-[WAIV-C07]. Under FAB (Continuous) that step does not exist: unclaimed players
+[WAIV-C07], except at the week's first run, above [WAIV-C34 · observed]. Under FAB (Continuous) that step does not exist: unclaimed players
 stay on waivers and must be bid for again [WAIV-C08].
 
 A claim can fail for reasons that have nothing to do with priority: a roster
@@ -131,7 +130,9 @@ than assuming either answer.
    team drops to the bottom of the order before the next claim is taken
    [WAIV-C29 · observed] [WAIV-C12 · observed].
 6. Everyone unclaimed becomes a free agent — except under FAB (Continuous),
-   where they return to waivers [WAIV-C07].
+   where they return to waivers [WAIV-C07], and at the run that opens a new
+   week, which puts every unrostered player on waivers until the next night
+   [WAIV-C34 · observed].
 
 **Waiver order at its start.** After a snake draft the order is the inverse of
 the draft order — last drafting team holds first priority. After a salary-cap
@@ -141,7 +142,7 @@ goes to whichever team completed its roster first [WAIV-C11].
 **Weekly reset**, where the league uses it, rebuilds the order as each new
 fantasy week opens. The order is the playoff seeding reversed, tiebreaks
 included, so the team seeded last claims first [WAIV-C33 · observed]. Wins
-earlier in the week stop counting against a team at that point.
+earlier in the week stop counting against a team at that point [WAIV-C35].
 
 **The week's first night.** In season, the run that opens a new week puts
 every unrostered player on waivers until the next night's run, free agents
@@ -241,7 +242,7 @@ move-to-last setting.
 | WAIV-C03 | contradictory | SRC-HC-360012531592, SRC-HC-360000036711 | Same calendar day versus 24 hours rostered. See `evidence/contradictions.md` C-02. |
 | WAIV-C04 | documented | SRC-HC-360012531592 | Waiver period is time on waivers before claims process. |
 | WAIV-C05 | documented | SRC-HC-360012531592, SRC-HC-360012409752 | Options and mid-season change; pending claims grandfathered. |
-| WAIV-C06 | observed | SRC-HC-360012531592, SRC-OBS-WAIVERS-20261014 | Clears at the first run a full period after the drop; a run's own drops count from its 3:00 a.m. |
+| WAIV-C06 | observed | SRC-HC-360012531592, SRC-OBS-WAIVERS-20261014 | Clears at the first run a full period after the drop. |
 | WAIV-C07 | documented | SRC-HC-360000041152, SRC-HC-360000036711 | Unclaimed players clear to first-come-first-served free agency under Standard Waivers and FAB, but not under FAB (Continuous). |
 | WAIV-C08 | documented | SRC-HC-360000041152 | FAB Continuous keeps every unrostered player on waivers; LM-only additions. |
 | WAIV-C09 | documented | SRC-HC-360000041152 | No Waivers makes every unrostered player a free agent immediately. |
@@ -270,4 +271,4 @@ move-to-last setting.
 | WAIV-C32 | contradictory | SRC-HC-360000041152, SRC-HC-360012531592, SRC-HC-360012409752 | "No Waivers" as a draft-locked acquisition system versus an always-editable waiver period, with the settings-lock table agreeing with both at once. See C-10. |
 | WAIV-C33 | observed | SRC-HC-4407164936980, SRC-OBS-WAIVERS-20261014 | The weekly reset is the playoff seeding reversed. |
 | WAIV-C34 | observed | SRC-OBS-WAIVERS-20261014 | The run opening a week puts the whole pool on waivers until the next night. |
-| WAIV-C35 | documented | SRC-HC-4407164936980 | The two Waiver Order settings; under move-to-last nothing rebuilds the order. |
+| WAIV-C35 | documented | SRC-HC-4407164936980 | The two Waiver Order settings: a weekly rebuild, or move-to-last with nothing rebuilding the order. |

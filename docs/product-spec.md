@@ -144,8 +144,8 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
 3. Apply exactly the relevant branch:
    - FAB policy for a budget-governed claim;
    - waiver-order policy for a priority-governed claim, after resolving whether
-     the league regenerates its order each period or moves a successful
-     claimant to last;
+     the league also rebuilds its order each week or only moves successful
+     claimants to last;
    - continuous-waiver timing where configured; or
    - immediate-free-agent policy for an immediate add.
 4. Construct a coherent portfolio of targets, pair-specific drops, fallbacks,
@@ -1198,10 +1198,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Acquisition strategy must keep FAB, waiver-order,
   continuous-waiver, and immediate-free-agent branches visibly separate and
   select only the branches supported by current league/player state. The
-  waiver-order branch must further separate its two order models, whose
-  strategy is opposite: an order regenerated each period makes position
-  non-consumable, while an order that moves a successful claimant to last makes
-  it a finite resource. The order model must be established from authoritative
+  waiver-order branch must further separate its two order models. A successful
+  claimant drops to last under both, but an order rebuilt each week spends the
+  position only for the rest of that week, while one that is never rebuilt
+  makes it a finite resource for the season. The order model must be established from authoritative
   league settings before valuation; where it cannot be, the acquisition
   workflow stops explicitly rather than assuming a model or asking the owner.
 - Ordinary strategy use must not depend on generic library

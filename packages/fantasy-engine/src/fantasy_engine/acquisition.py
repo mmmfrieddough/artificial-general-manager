@@ -52,7 +52,9 @@ class WaiverPosition:
     team_id: int
     rank: int
     claims_first: bool
-    """Whether this team's claim on the same player beats the owner's."""
+    """Whether this team's claim on the same player beats the owner's, as long
+    as the team has not already won an earlier claim in the run and dropped
+    behind him."""
 
     passed_by_claim: bool
     """Whether a successful claim by the owner would leave this team ahead of

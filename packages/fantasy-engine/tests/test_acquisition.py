@@ -51,27 +51,22 @@ def test_only_a_lower_rank_claims_before_the_owner() -> None:
     assert claiming == {AHEAD: True, OWNER: False, BEHIND: False}
 
 
-def test_a_rolling_claim_lands_the_owner_last_and_every_team_behind_passes() -> None:
-    order = waiver_order(ORDER, team_id=OWNER, model=WaiverOrderModel.ROLLING)
-
-    assert order.rank_after_claim == 3
-    assert [
-        position.team_id for position in order.positions if position.passed_by_claim
-    ] == [BEHIND]
-
-
-def test_a_reset_claim_lands_the_owner_last_too() -> None:
+@pytest.mark.parametrize("model", list(WaiverOrderModel))
+def test_a_claim_lands_the_owner_last_and_every_team_behind_passes(
+    model: WaiverOrderModel,
+) -> None:
     # The weekly rebuild limits how long the place stays lost; it does not
     # spare the claimant the drop, which the run applies before his next claim.
-    order = waiver_order(ORDER, team_id=OWNER, model=WaiverOrderModel.RESET)
+    order = waiver_order(ORDER, team_id=OWNER, model=model)
 
+    assert order.model is model
     assert order.rank_after_claim == 3
     assert [
         position.team_id for position in order.positions if position.passed_by_claim
     ] == [BEHIND]
 
 
-def test_a_claim_from_last_place_costs_nothing_under_the_rolling_model() -> None:
+def test_a_claim_from_last_place_costs_nothing() -> None:
     order = waiver_order(ORDER, team_id=BEHIND, model=WaiverOrderModel.ROLLING)
 
     assert order.rank_after_claim == order.rank

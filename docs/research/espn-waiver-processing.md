@@ -68,7 +68,9 @@ claim, each pointing at its claim through `relatedTransactionId`:
 | 03:41:58.813 | 4 | 3rd, Purdy | `EXECUTED` |
 | 03:41:58.813 | 4 | 2nd, Watson | `FAILED_INVALIDPLAYERSOURCE` |
 
-All seven were mirrored identically to all three accounts.
+Rows sharing a millisecond are in the order the read returned them, which is
+not the order they were decided in. All seven were mirrored identically to all
+three accounts.
 `status.waiverLastExecutionDate` read 03:41:58.813,
 `status.waiverProcessStatus` gained `"2026-10-14T07:41:58.813+00:00": 4`, the
 count of claims granted, and `standingsUpdateDate` read 03:41:59.170.

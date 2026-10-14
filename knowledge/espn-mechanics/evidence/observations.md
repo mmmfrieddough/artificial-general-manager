@@ -451,6 +451,6 @@ first and the winners behind it in the order of their last win, under the
 reset setting, and held hours later (WAIV-C12). Before the run the order was
 the playoff seeding exactly reversed and not the draft's (WAIV-C33). Players
 dropped by hand cleared at the first 3:00 a.m. run a full day later, and those
-the run dropped cleared the next night (WAIV-C06, WAIV-C10). Before the run,
+the run dropped were given the next night's run (WAIV-C06, WAIV-C10). Before the run,
 and on September 30, no player was a free agent and every unrostered player
 cleared at the Wednesday run (WAIV-C34).
