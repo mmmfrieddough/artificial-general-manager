@@ -22,9 +22,10 @@ which pins the OpenClaw release every installation installs.
 `mypy` in strict mode over the workspace members and the test suites, the
 workflow lint, the planning-reference check, the documentation cross-reference
 check, the agent capability-surface check, the reference-parity check, the
-compaction-threshold check, the credential scan over the whole history, the check that the scan's own rules still match this
-project's credentials, the Python test suite, the scheduling tool's timing
-test, and the draft harness's fidelity suite:
+compaction-threshold check, the credential scan over the whole history, the
+check that the scan's own rules still match this project's credentials, the
+Python test suite, the scheduling tool's timing test, and the draft harness's
+fidelity suite:
 assertions that the simulator still matches observed ESPN behaviour, each citing
 a section of `docs/research/espn-draft-api.md`.
 

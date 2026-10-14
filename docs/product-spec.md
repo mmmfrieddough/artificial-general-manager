@@ -197,7 +197,8 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
    marginal proposal rather than blocking it, and by a prohibition on
    re-proposing a package a counterparty has already declined absent a material
    change or owner-relayed information. Both are strategy rather than conduct
-   policy.
+   policy, designed for the trade workflows in the archived
+   `docs/strategy-spec.md`.
 
 ### WF-06 — Trade evaluation
 
@@ -893,7 +894,7 @@ explicit workflow. It is not a miscellaneous on-demand category.
 
 ##### Initial positional scarcity calculation
 
-Scarcity is referenced by WF-04 and `STR-WF-ROSTER`.
+Scarcity is referenced by WF-04 and the roster strategy.
 Its initial definition is:
 
 ```text
@@ -911,8 +912,7 @@ required starts.
 For every result, show the raw values, the pool size, the week horizon, and the
 formula version. Scarcity is a property of a player, a team, and a week
 together, not of a player alone. A large pool outlier gap alone is not a
-recommendation; materiality and actionability remain agent judgment under §10 of
-`docs/strategy-spec.md`.
+recommendation; materiality and actionability remain agent judgment.
 
 The survey computes the complete team/position/week grid — the arithmetic is
 trivial — and the constraint is model context rather than compute, since tool output stays bounded. Filtering is therefore a display rule, not a search bound, and
@@ -1432,7 +1432,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Permanently malformed data should not block useful monitoring forever; the initial handling may remain simple and bounded.
 - The agent must notify when the owner's action changes
   rather than when a value moves, under the two closed lists and the quiet
-  default that `docs/strategy-spec.md` §8 states and ADR 0056 reasons for. The
+  default that the deployed operating contract states and ADR 0056 reasons for. The
   mechanism that makes this implementable is simple: an event turn
   concluding that nothing is notable ends in the silent reply.
 - Independent periodic reconciliation triggers must make the agent reload and analyze the complete relevant current league state, so missed or collapsed incremental updates are eventually reconciled into current recommendations and notifications.

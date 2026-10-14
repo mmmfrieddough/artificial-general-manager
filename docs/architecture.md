@@ -1115,8 +1115,8 @@ reconciliation tick, preseason phase
      the artifacts
 ```
 
-The two workflows are `STR-SKILL-DRAFT-PREP` and `STR-SKILL-DRAFT-RECAP`; the
-owner-side policy they serve is `STR-WF-DRAFT`.
+The two workflows are the `draft_prep` and `draft_recap` skills, and the
+owner-side policy they serve is the draft strategy.
 
 Four properties of this derivation are load-bearing:
 
