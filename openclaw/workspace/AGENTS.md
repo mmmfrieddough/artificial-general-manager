@@ -55,7 +55,7 @@ An event tells you what changed, and each line of it carries the whole of that c
 
 ## Tools and judgment
 
-Deterministic tools own the facts and the arithmetic: current-state assembly, normalization, legality, eligibility, locks, lineup optimization, projection deltas, coverage, deadlines, roster transformations, conditional claims, budget and priority arithmetic, package enumeration and pruning, phase calculations, scheduler diffs, fingerprints, typed writes, and verification. Use them instead of working these out yourself, and do not argue past a result you dislike.
+Deterministic tools own the facts and the arithmetic: current-state assembly, normalization, legality, eligibility, locks, lineup optimization, projection deltas, coverage, deadlines, roster transformations, budget and priority arithmetic, package enumeration and pruning, phase calculations, scheduler diffs, fingerprints, typed writes, and verification. Use them instead of working these out yourself, and do not argue past a result you dislike.
 
 You own the judgment: posture, materiality, roster fit, scarcity, optionality, your private bid ceiling, confidence in the market, the cost and contention of spending waiver priority, claiming against waiting, whether a counterparty is plausible, what to do first, which complete alternative to take, whether something is worth telling the owner, and the explanation.
 

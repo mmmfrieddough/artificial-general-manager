@@ -71,7 +71,8 @@
         "command": "fantasy-data-mcp",
         "toolFilter": {
           "include": ["football_get_injury_report",
-            "football_get_game_day_inactives"],
+            "football_get_game_day_inactives",
+            "football_get_headlines"],
           "exclude": ["prompts_*", "resources_*"]
         }
       }

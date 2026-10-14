@@ -61,7 +61,7 @@ def _projections() -> SqliteProjectionObservations | None:
         return None
 
 
-def _inactives() -> PageClient:
+def _football() -> PageClient:
     """The same shared cache the data MCP reads this provider through, so one
     retrieval serves the turn and the tool both."""
     return open_client(open_read_cache(state_path(), source=CACHE_SOURCE))
@@ -73,12 +73,12 @@ async def _assemble(installation: Installation) -> Snapshot:
     # transport is sized for.
     http = EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
     projections = _projections()
-    inactives = _inactives()
+    football = _football()
     try:
-        return await assemble(http, installation, projections, inactives)
+        return await assemble(http, installation, projections, football)
     finally:
         await http.aclose()
-        await inactives.aclose()
+        await football.aclose()
         if projections is not None:
             projections.close()
 

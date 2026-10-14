@@ -3,7 +3,9 @@
 **Status:** Accepted  
 **Date:** September 6, 2026  
 **Amends:** The Fantasy Tools MCP clause of
-[ADR 0024](0024-three-mcp-shared-source-state.md)
+[ADR 0024](0024-three-mcp-shared-source-state.md)  
+**Amended by:** [ADR 0091](0091-projections-say-whether-their-game-is-in.md),
+for whether a projection holds its player's last game
 
 ## Context
 

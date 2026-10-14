@@ -240,8 +240,7 @@ Responsibilities:
   outlier gap, and per-team positional depth/bye/availability coverage over a
   bounded week horizon;
 - coverage-horizon and bye/absence calculation;
-- complete roster-change and conditional-claim portfolio simulation, including
-  the position change a successful priority claim causes within one run;
+- complete roster-change simulation;
 - waiver order model resolution, waiver period including the "no waivers"
   setting, current league-wide order, post-claim position, and computable need
   signals for the teams ahead;
@@ -722,6 +721,7 @@ the model read each result twice.
 
 ```text
 espn-fantasy-mcp ──imports──> espn-fantasy + fantasy-state composition
+                              + fantasy-engine (projection freshness)
 fantasy-data-mcp ───imports──> fantasy-data + fantasy-state composition
 fantasy-tools-mcp ─imports──> fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
@@ -1535,9 +1535,13 @@ assume is permanent:
   therefore takes the top N in returned order rather than imposing a sort.
 
 The block is rendered from a single call per reference build and no news
-state is retained. The feed's NFL-only address, `/v1/sports/football/nfl/news`,
-does page back a week and more, but nothing in it ranks a week's items by
-importance, so ESPN's current order is kept. The week-scale picture is carried
+state is retained. It reads the feed's NFL-only address,
+`/v1/sports/football/nfl/news`, because the general one carries every sport:
+on September 25, 2026, 35 of its top 50 were not NFL items. Unasked, the
+NFL-only address serves ten items, so the call asks for the cap of 50, which
+ran to about a megabyte on October 4, 2026, and is reused for fifteen minutes.
+That address does page back a week and more, but nothing in it ranks a week's
+items by importance, so ESPN's current order is kept. The week-scale picture is carried
 by each player's designation and injury-report status and by the surprise
 block, so accumulation would buy little for the persistence it costs.
 
@@ -2107,7 +2111,7 @@ still fires the reconciliation tick and OpenClaw still accepts it is proven only
 as often as the tick runs, which is why ADR 0039 moves the tick default to
 six-hourly. One check carries everything: the collector reads the tick's last
 run from the scheduler's own record, and `tick overdue` is a failure reason like
-any other (ADR 0091). A process that accepts the tick but cannot complete a
+any other (ADR 0092). A process that accepts the tick but cannot complete a
 turn is visible only where the credential alarms catch its cause; this is
 accepted rather than solved.
 

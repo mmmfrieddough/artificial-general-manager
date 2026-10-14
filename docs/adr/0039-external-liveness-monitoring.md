@@ -2,7 +2,7 @@
 
 **Status:** Accepted; narrows `FR-CONV-012`; amends ADR 0029's tick cadence
 default; the check's custody and identity amended by ADR 0061; the tick's
-signal settled by ADR 0091  
+signal settled by ADR 0092  
 **Date:** August 15, 2026
 
 ## Context

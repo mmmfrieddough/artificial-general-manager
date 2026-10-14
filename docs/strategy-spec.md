@@ -379,6 +379,25 @@ waiting. Step 4 governs absolutely. The agent never substitutes a number of its
 own, however obvious the direction of the error appears, because supplying the
 missing value is the competing forecast STR-EDGE-03 prohibits.
 
+After games are played, a projection for a later week may not yet hold its
+player's last game: ESPN works each result into the following weeks over the
+next day or two, and a result can move them a long way. Every projection a read
+shows carries its freshness, which says whether it has taken in that game.
+
+- A settled game's result is in, and its players' projections are planned on.
+- `likely fresh` means the result has very probably landed, though ESPN has
+  sometimes added to it the next day. Plan on it, and recheck before a binding
+  deadline where a small move would change the answer.
+- `not played`, `stale`, `likely stale` and `unclear` mean the projection may
+  not reflect the game yet. This procedure applies: treat the number as
+  degraded comparison data, commit no decision that turns on it while waiting
+  costs nothing, and where a deadline forces one, disclose that the projection
+  predates the game.
+- A kicker's projection updates later than the rest of his game's, so it
+  carries its own verdict.
+
+The agent never estimates where a projection will land.
+
 Freshness reasoning here stays soft by necessity. A retrieval timestamp records
 when the value was read, not when its publisher last recomputed it, so an
 observed change time bounds staleness from one side only and can never license
@@ -1846,9 +1865,9 @@ journal.
 
 Deterministic tools own current-state assembly, normalization, legality,
 eligibility, locks, lineup optimization, projection deltas, coverage,
-deadlines, roster transformations, conditional claims, budget and priority
-arithmetic, package enumeration/pruning, phase calculations, scheduler diffs,
-fingerprints, typed writes, and verification.
+deadlines, roster transformations, budget and priority arithmetic, package
+enumeration/pruning, phase calculations, scheduler diffs, fingerprints, typed
+writes, and verification.
 
 Agent judgment owns posture, materiality, roster fit, scarcity, optionality,
 private FAB ceiling, market confidence, waiver-priority displacement cost and

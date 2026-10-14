@@ -1,7 +1,7 @@
 """The installation these tools read against, and the ESPN bodies behind it."""
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +25,10 @@ plays at Detroit in it and Chicago takes its bye; a team absent from
 `proTeams` is the third thing a player's week can be."""
 
 KICKOFF = datetime(2026, 10, 11, 17, 0, tzinfo=UTC)
+
+BEFORE_KICKOFF = KICKOFF - timedelta(days=1)
+"""When the suites read, unless they ask otherwise: no game has a result yet,
+so no projection waits on one."""
 
 NFL_GAME: dict[str, Any] = {
     "id": 401772911,
