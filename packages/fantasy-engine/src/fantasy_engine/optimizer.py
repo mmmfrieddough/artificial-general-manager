@@ -230,8 +230,8 @@ def _total(seated: Iterable[LineupCandidate]) -> float | None:
         if player.projection is None:
             return None
         figures.append(player.projection)
-    # Exact, so two totals over the same players are equal whatever order
-    # they were seated in, and a lineup left alone gains zero.
+    # Exact, so totals over the same players are equal whatever order they
+    # were seated in.
     return fsum(figures)
 
 
@@ -318,6 +318,8 @@ def _solve(
                 f"slot {placement.slot} holds more players than this league seats there"
             )
 
+    # A player with no game would tie an empty seat at zero and could keep
+    # his seat on the tiebreak, so he is left out of the search.
     pool = [
         player
         for player_id, player in sorted(roster.items())

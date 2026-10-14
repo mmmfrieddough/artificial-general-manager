@@ -269,8 +269,8 @@ def test_the_recommendation_is_where_the_optimizer_stops() -> None:
 
 def test_a_lineup_left_alone_gains_exactly_nothing_at_published_precision() -> None:
     # ESPN publishes figures to eight places, and summing those in two orders
-    # differs in the last bit: a lineup nobody touched reported a gain just
-    # off zero, which reads as a recommendation worth something.
+    # can differ in the last bit, which would report a lineup nobody touched
+    # as gaining something just off zero.
     published = revised(
         {
             QB: None,
@@ -347,8 +347,8 @@ def test_a_starter_on_a_bye_is_benched_whatever_was_published(
     published: float | None,
 ) -> None:
     # ESPN attaches an empty projection to a player on a bye, which reads as no
-    # figure at all, and has been seen publishing a real one for a defence on
-    # its bye. Either way he holds a seat that scores nothing.
+    # figure at all, and sometimes a real one. Either way he holds a seat that
+    # scores nothing.
     on_bye = tuple(
         replace(player, game=None, projection=published)
         if player.player_id == WR1
