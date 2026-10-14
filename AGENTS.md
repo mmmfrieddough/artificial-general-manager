@@ -210,7 +210,8 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   into behaviour is a separate `type: task` issue.
 
 - **Fix the sentence, not the document.** `docs/product-spec.md`,
-  `docs/architecture.md`, and `docs/context-plan.md` are living. If your change
+  `docs/architecture.md`, `docs/context-plan.md`, and `docs/strategy-spec.md`
+  are living. If your change
   makes a sentence in one untrue, fix that sentence. Do not audit the document,
   do not hunt for everything the change might touch, and do not add detail
   because it seems thorough. Some drift is expected and is not a defect to

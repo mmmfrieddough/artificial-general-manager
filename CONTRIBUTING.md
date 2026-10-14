@@ -32,13 +32,11 @@ Keep each pull request cohesive and reviewable. In the description:
   passed;
 - call out limitations and follow-up work.
 
-**The specifications are frozen.** The product specification, architecture,
-strategy specification, roadmap, context plan, and open questions record the
-design as it stood when they were frozen and are not edited when something they
-describe is built, changed, or dropped. `AGENTS.md` says what a change writes
-instead: a decision is an ADR, an observation of an external system is a dated
-research record, and nothing else. The testing strategy and the conduct policy
-are not frozen, because they state rules rather than design.
+**Each document under `docs/` says in its status line how it is kept,** and
+`AGENTS.md` says what a change owes it: a living document has the sentence the
+change made untrue fixed, a decision record ships with the change it justifies,
+and an observation of an external system is a dated record under
+`docs/research/`.
 
 ## Working locally
 
@@ -165,6 +163,6 @@ no gitignore, so the same care applies when quoting output.
 `AGENTS.md` is the entry point: it routes to the documents by the kind
 of change you are making, and records the traps worth knowing before you start.
 
-`docs/` holds the frozen specifications, `docs/adr/` the decisions and their
+`docs/` holds the specifications, `docs/adr/` the decisions and their
 reasoning, and `docs/research/` dated observations of the systems this project
 does not control. Unresolved questions are issues.
