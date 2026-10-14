@@ -874,13 +874,22 @@ def test_a_settled_week_is_not_read_again() -> None:
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_week_already_on_is_settled_without_a_read() -> None:
-    asked, record = recorded(serving(*week_players(absorbed=False)))
+def test_a_week_already_on_is_settled_while_the_season_total_waits() -> None:
+    # The season total covers the weeks after the game as well, so it waits on
+    # the game even where the week shown is its own.
+    _, record = recorded(serving(*week_players(absorbed=False)))
 
-    freshness = freshness_after_the_game(record, weeks=(CURRENT_WEEK,))
+    result = anyio.run(
+        server(record, now=AFTER_THE_GAME).call_tool,
+        "espn_get_projections",
+        {"player_ids": [DETROIT * 100], "weeks": [CURRENT_WEEK]},
+    )
 
-    assert freshness == {str(CURRENT_WEEK): "settled"}
-    assert not [one for one in player_requests(asked) if freshness_read(one)]
+    assert isinstance(result, CallToolResult)
+    assert result.structured_content is not None
+    (player,) = result.structured_content["result"]
+    assert player["freshness"] == {str(CURRENT_WEEK): "settled"}
+    assert player["rest_of_season_freshness"] == "likely stale"
 
 
 @pytest.mark.usefixtures("configured")
