@@ -34,7 +34,7 @@ def game(staleness: ModuleType, name: str, end: float | None, absorbed: bool) ->
         for projected, actual, noise in zip(PROJECTED, ACTUAL, UNRELATED):
             coming = (projected + actual) / 2 if absorbed else projected + noise
             lines.append(staleness.Line(team, projected, actual, coming))
-    return staleness.Game(name, NOW - 4 * HOUR, end, tuple(lines))
+    return staleness.Game(name, NOW - 4 * HOUR, end, tuple(lines), tuple(lines))
 
 
 def test_a_game_over_but_not_yet_absorbed_is_likely_stale(
@@ -47,7 +47,7 @@ def test_a_game_over_but_not_yet_absorbed_is_likely_stale(
 def test_an_absorbed_game_is_likely_fresh_while_the_week_goes_on(
     staleness: ModuleType,
 ) -> None:
-    later = staleness.Game("later", NOW + HOUR, None, ())
+    later = staleness.Game("later", NOW + HOUR, None, (), ())
     verdicts = staleness.verdicts([game(staleness, "g", NOW - HOUR, True), later], NOW)
     assert verdicts["g"][0] == "likely fresh"
 
@@ -55,7 +55,7 @@ def test_an_absorbed_game_is_likely_fresh_while_the_week_goes_on(
 def test_every_game_is_settled_once_the_last_one_is_absorbed(
     staleness: ModuleType,
 ) -> None:
-    silent = staleness.Game("early", NOW - 8 * HOUR, NOW - 5 * HOUR, ())
+    silent = staleness.Game("early", NOW - 8 * HOUR, NOW - 5 * HOUR, (), ())
     verdicts = staleness.verdicts(
         [silent, game(staleness, "last", NOW - HOUR, True)], NOW
     )
@@ -65,7 +65,7 @@ def test_every_game_is_settled_once_the_last_one_is_absorbed(
 def test_a_game_in_play_is_stale_and_one_not_started_is_not_played(
     staleness: ModuleType,
 ) -> None:
-    later = staleness.Game("later", NOW + HOUR, None, ())
+    later = staleness.Game("later", NOW + HOUR, None, (), ())
     verdicts = staleness.verdicts([game(staleness, "now", None, True), later], NOW)
     assert verdicts["now"] == ("stale", "in play")
     assert verdicts["later"] == ("not played", "not started")
@@ -74,8 +74,8 @@ def test_a_game_in_play_is_stale_and_one_not_started_is_not_played(
 def test_a_game_with_no_evidence_is_carried_by_a_later_absorbed_one(
     staleness: ModuleType,
 ) -> None:
-    silent = staleness.Game("silent", NOW - 8 * HOUR, NOW - 5 * HOUR, ())
-    later = staleness.Game("later", NOW + HOUR, None, ())
+    silent = staleness.Game("silent", NOW - 8 * HOUR, NOW - 5 * HOUR, (), ())
+    later = staleness.Game("later", NOW + HOUR, None, (), ())
     verdicts = staleness.verdicts(
         [silent, game(staleness, "late", NOW - HOUR, True), later], NOW
     )
@@ -89,7 +89,7 @@ def test_a_later_game_is_not_absorbed_before_an_earlier_unabsorbed_one(
     verdicts = staleness.verdicts(
         [
             game(staleness, "early", NOW - 5 * HOUR, False),
-            staleness.Game("late", NOW - 3 * HOUR, NOW - HOUR, ()),
+            staleness.Game("late", NOW - 3 * HOUR, NOW - HOUR, (), ()),
         ],
         NOW,
     )
@@ -97,10 +97,10 @@ def test_a_later_game_is_not_absorbed_before_an_earlier_unabsorbed_one(
     assert verdicts["late"][0] == "likely stale"
 
 
-def test_a_kicker_waits_for_the_week_to_settle(staleness: ModuleType) -> None:
-    later = staleness.Game("later", NOW + HOUR, None, ())
+def test_a_kicker_is_unclear_until_the_week_settles(staleness: ModuleType) -> None:
+    later = staleness.Game("later", NOW + HOUR, None, (), ())
     first = staleness.verdicts([game(staleness, "g", NOW - HOUR, True), later], NOW)
     settled = staleness.verdicts([game(staleness, "g", NOW - HOUR, True)], NOW)
-    assert staleness.for_position(first["g"], staleness.KICKER)[0] == "likely stale"
+    assert staleness.for_position(first["g"], staleness.KICKER)[0] == "unclear"
     assert staleness.for_position(first["g"], 3)[0] == "likely fresh"
     assert staleness.for_position(settled["g"], staleness.KICKER)[0] == "settled"

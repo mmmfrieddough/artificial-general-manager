@@ -55,17 +55,17 @@ FROM projections p;
 
 `staleness.py` decides, from one read and no stored history, whether each
 game's players' coming-week projections already account for that game. It
-compares, within each team, the targets share projected for the coming weeks
-with the share the player was projected and the share he actually saw. ESPN
+compares, within each team, the shares of targets and of carries projected for
+the coming weeks with the shares the player was projected and actually saw. ESPN
 absorbs every game already over when it runs a batch, so the verdict places one
 cut in the games' finish order that best explains every game's evidence at
 once. A game not yet started has no result to absorb, one in play is stale,
 and one over whose evidence says it is not absorbed is likely stale. A game
 whose first update has landed is likely fresh rather than fresh,
 since ESPN has sometimes added to that update in a later pass; once the week's
-last game is absorbed too, every game is settled. A kicker's own projection
-updates in a pass after the rest of his game's, so `for_position` keeps him
-likely stale until the week is settled.
+last game is absorbed too, every game is settled. A kicker's projection follows
+his team's projected offense, which ESPN updates in a pass after the rest of
+his game's, so `for_position` calls him unclear until the week is settled.
 
 `backtest.py` replays that verdict every half hour over one played week of this
 recorder's log, beside the first pass in which each game's players visibly

@@ -36,6 +36,7 @@ ABSORBING_SLOPE = 0.04
 0.04 to 0.37; a refinement of an absorbed game rarely reaches it."""
 
 TARGETS = "58"
+CARRIES = "23"
 
 
 def load(name: str) -> ModuleType:
@@ -56,9 +57,10 @@ class Played:
 
     team: int
     projected_points: float
-    projected_targets: float
     points: float
-    targets: float
+    projected: dict[str, float]
+    """The pregame projection's stat components, keyed by ESPN stat id."""
+    actual: dict[str, float]
 
 
 @dataclass(frozen=True)
@@ -150,9 +152,9 @@ def played(season: int, week: int, current: int) -> dict[int, Played]:
         out[player["id"]] = Played(
             team=result.get("proTeamId") or player["proTeamId"],
             projected_points=projection["appliedTotal"],
-            projected_targets=projection["stats"].get(TARGETS, 0.0),
             points=result["appliedTotal"],
-            targets=result["stats"].get(TARGETS, 0.0),
+            projected=projection["stats"],
+            actual=result["stats"],
         )
     return out
 
@@ -193,11 +195,11 @@ class Log:
         _, points, stats = self._rows[(period, player)][i]
         return (points, stats) if points is not None else None
 
-    def coming_targets(self, player: int, when: float) -> float | None:
-        """Projected targets averaged over the coming weeks the player has a
+    def coming(self, player: int, when: float, stat: str) -> float | None:
+        """A projected stat averaged over the coming weeks the player has a
         game in."""
         lines = [self.at(w, player, when) for w in self.weeks]
-        values = [line[1].get(TARGETS, 0.0) for line in lines if line and line[1]]
+        values = [line[1].get(stat, 0.0) for line in lines if line and line[1]]
         return statistics.mean(values) if values else None
 
     def coming_points(self, player: int, when: float) -> float | None:
@@ -265,6 +267,61 @@ def absorbs(
     return (exceed + 1) / 301 < 0.05
 
 
+def absorptions(
+    log: Log,
+    players: dict[int, Played],
+    games: list[Fixture],
+    start: float,
+    stop: float,
+) -> dict[str, float]:
+    """The first pass after each game's final whistle in which its players
+    visibly moved with their own results."""
+    absorbed: dict[str, float] = {}
+    for when in log.passes(start, stop):
+        i = bisect.bisect_left(log.polls, when - 1)
+        before = log.polls[i - 1] if i else when - 300
+        for g in games:
+            if (
+                g.end
+                and g.end < before
+                and g.name not in absorbed
+                and absorbs(log, players, g, before, when + 30)
+            ):
+                absorbed[g.name] = when
+
+    return absorbed
+
+
+def replayed(
+    games: list[Fixture], players: dict[int, Played], log: Log, when: float
+) -> list[Any]:
+    """The week's games as a read at `when` would have shown them."""
+    out = []
+    for g in games:
+        lines: dict[str, list[Any]] = {TARGETS: [], CARRIES: []}
+        for player, line in players.items():
+            if line.team not in g.teams:
+                continue
+            for stat, kept in lines.items():
+                coming = log.coming(player, when, stat)
+                if coming is not None:
+                    kept.append(
+                        staleness.Line(
+                            line.team,
+                            line.projected.get(stat, 0.0),
+                            line.actual.get(stat, 0.0),
+                            coming,
+                        )
+                    )
+        ended = g.end if g.end is not None and g.end <= when else None
+        out.append(
+            staleness.Game(
+                g.name, g.kickoff, ended, tuple(lines[TARGETS]), tuple(lines[CARRIES])
+            )
+        )
+    return out
+
+
 def label(when: float) -> str:
     return datetime.fromtimestamp(when).astimezone().strftime("%a %m-%d %I:%M %p %Z")
 
@@ -283,37 +340,14 @@ def main() -> None:
     start = min(g.kickoff for g in games)
     stop = max(g.end or start for g in games) + 48 * 3600
 
-    absorbed: dict[str, float] = {}
-    for when in log.passes(start, stop):
-        i = bisect.bisect_left(log.polls, when - 1)
-        before = log.polls[i - 1] if i else when - 300
-        for g in games:
-            if (
-                g.end
-                and g.end < before
-                and g.name not in absorbed
-                and absorbs(log, players, g, before, when + 30)
-            ):
-                absorbed[g.name] = when
+    absorbed = absorptions(log, players, games, start, stop)
 
     fresh: dict[str, float] = {}
     settled: dict[str, float] = {}
     unclear = 0
     when = start
     while when <= stop:
-        replay = []
-        for g in games:
-            lines = []
-            for player, line in players.items():
-                coming = log.coming_targets(player, when)
-                if line.team in g.teams and coming is not None:
-                    lines.append(
-                        staleness.Line(
-                            line.team, line.projected_targets, line.targets, coming
-                        )
-                    )
-            ended = g.end if g.end is not None and g.end <= when else None
-            replay.append(staleness.Game(g.name, g.kickoff, ended, tuple(lines)))
+        replay = replayed(games, players, log, when)
         for name, (state, _) in staleness.verdicts(replay, when).items():
             if next(g for g in games if g.name == name).kickoff > when:
                 continue
