@@ -325,7 +325,10 @@ def _solve(
         and player_id not in scenario.without
         and (
             player_id in scenario.require
-            or (player.projection is not None and player.game is not None)
+            or (
+                player.projection is not None
+                and locks[player_id].state is not LockState.NO_GAME
+            )
         )
     ]
     required = scenario.require - frozen_ids
