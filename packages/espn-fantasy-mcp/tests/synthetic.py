@@ -6,7 +6,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fantasy_state import CREDENTIALS_PATH_VARIABLE, PROFILE_PATH_VARIABLE
+from fantasy_state import (
+    CREDENTIALS_PATH_VARIABLE,
+    OBSERVATIONS_PATH_VARIABLE,
+    PROFILE_PATH_VARIABLE,
+    STATE_PATH_VARIABLE,
+)
 
 SEASON = 2026
 LEAGUE_ID = 9998887
@@ -201,3 +206,6 @@ def install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     credentials.write_text(json.dumps({"swid": SWID, "espn_s2": "SYNTHETIC"}))
     monkeypatch.setenv(PROFILE_PATH_VARIABLE, str(profile))
     monkeypatch.setenv(CREDENTIALS_PATH_VARIABLE, str(credentials))
+    # The default for both is the user's own state directory.
+    monkeypatch.setenv(OBSERVATIONS_PATH_VARIABLE, str(tmp_path / "durable.sqlite3"))
+    monkeypatch.setenv(STATE_PATH_VARIABLE, str(tmp_path / "state.sqlite3"))

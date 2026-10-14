@@ -1723,7 +1723,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   MCP, Events, and reference preparation. The profile includes a stable
   mainstream browser `User-Agent` and required ESPN application headers, but
   no fabricated full-browser fingerprint or independently constructed caller
-  headers.
+  headers. ESPN's Site host, which refuses that profile, is read with the HTTP
+  library's own `User-Agent` and no credentials.
 - The product must maintain three distinct agent-facing MCP
   domains: ESPN Fantasy league data/actions, non-ESPN-Fantasy current data,
   and pure deterministic Fantasy Tools. Only servers and tools required by a

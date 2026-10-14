@@ -36,7 +36,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0020](0020-minimize-model-visible-capability-surface.md) | Minimal positive-allowlisted model-visible tools, skills, and plugins | Accepted |
 | [0021](0021-single-league-stdio-mcp.md) | Two single-league stdio MCP adapters over shared semantic libraries | Superseded by ADR 0024 |
 | [0022](0022-telegram-espn-credential-rotation.md) | Owner-only Telegram ESPN setup and credential rotation | Accepted |
-| [0023](0023-conservative-browser-compatible-espn-client.md) | Conservative browser-compatible ESPN HTTP client | Accepted |
+| [0023](0023-conservative-browser-compatible-espn-client.md) | Conservative browser-compatible ESPN HTTP client | Accepted; amended by ADR 0093 |
 | [0024](0024-three-mcp-shared-source-state.md) | Three agent-facing stdio MCP domains over shared source state | Accepted |
 | [0025](0025-zero-cost-football-status-sources.md) | ESPN Fantasy plus NFL.com weekly reports and optional ESPN NFL enrichment | Accepted |
 | [0026](0026-official-game-day-inactives.md) | Current official game-day inactives; social reporting feeds deferred | Accepted |
@@ -106,5 +106,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0090](0090-veto-votes-from-the-pending-tally.md) | A veto vote short of the threshold is read from the pending tally | Accepted |
 | [0091](0091-projections-say-whether-their-game-is-in.md) | Projections say whether their player's last game is in them | Accepted |
 | [0092](0092-wake-liveness-from-the-scheduler.md) | The wake's liveness is read from the scheduler's own record | Accepted |
+| [0093](0093-final-whistle-projection-snapshots.md) | The events service snapshots projections at each final whistle | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

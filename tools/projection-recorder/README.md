@@ -71,7 +71,7 @@ first pass in which each game's players visibly moved with their own results and
 the first by which its kickers had moved. The log's first poll after each final
 whistle stands in for the game's snapshot, and `--drop-snapshots` judges a share
 of games, chosen at random, without one, and without its final whistle, as the
-agent's tools judge every game until something takes snapshots. It reads the
+agent's tools judge a game the events service did not see end. It reads the
 schedule, each game's final whistle and the week's results from ESPN, so it
 needs the network but no login:
 

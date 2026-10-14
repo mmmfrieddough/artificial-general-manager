@@ -489,6 +489,7 @@ dependencies = [
     { name = "fantasy-data" },
     { name = "fantasy-state" },
     { name = "fantasy-telemetry" },
+    { name = "httpx" },
     { name = "websockets" },
 ]
 
@@ -498,6 +499,7 @@ requires-dist = [
     { name = "fantasy-data", editable = "packages/fantasy-data" },
     { name = "fantasy-state", editable = "packages/fantasy-state" },
     { name = "fantasy-telemetry", editable = "packages/fantasy-telemetry" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "websockets", specifier = ">=15" },
 ]
 

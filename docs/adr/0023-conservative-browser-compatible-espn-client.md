@@ -3,7 +3,8 @@
 **Status:** Accepted  
 **Date:** July 29, 2026  
 **Amended by:** [ADR 0024](0024-three-mcp-shared-source-state.md) for shared
-cross-process cache/freshness coordination
+cross-process cache/freshness coordination, and
+[ADR 0093](0093-final-whistle-projection-snapshots.md) for ESPN's Site host
 
 ## Context
 
