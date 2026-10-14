@@ -359,7 +359,6 @@ async def assemble(
     installation: Installation,
     projections: SqliteProjectionObservations | None = None,
     football: PageClient | None = None,
-    site: PageClient | None = None,
 ) -> Snapshot:
     """Read the league as it stands, without letting one refusal cost the rest."""
     # One clock for the turn, so the tape's window and the assembled time cannot
@@ -426,7 +425,9 @@ async def assemble(
         )
 
     headlines = None if football is None else await _headlines(notes, football)
-    nfl_moves = None if site is None else await _nfl_moves(notes, site, run_at=run_at)
+    nfl_moves = (
+        None if football is None else await _nfl_moves(notes, football, run_at=run_at)
+    )
     surprises = None
     if league is not None and league.current_scoring_period > (
         league.first_scoring_period

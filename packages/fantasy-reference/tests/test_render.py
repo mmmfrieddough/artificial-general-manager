@@ -354,10 +354,14 @@ def _headline(
     )
 
 
-def _headlines_block(*items: Headline) -> str:
-    body = render(replace(_with_tape(), headlines=items))
-    start = body.index("NFL HEADLINES")
+def _block(turn: Snapshot, heading: str) -> str:
+    body = render(turn)
+    start = body.index(heading)
     return body[start : body.index("\n\n", start)]
+
+
+def _headlines_block(*items: Headline) -> str:
+    return _block(replace(_with_tape(), headlines=items), "NFL HEADLINES")
 
 
 def test_headlines_keep_espn_s_order_after_everything_else_that_moves() -> None:
@@ -400,13 +404,7 @@ def _filed_move(description: str, *, club_id: int = 15) -> NflTransaction:
 
 
 def _moves_block(*moves: NflTransaction) -> str:
-    return _headlines_block_of(replace(snapshot(), headlines=(), nfl_moves=moves))
-
-
-def _headlines_block_of(turn: Snapshot, heading: str = "NFL HEADLINES") -> str:
-    body = render(turn)
-    start = body.index(heading)
-    return body[start : body.index("\n\n", start)]
+    return _block(replace(snapshot(), nfl_moves=moves), "NFL MOVES")
 
 
 def test_a_move_naming_a_shown_player_at_his_position_is_carried() -> None:
@@ -440,12 +438,11 @@ def test_every_move_of_a_shown_defense_s_club_is_carried() -> None:
     assert "Somebody Else" in block
 
 
-def test_moves_render_where_the_headline_feed_was_refused() -> None:
-    signed = _filed_move("Signed QB Starting Quarterback.")
-    block = _headlines_block_of(replace(snapshot(), nfl_moves=(signed,)), "NFL MOVES")
+def test_moves_follow_the_headlines() -> None:
+    body = render(replace(_with_tape(), headlines=(), nfl_moves=()))
 
-    assert "Starting Quarterback" in block
-    assert "NFL HEADLINES" not in block
+    assert body.index("\nNFL HEADLINES") < body.index("\nNFL MOVES")
+    assert body.index("\nNFL MOVES") < body.index("\nNOW")
 
 
 def test_a_busy_week_carries_the_newest_moves_and_counts_the_rest() -> None:

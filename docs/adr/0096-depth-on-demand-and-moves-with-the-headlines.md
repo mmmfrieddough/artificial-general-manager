@@ -45,6 +45,5 @@ transaction ledger or an independent depth authority.
 - A move that spells a player's name differently from the league, or files him
   under an unexpected position word, is missed rather than guessed at. The tool
   still returns it.
-- The ESPN Site host is read under the library's identity and every other page
-  under the browser identity, so this source's reads hold two clients over one
-  cache.
+- The ESPN Site host is read under the HTTP library's identity and every other
+  page under the browser identity, so a read now says which one it sends.

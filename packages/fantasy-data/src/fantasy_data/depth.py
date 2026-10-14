@@ -9,7 +9,8 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from .transport import PageClient, SourceUnavailableError
+from .headlines import TaggedAthlete
+from .transport import SITE, PageClient, SourceUnavailableError
 
 DEPTH_CHARTS = "nfl-depth-charts"
 """The cache dataset a club's chart is held under."""
@@ -25,17 +26,10 @@ a club lists a fullback only where it uses one."""
 
 
 @dataclass(frozen=True, slots=True)
-class ListedPlayer:
-    athlete_id: int
-    """ESPN's player id, the same one the fantasy league uses."""
-    name: str
-
-
-@dataclass(frozen=True, slots=True)
 class DepthSlot:
     slot: str
     """ESPN's slot name in capitals, such as `RB` or `WR2`."""
-    players: tuple[ListedPlayer, ...]
+    players: tuple[TaggedAthlete, ...]
     """Starter first."""
 
 
@@ -47,7 +41,7 @@ class DepthChart:
     """Seconds since the provider served the chart."""
 
 
-def _listed(athlete: Any) -> ListedPlayer | None:
+def _listed(athlete: Any) -> TaggedAthlete | None:
     if not isinstance(athlete, dict):
         return None
     athlete_id, name = athlete.get("id"), athlete.get("displayName")
@@ -55,7 +49,7 @@ def _listed(athlete: Any) -> ListedPlayer | None:
         return None
     if not isinstance(name, str):
         return None
-    return ListedPlayer(athlete_id=int(athlete_id), name=name)
+    return TaggedAthlete(athlete_id=int(athlete_id), name=name)
 
 
 def parse_depth_chart(document: str) -> tuple[DepthSlot, ...]:
@@ -97,11 +91,9 @@ async def read_depth_chart(
     page = await client.get_page(
         operation="read_depth_chart",
         dataset=DEPTH_CHARTS,
-        url=(
-            "https://site.api.espn.com/apis/site/v2/sports/football/nfl"
-            f"/teams/{club.lower()}/depthcharts"
-        ),
+        url=f"{SITE}/teams/{club.lower()}/depthcharts",
         max_age=max_age,
+        as_browser=False,
     )
     return DepthChart(
         club=club.upper(), slots=parse_depth_chart(page.text), age=page.age

@@ -792,39 +792,34 @@ _MOVES_SHOWN = 10
 a club files most days."""
 
 _MOVES_STANDING = (
-    "NFL moves of the last seven days that name a player above or were filed by"
-    " the club of a defense above, newest first. ESPN files one entry per club"
-    " per day and it is not a complete ledger. Where a move conflicts with a"
-    " player's club, designation or projection above, that field governs."
+    "Moves of the last seven days that name a player above or were filed by the"
+    " club of a defense above, as ESPN files them: one entry per club per day,"
+    " and not a complete ledger. Where a move conflicts with a player's club,"
+    " designation or projection above, that field governs."
 )
 
 
-def _headlines_block(
-    headlines: Sequence[Headline] | None,
-    moves: Sequence[NflTransaction] | None,
-    figures: Mapping[int, Player],
+def _headlines_block(headlines: Sequence[Headline]) -> list[str]:
+    lines = ["NFL HEADLINES, in ESPN's own order", _HEADLINE_STANDING]
+    if not headlines:
+        lines.append("ESPN's feed carried no readable headline.")
+    lines.extend(line for item in headlines for line in _headline_lines(item))
+    return lines
+
+
+def _moves_block(
+    moves: Sequence[NflTransaction], figures: Mapping[int, Player]
 ) -> list[str]:
-    lines = [
-        "NFL HEADLINES, in ESPN's own order" if headlines is not None else "NFL MOVES"
-    ]
-    if headlines is not None:
-        lines.append(_HEADLINE_STANDING)
-        if not headlines:
-            lines.append("ESPN's feed carried no readable headline.")
-        lines.extend(line for item in headlines for line in _headline_lines(item))
-    if moves is not None:
-        lines.append(_MOVES_STANDING)
-        concerning = _concerning(moves, figures)
-        if not concerning:
-            lines.append("No move of the last seven days concerns one.")
-        lines.extend(
-            f"{move.day:%a %Y-%m-%d} | {_text(move.club)} | {_text(move.description)}"
-            for move in concerning[:_MOVES_SHOWN]
-        )
-        if len(concerning) > _MOVES_SHOWN:
-            lines.append(
-                f"{len(concerning) - _MOVES_SHOWN} older move(s) are not shown."
-            )
+    lines = ["NFL MOVES, newest first", _MOVES_STANDING]
+    concerning = _concerning(moves, figures)
+    if not concerning:
+        lines.append("No move of the last seven days concerns one.")
+    lines.extend(
+        f"{move.day:%a %Y-%m-%d} | {_text(move.club)} | {_text(move.description)}"
+        for move in concerning[:_MOVES_SHOWN]
+    )
+    if len(concerning) > _MOVES_SHOWN:
+        lines.append(f"{len(concerning) - _MOVES_SHOWN} older move(s) are not shown.")
     return lines
 
 
@@ -905,8 +900,10 @@ def render(snapshot: Snapshot) -> str:
         )
     if snapshot.tape is not None:
         blocks.append(_tape_block(snapshot.tape, figures, snapshot.teams, bids))
-    if snapshot.headlines is not None or snapshot.nfl_moves is not None:
-        blocks.append(_headlines_block(snapshot.headlines, snapshot.nfl_moves, figures))
+    if snapshot.headlines is not None:
+        blocks.append(_headlines_block(snapshot.headlines))
+    if snapshot.nfl_moves is not None:
+        blocks.append(_moves_block(snapshot.nfl_moves, figures))
     blocks.append(_now_block(snapshot))
     blocks.append(_health_block(snapshot.notes))
 

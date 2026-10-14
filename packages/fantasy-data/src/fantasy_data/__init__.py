@@ -5,7 +5,6 @@ from .depth import (
     DEPTH_MAX_AGE,
     DepthChart,
     DepthSlot,
-    ListedPlayer,
     parse_depth_chart,
     read_depth_chart,
 )
@@ -65,7 +64,6 @@ from .transport import (
     SourceError,
     SourceUnavailableError,
     open_client,
-    open_site_client,
 )
 
 __all__ = [
@@ -95,7 +93,6 @@ __all__ = [
     "InactiveReport",
     "InactiveState",
     "InjuryReport",
-    "ListedPlayer",
     "Match",
     "NflTransaction",
     "NflTransactions",
@@ -110,7 +107,6 @@ __all__ = [
     "find_players",
     "games_for",
     "open_client",
-    "open_site_client",
     "parse_depth_chart",
     "parse_headlines",
     "parse_inactives",

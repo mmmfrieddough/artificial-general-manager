@@ -25,9 +25,7 @@ def structured(body: str) -> Any:
             )
         )
 
-    result = anyio.run(
-        build_server(connect, connect).call_tool, "football_get_headlines", {}
-    )
+    result = anyio.run(build_server(connect).call_tool, "football_get_headlines", {})
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content

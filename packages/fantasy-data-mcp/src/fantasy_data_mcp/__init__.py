@@ -22,7 +22,6 @@ from fantasy_data import (
     find_players,
     games_for,
     open_client,
-    open_site_client,
     read_current_inactives,
     read_depth_chart,
     read_headlines,
@@ -145,15 +144,9 @@ decision about one injured starter turns on one or two."""
 
 
 @dataclass(frozen=True)
-class DepthPlayerView:
-    player: str
-    player_id: int
-
-
-@dataclass(frozen=True)
 class DepthSlotView:
     slot: str
-    players: tuple[DepthPlayerView, ...]
+    players: tuple[TaggedPlayer, ...]
 
 
 @dataclass(frozen=True)
@@ -188,18 +181,9 @@ def open_source() -> PageClient:
     return open_client(open_read_cache(state_path(), source=CACHE_SOURCE))
 
 
-def open_site_source() -> PageClient:
-    """ESPN's Site host, through the same shared cache as `open_source`."""
-    return open_site_client(open_read_cache(state_path(), source=CACHE_SOURCE))
-
-
-def build_server(
-    connect: Callable[[], PageClient] = open_source,
-    connect_site: Callable[[], PageClient] = open_site_source,
-) -> MCPServer:
+def build_server(connect: Callable[[], PageClient] = open_source) -> MCPServer:
     server = Server(name="fantasy-data", version=version("fantasy-data-mcp"))
     source = connect()
-    site = connect_site()
 
     @server.tool()
     async def football_get_injury_report(
@@ -366,7 +350,7 @@ def build_server(
         unreadable: list[str] = []
         for club in dict.fromkeys(club.upper() for club in clubs):
             try:
-                charts.append(_depth(await read_depth_chart(site, club=club)))
+                charts.append(_depth(await read_depth_chart(source, club=club)))
             except SourceError:
                 unreadable.append(club)
         return DepthChartsView(charts=tuple(charts), unreadable=tuple(unreadable))
@@ -392,7 +376,7 @@ def build_server(
         `age_seconds` is how long ago the feed was fetched.
         """
         wanted = {club.upper() for club in clubs}
-        moves = await read_nfl_transactions(site, now=datetime.now(UTC))
+        moves = await read_nfl_transactions(source, now=datetime.now(UTC))
         return _transactions(moves, wanted)
 
     return server
@@ -406,7 +390,7 @@ def _depth(chart: DepthChart) -> ClubDepthView:
             DepthSlotView(
                 slot=slot.slot,
                 players=tuple(
-                    DepthPlayerView(player=player.name, player_id=player.athlete_id)
+                    TaggedPlayer(player=player.name, player_id=player.athlete_id)
                     for player in slot.players
                 ),
             )

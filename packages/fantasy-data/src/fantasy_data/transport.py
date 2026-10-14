@@ -8,7 +8,7 @@ between two callers and two transfers.
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 
 import httpx
@@ -64,22 +64,32 @@ class PageClient:
         client: httpx.AsyncClient,
         cache: ReadCache | None = None,
         *,
+        browser: Mapping[str, str] | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self._client = client
         self._cache = cache
+        self._browser = browser
         self._sleep = sleep
 
     async def aclose(self) -> None:
         await self._client.aclose()
 
     async def get_page(
-        self, *, operation: str, dataset: str, url: str, max_age: float
+        self,
+        *,
+        operation: str,
+        dataset: str,
+        url: str,
+        max_age: float,
+        as_browser: bool = True,
     ) -> Document:
         """`max_age` is how old a body the caller will accept without the
-        provider being asked again."""
+        provider being asked again. `as_browser` false sends the HTTP
+        library's own identity instead of the browser's."""
+        headers = self._browser if as_browser else None
         if self._cache is None:
-            return Document(text=await self._fetch(operation, url), age=0.0)
+            return Document(text=await self._fetch(operation, url, headers), age=0.0)
 
         key = CacheKey(dataset=dataset, request=url)
         cached = self._cache.load(key)
@@ -92,7 +102,7 @@ class PageClient:
             if shared is not None:
                 return Document(text=shared.document, age=shared.age)
         try:
-            body = await self._fetch(operation, url)
+            body = await self._fetch(operation, url, headers)
             self._cache.store(key, document=body, etag=None)
         finally:
             if holder is not None:
@@ -113,9 +123,11 @@ class PageClient:
                 return shared
         return None
 
-    async def _fetch(self, operation: str, url: str) -> str:
+    async def _fetch(
+        self, operation: str, url: str, headers: Mapping[str, str] | None
+    ) -> str:
         try:
-            response = await self._client.get(url)
+            response = await self._client.get(url, headers=headers)
         except httpx.HTTPError as failed:
             _logger.warning("%s: %s", operation, type(failed).__name__)
             raise SourceUnavailableError(
@@ -128,27 +140,17 @@ class PageClient:
         return response.text
 
 
+SITE = "https://site.api.espn.com/apis/site/v2/sports/football/nfl"
+"""ESPN's Site host, which refuses the browser identity and serves the HTTP
+library's own, so every read of it is made with `as_browser` false."""
+
+
 def open_client(cache: ReadCache | None = None) -> PageClient:
-    return PageClient(
-        httpx.AsyncClient(
-            # The project's one browser identity, which is versioned and
-            # bumped where it is defined. A second copy here would be the one
-            # nothing announces as stale.
-            headers={
-                "User-Agent": CURRENT_PROFILE.user_agent,
-                "Accept": "text/html",
-            },
-            timeout=httpx.Timeout(READ_TIMEOUT),
-            follow_redirects=True,
-        ),
-        cache,
-    )
-
-
-def open_site_client(cache: ReadCache | None = None) -> PageClient:
-    """A client for ESPN's Site host, which refuses the browser identity the
-    other pages are read under and serves this library's own."""
     return PageClient(
         httpx.AsyncClient(timeout=httpx.Timeout(READ_TIMEOUT), follow_redirects=True),
         cache,
+        # The project's one browser identity, which is versioned and bumped
+        # where it is defined. A second copy here would be the one nothing
+        # announces as stale.
+        browser={"User-Agent": CURRENT_PROFILE.user_agent, "Accept": "text/html"},
     )

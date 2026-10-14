@@ -26,7 +26,7 @@ def call(
     def connect() -> PageClient:
         return PageClient(httpx.AsyncClient(transport=httpx.MockTransport(answer)))
 
-    result = anyio.run(build_server(connect, connect).call_tool, tool, arguments)
+    result = anyio.run(build_server(connect).call_tool, tool, arguments)
     assert isinstance(result, CallToolResult)
     return result
 

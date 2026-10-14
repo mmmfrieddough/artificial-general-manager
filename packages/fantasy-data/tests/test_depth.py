@@ -2,7 +2,7 @@
 
 import pytest
 import site_fixtures as fixtures
-from fantasy_data import ListedPlayer, SourceUnavailableError, parse_depth_chart
+from fantasy_data import SourceUnavailableError, TaggedAthlete, parse_depth_chart
 
 
 def test_fantasy_slots_come_from_offense_and_special_teams_in_lineup_order() -> None:
@@ -23,9 +23,9 @@ def test_each_slot_keeps_espn_s_order_with_the_league_s_player_ids() -> None:
     (_, rb, *_) = parse_depth_chart(fixtures.depth_chart(fixtures.EAGLES_OFFENSE))
 
     assert rb.players == (
-        ListedPlayer(athlete_id=3929630, name="Saquon Barkley"),
-        ListedPlayer(athlete_id=4431545, name="Will Shipley"),
-        ListedPlayer(athlete_id=4360238, name="Dameon Pierce"),
+        TaggedAthlete(athlete_id=3929630, name="Saquon Barkley"),
+        TaggedAthlete(athlete_id=4431545, name="Will Shipley"),
+        TaggedAthlete(athlete_id=4360238, name="Dameon Pierce"),
     )
 
 
@@ -44,7 +44,7 @@ def test_a_listed_athlete_without_an_id_is_dropped_rather_than_the_slot() -> Non
     )
 
     (qb,) = parse_depth_chart(body)
-    assert qb.players == (ListedPlayer(athlete_id=4040715, name="Jalen Hurts"),)
+    assert qb.players == (TaggedAthlete(athlete_id=4040715, name="Jalen Hurts"),)
 
 
 @pytest.mark.parametrize(

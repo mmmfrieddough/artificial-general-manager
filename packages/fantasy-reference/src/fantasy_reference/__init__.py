@@ -10,7 +10,7 @@ import sqlite3
 from datetime import UTC, datetime
 
 from espn_fantasy.transport import EspnHttpClient
-from fantasy_data import CACHE_SOURCE, PageClient, open_client, open_site_client
+from fantasy_data import CACHE_SOURCE, PageClient, open_client
 from fantasy_state import (
     Installation,
     NotConfigured,
@@ -61,11 +61,10 @@ def _projections() -> SqliteProjectionObservations | None:
         return None
 
 
-def _football() -> tuple[PageClient, PageClient]:
-    """The same shared cache the data MCP reads these providers through, so one
+def _football() -> PageClient:
+    """The same shared cache the data MCP reads this provider through, so one
     retrieval serves the turn and the tool both."""
-    cache = open_read_cache(state_path(), source=CACHE_SOURCE)
-    return open_client(cache), open_site_client(cache)
+    return open_client(open_read_cache(state_path(), source=CACHE_SOURCE))
 
 
 async def _assemble(installation: Installation) -> Snapshot:
@@ -74,13 +73,12 @@ async def _assemble(installation: Installation) -> Snapshot:
     # transport is sized for.
     http = EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
     projections = _projections()
-    football, site = _football()
+    football = _football()
     try:
-        return await assemble(http, installation, projections, football, site)
+        return await assemble(http, installation, projections, football)
     finally:
         await http.aclose()
         await football.aclose()
-        await site.aclose()
         if projections is not None:
             projections.close()
 

@@ -11,12 +11,11 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from .transport import PageClient, SourceUnavailableError
+from .inactives import _timestamp
+from .transport import SITE, PageClient, SourceUnavailableError
 
 NFL_TRANSACTIONS = "nfl-transactions"
 """The cache dataset the feed is held under."""
-
-_FEED = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/transactions"
 
 _PAGE = 1000
 """The most the server returns in one page, and far above the 224 a week of one
@@ -66,12 +65,14 @@ def _transaction(entry: Any) -> NflTransaction | None:
         return None
     if not isinstance(club, str) or not isinstance(filed, str):
         return None
-    try:
-        day = datetime.fromisoformat(filed).astimezone(_FILING_ZONE).date()
-    except ValueError:
+    when = _timestamp(filed)
+    if when is None:
         return None
     return NflTransaction(
-        day=day, club_id=int(club_id), club=club, description=description
+        day=when.astimezone(_FILING_ZONE).date(),
+        club_id=int(club_id),
+        club=club,
+        description=description,
     )
 
 
@@ -102,7 +103,8 @@ async def read_nfl_transactions(
     page = await client.get_page(
         operation="read_nfl_transactions",
         dataset=NFL_TRANSACTIONS,
-        url=f"{_FEED}?dates={first:%Y%m%d}-{last:%Y%m%d}&limit={_PAGE}",
+        url=f"{SITE}/transactions?dates={first:%Y%m%d}-{last:%Y%m%d}&limit={_PAGE}",
         max_age=max_age,
+        as_browser=False,
     )
     return NflTransactions(items=parse_nfl_transactions(page.text), age=page.age)
