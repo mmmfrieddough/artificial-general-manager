@@ -574,13 +574,11 @@ def main() -> int:
     # prompt is the three together.
     measured = usage["input"] + usage.get("cacheRead", 0) + usage.get("cacheWrite", 0)
     files = _injected_files(None if cut else compiled["systemPrompt"], report)
+    trigger_recorded = not trigger_cut and compiled["prompt"] not in REDACTED
     if trigger_cut:
-        trigger_chars = trigger_cut["originalChars"]
-    elif compiled["prompt"] in REDACTED:
-        trigger_chars = None
+        trigger_chars: int | None = trigger_cut["originalChars"]
     else:
-        trigger_chars = len(compiled["prompt"])
-    trigger_recorded = not trigger_cut and trigger_chars is not None
+        trigger_chars = len(compiled["prompt"]) if trigger_recorded else None
     prepended = None if trigger_chars is None else trigger_chars - trigger_length
     assembled = None if cut or not trigger_recorded else _assembled_text(compiled)
     # The report describes the prompt before a plugin prepends to it, and the

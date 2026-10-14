@@ -17,8 +17,8 @@ const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 const run = promisify(execFile);
 
-// The release's default budget for the hook, so a render it has stopped waiting
-// for is stopped too rather than left calling ESPN.
+// One figure for how long the hook waits and how long the render may run, so a
+// render the hook has stopped waiting for is not left calling ESPN.
 const REFERENCE_BUDGET_MS = 15_000;
 
 // The runtime prepends this under a header of its own, so it is bound by no
@@ -51,9 +51,13 @@ export default {
     // its mechanics. It runs as a turn is prepared rather than before each model
     // call, so every call after a tool result carries the same snapshot. The
     // command resolves from the Gateway's PATH, as the MCP servers do.
-    api.on("before_prompt_build", async () => ({
-      prependContext: (await run("fantasy-reference", { timeout: REFERENCE_BUDGET_MS })).stdout,
-    }));
+    api.on(
+      "before_prompt_build",
+      async () => ({
+        prependContext: (await run("fantasy-reference", { timeout: REFERENCE_BUDGET_MS })).stdout,
+      }),
+      { timeoutMs: REFERENCE_BUDGET_MS },
+    );
 
     // A service is what the release hands its scheduler to, and only while it
     // runs. The release builds a turn's tools from another load of this module

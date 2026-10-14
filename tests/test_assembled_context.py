@@ -77,7 +77,7 @@ def _state(
     cut_field: str | None = None,
     trigger: str = "Deploy context probe.",
     reference: str = REFERENCE,
-    redacted: bool = False,
+    prompt: str | None = None,
     measured: int = 6_000,
     injected_files: bool = True,
     missing: bool = False,
@@ -93,9 +93,8 @@ def _state(
     agent = tmp_path / "state" / "agents" / "main" / "agent"
     agent.mkdir(parents=True)
     heading = f"## {workspace / 'AGENTS.md'}\n"
-    prompt = f"{reference}\n\n{trigger}" if reference else trigger
-    if redacted:
-        prompt = "[Malformed diagnostic JSON redacted]"
+    if prompt is None:
+        prompt = f"{reference}\n\n{trigger}" if reference else trigger
     system_prompt = f"{PLATFORM}{heading}{injected}\n## Silent Replies\n"
 
     report: dict[str, Any] = {
@@ -525,7 +524,10 @@ def test_a_redacted_reference_passes_without_a_length(tmp_path: Path) -> None:
     """The recorder takes a quoted name before a colon for malformed JSON and
     keeps a placeholder, while the owner's words beside it survive.
     """
-    result = _emit(_state(tmp_path, redacted=True), tmp_path / "artifact.md")
+    result = _emit(
+        _state(tmp_path, prompt="[Malformed diagnostic JSON redacted]"),
+        tmp_path / "artifact.md",
+    )
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "PASS the current fantasy reference reached the trigger" in result.stdout
