@@ -31,7 +31,7 @@ which `docs/research/espn-draft-api.md` §3 owns.
 | `lineup-initial-audit`, `lineup-decision-recheck` | when a started player locks | that player's kickoff, same two reads and same two guards, with granularity from `rosterSettings.lineupLocktimeType`. Which of a period's locks earn a job is `STR-WF-LINEUP`'s | Derived, §6 |
 | `acquisition-primary-review`, `acquisition-secondary-review` | the next waiver run | Under Standard waivers, the nightly task at 03:00 Eastern that a claim's own `processDate` and a waiver player's `waiverProcessDate` name. Under continuous waivers, `acquisitionSettings.waiverProcessDays` and `…waiverProcessHour`, read in Eastern per §2 | Observed, §4 |
 | `acquisition-result-verification` | completion of the nightly run | `status.waiverLastExecutionDate`, which advances every night, and `…waiverProcessStatus`, which holds the latest run that processed a claim. Both are in the expanded status `mSettings` already returns | Observed, §3 and §4 |
-| `trade-status-verification` | when an accepted trade resolves | the transaction's own `processDate`, truncated to the minute. It equals `acceptedDate` plus `tradeSettings.revisionHours` | Derived, §5 |
+| `trade-status-verification` | when an accepted trade resolves | the transaction's own `processDate`, truncated to the minute. It equals `acceptedDate` plus `tradeSettings.revisionHours` before the season; in season the matrix's §7.9.4 finds it deferred to the period's end when the sum outlasts a traded player's kickoff | Derived, §5 |
 | | when an unanswered offer lapses | the transaction's own `expirationDate` | Observed, §5 |
 | | the trade deadline | `tradeSettings.deadlineDate`, epoch ms | Observed, §2 |
 | `draft-board-rehearsal`, `…-primary`, `…-final`, `draft-recap` | draft open and start | `settings.draftSettings.availableDate` and `…date`, epoch ms | Observed, `espn-draft-api.md` §3 |
@@ -227,7 +227,8 @@ morning.
 
 `espn-read-capability-matrix.md` §7.5 and §7.6 own the two deadlines
 themselves: `processDate` on a trade under review is `acceptedDate` plus
-`revisionHours`, written at acceptance rather than when anything processes, and
+`revisionHours` (in season, deferred as that record's §7.9.4 finds), written at
+acceptance rather than when anything processes, and
 `expirationDate` on an offer is `proposedDate` plus 48 hours, inherited by every
 record that mirrors or resolves it. Both are published before they arrive, and
 no settings field carries the 48.

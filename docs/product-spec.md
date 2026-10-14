@@ -260,8 +260,8 @@ precondition for correct operation.
 Applicable only where the configured review mode is a league vote.
 
 1. Detect a pending trade between other teams and derive the decision point
-   from the review window, which bounds the whole exchange including the
-   owner's reply.
+   from the trade's published processing deadline, which bounds the whole
+   exchange including the owner's reply.
 2. Evaluate the trade bilaterally using the WF-06 procedure, against the effect
    on the owner's competitive position rather than on the two participants.
 3. Establish the current vote tally where ESPN exposes it. A vote that cannot
@@ -505,7 +505,7 @@ endpoint.
   own roster, and the only released action publicly attributed to the owner and
   aimed at a named person. It is released only with the `docs/conduct-policy.md`
   §4.1 gate, a read of third-party pending trades, and a deadline-bound
-  decision point derived from the review window. Where the configured mode is
+  decision point derived from the trade's published processing deadline. Where the configured mode is
   commissioner review or no review, the capability is absent rather than idle.
 - Potential later actions may include reordering or canceling waiver claims and modifying trades; these are not initial requirements.
 - League administration is permanently outside the write

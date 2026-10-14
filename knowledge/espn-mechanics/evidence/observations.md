@@ -1,7 +1,7 @@
 # Recorded observations
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, September 30 and October 2, 2026 ·
+**Extended:** September 1, September 6, September 30, October 2 and October 12, 2026 ·
 **Applicability:** 2026 NFL season
 
 How the handbook's claims were reached. O-01 to O-06 describe the published
@@ -393,3 +393,27 @@ and morning games sometimes taken in by a pass on Sunday afternoon. Each batch
 took in every game already over and none still in play, the soonest 2.2 hours
 after a final whistle. A kicker's projection moved in the next day's pass in
 weeks 4 and 5, and in the Sunday-night batch as well in week 3.
+
+---
+
+## O-15: Trades staged through every outcome
+
+**Related claims:** `TRAD-C26`, `TRAD-C28`, `TRAD-C29`, `TRAD-C30`, `TRAD-C31`,
+`TRAD-C32` · **Source:** SRC-OBS-TRADES-20261004
+
+`docs/research/espn-read-capability-matrix.md` §7.5, §7.6 and §7.9 carry the
+payloads. Every offer's expiry is 48 hours after it was sent and no league
+setting carries the span (TRAD-C28). A
+team party to a trade under review posted a veto, which was accepted and, at a
+threshold of two, was the vote that ended it (TRAD-C29). An uphold from an
+ordinary member is recorded beside the vetoes, but unanimous upholds did not end
+a review early and one did not offset two vetoes (TRAD-C30). A trade accepted
+under a one-hour window processed one hour later, so ESPN's stated 48 hours does
+not bind beneath the setting (TRAD-C26). And in week 4, every trade whose
+acceptance plus window fell after the kickoff of any of its players' games was
+given the overnight run after Monday night's game as its deadline, and the two
+left in review executed in that run; two whose window ended before both
+players' kickoffs, one of them with the 1:00 PM slate already under way, were
+given the plain sum, and the one not vetoed executed at it (TRAD-C31). On
+October 13, ESPN refused every attempt by either side to withdraw an accepted
+trade; a veto from the proposer ended it (TRAD-C32).

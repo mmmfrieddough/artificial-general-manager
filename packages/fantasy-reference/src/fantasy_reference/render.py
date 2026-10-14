@@ -170,12 +170,12 @@ def _league_block(league: League) -> list[str]:
     overturn = (
         "and the league sets no veto threshold"
         if trade.veto_votes_required == 0
-        else f"and it takes {trade.veto_votes_required} veto {votes} to overturn one"
+        else f"and it takes {trade.veto_votes_required} veto {votes} to overturn a trade"
     )
     trades = (
         f"Trades close {_when(trade.deadline)}."
         f" Trades per team: {_limit(trade.max_trades)}."
-        f" An accepted trade waits {trade.review_window_hours} hours for review,"
+        f" The trade review window is set to {trade.review_window_hours} hours,"
         f" {overturn}."
     )
     return ["LEAGUE", identity, lineup, locks, acquisitions, waivers, trades]

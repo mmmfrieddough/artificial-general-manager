@@ -1,7 +1,8 @@
 # ADR 0082: Every job is timed from an instant ESPN publishes, plus a fixed offset
 
 **Status:** Accepted; amends ADR 0080 on what the scheduling tool takes, and
-ADR 0037 on which run re-times the draft's jobs  
+ADR 0037 on which run re-times the draft's jobs; ADR 0094 replaces its
+withdrawal of every trade offer with a withdrawal for a reason  
 **Date:** September 28, 2026
 
 ## Context

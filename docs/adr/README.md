@@ -95,7 +95,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0079](0079-projection-change-log-for-the-owner.md) | A projection change log kept for the owner, out of the agent's reach | Superseded by ADR 0081 |
 | [0080](0080-jobs-and-wake-as-injections.md) | The agent's jobs and the wake arrive as injections, and the heartbeat is off | Accepted |
 | [0081](0081-projection-recorder-off-the-host.md) | The projection recorder runs off the host, from ESPN's league template | Accepted |
-| [0082](0082-jobs-timed-from-published-instants.md) | Every job is timed from an instant ESPN publishes, plus a fixed offset | Accepted |
+| [0082](0082-jobs-timed-from-published-instants.md) | Every job is timed from an instant ESPN publishes, plus a fixed offset | Accepted; amended by ADR 0094 |
 | [0083](0083-every-installation-is-its-own.md) | The repository develops the agent, and every installation is its own | Accepted |
 | [0084](0084-tests-of-text-not-of-code.md) | Tests of code need no argument; checks over text do | Accepted |
 | [0085](0085-old-tool-results-pruned.md) | Old tool results are pruned from the prompt | Accepted |
@@ -107,5 +107,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0091](0091-projections-say-whether-their-game-is-in.md) | Projections say whether their player's last game is in them | Accepted |
 | [0092](0092-wake-liveness-from-the-scheduler.md) | The wake's liveness is read from the scheduler's own record | Accepted |
 | [0093](0093-final-whistle-projection-snapshots.md) | The events service snapshots projections at each final whistle | Accepted |
+| [0094](0094-offers-withdrawn-for-a-reason.md) | A trade offer is withdrawn where there is a reason to, not at a fixed point | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
