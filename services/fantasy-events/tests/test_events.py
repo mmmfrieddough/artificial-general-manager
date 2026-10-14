@@ -1,93 +1,513 @@
-"""Event detection failures that either spam the owner or say nothing."""
+"""Detection and wording failures that either spam the owner, say nothing, or
+send the agent to a tool to find out what happened."""
 
+from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
-import pytest
+from espn_fantasy import ProTeam
+from espn_fantasy.activity import parse_activity
+from espn_fantasy.players import parse_players
+from espn_fantasy.teams import parse_teams
 from espn_fantasy.transactions import parse_transactions
-from fantasy_events.events import TRANSACTION_EXECUTED, Event, executed_transactions
+from fantasy_events.events import (
+    FEED,
+    OFFERS,
+    VOTES,
+    Ending,
+    Names,
+    compose,
+    named_players,
+    offers_ended,
+    passed_over,
+    unannounced,
+    under_review,
+    veto_votes,
+)
+from league_feed import (
+    DRAFT_DATE_CHANGED,
+    FALCONS,
+    HAPPENED_AT,
+    JETS,
+    LINEUP,
+    MEMBER,
+    REVISION_HOURS_CHANGED,
+    RIVAL,
+    RUNNING_BACK,
+    TEAM_DIVISION_CHANGED,
+    TRADE_ACCEPTED,
+    TRADE_EXECUTED,
+    TRADE_OFFERED,
+    TRADE_PROCESSOR,
+    TRADE_VETO_VOTE,
+    WAIVER_ADD,
+    WAIVER_DROP,
+    WIDE_RECEIVER,
+    add_and_drop,
+    feed,
+    message,
+    player,
+    players,
+    record,
+    team,
+    teams,
+    topic,
+)
 
-EXECUTED_CLAIM = "006e2049-fae1-4a9d-ad4b-725b7e0c6d54"
-LATER_CLAIM = "bb95c842-0000-4000-8000-000000000001"
-WITHDRAWN = "c1d2e3f4-0000-4000-8000-000000000002"
-UNANSWERED_OFFER = "d4e5f6a7-0000-4000-8000-000000000003"
+ADDED = 4683243
+DROPPED = 4685307
+SEEN_AT = datetime(2026, 10, 4, 17, 10, tzinfo=UTC)
 
 
-def record(
-    transaction_id: str,
-    *,
-    stage: str = "WAIVER",
-    status: str | None = "EXECUTED",
-    execution_type: str = "EXECUTE",
-) -> dict[str, Any]:
-    return {
-        "id": transaction_id,
-        "type": stage,
-        "status": status,
-        "executionType": execution_type,
-        "teamId": 1,
-        "memberId": "{SWID}",
-        "bidAmount": 0,
-        "isLeagueManager": False,
-        "scoringPeriodId": 3,
-        "proposedDate": 1787292996379,
-        "items": [],
+def read(*topics: dict[str, Any]) -> Any:
+    return parse_activity(feed(*topics))
+
+
+NAMES = Names(
+    teams={
+        one.team_id: one
+        for one in parse_teams(
+            teams(team(1, "Gridiron Ghosts", RIVAL), team(4, "Sandbox", MEMBER))
+        )
+    },
+    players={
+        one.player_id: one
+        for one in parse_players(
+            players(
+                player(ADDED, "Garrett Wilson", position=WIDE_RECEIVER, pro_team=JETS),
+                player(
+                    DROPPED, "Bijan Robinson", position=RUNNING_BACK, pro_team=FALCONS
+                ),
+            )
+        )
+    },
+    pro_teams={
+        JETS: ProTeam(team_id=JETS, abbrev="NYJ", bye_week=9),
+        FALCONS: ProTeam(team_id=FALCONS, abbrev="ATL", bye_week=5),
+    },
+    under_review=(),
+    veto_votes_required=1,
+)
+
+
+def test_a_message_already_seen_is_not_announced_twice() -> None:
+    # The feed returns its recent topics on every poll, so anything that does
+    # not remember what it read announces them every five minutes.
+    pickup = add_and_drop("pickup", team=4, added=ADDED, dropped=DROPPED)
+
+    assert unannounced(read(pickup), {"pickup-add", "pickup-drop"}) == ()
+
+
+def test_a_pickup_is_one_change_naming_both_halves() -> None:
+    (change,) = unannounced(
+        read(add_and_drop("pickup", team=4, added=ADDED, dropped=DROPPED)), set()
+    )
+
+    assert [one.message_id for one in change.messages] == ["pickup-add", "pickup-drop"]
+
+
+def test_claims_and_lineup_changes_wake_nothing() -> None:
+    # A lineup change is the owner's own business.
+    quiet = [
+        topic("claim", message("claim-add", WAIVER_ADD, target=ADDED, to=4)),
+        topic("claim-drop", message("claim-drop", WAIVER_DROP, target=DROPPED, to=4)),
+        topic("lineup", message("lineup", LINEUP, target=ADDED, source=20, to=4)),
+    ]
+
+    assert unannounced(read(*quiet), set()) == ()
+
+
+def test_every_stage_of_a_trade_and_every_setting_wakes_the_agent() -> None:
+    loud = [
+        topic("offer", message("offer", TRADE_OFFERED, target=ADDED, source=4, to=1)),
+        topic(
+            "accept", message("accept", TRADE_ACCEPTED, target=ADDED, source=4, to=1)
+        ),
+        topic("veto", message("veto", TRADE_VETO_VOTE, target=ADDED, source=4, to=1)),
+        topic(
+            "review",
+            message("review", REVISION_HOURS_CHANGED, target=0, to=24),
+            kind="ACTIVITY_SETTINGS",
+        ),
+    ]
+
+    assert len(unannounced(read(*loud), set())) == len(loud)
+
+
+def test_what_wakes_nothing_is_offered_for_recording_and_the_rest_is_not() -> None:
+    # Unrecorded, a lineup change makes every later read page back past it, and
+    # an offer still in the feed when offers start waking the agent arrives as
+    # news.
+    lineup = topic("lineup", message("lineup", LINEUP, target=ADDED, source=20, to=4))
+    pickup = add_and_drop("pickup", team=4, added=ADDED, dropped=DROPPED)
+
+    assert passed_over(read(lineup, pickup), set()) == ("lineup",)
+    assert passed_over(read(lineup, pickup), {"lineup"}) == ()
+
+
+def test_changes_are_announced_oldest_first() -> None:
+    # The feed lists newest first, and the agent reads a list top to bottom.
+    newer = add_and_drop("newer", team=4, added=ADDED, dropped=DROPPED)
+    older = add_and_drop(
+        "older", team=1, added=DROPPED, dropped=ADDED, at=HAPPENED_AT - 60_000
+    )
+
+    changes = unannounced(read(newer, older), set())
+
+    assert [change.messages[0].message_id for change in changes] == [
+        "older-add",
+        "newer-add",
+    ]
+
+
+def test_detection_leaves_marking_seen_to_whoever_delivers() -> None:
+    # A change marked seen before it is delivered is one a failed delivery
+    # loses for good.
+    seen: set[str] = set()
+
+    unannounced(
+        read(add_and_drop("pickup", team=4, added=ADDED, dropped=DROPPED)), seen
+    )
+
+    assert seen == set()
+
+
+def test_a_pickup_names_the_team_and_each_player_as_the_tools_take_them() -> None:
+    # Without the ids the agent has to look the move up before it can act on
+    # it, which is the call this message exists to save.
+    changes = unannounced(
+        read(add_and_drop("pickup", team=4, added=ADDED, dropped=DROPPED)), set()
+    )
+
+    line = compose(changes, seen_at=SEEN_AT, names=NAMES).message.splitlines()[1]
+
+    assert '"Sandbox" (team 4)' in line
+    assert '"Garrett Wilson" (WR, NYJ, 4683243)' in line
+    assert '"Bijan Robinson" (RB, ATL, 4685307)' in line
+    assert line.index("Garrett Wilson") < line.index("Bijan Robinson")
+
+
+def test_an_executed_trade_names_where_each_player_went() -> None:
+    # A leg lost or reversed here is a roster the agent believes a rival has
+    # and it does not.
+    trade = topic(
+        "trade",
+        message("trade-1", TRADE_EXECUTED, target=ADDED, source=1, to=4),
+        message("trade-2", TRADE_EXECUTED, target=DROPPED, source=4, to=1),
+    )
+
+    text = compose(
+        unannounced(read(trade), set()), seen_at=SEEN_AT, names=NAMES
+    ).message
+
+    assert (
+        '"Garrett Wilson" (WR, NYJ, 4683243) from "Gridiron Ghosts" (team 1)'
+        ' to "Sandbox" (team 4)'
+    ) in text
+    assert (
+        '"Bijan Robinson" (RB, ATL, 4685307) from "Sandbox" (team 4)'
+        ' to "Gridiron Ghosts" (team 1)'
+    ) in text
+
+
+def test_a_player_the_read_did_not_return_is_still_named_by_id() -> None:
+    stranger = 9999999
+    changes = unannounced(
+        read(add_and_drop("pickup", team=4, added=stranger, dropped=DROPPED)), set()
+    )
+
+    assert (
+        f"player {stranger}" in compose(changes, seen_at=SEEN_AT, names=NAMES).message
+    )
+
+
+def test_every_player_named_is_read_once() -> None:
+    changes = unannounced(
+        read(
+            add_and_drop("one", team=4, added=ADDED, dropped=DROPPED),
+            add_and_drop("two", team=1, added=DROPPED, dropped=ADDED),
+        ),
+        set(),
+    )
+
+    assert named_players(changes) == (ADDED, DROPPED)
+
+
+def test_the_key_names_the_same_messages_alike_whatever_their_order() -> None:
+    # A retry that built a different key would run a second turn for the same
+    # news while the first is still live.
+    first = add_and_drop("first", team=4, added=ADDED, dropped=DROPPED)
+    second = add_and_drop(
+        "second", team=1, added=DROPPED, dropped=ADDED, at=HAPPENED_AT - 60_000
+    )
+
+    one = compose(unannounced(read(first, second), set()), seen_at=SEEN_AT, names=NAMES)
+    other = compose(
+        unannounced(read(second, first), set()), seen_at=SEEN_AT, names=NAMES
+    )
+    alone = compose(unannounced(read(first), set()), seen_at=SEEN_AT, names=NAMES)
+
+    assert one.key == other.key
+    assert one.key != alone.key
+    assert set(one.subjects[FEED]) == {
+        "first-add",
+        "first-drop",
+        "second-add",
+        "second-drop",
     }
+
+
+REVIEW_ENDS = HAPPENED_AT + 24 * 3_600_000
+TRADED = ((ADDED, 1, 4), (DROPPED, 4, 1))
+
+
+def trade_topic(topic_id: str, message_type_id: int, *, author: str = RIVAL) -> Any:
+    return topic(
+        topic_id,
+        *(
+            message(
+                f"{topic_id}-{player_id}",
+                message_type_id,
+                target=player_id,
+                source=source,
+                to=destination,
+                author=author,
+            )
+            for player_id, source, destination in TRADED
+        ),
+    )
 
 
 def history(*records: dict[str, Any]) -> Any:
     return parse_transactions({"transactions": list(records)})
 
 
-def test_a_transaction_already_seen_is_not_announced_twice() -> None:
-    # The whole history comes back on every poll, so anything that does not
-    # remember what it read announces the season every five minutes.
-    seen = {EXECUTED_CLAIM}
+def reviewing(**actions: str) -> Names:
+    pending = history(
+        record(
+            "offer",
+            "TRADE_ACCEPT",
+            team=4,
+            status="PENDING",
+            moves=TRADED,
+            processed=REVIEW_ENDS,
+            actions=actions,
+        )
+    )
+    return replace(NAMES, under_review=under_review(pending), veto_votes_required=2)
 
-    assert executed_transactions(history(record(EXECUTED_CLAIM)), seen) == ()
+
+def line_for(*topics: Any, names: Names = NAMES) -> str:
+    changes = unannounced(read(*topics), set())
+    return compose(changes, seen_at=SEEN_AT, names=names).message
 
 
-def test_a_transaction_that_appeared_since_the_last_poll_is_announced() -> None:
-    seen = {EXECUTED_CLAIM}
+def test_an_offer_names_who_made_it_and_where_each_player_would_go() -> None:
+    text = line_for(trade_topic("offer", TRADE_OFFERED))
 
-    (event,) = executed_transactions(
-        history(record(EXECUTED_CLAIM), record(LATER_CLAIM)), seen
+    assert 'trade offered by "Gridiron Ghosts" (team 1)' in text
+    assert '"Garrett Wilson" (WR, NYJ, 4683243) from "Gridiron Ghosts" (team 1)' in text
+
+
+def test_an_acceptance_says_when_the_review_ends() -> None:
+    text = line_for(trade_topic("accept", TRADE_ACCEPTED), names=reviewing())
+
+    assert "trade accepted" in text
+    assert "review ends Mon 2026-10-05 17:08 UTC" in text
+
+
+def test_a_vote_short_of_the_threshold_is_read_from_the_tally() -> None:
+    names = reviewing(**{"3": "VETOED", "1": "ACCEPTED"})
+
+    votes = veto_votes(names.under_review or (), set())
+    wake = compose((), (), votes, seen_at=SEEN_AT, names=names)
+
+    assert [vote.team_id for vote in votes] == [3]
+    assert "veto vote by team 3 against a trade under review" in wake.message
+    assert "1 of 2 votes needed, review ends Mon 2026-10-05 17:08 UTC" in wake.message
+    assert wake.subjects == {VOTES: ("offer:3",)}
+
+
+def test_a_vote_already_announced_is_not_announced_again() -> None:
+    names = reviewing(**{"3": "VETOED"})
+
+    assert veto_votes(names.under_review or (), {"offer:3"}) == ()
+
+
+def test_the_deciding_vote_is_the_veto() -> None:
+    text = line_for(trade_topic("veto", TRADE_VETO_VOTE))
+
+    assert 'trade vetoed, the deciding vote by "Gridiron Ghosts" (team 1)' in text
+
+
+def test_a_setting_names_what_changed_and_both_values() -> None:
+    change = topic(
+        "review",
+        message(
+            "review", REVISION_HOURS_CHANGED, target=0, source=24, to=0, author=RIVAL
+        ),
+        kind="ACTIVITY_SETTINGS",
     )
 
-    assert event == Event(
-        kind=TRANSACTION_EXECUTED, subject=LATER_CLAIM, scoring_period=3, version=1
-    )
+    text = line_for(change)
+
+    assert 'league settings changed by "Gridiron Ghosts" (team 1)' in text
+    assert "TRADE_SETTINGS_REVISION_HOURS_CHANGE from 24 to 0" in text
 
 
-def test_a_stage_that_is_not_something_happening_is_not_announced() -> None:
-    # The history carries every stage a record passed through, so a claim the
-    # owner withdrew and an offer nobody has answered are both sitting in it.
-    announced = executed_transactions(
+OWNERS_OFFER = ((ADDED, 4, 1), (DROPPED, 1, 4))
+
+
+def test_the_owners_offer_declined_is_announced() -> None:
+    ended = offers_ended(
         history(
-            record(WITHDRAWN, status="CANCELED", execution_type="CANCEL"),
-            record(UNANSWERED_OFFER, stage="TRADE_PROPOSAL", status="PENDING"),
-            record(EXECUTED_CLAIM),
+            record(
+                "copy", "TRADE_PROPOSAL", team=4, related="offer", moves=OWNERS_OFFER
+            ),
+            record("no", "TRADE_DECLINE", team=1, status="EXECUTED", related="offer"),
         ),
         set(),
+        team_id=4,
     )
 
-    assert [event.subject for event in announced] == [EXECUTED_CLAIM]
+    assert [(one.ending, one.record.transaction_id) for one in ended] == [
+        (Ending.DECLINED, "copy")
+    ]
 
 
-def test_detection_leaves_marking_seen_to_whoever_delivers() -> None:
-    # An event marked seen before it is delivered is one a failed delivery
-    # loses for good.
-    seen: set[str] = set()
+def test_the_owner_turning_an_offer_down_is_not_announced_to_them() -> None:
+    ended = offers_ended(
+        history(
+            record("copy", "TRADE_PROPOSAL", team=1, related="offer", moves=TRADED),
+            record("no", "TRADE_DECLINE", team=4, status="EXECUTED", related="offer"),
+        ),
+        set(),
+        team_id=4,
+    )
 
-    executed_transactions(history(record(EXECUTED_CLAIM)), seen)
-
-    assert seen == set()
+    assert ended == ()
 
 
-@pytest.mark.parametrize("carried", ["kind", "subject", "scoring_period", "version"])
-def test_an_event_says_what_to_go_and_read_rather_than_what_to_conclude(
-    carried: str,
-) -> None:
-    (event,) = executed_transactions(history(record(EXECUTED_CLAIM)), set())
+def test_a_withdrawal_and_a_lapse_are_told_apart_by_who_wrote_them() -> None:
+    ended = offers_ended(
+        history(
+            record("pulled", "TRADE_PROPOSAL", team=1, related="one", moves=TRADED),
+            record(
+                "expired",
+                "TRADE_PROPOSAL",
+                team=4,
+                member=TRADE_PROCESSOR,
+                related="two",
+                moves=OWNERS_OFFER,
+                at=HAPPENED_AT + 1,
+                expires=HAPPENED_AT,
+            ),
+        ),
+        set(),
+        team_id=4,
+    )
 
-    assert getattr(event, carried) is not None
-    assert set(Event.__slots__) == {"kind", "subject", "scoring_period", "version"}
+    assert [one.ending for one in ended] == [Ending.WITHDRAWN, Ending.LAPSED]
+
+
+def test_an_offer_between_two_other_teams_is_not_the_owners_business() -> None:
+    # The history shows another team's offers through their withdrawals.
+    elsewhere = ((ADDED, 1, 3), (DROPPED, 3, 1))
+
+    ended = offers_ended(
+        history(
+            record("pulled", "TRADE_PROPOSAL", team=1, related="x", moves=elsewhere)
+        ),
+        set(),
+        team_id=4,
+    )
+
+    assert ended == ()
+
+
+def test_an_ending_already_announced_is_not_announced_again() -> None:
+    ended = offers_ended(
+        history(record("pulled", "TRADE_PROPOSAL", team=1, related="x", moves=TRADED)),
+        {"pulled"},
+        team_id=4,
+    )
+
+    assert ended == ()
+
+
+def test_an_ending_names_both_teams_and_how_it_ended() -> None:
+    ended = offers_ended(
+        history(
+            record(
+                "expired",
+                "TRADE_PROPOSAL",
+                team=4,
+                member=TRADE_PROCESSOR,
+                related="two",
+                moves=OWNERS_OFFER,
+                expires=HAPPENED_AT,
+            )
+        ),
+        set(),
+        team_id=4,
+    )
+
+    wake = compose((), ended, seen_at=SEEN_AT, names=NAMES)
+
+    assert (
+        'offer from "Sandbox" (team 4) to "Gridiron Ghosts" (team 1) lapsed'
+        in wake.message
+    )
+    assert wake.subjects == {OFFERS: ("expired",)}
+
+
+def test_espn_cancelling_an_offer_before_it_expires_is_not_a_lapse() -> None:
+    ended = offers_ended(
+        history(
+            record(
+                "cancelled",
+                "TRADE_PROPOSAL",
+                team=4,
+                member=TRADE_PROCESSOR,
+                related="two",
+                moves=OWNERS_OFFER,
+                expires=HAPPENED_AT + 3_600_000,
+            )
+        ),
+        set(),
+        team_id=4,
+    )
+
+    assert [one.ending for one in ended] == [Ending.CANCELLED]
+
+
+def test_an_acceptance_with_no_trade_to_match_claims_no_review_state() -> None:
+    # Saying the trade is no longer under review when the match merely failed
+    # would tell the agent something false.
+    text = line_for(trade_topic("accept", TRADE_ACCEPTED))
+
+    assert "review" not in text.replace("trade accepted", "")
+
+
+def test_a_draft_date_change_gives_both_instants_as_times() -> None:
+    change = topic(
+        "draft",
+        message(
+            "draft", DRAFT_DATE_CHANGED, target=0, source=HAPPENED_AT, to=REVIEW_ENDS
+        ),
+        kind="ACTIVITY_SETTINGS",
+    )
+
+    text = line_for(change)
+
+    assert "from Sun 2026-10-04 17:08 UTC to Mon 2026-10-05 17:08 UTC" in text
+
+
+def test_a_team_moved_between_divisions_names_the_team() -> None:
+    change = topic(
+        "division",
+        message("division", TEAM_DIVISION_CHANGED, target=4, source="SBX", to=1),
+        kind="ACTIVITY_SETTINGS",
+    )
+
+    assert 'TEAM_DIVISION_CHANGE: "Sandbox" (team 4) to division 1' in line_for(change)

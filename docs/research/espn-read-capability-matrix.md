@@ -2199,3 +2199,78 @@ only the current week show the same doubling. Why is not established.
 its own after week 1; whether the preseason record equals a weeks 1 to 18 sum,
 since no read before September 15 held every weekly projection; and when a
 completed season's record goes back to the preseason figure Barkley's shows.
+
+### 11.11 A finished week read for every player
+
+**Observed**, October 4, 2026, around noon Eastern, with week 4's Thursday game
+and morning game played and `scoringPeriodId` 4 current. `kona_player_info` at
+`scoringPeriodId` 3, `filterStatus` `["FREEAGENT","WAIVERS","ONTEAM"]` and no
+`limit` returned 1,050 players, about 6.2 MB decoded with
+`filterStatsForTopScoringPeriodIds` at 2, rising to 6.7 MB at 4.
+
+**Observed.** `filterStatsForTopScoringPeriodIds` counts back from the latest
+week each player has a result in, not from the `scoringPeriodId` asked for. At
+a value of 1, 370 players carried both a week 3 projection and a week 3 result;
+at 2, 426 did, and 3 and 4 added none. The 56 missing at 1 had already played
+in week 4.
+
+**Observed.** `onTeamId` is the team holding a player now whatever
+`scoringPeriodId` is asked for: reads at periods 1, 3 and 4 agreed for every
+player. `status` does not. The same 901 unrostered players read `WAIVERS` at
+periods 1 and 3 and `FREEAGENT` at period 4, so only a read at the current
+period says whether an unrostered player is on waivers.
+
+### 11.12 How the feed files a move
+
+**Observed**, October 13, 2026, reading fifty `ACTIVITY_TRANSACTIONS` topics as
+team 4.
+
+**Each move is a topic of its own.** A free-agent pickup is one topic holding
+its `178` and `179`, a trade's execution one topic holding a `244` per player,
+and an offer, an acceptance and a veto vote on the same trade each a separate
+topic.
+
+**A drop names the dropping team in `to`.** `178` and `179` both carry the
+acting team in `to` and no `from`, so the drop's `to` is the team the player
+left. A waiver claim's `180` carries `from` `0`, and its `181` matches `179`.
+
+**`244` carries both ends.** Each message has `from`, `to` and `targetId` for one
+player. Four of the six trades read were written by `TradeTaskProcessor`; the
+other two carry a member's SWID as their author.
+
+### 11.13 What a veto, a decline and a withdrawal leave behind
+
+**Observed**, October 13, 2026, driving trades between teams 4 and 1 with
+`revisionHours: 24` and `vetoVotesRequired: 1`, and reading as team 3, party to
+none of them, and as team 4.
+
+**A veto leaves a team outside the trade only a vote.** While the trade was
+under review, team 3's pending view carried it as a `TRADE_ACCEPT` with
+`processDate` the review end, and its history carried nothing of the trade. Team
+1's veto, the one vote required, emptied team 3's pending view at once. Team 3's
+history still carried nothing, and its feed held the acceptance (`224`) and the
+vote (`236`) and no message saying the trade had ended. Team 4's history gained
+the `TRADE_ACCEPT` / `CANCELED` mirror §7.5 records, with the voter's SWID as
+its author; the `TRADE_VETO` record itself was not in it.
+
+**A vote short of the threshold writes nothing to the feed.** With
+`vetoVotesRequired` raised to 2 and a trade between teams 3 and 1 under review,
+team 3's vote put `"3": "VETOED"` in the tally team 4 and team 3 both read, and
+no `236`. Team 1's vote, the second, ended the trade and wrote one `236` topic
+with team 1's SWID as its author. So `236` marks the veto rather than each vote,
+and a vote that does not decide the trade is in the pending view's tally and
+nowhere else.
+
+**A decline and a withdrawal, as the owner reads them.** Team 1 declining team
+4's offer put two records in team 4's history: a `TRADE_DECLINE` / `EXECUTED`
+with team 1 as its team and no items, and a `TRADE_PROPOSAL` / `CANCELED` copy
+of the offer with team 4 as its team and team 1's SWID as its author. Team 1
+withdrawing its own offer to team 4 put one: the `CANCELED` copy, with team 1 as
+its team and its author. An offer to team 4 sat in team 4's pending view until
+withdrawn. Neither ending reached the feed.
+
+**One feed read carries both topic types.** A `filterType` of
+`["ACTIVITY_TRANSACTIONS", "ACTIVITY_SETTINGS"]` returned both, interleaved by
+date. A settings message carries the new value in `to` and, where ESPN gives
+one, the old in `from`, in the setting's own encoding: hours for `176`, a vote
+count for `177`, an epoch instant for `111`, and for `163` a team abbreviation and a division.

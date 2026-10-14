@@ -7,23 +7,28 @@ is absent.
 """
 
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
 import httpx
 import pytest
-from espn_fantasy import PlayerRead
+from espn_fantasy import Player, PlayerRead, StatKind
 from espn_fantasy.transport import EspnUnavailableError
 from fantasy_data import PageClient
+from fantasy_engine import PeriodResult, Position
 from fantasy_reference import DatasetState, SourceNote
 from fantasy_reference.assembly import (
     NFL_HEADLINES,
     OFFICIAL_INACTIVES,
+    RecentSurprises,
+    Surprise,
     _dataset,
     _headlines,
     _named_players,
     _official_inactives,
     _projection_changes,
+    _surprises,
 )
 from fantasy_reference.tape import material
 from fantasy_state import (
@@ -40,6 +45,7 @@ from sample_league import (
     move,
     pending,
     player,
+    weekly_line,
 )
 
 
@@ -197,3 +203,56 @@ def test_a_player_the_tape_names_is_read_alongside_the_roster() -> None:
     tape = material([filed("trade", move(traded, sender=2, receiver=3))], now=RUN_AT)
 
     assert _named_players(None, pending(claimed), tape) == (traded, claimed)
+
+
+def test_a_surprising_player_is_read_with_the_turn_for_who_holds_him_now() -> None:
+    surprising = player(31, "Surprising Quarterback")
+    finished = PeriodResult(
+        player_id=31, position=Position.QB, projection=2.0, actual=20.0
+    )
+    surprises = RecentSurprises(
+        scoring_period=SCORING_PERIOD - 1,
+        above=(Surprise(surprising, finished),),
+        below=(),
+    )
+
+    assert _named_players(None, None, None, surprises) == (31,)
+
+
+def test_only_a_player_both_projected_and_scored_in_the_period_is_ranked() -> None:
+    finished = SCORING_PERIOD - 1
+
+    def read(player_id: int, projection: float | None, actual: float | None) -> Player:
+        return replace(
+            player(player_id, f"Player {player_id}"),
+            stats=(
+                weekly_line(StatKind.PROJECTION, finished, projection),
+                weekly_line(StatKind.ACTUAL, finished, actual),
+            ),
+        )
+
+    unscored = read(3, 15.0, None)
+    unprojected = read(4, None, 30.0)
+    # An individual defensive player, a position no lineup here starts.
+    unplaced = replace(read(5, 2.0, 30.0), default_position_id=7)
+    pool = PlayerRead(
+        players=(
+            read(1, 10.0, 25.0),
+            read(2, 20.0, 4.0),
+            unscored,
+            unprojected,
+            unplaced,
+        ),
+        scoring_period=finished,
+        age_seconds=0.0,
+    )
+
+    chosen = _surprises(pool, season=installation().season)
+
+    assert chosen.scoring_period == finished
+    assert [(one.player.player_id, one.result.difference) for one in chosen.above] == [
+        (1, 15.0)
+    ]
+    assert [(one.player.player_id, one.result.difference) for one in chosen.below] == [
+        (2, -16.0)
+    ]

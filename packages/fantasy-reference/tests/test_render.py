@@ -4,8 +4,9 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import sample_league
-from espn_fantasy import StatKind, Transaction
+from espn_fantasy import FREE_AGENCY, Player, StatKind, Transaction
 from fantasy_data import Headline, InactiveState, TaggedAthlete
+from fantasy_engine import PeriodResult, Position
 from fantasy_reference import (
     CLOSING,
     OPENING,
@@ -14,7 +15,7 @@ from fantasy_reference import (
     Snapshot,
     SourceNote,
 )
-from fantasy_reference.assembly import PLAYER_FIGURES
+from fantasy_reference.assembly import PLAYER_FIGURES, RecentSurprises, Surprise
 from fantasy_reference.render import render
 from fantasy_reference.tape import CAP, material
 from sample_league import (
@@ -31,6 +32,7 @@ from sample_league import (
 BLOCKS = (
     "LEAGUE",
     "STANDINGS",
+    "RECENT-RESULT SURPRISE",
     "YOUR ROSTER",
     "MATCHUP PERIOD",
     "OUTSTANDING TRANSACTIONS",
@@ -58,7 +60,7 @@ def test_the_same_state_renders_the_same_text() -> None:
 
 
 def test_blocks_run_from_the_season_to_this_turn() -> None:
-    text = render(_with_tape(filed("added", move(11))))
+    text = render(replace(_with_tape(filed("added", move(11))), surprises=_surprises()))
     positions = _positions(text, BLOCKS)
     assert positions == sorted(positions)
 
@@ -500,3 +502,100 @@ def test_the_period_in_play_is_scored_apart_from_the_weeks_before_it() -> None:
 
     assert "pregame proj 18.8, scored 35.3 so far, recent p2 21.0" in text
     assert "p3 35.3" not in text
+
+
+def _surprise(player_id: int, name: str, projection: float, actual: float) -> Surprise:
+    return Surprise(
+        player=sample_league.player(player_id, name),
+        result=PeriodResult(
+            player_id=player_id,
+            position=Position.QB,
+            projection=projection,
+            actual=actual,
+        ),
+    )
+
+
+def _surprises() -> RecentSurprises:
+    return RecentSurprises(
+        scoring_period=2,
+        above=(
+            _surprise(31, "Rival Quarterback", 12.0, 31.5),
+            _surprise(32, "Waived Quarterback", 3.0, 19.0),
+            _surprise(34, "Unclaimed Quarterback", 2.0, 15.0),
+        ),
+        below=(
+            _surprise(33, "Own Quarterback", 22.0, 6.0),
+            _surprise(35, "Unread Quarterback", 20.26, 10.04),
+        ),
+    )
+
+
+def _held_now(
+    player_id: int, name: str, team_id: int, pool_status: str = "ONTEAM"
+) -> Player:
+    one = sample_league.player(player_id, name)
+    return replace(one, on_team_id=team_id, pool_status=pool_status)
+
+
+def _surprising_turn() -> Snapshot:
+    """The players as this turn reads them, which is where who holds each one
+    comes from."""
+    turn = snapshot()
+    assert turn.figures is not None
+    now = (
+        _held_now(31, "Rival Quarterback", 2),
+        _held_now(32, "Waived Quarterback", FREE_AGENCY, "WAIVERS"),
+        _held_now(34, "Unclaimed Quarterback", FREE_AGENCY, "FREEAGENT"),
+        _held_now(33, "Own Quarterback", 1),
+    )
+    return replace(
+        turn,
+        surprises=_surprises(),
+        figures=replace(turn.figures, players=(*turn.figures.players, *now)),
+    )
+
+
+def _surprise_block(turn: Snapshot) -> str:
+    body = render(turn)
+    start = body.index("RECENT-RESULT SURPRISE")
+    return body[start : body.index("\n\n", start)]
+
+
+def test_a_surprise_shows_its_period_who_holds_him_now_and_each_component() -> None:
+    block = _surprise_block(_surprising_turn())
+
+    assert block.startswith("RECENT-RESULT SURPRISE, scoring period 2\n")
+    for line in (
+        'QB "Rival Quarterback", "Away Team": scored 31.5, projected 12.0, +19.5',
+        'QB "Waived Quarterback", on waivers: scored 19.0, projected 3.0, +16.0',
+        'QB "Unclaimed Quarterback", free agent: scored 15.0, projected 2.0, +13.0',
+        'QB "Own Quarterback", your team: scored 6.0, projected 22.0, -16.0',
+    ):
+        assert line in block
+    assert block.index("Above projection:") < block.index("Rival Quarterback")
+    assert block.index("Below projection:") < block.index("Own Quarterback")
+
+
+def test_the_difference_shown_is_the_difference_of_the_figures_shown() -> None:
+    block = _surprise_block(_surprising_turn())
+
+    assert "scored 10.0, projected 20.3, -10.3" in block
+
+
+def test_a_player_this_turn_did_not_read_is_not_given_a_holder() -> None:
+    block = _surprise_block(_surprising_turn())
+
+    assert '"Unread Quarterback", holder not read:' in block
+
+
+def test_a_direction_with_nobody_in_it_says_so() -> None:
+    quiet = replace(_surprising_turn(), surprises=replace(_surprises(), below=()))
+
+    block = _surprise_block(quiet)
+
+    assert block.endswith("Below projection:\nNobody.")
+
+
+def test_no_finished_period_renders_no_surprise_block() -> None:
+    assert "RECENT-RESULT SURPRISE" not in render(snapshot())
