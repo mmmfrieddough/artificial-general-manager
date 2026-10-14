@@ -8,8 +8,27 @@ capability surface is otherwise kept as small as the product allows.
 It contributes one block of system context, which the release places at the
 very top of the system prompt under a header naming it plugin-injected rather
 than workspace content. Two things are in it: the ESPN mechanics core, and then
-the common strategy. It also carries the agent's scheduled jobs, which is the
-one model-visible thing here: the `jobs` tool.
+the common strategy. It also prepends the current fantasy reference to the
+trigger of every turn, and carries the agent's scheduled jobs, which is the one
+model-visible thing here: the `jobs` tool.
+
+## The reference it prepends
+
+A second `before_prompt_build` handler runs `fantasy-reference` and returns what
+it prints as turn context. The runtime puts that ahead of the trigger text in
+the newest message, sends it with every model call of the turn, and writes the
+owner's words alone to the transcript, so neither later turns nor compaction see
+it. The handler runs once per turn rather than per model call, which is what
+keeps the reference one snapshot across tool calls; the next turn renders a new
+one.
+
+It is a handler of its own because the release times handlers out separately
+and drops only the one that overran. A slow ESPN costs the turn its reference
+and not its mechanics.
+
+The block arrives inside a message attributed to the owner, so the fence the
+renderer writes around it is the only thing marking it as data. The release's
+own runtime-context delimiters delete what they wrap rather than marking it.
 
 ## The strategy it carries
 
@@ -63,7 +82,10 @@ compiled system prompt exceeds the runtime's own accounting of it by at least
 what `index.mjs` reports. `infra/assembled-context/README.md` covers that
 reading and what it cannot establish. That subtraction is one figure for every
 plugin contribution, so a second one belongs in what `index.mjs` prints rather
-than in a second number to compare against.
+than in a second number to compare against. The reference is not system
+context, and the probe holds it separately, against the owner's words the
+runtime records beside the trigger. A `fantasy-reference` missing from the
+Gateway's PATH is this failure, logged as `spawn fantasy-reference ENOENT`.
 
 **The agent reaches a module only by name.** It cannot list a directory, so the
 list in the deployed operating contract is its whole route. Given a name that is

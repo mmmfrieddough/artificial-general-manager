@@ -12,9 +12,9 @@ bootstrap cap is injected short while the file on disk stays whole, so the
 source and the injected copy agree with each other and the agent quietly loses
 policy or memory. A workspace the runtime cannot find is replaced by a stock one
 it writes for itself, which is whole and coherent and none of this product. The
-plugin hook that carries the mechanics core and the strategy fails open, leaving
-the turn to complete without them. And a credential that reaches a prompt is not
-repairable afterwards.
+plugin hooks that carry the mechanics core, the strategy, and the current
+fantasy reference fail open, leaving the turn to complete without them. And a
+credential that reaches a prompt is not repairable afterwards.
 
 ## What it reads
 
@@ -24,7 +24,7 @@ Everything comes from the records the runtime writes for a turn, under
 | Record | What it supplies |
 | --- | --- |
 | `agents/<agent>/agent/openclaw-agent.sqlite`, `session_nodes` | the session's id, the runtime's own report of what it injected, and the token budget it planned against |
-| the same database, `trajectory_runtime_events` | the compiled system prompt, messages, tool schemas, trigger, and the provider-reported prompt tokens |
+| the same database, `trajectory_runtime_events` | the compiled system prompt, messages, tool schemas, trigger, the owner's words the trigger was built on, and the provider-reported prompt tokens |
 
 The database is opened read-only and not immutable: the store runs in WAL mode,
 and an immutable open ignores the write-ahead log, which is where the turn just
@@ -75,6 +75,15 @@ a file's own headings are indistinguishable from the one delimiting it.
   Gateway, so this also covers the Gateway declining to start the hook at all,
   which it does for a non-bundled plugin not granted conversation access.
 
+- **The current fantasy reference reached the trigger.** Its handler fails open
+  like the system context's, and is the only thing prepended to the trigger, so
+  the compiled trigger has to be longer than the owner's words the runtime
+  records apart from it. The recorder redacts text it takes for malformed JSON,
+  and a quoted name followed by a colon is enough, so most references leave a
+  placeholder in place of the trigger. A placeholder where the owner's words
+  alone were recorded whole is taken as the reference having arrived, with its
+  length unknown.
+
 - **The measured total sits within the route's prompt budget**, which is the
   budget minus the reserve the runtime applies before compaction. The release
   reports a cached prefix apart from its input tokens, so the total counts both.
@@ -89,8 +98,10 @@ marker in its place, carrying the length it replaced. The compiled prompt is
 past that cap on every turn, because it carries the plugin's block, so the
 bootstrap reading holds on the runtime's counts alone, the credential search
 reports as not established rather than as passing, and the artifact carries no
-assembled text. Searching a prompt past the cap needs a capture of the request
-itself (`docs/archive/openclaw-assembled-context-and-route-budget.md` §2.1).
+assembled text. A large league's reference takes the trigger past the same cap,
+and its marker's count is what the reference reading uses. Searching a prompt
+past the cap needs a capture of the request itself
+(`docs/archive/openclaw-assembled-context-and-route-budget.md` §2.1).
 
 There is no wake file to account for. The release stopped reading one, so
 nothing names it on any turn and the wake's procedure is a skill any turn can
