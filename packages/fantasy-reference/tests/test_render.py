@@ -450,7 +450,16 @@ def test_a_busy_week_carries_the_newest_moves_and_counts_the_rest() -> None:
 
     assert "Lineman 9." in block
     assert "Lineman 10." not in block
-    assert "2 older move(s) are not shown." in block
+    assert "2 older move(s) filed by a defense's club alone are not shown." in block
+
+
+def test_a_move_naming_a_shown_player_outlasts_a_busy_defense() -> None:
+    noise = (
+        _filed_move(f"Signed DT Lineman {index}.", club_id=2) for index in range(12)
+    )
+    block = _moves_block(*noise, _filed_move("Released QB Starting Quarterback."))
+
+    assert "Released QB Starting Quarterback." in block
 
 
 def _with_tape(*history: Transaction) -> Snapshot:
