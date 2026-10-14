@@ -1,7 +1,6 @@
 """NFL signings, releases, trades and list moves, as ESPN files them.
 
-ESPN files one entry per club per day, in the club's own words, naming each
-player with his position. It is not a complete ledger: a move ESPN did not
+ESPN files one entry per club per day, naming each player with his position. It is not a complete ledger: a move ESPN did not
 file is absent, and the entry's day is the only time it carries.
 """
 
@@ -22,8 +21,8 @@ _PAGE = 1000
 entry per club per day can reach."""
 
 _FILING_ZONE = ZoneInfo("America/Los_Angeles")
-"""ESPN stamps each entry 07:00Z, which is midnight here, so this is the
-calendar its days are counted in."""
+"""The calendar ESPN dates entries in. It stamps each at midnight here, which
+is always the same date in UTC, so a stamp's UTC date is its day."""
 
 TRANSACTION_WINDOW = timedelta(days=7)
 """How far back an entry is still recent: one fantasy week, today included."""
@@ -69,7 +68,7 @@ def _transaction(entry: Any) -> NflTransaction | None:
     if when is None:
         return None
     return NflTransaction(
-        day=when.astimezone(_FILING_ZONE).date(),
+        day=when.date(),
         club_id=int(club_id),
         club=club,
         description=description,

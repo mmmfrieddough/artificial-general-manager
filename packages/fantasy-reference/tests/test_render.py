@@ -414,8 +414,6 @@ def test_a_move_naming_a_shown_player_at_his_position_is_carried() -> None:
 
 
 def test_a_namesake_at_another_position_is_not_taken_for_him() -> None:
-    """Two NFL players can share a name, and the position the club files is
-    what tells the one a fantasy roster holds from the one it does not."""
     block = _moves_block(_filed_move("Released LB Starting Quarterback."))
 
     assert "Starting Quarterback." not in block

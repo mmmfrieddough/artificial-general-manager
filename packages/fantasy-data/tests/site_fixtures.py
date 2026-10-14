@@ -1,5 +1,5 @@
-"""Depth chart and transaction bodies in the shape ESPN's Site host served on
-October 14, 2026, trimmed to what the readers look at."""
+"""Depth chart and transaction bodies in the shape ESPN's Site host serves,
+trimmed to what the readers look at."""
 
 import json
 from typing import Any

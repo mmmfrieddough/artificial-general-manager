@@ -775,7 +775,7 @@ def _concerning(
     moves: Sequence[NflTransaction], figures: Mapping[int, Player]
 ) -> list[NflTransaction]:
     """The moves naming a player the reference shows, or filed by the club of
-    a defense it shows."""
+    a defense it shows. ESPN ids a team defense negatively."""
     clubs = {player.pro_team_id for player in figures.values() if player.player_id < 0}
     names = [
         pattern for pattern in map(_filed_name, figures.values()) if pattern is not None
