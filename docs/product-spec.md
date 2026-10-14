@@ -1303,9 +1303,6 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   may state its intended default in the request so that silence executes a
   disclosed action rather than a silent one, bounded to reversible lineup
   changes and never to drops, FAAB, or trades.
-- Irreversible actions warrant a stricter bar than reversible
-  ones. A lineup change can be undone; a dropped player claimed by another team
-  cannot.
 - Approval must be accepted only from the owner's authorized Telegram identity/chat.
 - The system should record the recommendation, approval, attempted write, autonomy-policy basis where applicable, and result in non-secret operational logs where practical.
 - A global mechanism must be able to disable all ESPN write tools for testing or unexpected behavior.

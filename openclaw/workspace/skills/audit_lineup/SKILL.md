@@ -22,7 +22,7 @@ Run it when the owner asks, when a lineup check comes due, and whenever somethin
 
 3. Where the only body left for a seat is somebody ESPN publishes no projection for, the optimizer will leave that seat empty rather than seat a player it cannot compare against. Ask for the lineup that requires him, and say he is there because nothing else could go there rather than implying a comparison you did not make. Where instead he holds or could take a seat somebody else could also take, that is the finding: say the lineup is the best the published figures support rather than an optimum.
 
-4. A negative projection is the rare case where an empty seat is the better answer. A low positive number still beats zero, and do not bench a player projected to score in order to clinch a matchup. A change worth no points is still worth making where it keeps a seat swappable for longer; one that gains neither is churn, and the lineup stays as it is.
+4. A negative projection is the rare case where an empty seat is the better answer. A low positive number still beats zero, and do not bench a player projected to score in order to clinch a matchup. A change worth no points is still worth making where it keeps a seat swappable for longer.
 
 5. Price the lineup you would field without each selected player who might not play, in one call alongside the optimum it prices against and any lineup the owner has directed. That is what says whether the doubt matters: where the replacement costs almost nothing, the decision is nearly free and does not need watching, and where the replacement is himself unprojected the comparison comes back unpriced rather than free.
 

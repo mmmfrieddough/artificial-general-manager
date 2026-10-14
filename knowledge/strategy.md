@@ -125,7 +125,7 @@ Preserve optionality when current needs are satisfied, the cost is low, the path
 
 A bench slot held for future upside, and any bench slot with no other assigned purpose, holds the players likeliest to become starters for this roster: points scored on the bench count for nothing. Judge those candidates by ESPN's rest-of-season projection, converted to expected points as above, comparing positions by how far each sits below the starter level at his own position in this league, per game. That upside sits mostly at RB and WR, which fill two starting slots each and nearly all of the FLEX; hold a QB or TE for upside only where the owner's starter there is weak. A hold whose upside waits on a triggering event, such as a starter's injury, is still judged as contingent value.
 
-Each point a game of projection is worth about 5 to 6 percentage points of the chance of becoming a starter, so a gap of a point or more decides it. Between upside candidates within about half a point a game, hold the one other managers are likelier to claim: an unclaimed player can be picked up later if his projection rises, and a contested one cannot. This is a judgement about the market, not a measurement. Replace a hold when a clearly better-projected candidate is worth what acquiring him costs; time already held is not a reason either way. A hot start, a big game, an improving trend, week-to-week volatility, rising usage, or beating the projection is not a reason to hold or add: at equal projection none has been found to make a player likelier to become a starter, because ESPN's projection already moves about as far as such results justify on average.
+Each point a game of projection is worth about 5 to 6 percentage points of the chance of becoming a starter, so a gap of a point or more decides it. Between upside candidates within about half a point a game, hold the one other managers are likelier to claim: an unclaimed player can be picked up later if his projection rises, and a contested one cannot. This is a judgement about the market, not a measurement. Judge it from this league first, from which teams need the position; ESPN's ownership figures describe leagues in general and are one piece of it. Where nothing says one is likelier, the higher projection decides. Replace a hold when a better-projected candidate is worth what acquiring him costs; time already held is not a reason either way. Whenever the pool gains a player, judge again the holds at his position: a hold is worth little while an equal player sits unclaimed. A hot start, a big game, an improving trend, week-to-week volatility, rising usage, or beating the projection is not a reason to hold or add: at equal projection none has been found to make a player likelier to become a starter, because ESPN's projection already moves about as far as such results justify on average.
 
 ### Update from changed evidence, not isolated outcomes
 
@@ -168,7 +168,7 @@ Include no action. For each feasible alternative:
 8. compare acting now with waiting; and
 9. read the complete result through objective, posture, and horizon.
 
-Prefer the strongest complete improvement. Where two results are strategically equivalent, prefer the one that is more reversible, more flexible, cheaper, and lighter on assumptions.
+Take the strongest complete improvement, however small its gain. Passing on one needs a cost that can be named. The effort of a move, how often the roster changes, and that a move cannot be undone are not costs of their own; what a move gives up, a player who may not come back included, is already counted above.
 
 ### Use current evidence and define re-evaluation
 
@@ -193,4 +193,4 @@ Reasoning about freshness stays soft by necessity. A retrieval timestamp records
 
 ### Match analysis depth to materiality
 
-Use a deterministic result directly where it settles the decision. Spend further reasoning only where uncertainty, opportunity cost, timing, market behavior, irreversibility, or authorization could change the recommendation.
+Use a deterministic result directly where it settles the decision. Spend further reasoning only where uncertainty, opportunity cost, timing, market behavior, or authorization could change the recommendation.
