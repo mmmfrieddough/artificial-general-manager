@@ -1,6 +1,7 @@
 """Replay the staleness check over one played week of the recorder's log, and
 set each game's verdicts beside the pass in which its players visibly
-absorbed it."""
+absorbed it. The log's first poll after each final whistle stands in for that
+game's snapshot."""
 
 import argparse
 import bisect
@@ -56,6 +57,7 @@ class Played:
     """One player's line from the played week."""
 
     team: int
+    position: int
     projected_points: float
     points: float
     projected: dict[str, float]
@@ -151,6 +153,7 @@ def played(season: int, week: int, current: int) -> dict[int, Played]:
             continue
         out[player["id"]] = Played(
             team=result.get("proTeamId") or player["proTeamId"],
+            position=player["defaultPositionId"],
             projected_points=projection["appliedTotal"],
             points=result["appliedTotal"],
             projected=projection["stats"],
@@ -208,6 +211,11 @@ class Log:
             if line:
                 return float(line[0])
         return None
+
+    def snapshot(self, end: float) -> float | None:
+        """The first poll at or after a final whistle."""
+        i = bisect.bisect_left(self.polls, end)
+        return self.polls[i] if i < len(self.polls) else None
 
     def passes(self, start: float, stop: float) -> list[float]:
         counts: dict[float, int] = defaultdict(int)
@@ -292,13 +300,49 @@ def absorptions(
     return absorbed
 
 
+def kickers_moved(
+    games: list[Fixture],
+    players: dict[int, Played],
+    log: Log,
+    start: float,
+    stop: float,
+) -> dict[str, float]:
+    """The first pass after each game's final whistle by which every one of
+    its kickers had moved since his snapshot."""
+    moved: dict[str, float] = {}
+    for when in log.passes(start, stop):
+        for g in games:
+            snapshot = log.snapshot(g.end) if g.end else None
+            if g.name in moved or snapshot is None or snapshot >= when:
+                continue
+            kept = [
+                (log.coming_points(p, snapshot), log.coming_points(p, when + 30))
+                for p, line in players.items()
+                if line.team in g.teams and line.position == staleness.KICKER
+            ]
+            pairs = [(a, b) for a, b in kept if a is not None and b is not None]
+            if pairs and all(abs(b - a) > 0.005 for a, b in pairs):
+                moved[g.name] = when
+    return moved
+
+
 def replayed(
-    games: list[Fixture], players: dict[int, Played], log: Log, when: float
+    games: list[Fixture],
+    players: dict[int, Played],
+    log: Log,
+    when: float,
+    snapshotted: set[str],
 ) -> list[Any]:
-    """The week's games as a read at `when` would have shown them."""
+    """The week's games as a read at `when` would have shown them, with
+    snapshots for the games in `snapshotted` once they were taken."""
     out = []
     for g in games:
+        ended = g.end if g.end is not None and g.end <= when else None
+        snapshot = log.snapshot(ended) if ended and g.name in snapshotted else None
+        if snapshot is not None and snapshot > when:
+            snapshot = None
         lines: dict[str, list[Any]] = {TARGETS: [], CARRIES: []}
+        kickers = []
         for player, line in players.items():
             if line.team not in g.teams:
                 continue
@@ -311,12 +355,25 @@ def replayed(
                             line.projected.get(stat, 0.0),
                             line.actual.get(stat, 0.0),
                             coming,
+                            log.coming(player, snapshot, stat) if snapshot else None,
                         )
                     )
-        ended = g.end if g.end is not None and g.end <= when else None
+            if snapshot and line.position == staleness.KICKER:
+                then, now = (
+                    log.coming_points(player, snapshot),
+                    log.coming_points(player, when),
+                )
+                if then is not None and now is not None:
+                    kickers.append(staleness.Kicker(then, now))
         out.append(
             staleness.Game(
-                g.name, g.kickoff, ended, tuple(lines[TARGETS]), tuple(lines[CARRIES])
+                g.name,
+                g.kickoff,
+                ended,
+                tuple(lines[TARGETS]),
+                tuple(lines[CARRIES]),
+                snapshot,
+                tuple(kickers),
             )
         )
     return out
@@ -330,6 +387,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", help="the recorder's projections.sqlite3")
     parser.add_argument("week", type=int, help="the played week to replay")
+    parser.add_argument(
+        "--drop-snapshots",
+        type=float,
+        default=0.0,
+        metavar="SHARE",
+        help="the share of games, chosen at random, judged without a snapshot",
+    )
     args = parser.parse_args()
 
     current = recorder.fetch(recorder.GAME)["currentSeason"]
@@ -339,47 +403,65 @@ def main() -> None:
     log = Log(args.database, season, args.week)
     start = min(g.kickoff for g in games)
     stop = max(g.end or start for g in games) + 48 * 3600
+    names = [g.name for g in games]
+    dropped = set(
+        random.Random(0).sample(names, round(args.drop_snapshots * len(names)))
+    )
 
     absorbed = absorptions(log, players, games, start, stop)
+    moved = kickers_moved(games, players, log, start, stop)
 
     fresh: dict[str, float] = {}
-    settled: dict[str, float] = {}
-    unclear = 0
+    kicker_fresh: dict[str, float] = {}
+    settled: float | None = None
+    unclear = kicker_unclear = 0
     when = start
     while when <= stop:
-        replay = replayed(games, players, log, when)
+        replay = replayed(games, players, log, when, set(names) - dropped)
+        kickers = staleness.kicker_verdicts(replay, when)
         for name, (state, _) in staleness.verdicts(replay, when).items():
             if next(g for g in games if g.name == name).kickoff > when:
                 continue
             if state in ("likely fresh", "settled"):
                 fresh.setdefault(name, when)
-            if state == "settled":
-                settled.setdefault(name, when)
-            elif state == "unclear":
-                unclear += 1
+            if state == "settled" and settled is None:
+                settled = when
+            unclear += state == "unclear"
+            if kickers[name][0] in ("likely fresh", "settled"):
+                kicker_fresh.setdefault(name, when)
+            kicker_unclear += kickers[name][0] == "unclear"
         when += STEP
 
-    early = 0
+    early = kicker_early = 0
     print(
         f"{'game':<9} {'final whistle':>24} {'absorbed in pass':>24}"
-        f" {'first likely fresh':>24} {'settled':>24}"
+        f" {'first likely fresh':>24} {'kickers moved in pass':>24}"
+        f" {'kickers likely fresh':>24}"
     )
     for g in games:
         seen, called = absorbed.get(g.name), fresh.get(g.name)
-        done = settled.get(g.name)
-        note = ""
+        kicked, kicker_called = moved.get(g.name), kicker_fresh.get(g.name)
+        notes = [] if g.name in dropped else ["snapshot"]
         if seen and called and called < seen - 60:
             early += 1
-            note = "  EARLY"
+            notes.append("EARLY")
+        if kicked and kicker_called and kicker_called < kicked - 60:
+            kicker_early += 1
+            notes.append("KICKERS EARLY")
         print(
             f"{g.name:<9} {label(g.end) if g.end else 'unfinished':>24}"
             f" {label(seen) if seen else 'none clear':>24}"
             f" {label(called) if called else 'never':>24}"
-            f" {label(done) if done else 'never':>24}{note}"
+            f" {label(kicked) if kicked else 'none clear':>24}"
+            f" {label(kicker_called) if kicker_called else 'never':>24}"
+            f"  {' '.join(notes)}"
         )
-    print(f"\nlikely fresh before the game's absorbing pass: {early}")
+    print(f"\nsettled: {label(settled) if settled else 'never'}")
+    print(f"likely fresh before the game's absorbing pass: {early}")
+    print(f"kickers likely fresh before their own pass: {kicker_early}")
     print(
-        f"replayed verdicts left unclear: {unclear} (one per game every {STEP // 60} min)"
+        f"replayed verdicts left unclear, one per game every {STEP // 60} min:"
+        f" {unclear}, and {kicker_unclear} for kickers"
     )
 
 

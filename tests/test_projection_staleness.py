@@ -28,13 +28,27 @@ def staleness() -> ModuleType:
     return module
 
 
-def game(staleness: ModuleType, name: str, end: float | None, absorbed: bool) -> object:
+def game(
+    staleness: ModuleType,
+    name: str,
+    end: float | None,
+    absorbed: bool,
+    snapshot: float | None = None,
+    kickers: tuple[object, ...] = (),
+) -> object:
     lines = []
     for team in (1, 2):
         for projected, actual, noise in zip(PROJECTED, ACTUAL, UNRELATED):
-            coming = (projected + actual) / 2 if absorbed else projected + noise
-            lines.append(staleness.Line(team, projected, actual, coming))
-    return staleness.Game(name, NOW - 4 * HOUR, end, tuple(lines), tuple(lines))
+            then = projected + noise
+            coming = (projected + actual) / 2 if absorbed else then
+            lines.append(
+                staleness.Line(
+                    team, projected, actual, coming, then if snapshot else None
+                )
+            )
+    return staleness.Game(
+        name, NOW - 4 * HOUR, end, tuple(lines), tuple(lines), snapshot, kickers
+    )
 
 
 def test_a_game_over_but_not_yet_absorbed_is_likely_stale(
@@ -97,10 +111,83 @@ def test_a_later_game_is_not_absorbed_before_an_earlier_unabsorbed_one(
     assert verdicts["late"][0] == "likely stale"
 
 
-def test_a_kicker_is_unclear_until_the_week_settles(staleness: ModuleType) -> None:
+def test_a_snapshot_game_is_judged_by_the_change_since_its_snapshot(
+    staleness: ModuleType,
+) -> None:
     later = staleness.Game("later", NOW + HOUR, None, (), ())
-    first = staleness.verdicts([game(staleness, "g", NOW - HOUR, True), later], NOW)
-    settled = staleness.verdicts([game(staleness, "g", NOW - HOUR, True)], NOW)
-    assert staleness.for_position(first["g"], staleness.KICKER)[0] == "unclear"
-    assert staleness.for_position(first["g"], 3)[0] == "likely fresh"
-    assert staleness.for_position(settled["g"], staleness.KICKER)[0] == "settled"
+    end = NOW - 3 * HOUR
+    fresh = staleness.verdicts([game(staleness, "g", end, True, end + 300), later], NOW)
+    stale = staleness.verdicts(
+        [game(staleness, "g", end, False, end + 300), later], NOW
+    )
+    assert fresh["g"][0] == "likely fresh"
+    assert fresh["g"][1].endswith("snapshot")
+    assert stale["g"][0] == "likely stale"
+
+
+def test_a_snapshot_taken_too_long_after_the_whistle_is_ignored(
+    staleness: ModuleType,
+) -> None:
+    """Shares that lean toward the result yet have not moved since the
+    snapshot: absorbed by the one read, not absorbed by the snapshot."""
+    lines = []
+    for team in (1, 2):
+        for projected, actual in zip(PROJECTED, ACTUAL):
+            coming = (projected + actual) / 2
+            lines.append(staleness.Line(team, projected, actual, coming, coming))
+    end = NOW - 3 * HOUR
+    later = staleness.Game("later", NOW + HOUR, None, (), ())
+
+    def judged(snapshot: float) -> tuple[str, str]:
+        g = staleness.Game(
+            "g", end - 3 * HOUR, end, tuple(lines), tuple(lines), snapshot
+        )
+        verdict: tuple[str, str] = staleness.verdicts([g, later], NOW)["g"]
+        return verdict
+
+    soon, late = judged(end + 300), judged(end + 2 * HOUR)
+    assert soon[0] == "likely stale" and soon[1].endswith("snapshot")
+    assert late[0] == "likely fresh" and late[1].endswith("one read")
+
+
+def test_a_game_its_own_snapshot_says_was_passed_over_is_unclear(
+    staleness: ModuleType,
+) -> None:
+    early, late = NOW - 6 * HOUR, NOW - 3 * HOUR
+    verdicts = staleness.verdicts(
+        [
+            game(staleness, "early", early, False, early + 300),
+            game(staleness, "late", late, True, late + 300),
+        ],
+        NOW,
+    )
+    assert verdicts["early"][0] == "unclear"
+    assert verdicts["late"][0] == "likely fresh"
+
+
+def test_a_kicker_without_snapshots_is_unclear_until_the_week_settles(
+    staleness: ModuleType,
+) -> None:
+    later = staleness.Game("later", NOW + HOUR, None, (), ())
+    first = staleness.kicker_verdicts(
+        [game(staleness, "g", NOW - HOUR, True), later], NOW
+    )
+    settled = staleness.kicker_verdicts([game(staleness, "g", NOW - HOUR, True)], NOW)
+    assert first["g"][0] == "unclear"
+    assert settled["g"][0] == "settled"
+
+
+def test_a_kicker_is_likely_fresh_once_most_kickers_have_moved(
+    staleness: ModuleType,
+) -> None:
+    later = staleness.Game("later", NOW + HOUR, None, (), ())
+    end = NOW - 3 * HOUR
+
+    def kicker(moved: bool) -> tuple[str, str]:
+        kickers = (staleness.Kicker(8.0, 8.4 if moved else 8.0),) * 2
+        g = game(staleness, "g", end, True, end + 300, kickers)
+        verdict: tuple[str, str] = staleness.kicker_verdicts([g, later], NOW)["g"]
+        return verdict
+
+    assert kicker(True)[0] == "likely fresh"
+    assert kicker(False)[0] == "unclear"
