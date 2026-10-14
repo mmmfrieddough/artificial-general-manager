@@ -342,11 +342,15 @@ def test_a_starter_nobody_published_a_number_for_keeps_his_seat() -> None:
     assert best.recommended_gain == 1.0
 
 
-def test_a_starter_on_a_bye_is_benched_rather_than_kept_as_unknown() -> None:
+@pytest.mark.parametrize("published", [None, 7.42], ids=["empty", "figure"])
+def test_a_starter_on_a_bye_is_benched_whatever_was_published(
+    published: float | None,
+) -> None:
     # ESPN attaches an empty projection to a player on a bye, which reads as no
-    # figure at all. Kept as unknown, he would hold his seat and score nothing.
+    # figure at all, and has been seen publishing a real one for a defence on
+    # its bye. Either way he holds a seat that scores nothing.
     on_bye = tuple(
-        replace(player, game=None, projection=None)
+        replace(player, game=None, projection=published)
         if player.player_id == WR1
         else player
         for player in ROSTER

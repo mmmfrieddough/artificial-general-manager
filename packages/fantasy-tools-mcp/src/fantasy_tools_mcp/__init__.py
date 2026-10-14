@@ -2048,9 +2048,9 @@ def build_server(
         for him are all read here, against the scoring period in progress. That
         projection is the only thing a lineup is scored on and there is no
         substitute for it, except that a player whose club has no game this
-        period, on a bye, is scored zero. A player on injured reserve is
-        activated by a roster move rather than placed by a lineup change and is
-        left out.
+        period is scored zero and benched, whatever ESPN published for him. A
+        player on injured reserve is activated by a roster move rather than
+        placed by a lineup change and is left out.
 
         A player whose game has started is left exactly where he is, in his
         slot or on the bench, and so is a starter ESPN publishes no projection
