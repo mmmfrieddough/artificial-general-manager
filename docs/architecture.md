@@ -247,7 +247,8 @@ Responsibilities:
   signals for the teams ahead;
 - recent-result surprise: per-player actual-versus-in-force-projection
   difference for one scoring period, two-tailed selection of the largest
-  departures in each direction, and ownership tagging, emitting actual,
+  departures in each direction scaled by the miss usual for the position and
+  projection, and ownership tagging, emitting actual,
   projection, and difference as separate components and never a composite
   score;
 - unattended plan evaluation under ADR 0034: expiry, precondition checks, and
@@ -326,31 +327,6 @@ detected from one source, so no two views of the same move are ever matched.
 The transaction history is read only for the outcomes of offers to or by the
 owner, which never reach the feed; it answers for one scoring period per
 request, where the feed has no week boundary.
-
-#### Waiver processing window
-
-Under Standard waivers ESPN processes claims in a nightly task due at 03:00
-Eastern, which finishes anywhere from seconds to about three quarters of an hour later;
-`docs/research/espn-scheduling-inputs.md` carries the measured band. `status.waiverProcessStatus` holds the latest run that processed a claim, and a
-change in it, not a clock, is the event. Events
-polls at a raised cadence across the band so the entry is seen soon after it
-appears.
-
-Covering the full window is affordable and requires no prior observation: at a
-roughly ninety-second cadence it is on the order of eighty additional requests
-per night, small against the request budget. Narrowing the
-window to an observed band is a later request-economy optimization and is not
-a prerequisite for the capability.
-
-Whether processing exposes a detectable **start** is unknown and materially
-useful if it does, because a start signal converts a blind race into a warm-up
-window in which state can be pre-fetched and an action staged. Claims must
-resolve sequentially within a league, since each claim's legality depends on
-prior outcomes, so an ordering exists; whether it is externally observable is
-not established. Events records the timestamps of waiver-related state
-transitions across the window from first operation so that the question is
-answerable from the first weeks of real data. This is instrumentation only; no
-initial behavior depends on the answer.
 
 ### 3.7 Versioned OpenClaw workspace
 
@@ -750,6 +726,7 @@ fantasy-data-mcp ───imports──> fantasy-data + fantasy-state compositio
 fantasy-tools-mcp ─imports──> fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
 fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
+                              + fantasy-engine
 every service ─────imports──> fantasy-telemetry
 every *-mcp adapter ─imports──> fantasy-mcp
 
@@ -2130,7 +2107,7 @@ still fires the reconciliation tick and OpenClaw still accepts it is proven only
 as often as the tick runs, which is why ADR 0039 moves the tick default to
 six-hourly. One check carries everything: the collector reads the tick's last
 run from the scheduler's own record, and `tick overdue` is a failure reason like
-any other (ADR 0088). A process that accepts the tick but cannot complete a
+any other (ADR 0091). A process that accepts the tick but cannot complete a
 turn is visible only where the credential alarms catch its cause; this is
 accepted rather than solved.
 

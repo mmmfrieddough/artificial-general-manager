@@ -1,4 +1,4 @@
-# ADR 0088: The wake's liveness is read from the scheduler's own record
+# ADR 0091: The wake's liveness is read from the scheduler's own record
 
 **Status:** Accepted; amends ADR 0039
 **Date:** October 4, 2026
