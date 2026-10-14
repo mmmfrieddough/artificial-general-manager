@@ -60,13 +60,15 @@ def test_a_rolling_claim_lands_the_owner_last_and_every_team_behind_passes() -> 
     ] == [BEHIND]
 
 
-def test_a_reset_claim_moves_nobody() -> None:
-    # Position is not a resource here, so a displacement cost read off this
-    # would be counting a price the league never charges.
+def test_a_reset_claim_lands_the_owner_last_too() -> None:
+    # The weekly rebuild limits how long the place stays lost; it does not
+    # spare the claimant the drop, which the run applies before his next claim.
     order = waiver_order(ORDER, team_id=OWNER, model=WaiverOrderModel.RESET)
 
-    assert order.rank_after_claim is None
-    assert not any(position.passed_by_claim for position in order.positions)
+    assert order.rank_after_claim == 3
+    assert [
+        position.team_id for position in order.positions if position.passed_by_claim
+    ] == [BEHIND]
 
 
 def test_a_claim_from_last_place_costs_nothing_under_the_rolling_model() -> None:

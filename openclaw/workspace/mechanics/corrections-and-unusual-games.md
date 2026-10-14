@@ -54,8 +54,9 @@ the LM's manual score adjustment, available in LM H2H points leagues
 3. The NFL or ESPN revises, up to seven days out.
 4. The system's in-season correction deadline passes on the Saturday following
    the game's week.
-5. Standings, seeding, and waiver order refresh overnight, normally by
-   3 a.m. ET (`MECH-SCHD`).
+5. Standings, seeding, and waiver order update at the nightly run, due at
+   3 a.m. ET and landing as late as about 3:50 a.m. ET (`MECH-SCHD`)
+   [observed].
 
 Statistics from a resumed suspended game may not appear immediately and land
 overnight after the game concludes.
@@ -82,9 +83,9 @@ documented remedy is for the LM to reverse the manual adjustment.
 
 **Platform unavailability is scheduled, not exceptional.** Fantasy Football may
 be inaccessible daily from 4 a.m. to 7 a.m. ET, and on Wednesdays from 4 a.m.
-to 10 a.m. ET. Both windows open at 4 a.m. ET, inside the 3-to-5
-a.m. band ESPN gives for waiver processing, so a run and an outage can overlap
-[inferred].
+to 10 a.m. ET. Both windows open at 4 a.m. ET, after the nightly
+run, which has landed by about 3:50 a.m. ET each time it has been seen
+[observed].
 
 ## Edge cases
 

@@ -21,9 +21,9 @@ from espn_fantasy import (
 )
 
 WINDOW = timedelta(days=14)
-"""How far back the tape reaches. Two scoring periods covers the waiver run
-that has just processed and the one before it, which is as far back as a claim,
-a drop, or a rival's trade still bears on what to do this week."""
+"""How far back the tape reaches. Two scoring periods covers this week's
+nightly waiver runs and last week's, which is as far back as a claim, a drop, or
+a rival's trade still bears on what to do this week."""
 
 CAP = 40
 """The most moves the tape carries, newest kept. A busy waiver week in a full

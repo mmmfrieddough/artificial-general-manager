@@ -1513,8 +1513,9 @@ def build_server(
         a figure there is no evidence the league spends one. `waiver_hours` is
         how long a player sits, a duration and not an hour of day. When a
         claim processes is not a setting: `espn_get_league_overview` reports
-        the next waiver run. `waiver_order_reset` false is not a fixed order:
-        it is the setting under which a claiming team drops to last.
+        the next waiver run. A claiming team drops to last whichever way
+        `waiver_order_reset` is set; true also rebuilds the order from the
+        reverse of the playoff seeding as each fantasy week opens.
         `matchup_limit_per_scoring_period` says which of the two windows an
         acquisition cap is spent over, and they differ wherever a matchup
         covers more than one week.

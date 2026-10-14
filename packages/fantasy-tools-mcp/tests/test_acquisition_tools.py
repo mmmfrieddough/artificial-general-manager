@@ -127,13 +127,14 @@ def test_the_order_is_read_off_the_teams_rather_than_off_the_standings() -> None
     assert not place(context["order"], TEAM_ID)["claims_first"]
 
 
-@pytest.mark.usefixtures("configured")
-def test_the_reset_model_spends_no_position() -> None:
+@pytest.mark.usefixtures("configured", "owner_claims_first")
+def test_the_reset_model_lands_the_owner_last_as_well() -> None:
     context = call(PRIORITY)
 
     assert context["order_model"] == "reset"
-    assert context["rank_after_claim"] is None
-    assert not any(row["passed_by_claim"] for row in context["order"])
+    assert context["rank"] == 1
+    assert context["rank_after_claim"] == 2
+    assert place(context["order"], OTHER_TEAM_ID)["passed_by_claim"]
 
 
 @pytest.mark.usefixtures("configured", "owner_claims_first")
