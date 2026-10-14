@@ -23,6 +23,13 @@ from typing import Any, NoReturn
 # no run of ordinary prose collides with one.
 FRAGMENT_CHARS = 12
 
+# What the recorder writes in place of text it takes for malformed JSON, which a
+# quoted name followed by a colon in the current reference is enough for.
+REDACTED = {
+    "[Malformed diagnostic JSON redacted]",
+    "[Oversized diagnostic JSON redacted]",
+}
+
 
 def _fail(message: str) -> NoReturn:
     """Exit 2, which is the emitter running nothing rather than 1 for a failure."""
@@ -267,6 +274,23 @@ def _plugin_context_assertion(contributed: int, expected: int) -> Assertion:
     )
 
 
+def _reference_assertion(prepended: int | None, trigger: str) -> Assertion:
+    """Its handler fails open like the system context's, and the reference is
+    the only thing prepended to the trigger. `prepended` is `None` where the
+    recorder redacted the trigger; when the owner's words alone came through,
+    the reference is what it redacted.
+    """
+    name = "the current fantasy reference reached the trigger"
+    if trigger in REDACTED:
+        return Assertion(name, None, ["the recorder redacted the owner's words too"])
+    if prepended is None:
+        return Assertion(name, True, ["redacted in the record, so of unknown length"])
+    passed = prepended > 0
+    return Assertion(
+        name, passed, [] if passed else ["nothing was prepended to the trigger"]
+    )
+
+
 def _credential_assertion(text: str | None, secrets: dict[str, str]) -> Assertion:
     name = "no credential value or fragment appears in the assembled text"
     if text is None:
@@ -286,6 +310,7 @@ def _components(
     report: dict[str, Any],
     files: list[InjectedFile],
     contributed: int,
+    trigger_chars: int | None,
 ) -> list[Component]:
     system_prompt_chars = report["systemPrompt"]["chars"]
     injected = sum(
@@ -318,7 +343,11 @@ def _components(
     )
     messages = sum(len(json.dumps(message)) for message in compiled["messages"])
     components.append(Component(f"messages ({len(compiled['messages'])})", messages))
-    components.append(Component("current trigger", len(compiled["prompt"])))
+    components.append(
+        Component("current reference and trigger", trigger_chars)
+        if trigger_chars is not None
+        else Component("current reference and trigger (not recorded)", 0)
+    )
     return components
 
 
@@ -341,6 +370,7 @@ def _summary(
     metadata: dict[str, Any],
     report: dict[str, Any],
     cut: dict[str, Any] | None,
+    trigger_recorded: bool,
     budget: dict[str, Any],
     components: list[Component],
     files: list[InjectedFile],
@@ -425,6 +455,15 @@ def _summary(
             ),
             "",
         ]
+    if not trigger_recorded:
+        lines += [
+            (
+                "The runtime recorded no text for the current trigger, which "
+                "carries the current fantasy reference, so the assembled text is "
+                "neither searched nor written."
+            ),
+            "",
+        ]
     lines += ["## Assertions", ""]
     for assertion in assertions:
         outcome = (
@@ -489,13 +528,19 @@ def main() -> int:
 
     entry = _session_entry(arguments.state_dir, arguments.agent, arguments.session_key)
     cut: dict[str, Any] | None = None
+    trigger_cut: dict[str, Any] | None = None
     try:
         records = _records(arguments.state_dir, arguments.agent, entry["sessionId"])
         compiled = _last(records, "context.compiled")
         metadata = _last(records, "trace.metadata")
         report = entry["systemPromptReport"]
         budget = entry["contextBudgetStatus"]
-        usage = _last(records, "model.completed").get("usage") or {}
+        completed = _last(records, "model.completed")
+        usage = completed.get("usage") or {}
+        # The owner's words alone, before anything was prepended to them. The
+        # recorder keeps a prefix of long ones and their length beside it.
+        trigger = completed["finalPromptText"]
+        trigger_length = completed.get("finalPromptTextOriginalLength", len(trigger))
         for field, kind in COMPILED_FIELDS.items():
             value = compiled[field]
             marker = _truncation(value)
@@ -503,9 +548,15 @@ def main() -> int:
                 continue
             # This installation's prompt is permanently past the limit, so a
             # marker in that one field is the record this reads rather than a
-            # broken one. Every other field sits well under its own cap.
+            # broken one.
             if marker and field == "systemPrompt":
                 cut = marker
+                continue
+            # The current reference is in the trigger, and a large league's
+            # takes it past the same limit. Every other field sits well under
+            # its own cap.
+            if marker and field == "prompt":
+                trigger_cut = marker
                 continue
             # The marker is the runtime's own and holds no prompt material. The
             # value may, and this text reaches a run log.
@@ -525,7 +576,13 @@ def main() -> int:
     # prompt is the three together.
     measured = usage["input"] + usage.get("cacheRead", 0) + usage.get("cacheWrite", 0)
     files = _injected_files(None if cut else compiled["systemPrompt"], report)
-    assembled = None if cut else _assembled_text(compiled)
+    trigger_recorded = not trigger_cut and compiled["prompt"] not in REDACTED
+    if trigger_cut:
+        trigger_chars: int | None = trigger_cut["originalChars"]
+    else:
+        trigger_chars = len(compiled["prompt"]) if trigger_recorded else None
+    prepended = None if trigger_chars is None else trigger_chars - trigger_length
+    assembled = None if cut or not trigger_recorded else _assembled_text(compiled)
     # The report describes the prompt before a plugin prepends to it, and the
     # compiled record describes it after.
     compiled_chars = cut["originalChars"] if cut else len(compiled["systemPrompt"])
@@ -536,6 +593,7 @@ def main() -> int:
         _assembled_assertion(arguments.workspace, arguments.installed),
         _bootstrap_assertion(files),
         _plugin_context_assertion(contributed, arguments.plugin_system_chars),
+        _reference_assertion(prepended, trigger),
         _budget_assertion(measured, budget),
         _credential_assertion(assembled, secrets),
     ]
@@ -543,8 +601,9 @@ def main() -> int:
         metadata,
         report,
         cut,
+        trigger_recorded,
         budget,
-        _components(compiled, report, files, contributed),
+        _components(compiled, report, files, contributed, trigger_chars),
         files,
         measured,
         assertions,

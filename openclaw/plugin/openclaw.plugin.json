@@ -1,7 +1,7 @@
 {
   "id": "agm-context",
   "name": "AGM context",
-  "description": "Puts the strategy and the ESPN mechanics core in front of every turn, and keeps the agent's scheduled jobs.",
+  "description": "Puts the strategy, the ESPN mechanics core, and the current fantasy reference in front of every turn, and keeps the agent's scheduled jobs.",
   "activation": {
     "onStartup": true,
     "onCapabilities": ["hook", "tool"]

@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// Run it to print the length of what this contributes to a turn, which is what
-// the deploy's context probe holds the assembled prompt against.
+// Run it to print the length of the system context this contributes to a turn,
+// which is what the deploy's context probe holds the assembled prompt against.
 
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 import { TOOL, convergeWake, jobsTool } from "./jobs.mjs";
 import { assembleCore } from "./mechanics.mjs";
@@ -12,6 +14,12 @@ import { assembleCore } from "./mechanics.mjs";
 const SCHEDULER = Symbol.for("agm-context.scheduler");
 
 const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+const run = promisify(execFile);
+
+// One figure for how long the hook waits and how long the render may run, so a
+// render the hook has stopped waiting for is not left calling ESPN.
+const REFERENCE_BUDGET_MS = 15_000;
 
 // The runtime prepends this under a header of its own, so it is bound by no
 // bootstrap file cap and keeps no filename. The mechanics lead because they are
@@ -26,7 +34,7 @@ export default {
   id: "agm-context",
   name: "AGM context",
   description:
-    "Puts the strategy and the ESPN mechanics core in front of every turn, and keeps the agent's scheduled jobs.",
+    "Puts the strategy, the ESPN mechanics core, and the current fantasy reference in front of every turn, and keeps the agent's scheduled jobs.",
   register(api) {
     // The release runs a copy of this directory and nothing beside it, so the
     // repository is found from `api.rootDir`, the directory the plugin was
@@ -38,6 +46,18 @@ export default {
     api.on("before_prompt_build", () => ({
       prependSystemContext: systemContext(repository),
     }));
+    // A handler of its own, because the release times each one out separately
+    // and drops only its result: a slow ESPN costs a turn its reference and not
+    // its mechanics. It runs as a turn is prepared rather than before each model
+    // call, so every call after a tool result carries the same snapshot. The
+    // command resolves from the Gateway's PATH.
+    api.on(
+      "before_prompt_build",
+      async () => ({
+        prependContext: (await run("fantasy-reference", { timeout: REFERENCE_BUDGET_MS })).stdout,
+      }),
+      { timeoutMs: REFERENCE_BUDGET_MS },
+    );
 
     // A service is what the release hands its scheduler to, and only while it
     // runs. The release builds a turn's tools from another load of this module

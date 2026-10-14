@@ -31,15 +31,18 @@ TOKEN = "0000000000:TESTTESTTESTTESTTESTTESTTESTTEST"
 PLATFORM = "You are an assistant.\n# Project Context\n"
 
 
+REFERENCE = "CURRENT FANTASY REFERENCE\nScoring period 6."
+
+
 def _compiled(
-    system_prompt: str, trigger: str, cut_field: str | None
+    system_prompt: str, prompt: str, trigger: str, cut_field: str | None
 ) -> dict[str, Any]:
     """A string is replaced outright and an array carries the marker last, which
     is the two forms `limitTrajectoryPayloadValue` produces.
     """
     data: dict[str, Any] = {
         "systemPrompt": system_prompt,
-        "prompt": trigger,
+        "prompt": prompt,
         "messages": [{"role": "user", "content": trigger}],
         "tools": [{"name": "message"}],
     }
@@ -73,6 +76,8 @@ def _state(
     truncated: bool = False,
     cut_field: str | None = None,
     trigger: str = "Deploy context probe.",
+    reference: str = REFERENCE,
+    prompt: str | None = None,
     measured: int = 6_000,
     injected_files: bool = True,
     missing: bool = False,
@@ -88,6 +93,8 @@ def _state(
     agent = tmp_path / "state" / "agents" / "main" / "agent"
     agent.mkdir(parents=True)
     heading = f"## {workspace / 'AGENTS.md'}\n"
+    if prompt is None:
+        prompt = f"{reference}\n\n{trigger}" if reference else trigger
     system_prompt = f"{PLATFORM}{heading}{injected}\n## Silent Replies\n"
 
     report: dict[str, Any] = {
@@ -140,11 +147,16 @@ def _state(
             # The report describes the prompt before the plugin prepends to it,
             # and this record after.
             "type": "context.compiled",
-            "data": _compiled(f"{prepended}{system_prompt}", trigger, cut_field),
+            "data": _compiled(
+                f"{prepended}{system_prompt}", prompt, trigger, cut_field
+            ),
         },
         {
             "type": "model.completed",
-            "data": {"usage": {"input": measured - cached, "cacheRead": cached}},
+            "data": {
+                "usage": {"input": measured - cached, "cacheRead": cached},
+                "finalPromptText": trigger,
+            },
         },
     ]
     entry = {
@@ -347,7 +359,7 @@ def test_a_report_naming_no_file_stops_rather_than_passing(tmp_path: Path) -> No
     assert "named no injected file" in result.stderr
 
 
-@pytest.mark.parametrize("field", ["prompt", "messages", "tools"])
+@pytest.mark.parametrize("field", ["messages", "tools"])
 def test_a_field_the_runtime_cut_to_a_limit_stops_rather_than_passing(
     tmp_path: Path, field: str
 ) -> None:
@@ -472,3 +484,52 @@ def test_an_assembled_copy_that_differs_from_what_was_installed_fails(
 
     assert result.returncode == 1
     assert "assembled copy differs" in result.stdout
+
+
+def test_a_reference_the_hook_failed_to_prepend_fails(tmp_path: Path) -> None:
+    """Its handler fails open on its own budget, as the handbook's does, and a
+    turn without it completes normally on whatever the agent can look up.
+    """
+    result = _emit(_state(tmp_path, reference=""), tmp_path / "artifact.md")
+
+    assert result.returncode == 1
+    assert "FAIL the current fantasy reference reached the trigger" in result.stdout
+
+
+def test_a_prepended_reference_passes_and_is_measured(tmp_path: Path) -> None:
+    output = tmp_path / "artifact.md"
+    result = _emit(_state(tmp_path), output)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "PASS the current fantasy reference reached the trigger" in result.stdout
+    assert REFERENCE in output.read_text(encoding="utf-8")
+
+
+def test_a_reference_past_the_record_limit_passes_on_its_count(
+    tmp_path: Path,
+) -> None:
+    """A large league's reference takes the trigger past the limit the system
+    prompt is already past, which is the record rather than a broken one.
+    """
+    output = tmp_path / "artifact.md"
+    result = _emit(_state(tmp_path, cut_field="prompt"), output)
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "PASS the current fantasy reference reached the trigger" in result.stdout
+    assert "NOT ESTABLISHED no credential value or fragment" in result.stdout
+    assert REFERENCE not in output.read_text(encoding="utf-8")
+
+
+def test_a_redacted_reference_passes_without_a_length(tmp_path: Path) -> None:
+    """The recorder takes a quoted name before a colon for malformed JSON and
+    keeps a placeholder, while the owner's words beside it survive.
+    """
+    result = _emit(
+        _state(tmp_path, prompt="[Malformed diagnostic JSON redacted]"),
+        tmp_path / "artifact.md",
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "PASS the current fantasy reference reached the trigger" in result.stdout
+    assert "current reference and trigger (not recorded)" in result.stdout
+    assert "NOT ESTABLISHED no credential value or fragment" in result.stdout

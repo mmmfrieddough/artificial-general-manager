@@ -420,9 +420,10 @@ verified against a dedicated host.
 
 ### 3.8 Current fantasy reference renderer
 
-The renderer is a required logical boundary. Its exact OpenClaw extension,
-hook, plugin, or adapter mechanism remains unresolved pending pinned-version
-verification; it is not assumed to be an ordinary mutable rules file.
+The renderer is a required logical boundary. The repository-shipped context
+plugin runs it from the runtime's prompt-build hook as each outer turn is
+prepared, and prepends what it prints to the latest triggering input; it is not
+an ordinary mutable rules file.
 
 Responsibilities:
 
@@ -2360,8 +2361,6 @@ The following are not silently resolved here:
   timing/recovery, and source-state permission split;
 - exact OpenClaw version/schema/session/Gateway/idempotency/backup, Telegram
   private-chat/message-deletion, and stdio child-lifecycle semantics;
-- exact OpenClaw prompt-assembly hook, insertion order, cache boundary, and
-  transcript/memory exclusion mechanism for the current fantasy reference;
 - exact OpenClaw stable-handbook injection and bounded read-only detailed-file
   mechanism, plus measured selection of full versus core-plus-detail;
 - pinned GPT active-context discovery, fixed post-compaction baseline,
