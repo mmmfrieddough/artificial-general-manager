@@ -503,11 +503,11 @@ reviewed source is allowed as an implementation consistency technique but is
 not required architecture. Strategy remains a normative authority class
 separate from the descriptive mechanics handbook.
 
-`docs/strategy-spec.md` is the canonical authoring source for persistent
-common strategy, shared procedure contracts, workflow-specific skill
-procedures, artifact allocation, and stable `STR-*` identifiers. The deployed
-agent does not query that document; packaging supplies the relevant content
-through persistent context and skill activation.
+`knowledge/strategy.md` is the source of the common strategy, and the plugin
+puts it in every prompt as written. A workflow's procedure is the text of its
+skill. The archived `docs/strategy-spec.md` holds design intent for workflows
+no skill carries yet. The deployed agent queries none of these; packaging
+supplies them through persistent context and skill activation.
 
 ### 3.11 Session history, compaction, and open-memory boundary
 

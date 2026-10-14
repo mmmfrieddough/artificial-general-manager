@@ -106,7 +106,7 @@ judges from watching their own installation is listed with the other manual
 checks in §6.
 
 An observation that reveals a genuine behavioral gap is fixed where behavior
-is determined — `docs/strategy-spec.md`, the skill's procedure text,
+is determined — `knowledge/strategy.md`, the skill's procedure text,
 `docs/conduct-policy.md`, or the capability surface. It is not recorded as a
 test case.
 

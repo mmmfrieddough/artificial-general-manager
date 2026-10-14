@@ -7,7 +7,7 @@ ADR 0038
 
 This document is the single authoritative home for which competitive tactics
 the agent may pursue freely, which require the owner's confirmation, and which
-are prohibited outright. It sits above `docs/strategy-spec.md`: strategy never
+are prohibited outright. It sits above the strategy: strategy never
 grants conduct authority, and a skill may not weaken anything here.
 
 It classifies conduct only. It does not decide which capabilities get built,
@@ -220,8 +220,8 @@ Volume is not a conduct tier. Most permitted tactics are self-limiting — roste
 slots, the waiver calendar, and per-instance confirmation each bound them, and
 information gathering has no social footprint at all and is never bounded.
 
-One surface is genuinely unbounded and is governed in
-`docs/strategy-spec.md` rather than here, because it is a decision policy rather
+One surface is genuinely unbounded and is governed as strategy rather than
+here, because it is a decision policy rather
 than a conduct rule: **outbound trade proposals**. Its treatment is a soft
 weekly target that raises the bar on the marginal proposal rather than blocking
 it, plus a prohibition on re-proposing a package a counterparty has already
@@ -234,4 +234,4 @@ declined.
 - **Capability decisions.** Whether a tactic is reachable is settled in
   `docs/roadmap.md` and `docs/product-spec.md`.
 - **Execution strategy** beyond the guidance column. Mechanics belong in the
-  handbook and decision policy in `docs/strategy-spec.md`.
+  handbook and decision policy in the strategy.

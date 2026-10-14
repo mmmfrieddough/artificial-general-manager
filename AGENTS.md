@@ -22,8 +22,7 @@ which pins the OpenClaw release every installation installs.
 `mypy` in strict mode over the workspace members and the test suites, the
 workflow lint, the planning-reference check, the documentation cross-reference
 check, the agent capability-surface check, the reference-parity check, the
-strategy-contract check, the compaction-threshold check, the credential scan
-over the whole history, the check that the scan's own rules still match this
+compaction-threshold check, the credential scan over the whole history, the check that the scan's own rules still match this
 project's credentials, the Python test suite, the scheduling tool's timing
 test, and the draft harness's fidelity suite:
 assertions that the simulator still matches observed ESPN behaviour, each citing
@@ -46,7 +45,7 @@ them as a set is not the intended entry point.
 | the change touches system structure, components, or constraints | `docs/architecture.md` (find by section; don't read whole) |
 | the change touches what reaches the agent's prompt | `docs/context-plan.md` |
 | the change touches verification or what an installation lets a write do | `docs/testing-strategy.md`: §1 is what decides whether a check over text is worth adding, §3.2 is the test league |
-| the change touches fantasy strategy or procedure — anything with a `STR-` id | `docs/strategy-spec.md` (find by id; don't read whole) |
+| the change touches fantasy strategy | `knowledge/strategy.md`, which reaches the agent exactly as written; for a workflow no skill carries yet, the archived `docs/strategy-spec.md` holds its design intent (find by section; don't read whole) |
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
 | you are working in `tools/` | that tool's own README, and the research document it cites |
 | you are touching ESPN wire behaviour, football data, or draft protocol | the relevant `docs/research/` document; these are dated observations, not contracts. `docs/research/README.md` carries how to investigate and record one, and a wire fact you learn while implementing is appended to the document that owns it |
