@@ -24,6 +24,10 @@ standard normal by construction."""
 FRESH_AT = 0.95
 STALE_AT = 0.05
 
+KICKER = 5
+"""ESPN's position id for kickers, whose projections ESPN updates in a pass
+after the one that absorbs the rest of their game."""
+
 
 @dataclass(frozen=True)
 class Line:
@@ -142,3 +146,15 @@ def verdicts(games: list[Game], now: float) -> dict[str, tuple[str, str]]:
         else:
             out[g.id] = ("unclear", f"P(absorbed)={p:.3f}")
     return out
+
+
+def for_position(verdict: tuple[str, str], position: int) -> tuple[str, str]:
+    """A game's verdict as it applies to one of its players.
+
+    Kickers have no targets to show their own update, and theirs comes in a
+    later pass, so a first update says nothing about them until the week is
+    settled.
+    """
+    if position == KICKER and verdict[0] == "likely fresh":
+        return ("likely stale", "kickers update in a later pass")
+    return verdict

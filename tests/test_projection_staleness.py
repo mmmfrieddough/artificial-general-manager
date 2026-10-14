@@ -95,3 +95,12 @@ def test_a_later_game_is_not_absorbed_before_an_earlier_unabsorbed_one(
     )
     assert verdicts["early"][0] == "likely stale"
     assert verdicts["late"][0] == "likely stale"
+
+
+def test_a_kicker_waits_for_the_week_to_settle(staleness: ModuleType) -> None:
+    later = staleness.Game("later", NOW + HOUR, None, ())
+    first = staleness.verdicts([game(staleness, "g", NOW - HOUR, True), later], NOW)
+    settled = staleness.verdicts([game(staleness, "g", NOW - HOUR, True)], NOW)
+    assert staleness.for_position(first["g"], staleness.KICKER)[0] == "likely stale"
+    assert staleness.for_position(first["g"], 3)[0] == "likely fresh"
+    assert staleness.for_position(settled["g"], staleness.KICKER)[0] == "settled"

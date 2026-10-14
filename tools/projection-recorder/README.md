@@ -63,7 +63,9 @@ once. A game not yet started has no result to absorb, one in play is stale,
 and one over whose evidence says it is not absorbed is likely stale. A game
 whose first update has landed is likely fresh rather than fresh,
 since ESPN has sometimes added to that update in a later pass; once the week's
-last game is absorbed too, every game is settled.
+last game is absorbed too, every game is settled. A kicker's own projection
+updates in a pass after the rest of his game's, so `for_position` keeps him
+likely stale until the week is settled.
 
 `backtest.py` replays that verdict every half hour over one played week of this
 recorder's log, beside the first pass in which each game's players visibly
