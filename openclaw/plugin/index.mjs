@@ -50,7 +50,7 @@ export default {
     // and drops only its result: a slow ESPN costs a turn its reference and not
     // its mechanics. It runs as a turn is prepared rather than before each model
     // call, so every call after a tool result carries the same snapshot. The
-    // command resolves from the Gateway's PATH, as the MCP servers do.
+    // command resolves from the Gateway's PATH.
     api.on(
       "before_prompt_build",
       async () => ({

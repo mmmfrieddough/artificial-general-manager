@@ -277,7 +277,8 @@ def _plugin_context_assertion(contributed: int, expected: int) -> Assertion:
 def _reference_assertion(prepended: int | None, trigger: str) -> Assertion:
     """Its handler fails open like the system context's, and the reference is
     the only thing prepended to the trigger. `prepended` is `None` where the
-    recorder redacted the trigger, which the owner's words alone were not.
+    recorder redacted the trigger; when the owner's words alone came through,
+    the reference is what it redacted.
     """
     name = "the current fantasy reference reached the trigger"
     if trigger in REDACTED:
@@ -458,8 +459,8 @@ def _summary(
         lines += [
             (
                 "The runtime recorded no text for the current trigger, which "
-                "carries the current fantasy reference, so that is neither "
-                "searched nor written either."
+                "carries the current fantasy reference, so the assembled text is "
+                "neither searched nor written."
             ),
             "",
         ]
@@ -547,12 +548,13 @@ def main() -> int:
                 continue
             # This installation's prompt is permanently past the limit, so a
             # marker in that one field is the record this reads rather than a
-            # broken one. Every other field sits well under its own cap.
+            # broken one.
             if marker and field == "systemPrompt":
                 cut = marker
                 continue
             # The current reference is in the trigger, and a large league's
-            # takes it past the same limit.
+            # takes it past the same limit. Every other field sits well under
+            # its own cap.
             if marker and field == "prompt":
                 trigger_cut = marker
                 continue
