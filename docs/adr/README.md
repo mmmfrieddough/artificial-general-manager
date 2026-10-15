@@ -112,5 +112,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0096](0096-depth-on-demand-and-moves-with-the-headlines.md) | Listed depth is read on demand, and NFL moves ride with the headlines | Accepted |
 | [0097](0097-estimated-pending-projection-updates.md) | ESPN's pending projection update may be estimated at its measured rate | Accepted |
 | [0098](0098-agent-reads-rules-not-evidence.md) | The agent reads the handbook's rules, not how they were established | Accepted |
+| [0099](0099-owner-speech-to-other-managers.md) | What the owner says to another manager is the owner's own | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.
