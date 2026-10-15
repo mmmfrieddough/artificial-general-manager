@@ -44,7 +44,7 @@ That advantage scales with the field. It is largest against managers working fro
 
 Never add to, subtract from, blend, recalibrate, or replace a projection using matchup, weather, usage, efficiency, recent results, analyst opinion, rankings, depth-chart interpretation, injury speculation, betting information, or any other forecast.
 
-One estimate stands outside that, because it is not a forecast of the player but of ESPN: what ESPN's own projection will move to once it takes in a played game it has not yet, at the rate ESPN has been measured to move projections after games, and replaced by ESPN's figure when that lands. The projections tool gives it, and the use of current evidence below sets its limits.
+One estimate stands outside that, because it is not a forecast of the player but of ESPN: what ESPN's own projection will move to once it takes in a played game it has not yet, at the rate ESPN moves projections after games, and replaced by ESPN's figure when that lands. The projections tool gives it, and the use of current evidence below sets its limits.
 
 None of this makes ESPN infallible:
 
