@@ -79,6 +79,7 @@ from espn_fantasy.transactions import (
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from espn_fantasy.writes import LINEUP_ITEM
 from fantasy_engine import (
+    UNPROJECTED,
     LineCandidate,
     Position,
     ProjectedWeek,
@@ -106,7 +107,7 @@ from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
-from .estimates import scoring, weekly_move
+from .estimates import POSITIONS, scoring, weekly_move
 from .freshness import (
     COMING_WEEKS,
     Freshness,
@@ -258,29 +259,9 @@ FEWEST_RECENT_RESULTS = 1
 """ESPN refuses a window of none, and a read whose rows carry no past results
 asks for the cheapest it accepts."""
 
-ENGINE_POSITIONS: Mapping[int, Position] = {
-    1: Position.QB,
-    2: Position.RB,
-    3: Position.WR,
-    4: Position.TE,
-    5: Position.K,
-    16: Position.DST,
-}
-"""ESPN's `defaultPositionId`, against the positions a line is drawn at."""
-
 MAX_LISTED_PLAYERS = 80
 """The most rows one players list returns across all its groups, which keeps a
 reply well inside what the runtime passes to the model uncut."""
-
-
-@dataclass(frozen=True)
-class RestOfSeason:
-    per_game: float | None
-    games: int
-    line_gap: float | None
-    points_above_line: float | None
-    expected_points_above_line: float | None
-    freshness: Freshness
 
 
 @dataclass(frozen=True)
@@ -292,7 +273,8 @@ class ListedPlayer(NamedPlayer):
     game: PlayerWeek
     projected_points: float | None
     freshness: Freshness
-    rest_of_season: RestOfSeason
+    rest_of_season: SeasonValue
+    rest_of_season_freshness: Freshness
     percent_owned: float | None
 
 
@@ -334,14 +316,16 @@ class PlayerCard(NamedPlayer):
     freshness: Freshness
     current_period_points: float | None
     season_points: float | None
-    rest_of_season: RestOfSeason
+    rest_of_season: SeasonValue
+    rest_of_season_freshness: Freshness
     weeks: tuple[SeasonWeek, ...]
     age_seconds: float
 
 
 @dataclass(frozen=True)
 class PlayerProjections(NamedPlayer):
-    rest_of_season: RestOfSeason
+    rest_of_season: SeasonValue
+    rest_of_season_freshness: Freshness
     projections: Mapping[int, float | Literal["bye"] | None]
     freshness: Mapping[int, Freshness]
     estimated: Mapping[int, float]
@@ -514,26 +498,6 @@ def _folded(text: str) -> str:
     )
 
 
-NO_PROJECTED_WEEKS = SeasonValue(
-    games=0,
-    per_game=None,
-    line_gap=None,
-    points_above_line=None,
-    expected_points_above_line=None,
-)
-
-
-def _rest_of_season(value: SeasonValue, freshness: Freshness) -> RestOfSeason:
-    return RestOfSeason(
-        per_game=value.per_game,
-        games=value.games,
-        line_gap=value.line_gap,
-        points_above_line=value.points_above_line,
-        expected_points_above_line=value.expected_points_above_line,
-        freshness=freshness,
-    )
-
-
 def _sort_key(
     player: Player,
     sort: PlayerSort,
@@ -558,7 +522,10 @@ def _sort_key(
         return descending(value.line_gap)
     # Most of the pool is never projected above a line, and among them the
     # gap is what says who is nearest to it.
-    return (*descending(value.points_above_line), *descending(value.line_gap))
+    return (
+        *descending(value.expected_points_above_line),
+        *descending(value.line_gap),
+    )
 
 
 def _listed_player(
@@ -583,8 +550,9 @@ def _listed_player(
             player.pregame_projection(season=season, scoring_period=week)
         ),
         freshness=freshness(player.pro_team_id, player.default_position_id),
-        rest_of_season=_rest_of_season(
-            value, season_freshness(player.pro_team_id, player.default_position_id)
+        rest_of_season=value,
+        rest_of_season_freshness=season_freshness(
+            player.pro_team_id, player.default_position_id
         ),
         percent_owned=player.percent_owned,
     )
@@ -621,8 +589,9 @@ def _player_card(
             player.weekly_result(season=season, scoring_period=current)
         ),
         season_points=_points(player.season_result(season=season)),
-        rest_of_season=_rest_of_season(
-            value, season_freshness(player.pro_team_id, player.default_position_id)
+        rest_of_season=value,
+        rest_of_season_freshness=season_freshness(
+            player.pro_team_id, player.default_position_id
         ),
         weeks=tuple(
             SeasonWeek(
@@ -1414,7 +1383,7 @@ def build_server(
             period = read.scoring_period
             candidates = []
             for player in read.players:
-                position = ENGINE_POSITIONS.get(player.default_position_id)
+                position = POSITIONS.get(player.default_position_id)
                 points = _points(
                     player.pregame_projection(
                         season=installation.season, scoring_period=period
@@ -2410,7 +2379,8 @@ def build_server(
         so the slots named times `limit` cannot pass 80.
 
         `sort` orders each group highest first: `above_line` by
-        `points_above_line` and, among players level on it, by `line_gap`;
+        `expected_points_above_line` and, among players level on it, by
+        `line_gap`;
         `line_gap` by that alone; `week` by `projected_points`; `owned` by
         `percent_owned`. A player with no figure for the sort comes last, and
         ties go by `player_id`, so the order holds between calls: reach the
@@ -2451,8 +2421,8 @@ def build_server(
         allows nothing for injuries still to come, and
         `expected_points_above_line` is it discounted at his position's
         measured rate of games missed.
-        `freshness` there is `freshness` for the weeks after any game played,
-        so it waits on that game whatever `week` is.
+        `rest_of_season_freshness` is `freshness` for the weeks after any game
+        played, so it waits on that game whatever `week` is.
         `percent_owned` is the share of all ESPN leagues rostering him: who the
         market rates, not a forecast.
 
@@ -2537,7 +2507,7 @@ def build_server(
         values = await season_values(installation, names)
 
         def value(player: Player) -> SeasonValue:
-            return values.get(player.player_id, NO_PROJECTED_WEEKS)
+            return values.get(player.player_id, UNPROJECTED)
 
         found.sort(
             key=lambda player: (
@@ -2588,8 +2558,8 @@ def build_server(
         defence carries a negative one. An id ESPN does not know is refused.
 
         `status`, `waiver_clears_at`, `fantasy_team`, `percent_owned`,
-        `injury`, `rest_of_season`, `age_seconds` and `freshness` read as
-        `espn_find_players` describes them.
+        `injury`, `rest_of_season`, `rest_of_season_freshness`, `age_seconds`
+        and `freshness` read as `espn_find_players` describes them.
 
         `eligible` is where this league's lineup could start him, which
         `position` does not settle: the flex slots admit different sets. A
@@ -2643,7 +2613,7 @@ def build_server(
             age_seconds=read.age_seconds,
             freshness=fresh(current),
             season_freshness=fresh(final),
-            value=values.get(player.player_id, NO_PROJECTED_WEEKS),
+            value=values.get(player.player_id, UNPROJECTED),
         )
 
     @server.tool()
@@ -2669,8 +2639,8 @@ def build_server(
         ESPN publishes a projection for it that week.
 
         `freshness` maps each week named to how `espn_find_players` describes
-        it for that week's projection. `rest_of_season` reads as
-        `espn_find_players` describes it.
+        it for that week's projection. `rest_of_season` and
+        `rest_of_season_freshness` read as `espn_find_players` describes them.
 
         `estimate_pending`, off unless asked, fills `estimated` for each week
         whose projection is `likely stale` or `unclear`, and
@@ -2768,7 +2738,7 @@ def build_server(
             return out
 
         def value(player: Player) -> SeasonValue:
-            return values.get(player.player_id, NO_PROJECTED_WEEKS)
+            return values.get(player.player_id, UNPROJECTED)
 
         def estimated_per_game(player: Player) -> float | None:
             move = moves.get(player.player_id)
@@ -2782,9 +2752,9 @@ def build_server(
         return tuple(
             PlayerProjections(
                 **vars(_named_player(player, names)),
-                rest_of_season=_rest_of_season(
-                    value(player),
-                    fresh(final)(player.pro_team_id, player.default_position_id),
+                rest_of_season=value(player),
+                rest_of_season_freshness=fresh(final)(
+                    player.pro_team_id, player.default_position_id
                 ),
                 projections={period: projected(player, period) for period in periods},
                 freshness={

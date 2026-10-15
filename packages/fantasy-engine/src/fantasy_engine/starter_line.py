@@ -8,7 +8,6 @@ and the week's projections, and never from any one team's roster.
 """
 
 import statistics
-from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -43,25 +42,36 @@ def starter_lines(
     there starts.
 
     `seats` is one lineup's starting slots by ESPN slot id, and every team
-    fields it. Each player in projection order takes the open slot fewest
-    candidates could fill, so a flex goes to whoever is left once the slots
-    only one position can fill are taken.
+    fields it. Players are taken in projection order whenever the starters
+    so far can be reseated to make room, which finds the highest-projected
+    set of starters even where two flex slots each admit a position the other
+    does not.
     """
     pool = sorted(candidates, key=lambda candidate: -candidate.projection)
-    open_seats = {slot: count * teams for slot, count in seats.items() if count > 0}
-    eligible = Counter(slot for c in pool for slot in c.slots if slot in open_seats)
+    capacity = {slot: count * teams for slot, count in seats.items() if count > 0}
+    holders: dict[int, list[int]] = {slot: [] for slot in capacity}
+
+    def seat(index: int, tried: set[int]) -> bool:
+        for slot in pool[index].slots & capacity.keys() - tried:
+            tried.add(slot)
+            held = holders[slot]
+            if len(held) < capacity[slot]:
+                held.append(index)
+                return True
+            for place, holder in enumerate(held):
+                if seat(holder, tried):
+                    held[place] = index
+                    return True
+        return False
+
+    remaining = sum(capacity.values())
     lines: dict[Position, float] = {}
-    for candidate in pool:
-        if not open_seats:
+    for index, candidate in enumerate(pool):
+        if not remaining:
             break
-        fits = [slot for slot in candidate.slots if slot in open_seats]
-        if not fits:
-            continue
-        slot = min(fits, key=lambda slot: (eligible[slot], slot))
-        open_seats[slot] -= 1
-        if not open_seats[slot]:
-            del open_seats[slot]
-        lines[candidate.position] = candidate.projection
+        if seat(index, set()):
+            remaining -= 1
+            lines[candidate.position] = candidate.projection
     return lines
 
 
@@ -88,6 +98,15 @@ class SeasonValue:
     """The same, discounted by his position's measured rate of games missed."""
 
 
+UNPROJECTED = SeasonValue(
+    games=0,
+    per_game=None,
+    line_gap=None,
+    points_above_line=None,
+    expected_points_above_line=None,
+)
+
+
 def season_value(
     position: Position,
     weeks: Sequence[ProjectedWeek],
@@ -107,13 +126,7 @@ def season_value(
         if median <= 0 or week.points >= NEGLIGIBLE_WEEK_SHARE * median
     ]
     if not played:
-        return SeasonValue(
-            games=0,
-            per_game=None,
-            line_gap=None,
-            points_above_line=None,
-            expected_points_above_line=None,
-        )
+        return UNPROJECTED
     margins = [
         week.points - line
         for week in played

@@ -561,6 +561,7 @@ def two_team_pool(request: httpx.Request) -> httpx.Response:
         # ESPN projects a defence in its bye; a back here, to show the
         # schedule rather than the projection decides it.
         entry(3, "Backup", *weekly(dict.fromkeys(REST_OF_SEASON, 13.0))),
+        entry(0, "Deep", *weekly(dict.fromkeys(playing, 8.0))),
     )(request)
 
 
@@ -570,13 +571,13 @@ def rest_of_season(read: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 @pytest.mark.usefixtures("configured")
 def test_a_starter_out_for_weeks_outranks_one_a_point_short_of_the_line() -> None:
-    # Read as a season total, the weeks he misses count as zeroes and leave him
-    # below a backup who will never start.
+    # The weeks he misses add nothing rather than counting against him, and
+    # players who never reach the line come in order of how near they are.
     asked, record = recorded(two_team_pool)
 
     read = find(record)
 
-    assert ids(only_group(read)) == [2, 1, 3]
+    assert ids(only_group(read)) == [2, 1, 3, 0]
     figures = rest_of_season(read)
     # The line is 13 until he is back and 14 after.
     assert figures["Injured"] == {
@@ -585,7 +586,6 @@ def test_a_starter_out_for_weeks_outranks_one_a_point_short_of_the_line() -> Non
         "line_gap": 4.0,
         "points_above_line": 32.0,
         "expected_points_above_line": pytest.approx(32.0 * 0.8012, abs=1e-3),
-        "freshness": "settled",
     }
     assert (figures["Starter"]["games"], figures["Starter"]["points_above_line"]) == (
         12,
@@ -1017,7 +1017,7 @@ def test_a_week_already_on_is_settled_while_the_rest_of_the_season_waits() -> No
     assert result.structured_content is not None
     (player,) = result.structured_content["result"]
     assert player["freshness"] == {str(CURRENT_WEEK): "settled"}
-    assert player["rest_of_season"]["freshness"] == "likely stale"
+    assert player["rest_of_season_freshness"] == "likely stale"
 
 
 @pytest.mark.usefixtures("configured")

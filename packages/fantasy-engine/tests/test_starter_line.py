@@ -37,6 +37,28 @@ def test_the_line_is_the_last_player_every_team_starts_flex_included() -> None:
     assert lines == {Position.RB: 15.0, Position.WR: 12.0}
 
 
+def test_a_starter_is_reseated_where_two_flex_slots_overlap() -> None:
+    # One flex takes a back or a receiver and the other a receiver or a tight
+    # end. Filling them in turn seats the second receiver where only he and
+    # the tight ends fit, and starts a back ten points worse than the second
+    # tight end.
+    def player(position: Position, slots: set[int], points: float) -> LineCandidate:
+        return LineCandidate(
+            position=position, slots=frozenset(slots), projection=points
+        )
+
+    rb_wr, wr_te, te = 3, 5, 6
+    pool = [player(Position.RB, {RB_SLOT, rb_wr}, p) for p in (20.0, 10.0, 5.0)]
+    pool += [player(Position.WR, {rb_wr, WR_SLOT, wr_te}, p) for p in (19.0, 18.0)]
+    pool += [player(Position.TE, {wr_te, te}, p) for p in (17.0, 16.0)]
+
+    lines = starter_lines(
+        pool, seats={RB_SLOT: 1, rb_wr: 1, WR_SLOT: 1, wr_te: 1, te: 1}, teams=1
+    )
+
+    assert lines == {Position.RB: 20.0, Position.WR: 18.0, Position.TE: 16.0}
+
+
 def test_the_line_does_not_depend_on_the_order_players_arrive_in() -> None:
     pool = [back(points) for points in (9.0, 14.0, 11.0, 20.0)]
 
@@ -60,8 +82,8 @@ def weeks(points: dict[int, float]) -> list[ProjectedWeek]:
 
 
 def test_weeks_missed_cost_their_points_but_not_his_average() -> None:
-    # A starter out for four weeks used to rank below a healthy player under
-    # the line, because the weeks he misses scored as zero in his total.
+    # The weeks a starter misses add nothing, and leave what he is worth in
+    # the weeks he plays as it was.
     injured = season_value(
         Position.RB, weeks({w: 14.0 for w in range(10, 18)}), lines=LINES
     )

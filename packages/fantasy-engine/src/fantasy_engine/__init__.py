@@ -100,6 +100,7 @@ from .scarcity import (
     team_coverage,
 )
 from .starter_line import (
+    UNPROJECTED,
     LineCandidate,
     ProjectedWeek,
     SeasonValue,
@@ -150,6 +151,7 @@ __all__ = [
     "FORMULA_VERSION",
     "NEAR_MISS",
     "SURPLUS_FLOOR",
+    "UNPROJECTED",
     "WORKING_BOUNDS",
     "AvailablePlayer",
     "BaselineError",
