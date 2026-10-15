@@ -822,8 +822,6 @@ def test_projections_read_only_the_weeks_the_pool_does_not_hold() -> None:
         {"player_ids": [GIBBS, DETROIT_DEFENCE], "weeks": [8, CURRENT_WEEK, 6, 8, 3]},
     )
 
-    # The weeks after the current one come with the whole pool's reads, so the
-    # players named are read for the current week and an earlier one alone.
     requests = player_requests(asked)
     assert sorted(int(one.url.params["scoringPeriodId"]) for one in requests) == [
         3,

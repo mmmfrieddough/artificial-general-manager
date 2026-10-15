@@ -143,7 +143,8 @@ def roster_body(team_id: int) -> dict[str, Any]:
 
 
 INJURED = TEAM_ID * 100 + 1
-"""The bench player, whom ESPN projects nothing this week and from week 6 on."""
+"""The bench player, whom ESPN projects nothing this week but 12 a week from
+week 6 on."""
 
 
 def week_projection(period: int, total: float) -> dict[str, Any]:
@@ -366,8 +367,6 @@ def test_a_player_with_no_projection_this_week_still_shows_his_later_weeks() -> 
 
 @pytest.mark.usefixtures("configured")
 def test_a_roster_is_answered_when_the_weeks_ahead_cannot_be_read() -> None:
-    # The roster is what a lineup is set from, and it never needed the weeks
-    # ahead to answer before they were added to it.
     def pool_down(request: httpx.Request) -> httpx.Response:
         if request.url.params.get("view") == "kona_player_info":
             return httpx.Response(503)

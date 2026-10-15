@@ -2740,9 +2740,9 @@ def build_server(
         ids = list(dict.fromkeys(player_ids))
         periods = sorted(set(weeks))
         final = names.season_periods[-1]
-        # The pool holds every week after the current one. The current week is
-        # read for these players however old the pool is, since it is what a
-        # lineup is set on, and the read names them.
+        # The pool holds the current week too, but that week is read afresh for
+        # these players whatever the pool's age: a lineup is set on it, and its
+        # read is what shows whether ESPN knows them.
         current = names.current_scoring_period
         pooled = {period for period in periods if period > current}
         (ahead, fresh), reads = await asyncio.gather(
