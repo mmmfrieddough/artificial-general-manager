@@ -206,11 +206,12 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
    replacement players, follow-on acquisitions, legal best lineups, coverage,
    and roster-slot effects.
 3. Compare current-week effects using current ESPN projections; never
-   extrapolate one current week across future weeks. Use an ESPN
-   rest-of-season projection only when ESPN exposes a league-applied value that
-   updates in-season, and only after the ADR 0033 availability conversion. A
-   static full-season projection is not a rest-of-season proxy and must not be
-   converted into one by subtracting actuals.
+   extrapolate one current week across future weeks. Read the rest of the
+   season from ESPN's weekly projections for the league's remaining weeks
+   against the league's starter line (ADR 0099), with points above the line
+   carrying the ADR 0033 availability conversion. A static full-season
+   projection is not a rest-of-season proxy and must not be converted into one
+   by subtracting actuals.
 4. Consider positional need, fantasy schedule, current availability,
    contingent value, counterparty rationale, and keeper assets only where the
    needed evidence and rules are supported.
@@ -583,8 +584,10 @@ Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modi
   value only as ESPN's central estimate, not as a mean, median, floor, or
   ceiling.
 - ESPN's multi-game projection is the total of its weekly projections for the
-  weeks still to come, the whole season before it starts. It allows nothing for
-  injuries yet to happen. Under ADR 0033 it must be converted to expected points
+  weeks still to come, the whole season before it starts, and in season it is
+  read week by week against the league's starter line rather than as that
+  total (ADR 0099). It allows nothing for injuries yet to happen. Under ADR 0033
+  it must be converted to expected points
   using a flat positional games-missed factor before informing any multi-game
   decision. Under ADR 0035 the factor must be source-published or measured over
   public historical fact, flat within a position and tier, applied only to the

@@ -35,7 +35,7 @@ is the total of the weekly projections for the weeks still to come, which
 before the season is the full season. A
 **rest-of-season projection**, where ESPN exposes one, covers the remaining
 periods, so the season projection is one. ESPN's separate rest-of-season
-figure is not kept current; use the season projection.
+figure is not kept current.
 
 ## Controlling settings
 
