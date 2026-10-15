@@ -4,6 +4,7 @@ silently matched everyone or nobody, a list ordered or paged so that the player
 wanted falls out of it, and a cached projection read as the one ESPN holds now.
 """
 
+import copy
 import json
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
@@ -965,3 +966,89 @@ def test_a_final_whistle_snapshot_outweighs_what_one_read_suggests() -> None:
     )
 
     assert freshness_after_the_game(serving(*players)) == {"6": "likely stale"}
+
+
+PPR_ITEMS = [
+    {"statId": 53, "points": 1.0, "isReverseItem": False, "pointsOverrides": {}},
+    {"statId": 42, "points": 0.1, "isReverseItem": False, "pointsOverrides": {}},
+]
+
+
+def receiver_week(*, absorbed: bool) -> MockHandler:
+    """The week's players, the first a receiver who beat his projection by four
+    catches and 80 yards, in a league paying a point a catch."""
+    players = week_players(absorbed=absorbed)
+    star = players[0]
+    for stat in star["player"]["stats"]:
+        if stat["scoringPeriodId"] == CURRENT_WEEK and stat["statSourceId"] == 1:
+            stat["stats"] = {**stat["stats"], "53": 5.0, "42": 60.0}
+        elif stat["scoringPeriodId"] == CURRENT_WEEK:
+            stat["stats"] = {**stat["stats"], "53": 9.0, "42": 140.0}
+    star["player"]["defaultPositionId"] = RECEIVER
+    star["player"]["stats"].append(season_projection(300.0))
+    served = serving(*players)
+    # Detroit plays twice more, so the season total takes the move twice.
+    later = copy.deepcopy(NFL_BODY)
+    for team in later["settings"]["proTeams"]:
+        if team["id"] == DETROIT:
+            for week in (6, 7):
+                team["proGamesByScoringPeriod"][str(week)] = [
+                    {
+                        **NFL_GAME,
+                        "id": 401772911 + week,
+                        "scoringPeriodId": week,
+                        "date": int((KICKOFF + timedelta(weeks=week - 5)).timestamp())
+                        * 1000,
+                    }
+                ]
+    league = league_body(
+        scoring_period=CURRENT_WEEK,
+        current_matchup=CURRENT_WEEK,
+        first_period=1,
+        final_period=17,
+        lineup_slot_counts={"0": 1, "2": 2, "23": 1, "20": 6},
+        scoring_items=PPR_ITEMS,
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.params["view"] == "mSettings":
+            return httpx.Response(200, json=league)
+        if request.url.params["view"] == "proTeamSchedules_wl":
+            return httpx.Response(200, json=later)
+        return served(request)
+
+    return handler
+
+
+def estimate(handler: MockHandler, **asked: Any) -> Any:
+    result = anyio.run(
+        server(handler, now=AFTER_THE_GAME).call_tool,
+        "espn_get_projections",
+        {"player_ids": [DETROIT * 100], "weeks": [CURRENT_WEEK, 6], **asked},
+    )
+    assert isinstance(result, CallToolResult)
+    assert not result.is_error, result.content
+    assert result.structured_content is not None
+    (player,) = result.structured_content["result"]
+    return player
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_projection_still_missing_its_game_gets_an_estimate_when_asked() -> None:
+    player = estimate(receiver_week(absorbed=False), estimate_pending=True)
+
+    # Catches move about 0.14 of their surprise and yards about 0.1.
+    move = 0.137 * 4 * 1.0 + 0.098 * 80 * 0.1
+    assert player["freshness"]["6"] == "likely stale"
+    assert player["estimated"] == {"6": pytest.approx(10.0 + move)}
+    assert player["estimated_rest_of_season"] == pytest.approx(300.0 + move * 2)
+
+
+@pytest.mark.usefixtures("configured")
+def test_no_estimate_unasked_or_once_the_game_is_in() -> None:
+    unasked = estimate(receiver_week(absorbed=False))
+    settled = estimate(receiver_week(absorbed=True), estimate_pending=True)
+
+    assert (unasked["estimated"], unasked["estimated_rest_of_season"]) == ({}, None)
+    assert settled["freshness"]["6"] == "settled"
+    assert (settled["estimated"], settled["estimated_rest_of_season"]) == ({}, None)

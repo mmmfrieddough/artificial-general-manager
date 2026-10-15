@@ -2584,3 +2584,49 @@ teams' offensive results, and the next day's pass moved them again.
 **Observed.** The current scoring period rolled over at about 3:00 AM on each
 Tuesday, so for the hours until the Monday-night game was absorbed, the new
 current week's projections for that game's players predated it.
+
+### 11.15 How far a played game moves the weeks after it
+
+**Method:** the same log as §11.14, weeks 3 to 5, 913 quarterbacks, running
+backs, receivers and tight ends with a projection for the following week. Each
+player's following-week projection was read on the first poll after his game's
+final whistle and again fourteen hours after the week's last game, once every
+batch had landed, and each projected stat's move was set against how far his
+result for that stat beat or missed its projection.
+`tools/projection-recorder/fit_update_rates.py` fits the shares, and each was
+also tested on a week held out of its fit.
+
+**Observed.** ESPN's projected points for a week are exactly its projected
+stats scored by the league template's rules, to the hundredth, at every
+position.
+
+**Observed.** ESPN moved each projected stat by a steady share of its surprise,
+the same in every week after the game, and the share depends on the stat far
+more than on the week:
+
+| Position | Carries | Targets | Receptions | Yards | Touchdowns |
+| --- | --- | --- | --- | --- | --- |
+| RB | 0.26 | 0.19 | 0.17 | 0.11 rushing, 0.12 receiving | 0.02 to 0.07 |
+| WR | 0.18 | 0.16 | 0.14 | 0.10 | 0.02 to 0.04 |
+| TE | 0.19 | 0.18 | 0.16 | 0.12 receiving | 0.04 to 0.05 |
+| QB | 0.10 | | | 0.05 passing, 0.08 rushing | 0.07 to 0.08 |
+
+A quarterback's pass attempts, completions and interceptions moved about 0.07
+to 0.08. In points, the next week moved about 0.1 of the points surprise at
+every position from quarterback to tight end, 0.07 for kickers and 0.02 for
+defences, and the season projection about 1.3 with 13 or 14 weeks left: the
+same 0.1 for each week still to come.
+
+**Observed.** On weeks held out, applying those shares and scoring the moves
+cut the typical miss on next week's points from 0.57 to 0.45, and from 1.37
+to 0.65 for players who beat or missed their projection by ten points or more.
+Every stat informed by every other did no better held out (0.41 overall, 0.74
+on the large surprises), and adding the team's offence and the next opponent's
+defence changed nothing. Kickers' and defences' own stats left their misses
+where no adjustment left them.
+
+**Observed.** What an estimate from the result leaves is mostly news taken in
+by the same batches. Moving next week's points by a tenth of the points
+surprise, the root-mean-square miss was 0.97 where neither the player nor a
+teammate changed injury status between the two reads, 1.8 where the player's
+own status changed, and 1.5 where a teammate's did.

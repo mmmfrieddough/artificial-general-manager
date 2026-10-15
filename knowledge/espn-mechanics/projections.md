@@ -13,6 +13,7 @@ evidence:
   - SRC-OBS-LEAGUE-20260901
   - SRC-OBS-SEASONPROJ-20260930
   - SRC-OBS-PROJBATCH-20261013
+  - SRC-OBS-PROJMOVE-20261014
 ---
 
 # Projection surface semantics
@@ -83,6 +84,12 @@ two: a Sunday-night batch taking in every game then over, a pass the next day
 taking in the Sunday-night game and moving kickers, and the Monday-night game
 the next morning. Until its batch, a game's players' projections for later
 weeks predate it [PROJ-C12 · observed]. See `evidence/observations.md` O-14.
+When a batch takes a game in, it has moved each projected stat for every later
+week by a steady share of how far the player's result beat or missed it: about
+a fifth to a quarter for carries and targets, a tenth for yards and a few
+hundredths for touchdowns, so in points about a tenth of the surprise per week.
+A kicker's and a defence's projections barely move with their own stats
+[PROJ-C13 · observed]. See `evidence/observations.md` O-16.
 
 ## Interactions
 
@@ -149,3 +156,4 @@ describes any rest-of-season surface [PROJ-C08 · unresolved].
 | PROJ-C10 | observed | SRC-OBS-SEASONPROJ-20260930 | ESPN's rest-of-season record is built the same way but has gone weeks without updating. |
 | PROJ-C11 | observed | SRC-OBS-SEASONPROJ-20260930 | A weekly projection is published ahead of time for every week through 18. |
 | PROJ-C12 | observed | SRC-OBS-PROJBATCH-20261013 | A played game reaches later weeks' projections in batches over the next day or two, each taking in every game then over. |
+| PROJ-C13 | observed | SRC-OBS-PROJMOVE-20261014 | A batch moves each later week's projected stats by a steady share of the result's surprise: most for carries and targets, least for touchdowns. |

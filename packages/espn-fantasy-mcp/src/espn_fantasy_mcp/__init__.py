@@ -98,6 +98,7 @@ from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
+from .estimates import scoring, weekly_move
 from .freshness import (
     COMING_WEEKS,
     Freshness,
@@ -318,6 +319,13 @@ class PlayerProjections(NamedPlayer):
     rest_of_season_freshness: Freshness
     projections: Mapping[int, float | Literal["bye"] | None]
     freshness: Mapping[int, Freshness]
+    estimated: Mapping[int, float]
+    estimated_rest_of_season: float | None
+
+
+PENDING: frozenset[Freshness] = frozenset(("likely stale", "unclear"))
+"""Where a projection may still lack a game whose result is known, which is
+where an estimate of what it will become applies."""
 
 
 @dataclass(frozen=True)
@@ -2307,7 +2315,9 @@ def build_server(
         `freshness` says whether `projected_points` has taken in the
         player's most recent game. ESPN works each game's result into the
         projections for the weeks after it in batches over the next day or
-        two, and a result can move them a long way. `settled`: it has, and
+        two, and a result can move them a long way. ESPN publishes nothing
+        about this: the value is this system's judgement, from how the
+        projections themselves have moved. `settled`: it has, and
         nothing more is expected. `likely fresh`: the first update carrying it
         has landed, though ESPN has sometimes added to it the next day. `not
         played`, `stale` (in play), `likely stale` and `unclear`: the
@@ -2481,6 +2491,7 @@ def build_server(
             Sequence[Annotated[int, Field(ge=1, le=LAST_PROJECTED_WEEK)]],
             Field(min_length=1),
         ],
+        estimate_pending: bool = False,
     ) -> tuple[PlayerProjections, ...]:
         """ESPN's weekly projections for named players over named weeks, to
         compare players across weeks or to look ahead.
@@ -2502,6 +2513,18 @@ def build_server(
         `freshness` maps each week named to how `espn_find_players` describes
         it for that week's projection. `rest_of_season_projection` and
         `rest_of_season_freshness` read as `espn_find_players` describes them.
+
+        `estimate_pending`, off unless asked, fills `estimated` for each week
+        whose projection is `likely stale` or `unclear`, and
+        `estimated_rest_of_season` where that total is: what ESPN can be
+        expected to move it to once it takes in the player's last game. It is
+        this system's estimate, never ESPN's figure, and ESPN's replaces it
+        when it lands. ESPN has moved each projected stat by a share of how
+        far the result beat or missed it, chasing carries and targets about
+        twice as far as yards and touchdowns hardly at all, so a big game
+        moves a projection a point or two, not ten. A kicker or a defence gets
+        none, since theirs barely move with their own stats, and a projection
+        that already holds the game gets none.
         """
         installation = read_installation()
         season = installation.season
@@ -2548,6 +2571,58 @@ def build_server(
         fresh = await freshness_for(
             installation, names, weeks=[*periods, LAST_PROJECTED_WEEK]
         )
+        played = played_week(names.nfl, clock())
+        moves: dict[int, float] = {}
+        if estimate_pending and played is not None:
+            last = await read_players(
+                espn,
+                season=season,
+                league_id=installation.league_id,
+                scoring_period=played,
+                player_ids=ids,
+                recent_results=FEWEST_RECENT_RESULTS,
+            )
+            league = await read_league(
+                espn, season=season, league_id=installation.league_id
+            )
+            rules = scoring(league.scoring_rules)
+            for player in last.players:
+                move = weekly_move(
+                    position_id=player.default_position_id,
+                    projected=player.pregame_projection(
+                        season=season, scoring_period=played
+                    ),
+                    result=player.weekly_result(season=season, scoring_period=played),
+                    rules=rules,
+                )
+                if move is not None:
+                    moves[player.player_id] = move
+
+        def estimated(player: Player) -> dict[int, float]:
+            move = moves.get(player.player_id)
+            out: dict[int, float] = {}
+            for period in periods:
+                figure = projected(player, period)
+                status = fresh(period)(player.pro_team_id, player.default_position_id)
+                if move is not None and isinstance(figure, float) and status in PENDING:
+                    out[period] = figure + move
+            return out
+
+        def estimated_total(player: Player) -> float | None:
+            move = moves.get(player.player_id)
+            total = _points(player.season_projection(season=season))
+            status = fresh(LAST_PROJECTED_WEEK)(
+                player.pro_team_id, player.default_position_id
+            )
+            if move is None or total is None or played is None or status not in PENDING:
+                return None
+            # ESPN moves every week still to come by the same amount.
+            games = sum(
+                names.nfl.team_week(player.pro_team_id, week).kind is TeamWeekKind.GAME
+                for week in range(played + 1, LAST_PROJECTED_WEEK + 1)
+            )
+            return total + move * games
+
         return tuple(
             PlayerProjections(
                 **vars(_named_player(player, names)),
@@ -2564,6 +2639,8 @@ def build_server(
                     )
                     for period in periods
                 },
+                estimated=estimated(player),
+                estimated_rest_of_season=estimated_total(player),
             )
             for player in (known[player_id] for player_id in ids)
         )

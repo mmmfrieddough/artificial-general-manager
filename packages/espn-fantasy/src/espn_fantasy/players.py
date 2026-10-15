@@ -6,7 +6,7 @@ and kept beside the value.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
@@ -100,11 +100,20 @@ class StatLine:
     game_id: int | None
     """The NFL game a weekly result was scored in. Projections carry none."""
 
-    targets: float | None = None
-    carries: float | None = None
-    """Passes thrown his way and rushing attempts, projected or seen. ESPN
-    leaves a zero out of the components, so either is zero wherever the record
-    carries any, and unknown only where it carries none."""
+    components: Mapping[int, float] = field(default_factory=dict)
+    """Every stat behind the total, by ESPN's stat id. ESPN leaves a zero out,
+    so a stat absent from a line that carries any is zero."""
+
+    @property
+    def targets(self) -> float | None:
+        """Passes thrown his way, projected or seen, and unknown only where the
+        line carries no stats at all."""
+        return self.components.get(TARGETS, 0.0) if self.components else None
+
+    @property
+    def carries(self) -> float | None:
+        """Rushing attempts, on the same terms as `targets`."""
+        return self.components.get(CARRIES, 0.0) if self.components else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,9 +242,8 @@ def _surface(payload: Mapping[str, Any]) -> StatSurface:
     )
 
 
-TARGETS = "58"
-CARRIES = "23"
-"""Component keys, which are ESPN's stat ids as strings."""
+TARGETS = 58
+CARRIES = 23
 
 
 def _stat_line(payload: Mapping[str, Any]) -> StatLine:
@@ -249,8 +257,7 @@ def _stat_line(payload: Mapping[str, Any]) -> StatLine:
         # `externalId` carries the game only on a weekly result; every other
         # surface puts a season or a week in the same field.
         game_id=int(payload["externalId"]) if surface.is_weekly_result else None,
-        targets=components.get(TARGETS, 0.0) if components else None,
-        carries=components.get(CARRIES, 0.0) if components else None,
+        components={int(stat): value for stat, value in components.items()},
     )
 
 
