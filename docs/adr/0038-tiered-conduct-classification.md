@@ -1,6 +1,6 @@
 # ADR 0038: Tiered conduct classification with default permit
 
-**Status:** Accepted; relay-brief prohibitions removed by ADR 0099
+**Status:** Accepted
 **Date:** August 15, 2026
 **Amends:** ADR 0008; corrects `FR-AUTO-016`
 

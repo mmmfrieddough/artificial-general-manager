@@ -185,9 +185,13 @@ This is an urgent entry mode over the same lineup procedure as WF-02:
    case for a trade is not visible from the assets alone, deliver a relay brief
    alongside the approval request, separating checkable content from framing and
    keeping it visually distinct from the owner-facing analysis. It supplies
-   substance rather than a drafted message and is composed only after the
-   package has been evaluated and selected. What the owner says to the
-   counterparty is their own, including a claim they ask the agent to supply.
+   substance rather than a drafted message, is composed only after the package
+   has been evaluated and selected, and may assert only what the agent knows to
+   be true. Falsifiability is not the test: an uncheckable claim such as a
+   competing offer or a fabricated deadline is prohibited precisely because the
+   counterparty cannot disprove it. Favorable framing, conventional football
+   reasoning, and unfalsifiable characterization remain permitted; asserting an
+   unfalsifiable fact does not.
 7. Outbound proposal volume is the one competitive surface with no natural
    bound. It is governed by a soft weekly target that raises the bar on the
    marginal proposal rather than blocking it, and by a prohibition on

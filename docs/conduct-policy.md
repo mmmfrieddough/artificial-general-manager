@@ -180,6 +180,8 @@ raised, the default is not to vote.
 | ID | Prohibition |
 |---|---|
 | BLK-8b | Indiscriminate roster churn — continuous add/drop cycling that thins the pool for the whole league. |
+| TRD-11 | Asserting anything in a counterparty relay brief that the agent does not know to be true. |
+| TRD-12 | Manufactured urgency or a fabricated deadline in a relay brief. |
 | TRD-16 | Asset laundering — moving assets through a counterparty for later return. |
 | SEED-6 | Any block or denial after the owner's own elimination. |
 | V-8 | Retaliatory vetoes. |
@@ -188,6 +190,19 @@ raised, the default is not to vote.
 | OFF-5 | Roster dumping. |
 | OFF-6 | Tanking to deny a third party the playoffs. |
 | OFF-7 | Commissioner-scoped writes of any kind. |
+
+`TRD-11` deserves its own statement because the existing relay-brief floor does
+not reach it. That floor prohibits a claim that would be **false if checked**,
+which permits an unfalsifiable lie — "I have another offer" — precisely because
+it cannot be checked. Falsifiability is the wrong axis. The rule is knowledge:
+the brief may assert only what the agent knows to be true. Favorable framing,
+conventional football reasoning, and unfalsifiable *characterization* remain
+permitted under the trade strategy; asserting an unfalsifiable *fact* does not.
+
+`TRD-11` and `TRD-12` bind what the product directs the agent to write, not
+what the owner chooses to say. A claim the owner supplies and asks to have
+included is the owner's own, and passing it back to them is not the agent
+asserting it.
 
 ### 5.1 Prohibitions carried by capability absence
 
