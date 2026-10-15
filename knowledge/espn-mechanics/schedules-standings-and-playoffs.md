@@ -4,7 +4,7 @@ title: Schedules, standings, tiebreakers, and playoffs
 topics: [schedule, matchups, standings, tiebreakers, playoffs, byes, seeding]
 applicability: ESPN Fantasy Football; schedule shape is LM-configurable
 season: 2026
-last_verified: 2026-09-06
+last_verified: 2026-10-14
 evidence:
   - SRC-HC-115003850751
   - SRC-HC-115003870091
@@ -23,6 +23,7 @@ evidence:
   - SRC-HC-47190901074708
   - SRC-OBS-DEFAULTS-20260901
   - SRC-OBS-LEAGUE-20260901
+  - SRC-OBS-WAIVERS-20261014
 ---
 
 # Schedules, standings, tiebreakers, and playoffs
@@ -69,8 +70,8 @@ Two rules govern how the sequence is applied [SCHD-C05]:
 Points Against is used deliberately as a proxy for strength of schedule: more
 points allowed implies a harder schedule and **wins** the tie [SCHD-C06].
 
-Standings, playoff seeding, and waiver order all refresh overnight, normally by
-3 a.m. ET [SCHD-C07].
+Standings, playoff seeding, and waiver order are all updated by the nightly
+run, which processes between 3 a.m. and 4 a.m. ET [SCHD-C07 · observed].
 
 ## Concepts and terminology
 
@@ -179,7 +180,7 @@ non-result, a win, or otherwise — for LM leagues that assign byes
 | SCHD-C04 | contradictory | SRC-HC-360036952471, SRC-HC-360004507992, SRC-HC-115003870271 | Two published tiebreaker orders. The primary criterion is settled by SCHD-C27; the order after it is not. See C-06. |
 | SCHD-C05 | documented | SRC-HC-360036952471, SRC-HC-47190901074708 | H2H validity rule and per-seed restart. |
 | SCHD-C06 | documented | SRC-HC-360036952471 | Points Against as a strength-of-schedule proxy; most wins the tie. |
-| SCHD-C07 | documented | SRC-HC-360000095931 | Nightly refresh of standings, seeding, and waiver order. |
+| SCHD-C07 | observed | SRC-HC-360000095931, SRC-OBS-WAIVERS-20261014 | Standings, seeding and waiver order update at the nightly run, stamped when it executes. |
 | SCHD-C08 | documented | SRC-HC-115003883552, SRC-HC-360004507992 | Consolation bracket scope and placings. |
 | SCHD-C09 | documented | SRC-HC-360012409752 | Schedule and playoff setting lock points. |
 | SCHD-C10 | documented | SRC-HC-115003850751, SRC-HC-115003914792 | Home-field advantage is an LM setting. |

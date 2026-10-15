@@ -24,18 +24,29 @@ decision in this domain:
 | Costs waiver priority | Yes, on success | No |
 | On-screen control | Yellow "Claim" | Green "Add" |
 
-Processing is nightly and is published as a **window, not an instant**: ESPN's
-own articles variously say waivers begin daily between 3:00 and 5:00 a.m. ET,
-expire between 3:00 and 5:00 a.m. ET, and process "typically around 3:00 a.m.
-ET" [contradictory]. The three describe different events — a start,
-an expiry, and an unqualified "around" — so the processing instant is
-underdetermined rather than contradicted.
+**A waiver run happens every night**, scheduled for 3:00 a.m. ET
+[observed]. A waiting player's clearing time and a pending claim's
+processing time both show that scheduled time. The run itself processes before
+4:00 a.m. ET and decides every claim at the same moment [observed]. A player on waivers clears at the first run at least a
+full waiver period after he was dropped, and every claim on him is settled at
+that run [observed].
 
-A successful claim sends the claiming team to the bottom of the order. This
-holds under every waiver-order setting.
+**How one run settles claims.** The team highest in the order that still has a
+claim on an available player gets its highest-priority one. If that claim
+succeeds, the team drops to last at once, before any team's next claim, and
+the step repeats until no claim is left. Rank 1 claims first. So a team that
+wins its first claim competes for its second from last place, behind every
+team still waiting. A claim on a player another team already took fails and
+costs its team nothing, and a team's place changes only when it wins
+[observed]. This holds under both waiver-order settings, and the
+demotion stands after the run [observed]. The weekly-reset setting
+rebuilds the order as each new fantasy week opens, so a win costs position only
+for the rest of that week's runs; under move-to-last nothing rebuilds it.
 
 Once a run completes, everyone unclaimed becomes a free agent on a
-first-come, first-served basis **under Standard Waivers and FAB**. Under FAB (Continuous) that step does not exist: unclaimed players
+first-come, first-served basis **under Standard Waivers and FAB**. In season the run that opens a new week is the exception: it puts
+every unrostered player, free agents included, on waivers until the next
+night's run [observed]. Under FAB (Continuous) that step does not exist: unclaimed players
 stay on waivers and must be bid for again.
 
 A claim can fail for reasons that have nothing to do with priority: a roster
@@ -60,7 +71,7 @@ different articles; both name the same acquisition mechanism.
 | --- | --- | --- |
 | Player Acquisition System | Which of the four systems above | LM, until the draft starts |
 | Waiver Period | Days a player stays on waivers. LM options are No Waivers, 1 Day (default), and 2 Days | LM, any time in season, with a caveat below |
-| Waiver Order | Whether the order resets weekly on inverse standings or only moves a successful claimant to last | LM, any time in season |
+| Waiver Order | Whether the order is also rebuilt each week from the reverse of the playoff seeding, or changes only as successful claimants move to last | LM, any time in season |
 | Season Signing Limit | Cap on acquisitions across the season | LM, any time in season |
 | Matchup Signing Limit | Cap on acquisitions within one matchup period | LM, any time in season |
 | Observe ESPN's Undroppable Player List | Whether ESPN's undroppable list is enforced | LM, any time in season |
@@ -82,9 +93,12 @@ than assuming either answer.
 3. Teams submit claims during the waiver period. A team may hold several
    pending claims, reorder them, or cancel one; cancelling is immediate and
    cannot be undone.
-4. At the next processing run occurring at least a full waiver period after the
-   player went to waivers, claims resolve.
-5. Winners receive players; each winning team drops to the bottom of the order.
+4. At the first nightly run at least a full waiver period after the player
+   went to waivers, claims on him resolve. The player's clearing time names
+   that run [observed].
+5. Claims are taken one at a time from the front of the order, and each winning
+   team drops to the bottom of the order before the next claim is taken
+   [observed] [observed].
 6. Everyone unclaimed becomes a free agent — except under FAB (Continuous),
    where they return to waivers.
 
@@ -93,9 +107,14 @@ the draft order — last drafting team holds first priority. After a salary-cap
 draft the team with the most unspent budget holds first priority, and a tie
 goes to whichever team completed its roster first.
 
-**Weekly reset**, where the league uses it, happens as each new fantasy week
-begins, Monday at 12:00 a.m. PT / 3:00 a.m. ET, and reorders on inverse
-standings.
+**Weekly reset**, where the league uses it, rebuilds the order as each new
+fantasy week opens. The order is the playoff seeding reversed, tiebreaks
+included, so the team seeded last claims first [observed]. Wins
+earlier in the week stop counting against a team at that point.
+
+**The week's first night.** In season, the run that opens a new week puts
+every unrostered player on waivers until the next night's run, free agents
+included, so nobody can be added outright between them [observed].
 
 **Same-day recycling is blocked.** A player added and released on the same day
 stays a free agent rather than returning to waivers. A player dropped by waiver

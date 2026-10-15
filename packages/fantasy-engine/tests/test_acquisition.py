@@ -51,25 +51,20 @@ def test_only_a_lower_rank_claims_before_the_owner() -> None:
     assert claiming == {AHEAD: True, OWNER: False, BEHIND: False}
 
 
-def test_a_rolling_claim_lands_the_owner_last_and_every_team_behind_passes() -> None:
-    order = waiver_order(ORDER, team_id=OWNER, model=WaiverOrderModel.ROLLING)
+@pytest.mark.parametrize("model", list(WaiverOrderModel))
+def test_a_claim_lands_the_owner_last_and_every_team_behind_passes(
+    model: WaiverOrderModel,
+) -> None:
+    order = waiver_order(ORDER, team_id=OWNER, model=model)
 
+    assert order.model is model
     assert order.rank_after_claim == 3
     assert [
         position.team_id for position in order.positions if position.passed_by_claim
     ] == [BEHIND]
 
 
-def test_a_reset_claim_moves_nobody() -> None:
-    # Position is not a resource here, so a displacement cost read off this
-    # would be counting a price the league never charges.
-    order = waiver_order(ORDER, team_id=OWNER, model=WaiverOrderModel.RESET)
-
-    assert order.rank_after_claim is None
-    assert not any(position.passed_by_claim for position in order.positions)
-
-
-def test_a_claim_from_last_place_costs_nothing_under_the_rolling_model() -> None:
+def test_a_claim_from_last_place_costs_nothing() -> None:
     order = waiver_order(ORDER, team_id=BEHIND, model=WaiverOrderModel.ROLLING)
 
     assert order.rank_after_claim == order.rank

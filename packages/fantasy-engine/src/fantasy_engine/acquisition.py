@@ -30,15 +30,15 @@ class ClaimAllocation(StrEnum):
 
 
 class WaiverOrderModel(StrEnum):
-    """What a successful claim does to the claimant's place in the order."""
+    """How long the place a successful claim gives up stays given up."""
 
     RESET = auto()
-    """The order is regenerated each period from the league's own rule, so a
-    claim costs nothing that carries forward."""
+    """The order is rebuilt as each fantasy week opens, so the place is lost
+    for the rest of the week."""
 
     ROLLING = auto()
-    """The claimant drops to last, which makes the position a resource with a
-    single use."""
+    """Nothing rebuilds the order, so the place is lost until other teams'
+    wins move them behind the claimant."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,9 +53,7 @@ class WaiverPosition:
     passed_by_claim: bool
     """Whether a successful claim by the owner would leave this team ahead of
     him. Every team not already claiming ahead of him is, since he lands at
-    the back of the order. Nobody is marked under the reset model, where what a
-    claim does to the order inside the period is unobserved and the order is
-    rebuilt at the period boundary."""
+    the back of the order."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,11 +67,9 @@ class WaiverOrder:
     positions: tuple[WaiverPosition, ...]
     """Every team, in claiming order."""
 
-    rank_after_claim: int | None
-    """Where a successful claim leaves the owner, and nothing under the reset
-    model: what a claim does inside the period is unobserved there, and the
-    next period's order comes from the league's regeneration rule rather than
-    from this.
+    rank_after_claim: int
+    """Where a successful claim leaves the owner, which is also where his next
+    claim in the same run competes from.
     An owner already level with the last place reads unchanged here while the
     teams he was level with still pass him, the number having no room to say
     so."""
@@ -98,14 +94,14 @@ def waiver_order(
 ) -> WaiverOrder:
     """Read the owner's position out of the league-wide order.
 
-    `ranks` is every team's published place, which is the whole exposure: no
-    read states which end of it claims first, and that the lowest number does
-    is inferred from the range. Ahead and behind are settled by comparing the
-    numbers rather than by counting from either end, so an order a commissioner
-    has edited into something other than one number per team still answers.
+    `ranks` is every team's published place, the lowest claiming first. Ahead
+    and behind are settled by comparing the numbers rather than by counting
+    from either end, so an order a commissioner has edited into something other
+    than one number per team still answers.
 
     A team level with the owner is passed by his claim, since landing at the
-    back leaves it above him.
+    back leaves it above him. The drop is the same under either `model`, which
+    is carried through rather than consulted.
     """
     if team_id not in ranks:
         raise ValueError(
@@ -113,7 +109,6 @@ def waiver_order(
             f"{sorted(ranks)}"
         )
     own = ranks[team_id]
-    rolling = model is WaiverOrderModel.ROLLING
     return WaiverOrder(
         model=model,
         rank=own,
@@ -122,13 +117,13 @@ def waiver_order(
                 team_id=team,
                 rank=rank,
                 claims_first=rank < own,
-                passed_by_claim=rolling and rank >= own and team != team_id,
+                passed_by_claim=rank >= own and team != team_id,
             )
             for team, rank in sorted(
                 ranks.items(), key=lambda place: (place[1], place[0])
             )
         ),
-        rank_after_claim=max(ranks.values()) if rolling else None,
+        rank_after_claim=max(ranks.values()),
     )
 
 

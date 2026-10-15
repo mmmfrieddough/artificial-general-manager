@@ -1,7 +1,7 @@
 # Recorded contradictions
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6 and October 12, 2026 ·
+**Extended:** September 1, September 6, October 12 and October 14, 2026 ·
 **Applicability:** 2026 NFL season
 
 Places where ESPN's own current documentation disagrees with itself. Each is
@@ -20,7 +20,7 @@ of September 6, 2026 re-read every cited article against the claim it backs and
 added none: the two candidates it raised were a standing reservation of rights
 and an observation narrower than a published sentence, and neither is this
 file's subject. Trades staged in the test league on October 4, 2026 resolved
-C-05.
+C-05, and a waiver run staged there on October 14, 2026 resolved C-01.
 
 ---
 
@@ -44,6 +44,13 @@ expiry; the third narrows it to a point without saying which event it times.
 run at 3:05 a.m. ET satisfies all three readings at once. What no source gives
 is a bound tight enough to schedule against, or a statement of which event the
 published window measures.
+
+**Resolved, October 14, 2026, by observation.** The run is due at 3:00 a.m. ET
+every night, and that instant is what a waiting player's clearing time and a
+claim's processing time both name. It executes some minutes later, between
+3:08 and 3:47 a.m. ET in September and at 3:36 and 3:41 a.m. on October 13 and
+14, deciding every claim at once. So the "around 3:00 a.m." reading names the
+run and the later edge of the band names when it lands. See O-17.
 
 ---
 

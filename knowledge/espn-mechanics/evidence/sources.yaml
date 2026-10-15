@@ -689,6 +689,24 @@ sources:
       same weeks they describe, though each was also tested on a week held
       out of its fit.
 
+  - id: SRC-OBS-WAIVERS-20261014
+    title: "A contested waiver run staged in the project's private ESPN test league"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-10-14
+    revalidate: RM-01
+    retrieval: >-
+      Seven waiver claims POSTed to the ESPN Fantasy write host from three test
+      accounts ahead of the Wednesday October 14, 2026 run, then every team's
+      `waiverRank`, the league status, each account's pending and processed
+      claims, and the clearing dates of the players dropped that day read back
+      across the run. `docs/research/espn-waiver-processing.md` holds the
+      claims, the records the run wrote, and the ranks before and after.
+    limitations: >-
+      One four-team league under the reset setting, read through one run and
+      the hours after it. The instant of the weekly reset and a run under the
+      move-to-last setting were not observed.
+
   - id: SRC-OBS-DEFAULTS-20260901
     title: "ESPN league format defaults, read for every format served"
     type: espn-api-observation

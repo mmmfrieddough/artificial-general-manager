@@ -4,7 +4,7 @@ title: Waivers and free agency
 topics: [acquisitions, waivers, free-agency, faab, waiver-order, claims, drops]
 applicability: ESPN Fantasy Football, all league types
 season: 2026
-last_verified: 2026-09-06
+last_verified: 2026-10-14
 evidence:
   - SRC-HC-115003862932
   - SRC-HC-115003863672
@@ -18,6 +18,7 @@ evidence:
   - SRC-HC-360035123032
   - SRC-HC-4407164936980
   - SRC-HC-47186990340372
+  - SRC-OBS-WAIVERS-20261014
 ---
 
 # Waivers and free agency
@@ -46,19 +47,31 @@ decision in this domain:
 | Costs waiver priority | Yes, on success | No [WAIV-C13] |
 | On-screen control | Yellow "Claim" | Green "Add" [WAIV-C21] |
 
-Processing is nightly and is published as a **window, not an instant**: ESPN's
-own articles variously say waivers begin daily between 3:00 and 5:00 a.m. ET,
-expire between 3:00 and 5:00 a.m. ET, and process "typically around 3:00 a.m.
-ET" [WAIV-C10 · contradictory]. The three describe different events — a start,
-an expiry, and an unqualified "around" — so the processing instant is
-underdetermined rather than contradicted.
+**A waiver run happens every night**, scheduled for 3:00 a.m. ET
+[WAIV-C10 · observed]. A waiting player's clearing time and a pending claim's
+processing time both show that scheduled time. The run itself processes before
+4:00 a.m. ET and decides every claim at the same moment [WAIV-C30 · observed]. A player on waivers clears at the first run at least a
+full waiver period after he was dropped, and every claim on him is settled at
+that run [WAIV-C06 · observed].
 
-A successful claim sends the claiming team to the bottom of the order. This
-holds under every waiver-order setting [WAIV-C12].
+**How one run settles claims.** The team highest in the order that still has a
+claim on an available player gets its highest-priority one. If that claim
+succeeds, the team drops to last at once, before any team's next claim, and
+the step repeats until no claim is left. Rank 1 claims first. So a team that
+wins its first claim competes for its second from last place, behind every
+team still waiting. A claim on a player another team already took fails and
+costs its team nothing, and a team's place changes only when it wins
+[WAIV-C29 · observed]. This holds under both waiver-order settings, and the
+demotion stands after the run [WAIV-C12 · observed]. The weekly-reset setting
+rebuilds the order as each new fantasy week opens, so a win costs position only
+for the rest of that week's runs; under move-to-last nothing rebuilds it
+[WAIV-C35].
 
 Once a run completes, everyone unclaimed becomes a free agent on a
 first-come, first-served basis **under Standard Waivers and FAB**
-[WAIV-C07]. Under FAB (Continuous) that step does not exist: unclaimed players
+[WAIV-C07]. In season the run that opens a new week is the exception: it puts
+every unrostered player, free agents included, on waivers until the next
+night's run [WAIV-C34 · observed]. Under FAB (Continuous) that step does not exist: unclaimed players
 stay on waivers and must be bid for again [WAIV-C08].
 
 A claim can fail for reasons that have nothing to do with priority: a roster
@@ -83,7 +96,7 @@ different articles; both name the same acquisition mechanism [WAIV-C22].
 | --- | --- | --- |
 | Player Acquisition System | Which of the four systems above | LM, until the draft starts [WAIV-C01] |
 | Waiver Period | Days a player stays on waivers. LM options are No Waivers, 1 Day (default), and 2 Days | LM, any time in season [WAIV-C05], with a caveat below |
-| Waiver Order | Whether the order resets weekly on inverse standings or only moves a successful claimant to last | LM, any time in season [WAIV-C12] |
+| Waiver Order | Whether the order is also rebuilt each week from the reverse of the playoff seeding, or changes only as successful claimants move to last | LM, any time in season [WAIV-C35] |
 | Season Signing Limit | Cap on acquisitions across the season | LM, any time in season [WAIV-C19] |
 | Matchup Signing Limit | Cap on acquisitions within one matchup period | LM, any time in season [WAIV-C19] |
 | Observe ESPN's Undroppable Player List | Whether ESPN's undroppable list is enforced | LM, any time in season [WAIV-C18] |
@@ -105,10 +118,12 @@ than assuming either answer.
 3. Teams submit claims during the waiver period. A team may hold several
    pending claims, reorder them, or cancel one; cancelling is immediate and
    cannot be undone [WAIV-C15].
-4. At the next processing run occurring at least a full waiver period after the
-   player went to waivers, claims resolve [WAIV-C06].
-5. Winners receive players; each winning team drops to the bottom of the order
-   [WAIV-C12].
+4. At the first nightly run at least a full waiver period after the player
+   went to waivers, claims on him resolve. The player's clearing time names
+   that run [WAIV-C06 · observed].
+5. Claims are taken one at a time from the front of the order, and each winning
+   team drops to the bottom of the order before the next claim is taken
+   [WAIV-C29 · observed] [WAIV-C12 · observed].
 6. Everyone unclaimed becomes a free agent — except under FAB (Continuous),
    where they return to waivers [WAIV-C07].
 
@@ -117,9 +132,14 @@ the draft order — last drafting team holds first priority. After a salary-cap
 draft the team with the most unspent budget holds first priority, and a tie
 goes to whichever team completed its roster first [WAIV-C11].
 
-**Weekly reset**, where the league uses it, happens as each new fantasy week
-begins, Monday at 12:00 a.m. PT / 3:00 a.m. ET, and reorders on inverse
-standings [WAIV-C12].
+**Weekly reset**, where the league uses it, rebuilds the order as each new
+fantasy week opens. The order is the playoff seeding reversed, tiebreaks
+included, so the team seeded last claims first [WAIV-C33 · observed]. Wins
+earlier in the week stop counting against a team at that point [WAIV-C35].
+
+**The week's first night.** In season, the run that opens a new week puts
+every unrostered player on waivers until the next night's run, free agents
+included, so nobody can be added outright between them [WAIV-C34 · observed].
 
 **Same-day recycling is blocked.** A player added and released on the same day
 stays a free agent rather than returning to waivers. A player dropped by waiver
@@ -200,19 +220,13 @@ may change at any time [WAIV-C32 · contradictory]. Whether waivers can be
 switched off mid-season therefore has two documented answers; see
 `evidence/contradictions.md` C-10.
 
-**Unresolved, and load-bearing for waiver-priority strategy.**
-Where one team has several claims in a single processing run, ESPN does not say
-whether claims are evaluated round-robin across teams or consecutively within a
-team, and therefore does not say whether that team's demotion to last applies
-before its own later claims in the same run [WAIV-C29 · unresolved]. Nothing in
-ESPN's published material addresses it. Secondary sources assert an answer; none
-cites a primary statement, so none was adopted. No amount of reasoning from the
-published material settles it.
-
-Also unresolved: whether a processing run exposes an externally detectable start,
-how long a league's run takes, and whether the run time varies between leagues
-or between runs [WAIV-C30 · unresolved]. ESPN publishes a window rather than an
-instant, which is consistent with variation but does not establish it.
+ESPN publishes the run time three ways and nothing on how one run sequences
+several teams' claims. A run staged in the test league on October 14, 2026
+settled both, along with what a win does to the order under the reset setting
+[WAIV-C10 · observed] [WAIV-C29 · observed] [WAIV-C12 · observed]; see
+`evidence/contradictions.md` C-01 and `evidence/observations.md` O-17. The
+instant of the weekly reset is not observed, and neither is a run under the
+move-to-last setting.
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
@@ -221,13 +235,13 @@ instant, which is consistent with variation but does not establish it.
 | WAIV-C03 | contradictory | SRC-HC-360012531592, SRC-HC-360000036711 | Same calendar day versus 24 hours rostered. See `evidence/contradictions.md` C-02. |
 | WAIV-C04 | documented | SRC-HC-360012531592 | Waiver period is time on waivers before claims process. |
 | WAIV-C05 | documented | SRC-HC-360012531592, SRC-HC-360012409752 | Options and mid-season change; pending claims grandfathered. |
-| WAIV-C06 | documented | SRC-HC-360012531592 | Claim runs at the next run at least a full period after the drop. |
+| WAIV-C06 | observed | SRC-HC-360012531592, SRC-OBS-WAIVERS-20261014 | Clears at the first run a full period after the drop. |
 | WAIV-C07 | documented | SRC-HC-360000041152, SRC-HC-360000036711 | Unclaimed players clear to first-come-first-served free agency under Standard Waivers and FAB, but not under FAB (Continuous). |
 | WAIV-C08 | documented | SRC-HC-360000041152 | FAB Continuous keeps every unrostered player on waivers; LM-only additions. |
 | WAIV-C09 | documented | SRC-HC-360000041152 | No Waivers makes every unrostered player a free agent immediately. |
-| WAIV-C10 | contradictory | SRC-HC-360012531592, SRC-HC-360000041152, SRC-HC-360000036711 | Three different statements of the run window. See C-01. |
+| WAIV-C10 | observed | SRC-HC-360012531592, SRC-HC-360000041152, SRC-HC-360000036711, SRC-OBS-WAIVERS-20261014 | A run every night, scheduled for 3:00 a.m. ET. Resolves C-01. |
 | WAIV-C11 | documented | SRC-HC-4407164936980 | Initial order from draft type; salary-cap tie by roster completion. |
-| WAIV-C12 | documented | SRC-HC-4407164936980 | Reset-weekly and move-to-last options; demotion applies under both. |
+| WAIV-C12 | observed | SRC-HC-4407164936980, SRC-OBS-WAIVERS-20261014 | Demotion applies under both settings and stands after the run; seen under the reset setting. |
 | WAIV-C13 | documented | SRC-HC-4407164936980, SRC-HC-360000036711 | Free-agent adds do not affect waiver order. |
 | WAIV-C14 | documented | SRC-HC-4407164936980 | LM may reverse a claim; no tiebreaker reordering in salary-cap leagues. |
 | WAIV-C15 | documented | SRC-HC-360000036711 | Pending claims reorderable; cancellation immediate and irreversible. |
@@ -244,7 +258,10 @@ instant, which is consistent with variation but does not establish it.
 | WAIV-C26 | documented | SRC-HC-360012531592 | Drop log wording is uniform and can misdescribe the destination. |
 | WAIV-C27 | documented | SRC-HC-360012409752 | Eliminating waivers leaves already-waived players until the following day. |
 | WAIV-C28 | documented | SRC-HC-115003863672 | Watch list is a private marker only. |
-| WAIV-C29 | unresolved | — | Same-run claim sequencing and demotion ordering. |
-| WAIV-C30 | unresolved | — | Run detectability, duration, and per-league variation. |
+| WAIV-C29 | observed | SRC-OBS-WAIVERS-20261014 | Front of the order takes its best available claim; a win demotes before the next claim; a claim on a taken player costs nothing. |
+| WAIV-C30 | observed | SRC-OBS-WAIVERS-20261014 | A run processes before 4:00 a.m. ET and decides every claim at once. |
 | WAIV-C31 | unresolved | — | Bid visibility before FAB processing is unaddressed by any source. |
 | WAIV-C32 | contradictory | SRC-HC-360000041152, SRC-HC-360012531592, SRC-HC-360012409752 | "No Waivers" as a draft-locked acquisition system versus an always-editable waiver period, with the settings-lock table agreeing with both at once. See C-10. |
+| WAIV-C33 | observed | SRC-HC-4407164936980, SRC-OBS-WAIVERS-20261014 | The weekly reset is the playoff seeding reversed. |
+| WAIV-C34 | observed | SRC-OBS-WAIVERS-20261014 | The run opening a week puts the whole pool on waivers until the next night. |
+| WAIV-C35 | documented | SRC-HC-4407164936980 | The two Waiver Order settings: a weekly rebuild, or move-to-last with nothing rebuilding the order. |

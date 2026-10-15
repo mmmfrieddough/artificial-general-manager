@@ -503,7 +503,7 @@ class WaiverPriorityContext:
     order_model: str
     team_id: int
     rank: int
-    rank_after_claim: int | None
+    rank_after_claim: int
     order: tuple[WaiverPlace, ...]
 
 
@@ -2781,31 +2781,28 @@ def build_server(
         different resources, and neither reasoning survives being carried to
         the other.
 
-        `order_model` decides everything else here, and the two are opposite.
+        A successful claim sends you to the back under either `order_model`,
+        at once: a run takes claims one at a time from the front of the order,
+        so after your first claim wins, your next one in the same run competes
+        from `rank_after_claim`, behind every team marked `passed_by_claim`. An
+        unsuccessful claim leaves your place untouched. That makes your claims
+        ordinal: rank them in true preference, since your place may reach only
+        the first.
 
-        `reset` rebuilds the order at each period boundary from the league's
-        own rule, so nothing this period spends carries into the next one.
-        Hoarding a place across the boundary buys nothing, and what is left is
-        ordinal: rank the claims you would make in true preference, since your
-        place may reach only the first. `rank_after_claim` is absent under this
-        model rather than zero, because what a claim does to the order inside
-        the period is not settled: ESPN's published rules say a claimant drops
-        to the back under either setting, and the one claim seen processing in
-        a league configured this way moved nobody, from a place that could not
-        have moved.
-
-        `rolling` moves a successful claimant to the back, which makes the
-        position a resource with one use. `rank_after_claim` is where winning
-        leaves you, and every team marked `passed_by_claim` is one that ends up
-        ahead of you when it does. That set, against how much of the season is
-        left to claim in, is what surrendering the position costs. An
-        unsuccessful claim leaves it untouched.
+        `order_model` decides how long the place stays lost. `reset` rebuilds
+        the order from the reverse of the playoff seeding as each fantasy week
+        opens, so a win costs the place for the rest of that week's nightly
+        runs and nothing after. `rolling` never rebuilds it, so the place is a
+        resource with one use: the teams marked `passed_by_claim`, against how
+        much of the season is left to claim in, are what surrendering it costs.
 
         `rank` is your place and `order` is the league's, first to last.
         `claims_first` marks a team whose claim on the same player beats yours,
-        which is the only thing priority itself decides; a claim can still fail
-        for roster illegality or a status change from any place in the order,
-        so treat your own success as an observation rather than an assumption.
+        which is the only thing priority itself decides, unless that team has
+        already won an earlier claim in the run and dropped behind you. A claim
+        can still fail for roster illegality or a status change from any place
+        in the order, so treat your own success as an observation rather than
+        an assumption.
 
         `open_roster_spots` is the places a team is holding nobody in. A team
         with one open can claim without giving a player up. That is one of the observable grounds
@@ -2818,9 +2815,6 @@ def build_server(
         `acquisition_type` is ESPN's own token, and it says when a player
         reaches waivers rather than how a claim is settled: continuous waivers
         put him there at once where traditional ones hold him a period first.
-
-        ESPN publishes one rank per team and nothing saying which end of it
-        claims first. That the lowest number does is read off the range.
         """
         installation = read_installation()
         league = await league_of(installation)

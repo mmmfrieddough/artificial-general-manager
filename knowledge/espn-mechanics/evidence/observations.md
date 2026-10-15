@@ -1,7 +1,7 @@
 # Recorded observations
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, September 30, October 2 and October 12, 2026 ·
+**Extended:** September 1, September 6, September 30, October 2, October 12 and October 14, 2026 ·
 **Applicability:** 2026 NFL season
 
 How the handbook's claims were reached. O-01 to O-06 describe the published
@@ -431,3 +431,26 @@ a fifth to a quarter for carries and targets, about a tenth for yards, and a
 few hundredths for touchdowns, which in points is about a tenth of the points
 surprise for each week still to come. Kickers' and defences' projections
 barely moved with their own stats.
+
+---
+
+## O-17: A contested waiver run, and the clearing dates around it
+
+**Related claims:** `WAIV-C06`, `WAIV-C10`, `WAIV-C12`, `WAIV-C29`, `WAIV-C30`,
+`WAIV-C33`, `WAIV-C34` · **Source:** SRC-OBS-WAIVERS-20261014
+
+`docs/research/espn-waiver-processing.md` carries the claims and the records.
+Three teams filed seven claims, chosen so that each candidate sequencing rule
+gave a different winner for at least one player. The run due at 3:00 a.m. ET
+executed at 3:41:58 and decided all seven within two milliseconds. The winners
+match only one rule: the team highest in the order with a claim on an available
+player takes its highest-priority such claim and, winning, drops to last before
+the next claim, while a claim on a player already taken fails at no cost
+(WAIV-C29, WAIV-C30). The order afterwards put the team that claimed nothing
+first and the winners behind it in the order of their last win, under the
+reset setting, and held hours later (WAIV-C12). Before the run the order was
+the playoff seeding exactly reversed and not the draft's (WAIV-C33). Players
+dropped by hand cleared at the first 3:00 a.m. run a full day later, and those
+the run dropped were given the next night's run (WAIV-C06, WAIV-C10). Before the run,
+and on September 30, no player was a free agent and every unrostered player
+cleared at the Wednesday run (WAIV-C34).

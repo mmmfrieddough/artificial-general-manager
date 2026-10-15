@@ -212,7 +212,7 @@ list are read as the continuous-waiver schedule.
 | Field | View | Present | Populated when | Authoritative for |
 |---|---|---|---|---|
 | `settings.acquisitionSettings.acquisitionType` | `mSettings` | yes | always | **The only field that establishes whether the league has waivers at all.** Three writable values, and the waiver fields below stay populated under all of them: §4.7 |
-| `…waiverOrderReset` | `mSettings` | yes | always | **The waiver order model.** `true` = order regenerated each period; `false` = mover goes to last. Both observed: §7.1 |
+| `…waiverOrderReset` | `mSettings` | yes | always | **The waiver order model.** A successful claimant goes to last under both; `true` also rebuilds the order from the reverse of the playoff seeds each week. Both values observed as written: §7.1. The effect of `true` is observed in `docs/research/espn-waiver-processing.md` §2 |
 | `…waiverHours` | `mSettings` | yes | always | Waiver period length, `24` observed |
 | `…waiverProcessDays`, `…waiverProcessHour` | `mSettings` | yes | always | When a waiver run is scheduled. Day names and an integer hour; the hour is **derived** to be Eastern in `docs/research/espn-scheduling-inputs.md` §2, under the fixed-offset limit §7.7 names. Read as the continuous-waiver schedule: see above |
 | `…isUsingAcquisitionBudget`, `…acquisitionBudget`, `…minimumBid` | `mSettings` | yes | always | FAAB. `false`/`100`/`1` observed; a budget league was not exercised |
@@ -291,7 +291,7 @@ a point per 25 yards, `53` `Each reception` at `1.0` is full PPR, and `89`
 |---|---|---|---|---|
 | `teams[].id`, `…abbrev`, `…name`, `…logo` | `mTeam` | yes | always | Team identity. `name` is one field, with `location` and `nickname` null beside it. **`abbrev` is not unique:** two of the four teams read `JST`, so only `id` identifies a team |
 | `teams[].primaryOwner`, `…owners[]` | `mTeam` | **on a claimed team only** | a team has an owner | Owner SWIDs. Match against `members[].id`. The value is the `SWID` cookie verbatim, braces and case included, so an installation's own credential names the team it owns: the manager account's `SWID` matched exactly one team's `owners`. **Both keys are absent outright, not null, on a team nobody has claimed** (§4.2.1) |
-| `teams[].waiverRank` | `mTeam` | yes | always | **The league-wide waiver order.** One integer per team, `1` through `4` observed across four teams. This is the whole exposure; there is no separate order document. That `1` is the best priority is **inferred** from the value range, not observed through a processing run |
+| `teams[].waiverRank` | `mTeam` | yes | always | **The league-wide waiver order.** One integer per team, `1` through `4` observed across four teams. This is the whole exposure; there is no separate order document. `1` claims first, **observed** through a processing run in `docs/research/espn-waiver-processing.md` §1 |
 | `teams[].isTransactionLocked` | `mTeam` | yes | always | Team-level transaction lock, `false` throughout |
 | `teams[].transactionCounter.{acquisitions,drops,trades,moveToIR,acquisitionBudgetSpent}` | `mTeam` | yes | always | Counts against the limits in §4.1. See the caveat below |
 | `teams[].record.{overall,home,away,division}` | `mTeam` | yes | zeroed in preseason | Standings inputs |
@@ -1339,6 +1339,13 @@ move-to-last configuration also remains unobserved through a run, so the two
 are still distinguished by their configuration field rather than by an
 observed difference in effect.
 
+**Observed, October 14, 2026: a successful claim demotes under
+`waiverOrderReset: true`.** Three teams won claims in one run from ranks 1, 2
+and 3, and each ended behind the team that claimed nothing, which went from
+rank 4 to rank 1; the order held hours later.
+`docs/research/espn-waiver-processing.md` §2 has the ranks. The move-to-last
+configuration is still unobserved through a run.
+
 **Observed, and it corrects a possible over-reading of `espn-draft-api.md` §3.5.**
 The post-draft settings freeze recorded there applies to `draftSettings`.
 `acquisitionSettings` and `tradeSettings` were both written successfully in this
@@ -1867,7 +1874,7 @@ Named so none of it is mistaken for established.
 | Live game state, and any value of `statsOfficial` at all | Same. The field is absent from every record rather than `false` | The live half of `FR-REASON-011`. **Taken up on September 27, 2026** in §11.8: still absent from every stat record during and after play, while the game-level field on `proTeamSchedules_wl` turns `true` some time after a game ends |
 | Any 2026 weekly actual | Same | Nothing yet; the 2025 records show the shape. **Taken up on September 26, 2026** in §11.8 |
 | A `DOUBTFUL` value of `player.injuryStatus` | Read a week out from the first game, before any club files one | Whether ESPN spells that designation the way it spells the three beside it (§4.3.1). **Taken up on September 27, 2026** in §4.3.1: it does |
-| A claim processing under `waiverOrderReset: false` | One has now processed under `true` and moved no team's rank, but its claimant was already last, so it shows nothing either way (§7.1) | Proof that the two waiver models differ in effect at all. Processing behaviour is `OQ-ESPN-05` |
+| A claim processing under `waiverOrderReset: false` | Claims processed under `true` on October 14 demoted their winners (§7.1), so only the move-to-last setting is unobserved through a run | Proof that move-to-last demotes as `true` does. Processing behaviour is `docs/research/espn-waiver-processing.md` §1 |
 | A trade a league manager upheld | Every other outcome is now observed (§7.5, §7.6, and a lapse in §11.9). `TRADE_UPHOLD` has still never been sent | Whether it produces a record shape the observed paths do not. **Taken up on October 4, 2026** in §7.9.3: it executes the trade at once, and its mirror carries the commissioner's flag and SWID |
 | A claim carrying a bid, processed | §7.7 cancelled its claim rather than leave it to run, so that the settings it needed could be restored the same day | Whether `transactionCounter.acquisitionBudgetSpent` advances, and what a losing bid leaves behind |
 | A veto tally needing three or more votes | Four teams cap `vetoVotesRequired` at 2 (§4.9), so this league cannot stage one | Nothing: §7.6 answers how a tally reads. What stays open is what the ceiling is a function of, which needs a league of another size |

@@ -38,8 +38,7 @@ class Team:
     has been played."""
 
     waiver_rank: int
-    """The team's place in the league-wide waiver order. ESPN publishes the
-    rank alone; that `1` claims first is inferred rather than observed."""
+    """The team's place in the league-wide waiver order, `1` claiming first."""
 
     acquisition_budget_spent: int
     """What ESPN counts this team as having spent of its acquisition budget.

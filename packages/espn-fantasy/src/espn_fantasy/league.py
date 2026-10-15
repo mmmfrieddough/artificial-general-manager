@@ -112,8 +112,9 @@ class AcquisitionRules:
     stay populated either way."""
 
     waiver_order_reset: bool
-    """True where the order is regenerated each period, false where a claiming
-    team drops to last."""
+    """True where the order is also rebuilt from the reverse of the playoff
+    seeding as each fantasy week opens. A claiming team drops to last either
+    way."""
 
     waiver_hours: int
     """How long a player sits on waivers, a duration rather than an hour of day."""
