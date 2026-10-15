@@ -2269,22 +2269,28 @@ def build_server(
         wanted = installation.team_id if team_id is None else team_id
         if wanted not in names.teams:
             raise ValueError(f"ESPN lists no team {wanted} in this league")
-        roster = await read_roster(
-            espn,
-            season=installation.season,
-            league_id=installation.league_id,
-            team_id=wanted,
-            scoring_period=names.current_scoring_period,
-        )
         current = names.current_scoring_period
         final = names.season_periods[-1]
-        fresh = await freshness_for(installation, names, weeks=[current, final])
-        # The roster is what a lineup is read from, so it is answered even where
-        # the weeks after this one could not be read.
-        try:
-            ahead: _SeasonPool | None = await season_pool(installation, names)
-        except EspnTransportError:
-            ahead = None
+
+        async def weeks_ahead() -> _SeasonPool | None:
+            # The roster is what a lineup is read from, so it is answered even
+            # where the weeks after this one could not be read.
+            try:
+                return await season_pool(installation, names)
+            except EspnTransportError:
+                return None
+
+        roster, fresh, ahead = await asyncio.gather(
+            read_roster(
+                espn,
+                season=installation.season,
+                league_id=installation.league_id,
+                team_id=wanted,
+                scoring_period=current,
+            ),
+            freshness_for(installation, names, weeks=[current, final]),
+            weeks_ahead(),
+        )
         team = _team_roster(
             roster, names, your_team_id=installation.team_id, freshness=fresh(current)
         )
@@ -2734,30 +2740,29 @@ def build_server(
         ids = list(dict.fromkeys(player_ids))
         periods = sorted(set(weeks))
         final = names.season_periods[-1]
-        ahead, fresh = await asyncio.gather(
-            season_pool(installation, names),
-            freshness_for(installation, names, weeks=[*periods, final]),
-        )
-        # The current week is read for these players however old the pool is,
-        # since it is what a lineup is set on, and the read names them.
+        # The pool holds every week after the current one. The current week is
+        # read for these players however old the pool is, since it is what a
+        # lineup is set on, and the read names them.
         current = names.current_scoring_period
-        pooled = [
-            period
-            for period in periods
-            if period > current and period in ahead.projections
-        ]
-        reads = await asyncio.gather(
-            *(
-                read_players(
-                    espn,
-                    season=season,
-                    league_id=installation.league_id,
-                    scoring_period=period,
-                    player_ids=ids,
-                    recent_results=FEWEST_RECENT_RESULTS,
+        pooled = {period for period in periods if period > current}
+        (ahead, fresh), reads = await asyncio.gather(
+            asyncio.gather(
+                season_pool(installation, names),
+                freshness_for(installation, names, weeks=[*periods, final]),
+            ),
+            asyncio.gather(
+                *(
+                    read_players(
+                        espn,
+                        season=season,
+                        league_id=installation.league_id,
+                        scoring_period=period,
+                        player_ids=ids,
+                        recent_results=FEWEST_RECENT_RESULTS,
+                    )
+                    for period in sorted({current, *periods} - pooled)
                 )
-                for period in sorted({current, *periods} - set(pooled))
-            )
+            ),
         )
         by_week = {
             read.scoring_period: {player.player_id: player for player in read.players}
