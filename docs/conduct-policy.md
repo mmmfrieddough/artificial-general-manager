@@ -199,6 +199,11 @@ the brief may assert only what the agent knows to be true. Favorable framing,
 conventional football reasoning, and unfalsifiable *characterization* remain
 permitted under the trade strategy; asserting an unfalsifiable *fact* does not.
 
+`TRD-11` and `TRD-12` bind what the product directs the agent to write, not
+what the owner chooses to say. A claim the owner supplies and asks to have
+included is the owner's own, and passing it back to them is not the agent
+asserting it.
+
 ### 5.1 Prohibitions carried by capability absence
 
 Collusion in any form, bye-week trade-and-trade-back, a second team or proxy
