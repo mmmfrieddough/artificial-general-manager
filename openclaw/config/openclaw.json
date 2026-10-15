@@ -72,7 +72,9 @@
         "toolFilter": {
           "include": ["football_get_injury_report",
             "football_get_game_day_inactives",
-            "football_get_headlines"],
+            "football_get_headlines",
+            "football_get_depth_chart",
+            "football_get_nfl_transactions"],
           "exclude": ["prompts_*", "resources_*"]
         }
       }
