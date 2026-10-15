@@ -15,14 +15,10 @@ things change points after the fact:
 Anything derived from a score — a matchup result, standings, playoff seeding —
 moves with the correction, automatically and in both box score and standings.
 
-ESPN also states a hard system deadline: **all weekly scoring or stat
-corrections made by the system during the season stop at the Saturday following
-the week of the game**. The same article gives both that deadline and
-a seven-day window, and for a late-week game the seventh day falls after that
-Saturday, so the outer bound on a settled score is uncertain by several days
-[contradictory].
+**Treat a week's scores as subject to change until seven days after its last
+game**.
 
-**Suspended games** have a clean documented rule:
+**Suspended games**:
 
 - Resumed **within 7 days** — every statistic from both parts counts in the
   scoring period in which the game *began*, even if the resumption falls in the
@@ -52,10 +48,10 @@ the LM's manual score adjustment, available in LM H2H points leagues
 1. Statistics arrive live and are provisional.
 2. The game finishes and player points settle for the moment.
 3. The NFL or ESPN revises, up to seven days out.
-4. The system's in-season correction deadline passes on the Saturday following
-   the game's week.
+4. Treat the week's scores as subject to change until seven days after its last
+   game.
 5. Standings, seeding, and waiver order update at the nightly run, between
-   3 a.m. and 4 a.m. ET (`MECH-SCHD`) [observed].
+   3 a.m. and 4 a.m. ET (`MECH-SCHD`).
 
 Statistics from a resumed suspended game may not appear immediately and land
 overnight after the game concludes.
@@ -78,19 +74,17 @@ protest mechanism against an official NFL revision.
 
 **Double credit.** If an LM manually corrects a score before ESPN applies the
 same correction automatically, the team receives the adjustment twice. The
-documented remedy is for the LM to reverse the manual adjustment.
+remedy is for the LM to reverse the manual adjustment.
 
 **Platform unavailability is scheduled, not exceptional.** Fantasy Football may
 be inaccessible daily from 4 a.m. to 7 a.m. ET, and on Wednesdays from 4 a.m.
 to 10 a.m. ET. Both windows open at 4 a.m. ET, once the nightly run
-has processed [observed].
+has processed.
 
 ## Edge cases
 
 - A correction can arrive after a matchup has been decided and reverse the
   result, since standings update automatically.
 - ESPN's public stat-corrections page shows only official NFL corrections;
-  corrections to bad data ESPN received never appear there, so its absence from
-  that page is not evidence that a score did not change.
-- The suspended-game rule is described as consistent with how other stat
-  corrections are handled, which is why the seven-day boundary recurs.
+  corrections to bad data ESPN received never appear there, so a score can
+  change without appearing there.

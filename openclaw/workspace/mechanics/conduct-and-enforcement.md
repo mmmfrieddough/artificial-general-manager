@@ -5,15 +5,14 @@
 Conduct rules are **guidance backed by sanctions**, not platform constraints.
 Almost nothing here is mechanically prevented: the platform will let a manager
 make a lopsided trade, tank a matchup, or dump a roster. What follows is
-punishment after the fact, applied by people [inferred].
+punishment after the fact, applied by people.
 
-Distinguishing the two is the whole point of this module. A thing ESPN
-*enforces* fails with an error; a thing ESPN *prohibits* succeeds and may cost
-the manager their team.
+Keep the two apart. A thing ESPN *enforces* fails with an error; a thing ESPN
+*prohibits* succeeds and may cost the manager their team.
 
 ESPN's prohibited conduct:
 
-| Category | Rule | Documented sanction |
+| Category | Rule | Sanction |
 | --- | --- | --- |
 | Multiple teams | One person may not control more than one team in a league | Team cancellation and expulsion |
 | Collusion | Moves benefiting another team without improving one's own, including one-sided trades and dropping a player for another team to claim | Team cancellation and a ban from future ESPN Fantasy games |
@@ -43,8 +42,8 @@ Conduct rules are not settings and cannot be turned off. Two settings touch the
 same ground mechanically:
 
 - The **Undroppable Players List** blocks the drop-for-a-friend pattern
-  directly; ESPN names that exact scenario as its rationale. An LM league may
-  disable it (`MECH-WAIV`).
+  directly; it exists to block exactly that. An LM league may disable it
+  (`MECH-WAIV`).
 - **Trade review and veto** exist "in order to prevent collusion", and
   Standard-league members are *expected* to veto unfair or collusive trades
   (`MECH-TRAD`).
@@ -63,12 +62,12 @@ reassignment of the team if inactivity continues.
 
 ## Legality and enforcement
 
-Sanctions ESPN documents: team cancellation, expulsion from the league, a ban
+ESPN's sanctions: team cancellation, expulsion from the league, a ban
 from future ESPN Fantasy games, and a ban from ESPN or Disney sites entirely.
 Threat-bearing violations may be referred to authorities.
 
-Nothing in this module is applied automatically. Every sanction listed requires
-a person to act.
+No conduct rule is applied automatically. Every sanction requires a person to
+act.
 
 ## Interactions
 
@@ -85,9 +84,9 @@ blocked.
 
 ## Edge cases
 
-- ESPN advises a manager who has given up on the season to keep fielding the
-  most competitive lineup they can, framing that as league integrity rather
-  than as a rule.
+- A manager who has given up on the season should keep fielding the most
+  competitive lineup they can, as a matter of league integrity rather than a
+  rule.
 - The rule against controlling multiple teams admits shared accounts: two
   people sharing one account may each control a team, provided neither controls
   both.

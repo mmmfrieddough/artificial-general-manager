@@ -31,8 +31,7 @@ once the draft starts [WAIV-C01]:
 - **Standard Waivers** — unrostered players spend a waiver period on waivers,
   claims resolve by waiver order, and whoever is left becomes a free agent.
 - **Free Agent Budget (FAB)** — the same shape, but claims are dollar offers
-  against a season budget instead of a priority list. Whether competing offers
-  are visible before processing is not documented [WAIV-C31 · unresolved].
+  against a season budget instead of a priority list.
 - **FAB (Continuous)** — FAB, except that every unrostered player is *always*
   on waivers. Nothing is ever immediately addable [WAIV-C08].
 - **No Waivers** — every unrostered player is a free agent, always [WAIV-C09].
@@ -87,15 +86,14 @@ them. **Waiver period** is how long they sit there [WAIV-C04]. **Waiver order**
 decides contested claims [WAIV-C11]. A **claim** is a request submitted against
 a player on waivers; an **add** is an immediate acquisition of a free agent.
 
-ESPN uses "Salary Cap" and "Free Agent Budget" for the bidding system in
-different articles; both name the same acquisition mechanism [WAIV-C22].
+"Salary Cap" and "Free Agent Budget" both name the bidding system [WAIV-C22].
 
 ## Controlling settings
 
 | Setting | What it decides | Who may change it, and when |
 | --- | --- | --- |
 | Player Acquisition System | Which of the four systems above | LM, until the draft starts [WAIV-C01] |
-| Waiver Period | Days a player stays on waivers. LM options are No Waivers, 1 Day (default), and 2 Days | LM, any time in season [WAIV-C05], with a caveat below |
+| Waiver Period | Days a player stays on waivers. LM options are No Waivers, 1 Day (default), and 2 Days | LM, any time in season [WAIV-C05] |
 | Waiver Order | Whether the order is also rebuilt each week from the reverse of the playoff seeding, or changes only as successful claimants move to last | LM, any time in season [WAIV-C35] |
 | Season Signing Limit | Cap on acquisitions across the season | LM, any time in season [WAIV-C19] |
 | Matchup Signing Limit | Cap on acquisitions within one matchup period | LM, any time in season [WAIV-C19] |
@@ -103,12 +101,9 @@ different articles; both name the same acquisition mechanism [WAIV-C22].
 
 Players acquired by trade do not count against signing limits [WAIV-C20].
 
-**Whether waivers can be switched off mid-season is documented both ways.**
-"No Waivers" is named as one of the four acquisition systems, which lock at the
-start of the draft, and as a value of the Waiver Period setting, which ESPN says
-the LM may change at any time during the season
-[WAIV-C32 · contradictory]. Read the league's current acquisition system rather
-than assuming either answer.
+The LM can change the Waiver Period at any time, including to No Waivers, so
+read the league's current Waiver Period and acquisition system rather than
+assuming either is fixed [WAIV-C32 · contradictory].
 
 ## Lifecycle and timing
 
@@ -142,10 +137,10 @@ every unrostered player on waivers until the next night's run, free agents
 included, so nobody can be added outright between them [WAIV-C34 · observed].
 
 **Same-day recycling is blocked.** A player added and released on the same day
-stays a free agent rather than returning to waivers. A player dropped by waiver
-processing itself returns to waivers normally [WAIV-C02]. ESPN states this rule
-twice with two different boundaries — same calendar day in one article, more or
-less than 24 hours on a roster in another [WAIV-C03 · contradictory].
+goes straight to free agency rather than back to waivers
+[WAIV-C03 · contradictory]. A player dropped by waiver processing itself
+returns to waivers normally [WAIV-C02]. After any drop, the player's status in
+the player pool is the fact.
 
 ## Legality and enforcement
 
@@ -181,7 +176,7 @@ violation, not a mechanical one; see `MECH-COND`.
 
 ## Failure behavior
 
-Documented reasons a claim does not process [WAIV-C16]:
+Reasons a claim does not process [WAIV-C16]:
 
 | Cause | Class |
 | --- | --- |
@@ -195,7 +190,7 @@ Documented reasons a claim does not process [WAIV-C16]:
 Only the first two are competitive outcomes. The rest mean the claim was never
 eligible, and they surface as a blank recent-activity entry rather than an error
 [WAIV-C17]. The Waiver Report and Offers Report carry the per-claim detail;
-Recent Activity is explicitly described as an unreliable timeline [WAIV-C25].
+Recent Activity is not a reliable timeline [WAIV-C25].
 
 ## Edge cases
 

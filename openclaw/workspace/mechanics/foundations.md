@@ -8,9 +8,9 @@ roster as the starting lineup; the real statistics those players generate are
 converted into fantasy points by the league's scoring rules, and the totals
 decide the matchup.
 
-Everything else in this handbook is a rule about one of four things: **who may
-be on a roster**, **who counts this week**, **how a stat becomes points**, and
-**how a player moves between teams**.
+Every other rule of the game concerns one of four things: **who may be on a
+roster**, **who counts this week**, **how a stat becomes points**, and **how a
+player moves between teams**.
 
 ESPN runs two league types, and almost every "does the league allow…" question
 resolves to which one is in play:
@@ -24,17 +24,16 @@ resolves to which one is in play:
 
 The practical consequence: in a Standard league a rule is a fact about the
 platform, and in an LM league nearly the same rule is a *setting* that a person
-may have changed, possibly mid-season. **This handbook states what a setting
-means; current ESPN state supplies what a league has set.**
-That division holds for every module that follows.
+may have changed, possibly mid-season. **What a setting means is fixed; what a
+league has set is read from its current ESPN state.**
 
 An LM league is private in the sense that it is not listed and cannot be
 found, but it is not necessarily closed: besides per-person email invitations,
 the LM can post a league invite link that anyone may use to join, first come
 first served, until the league is full.
 
-Standard leagues are built at 8, 10, or 12 teams; an older article calls them
-10-team [contradictory]. LM leagues run 4 to 20.
+Standard leagues have 8, 10, or 12 teams. LM leagues
+run 4 to 20.
 
 An ESPN account may join up to 25 leagues per sport.
 
@@ -85,9 +84,9 @@ removed by the LM.
 
 ## Interactions
 
-League type is the precondition for most of this handbook. Where a module says
-"LM may…", that capability simply does not exist in a Standard league, and
-where it says ESPN sets a value, an LM league may have overridden it.
+League type is the precondition for most rules. An LM capability does not
+exist in a Standard league, and a value ESPN sets may have been overridden in an
+LM league.
 
 ## Failure behavior
 

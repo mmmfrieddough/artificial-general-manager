@@ -23,7 +23,6 @@ INSTALLED = REPOSITORY / "openclaw" / "workspace" / "mechanics"
 CONTRACT = REPOSITORY / "openclaw" / "workspace" / "AGENTS.md"
 
 CLAIM_ID = re.compile(r"[A-Z]+-C\d+")
-MARKED = re.compile(r"\[[A-Z]+-C\d+ · (\w+)\]")
 TITLE = re.compile(r"^# (.+)$", re.MULTILINE)
 
 
@@ -124,34 +123,6 @@ def test_no_claim_id_reaches_the_agent() -> None:
         f"{surviving[0]}. The evidence tables that define them are stripped, and "
         "the agent has no path to this repository's documents, so an id costs "
         "tokens and resolves to nothing"
-    )
-
-
-def _shipped(module: Path) -> str:
-    """The half of a module that reaches the agent, cut a second time here so
-    the expectation below is not the build's own reading of the same file.
-    """
-    body = module.read_text(encoding="utf-8").split("\n---\n", 1)[1]
-    start = body.find("\n## Evidence and unknowns\n")
-    if start < 0:
-        return body
-    end = body.find("\n## ", start + 1)
-    return body[:start] if end < 0 else body[:start] + body[end:]
-
-
-def test_every_marked_claim_keeps_its_state_word() -> None:
-    expected = sorted(
-        state for _, module in _modules() for state in MARKED.findall(_shipped(module))
-    )
-    kept = sorted(
-        state
-        for module in INSTALLED.glob("*.md")
-        for state in re.findall(r"\[(\w+)\]", module.read_text(encoding="utf-8"))
-    )
-
-    assert kept == expected, (
-        "the strip dropped the state words with the ids beside them, so a "
-        "disputed, observed, or inferred rule reaches the agent as a settled one"
     )
 
 

@@ -72,8 +72,8 @@ may be **increased** during the season but never **decreased**.
 ## Legality and enforcement
 
 Lock points are enforced by the platform, not by convention: a locked setting
-is not editable by anyone, and ESPN names the LM explicitly as included in that. This is one of the few places where the LM's authority is bounded
-mechanically rather than socially.
+cannot be edited by anyone, the LM included. This is one of the few
+places where the LM's authority is bounded mechanically rather than socially.
 
 ## Interactions
 
@@ -89,11 +89,11 @@ mechanically rather than socially.
 Adding playoff teams or weeks when the schedule cannot absorb them drops
 matchups from the end of the regular season; adding regular-season weeks
 appends matchups in which all teams are on bye, and repairing those is the LM's
-responsibility. A schedule reset is explicitly unrecoverable.
+responsibility. A schedule reset cannot be undone.
 
 ## Edge cases
 
 - Changing the player universe resets every saved draft list.
 - The undroppable-list setting can be toggled off, a drop performed, and the
-  setting toggled back on — ESPN documents this as a supported use.
+  setting toggled back on; this is supported.
 - Many LM controls exist only on the web, not in the app.

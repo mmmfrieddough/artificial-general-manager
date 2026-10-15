@@ -22,7 +22,7 @@ What `PROJ` represents is `MECH-PROJ`.
 
 ## Concepts and terminology
 
-Terms used throughout this handbook, defined where ESPN's own usage is settled:
+Terms used throughout:
 
 - **Standard league** — a public league whose rules ESPN sets and manages.
 - **League Manager (LM) league** — a private league whose rules its creator
@@ -45,11 +45,4 @@ Terms used throughout this handbook, defined where ESPN's own usage is settled:
 
 Every other module assumes these labels. Where a term carries mechanical weight
 — IR eligibility, primary position, matchup period — the owning module states
-the rule and this one only names it.
-
-## Edge cases
-
-ESPN's own general fantasy-football glossary article carries no definitions; it
-redirects to an off-site article and has not been edited since 2021, so it was
-not used as a source for meanings [observed]. The abbreviation list
-above is current and is the reliable one.
+the rule.

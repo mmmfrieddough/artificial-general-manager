@@ -23,12 +23,10 @@ The default point values in ESPN's Standard game:
 | D/ST scoring plays | Any defensive or return TD 6 · interception 2 · fumble recovered 2 · block 2 · safety 2 · sack 1 |
 | D/ST points allowed | 0 → 5 · 1–6 → 4 · 7–13 → 3 · 14–17 → 1 · 18–27 → 0 · 28–34 → −1 · 35–45 → −3 · 46+ → −5 |
 
-The Standard game also enables a **D/ST yards allowed** group, which the table
-above and the article behind it both omit [observed]. Its top band
-is worth 5, as the points-allowed group's is, so a Standard D/ST that has
-allowed nothing starts a game on 10 rather than 5. Both groups run nine bands;
-the ones ESPN values at zero are simply absent from the enabled set, so an
-absent band is not evidence its group is missing.
+The Standard game also scores a **D/ST yards allowed** group. Its top band is worth 5, as the points-allowed group's
+is, so a Standard D/ST that has allowed nothing starts a game on 10 rather than
+5. Both groups run nine bands, and a band worth zero does not appear among a
+league's enabled scoring categories.
 
 Punters, individual defensive players, and head coaches score nothing in the
 Standard game and exist only as custom categories.
@@ -51,8 +49,7 @@ alternative intervals, completions, incompletions, attempts, sacks taken, long
 touchdown bonuses, single-game yardage thresholds, receiving targets, the full
 punting group, per-yard and per-point D/ST scaling, extensive D/ST yards-allowed
 bands, the IDP group, and a head-coach group scoring wins, losses, and margin
-bands. ESPN lists the yards-allowed bands here, yet enables them in
-its own Standard format [observed].
+bands.
 
 Two scoring-adjacent LM settings sit outside the category table:
 
@@ -84,7 +81,7 @@ manual adjustment, which is a deliberate override and is marked as one.
 
 If an LM manually adjusts a score to fix an error ESPN has not yet corrected,
 and ESPN then applies the same correction automatically, the team receives the
-credit **twice**. ESPN's documented remedy is for the LM to reverse the manual
+credit **twice**. The remedy is for the LM to reverse the manual
 adjustment.
 
 ## Edge cases

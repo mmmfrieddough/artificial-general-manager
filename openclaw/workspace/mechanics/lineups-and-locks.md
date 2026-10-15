@@ -21,8 +21,7 @@ Slots must remain legal. Moving a benched player into the lineup requires
 moving an active player out, and a move into a slot the player is not eligible
 for is refused with an error.
 
-**The lock is scheduled-kickoff based, not actual-kickoff based.** ESPN's rule
-is stated against the time the player's team is *scheduled* to begin its game.
+**Each player locks at his team's scheduled kickoff, not the actual kickoff**.
 
 ## Concepts and terminology
 
@@ -30,22 +29,12 @@ is stated against the time the player's team is *scheduled* to begin its game.
 else that is not in an IR or IL slot. A **roster move** here means changing
 which slot a rostered player occupies, distinct from an acquisition or a drop.
 
-**Game start limits** is a roster setting listed beside positional limits, and
-it never locks. What it caps is never defined: no article states the
-rule behind the name [unresolved].
-
 ## Controlling settings
 
 | Setting | Values | Lock point |
 | --- | --- | --- |
 | Roster Locktime | Individually at gametime, or at the week's first game | Locks at the draft |
 | Lineup Changes | Governs when lineup changes are permitted | Locks at the draft |
-| Game Start Limits | Named but never defined [unresolved] | Never locks |
-
-When the lock time stops being editable is documented two ways: the
-settings-lock table puts Roster Locktime at the draft, and the lock-times
-article says the LM may change it "up until one hour prior to the draft"
-[contradictory]. Either way it is fixed once the draft begins.
 
 ## Lifecycle and timing
 
@@ -75,11 +64,10 @@ is removed — and the manager must repair it; see `MECH-IRIL`.
 A move violating a slot rule raises an error naming the problem, and the
 transaction does not occur.
 
-A player already locked cannot be moved by the manager at all. The LM has a
-documented workaround for one case — activating a locked player out of an IR
-slot — which is performed as a drop followed by an immediate re-add through LM
-Tools, web only. That workaround exposes the player to acquisition
-in the interval between the two steps.
+A player already locked cannot be moved by the manager at all. The LM has one
+workaround: to activate a locked player out of an IR slot, the LM drops him and
+immediately re-adds him through LM Tools, web only. That workaround
+exposes the player to acquisition in the interval between the two steps.
 
 ## Edge cases
 

@@ -45,16 +45,15 @@ Every material claim carries a stable id in prose:
 
 - `[WAIV-C03]` — the claim is **documented**: ESPN states it in a cited source.
 - `[WAIV-C03 · observed]`, `· inferred`, `· contradictory`, `· unresolved` —
-  any other evidence state, named in the text where a reader meets the claim.
+  any other evidence state, named in the text where the claim is stated.
 
 The five state names are `FR-REASON-015`'s own, spelled as that requirement
 spells them. `documented` is the unmarked default because it is the common
-case; every departure from it is visible at the point of use, which is the
-property that requirement exists to protect.
+case.
 
 A claim whose state is not `documented` must carry its marker in **every**
-section that asserts it, `## Core mechanics` included. A reader who acts on the
-core alone never meets a qualification left further down the module.
+section that asserts it, `## Core mechanics` included, so that when the claim
+settles every sentence stating it is found and revised.
 
 Claim ids are `<MODULE-ID minus `MECH-`>-C<nn>`, numbered within a module and
 never reused after retirement. Each module's `Evidence and unknowns` section
@@ -79,14 +78,16 @@ when the turn is built. Behind it, the whole of each module is installed in the
 agent's workspace as a file it reads on demand, written by `just mechanics` and
 committed under `openclaw/workspace/mechanics/`.
 
-Both halves lose the frontmatter and the `## Evidence and unknowns` section,
-lose claim identifiers while keeping the evidence-state words beside them, and
-gain the module id on the title so a `MECH-` cross-reference resolves to a file
-the agent can open. Three things follow for an author: a shipped sentence may
-never defer to a claim id, since the id will not be there; anything a shipped
-sentence relies on may not live only in the evidence section; and a fact the
-agent must not get wrong belongs in the core, because the rest is only read when
-the agent knows to ask.
+Both halves lose the frontmatter, the `## Evidence and unknowns` section and
+every claim marker, its evidence-state word included, and gain the module id on
+the title so a `MECH-` cross-reference resolves to a file the agent can open.
+Four things follow for an author: a shipped sentence may never defer to a claim
+id, since the id will not be there; anything a shipped sentence relies on may
+not live only in the evidence section; a fact the agent must not get wrong
+belongs in the core, because the rest is only read when the agent knows to ask;
+and a shipped sentence states the rule the way ESPN would publish it, never how
+it was established. Who observed it, what ESPN's articles disagree on, and what
+no source says belong in the evidence section (ADR 0098).
 
 - Each module is Markdown with a YAML frontmatter block carrying `id`, `title`,
   `topics`, `applicability`, `season`, `last_verified`, and `evidence`.
@@ -105,9 +106,7 @@ the agent knows to ask.
   detail that only matters once a specific case arises: per-slot starter
   maxima, the salary-cap nomination clock, the consolation bracket's placings.
 
-  Two rules follow from the core shipping alone. Anything not `documented` must
-  carry its marker here as well as below, or a reader who acts on the core meets
-  a disputed rule as a settled one. And a core section that never names its
+  One rule follows for the core: a core section that never names its
   module's subject is a defect — an earlier draft's draft-and-keepers core did
   not mention keepers, so nothing in context would have prompted a read.
 - Module order for concatenation is `manifest.yaml`'s `modules` sequence.

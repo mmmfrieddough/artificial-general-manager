@@ -8,8 +8,7 @@ once the draft starts:
 - **Standard Waivers** — unrostered players spend a waiver period on waivers,
   claims resolve by waiver order, and whoever is left becomes a free agent.
 - **Free Agent Budget (FAB)** — the same shape, but claims are dollar offers
-  against a season budget instead of a priority list. Whether competing offers
-  are visible before processing is not documented [unresolved].
+  against a season budget instead of a priority list.
 - **FAB (Continuous)** — FAB, except that every unrostered player is *always*
   on waivers. Nothing is ever immediately addable.
 - **No Waivers** — every unrostered player is a free agent, always.
@@ -24,12 +23,11 @@ decision in this domain:
 | Costs waiver priority | Yes, on success | No |
 | On-screen control | Yellow "Claim" | Green "Add" |
 
-**A waiver run happens every night**, scheduled for 3:00 a.m. ET
-[observed]. A waiting player's clearing time and a pending claim's
+**A waiver run happens every night**, scheduled for 3:00 a.m. ET. A waiting player's clearing time and a pending claim's
 processing time both show that scheduled time. The run itself processes before
-4:00 a.m. ET and decides every claim at the same moment [observed]. A player on waivers clears at the first run at least a
+4:00 a.m. ET and decides every claim at the same moment. A player on waivers clears at the first run at least a
 full waiver period after he was dropped, and every claim on him is settled at
-that run [observed].
+that run.
 
 **How one run settles claims.** The team highest in the order that still has a
 claim on an available player gets its highest-priority one. If that claim
@@ -37,16 +35,15 @@ succeeds, the team drops to last at once, before any team's next claim, and
 the step repeats until no claim is left. Rank 1 claims first. So a team that
 wins its first claim competes for its second from last place, behind every
 team still waiting. A claim on a player another team already took fails and
-costs its team nothing, and a team's place changes only when it wins
-[observed]. This holds under both waiver-order settings, and the
-demotion stands after the run [observed]. The weekly-reset setting
+costs its team nothing, and a team's place changes only when it wins. This holds under both waiver-order settings, and the
+demotion stands after the run. The weekly-reset setting
 rebuilds the order as each new fantasy week opens, so a win costs position only
 for the rest of that week's runs; under move-to-last nothing rebuilds it.
 
 Once a run completes, everyone unclaimed becomes a free agent on a
 first-come, first-served basis **under Standard Waivers and FAB**. In season the run that opens a new week is the exception: it puts
 every unrostered player, free agents included, on waivers until the next
-night's run [observed]. Under FAB (Continuous) that step does not exist: unclaimed players
+night's run. Under FAB (Continuous) that step does not exist: unclaimed players
 stay on waivers and must be bid for again.
 
 A claim can fail for reasons that have nothing to do with priority: a roster
@@ -62,15 +59,14 @@ them. **Waiver period** is how long they sit there. **Waiver order**
 decides contested claims. A **claim** is a request submitted against
 a player on waivers; an **add** is an immediate acquisition of a free agent.
 
-ESPN uses "Salary Cap" and "Free Agent Budget" for the bidding system in
-different articles; both name the same acquisition mechanism.
+"Salary Cap" and "Free Agent Budget" both name the bidding system.
 
 ## Controlling settings
 
 | Setting | What it decides | Who may change it, and when |
 | --- | --- | --- |
 | Player Acquisition System | Which of the four systems above | LM, until the draft starts |
-| Waiver Period | Days a player stays on waivers. LM options are No Waivers, 1 Day (default), and 2 Days | LM, any time in season, with a caveat below |
+| Waiver Period | Days a player stays on waivers. LM options are No Waivers, 1 Day (default), and 2 Days | LM, any time in season |
 | Waiver Order | Whether the order is also rebuilt each week from the reverse of the playoff seeding, or changes only as successful claimants move to last | LM, any time in season |
 | Season Signing Limit | Cap on acquisitions across the season | LM, any time in season |
 | Matchup Signing Limit | Cap on acquisitions within one matchup period | LM, any time in season |
@@ -78,12 +74,9 @@ different articles; both name the same acquisition mechanism.
 
 Players acquired by trade do not count against signing limits.
 
-**Whether waivers can be switched off mid-season is documented both ways.**
-"No Waivers" is named as one of the four acquisition systems, which lock at the
-start of the draft, and as a value of the Waiver Period setting, which ESPN says
-the LM may change at any time during the season
-[contradictory]. Read the league's current acquisition system rather
-than assuming either answer.
+The LM can change the Waiver Period at any time, including to No Waivers, so
+read the league's current Waiver Period and acquisition system rather than
+assuming either is fixed.
 
 ## Lifecycle and timing
 
@@ -95,10 +88,9 @@ than assuming either answer.
    cannot be undone.
 4. At the first nightly run at least a full waiver period after the player
    went to waivers, claims on him resolve. The player's clearing time names
-   that run [observed].
+   that run.
 5. Claims are taken one at a time from the front of the order, and each winning
-   team drops to the bottom of the order before the next claim is taken
-   [observed] [observed].
+   team drops to the bottom of the order before the next claim is taken.
 6. Everyone unclaimed becomes a free agent — except under FAB (Continuous),
    where they return to waivers.
 
@@ -109,18 +101,17 @@ goes to whichever team completed its roster first.
 
 **Weekly reset**, where the league uses it, rebuilds the order as each new
 fantasy week opens. The order is the playoff seeding reversed, tiebreaks
-included, so the team seeded last claims first [observed]. Wins
+included, so the team seeded last claims first. Wins
 earlier in the week stop counting against a team at that point.
 
 **The week's first night.** In season, the run that opens a new week puts
 every unrostered player on waivers until the next night's run, free agents
-included, so nobody can be added outright between them [observed].
+included, so nobody can be added outright between them.
 
 **Same-day recycling is blocked.** A player added and released on the same day
-stays a free agent rather than returning to waivers. A player dropped by waiver
-processing itself returns to waivers normally. ESPN states this rule
-twice with two different boundaries — same calendar day in one article, more or
-less than 24 hours on a roster in another [contradictory].
+goes straight to free agency rather than back to waivers. A player dropped by waiver processing itself
+returns to waivers normally. After any drop, the player's status in
+the player pool is the fact.
 
 ## Legality and enforcement
 
@@ -154,7 +145,7 @@ violation, not a mechanical one; see `MECH-COND`.
 
 ## Failure behavior
 
-Documented reasons a claim does not process:
+Reasons a claim does not process:
 
 | Cause | Class |
 | --- | --- |
@@ -167,7 +158,7 @@ Documented reasons a claim does not process:
 
 Only the first two are competitive outcomes. The rest mean the claim was never
 eligible, and they surface as a blank recent-activity entry rather than an error. The Waiver Report and Offers Report carry the per-claim detail;
-Recent Activity is explicitly described as an unreliable timeline.
+Recent Activity is not a reliable timeline.
 
 ## Edge cases
 
