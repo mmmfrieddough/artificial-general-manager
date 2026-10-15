@@ -45,16 +45,15 @@ Every material claim carries a stable id in prose:
 
 - `[WAIV-C03]` — the claim is **documented**: ESPN states it in a cited source.
 - `[WAIV-C03 · observed]`, `· inferred`, `· contradictory`, `· unresolved` —
-  any other evidence state, named in the text where a reader meets the claim.
+  any other evidence state, named in the text where the claim is stated.
 
 The five state names are `FR-REASON-015`'s own, spelled as that requirement
 spells them. `documented` is the unmarked default because it is the common
-case; every departure from it is visible at the point of use, which is the
-property that requirement exists to protect.
+case.
 
 A claim whose state is not `documented` must carry its marker in **every**
-section that asserts it, `## Core mechanics` included. A reader who acts on the
-core alone never meets a qualification left further down the module.
+section that asserts it, `## Core mechanics` included, so that when the claim
+settles every sentence stating it is found and revised.
 
 Claim ids are `<MODULE-ID minus `MECH-`>-C<nn>`, numbered within a module and
 never reused after retirement. Each module's `Evidence and unknowns` section
@@ -107,9 +106,7 @@ no source says belong in the evidence section (ADR 0098).
   detail that only matters once a specific case arises: per-slot starter
   maxima, the salary-cap nomination clock, the consolation bracket's placings.
 
-  Two rules follow for the core. Anything not `documented` must carry its marker
-  here as well as below, so the record of what is not yet settled covers every
-  place the rule is stated. And a core section that never names its
+  One rule follows for the core: a core section that never names its
   module's subject is a defect — an earlier draft's draft-and-keepers core did
   not mention keepers, so nothing in context would have prompted a read.
 - Module order for concatenation is `manifest.yaml`'s `modules` sequence.

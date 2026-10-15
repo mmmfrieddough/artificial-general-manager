@@ -23,7 +23,9 @@ carries.
 canonical modules keep their markers and claim tables as the maintainer's
 record, and nothing about how a claim is tracked changes.
 
-**Shipped prose states the rule as ESPN would publish it.** It does not say how
+**Shipped prose states the rule as ESPN would publish it.** This holds for the
+handbook and for everything else the agent reads: its operating contract, its
+skills, and its tool descriptions. It does not say how
 a rule was established, where ESPN's sources disagree, or what they leave out.
 Where the platform's behaviour is not known, the module either leaves it out or
 states the rule that is safe under every reading, such as reading a value from

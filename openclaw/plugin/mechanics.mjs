@@ -16,7 +16,7 @@ const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 // id reaching the agent points at nothing it holds. Its evidence state goes
 // with it: that is this repository's record of how a rule was established, and
 // the agent is given the rule.
-const CLAIM = /(\n[ \t]*|[ \t]+)\[[A-Z]+-C\d+(?: · \w+)?\]/g;
+const CLAIM = /(?:\n[ \t]*|[ \t]+)\[[A-Z]+-C\d+(?: · \w+)?\]/g;
 
 const TITLE = /^# (.+)/;
 const CORE = "\n## Core mechanics\n";

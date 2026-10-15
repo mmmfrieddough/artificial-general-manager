@@ -57,13 +57,11 @@ below it, assembled per turn, which takes well under a millisecond. The
 `openclaw/workspace/mechanics/` so the workspace tree stays literally what the
 deployment installs, and read by the agent on demand.
 
-Both lose the frontmatter and the `## Evidence and unknowns` section whole,
-because those are for the maintainer. Both lose each claim marker whole, its
-identifier and its evidence-state word together: the identifier resolves in an
-evidence table neither half carries, and how a rule was established is the
-maintainer's record rather than something the agent acts on. Both
-gain the module id on the title, because sentences
-cross-refer by one and it is otherwise only in the frontmatter just dropped.
+Both lose the frontmatter, the `## Evidence and unknowns` section and every
+claim marker, its evidence state included, because those are the maintainer's
+record and the agent acts on the rules. Both gain the module id on the title,
+because sentences cross-refer by one and it is otherwise only in the
+frontmatter just dropped.
 
 Beyond that label the build cuts whole spans and rewrites no sentence, which is
 what makes the result trustworthy without anyone reading it.
