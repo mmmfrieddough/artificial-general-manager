@@ -99,6 +99,13 @@ from .scarcity import (
     select_survey_rows,
     team_coverage,
 )
+from .starter_line import (
+    LineCandidate,
+    ProjectedWeek,
+    SeasonValue,
+    season_value,
+    starter_lines,
+)
 from .surprise import (
     PeriodResult,
     largest_surprises,
@@ -164,6 +171,7 @@ __all__ = [
     "Horizon",
     "Identity",
     "Join",
+    "LineCandidate",
     "Lineup",
     "LineupCandidate",
     "LineupFault",
@@ -187,6 +195,7 @@ __all__ = [
     "Position",
     "PositionCoverage",
     "PositionMarket",
+    "ProjectedWeek",
     "RankDisagreement",
     "RosterChange",
     "RosterChangeComparison",
@@ -200,6 +209,7 @@ __all__ = [
     "SearchSide",
     "SearchTally",
     "SeasonProjection",
+    "SeasonValue",
     "SlotGraph",
     "Standing",
     "SurveySelection",
@@ -244,8 +254,10 @@ __all__ = [
     "refuse_unsupported_board_lineup",
     "required_starts",
     "resolve_claim_allocation",
+    "season_value",
     "select_survey_rows",
     "simulate_roster_change",
+    "starter_lines",
     "team_coverage",
     "typical_miss",
     "validate_lineup_change",

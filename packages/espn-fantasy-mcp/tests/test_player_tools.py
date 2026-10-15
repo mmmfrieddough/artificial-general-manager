@@ -4,7 +4,6 @@ silently matched everyone or nobody, a list ordered or paged so that the player
 wanted falls out of it, and a cached projection read as the one ESPN holds now.
 """
 
-import copy
 import json
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
@@ -236,14 +235,39 @@ def recorded(handler: MockHandler) -> tuple[list[httpx.Request], MockHandler]:
     return asked, record
 
 
-def player_requests(asked: list[httpx.Request]) -> list[httpx.Request]:
-    return [one for one in asked if one.url.params["view"] == "kona_player_info"]
-
-
 def player_filter(request: httpx.Request) -> dict[str, Any]:
     """The player selection a request carried."""
     sent: dict[str, Any] = json.loads(request.headers["X-Fantasy-Filter"])["players"]
     return sent
+
+
+def freshness_read(request: httpx.Request) -> bool:
+    return request.url.path.endswith("/leaguedefaults/3")
+
+
+def season_read(request: httpx.Request) -> bool:
+    """One week's whole pool, which the rest of the season is read against,
+    told apart by selecting nobody in particular."""
+    return not freshness_read(request) and not {"filterStatus", "filterIds"} & set(
+        player_filter(request)
+    )
+
+
+def season_requests(asked: list[httpx.Request]) -> list[httpx.Request]:
+    return [
+        one
+        for one in asked
+        if one.url.params["view"] == "kona_player_info" and season_read(one)
+    ]
+
+
+def player_requests(asked: list[httpx.Request]) -> list[httpx.Request]:
+    """The reads a tool made for the players it answers about."""
+    return [
+        one
+        for one in asked
+        if one.url.params["view"] == "kona_player_info" and not season_read(one)
+    ]
 
 
 def pool_request(asked: list[httpx.Request]) -> dict[str, Any]:
@@ -433,15 +457,24 @@ def test_each_position_named_is_its_own_group_limited_on_its_own() -> None:
     # One limit shared by every position named is spent on the deepest one
     # and leaves the others out.
     handler = serving(
-        entry(1, "Back One", season_projection(200.0), slots=(2, 23)),
-        entry(2, "Back Two", season_projection(150.0), slots=(2, 23)),
+        entry(1, "Back One", week_projection(CURRENT_WEEK, 20.0), slots=(2, 23)),
+        entry(2, "Back Two", week_projection(CURRENT_WEEK, 15.0), slots=(2, 23)),
         entry(
-            3, "Receiver", season_projection(180.0), position=RECEIVER, slots=(4, 23)
+            3,
+            "Receiver",
+            week_projection(CURRENT_WEEK, 18.0),
+            position=RECEIVER,
+            slots=(4, 23),
         ),
-        entry(4, "Passer", season_projection(300.0), slots=(QUARTERBACK_SLOT, 20)),
+        entry(
+            4,
+            "Passer",
+            week_projection(CURRENT_WEEK, 30.0),
+            slots=(QUARTERBACK_SLOT, 20),
+        ),
     )
 
-    read = find(handler, positions=["FLEX", "RB"], limit=2)
+    read = find(handler, positions=["FLEX", "RB"], limit=2, sort="week")
 
     flex, backs = read["groups"]
     assert (flex["position"], ids(flex), flex["matched"]) == ("FLEX", [1, 3], 3)
@@ -472,17 +505,18 @@ def test_more_rows_than_one_reply_carries_are_refused_rather_than_cut() -> None:
 
 
 SORTED_POOL = (
-    entry(10, "Even", season_projection(100.0), week_projection(5, 5.0), owned=50.0),
-    entry(11, "Unseasoned", week_projection(5, 20.0)),
-    entry(12, "Tied", season_projection(100.0), unprojected_week(5), owned=99.0),
-    entry(13, "Lower", season_projection(50.0), week_projection(5, -1.5), owned=50.0),
+    entry(10, "Even", week_projection(5, 5.0), owned=50.0),
+    entry(11, "Unowned", week_projection(5, 20.0)),
+    entry(12, "Tied", unprojected_week(5), owned=99.0),
+    entry(13, "Lower", week_projection(5, -1.5), owned=50.0),
 )
 
 
 @pytest.mark.parametrize(
     ("sort", "order"),
     [
-        ("rest_of_season", [10, 12, 13, 11]),
+        ("above_line", [11, 10, 13, 12]),
+        ("line_gap", [11, 10, 13, 12]),
         ("week", [11, 10, 13, 12]),
         ("owned", [12, 10, 13, 11]),
     ],
@@ -497,6 +531,87 @@ def test_each_sort_puts_the_highest_first_and_a_player_with_no_figure_last(
 
     assert read["sort"] == sort
     assert ids(only_group(read)) == order
+
+
+TWO_TEAM_LEAGUE = league_body(
+    scoring_period=CURRENT_WEEK,
+    current_matchup=CURRENT_WEEK,
+    first_period=1,
+    final_period=17,
+    lineup_slot_counts={"2": 1, "20": 6},
+    size=2,
+)
+"""Two teams starting a back each, so the line is the second best back."""
+
+REST_OF_SEASON = range(CURRENT_WEEK, 18)
+DETROIT_BYE = 8
+
+
+def weekly(points: dict[int, float]) -> list[dict[str, Any]]:
+    return [week_projection(week, value) for week, value in points.items()]
+
+
+def two_team_pool(request: httpx.Request) -> httpx.Response:
+    if request.url.params["view"] == "mSettings":
+        return httpx.Response(200, json=TWO_TEAM_LEAGUE)
+    playing = [week for week in REST_OF_SEASON if week != DETROIT_BYE]
+    return serving(
+        entry(1, "Starter", *weekly(dict.fromkeys(playing, 14.0))),
+        entry(2, "Injured", *weekly({week: 18.0 for week in range(10, 18)})),
+        # ESPN projects a defence in its bye; a back here, to show the
+        # schedule rather than the projection decides it.
+        entry(3, "Backup", *weekly(dict.fromkeys(REST_OF_SEASON, 13.0))),
+    )(request)
+
+
+def rest_of_season(read: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {row["name"]: row["rest_of_season"] for row in only_group(read)["players"]}
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_starter_out_for_weeks_outranks_one_a_point_short_of_the_line() -> None:
+    # Read as a season total, the weeks he misses count as zeroes and leave him
+    # below a backup who will never start.
+    asked, record = recorded(two_team_pool)
+
+    read = find(record)
+
+    assert ids(only_group(read)) == [2, 1, 3]
+    figures = rest_of_season(read)
+    # The line is 13 until he is back and 14 after.
+    assert figures["Injured"] == {
+        "per_game": 18.0,
+        "games": 8,
+        "line_gap": 4.0,
+        "points_above_line": 32.0,
+        "expected_points_above_line": pytest.approx(32.0 * 0.8012, abs=1e-3),
+        "freshness": "settled",
+    }
+    assert (figures["Starter"]["games"], figures["Starter"]["points_above_line"]) == (
+        12,
+        4.0,
+    )
+    assert (figures["Backup"]["games"], figures["Backup"]["points_above_line"]) == (
+        12,
+        0.0,
+    )
+    # One read per week the league still plays, and none after its last.
+    assert sorted(
+        int(one.url.params["scoringPeriodId"]) for one in season_requests(asked)
+    ) == list(REST_OF_SEASON)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_game_already_kicked_off_is_not_one_still_to_play() -> None:
+    result = anyio.run(
+        server(two_team_pool, now=KICKOFF + timedelta(minutes=5)).call_tool,
+        "espn_find_players",
+        {},
+    )
+
+    assert isinstance(result, CallToolResult)
+    assert result.structured_content is not None
+    assert rest_of_season(result.structured_content)["Starter"]["games"] == 11
 
 
 @pytest.mark.usefixtures("configured")
@@ -627,13 +742,13 @@ def test_the_card_scores_each_week_of_the_season_and_none_it_has_not_played() ->
 @pytest.mark.usefixtures("configured")
 def test_the_card_keeps_the_season_and_week_figures_apart() -> None:
     # ESPN separates them by two numeric fields nobody reading the row can see,
-    # and a season total read as a week is what a lineup is set on.
+    # and a rest-of-season figure read as a week is what a lineup is set on.
     read = card(serving(rostered(GIBBS, "Jahmyr Gibbs", *CARD_STATS)))
 
     assert read["current_scoring_period"] == CURRENT_WEEK
     assert read["projected_points"] == 21.56760796
     assert read["current_period_points"] == 35.3
-    assert read["rest_of_season_projection"] == 365.66727684
+    assert read["rest_of_season"]["per_game"] == 21.56760796
     assert read["season_points"] == 88.4
 
 
@@ -724,20 +839,28 @@ def test_projections_read_each_week_once_for_every_player_named() -> None:
         "RB",
         "DET",
     )
-    assert back["rest_of_season_projection"] == 300.0
     assert back["projections"] == {str(CURRENT_WEEK): 15.0, "6": None, "8": "bye"}
+    # Weeks 5 to 17 bar the one he misses and Detroit's bye.
+    assert back["rest_of_season"]["games"] == 11
     assert defence["position"] == "D/ST"
     assert defence["projections"]["8"] == "bye"
+    # The figure a defence carries in its bye is no game.
+    assert defence["rest_of_season"]["games"] == 12
 
 
 @pytest.mark.usefixtures("configured")
-def test_projections_past_week_18_are_refused_before_espn_is_asked() -> None:
-    # ESPN projects nothing past week 18 and answers a later week with no
-    # weekly figure at all, which reads as a player it forecasts nothing for.
+def test_weeks_past_the_leagues_last_are_refused_before_espn_is_asked() -> None:
+    # The league scores nothing after its final period, so a projection for a
+    # later week only misleads about what a player is worth to it.
     asked, record = recorded(answering(projections_by_week))
 
-    refusal(record, "espn_get_projections", {"player_ids": [GIBBS], "weeks": [19]})
+    refused = refusal(
+        record, "espn_get_projections", {"player_ids": [GIBBS], "weeks": [17, 18]}
+    )
+    listed = refusal(record, "espn_find_players", {"week": 18})
 
+    assert "no week 18" in refused
+    assert "no week 18" in listed
     assert player_requests(asked) == []
 
 
@@ -783,8 +906,8 @@ def test_a_figure_served_from_the_cache_says_how_old_it_is(tmp_path: Path) -> No
     assert later["age_seconds"] == 30.0
     # The second turn is a separate child sharing the file, so every read it
     # made was answered from what the first one stored: the league, the NFL
-    # season, and the pool.
-    assert len(asked) == 3
+    # season, the pool, and each week of the pool still to come.
+    assert len(asked) == 3 + len(range(CURRENT_WEEK, 18))
 
 
 AFTER_THE_GAME = KICKOFF + timedelta(hours=5)
@@ -833,10 +956,6 @@ def week_players(*, absorbed: bool) -> list[dict[str, Any]]:
     return players
 
 
-def freshness_read(request: httpx.Request) -> bool:
-    return "filterIds" not in player_filter(request)
-
-
 def freshness_after_the_game(
     handler: MockHandler, weeks: Sequence[int] = (6,), shared: MCPServer | None = None
 ) -> Any:
@@ -883,8 +1002,8 @@ def test_a_settled_week_is_not_read_again() -> None:
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_week_already_on_is_settled_while_the_season_total_waits() -> None:
-    # The season total covers the weeks after the game as well, so it waits on
+def test_a_week_already_on_is_settled_while_the_rest_of_the_season_waits() -> None:
+    # The rest of the season covers the weeks after the game as well, so it waits on
     # the game even where the week shown is its own.
     _, record = recorded(serving(*week_players(absorbed=False)))
 
@@ -898,7 +1017,7 @@ def test_a_week_already_on_is_settled_while_the_season_total_waits() -> None:
     assert result.structured_content is not None
     (player,) = result.structured_content["result"]
     assert player["freshness"] == {str(CURRENT_WEEK): "settled"}
-    assert player["rest_of_season_freshness"] == "likely stale"
+    assert player["rest_of_season"]["freshness"] == "likely stale"
 
 
 @pytest.mark.usefixtures("configured")
@@ -985,22 +1104,7 @@ def receiver_week(*, absorbed: bool) -> MockHandler:
         elif stat["scoringPeriodId"] == CURRENT_WEEK:
             stat["stats"] = {**stat["stats"], "53": 9.0, "42": 140.0}
     star["player"]["defaultPositionId"] = RECEIVER
-    star["player"]["stats"].append(season_projection(300.0))
     served = serving(*players)
-    # Detroit plays twice more, so the season total takes the move twice.
-    later = copy.deepcopy(NFL_BODY)
-    for team in later["settings"]["proTeams"]:
-        if team["id"] == DETROIT:
-            for week in (6, 7):
-                team["proGamesByScoringPeriod"][str(week)] = [
-                    {
-                        **NFL_GAME,
-                        "id": 401772911 + week,
-                        "scoringPeriodId": week,
-                        "date": int((KICKOFF + timedelta(weeks=week - 5)).timestamp())
-                        * 1000,
-                    }
-                ]
     league = league_body(
         scoring_period=CURRENT_WEEK,
         current_matchup=CURRENT_WEEK,
@@ -1013,8 +1117,6 @@ def receiver_week(*, absorbed: bool) -> MockHandler:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.params["view"] == "mSettings":
             return httpx.Response(200, json=league)
-        if request.url.params["view"] == "proTeamSchedules_wl":
-            return httpx.Response(200, json=later)
         return served(request)
 
     return handler
@@ -1041,7 +1143,8 @@ def test_a_projection_still_missing_its_game_gets_an_estimate_when_asked() -> No
     move = 0.137 * 4 * 1.0 + 0.098 * 80 * 0.1
     assert player["freshness"]["6"] == "likely stale"
     assert player["estimated"] == {"6": pytest.approx(10.0 + move)}
-    assert player["estimated_rest_of_season"] == pytest.approx(300.0 + move * 2)
+    # ESPN moves every week still to come by the same amount.
+    assert player["estimated_per_game"] == pytest.approx(10.0 + move)
 
 
 @pytest.mark.usefixtures("configured")
@@ -1049,6 +1152,6 @@ def test_no_estimate_unasked_or_once_the_game_is_in() -> None:
     unasked = estimate(receiver_week(absorbed=False))
     settled = estimate(receiver_week(absorbed=True), estimate_pending=True)
 
-    assert (unasked["estimated"], unasked["estimated_rest_of_season"]) == ({}, None)
+    assert (unasked["estimated"], unasked["estimated_per_game"]) == ({}, None)
     assert settled["freshness"]["6"] == "settled"
-    assert (settled["estimated"], settled["estimated_rest_of_season"]) == ({}, None)
+    assert (settled["estimated"], settled["estimated_per_game"]) == ({}, None)
