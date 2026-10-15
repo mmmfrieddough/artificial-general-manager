@@ -99,6 +99,10 @@ def test_transactions_reach_the_agent_for_the_clubs_asked_for_only() -> None:
         {
             "day": "2026-10-13",
             "club": "KC",
-            "description": fixtures.CHIEFS["description"],
+            "moves": [
+                "Signed WR Justin Watson to the practice squad.",
+                "Placed WR Tyquan Thornton on injured reserve.",
+                "Signed LB Cam Jones to the active roster.",
+            ],
         }
     ]

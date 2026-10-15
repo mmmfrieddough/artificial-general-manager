@@ -166,7 +166,7 @@ class DepthChartsView:
 class NflTransactionItem:
     day: str
     club: str
-    description: str
+    moves: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -362,12 +362,13 @@ def build_server(connect: Callable[[], PageClient] = open_source) -> MCPServer:
         """The NFL signings, releases, trades and list moves these clubs filed
         in the last seven days, newest first, in ESPN's own words.
 
-        The reference shows the ones naming a player or defense it carries;
-        ask here for the rest of a club's moves, such as who it signed after
-        losing a starter. `clubs` are NFL abbreviations as ESPN spells them.
+        The reference shows the moves at QB, RB, FB, WR, TE and K, without
+        practice-squad signings and releases; ask here for everything a club
+        filed, such as a starting lineman or defender placed on injured reserve.
+        `clubs` are NFL abbreviations as ESPN spells them.
 
-        ESPN files one entry per club per day, naming each player with his
-        position, and stamps it with the day only. It is not a complete ledger:
+        ESPN files one entry per club per day, each of `moves` one sentence
+        naming players after their positions, and stamps it with the day only. It is not a complete ledger:
         a move ESPN did not file is absent, and a club with no entry is not a
         club that made no move. A move is an attributed external fact; where
         one conflicts with an ESPN designation, a player's club as the league
@@ -404,7 +405,7 @@ def _transactions(moves: NflTransactions, clubs: set[str]) -> NflTransactionsVie
         age_seconds=moves.age,
         transactions=tuple(
             NflTransactionItem(
-                day=move.day.isoformat(), club=move.club, description=move.description
+                day=move.day.isoformat(), club=move.club, moves=move.moves
             )
             for move in moves.items
             if move.club in clubs

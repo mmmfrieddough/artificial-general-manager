@@ -748,61 +748,40 @@ _HEADLINE_STANDING = (
 )
 
 
-_FILED_AS: Mapping[str, str] = {
-    "QB": "QB",
-    "RB": "RB|FB",
-    "WR": "WR",
-    "TE": "TE",
-    "K": "K|PK",
-}
-"""The position words a club files each fantasy position under. A club writes
-a dual role as `FB/DL`."""
+_FANTASY_POSITION = re.compile(
+    r"\b(?:[A-Z]+/)*(?:QB|RB|FB|WR|TE|K|PK)s?(?:/[A-Z]+)* [A-Z]"
+)
+"""A position a fantasy lineup starts, as a club files it before a name: plural
+before a list, and joined to another for a dual role such as `FB/DL`."""
 
 
-def _filed_name(player: Player) -> re.Pattern[str] | None:
-    """A player as a filed move names him: his position word, then his name.
-    The position is what tells him apart from another player of the same
-    name, who is usually at a position no fantasy lineup starts."""
-    words = _FILED_AS.get(POSITION_NAMES.get(player.default_position_id, ""))
-    if words is None:
-        return None
-    return re.compile(
-        rf"\b(?:[A-Z]+/)*(?:{words})(?:/[A-Z]+)* {re.escape(player.name)}(?![\w'])"
-    )
-
-
-_DEFENSE_MOVES_SHOWN = 10
-"""Moves carried for a defense's club alone. A club files most days, and a move
-naming a player shown is carried whatever this leaves out."""
-
-
-def _concerning(
-    moves: Sequence[NflTransaction], figures: Mapping[int, Player]
-) -> tuple[list[NflTransaction], int]:
-    """The moves naming a player the reference shows, or filed by the club of
-    a defense it shows, newest first, and how many of the second were left
-    out. ESPN ids a team defense negatively."""
-    clubs = {player.pro_team_id for player in figures.values() if player.player_id < 0}
-    names = [
-        pattern for pattern in map(_filed_name, figures.values()) if pattern is not None
-    ]
-    kept: list[NflTransaction] = []
-    defense_moves = 0
+def _moves_worth_showing(moves: Sequence[str]) -> list[str]:
+    """The moves at a position a lineup starts, less those that only move a
+    player onto, off or within a practice squad. An elevation for a game and a
+    promotion to the active roster change who plays, so they stay."""
+    kept: list[str] = []
     for move in moves:
-        if any(name.search(move.description) for name in names):
+        if not _FANTASY_POSITION.search(move):
+            continue
+        wording = move.lower()
+        promoted = "active roster" in wording or (
+            wording.startswith("signed") and "to the practice squad" not in wording
+        )
+        if (
+            "practice squad" not in wording
+            or wording.startswith("elevated")
+            or promoted
+        ):
             kept.append(move)
-        elif move.club_id in clubs:
-            defense_moves += 1
-            if defense_moves <= _DEFENSE_MOVES_SHOWN:
-                kept.append(move)
-    return kept, max(0, defense_moves - _DEFENSE_MOVES_SHOWN)
+    return kept
 
 
 _MOVES_STANDING = (
-    "Moves of the last seven days that name a player above or were filed by the"
-    " club of a defense above, as ESPN files them: one entry per club per day,"
-    " and not a complete ledger. Where a move conflicts with a player's club,"
-    " designation or projection above, that field governs."
+    "Every move of the last seven days at QB, RB, FB, WR, TE or K, as ESPN files"
+    " them, leaving out practice-squad signings and releases. Moves at other"
+    " positions on the same line are cut, and it is not a complete ledger. Where"
+    " a move conflicts with a player's club, designation or projection above,"
+    " that field governs."
 )
 
 
@@ -814,21 +793,16 @@ def _headlines_block(headlines: Sequence[Headline]) -> list[str]:
     return lines
 
 
-def _moves_block(
-    moves: Sequence[NflTransaction], figures: Mapping[int, Player]
-) -> list[str]:
+def _moves_block(moves: Sequence[NflTransaction]) -> list[str]:
     lines = ["NFL MOVES, newest first", _MOVES_STANDING]
-    concerning, omitted = _concerning(moves, figures)
-    if not concerning:
-        lines.append("No move of the last seven days concerns one.")
-    lines.extend(
-        f"{move.day:%a %Y-%m-%d} | {_text(move.club)} | {_text(move.description)}"
-        for move in concerning
-    )
-    if omitted:
-        lines.append(
-            f"{omitted} older move(s) filed by a defense's club alone are not shown."
-        )
+    for move in moves:
+        shown = _moves_worth_showing(move.moves)
+        if shown:
+            lines.append(
+                f"{move.day:%a %Y-%m-%d} | {_text(move.club)} | {_text(' '.join(shown))}"
+            )
+    if len(lines) == 2:
+        lines.append("No move of the last seven days is at one of those positions.")
     return lines
 
 
@@ -912,7 +886,7 @@ def render(snapshot: Snapshot) -> str:
     if snapshot.headlines is not None:
         blocks.append(_headlines_block(snapshot.headlines))
     if snapshot.nfl_moves is not None:
-        blocks.append(_moves_block(snapshot.nfl_moves, figures))
+        blocks.append(_moves_block(snapshot.nfl_moves))
     blocks.append(_now_block(snapshot))
     blocks.append(_health_block(snapshot.notes))
 

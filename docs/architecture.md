@@ -609,8 +609,8 @@ Responsibilities:
 - an HTML client/parser for NFL.com's complete current game-day inactive
   publication, retaining offensive, defensive, and special-teams source rows;
 - JSON clients for ESPN's general NFL listed depth, read on demand a club at a
-  time, and its transaction feed, read for the moves concerning a player or
-  defense the reference shows, both from the Site host under the HTTP
+  time, and its transaction feed, read for the week's moves at the positions
+  a fantasy lineup starts, both from the Site host under the HTTP
   library's own identity, which that host serves and the browser one it
   refuses;
 - provider authentication and source-specific pacing where required;

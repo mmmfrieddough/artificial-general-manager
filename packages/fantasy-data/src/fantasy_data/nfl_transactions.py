@@ -1,10 +1,12 @@
 """NFL signings, releases, trades and list moves, as ESPN files them.
 
-ESPN files one entry per club per day, naming each player with his position. It is not a complete ledger: a move ESPN did not
-file is absent, and the entry's day is the only time it carries.
+ESPN files one entry per club per day, a sentence per move, naming each player
+after his position. It is not a complete ledger: a move ESPN did not file is
+absent, and the entry's day is the only time it carries.
 """
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -30,6 +32,16 @@ TRANSACTION_WINDOW = timedelta(days=7)
 TRANSACTIONS_MAX_AGE = 3600.0
 """Seconds a retrieved feed is reused for. ESPN files entries by day."""
 
+_NEXT_MOVE = re.compile(
+    r"(?<=\.)\s+(?=(?:Re-[Ss]|S)[Ii]gned|Released|Waived|Placed|Elevated|Activated"
+    r"|Designated|Traded|Claimed|Reinstated|Reverted|Acquired|Promoted|Recalled"
+    r"|Agreed|Exercised|Restructured|Extended|Converted|Suspended|Terminated"
+    r"|Assigned|Tendered|Matched)\b"
+)
+"""Where one move ends and the next begins. A full stop alone is not enough,
+because suffixes and initials such as `Jr.` and `E.J.` carry one, and every
+move ESPN files opens with its verb."""
+
 
 @dataclass(frozen=True, slots=True)
 class NflTransaction:
@@ -38,7 +50,8 @@ class NflTransaction:
     """ESPN's NFL team id, the same one the fantasy league uses."""
     club: str
     """The NFL abbreviation as ESPN spells it."""
-    description: str
+    moves: tuple[str, ...]
+    """Each sentence of the entry, in ESPN's words."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +84,7 @@ def _transaction(entry: Any) -> NflTransaction | None:
         day=when.date(),
         club_id=int(club_id),
         club=club,
-        description=description,
+        moves=tuple(_NEXT_MOVE.split(description.strip())),
     )
 
 

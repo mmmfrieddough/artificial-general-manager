@@ -22,7 +22,30 @@ def test_an_entry_keeps_its_club_its_day_and_espn_s_own_words() -> None:
         day=date(2026, 10, 13),
         club_id=5,
         club="CLE",
-        description=fixtures.BROWNS["description"],
+        moves=(
+            "Signed RB Audric Estime to the active roster.",
+            "Placed RB Raheim Sanders on injured reserve.",
+            "Signed TE Devin Culp and G Vershon Lee to the practice squad.",
+        ),
+    )
+
+
+def test_a_suffix_or_initials_do_not_end_a_move() -> None:
+    entry = fixtures.transaction(
+        "2026-10-10",
+        16,
+        "MIN",
+        "Signed WR Odell Beckham Jr. and TE E.J. Jenkins. Released RB Velus Jones"
+        " Jr. Waived S J.R. Reed. Re-signed WR Chris Moore to the practice squad.",
+    )
+
+    (moves,) = parse_nfl_transactions(fixtures.transactions(entry))
+
+    assert moves.moves == (
+        "Signed WR Odell Beckham Jr. and TE E.J. Jenkins.",
+        "Released RB Velus Jones Jr.",
+        "Waived S J.R. Reed.",
+        "Re-signed WR Chris Moore to the practice squad.",
     )
 
 
@@ -50,7 +73,7 @@ def test_an_entry_shaped_unexpectedly_is_dropped_rather_than_the_feed() -> None:
 
     kept = parse_nfl_transactions(fixtures.transactions(teamless, fixtures.BROWNS))
 
-    assert [move.club for move in kept] == ["CLE"]
+    assert [entry.club for entry in kept] == ["CLE"]
 
 
 @pytest.mark.parametrize("body", ["<html>Access Denied</html>", '{"status": "x"}'])

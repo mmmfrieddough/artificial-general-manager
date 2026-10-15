@@ -3,6 +3,7 @@
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
 import sample_league
 from espn_fantasy import FREE_AGENCY, Player, StatKind, Transaction
 from fantasy_data import Headline, InactiveState, NflTransaction, TaggedAthlete
@@ -397,43 +398,61 @@ def test_no_headline_block_where_the_feed_was_never_read() -> None:
     assert "NFL HEADLINES" not in render(snapshot())
 
 
-def _filed_move(description: str, *, club_id: int = 15) -> NflTransaction:
-    return NflTransaction(
-        day=date(2026, 10, 13), club_id=club_id, club="MIA", description=description
-    )
+def _filed(*moves: str) -> NflTransaction:
+    return NflTransaction(day=date(2026, 10, 13), club_id=15, club="MIA", moves=moves)
 
 
-def _moves_block(*moves: NflTransaction) -> str:
-    return _block(replace(snapshot(), nfl_moves=moves), "NFL MOVES")
+def _moves_block(*entries: NflTransaction) -> str:
+    return _block(replace(snapshot(), nfl_moves=entries), "NFL MOVES")
 
 
-def test_a_move_naming_a_shown_player_at_his_position_is_carried() -> None:
-    signed = "Signed QB Starting Quarterback to the active roster."
-
-    assert f'"{signed}"' in _moves_block(_filed_move(signed))
-
-
-def test_a_namesake_at_another_position_is_not_taken_for_him() -> None:
-    block = _moves_block(_filed_move("Released LB Starting Quarterback."))
-
-    assert "Starting Quarterback." not in block
-    assert "No move of the last seven days concerns one." in block
-
-
-def test_a_dual_role_still_names_the_player() -> None:
-    block = _moves_block(_filed_move("Designated DL/QB Starting Quarterback."))
-
-    assert "DL/QB Starting Quarterback" in block
-
-
-def test_every_move_of_a_shown_defense_s_club_is_carried() -> None:
-    """A defense is a club, and a lineman placed on injured reserve is a move
-    about it even though no fantasy roster holds him."""
+def test_a_line_carries_only_its_moves_at_a_fantasy_position() -> None:
     block = _moves_block(
-        _filed_move("Placed DT Somebody Else on injured reserve.", club_id=2)
+        _filed(
+            "Signed QB Brady Cook to the practice squad.",
+            "Waived WR Ryan Miller.",
+            "Claimed WR Jared Wayne off waivers from Houston.",
+            "Released DL Mazi Smith.",
+        )
     )
 
-    assert "Somebody Else" in block
+    assert (
+        '"MIA" | "Waived WR Ryan Miller. Claimed WR Jared Wayne off waivers from'
+        ' Houston."' in block
+    )
+
+
+@pytest.mark.parametrize(
+    "move",
+    [
+        "Elevated WRs Odell Beckham and Jeshaun Jones from the practice squad.",
+        "Signed TE Nick Muse to the active roster from the practice squad.",
+        "Signed RB Carson Steele from the practice squad.",
+        "Designated FB/DL Scott Matlock to return to practice.",
+        "Waived K Harrison Mevis.",
+    ],
+)
+def test_a_move_that_changes_who_plays_at_a_fantasy_position_is_shown(
+    move: str,
+) -> None:
+    assert move in _moves_block(_filed(move))
+
+
+@pytest.mark.parametrize(
+    "move",
+    [
+        "Signed WR Luke Grimm to the practice squad.",
+        "Released RB Jarquez Hunter from the practice squad.",
+        "Placed WR Tyler Scott on the practice squad/injured list.",
+        "Placed LT Anton Harrison on injured reserve.",
+        "Elevated LB K.J. Britt from the practice squad.",
+    ],
+)
+def test_practice_squad_churn_and_other_positions_are_left_out(move: str) -> None:
+    block = _moves_block(_filed(move))
+
+    assert move not in block
+    assert "No move of the last seven days is at one of those positions." in block
 
 
 def test_moves_follow_the_headlines() -> None:
@@ -441,25 +460,6 @@ def test_moves_follow_the_headlines() -> None:
 
     assert body.index("\nNFL HEADLINES") < body.index("\nNFL MOVES")
     assert body.index("\nNFL MOVES") < body.index("\nNOW")
-
-
-def test_a_busy_week_carries_the_newest_moves_and_counts_the_rest() -> None:
-    block = _moves_block(
-        *(_filed_move(f"Signed DT Lineman {index}.", club_id=2) for index in range(12))
-    )
-
-    assert "Lineman 9." in block
-    assert "Lineman 10." not in block
-    assert "2 older move(s) filed by a defense's club alone are not shown." in block
-
-
-def test_a_move_naming_a_shown_player_outlasts_a_busy_defense() -> None:
-    noise = (
-        _filed_move(f"Signed DT Lineman {index}.", club_id=2) for index in range(12)
-    )
-    block = _moves_block(*noise, _filed_move("Released QB Starting Quarterback."))
-
-    assert "Released QB Starting Quarterback." in block
 
 
 def _with_tape(*history: Transaction) -> Snapshot:

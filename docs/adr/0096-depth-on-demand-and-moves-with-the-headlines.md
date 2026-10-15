@@ -32,13 +32,19 @@ starts, in the order ESPN lists them. It is that listing and nothing more: not
 a statement of who gets the snaps, and never an authority over a designation,
 an inactive list, or a projection.
 
-**NFL transactions appear with the headlines** when they concern something the
-reference shows: a move naming a player it carries, at his position, or any
-move filed by the club of a defense it carries. A defense is the one club the
-reference shows as a row of its own; reading "a club it shows" as every club in
-the week's games would carry the whole feed. The window is one fantasy week. A
-tool returns the same week for the clubs asked for, so a turn can read the rest
-of a club's moves, such as who it signed after losing a starter.
+**NFL transactions appear beside the headlines, league-wide, at the positions a
+fantasy lineup starts.** The headlines carry the stories ESPN ranks highest;
+what the transaction feed adds is the long tail, and the part of it a manager
+can act on is a change in who plays at QB, RB, FB, WR, TE or K anywhere in the
+league, which is also where waiver opportunity comes from. Moves that only
+sign a player to a practice squad or release him from one are left out; an
+elevation for a game or a promotion to the active roster stays, because it
+changes who plays. Linemen, defenders and specialists are left out too: nearly
+all of those moves are backups, the feed does not say which are starters, and
+ESPN's projections already reflect the few that are. That keeps the block to
+roughly 400 to 1,400 tokens a week in season, against 2,300 to 3,500 for the
+whole feed. The window is one fantasy week. A tool returns everything the clubs
+asked for filed that week.
 
 Both are ESPN's own words and attributions. Neither may claim a complete
 transaction ledger or an independent depth authority.
@@ -47,8 +53,7 @@ transaction ledger or an independent depth authority.
 
 - A tool is admitted on the decision it serves. Absence from the catalog is
   still the primary control, so each one is still argued for where it is added.
-- A move that spells a player's name differently from the league, or files him
-  under an unexpected position word, is missed rather than guessed at. The tool
-  still returns it.
+- A starting lineman or defender placed on injured reserve does not reach the
+  reference. The tool still returns it.
 - The ESPN Site host is read under the HTTP library's identity and every other
   page under the browser identity, so a read now says which one it sends.
