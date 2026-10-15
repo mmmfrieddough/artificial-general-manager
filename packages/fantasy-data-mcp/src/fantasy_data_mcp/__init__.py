@@ -10,17 +10,22 @@ from fantasy_data import (
     CACHE_SOURCE,
     FINAL_WEEK,
     FIRST_WEEK,
+    DepthChart,
     Headlines,
     InactiveReport,
     InjuryReport,
     Match,
+    NflTransactions,
     PageClient,
+    SourceError,
     current_state,
     find_players,
     games_for,
     open_client,
     read_current_inactives,
+    read_depth_chart,
     read_headlines,
+    read_nfl_transactions,
     read_weekly_report,
 )
 from fantasy_engine import Identity
@@ -127,6 +132,47 @@ class HeadlineItem:
 class HeadlinesView:
     age_seconds: float
     headlines: tuple[HeadlineItem, ...]
+
+
+type Club = Annotated[str, Field(pattern=r"^[A-Za-z]{2,3}$")]
+"""An NFL abbreviation, which is also a path segment in the provider's address,
+so nothing but letters reaches it."""
+
+MOST_CLUBS = 4
+"""Clubs one depth read covers. Each is its own request to the provider, and a
+decision about one injured starter turns on one or two."""
+
+
+@dataclass(frozen=True)
+class DepthSlotView:
+    slot: str
+    players: tuple[TaggedPlayer, ...]
+
+
+@dataclass(frozen=True)
+class ClubDepthView:
+    club: str
+    age_seconds: float
+    slots: tuple[DepthSlotView, ...]
+
+
+@dataclass(frozen=True)
+class DepthChartsView:
+    charts: tuple[ClubDepthView, ...]
+    unreadable: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class NflTransactionItem:
+    day: str
+    club: str
+    moves: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class NflTransactionsView:
+    age_seconds: float
+    transactions: tuple[NflTransactionItem, ...]
 
 
 def open_source() -> PageClient:
@@ -278,7 +324,93 @@ def build_server(connect: Callable[[], PageClient] = open_source) -> MCPServer:
         """
         return _headlines(await read_headlines(source))
 
+    @server.tool()
+    async def football_get_depth_chart(
+        clubs: Annotated[Sequence[Club], Field(min_length=1, max_length=MOST_CLUBS)],
+    ) -> DepthChartsView:
+        """Who each club lists behind whom, at the positions a fantasy lineup
+        starts: QB, RB, FB where the club lists one, WR1 to WR3, TE and PK.
+
+        Ask when a starter is hurt or out and the question is who takes over.
+        `clubs` are NFL abbreviations as ESPN spells them.
+
+        This is the order ESPN publishes for the club, starter first in each
+        slot. It says who is listed behind whom and nothing about how snaps or
+        touches will split, and a club's chart can trail a move it has already
+        made. Where it conflicts with an ESPN designation, an official inactive
+        list or a projection, that field governs. A player listed here can be
+        hurt, inactive or on injured reserve: read his own status before
+        counting on him. `player_id` is the ESPN player id the league uses.
+
+        `unreadable` names clubs the provider gave no chart for, which is a
+        source failure or an abbreviation it does not know, not an empty chart.
+        `age_seconds` is how long ago each chart was fetched.
+        """
+        charts: list[ClubDepthView] = []
+        unreadable: list[str] = []
+        for club in dict.fromkeys(club.upper() for club in clubs):
+            try:
+                charts.append(_depth(await read_depth_chart(source, club=club)))
+            except SourceError:
+                unreadable.append(club)
+        return DepthChartsView(charts=tuple(charts), unreadable=tuple(unreadable))
+
+    @server.tool()
+    async def football_get_nfl_transactions(
+        clubs: Annotated[Sequence[Club], Field(min_length=1)],
+    ) -> NflTransactionsView:
+        """The NFL signings, releases, trades and list moves these clubs filed
+        in the last seven days, newest first, in ESPN's own words.
+
+        The reference shows the moves at QB, RB, FB, WR, TE and K, without
+        practice-squad signings and releases; ask here for everything a club
+        filed, such as a starting lineman or defender placed on injured reserve.
+        `clubs` are NFL abbreviations as ESPN spells them.
+
+        ESPN files one entry per club per day, each of `moves` one sentence
+        naming players after their positions, and stamps it with the day only. It is not a complete ledger:
+        a move ESPN did not file is absent, and a club with no entry is not a
+        club that made no move. A move is an attributed external fact; where
+        one conflicts with an ESPN designation, a player's club as the league
+        shows it, or a projection, that field governs.
+
+        `age_seconds` is how long ago the feed was fetched.
+        """
+        wanted = {club.upper() for club in clubs}
+        moves = await read_nfl_transactions(source, now=datetime.now(UTC))
+        return _transactions(moves, wanted)
+
     return server
+
+
+def _depth(chart: DepthChart) -> ClubDepthView:
+    return ClubDepthView(
+        club=chart.club,
+        age_seconds=chart.age,
+        slots=tuple(
+            DepthSlotView(
+                slot=slot.slot,
+                players=tuple(
+                    TaggedPlayer(player=player.name, player_id=player.athlete_id)
+                    for player in slot.players
+                ),
+            )
+            for slot in chart.slots
+        ),
+    )
+
+
+def _transactions(moves: NflTransactions, clubs: set[str]) -> NflTransactionsView:
+    return NflTransactionsView(
+        age_seconds=moves.age,
+        transactions=tuple(
+            NflTransactionItem(
+                day=move.day.isoformat(), club=move.club, moves=move.moves
+            )
+            for move in moves.items
+            if move.club in clubs
+        ),
+    )
 
 
 def _headlines(headlines: Headlines) -> HeadlinesView:

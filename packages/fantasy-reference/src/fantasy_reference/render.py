@@ -5,6 +5,7 @@ the prefix a model has already been sent stays byte for byte what it was.
 """
 
 import logging
+import re
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
@@ -25,7 +26,7 @@ from espn_fantasy import (
     Transaction,
     TransactionItem,
 )
-from fantasy_data import Headline, InactiveGame, InactiveState
+from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
 from fantasy_state import (
     CACHE_LIFETIME,
     EspnPlayerStatus,
@@ -747,11 +748,61 @@ _HEADLINE_STANDING = (
 )
 
 
+_FANTASY_POSITION = re.compile(
+    r"\b(?:[A-Z]+/)*(?:QB|RB|FB|WR|TE|K|PK)s?(?:/[A-Z]+)* [A-Z]"
+)
+"""A position a fantasy lineup starts, as a club files it before a name: plural
+before a list, and joined to another for a dual role such as `FB/DL`."""
+
+
+def _moves_worth_showing(moves: Sequence[str]) -> list[str]:
+    """The moves at a position a lineup starts, less those that only move a
+    player onto, off or within a practice squad. An elevation for a game and a
+    promotion to the active roster change who plays, so they stay."""
+    kept: list[str] = []
+    for move in moves:
+        if not _FANTASY_POSITION.search(move):
+            continue
+        wording = move.lower()
+        promoted = "active roster" in wording or (
+            wording.startswith("signed") and "to the practice squad" not in wording
+        )
+        if (
+            "practice squad" not in wording
+            or wording.startswith("elevated")
+            or promoted
+        ):
+            kept.append(move)
+    return kept
+
+
+_MOVES_STANDING = (
+    "Every move of the last seven days at QB, RB, FB, WR, TE or K, as ESPN files"
+    " them, leaving out practice-squad signings and releases. Moves at other"
+    " positions on the same line are cut, and it is not a complete ledger. Where"
+    " a move conflicts with a player's club, designation or projection above,"
+    " that field governs."
+)
+
+
 def _headlines_block(headlines: Sequence[Headline]) -> list[str]:
     lines = ["NFL HEADLINES, in ESPN's own order", _HEADLINE_STANDING]
     if not headlines:
         lines.append("ESPN's feed carried no readable headline.")
     lines.extend(line for item in headlines for line in _headline_lines(item))
+    return lines
+
+
+def _moves_block(moves: Sequence[NflTransaction]) -> list[str]:
+    lines = ["NFL MOVES, newest first", _MOVES_STANDING]
+    for move in moves:
+        shown = _moves_worth_showing(move.moves)
+        if shown:
+            lines.append(
+                f"{move.day:%a %Y-%m-%d} | {_text(move.club)} | {_text(' '.join(shown))}"
+            )
+    if len(lines) == 2:
+        lines.append("No move of the last seven days is at one of those positions.")
     return lines
 
 
@@ -834,6 +885,8 @@ def render(snapshot: Snapshot) -> str:
         blocks.append(_tape_block(snapshot.tape, figures, snapshot.teams, bids))
     if snapshot.headlines is not None:
         blocks.append(_headlines_block(snapshot.headlines))
+    if snapshot.nfl_moves is not None:
+        blocks.append(_moves_block(snapshot.nfl_moves))
     blocks.append(_now_block(snapshot))
     blocks.append(_health_block(snapshot.notes))
 

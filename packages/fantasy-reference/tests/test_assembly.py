@@ -20,12 +20,14 @@ from fantasy_engine import PeriodResult, Position
 from fantasy_reference import DatasetState, SourceNote
 from fantasy_reference.assembly import (
     NFL_HEADLINES,
+    NFL_MOVES,
     OFFICIAL_INACTIVES,
     RecentSurprises,
     Surprise,
     _dataset,
     _headlines,
     _named_players,
+    _nfl_moves,
     _official_inactives,
     _projection_changes,
     _surprises,
@@ -173,6 +175,24 @@ async def test_a_refused_inactive_source_is_noted_rather_than_rendering_as_quiet
     assert found is None
     assert [note.dataset for note in notes] == [OFFICIAL_INACTIVES]
     assert notes[0].state is DatasetState.UNAVAILABLE
+
+
+@pytest.mark.anyio
+async def test_a_refused_transaction_feed_is_noted_rather_than_a_quiet_week() -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, text="<html>Access Denied</html>")
+
+    client = PageClient(httpx.AsyncClient(transport=httpx.MockTransport(refuse)))
+    notes: list[SourceNote] = []
+    try:
+        found = await _nfl_moves(notes, client, run_at=RUN_AT)
+    finally:
+        await client.aclose()
+
+    assert found is None
+    assert [(note.dataset, note.state) for note in notes] == [
+        (NFL_MOVES, DatasetState.UNAVAILABLE)
+    ]
 
 
 @pytest.mark.anyio

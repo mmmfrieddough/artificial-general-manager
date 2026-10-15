@@ -829,9 +829,10 @@ The target current fantasy reference includes:
   player's actual league-scored result, the projection in force for that
   period, the difference, and ownership;
 - a small block of current NFL headlines with publication time and any
-  ESPN-tagged athlete and team, presented as attributed external facts,
-  carrying NFL signings, releases and trades that concern a player or club the
-  reference shows;
+  ESPN-tagged athlete and team, presented as attributed external facts;
+- the last week's NFL signings, releases, trades and list moves across the
+  league at QB, RB, FB, WR, TE and K, without practice-squad signings and
+  releases, as ESPN files them;
 - a bounded league activity tape: completed moves, accepted trades awaiting
   review with the time review ends, vetoes, the owner's declined, cancelled or
   lapsed offers, and commissioner settings changes;

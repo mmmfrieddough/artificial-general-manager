@@ -1,11 +1,12 @@
 """What the rendered reference has to hold true whatever the league looks like."""
 
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
+import pytest
 import sample_league
 from espn_fantasy import FREE_AGENCY, Player, StatKind, Transaction
-from fantasy_data import Headline, InactiveState, TaggedAthlete
+from fantasy_data import Headline, InactiveState, NflTransaction, TaggedAthlete
 from fantasy_engine import PeriodResult, Position
 from fantasy_reference import (
     CLOSING,
@@ -354,10 +355,14 @@ def _headline(
     )
 
 
-def _headlines_block(*items: Headline) -> str:
-    body = render(replace(_with_tape(), headlines=items))
-    start = body.index("NFL HEADLINES")
+def _block(turn: Snapshot, heading: str) -> str:
+    body = render(turn)
+    start = body.index(heading)
     return body[start : body.index("\n\n", start)]
+
+
+def _headlines_block(*items: Headline) -> str:
+    return _block(replace(_with_tape(), headlines=items), "NFL HEADLINES")
 
 
 def test_headlines_keep_espn_s_order_after_everything_else_that_moves() -> None:
@@ -391,6 +396,70 @@ def test_an_empty_feed_says_so_rather_than_rendering_a_bare_heading() -> None:
 
 def test_no_headline_block_where_the_feed_was_never_read() -> None:
     assert "NFL HEADLINES" not in render(snapshot())
+
+
+def _filed(*moves: str) -> NflTransaction:
+    return NflTransaction(day=date(2026, 10, 13), club_id=15, club="MIA", moves=moves)
+
+
+def _moves_block(*entries: NflTransaction) -> str:
+    return _block(replace(snapshot(), nfl_moves=entries), "NFL MOVES")
+
+
+def test_a_line_carries_only_its_moves_at_a_fantasy_position() -> None:
+    block = _moves_block(
+        _filed(
+            "Signed QB Brady Cook to the practice squad.",
+            "Waived WR Ryan Miller.",
+            "Claimed WR Jared Wayne off waivers from Houston.",
+            "Released DL Mazi Smith.",
+        )
+    )
+
+    assert (
+        '"MIA" | "Waived WR Ryan Miller. Claimed WR Jared Wayne off waivers from'
+        ' Houston."' in block
+    )
+
+
+@pytest.mark.parametrize(
+    "move",
+    [
+        "Elevated WRs Odell Beckham and Jeshaun Jones from the practice squad.",
+        "Signed TE Nick Muse to the active roster from the practice squad.",
+        "Signed RB Carson Steele from the practice squad.",
+        "Designated FB/DL Scott Matlock to return to practice.",
+        "Waived K Harrison Mevis.",
+    ],
+)
+def test_a_move_that_changes_who_plays_at_a_fantasy_position_is_shown(
+    move: str,
+) -> None:
+    assert move in _moves_block(_filed(move))
+
+
+@pytest.mark.parametrize(
+    "move",
+    [
+        "Signed WR Luke Grimm to the practice squad.",
+        "Released RB Jarquez Hunter from the practice squad.",
+        "Placed WR Tyler Scott on the practice squad/injured list.",
+        "Placed LT Anton Harrison on injured reserve.",
+        "Elevated LB K.J. Britt from the practice squad.",
+    ],
+)
+def test_practice_squad_churn_and_other_positions_are_left_out(move: str) -> None:
+    block = _moves_block(_filed(move))
+
+    assert move not in block
+    assert "No move of the last seven days is at one of those positions." in block
+
+
+def test_moves_follow_the_headlines() -> None:
+    body = render(replace(_with_tape(), headlines=(), nfl_moves=()))
+
+    assert body.index("\nNFL HEADLINES") < body.index("\nNFL MOVES")
+    assert body.index("\nNFL MOVES") < body.index("\nNOW")
 
 
 def _with_tape(*history: Transaction) -> Snapshot:
