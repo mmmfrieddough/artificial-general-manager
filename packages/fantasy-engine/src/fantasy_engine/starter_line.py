@@ -3,8 +3,7 @@ each player's weeks sit from it.
 
 A week's line at a position is the projection of the last player there who
 starts when every team in the league fills its starting slots from the whole
-pool by that week's projections. It is read from the league's size, its slots
-and the week's projections, and never from any one team's roster.
+pool by that week's projections.
 """
 
 import statistics
@@ -16,9 +15,8 @@ from .position import Position
 
 NEGLIGIBLE_WEEK_SHARE = 0.1
 """A week projected below this share of the player's median projected week is
-one ESPN expects him to miss. ESPN usually withdraws such a week, but has left a
-few with a token figure, 0.04 against 11 in the weeks either side. Across a
-whole pool the next lowest week sat at 0.73 of its player's median."""
+one ESPN expects him to miss: it usually withdraws such a week, but sometimes
+leaves a token figure of a few hundredths instead."""
 
 
 @dataclass(frozen=True, slots=True)

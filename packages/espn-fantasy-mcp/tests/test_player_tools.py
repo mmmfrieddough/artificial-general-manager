@@ -558,8 +558,8 @@ def two_team_pool(request: httpx.Request) -> httpx.Response:
     return serving(
         entry(1, "Starter", *weekly(dict.fromkeys(playing, 14.0))),
         entry(2, "Injured", *weekly({week: 18.0 for week in range(10, 18)})),
-        # ESPN projects a defence in its bye; a back here, to show the
-        # schedule rather than the projection decides it.
+        # Projected in Detroit's bye as well, so only the schedule can rule
+        # that week out.
         entry(3, "Backup", *weekly(dict.fromkeys(REST_OF_SEASON, 13.0))),
         entry(0, "Deep", *weekly(dict.fromkeys(playing, 8.0))),
     )(request)
@@ -1142,7 +1142,6 @@ def test_a_projection_still_missing_its_game_gets_an_estimate_when_asked() -> No
     move = 0.137 * 4 * 1.0 + 0.098 * 80 * 0.1
     assert player["freshness"]["6"] == "likely stale"
     assert player["estimated"] == {"6": pytest.approx(10.0 + move)}
-    # ESPN moves every week still to come by the same amount.
     assert player["estimated_per_game"] == pytest.approx(10.0 + move)
 
 

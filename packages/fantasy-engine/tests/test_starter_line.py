@@ -82,8 +82,6 @@ def weeks(points: dict[int, float]) -> list[ProjectedWeek]:
 
 
 def test_weeks_missed_cost_their_points_but_not_his_average() -> None:
-    # The weeks a starter misses add nothing, and leave what he is worth in
-    # the weeks he plays as it was.
     injured = season_value(
         Position.RB, weeks({w: 14.0 for w in range(10, 18)}), lines=LINES
     )
@@ -109,8 +107,6 @@ def test_only_the_weeks_above_the_line_add_points_above_it() -> None:
 
 
 def test_a_token_projection_is_a_week_he_is_not_expected_to_play() -> None:
-    # ESPN sometimes leaves a player ruled out with a figure of a few
-    # hundredths rather than none, which would otherwise count as a game.
     value = season_value(
         Position.WR, weeks({7: 0.04, 9: 11.8, 10: 12.1, 11: 10.0}), lines={}
     )
