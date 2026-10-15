@@ -142,6 +142,35 @@ def roster_body(team_id: int) -> dict[str, Any]:
     }
 
 
+INJURED = TEAM_ID * 100 + 1
+"""The bench player, whom ESPN projects nothing this week and from week 6 on."""
+
+
+def week_projection(period: int, total: float) -> dict[str, Any]:
+    return {
+        "id": f"11{SEASON}{period}",
+        "statSourceId": 1,
+        "statSplitTypeId": 1,
+        "seasonId": SEASON,
+        "scoringPeriodId": period,
+        "externalId": f"{SEASON}{period}",
+        "appliedTotal": total,
+        "stats": {"24": 1.0},
+    }
+
+
+POOL_BODY = {
+    "players": [
+        pool_entry(
+            INJURED,
+            pro_team_id=KANSAS_CITY,
+            eligible_slots=[0, 20],
+            stats=[week_projection(period, 12.0) for period in range(6, 11)],
+        )
+    ]
+}
+
+
 @pytest.fixture
 def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     install(tmp_path, monkeypatch)
@@ -153,6 +182,8 @@ def answer(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=NFL_BODY)
     if view == "mSettings":
         return httpx.Response(200, json=LEAGUE_BODY)
+    if view == "kona_player_info":
+        return httpx.Response(200, json=POOL_BODY)
     if view == "mRoster":
         own = re.search(r"/teams/(\d+)$", request.url.path)
         if own is None:
@@ -185,7 +216,8 @@ def structured(handler: MockHandler, tool: str, **arguments: Any) -> Any:
     def connect() -> EspnHttpClient:
         return EspnHttpClient(
             credentials=read_credentials,
-            policy=TransportPolicy(max_attempts=1),
+            # Room for a read per week still to come without waiting on the budget.
+            policy=TransportPolicy(max_attempts=1, burst_requests=40),
             transport=httpx.MockTransport(handler),
             telemetry=lambda record: None,
         )
@@ -313,6 +345,22 @@ def test_a_projection_espn_published_nothing_for_is_unknown_rather_than_zero() -
     assert roster["scoring_period"] == PROJECTED_PERIOD
     assert starter["projected_points"] == 12.5
     assert benched["projected_points"] is None
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_player_with_no_projection_this_week_still_shows_his_later_weeks() -> None:
+    # Read off this week alone, a player ruled out of it looks like one ESPN
+    # projects nothing for at all.
+    roster = structured(answer, "espn_get_roster")
+
+    _, benched = roster["players"]
+    assert benched["player_id"] == INJURED
+    assert benched["projected_points"] is None
+    # Weeks 6 to 10, bar Kansas City's bye in week 6.
+    assert (
+        benched["rest_of_season"]["games"],
+        benched["rest_of_season"]["per_game"],
+    ) == (4, 12.0)
 
 
 @pytest.mark.usefixtures("configured")

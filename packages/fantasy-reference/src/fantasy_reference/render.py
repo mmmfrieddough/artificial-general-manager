@@ -315,7 +315,7 @@ def _projection(
     """ESPN's figure for this week, and what is true of the copy shown."""
     line = player.pregame_projection(season=season, scoring_period=scoring_period)
     if line is None or line.points is None:
-        return "no projection"
+        return "no projection this week"
     marks = []
     if stored:
         marks.append("last retrieved value")
