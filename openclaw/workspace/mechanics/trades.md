@@ -8,13 +8,12 @@ A trade moves players between two teams and passes through four states:
 expiry, or veto ending it at various points.
 
 The proposing manager selects players to receive and must give up at least one
-player in return. An unanswered offer is cancelled automatically, 48 hours after it was sent, a span no league setting carries.
+player in return. An unanswered offer is cancelled automatically, 48 hours after it was sent; leagues cannot change this.
 
 Acceptance does not complete a trade, and neither side can withdraw it once
 given; only a veto stops it. The whole league is notified
 and a **review period** begins during which the league's managers may vote
-against it. Its length is the league's configured count of hours;
-ESPN's stated fixed 48 hours does not bind under a shorter setting. If the veto threshold is not reached — including when
+against it. It lasts the league's configured number of hours. If the veto threshold is not reached — including when
 nobody votes at all — the trade proceeds. A vote to uphold is recorded, but it
 neither ends the review early nor offsets a veto.
 
@@ -24,11 +23,9 @@ overnight run that opens the next period, so every player in it stays with his
 team for the rest of the week, and ESPN publishes that time on the pending
 trade.
 
-The veto threshold is the league's configured count of votes, and ESPN's
-format defaults set it to four for ten teams and for eighteen. Any team may vote, including the two in the trade, and
-a veto from one of them counts toward the threshold. A
-team with several co-managers still gets one vote. An LM may raise or lower the
-threshold.
+The veto threshold is a league setting; read it from the league. Any team may vote, including the
+two in the trade, and a veto from one of them counts toward the threshold. A team with several co-managers still gets one vote. An LM
+may raise or lower the threshold.
 
 The **trade deadline** ends trading for the season. After it passes, offers can
 neither be sent nor accepted; adds and drops through waivers and free agency
@@ -73,13 +70,13 @@ grandfathered to the settings in force when it was accepted.
    player's kickoff runs instead to the end of the scoring period.
 6. Players land on the receiving benches.
 
-Around the deadline, ESPN states the rule as: trades must be **accepted**
+Around the deadline, trades must be **accepted**
 before the deadline, voting must be **finished** before it, and LM vetoes and
 upholds must be **executed** before it — while a trade accepted in time still
 **processes** normally afterwards. Where the review period would run
-past the deadline, the deadline is what ends the voting. ESPN's worked example
-takes a trade accepted under a two-day review, closes voting at the next day's
-deadline, and processes the trade on schedule the day after.
+past the deadline, the deadline is what ends the voting. For example, a trade
+accepted under a two-day review the day before the deadline has its voting
+closed at the deadline and processes on schedule the day after.
 
 ## Legality and enforcement
 
@@ -90,7 +87,7 @@ A pending trade reserves roster space, and an imbalanced pending trade can
 therefore cause a waiver claim to be rejected for exceeding maximum roster size.
 
 Severely unbalanced trades are a conduct matter, not merely a competitive one;
-ESPN names one-sided trades as an example of collusion, and Standard-league
+one-sided trades are an example of collusion, and Standard-league
 members are expected to veto them (`MECH-COND`).
 
 ## Interactions
@@ -108,8 +105,8 @@ members are expected to veto them (`MECH-COND`).
 - A trade reaching the veto threshold is cancelled immediately.
 - A declined trade notifies the proposer by email.
 - If an LM wants to act on a trade after the deadline has passed, the only
-  documented route is extending the deadline — and ESPN states the deadline
-  **cannot be reverted** to its original value afterwards.
+  route is extending the deadline, which **cannot be reverted** to its
+  original value afterwards.
 
 ## Edge cases
 

@@ -88,7 +88,7 @@ not live only in the evidence section; a fact the agent must not get wrong
 belongs in the core, because the rest is only read when the agent knows to ask;
 and a shipped sentence states the rule the way ESPN would publish it, never how
 it was established. Who observed it, what ESPN's articles disagree on, and what
-no source says belong in the evidence section (ADR 0097).
+no source says belong in the evidence section (ADR 0098).
 
 - Each module is Markdown with a YAML frontmatter block carrying `id`, `title`,
   `topics`, `applicability`, `season`, `last_verified`, and `evidence`.
@@ -107,9 +107,9 @@ no source says belong in the evidence section (ADR 0097).
   detail that only matters once a specific case arises: per-slot starter
   maxima, the salary-cap nomination clock, the consolation bracket's placings.
 
-  Two rules follow from the core shipping alone. Anything not `documented` must
-  carry its marker here as well as below, so the record of what is not yet
-  settled covers every place the rule is stated. And a core section that never names its
+  Two rules follow for the core. Anything not `documented` must carry its marker
+  here as well as below, so the record of what is not yet settled covers every
+  place the rule is stated. And a core section that never names its
   module's subject is a defect — an earlier draft's draft-and-keepers core did
   not mention keepers, so nothing in context would have prompted a read.
 - Module order for concatenation is `manifest.yaml`'s `modules` sequence.

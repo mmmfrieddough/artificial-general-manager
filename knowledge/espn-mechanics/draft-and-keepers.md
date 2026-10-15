@@ -54,16 +54,14 @@ to the team that completed its roster first (`MECH-WAIV`) [DRFT-C07].
 A **draft list** (pre-ranking) is the ordered player list the system uses when
 autopicking for a manager, whether by design or because the manager is absent
 or disconnected [DRFT-C08]. With no list saved, ESPN's default rankings are
-used [DRFT-C09]. ESPN publishes three different deadlines for editing it —
-midnight the day before, one hour before, and until the draft is held
-[DRFT-C20 · contradictory].
+used [DRFT-C09].
 
 **Keepers** are players retained from the previous season rather than
 redrafted, and they exist only in LM leagues [DRFT-C37]. Keeper rounds are
 non-snake even inside a snake draft, so with two keepers rounds 1 and 2 both
 run in draft order before snaking resumes [DRFT-C24]. Selections lock at a date
 the LM sets, defaulting to one hour before the draft, and only the LM can
-change a selection afterwards [DRFT-C19], [DRFT-C34].
+change a selection afterwards [DRFT-C19] [DRFT-C34].
 
 **Resetting a draft is irreversible, and it restarts the season at the week of
 the reset rather than at week 1** — a reset after week 3 makes the season begin
@@ -107,11 +105,6 @@ Deadlines cluster around the hour before the draft [DRFT-C18]:
 - Managers may enter a live draft from **one hour** before the start.
 - Keeper lock defaults to one hour before the draft and is LM-adjustable until
   the draft room opens [DRFT-C19].
-
-Draft-list edit deadlines are stated three different ways across ESPN's
-articles — midnight the day before, one hour before, and "until the team's
-draft is held" [DRFT-C20 · contradictory]. The earliest of the three is
-midnight the day before; the latest is the draft itself.
 
 ## Legality and enforcement
 

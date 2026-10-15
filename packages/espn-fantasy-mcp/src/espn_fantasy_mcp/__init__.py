@@ -2177,9 +2177,9 @@ def build_server(
         slot count at that rate is the longest the room can run.
 
         `in_progress` and `drafted` are what close the board to writes. Read
-        them again immediately before writing: ESPN has been seen setting
-        `in_progress` ahead of the scheduled start, so elapsed time is no
-        substitute for either flag.
+        them again immediately before writing: ESPN can set `in_progress`
+        ahead of the scheduled start, so elapsed time is no substitute for
+        either flag.
         """
         installation = read_installation()
         return await read_draft_schedule(
@@ -2844,8 +2844,8 @@ def build_server(
         already passed, and a package this league does not permit are ESPN's
         to refuse, and that refusal is the only legality check on this path.
 
-        The offer stands until the other team answers it or ESPN expires it,
-        which it has been seen to do 48 hours after it is made.
+        The offer stands until the other team answers it or ESPN expires it
+        48 hours after it is made.
         `espn_get_pending_transactions` carries the offer once it is filed,
         with the moment it lapses as `expires_at`.
 

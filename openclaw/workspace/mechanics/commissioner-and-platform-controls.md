@@ -11,10 +11,10 @@ interchangeable:
 | **League Manager** | Owns everything configurable in an LM league, plus discretionary intervention in it |
 | **Team manager** | Owns only their own roster, lineup, and transactions |
 
-In an LM league the League Manager is described as **the ultimate authority**
-over league business, trades, rule infractions, and disputes, with decisions
-that are "final and irreversible", and the right to change the game and the
-rules as the season progresses.
+In an LM league the League Manager is **the ultimate authority** over league
+business, trades, rule infractions, and disputes. LM decisions are final and
+irreversible, and the LM may change the game and the rules as the season
+progresses.
 
 That authority is nonetheless **bounded by the platform in two ways**:
 
@@ -35,7 +35,7 @@ deleting the league stays with the creator.
 
 ## Controlling settings
 
-Documented LM capabilities, beyond the settings catalog in `MECH-LSET`:
+LM capabilities, beyond the settings catalog in `MECH-LSET`:
 
 | Power | Detail |
 | --- | --- |
@@ -60,7 +60,7 @@ pass, and the largest narrowing happens at the draft.
 
 ## Legality and enforcement
 
-The LM's authority is social and administrative, and ESPN backs it explicitly:
+The LM's authority is social and administrative, and ESPN backs it:
 in LM leagues the League Manager and the managers handle conduct, communication,
 and fair-play issues themselves, with ESPN as a backstop rather than the first
 resort.
@@ -73,13 +73,14 @@ cancellation, and expulsion from ESPN Fantasy games (`MECH-COND`).
 - Every LM power that changes scoring or standings interacts with `MECH-CORR`
   and `MECH-SCOR`, including the double-credit hazard from adjusting a score
   ESPN later corrects.
-- The LM's ability to reverse a waiver claim is the only documented remedy for
+- The LM's ability to reverse a waiver claim is the only remedy for
   a claim that processed wrongly (`MECH-WAIV`).
 
 ## Failure behavior
 
-Several LM actions are irreversible and are documented as such: resetting the
-draft, resetting the schedule, and extending the trade deadline. Deleting a league is likewise terminal.
+Several LM actions are irreversible: resetting the draft, resetting the
+schedule, and extending the trade deadline. Deleting a league is
+likewise terminal.
 
 **Auto Control turns itself off** the moment the team's own manager makes any
 change — a roster move, even a name change. It manages roster moves,

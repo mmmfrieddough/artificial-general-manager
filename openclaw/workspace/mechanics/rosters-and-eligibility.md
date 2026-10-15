@@ -31,12 +31,7 @@ Offensive slots and their maximum starter counts:
 Defensive and team slots: `DT`, `DE`, `LB`, `CB`, `S` at 5 starters
 each; `DB` (CB or S) at 6; `DP` (any defensive slot) at 15; `D/ST` at 4.
 
-**The kicker slot is missing from ESPN's catalog, and only from it.** `K`
-appears in ESPN's abbreviation list and carries a full scoring group, and a
-kicker is among the nine Standard starting slots, but neither slot article
-states its admissibility rule or its maximum. It is an ordinary starting slot:
-it admits the kicker position and nothing else, and it takes a starter count
-like any other.
+`K` admits kickers only and takes a starter count like any other slot.
 
 A league using individual quarterbacks cannot also use TQB. A Team QB may only
 occupy the TQB slot and never the OP utility slot, while individual
@@ -67,9 +62,9 @@ seven bench slots.
 ## Lifecycle and timing
 
 Slot composition is set before the draft and is fixed for the season. ESPN
-documents adding eligibility during a season and never removing it, but does
-not say removal cannot happen. The LM cannot change
-eligibility either way.
+can add eligibility during the season; read a player's current eligibility from
+league state rather than relying on an earlier value. The
+LM cannot change eligibility either way.
 
 ## Legality and enforcement
 
@@ -89,7 +84,7 @@ position limit requires dropping a player of that primary position first.
 
 ## Failure behavior
 
-An oversized league can exhaust a position: ESPN's own warning is that an
+An oversized league can exhaust a position. For example, an
 18-team league starting two quarterbacks needs 36 starting NFL quarterbacks and
 only 32 NFL teams exist. High per-slot maximums in a large league likewise let
 teams hoard a position out of free agency. These are configuration
@@ -97,9 +92,8 @@ consequences the platform permits rather than prevents.
 
 ## Edge cases
 
-- ESPN's only worked case of a two-way player, a wide receiver who is also a
-  cornerback, is placed in his primary slot when drafted and elsewhere only once
-  those slots are full.
+- A two-way player (for example WR/CB) is placed in his primary slot when
+  drafted and elsewhere only once those slots are full.
 - That same player accrues statistics on both sides of the ball. With IDP
   scoring he scores from both whatever slot he occupies. Without it he scores
   from offensive plays only, **except** where a defensive or special-teams

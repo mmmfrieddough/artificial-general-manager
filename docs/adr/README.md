@@ -78,7 +78,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0062](0062-fantasy-data-tool-surface.md) | The Fantasy Data surface is domain-named, scope-bound, and admitted one consumer at a time | Accepted; amended by ADR 0096 |
 | [0063](0063-composed-tools-read-their-own-sources.md) | Composed manager tools read their own sources; the platform adapter keeps reads and writes | Accepted; amended by ADR 0091 |
 | [0064](0064-repository-shipped-context-plugin.md) | A repository-shipped plugin carries what has to be in every prompt | Accepted |
-| [0065](0065-mechanics-core-in-context-modules-on-demand.md) | The mechanics core is in every prompt and the modules are read on demand | Accepted |
+| [0065](0065-mechanics-core-in-context-modules-on-demand.md) | The mechanics core is in every prompt and the modules are read on demand | Accepted; amended by ADR 0085 and ADR 0098 |
 | [0066](0066-messaging-reach-is-the-transports-not-the-schemas.md) | The messaging tool's reach is the transport's, and the addressing parameters advertise a capability the bot does not have | Accepted |
 | [0067](0067-no-bundled-hooks.md) | No bundled hook runs, and the switch that says so is the global one | Accepted |
 | [0068](0068-strategy-in-every-prompt.md) | The common strategy is in every prompt, and the contract keeps the state-refresh rule | Accepted; amended by ADR 0095 |
@@ -111,5 +111,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0095](0095-strategy-has-one-source.md) | The strategy the agent reads is the only source of it | Accepted |
 | [0096](0096-depth-on-demand-and-moves-with-the-headlines.md) | Listed depth is read on demand, and NFL moves ride with the headlines | Accepted |
 | [0097](0097-estimated-pending-projection-updates.md) | ESPN's pending projection update may be estimated at its measured rate | Accepted |
+| [0098](0098-agent-reads-rules-not-evidence.md) | The agent reads the handbook's rules, not how they were established | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

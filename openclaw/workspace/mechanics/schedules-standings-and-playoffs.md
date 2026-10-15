@@ -2,16 +2,14 @@
 
 ## Core mechanics
 
-ESPN states that **every ESPN Fantasy Football league uses the head-to-head
-points format**. That is the ordinary case: each scoring period a
-team faces one opponent, and the higher total wins. Category-based
-formats exist on ESPN's platform but not in football.
+**Football leagues score head-to-head points**: each scoring period
+a team faces one opponent, and the higher total wins.
+Category-based formats do not exist in football.
 
-It is not quite every league. Two of the six football formats ESPN serves score
-weekly all-play points, so the scoring type is read from the league rather than
-assumed from that sentence. The all-play formats include
-the knockout league, which drops the opponent and cuts the lowest total-points
-team each week (`MECH-FOUND`).
+Some formats score weekly all-play points instead, so read the league's scoring
+type. The all-play formats include the knockout league,
+which drops the opponent and cuts the lowest total-points team each week
+(`MECH-FOUND`).
 
 Results accumulate into a record, and standings order teams by **winning
 percentage**, so 9-5-0 and 8-4-2 are tied.
@@ -19,17 +17,10 @@ percentage**, so 9-5-0 and 8-4-2 are tied.
 Playoff seeding uses two primary factors in order: **division winners take the
 top seeds**, then **winning percentage** among the rest.
 
-When teams are tied on winning percentage, a tiebreaker sequence runs. Its
-first criterion is a league setting, so it is read from the league rather than
-taken from a published default. ESPN publishes the rest
-of the sequence two different ways, and they disagree:
-
-| Source position | Sequence |
-| --- | --- |
-| Public/Standard leagues | Points For → H2H → division record → Points Against → coin flip |
-| The "standard sequence" articles | H2H → Points For → intradivisional → Points Against → coin flip |
-
-The components themselves are not in dispute; only their order is.
+When teams are tied on winning percentage, a tiebreaker sequence runs. The
+first criterion is a league setting, the playoff seeding rule; read it from the
+league. Where that criterion leaves teams tied, read the
+seeding ESPN displays rather than predicting it.
 
 Two rules govern how the sequence is applied:
 
@@ -77,10 +68,8 @@ across those weeks rather than resetting them. In an LM league the
 round length is configurable, and it is carried per round rather
 than once for the bracket.
 
-The playoff start is not a published week. Playoffs occupy the matchup periods
-after the regular season, so the first playoff week is the one after the last
-regular-season week and is read from the schedule. ESPN
-publishes the start as week 15 in one article and as week 14 in another.
+Playoffs begin the week after the last regular-season week; read it from the
+schedule.
 
 In Standard leagues the top four teams reach the championship bracket — two
 division winners and two wild cards — with the top division winner facing the

@@ -1,6 +1,6 @@
 # ADR 0065: The mechanics core is in every prompt and the modules are read on demand
 
-**Status:** Accepted; settles the mode ADR 0013 deferred; pruning note amended by ADR 0085  
+**Status:** Accepted; settles the mode ADR 0013 deferred; pruning note amended by ADR 0085; evidence-state words amended by ADR 0098  
 **Date:** September 6, 2026  
 **Relates to:** ADR 0064 (the plugin that carries the core), ADR 0018 (compaction
 headroom)

@@ -38,20 +38,20 @@ elapsed [IRIL-C05]:
 | Designation | May occupy an IR/IL slot? |
 | --- | --- |
 | `IR` | Yes |
-| `O` | **Disputed** — two articles admit it, one does not [IRIL-C15 · contradictory] |
 | `Q` or `D` **after entering the slot** | Yes — the roster stays valid [IRIL-C06] |
 | No designation at all | No — the roster becomes invalid [IRIL-C07] |
 | `SSPD` | No — suspension is not an IR-eligible state [IRIL-C08] |
 
-The distinction that matters: a player upgraded from `O` to `Q` or `D` may stay
-in the slot, but a player whose designation disappears entirely may not.
+The distinction that matters: a player in the slot whose designation is
+upgraded to `Q` or `D` may stay there, but a player whose designation
+disappears entirely may not.
 
 ## Concepts and terminology
 
-**IR** and **IL** name the same slot type in ESPN's articles and are used
-interchangeably [IRIL-C09]. **Activate** means moving a player out of an IR/IL
-slot onto the active roster, which requires an open roster spot [IRIL-C10].
-An **invalid roster** is one whose IR/IL occupant is no longer eligible.
+**IR** and **IL** are the same slot [IRIL-C09]. **Activate** means moving a
+player out of an IR/IL slot onto the active roster, which requires an open
+roster spot [IRIL-C10]. An **invalid roster** is one whose IR/IL occupant is no
+longer eligible.
 
 ## Controlling settings
 
@@ -73,8 +73,8 @@ increased during the season but never decreased [IRIL-C12].
 
 ## Legality and enforcement
 
-The platform enforces maximum roster size across all of this. Three documented
-outcomes govern a claim submitted while an IR/IL slot is in play [IRIL-C13]:
+The platform enforces maximum roster size across all of this. Three outcomes
+govern a claim submitted while an IR/IL slot is in play [IRIL-C13]:
 
 | Situation at claim time | Situation at processing | Outcome |
 | --- | --- | --- |
@@ -91,8 +91,9 @@ processes consumes the roster space the claim needed, and the claim is lost.
   produce a blank recent-activity entry rather than an explanation.
 - An invalid roster interacts with `MECH-LINE`: repair is the manager's
   obligation, and the platform does not resolve it.
-- A designation is an operational status, not a forecast, and ESPN does not
-  describe it as modifying a projection (`MECH-PROJ`).
+- A designation is an operational status, not a forecast. It does not itself
+  change a projection; a week ESPN expects the player to miss
+  carries no projection (`MECH-PROJ`).
 
 ## Failure behavior
 
@@ -102,12 +103,9 @@ attempted, and a claim already pending fails at processing.
 
 ## Edge cases
 
-- A locked player cannot be activated by the manager. The LM has a documented
+- A locked player cannot be activated by the manager. The LM can use a
   drop-and-re-add path in private leagues on the web, which exposes the player
   to acquisition in between [IRIL-C14].
-- Under the stricter reading of the `O`-eligibility dispute above, an
-  `O`-tagged occupant is ineligible, and an ineligible occupant blocks every
-  acquisition [IRIL-C04], [IRIL-C15 · contradictory].
 
 ## Evidence and unknowns
 

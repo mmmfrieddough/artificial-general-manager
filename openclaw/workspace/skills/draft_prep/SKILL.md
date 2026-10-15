@@ -36,7 +36,7 @@ Writing the board replaces the list whole and touches nothing but the owner's ow
 
 6. This write is yours to make without asking, which is what lets a run with nobody watching finish. Nothing about the board's order becomes yours with it.
 
-7. Read the in-progress and drafted flags again immediately before submitting. If either is set, do not write, and report the window as closed. Elapsed time is not the guard: ESPN has been seen setting the in-progress flag ahead of the scheduled start, and where the server stops accepting the board is not characterized.
+7. Read the in-progress and drafted flags again immediately before submitting. If either is set, do not write, and report the window as closed. Elapsed time is not the guard: ESPN can set the in-progress flag ahead of the scheduled start.
 
 8. Where the window is open, submit once. Four outcomes come back, and they ask for different things of you.
 

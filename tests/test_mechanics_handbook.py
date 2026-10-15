@@ -23,7 +23,6 @@ INSTALLED = REPOSITORY / "openclaw" / "workspace" / "mechanics"
 CONTRACT = REPOSITORY / "openclaw" / "workspace" / "AGENTS.md"
 
 CLAIM_ID = re.compile(r"[A-Z]+-C\d+")
-STATE_WORD = re.compile(r"\[(?:documented|observed|inferred|contradictory|unresolved)\]")
 TITLE = re.compile(r"^# (.+)$", re.MULTILINE)
 
 
@@ -124,20 +123,6 @@ def test_no_claim_id_reaches_the_agent() -> None:
         f"{surviving[0]}. The evidence tables that define them are stripped, and "
         "the agent has no path to this repository's documents, so an id costs "
         "tokens and resolves to nothing"
-    )
-
-
-def test_no_evidence_state_reaches_the_agent() -> None:
-    surviving = STATE_WORD.findall(_core()) + [
-        found
-        for module in INSTALLED.glob("*.md")
-        for found in STATE_WORD.findall(module.read_text(encoding="utf-8"))
-    ]
-
-    assert not surviving, (
-        f"{len(surviving)} evidence state(s) reached the agent, starting at "
-        f"{surviving[0]}. How a rule was established is this repository's "
-        "record; the agent acts on the rule"
     )
 
 

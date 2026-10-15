@@ -61,7 +61,7 @@ Both lose the frontmatter and the `## Evidence and unknowns` section whole,
 because those are for the maintainer. Both lose each claim marker whole, its
 identifier and its evidence-state word together: the identifier resolves in an
 evidence table neither half carries, and how a rule was established is the
-maintainer's record rather than something the agent acts on (ADR 0097). Both
+maintainer's record rather than something the agent acts on. Both
 gain the module id on the title, because sentences
 cross-refer by one and it is otherwise only in the frontmatter just dropped.
 
