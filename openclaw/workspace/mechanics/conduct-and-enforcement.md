@@ -5,7 +5,7 @@
 Conduct rules are **guidance backed by sanctions**, not platform constraints.
 Almost nothing here is mechanically prevented: the platform will let a manager
 make a lopsided trade, tank a matchup, or dump a roster. What follows is
-punishment after the fact, applied by people [inferred].
+punishment after the fact, applied by people.
 
 Distinguishing the two is the whole point of this module. A thing ESPN
 *enforces* fails with an error; a thing ESPN *prohibits* succeeds and may cost

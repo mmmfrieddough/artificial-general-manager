@@ -36,7 +36,7 @@ appears in ESPN's abbreviation list and carries a full scoring group, and a
 kicker is among the nine Standard starting slots, but neither slot article
 states its admissibility rule or its maximum. It is an ordinary starting slot:
 it admits the kicker position and nothing else, and it takes a starter count
-like any other [observed].
+like any other.
 
 A league using individual quarterbacks cannot also use TQB. A Team QB may only
 occupy the TQB slot and never the OP utility slot, while individual
@@ -68,7 +68,7 @@ seven bench slots.
 
 Slot composition is set before the draft and is fixed for the season. ESPN
 documents adding eligibility during a season and never removing it, but does
-not say removal cannot happen [unresolved]. The LM cannot change
+not say removal cannot happen. The LM cannot change
 eligibility either way.
 
 ## Legality and enforcement

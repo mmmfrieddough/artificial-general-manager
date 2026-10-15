@@ -9,7 +9,7 @@ formats exist on ESPN's platform but not in football.
 
 It is not quite every league. Two of the six football formats ESPN serves score
 weekly all-play points, so the scoring type is read from the league rather than
-assumed from that sentence [observed]. The all-play formats include
+assumed from that sentence. The all-play formats include
 the knockout league, which drops the opponent and cuts the lowest total-points
 team each week (`MECH-FOUND`).
 
@@ -21,9 +21,8 @@ top seeds**, then **winning percentage** among the rest.
 
 When teams are tied on winning percentage, a tiebreaker sequence runs. Its
 first criterion is a league setting, so it is read from the league rather than
-taken from a published default [observed]. ESPN publishes the rest
-of the sequence two different ways, and they disagree
-[contradictory]:
+taken from a published default. ESPN publishes the rest
+of the sequence two different ways, and they disagree:
 
 | Source position | Sequence |
 | --- | --- |
@@ -43,7 +42,7 @@ Points Against is used deliberately as a proxy for strength of schedule: more
 points allowed implies a harder schedule and **wins** the tie.
 
 Standings, playoff seeding, and waiver order are all updated by the nightly
-run, which processes between 3 a.m. and 4 a.m. ET [observed].
+run, which processes between 3 a.m. and 4 a.m. ET.
 
 ## Concepts and terminology
 
@@ -76,11 +75,11 @@ The Standard-league season is fourteen fixed regular-season weeks.
 Playoffs follow, and a round spanning more than one week accumulates scores
 across those weeks rather than resetting them. In an LM league the
 round length is configurable, and it is carried per round rather
-than once for the bracket [observed].
+than once for the bracket.
 
 The playoff start is not a published week. Playoffs occupy the matchup periods
 after the regular season, so the first playoff week is the one after the last
-regular-season week and is read from the schedule [observed]. ESPN
+regular-season week and is read from the schedule. ESPN
 publishes the start as week 15 in one article and as week 14 in another.
 
 In Standard leagues the top four teams reach the championship bracket — two

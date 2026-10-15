@@ -24,7 +24,7 @@ The default point values in ESPN's Standard game:
 | D/ST points allowed | 0 → 5 · 1–6 → 4 · 7–13 → 3 · 14–17 → 1 · 18–27 → 0 · 28–34 → −1 · 35–45 → −3 · 46+ → −5 |
 
 The Standard game also enables a **D/ST yards allowed** group, which the table
-above and the article behind it both omit [observed]. Its top band
+above and the article behind it both omit. Its top band
 is worth 5, as the points-allowed group's is, so a Standard D/ST that has
 allowed nothing starts a game on 10 rather than 5. Both groups run nine bands;
 the ones ESPN values at zero are simply absent from the enabled set, so an
@@ -52,7 +52,7 @@ touchdown bonuses, single-game yardage thresholds, receiving targets, the full
 punting group, per-yard and per-point D/ST scaling, extensive D/ST yards-allowed
 bands, the IDP group, and a head-coach group scoring wins, losses, and margin
 bands. ESPN lists the yards-allowed bands here, yet enables them in
-its own Standard format [observed].
+its own Standard format.
 
 Two scoring-adjacent LM settings sit outside the category table:
 

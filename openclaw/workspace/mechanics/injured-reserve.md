@@ -20,7 +20,7 @@ elapsed:
 | Designation | May occupy an IR/IL slot? |
 | --- | --- |
 | `IR` | Yes |
-| `O` | **Disputed** — two articles admit it, one does not [contradictory] |
+| `O` | **Disputed** — two articles admit it, one does not |
 | `Q` or `D` **after entering the slot** | Yes — the roster stays valid |
 | No designation at all | No — the roster becomes invalid |
 | `SSPD` | No — suspension is not an IR-eligible state |
@@ -88,4 +88,4 @@ attempted, and a claim already pending fails at processing.
   to acquisition in between.
 - Under the stricter reading of the `O`-eligibility dispute above, an
   `O`-tagged occupant is ineligible, and an ineligible occupant blocks every
-  acquisition, [contradictory].
+  acquisition,.

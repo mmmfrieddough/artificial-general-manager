@@ -19,8 +19,7 @@ ESPN also states a hard system deadline: **all weekly scoring or stat
 corrections made by the system during the season stop at the Saturday following
 the week of the game**. The same article gives both that deadline and
 a seven-day window, and for a late-week game the seventh day falls after that
-Saturday, so the outer bound on a settled score is uncertain by several days
-[contradictory].
+Saturday, so the outer bound on a settled score is uncertain by several days.
 
 **Suspended games** have a clean documented rule:
 
@@ -55,7 +54,7 @@ the LM's manual score adjustment, available in LM H2H points leagues
 4. The system's in-season correction deadline passes on the Saturday following
    the game's week.
 5. Standings, seeding, and waiver order update at the nightly run, between
-   3 a.m. and 4 a.m. ET (`MECH-SCHD`) [observed].
+   3 a.m. and 4 a.m. ET (`MECH-SCHD`).
 
 Statistics from a resumed suspended game may not appear immediately and land
 overnight after the game concludes.
@@ -83,7 +82,7 @@ documented remedy is for the LM to reverse the manual adjustment.
 **Platform unavailability is scheduled, not exceptional.** Fantasy Football may
 be inaccessible daily from 4 a.m. to 7 a.m. ET, and on Wednesdays from 4 a.m.
 to 10 a.m. ET. Both windows open at 4 a.m. ET, once the nightly run
-has processed [observed].
+has processed.
 
 ## Edge cases
 

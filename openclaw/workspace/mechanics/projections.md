@@ -8,8 +8,7 @@ lives outside this handbook.
 
 ESPN shows a projection in the `PROJ` column, defined as "ESPN Projected Points
 for that Week". It is expressed in the league's own scoring settings,
-so the same player carries different projections in a PPR and a non-PPR league
-[inferred].
+so the same player carries different projections in a PPR and a non-PPR league.
 
 The load-bearing published methodology statement, from ESPN's 2026 projection
 guide, verbatim:
@@ -32,20 +31,20 @@ through 18 — an 18-week season in which each team plays 17 games.
 The season projection is the total of ESPN's weekly projections for the weeks
 still to come, through NFL week 18 even where the league ends sooner, so before
 the season it is the whole season. A week ESPN expects
-the player to miss adds nothing to it [observed].
+the player to miss adds nothing to it.
 
 ESPN publishes a weekly projection ahead of time for every week through NFL
-week 18, not only for the week being played [observed].
+week 18, not only for the week being played.
 
 ## Concepts and terminology
 
 A **weekly projection** forecasts one scoring period. A **season projection**
 is the total of the weekly projections for the weeks still to come, which
-before the season is the full season [observed]. A
+before the season is the full season. A
 **rest-of-season projection**, where ESPN exposes one, covers the remaining
 periods, so the season projection is one. ESPN serves one more multi-week
 record beside it under that name, which has gone weeks without updating and is
-not a current figure [observed]. Only the weekly figure has an ESPN-published definition
+not a current figure. Only the weekly figure has an ESPN-published definition
 in the support material; the preseason multi-game semantics come
 from the projection guide.
 
@@ -53,7 +52,7 @@ from the projection guide.
 
 None. Projections are supplied by ESPN and are not configurable. League scoring
 settings determine the units the projection is expressed in but not the
-underlying forecast [inferred].
+underlying forecast.
 
 ## Lifecycle and timing
 
@@ -64,13 +63,12 @@ into the following weeks' projections in a few batches over the next day or
 two: a Sunday-night batch taking in every game then over, a pass the next day
 taking in the Sunday-night game and moving kickers, and the Monday-night game
 the next morning. Until its batch, a game's players' projections for later
-weeks predate it [observed]. See `evidence/observations.md` O-14.
+weeks predate it. See `evidence/observations.md` O-14.
 When a batch takes a game in, it has moved each projected stat for every later
 week by a steady share of how far the player's result beat or missed it: about
 a fifth to a quarter for carries and targets, a tenth for yards and a few
 hundredths for touchdowns, so in points about a tenth of the surprise per week.
-A kicker's and a defence's projections barely move with their own stats
-[observed]. See `evidence/observations.md` O-16.
+A kicker's and a defence's projections barely move with their own stats. See `evidence/observations.md` O-16.
 
 ## Interactions
 
@@ -80,7 +78,7 @@ A kicker's and a defence's projections barely move with their own stats
 - A player's availability designation (`MECH-IRIL`) is a separate fact and does
   not itself modify the projection, though a week ESPN expects him to miss
   carries no weekly projection and so adds nothing to the season projection
-  above [observed].
+  above.
 
 ## Failure behavior
 
@@ -96,4 +94,4 @@ per-game quality.
 
 A D/ST's season projection is not the sum of its weekly projections: ESPN
 projects its points allowed and yards allowed over the whole stretch rather
-than adding up its weeks [observed].
+than adding up its weeks.

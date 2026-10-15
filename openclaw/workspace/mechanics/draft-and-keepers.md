@@ -22,8 +22,7 @@ A **draft list** (pre-ranking) is the ordered player list the system uses when
 autopicking for a manager, whether by design or because the manager is absent
 or disconnected. With no list saved, ESPN's default rankings are
 used. ESPN publishes three different deadlines for editing it —
-midnight the day before, one hour before, and until the draft is held
-[contradictory].
+midnight the day before, one hour before, and until the draft is held.
 
 **Keepers** are players retained from the previous season rather than
 redrafted, and they exist only in LM leagues. Keeper rounds are
@@ -76,7 +75,7 @@ Deadlines cluster around the hour before the draft:
 
 Draft-list edit deadlines are stated three different ways across ESPN's
 articles — midnight the day before, one hour before, and "until the team's
-draft is held" [contradictory]. The earliest of the three is
+draft is held". The earliest of the three is
 midnight the day before; the latest is the draft itself.
 
 ## Legality and enforcement

@@ -8,28 +8,25 @@ A trade moves players between two teams and passes through four states:
 expiry, or veto ending it at various points.
 
 The proposing manager selects players to receive and must give up at least one
-player in return. An unanswered offer is cancelled automatically, 48 hours after it was sent, a span no league setting carries
-[observed].
+player in return. An unanswered offer is cancelled automatically, 48 hours after it was sent, a span no league setting carries.
 
 Acceptance does not complete a trade, and neither side can withdraw it once
-given; only a veto stops it [observed]. The whole league is notified
+given; only a veto stops it. The whole league is notified
 and a **review period** begins during which the league's managers may vote
 against it. Its length is the league's configured count of hours;
-ESPN's stated fixed 48 hours does not bind under a shorter setting
-[observed]. If the veto threshold is not reached — including when
+ESPN's stated fixed 48 hours does not bind under a shorter setting. If the veto threshold is not reached — including when
 nobody votes at all — the trade proceeds. A vote to uphold is recorded, but it
-neither ends the review early nor offsets a veto [observed].
+neither ends the review early nor offsets a veto.
 
 **In season, a review that would end after any traded player's game has kicked
 off waits for the scoring period to end.** The trade then processes in ESPN's
 overnight run that opens the next period, so every player in it stays with his
 team for the rest of the week, and ESPN publishes that time on the pending
-trade [observed].
+trade.
 
 The veto threshold is the league's configured count of votes, and ESPN's
-format defaults set it to four for ten teams and for eighteen
-[observed]. Any team may vote, including the two in the trade, and
-a veto from one of them counts toward the threshold [observed]. A
+format defaults set it to four for ten teams and for eighteen. Any team may vote, including the two in the trade, and
+a veto from one of them counts toward the threshold. A
 team with several co-managers still gets one vote. An LM may raise or lower the
 threshold.
 
@@ -52,7 +49,7 @@ period elapses.
 | Setting | Values | Lock point |
 | --- | --- | --- |
 | Trade Deadline | A date and time; ESPN sets a default for Standard leagues | Never locks |
-| Trade Review Period | A count of hours; ESPN's menu offers 1, 2, or 3 days, or No Trade Review [observed] | Never locks |
+| Trade Review Period | A count of hours; ESPN's menu offers 1, 2, or 3 days, or No Trade Review | Never locks |
 | Votes Required to Veto Trade | Threshold count | Never locks |
 | Trade Limit | No Trades, No Limit (default), or a specific number | Never locks |
 
@@ -68,13 +65,12 @@ grandfathered to the settings in force when it was accepted.
 1. A manager proposes; the offer appears as a pending move on both teams.
 2. The recipient accepts, declines, or lets it expire.
 3. On acceptance the league is emailed and review begins.
-4. Managers vote to uphold or veto, the trade's own two included [observed].
+4. Managers vote to uphold or veto, the trade's own two included.
 5. At the end of the review period, the trade processes unless vetoed. The
    processing time is the acceptance time plus the review period, so a trade
    accepted at 8:30 p.m. under a two-day review processes at 8:30 p.m. two days
    later. In season, a review that would end after a traded
-   player's kickoff runs instead to the end of the scoring period
-   [observed].
+   player's kickoff runs instead to the end of the scoring period.
 6. Players land on the receiving benches.
 
 Around the deadline, ESPN states the rule as: trades must be **accepted**

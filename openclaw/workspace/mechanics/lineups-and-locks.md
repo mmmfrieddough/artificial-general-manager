@@ -32,7 +32,7 @@ which slot a rostered player occupies, distinct from an acquisition or a drop.
 
 **Game start limits** is a roster setting listed beside positional limits, and
 it never locks. What it caps is never defined: no article states the
-rule behind the name [unresolved].
+rule behind the name.
 
 ## Controlling settings
 
@@ -40,12 +40,11 @@ rule behind the name [unresolved].
 | --- | --- | --- |
 | Roster Locktime | Individually at gametime, or at the week's first game | Locks at the draft |
 | Lineup Changes | Governs when lineup changes are permitted | Locks at the draft |
-| Game Start Limits | Named but never defined [unresolved] | Never locks |
+| Game Start Limits | Named but never defined | Never locks |
 
 When the lock time stops being editable is documented two ways: the
 settings-lock table puts Roster Locktime at the draft, and the lock-times
-article says the LM may change it "up until one hour prior to the draft"
-[contradictory]. Either way it is fixed once the draft begins.
+article says the LM may change it "up until one hour prior to the draft". Either way it is fixed once the draft begins.
 
 ## Lifecycle and timing
 

@@ -58,10 +58,11 @@ below it, assembled per turn, which takes well under a millisecond. The
 deployment installs, and read by the agent on demand.
 
 Both lose the frontmatter and the `## Evidence and unknowns` section whole,
-because those are for the maintainer. Both lose claim identifiers and keep the
-evidence-state word beside them, because the identifier resolves in an evidence
-table neither half carries while the state word is what says a rule is disputed
-rather than settled. Both gain the module id on the title, because sentences
+because those are for the maintainer. Both lose each claim marker whole, its
+identifier and its evidence-state word together: the identifier resolves in an
+evidence table neither half carries, and how a rule was established is the
+maintainer's record rather than something the agent acts on (ADR 0097). Both
+gain the module id on the title, because sentences
 cross-refer by one and it is otherwise only in the frontmatter just dropped.
 
 Beyond that label the build cuts whole spans and rewrites no sentence, which is

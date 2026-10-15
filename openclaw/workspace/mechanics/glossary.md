@@ -51,5 +51,5 @@ the rule and this one only names it.
 
 ESPN's own general fantasy-football glossary article carries no definitions; it
 redirects to an off-site article and has not been edited since 2021, so it was
-not used as a source for meanings [observed]. The abbreviation list
+not used as a source for meanings. The abbreviation list
 above is current and is the reliable one.

@@ -13,9 +13,10 @@ import { fileURLToPath } from "node:url";
 const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 // A claim id resolves only in the evidence table `withoutEvidence` cuts, so an
-// id reaching the agent points at nothing it holds. The state word stays: it
-// marks its rule as disputed, observed, or inferred rather than documented.
-const CLAIM = /(\n[ \t]*|[ \t]+)\[[A-Z]+-C\d+(?: · (\w+))?\]/g;
+// id reaching the agent points at nothing it holds. Its evidence state goes
+// with it: that is this repository's record of how a rule was established, and
+// the agent is given the rule.
+const CLAIM = /(\n[ \t]*|[ \t]+)\[[A-Z]+-C\d+(?: · \w+)?\]/g;
 
 const TITLE = /^# (.+)/;
 const CORE = "\n## Core mechanics\n";
@@ -65,7 +66,7 @@ export function shippedModules(repository = REPOSITORY) {
     file,
     text:
       withoutEvidence(withoutFrontmatter(readFileSync(join(from, file), "utf8"), file))
-        .replace(CLAIM, (_whole, lead, state) => (state ? `${lead}[${state}]` : ""))
+        .replace(CLAIM, "")
         .trim()
         // Modules cross-refer by this id, which is otherwise only in the
         // frontmatter just dropped, and the core carries the same label so a

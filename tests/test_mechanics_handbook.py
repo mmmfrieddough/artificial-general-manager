@@ -23,7 +23,7 @@ INSTALLED = REPOSITORY / "openclaw" / "workspace" / "mechanics"
 CONTRACT = REPOSITORY / "openclaw" / "workspace" / "AGENTS.md"
 
 CLAIM_ID = re.compile(r"[A-Z]+-C\d+")
-MARKED = re.compile(r"\[[A-Z]+-C\d+ · (\w+)\]")
+STATE_WORD = re.compile(r"\[(?:documented|observed|inferred|contradictory|unresolved)\]")
 TITLE = re.compile(r"^# (.+)$", re.MULTILINE)
 
 
@@ -127,31 +127,17 @@ def test_no_claim_id_reaches_the_agent() -> None:
     )
 
 
-def _shipped(module: Path) -> str:
-    """The half of a module that reaches the agent, cut a second time here so
-    the expectation below is not the build's own reading of the same file.
-    """
-    body = module.read_text(encoding="utf-8").split("\n---\n", 1)[1]
-    start = body.find("\n## Evidence and unknowns\n")
-    if start < 0:
-        return body
-    end = body.find("\n## ", start + 1)
-    return body[:start] if end < 0 else body[:start] + body[end:]
-
-
-def test_every_marked_claim_keeps_its_state_word() -> None:
-    expected = sorted(
-        state for _, module in _modules() for state in MARKED.findall(_shipped(module))
-    )
-    kept = sorted(
-        state
+def test_no_evidence_state_reaches_the_agent() -> None:
+    surviving = STATE_WORD.findall(_core()) + [
+        found
         for module in INSTALLED.glob("*.md")
-        for state in re.findall(r"\[(\w+)\]", module.read_text(encoding="utf-8"))
-    )
+        for found in STATE_WORD.findall(module.read_text(encoding="utf-8"))
+    ]
 
-    assert kept == expected, (
-        "the strip dropped the state words with the ids beside them, so a "
-        "disputed, observed, or inferred rule reaches the agent as a settled one"
+    assert not surviving, (
+        f"{len(surviving)} evidence state(s) reached the agent, starting at "
+        f"{surviving[0]}. How a rule was established is this repository's "
+        "record; the agent acts on the rule"
     )
 
 
