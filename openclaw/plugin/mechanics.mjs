@@ -13,9 +13,8 @@ import { fileURLToPath } from "node:url";
 const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 // A claim id resolves only in the evidence table `withoutEvidence` cuts, so an
-// id reaching the agent points at nothing it holds. Its evidence state goes
-// with it: that is this repository's record of how a rule was established, and
-// the agent is given the rule.
+// id reaching the agent points at nothing it holds. The state word beside it
+// goes too, since it grades the evidence rather than the rule.
 const CLAIM = /(?:\n[ \t]*|[ \t]+)\[[A-Z]+-C\d+(?: · \w+)?\]/g;
 
 const TITLE = /^# (.+)/;
