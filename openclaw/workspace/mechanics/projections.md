@@ -65,6 +65,12 @@ two: a Sunday-night batch taking in every game then over, a pass the next day
 taking in the Sunday-night game and moving kickers, and the Monday-night game
 the next morning. Until its batch, a game's players' projections for later
 weeks predate it [observed]. See `evidence/observations.md` O-14.
+When a batch takes a game in, it has moved each projected stat for every later
+week by a steady share of how far the player's result beat or missed it: about
+a fifth to a quarter for carries and targets, a tenth for yards and a few
+hundredths for touchdowns, so in points about a tenth of the surprise per week.
+A kicker's and a defence's projections barely move with their own stats
+[observed]. See `evidence/observations.md` O-16.
 
 ## Interactions
 

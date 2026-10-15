@@ -24,7 +24,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0008](0008-conversational-approval-and-autonomy.md) | Conversational approval plus a committed autonomous-write allowlist | Accepted |
 | [0009](0009-openclaw-scheduling.md) | OpenClaw cron for assistant work; long-running service for monitoring | Superseded by ADR 0016 |
 | [0010](0010-configurable-flagship-model.md) | Configurable flagship model through OpenClaw | Superseded by ADR 0017 |
-| [0011](0011-espn-projection-authority.md) | ESPN league-applied pregame projection as the sole numerical player forecast | Accepted |
+| [0011](0011-espn-projection-authority.md) | ESPN league-applied pregame projection as the sole numerical player forecast | Accepted; amended by ADR 0097 |
 | [0012](0012-replaceable-current-fantasy-reference.md) | Replaceable lower-trust current fantasy reference on every outer turn | Accepted; amended by ADR 0075 |
 | [0013](0013-curated-mechanics-context.md) | Curated modular mechanics handbook with full-first context inclusion and bounded file fallback | Accepted |
 | [0014](0014-portable-baseline-and-installation-state.md) | Portable repository baseline separated from mutable owner/league installation state | Accepted |
@@ -110,5 +110,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0094](0094-offers-withdrawn-for-a-reason.md) | A trade offer is withdrawn where there is a reason to, not at a fixed point | Accepted |
 | [0095](0095-strategy-has-one-source.md) | The strategy the agent reads is the only source of it | Accepted |
 | [0096](0096-depth-on-demand-and-moves-with-the-headlines.md) | Listed depth is read on demand, and NFL moves ride with the headlines | Accepted |
+| [0097](0097-estimated-pending-projection-updates.md) | ESPN's pending projection update may be estimated at its measured rate | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

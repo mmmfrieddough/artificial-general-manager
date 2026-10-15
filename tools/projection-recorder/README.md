@@ -80,6 +80,17 @@ python3 backtest.py projections.sqlite3 5
 python3 backtest.py projections.sqlite3 5 --drop-snapshots 0.5
 ```
 
+## How far a game moves the weeks after it
+
+`fit_update_rates.py` fits the share of each stat's surprise by which ESPN
+moved a later week's projection once it took the game in, by position, and
+prints them as the engine's `RATES` in `projection_update` takes them, with
+each week's error held out of the fit. It reads what `backtest.py` reads:
+
+```bash
+python3 fit_update_rates.py projections.sqlite3 3 4 5
+```
+
 ## Running it as a service
 
 On a Linux machine whose user has lingering enabled, a user unit starts at

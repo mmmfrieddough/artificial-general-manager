@@ -417,3 +417,17 @@ players' kickoffs, one of them with the 1:00 PM slate already under way, were
 given the plain sum, and the one not vetoed executed at it (TRAD-C31). On
 October 13, ESPN refused every attempt by either side to withdraw an accepted
 trade; a veto from the proposer ended it (TRAD-C32).
+
+---
+
+## O-16: A played game moves later weeks by a share of its surprise
+
+**Related claims:** `PROJ-C13` · **Sources:** SRC-OBS-PROJMOVE-20261014
+
+`docs/research/espn-read-capability-matrix.md` §11.15 carries the shares and
+how they were tested. ESPN moved each projected stat for every week after a
+game by a steady share of how far the player's result beat or missed it: about
+a fifth to a quarter for carries and targets, about a tenth for yards, and a
+few hundredths for touchdowns, which in points is about a tenth of the points
+surprise for each week still to come. Kickers' and defences' projections
+barely moved with their own stats.
