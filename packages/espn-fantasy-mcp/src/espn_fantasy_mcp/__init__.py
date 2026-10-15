@@ -1347,19 +1347,23 @@ def build_server(
                 later = assessment.of
         return lambda week: later if week > played else settled
 
-    held_values: dict[tuple[int, int], tuple[datetime, Mapping[int, SeasonValue]]] = {}
+    held_values: dict[int, tuple[int, datetime, Mapping[int, SeasonValue]]] = {}
 
     async def season_values(
         installation: Installation, names: _LeagueNames
-    ) -> Mapping[int, SeasonValue]:
+    ) -> Callable[[int], SeasonValue]:
         """Every player's weeks from the one the league is on to its last,
-        against the lines the whole pool draws each week. A league answers one
-        week's projections a read, so this is a read of the pool per week."""
+        against the lines the whole pool draws each week, by player id. A
+        league answers one week's projections a read, so this is a read of the
+        pool per week."""
         now = clock()
-        key = (installation.league_id, names.current_scoring_period)
-        held = held_values.get(key)
-        if held is not None and (now - held[0]).total_seconds() < SEASON_MAX_AGE:
-            return held[1]
+        held = held_values.get(installation.league_id)
+        if (
+            held is not None
+            and held[0] == names.current_scoring_period
+            and (now - held[1]).total_seconds() < SEASON_MAX_AGE
+        ):
+            return lambda player_id: held[2].get(player_id, UNPROJECTED)
         reads = await asyncio.gather(
             *(
                 read_players(
@@ -1377,8 +1381,7 @@ def build_server(
         )
         seats = {names.startable[name]: count for name, count in names.seats.items()}
         lines: dict[int, Mapping[Position, float]] = {}
-        positions: dict[int, Position] = {}
-        weeks: dict[int, list[ProjectedWeek]] = {}
+        weeks: dict[int, tuple[Position, list[ProjectedWeek]]] = {}
         for read in reads:
             period = read.scoring_period
             candidates = []
@@ -1393,7 +1396,6 @@ def build_server(
                 # A defence carries a projection in its bye week too.
                 if position is None or points is None or week.kind is TeamWeekKind.BYE:
                     continue
-                positions[player.player_id] = position
                 candidates.append(
                     LineCandidate(
                         position=position,
@@ -1403,16 +1405,20 @@ def build_server(
                 )
                 kickoff = None if week.game is None else week.game.kickoff
                 if kickoff is None or kickoff > now:
-                    weeks.setdefault(player.player_id, []).append(
+                    weeks.setdefault(player.player_id, (position, []))[1].append(
                         ProjectedWeek(scoring_period=period, points=points)
                     )
             lines[period] = starter_lines(candidates, seats=seats, teams=names.size)
         values = {
-            player_id: season_value(position, weeks.get(player_id, []), lines=lines)
-            for player_id, position in positions.items()
+            player_id: season_value(position, played, lines=lines)
+            for player_id, (position, played) in weeks.items()
         }
-        held_values[key] = (now, values)
-        return values
+        held_values[installation.league_id] = (
+            names.current_scoring_period,
+            now,
+            values,
+        )
+        return lambda player_id: values.get(player_id, UNPROJECTED)
 
     @server.tool()
     async def espn_get_auth_status() -> ConnectionStatus:
@@ -2504,19 +2510,23 @@ def build_server(
             and all(word in _folded(player.name) for word in words)
         ]
 
-        values = await season_values(installation, names)
-
-        def value(player: Player) -> SeasonValue:
-            return values.get(player.player_id, UNPROJECTED)
-
+        final = names.season_periods[-1]
+        value, fresh = await asyncio.gather(
+            season_values(installation, names),
+            freshness_for(installation, names, weeks=[wanted, final]),
+        )
         found.sort(
             key=lambda player: (
-                *_sort_key(player, sort, value(player), season=season, week=wanted),
+                *_sort_key(
+                    player,
+                    sort,
+                    value(player.player_id),
+                    season=season,
+                    week=wanted,
+                ),
                 player.player_id,
             )
         )
-        final = names.season_periods[-1]
-        fresh = await freshness_for(installation, names, weeks=[wanted, final])
         groups = []
         for slot in slots:
             matched = [
@@ -2538,7 +2548,7 @@ def build_server(
                             week=wanted,
                             freshness=fresh(wanted),
                             season_freshness=fresh(final),
-                            value=value(player),
+                            value=value(player.player_id),
                         )
                         for player in page
                     ),
@@ -2604,8 +2614,10 @@ def build_server(
             raise ValueError(f"ESPN knows no player {player_id}")
         (player,) = read.players
         final = names.season_periods[-1]
-        fresh = await freshness_for(installation, names, weeks=[current, final])
-        values = await season_values(installation, names)
+        value, fresh = await asyncio.gather(
+            season_values(installation, names),
+            freshness_for(installation, names, weeks=[current, final]),
+        )
         return _player_card(
             player,
             names,
@@ -2613,7 +2625,7 @@ def build_server(
             age_seconds=read.age_seconds,
             freshness=fresh(current),
             season_freshness=fresh(final),
-            value=values.get(player.player_id, UNPROJECTED),
+            value=value(player.player_id),
         )
 
     @server.tool()
@@ -2698,8 +2710,10 @@ def build_server(
             )
 
         final = names.season_periods[-1]
-        fresh = await freshness_for(installation, names, weeks=[*periods, final])
-        values = await season_values(installation, names)
+        value, fresh = await asyncio.gather(
+            season_values(installation, names),
+            freshness_for(installation, names, weeks=[*periods, final]),
+        )
         played = played_week(names.nfl, clock())
         moves: dict[int, float] = {}
         if estimate_pending and played is not None:
@@ -2737,12 +2751,9 @@ def build_server(
                     out[period] = figure + move
             return out
 
-        def value(player: Player) -> SeasonValue:
-            return values.get(player.player_id, UNPROJECTED)
-
         def estimated_per_game(player: Player) -> float | None:
             move = moves.get(player.player_id)
-            per_game = value(player).per_game
+            per_game = value(player.player_id).per_game
             status = fresh(final)(player.pro_team_id, player.default_position_id)
             if move is None or per_game is None or status not in PENDING:
                 return None
@@ -2752,7 +2763,7 @@ def build_server(
         return tuple(
             PlayerProjections(
                 **vars(_named_player(player, names)),
-                rest_of_season=value(player),
+                rest_of_season=value(player.player_id),
                 rest_of_season_freshness=fresh(final)(
                     player.pro_team_id, player.default_position_id
                 ),

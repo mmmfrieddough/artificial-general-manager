@@ -799,12 +799,11 @@ def projections_by_week(request: httpx.Request) -> list[dict[str, Any]]:
     unprojected = week in {6, 8}
     back = unprojected_week(week) if unprojected else week_projection(week, 10.0 + week)
     return [
-        entry(GIBBS, "Jahmyr Gibbs", back, season_projection(300.0)),
+        entry(GIBBS, "Jahmyr Gibbs", back),
         entry(
             DETROIT_DEFENCE,
             "Lions D/ST",
             week_projection(week, 7.42),
-            season_projection(90.0),
             position=DEFENCE,
             slots=(16, 20),
         ),
