@@ -361,6 +361,26 @@ def test_a_player_with_no_projection_this_week_still_shows_his_later_weeks() -> 
         benched["rest_of_season"]["games"],
         benched["rest_of_season"]["per_game"],
     ) == (4, 12.0)
+    assert benched["rest_of_season_freshness"] == "settled"
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_roster_is_answered_when_the_weeks_ahead_cannot_be_read() -> None:
+    # The roster is what a lineup is set from, and it never needed the weeks
+    # ahead to answer before they were added to it.
+    def pool_down(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("view") == "kona_player_info":
+            return httpx.Response(503)
+        return answer(request)
+
+    roster = structured(pool_down, "espn_get_roster")
+
+    starter, benched = roster["players"]
+    assert starter["projected_points"] == 12.5
+    assert (benched["rest_of_season"], benched["rest_of_season_freshness"]) == (
+        None,
+        None,
+    )
 
 
 @pytest.mark.usefixtures("configured")

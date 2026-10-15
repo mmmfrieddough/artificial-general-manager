@@ -367,8 +367,8 @@ class TeamRoster:
 
 @dataclass(frozen=True)
 class SeasonRosterSlot(RosterSlot):
-    rest_of_season: SeasonValue
-    rest_of_season_freshness: Freshness
+    rest_of_season: SeasonValue | None
+    rest_of_season_freshness: Freshness | None
 
 
 @dataclass(frozen=True)
@@ -378,10 +378,10 @@ class SeasonRoster(TeamRoster):
 
 @dataclass(frozen=True)
 class _SeasonPool:
-    """The whole pool's read of each week from the league's current one to its
-    last, by week and player id, and what each player's weeks come to."""
+    """What each player is projected for each week from the league's current
+    one to its last, by week and player id, and what his weeks come to."""
 
-    weeks: Mapping[int, Mapping[int, Player]]
+    projections: Mapping[int, Mapping[int, float]]
     values: Mapping[int, SeasonValue]
 
     def value(self, player_id: int) -> SeasonValue:
@@ -1405,8 +1405,10 @@ def build_server(
         seats = {names.startable[name]: count for name, count in names.seats.items()}
         lines: dict[int, Mapping[Position, float]] = {}
         weeks: dict[int, tuple[Position, list[ProjectedWeek]]] = {}
+        projections: dict[int, dict[int, float]] = {}
         for read in reads:
             period = read.scoring_period
+            projected = projections.setdefault(period, {})
             candidates = []
             for player in read.players:
                 position = POSITIONS.get(player.default_position_id)
@@ -1415,6 +1417,8 @@ def build_server(
                         season=installation.season, scoring_period=period
                     )
                 )
+                if points is not None:
+                    projected[player.player_id] = points
                 week = names.nfl.team_week(player.pro_team_id, period)
                 # A defence carries a projection in its bye week too.
                 if position is None or points is None or week.kind is TeamWeekKind.BYE:
@@ -1433,12 +1437,7 @@ def build_server(
                     )
             lines[period] = starter_lines(candidates, seats=seats, teams=names.size)
         pool = _SeasonPool(
-            weeks={
-                read.scoring_period: {
-                    player.player_id: player for player in read.players
-                }
-                for read in reads
-            },
+            projections=projections,
             values={
                 player_id: season_value(position, played, lines=lines)
                 for player_id, (position, played) in weeks.items()
@@ -2261,7 +2260,9 @@ def build_server(
         shows.
 
         `freshness`, `rest_of_season` and `rest_of_season_freshness` read as
-        `espn_find_players` describes them.
+        `espn_find_players` describes them. The last two are null where the
+        weeks after this one could not be read, which says nothing about the
+        player.
         """
         installation = read_installation()
         names = await league_names(installation)
@@ -2277,10 +2278,13 @@ def build_server(
         )
         current = names.current_scoring_period
         final = names.season_periods[-1]
-        ahead, fresh = await asyncio.gather(
-            season_pool(installation, names),
-            freshness_for(installation, names, weeks=[current, final]),
-        )
+        fresh = await freshness_for(installation, names, weeks=[current, final])
+        # The roster is what a lineup is read from, so it is answered even where
+        # the weeks after this one could not be read.
+        try:
+            ahead: _SeasonPool | None = await season_pool(installation, names)
+        except EspnTransportError:
+            ahead = None
         team = _team_roster(
             roster, names, your_team_id=installation.team_id, freshness=fresh(current)
         )
@@ -2291,8 +2295,12 @@ def build_server(
                 "players": tuple(
                     SeasonRosterSlot(
                         **vars(row),
-                        rest_of_season=ahead.value(row.player_id),
-                        rest_of_season_freshness=fresh(final)(
+                        rest_of_season=None
+                        if ahead is None
+                        else ahead.value(row.player_id),
+                        rest_of_season_freshness=None
+                        if ahead is None
+                        else fresh(final)(
                             players[row.player_id].pro_team_id,
                             players[row.player_id].default_position_id,
                         ),
@@ -2305,8 +2313,8 @@ def build_server(
     @server.tool()
     async def espn_get_all_rosters() -> tuple[TeamRoster, ...]:
         """Every team's roster at once, in the shape `espn_get_roster` describes
-        less `rest_of_season`, which over a whole league would outrun what one
-        result carries.
+        less `rest_of_season` and its freshness, which over a whole league would
+        outrun what one result carries.
 
         Several times the size of one roster, so ask `espn_get_roster` where a
         single team is the question. This is what answers one asked of the
@@ -2691,10 +2699,10 @@ def build_server(
         compare players across weeks or to look ahead.
 
         A week outside this league's season is refused, and so is an id ESPN
-        does not know. The weeks come back in week order.
-        **Each week named costs a read of ESPN**, however many players it
-        covers, so name the weeks the question needs rather than the whole
-        season.
+        does not know. The weeks come back in week order. The weeks after the
+        current one come with the rest-of-season figures at no further cost,
+        so name every one the question needs. **A week before the current one
+        costs a read of ESPN** each, however many players it covers.
 
         `projections` maps each week named to ESPN's pregame projection for
         it under this league's scoring, or to `bye` in the week his NFL team
@@ -2730,17 +2738,14 @@ def build_server(
             season_pool(installation, names),
             freshness_for(installation, names, weeks=[*periods, final]),
         )
-        # The pool already holds every week from the current one on, so only
-        # earlier weeks, and a player the pool does not carry, are read here.
-        pooled = [period for period in periods if period in ahead.weeks]
-        outside = [
-            player_id
-            for player_id in ids
-            if not any(player_id in ahead.weeks[period] for period in pooled)
+        # The current week is read for these players however old the pool is,
+        # since it is what a lineup is set on, and the read names them.
+        current = names.current_scoring_period
+        pooled = [
+            period
+            for period in periods
+            if period > current and period in ahead.projections
         ]
-        wanted = [(period, ids) for period in periods if period not in ahead.weeks]
-        if outside:
-            wanted += [(period, outside) for period in pooled]
         reads = await asyncio.gather(
             *(
                 read_players(
@@ -2748,28 +2753,17 @@ def build_server(
                     season=season,
                     league_id=installation.league_id,
                     scoring_period=period,
-                    player_ids=named,
+                    player_ids=ids,
                     recent_results=FEWEST_RECENT_RESULTS,
                 )
-                for period, named in wanted
+                for period in sorted({current, *periods} - set(pooled))
             )
         )
-        by_week: dict[int, dict[int, Player]] = {
-            period: {
-                player_id: ahead.weeks[period][player_id]
-                for player_id in ids
-                if player_id in ahead.weeks[period]
-            }
-            for period in pooled
+        by_week = {
+            read.scoring_period: {player.player_id: player for player in read.players}
+            for read in reads
         }
-        for read in reads:
-            by_week.setdefault(read.scoring_period, {}).update(
-                (player.player_id, player) for player in read.players
-            )
-        known: dict[int, Player] = {}
-        for week in by_week.values():
-            for player_id, player in week.items():
-                known.setdefault(player_id, player)
+        known = by_week[current]
         unknown = [str(player_id) for player_id in ids if player_id not in known]
         if unknown:
             raise ValueError(f"ESPN knows no player {', '.join(unknown)}")
@@ -2777,6 +2771,8 @@ def build_server(
         def projected(player: Player, period: int) -> float | Literal["bye"] | None:
             if _game(player, names, period).kind == "bye":
                 return "bye"
+            if period in pooled:
+                return ahead.projections[period].get(player.player_id)
             read = by_week[period].get(player.player_id)
             return (
                 None

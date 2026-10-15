@@ -811,9 +811,9 @@ def projections_by_week(request: httpx.Request) -> list[dict[str, Any]]:
 
 
 @pytest.mark.usefixtures("configured")
-def test_projections_read_each_week_once_for_every_player_named() -> None:
-    # ESPN answers one week per read whatever players it names, so the cost of
-    # a look ahead is its weeks rather than its weeks times its players.
+def test_projections_read_only_the_weeks_the_pool_does_not_hold() -> None:
+    # ESPN answers one week per read, and the pool already holds every week
+    # after the current one, so reading them again doubles a look ahead.
     asked, record = recorded(answering(projections_by_week))
 
     read = call(
@@ -822,10 +822,13 @@ def test_projections_read_each_week_once_for_every_player_named() -> None:
         {"player_ids": [GIBBS, DETROIT_DEFENCE], "weeks": [8, CURRENT_WEEK, 6, 8, 3]},
     )
 
-    # The weeks from the current one on come with the whole pool's reads, so
-    # only an earlier week is read for the players named.
+    # The weeks after the current one come with the whole pool's reads, so the
+    # players named are read for the current week and an earlier one alone.
     requests = player_requests(asked)
-    assert [int(one.url.params["scoringPeriodId"]) for one in requests] == [3]
+    assert sorted(int(one.url.params["scoringPeriodId"]) for one in requests) == [
+        3,
+        CURRENT_WEEK,
+    ]
     assert all(
         player_filter(one)["filterIds"] == {"value": [GIBBS, DETROIT_DEFENCE]}
         for one in requests
