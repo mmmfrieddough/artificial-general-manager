@@ -81,7 +81,7 @@ test:
 
 # The context plugin's scheduling arithmetic and approval expiry.
 plugin:
-    node --test tests/jobs.test.mjs tests/approvals.test.mjs
+    node --test 'tests/*.test.mjs'
 
 # The draft harness's fidelity suite against `docs/research/espn-draft-api.md`.
 verify-harness:

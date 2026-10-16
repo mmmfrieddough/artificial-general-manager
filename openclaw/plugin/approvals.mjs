@@ -6,10 +6,11 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-export const FILE = "APPROVALS.md";
+import { OFFSET } from "./jobs.mjs";
+
+const FILE = "APPROVALS.md";
 
 const EXPIRES = /^expires:\s*(.+?)\s*$/im;
-const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 
 // An entry is shown while its expiry is ahead or `never`. One whose expiry is
 // missing or unreadable is left out with the expired ones: authority nobody can
@@ -18,12 +19,12 @@ function live(entry, now) {
   const expires = EXPIRES.exec(entry)?.[1];
   if (expires === undefined) return false;
   if (expires.toLowerCase() === "never") return true;
-  return INSTANT.test(expires) && Date.parse(expires) > now;
+  return OFFSET.test(expires) && Date.parse(expires) > now;
 }
 
 // Entries are the file's `## ` sections. Anything above the first one is the
 // seed's placeholder or the agent's own preamble, and authorizes nothing.
-export function liveApprovals(text, now = Date.now()) {
+export function liveApprovals(text, now) {
   return text
     .split(/^(?=## )/m)
     .filter((section) => section.startsWith("## ") && live(section, now))

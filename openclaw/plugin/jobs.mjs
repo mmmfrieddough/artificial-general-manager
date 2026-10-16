@@ -52,7 +52,7 @@ async function owned(cron) {
 
 // A timestamp with no offset is read in the host's zone, which is not the
 // zone of whatever the anchor was read from.
-const OFFSET = /(Z|[+-]\d{2}:\d{2})$/;
+export const OFFSET = /(Z|[+-]\d{2}:\d{2})$/;
 
 async function schedule(cron, { name, at, offsetMinutes = 0, cron: expr, tz, instruction }) {
   if (!name || !instruction) throw new Error("schedule needs a name and an instruction");

@@ -99,8 +99,8 @@ that the runtime assembled the one it named. The agent's own files are outside
 `openclaw/workspace/` on purpose, so a checkout is not a workspace: pointing at
 one leaves the agent unable to write them at all.
 
-`USER.md` and `MEMORY.md` are seeded with a placeholder line rather than left
-empty, because the agent edits files and cannot create them: a memory file that
+The agent's own files are seeded with a placeholder line rather than left
+empty, because the agent edits files and cannot create them: one that
 reaches zero bytes stays unwritable until someone restores a line by hand.
 Nothing here re-seeds one, since a run that did would overwrite what the agent
 wrote.
