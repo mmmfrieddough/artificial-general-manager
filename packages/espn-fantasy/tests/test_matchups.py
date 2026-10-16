@@ -303,7 +303,7 @@ def settled(*winners: str) -> dict[str, object]:
 def test_a_team_s_weeks_are_read_off_whichever_side_it_played() -> None:
     schedule = parse_league_schedule(settled("HOME", "HOME", "AWAY"))
 
-    # Period 3 covers two weeks, so its total is no one week's score.
+    # Period 3 covers two weeks.
     assert [
         (week.scoring_period, week.points) for week in schedule.weekly_scores(1)
     ] == [
@@ -319,7 +319,6 @@ def test_a_team_s_weeks_are_read_off_whichever_side_it_played() -> None:
 
 
 def test_a_period_espn_has_not_settled_is_not_a_finished_week() -> None:
-    # The period in progress carries a running score, which is no week's total.
     schedule = parse_league_schedule(settled("HOME"))
 
     assert [week.scoring_period for week in schedule.weekly_scores(1)] == [1]

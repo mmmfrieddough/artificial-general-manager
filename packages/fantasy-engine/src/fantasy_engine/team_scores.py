@@ -25,7 +25,8 @@ def summarize_scores(scores: Sequence[float]) -> ScoreSummary | None:
     """The mean and median of every score, and the mean of the latest three,
     or nothing where there are no scores.
 
-    The latest three are as many as there are where there are fewer.
+    `scores` run oldest first. Fewer than three make a latest three of all of
+    them.
     """
     if not scores:
         return None

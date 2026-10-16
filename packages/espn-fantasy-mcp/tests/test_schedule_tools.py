@@ -236,8 +236,8 @@ def test_a_playoff_round_reaches_the_agent_though_espn_pairs_nobody_for_it() -> 
 
 @pytest.mark.usefixtures("configured")
 def test_a_standing_carries_the_weeks_its_team_finished_and_their_figures() -> None:
-    # The owner's team played period 2 as the away side and is ahead in the
-    # period in progress, which a sum over every matchup would count as a week.
+    # The owner's team played period 2 as the away side and carries a running
+    # score in the period in progress.
     standings = structured("espn_get_standings")["result"]
 
     (yours,) = [row for row in standings if row["is_yours"]]
