@@ -56,7 +56,8 @@ class Starter:
     none once it has ended, and none in a week his club does not play."""
 
     ruled_out: bool = False
-    """ESPN marks him out, so nothing more is expected of him."""
+    """He is barred from playing, ruled out during his game being the usual
+    reason, so nothing more is expected of him."""
 
     club: int | None = None
     """The NFL club ESPN lists him under."""

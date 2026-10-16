@@ -454,3 +454,11 @@ def test_a_side_with_a_figure_missing_is_not_calculated(
     yours: Roster, matchup: Matchup, played: Mapping[int, float]
 ) -> None:
     assert calculated(yours, roster(2), matchup, played=played) is None
+
+
+def test_a_starter_whose_game_is_over_needs_no_projection() -> None:
+    yours = roster(
+        1, starter(1, RB, position_id=ESPN_RB, club=BUFFALO, projection=None)
+    )
+
+    assert spread(yours, roster(2), live(12.0, 0.0), played=1.0) == 0.0

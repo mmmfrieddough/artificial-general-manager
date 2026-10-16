@@ -807,11 +807,16 @@ def _starter(
     if game is None:
         return Starter(position, 0.0, points=points, share_left=0.0)
     share = played.get(game.game_id)
-    # Nothing more is expected of a player ruled out, so the projection ESPN
-    # withdraws from him is not needed.
-    ruled_out = _designation(player, now=now) is EspnPlayerStatus.OUT
-    projection = 0.0 if ruled_out else figures.projection
-    if projection is None or share is None:
+    if share is None:
+        return None
+    # A player barred from playing has nothing more expected of him, and one
+    # whose game is over has nothing left to project, so neither needs the
+    # projection ESPN may have withdrawn.
+    ruled_out = _excluded(_designation(player, now=now))
+    projection = figures.projection
+    if projection is None and (ruled_out or share >= 1.0):
+        projection = 0.0
+    if projection is None:
         return None
     return Starter(
         position,
@@ -1931,11 +1936,14 @@ def build_server(
         centred on its own points so far and projection for the rest, since
         ESPN projects only the lineups that are set.
         """
-        schedule = await read_league_schedule(
-            espn, season=installation.season, league_id=installation.league_id
-        )
-        week, starting, figures = reads.week, reads.starting, reads.figures
         traded = {outcome.team_id: outcome for outcome in outcomes}
+        try:
+            schedule = await read_league_schedule(
+                espn, season=installation.season, league_id=installation.league_id
+            )
+        except EspnTransportError:
+            return dict.fromkeys(traded)
+        week, starting, figures = reads.week, reads.starting, reads.figures
         set_lineups = {
             roster.team_id: _set_lineup(roster, starting) for roster in reads.rosters
         }
@@ -2859,9 +2867,10 @@ def build_server(
         underrates a narrow leader.
 
         `win_chance` and `spread` are null where a starter's figures cannot be
-        read: one ESPN publishes no projection for, one whose game ESPN's games
-        feed does not place, or where ESPN serves no live projection for a
-        side. `unresolved` names those starters by player id.
+        read: one ESPN publishes no projection for while he still has a game to
+        play, one whose game ESPN's games feed does not place or cannot be
+        reached for, or where ESPN serves no live projection for a side.
+        `unresolved` names those starters by player id.
 
         A team with no opponent this week is refused, and so is a matchup
         period covering more than one week, which this does not calculate.
@@ -2880,19 +2889,21 @@ def build_server(
                 " covering more than one week"
             )
         side, other = meeting
-        rosters = {
-            roster.team_id: roster
-            for roster in await read_rosters(espn, **where, scoring_period=week)
-        }
+        rosters = [
+            await read_roster(espn, **where, team_id=one, scoring_period=week)
+            for one in (team, other.team_id)
+        ]
         nfl = await read_nfl_season_schedule(espn, season=installation.season)
-        figures = _roster_figures(rosters.values())
+        figures = _roster_figures(rosters)
         starting = league.roster.starting_slot_counts
-        yours = _set_lineup(rosters[team], starting)
-        theirs = _set_lineup(rosters[other.team_id], starting)
+        yours, theirs = (_set_lineup(roster, starting) for roster in rosters)
         now = datetime.now(UTC)
-        played = await read_games_played(
-            games, _week_games([*yours, *theirs], figures, nfl, week=week), now=now
-        )
+        try:
+            played = await read_games_played(
+                games, _week_games([*yours, *theirs], figures, nfl, week=week), now=now
+            )
+        except EspnTransportError:
+            played = {}
         ours, unread = _starters(yours, figures, nfl, played, week=week, now=now)
         opponent, unread_theirs = _starters(
             theirs, figures, nfl, played, week=week, now=now

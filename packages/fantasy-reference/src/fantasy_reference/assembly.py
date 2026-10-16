@@ -65,10 +65,11 @@ from fantasy_engine import (
 )
 from fantasy_state import (
     CACHE_LIFETIME,
-    EspnPlayerStatus,
     Installation,
+    Participation,
     SqliteProjectionObservations,
     espn_availability,
+    espn_participation,
 )
 
 from .tape import Tape, material
@@ -415,13 +416,19 @@ def _starter(
     if game is None:
         return Starter(position, 0.0, points=points, share_left=0.0)
     share = played.get(game.game_id)
-    # Nothing more is expected of a player ruled out, so the projection ESPN
-    # withdraws from him is not needed.
-    ruled_out = espn_availability(player, observed_at=now).status is (
-        EspnPlayerStatus.OUT
+    if share is None:
+        return None
+    # A player barred from playing has nothing more expected of him, and one
+    # whose game is over has nothing left to project, so neither needs the
+    # projection ESPN may have withdrawn.
+    ruled_out = (
+        espn_participation(espn_availability(player, observed_at=now).status)
+        is Participation.EXCLUDED
     )
-    projection = 0.0 if ruled_out else _points(entry.projection)
-    if projection is None or share is None:
+    projection = _points(entry.projection)
+    if projection is None and (ruled_out or share >= 1.0):
+        projection = 0.0
+    if projection is None:
         return None
     return Starter(
         position,
@@ -432,6 +439,24 @@ def _starter(
         club=player.pro_team_id,
         facing=game.opponent_of(player.pro_team_id),
     )
+
+
+def _lineup(
+    roster: Roster,
+    starting: Mapping[int, int],
+    nfl: NflSeasonSchedule,
+    played: Mapping[int, float],
+    *,
+    week: int,
+    now: datetime,
+) -> list[Starter] | None:
+    starters = []
+    for entry in _starting(roster, starting):
+        starter = _starter(entry, nfl, played, week=week, now=now)
+        if starter is None:
+            return None
+        starters.append(starter)
+    return starters
 
 
 def _matchup_chance(
@@ -451,23 +476,14 @@ def _matchup_chance(
     centres = {side.team_id: side.projected_points for side in sides if side}
     side_points = centres.get(yours.team_id)
     opponent_points = centres.get(theirs.team_id)
-    side = [
-        _starter(one, nfl, played, week=week, now=now)
-        for one in _starting(yours, starting)
-    ]
-    opponent = [
-        _starter(one, nfl, played, week=week, now=now)
-        for one in _starting(theirs, starting)
-    ]
     if side_points is None or opponent_points is None:
         return None
-    if None in side or None in opponent:
+    side = _lineup(yours, starting, nfl, played, week=week, now=now)
+    opponent = _lineup(theirs, starting, nfl, played, week=week, now=now)
+    if side is None or opponent is None:
         return None
     return win_chance(
-        [one for one in side if one is not None],
-        [one for one in opponent if one is not None],
-        side_points=side_points,
-        opponent_points=opponent_points,
+        side, opponent, side_points=side_points, opponent_points=opponent_points
     )
 
 
@@ -491,16 +507,22 @@ async def _your_win_chance(
     week = league.current_scoring_period
     if schedule.scoring_periods.get(schedule.current_matchup_period) != (week,):
         return None
-    opponents = [
-        (matchup, other.team_id)
-        for matchup in schedule.current()
-        if matchup.away is not None
-        for one, other in ((matchup.home, matchup.away), (matchup.away, matchup.home))
-        if one.team_id == installation.team_id
-    ]
-    if len(opponents) != 1:
+    meeting = next(
+        (
+            (matchup, other.team_id)
+            for matchup in schedule.current()
+            if matchup.away is not None
+            for one, other in (
+                (matchup.home, matchup.away),
+                (matchup.away, matchup.home),
+            )
+            if one.team_id == installation.team_id
+        ),
+        None,
+    )
+    if meeting is None:
         return None
-    ((matchup, opponent_id),) = opponents
+    matchup, opponent_id = meeting
     theirs = await _dataset(
         notes,
         OPPONENT_ROSTER,

@@ -556,10 +556,7 @@ def _chance_line(
         return None
     own = "not served" if espn is None else f"{espn:.0%}"
     if calculated is None:
-        ours = (
-            "not calculated, since a starter's projection or how far his game"
-            " has gone could not be read, or the period covers more than one week"
-        )
+        ours = "not calculated this turn"
     else:
         ours = (
             f"{calculated.chance:.1%} (projected margin {calculated.margin:+.1f},"
