@@ -3244,8 +3244,10 @@ def build_server(
         `refused`: it did not land, and the roster is as it was. `reason` names
         the condition where this can name one, and `detail` is ESPN's own words
         for it, which is usually the only thing that says why.
-        `unacknowledged`: it may have landed. Settle it by reading the roster
-        back, never by sending it again.
+        `unacknowledged`: it may have landed. Settle it by reading the player back
+        with `espn_get_player`, never by sending it again: his `status` moves
+        at once, while a roster read has gone on listing a dropped player
+        after the drop landed.
         `not_submitted`: it never reached ESPN, and it is the only outcome a
         resend is safe for. `reason` is the write mode where this installation
         permits no writes or plans them without sending, and `cooling_down`
@@ -3275,8 +3277,10 @@ def build_server(
         `refused`: it did not land, and the roster is as it was. `reason` names
         the condition where this can name one, and `detail` is ESPN's own words
         for it, which is usually the only thing that says why.
-        `unacknowledged`: it may have landed. Settle it by reading the roster
-        back, never by sending it again.
+        `unacknowledged`: it may have landed. Settle it by reading the player back
+        with `espn_get_player`, never by sending it again: his `status` moves
+        at once, while a roster read has gone on listing a dropped player
+        after the drop landed.
         `not_submitted`: it never reached ESPN, and it is the only outcome a
         resend is safe for. `reason` is the write mode where this installation
         permits no writes or plans them without sending, and `cooling_down`
@@ -3316,8 +3320,10 @@ def build_server(
         `refused`: it did not land, and the roster is as it was. `reason` names
         the condition where this can name one, and `detail` is ESPN's own words
         for it, which is usually the only thing that says why.
-        `unacknowledged`: it may have landed. Settle it by reading the roster
-        back, never by sending it again.
+        `unacknowledged`: it may have landed. Settle it by reading the player back
+        with `espn_get_player`, never by sending it again: his `status` moves
+        at once, while a roster read has gone on listing a dropped player
+        after the drop landed.
         `not_submitted`: it never reached ESPN, and it is the only outcome a
         resend is safe for. `reason` is the write mode where this installation
         permits no writes or plans them without sending, and `cooling_down`

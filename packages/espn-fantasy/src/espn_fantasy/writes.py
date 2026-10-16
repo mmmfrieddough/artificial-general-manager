@@ -7,6 +7,7 @@ from typing import Literal
 
 from .draft import parse_draft_board
 from .league import BENCH_SLOT, INJURED_RESERVE_SLOT
+from .reads import ACTIVITY as ACTIVITY_READ
 from .reads import BEFORE_WRITE_MAX_AGE, _parsed, read_roster, read_rosters
 from .reads import DRAFT_BOARD as BOARD_READ
 from .reads import PENDING_TRANSACTIONS as PENDING_READ
@@ -141,9 +142,9 @@ async def write_draft_board(
 LINEUP = "lineup_write"
 
 ROSTER_TRANSACTION = "ROSTER"
-"""ESPN's transaction type for a lineup change inside the period being played.
-A period past the one the league is on is a `FUTURE_ROSTER` instead, which
-nothing here sends."""
+"""ESPN's transaction type for a lineup change inside the period being played,
+and for a drop with no add beside it. A period past the one the league is on is
+a `FUTURE_ROSTER` instead, which nothing here sends."""
 
 LINEUP_ITEM = "LINEUP"
 """The item type that moves a player between slots."""
@@ -448,11 +449,10 @@ async def plan_trade(
 
 
 def _filed(operation: str, payload: object) -> str | None:
-    """The transaction id ESPN answered a trade write with, where it named one.
+    """The transaction id ESPN answered a write with, where it named one.
 
     An answer naming none is not an unknown outcome: ESPN took the write and
-    said so, and the record is readable from the pending view under an id this
-    never saw. An answer naming a status ESPN's own table counts as a failure
+    said so, and the record is readable under an id this never saw. An answer naming a status ESPN's own table counts as a failure
     is a write that did not land, so it is raised as the refusal it is.
     """
     record = payload if isinstance(payload, Mapping) else {}
@@ -682,8 +682,8 @@ async def plan_roster_move(
     return RosterMove(add=add, drop=drop, drop_from_slot_id=held[drop])
 
 
-def _move_items(team_id: int, move: RosterMove) -> list[dict[str, int | str]]:
-    items: list[dict[str, int | str]] = []
+def _move_items(team_id: int, move: RosterMove) -> list[dict[str, int | str | None]]:
+    items: list[dict[str, int | str | None]] = []
     if move.add is not None:
         items.append(
             {
@@ -695,7 +695,7 @@ def _move_items(team_id: int, move: RosterMove) -> list[dict[str, int | str]]:
                 "toLineupSlotId": BENCH_SLOT,
             }
         )
-    if move.drop is not None and move.drop_from_slot_id is not None:
+    if move.drop is not None:
         items.append(
             {
                 "playerId": move.drop,
@@ -715,6 +715,7 @@ ACQUISITION_INVALIDATES = (
     PLAYERS_READ,
     PENDING_READ,
     TRANSACTIONS_READ,
+    ACTIVITY_READ,
 )
 """What an add, a drop or a claim may have changed. The player pool is in it
 because a player's own status moves with the roster that takes or releases
