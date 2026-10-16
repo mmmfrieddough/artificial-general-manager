@@ -100,9 +100,6 @@ The initial product does not target multiple end users, multiple owners, or a pu
 
 ### WF-02 — Lineup audit
 
-Runs on request and whenever something the lineup rests on changes, including
-a starter ruled out or declared inactive close to kickoff.
-
 1. Establish sufficiently current scoring period, league settings, roster,
    lineup, matchup, eligibility, locks, game timing, availability, and
    league-applied ESPN projections.
