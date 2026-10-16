@@ -289,3 +289,30 @@ def test_a_side_with_no_lineup_is_a_read_that_did_not_happen() -> None:
 
     with pytest.raises(ValueError):
         parse_box_scores(body, season=SEASON, scoring_period=2)
+
+
+def test_a_team_s_weeks_are_read_off_whichever_side_it_played() -> None:
+    body = payload()
+    body["status"] = {"currentMatchupPeriod": 4}
+
+    schedule = parse_league_schedule(body)
+
+    # Period 3 covers two weeks, so its total is no one week's score.
+    assert [
+        (week.scoring_period, week.points) for week in schedule.weekly_scores(1)
+    ] == [
+        (1, 110.4),
+        (2, 63.7),
+    ]
+    assert [
+        (week.scoring_period, week.points) for week in schedule.weekly_scores(2)
+    ] == [
+        (1, 0.0),
+        (2, 0.0),
+    ]
+
+
+def test_the_period_in_progress_is_not_a_finished_week() -> None:
+    schedule = parse_league_schedule(payload())
+
+    assert [week.scoring_period for week in schedule.weekly_scores(1)] == [1]

@@ -5,9 +5,16 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 import sample_league
-from espn_fantasy import FREE_AGENCY, Player, StatKind, Transaction
+from espn_fantasy import (
+    FREE_AGENCY,
+    Matchup,
+    MatchupSide,
+    Player,
+    StatKind,
+    Transaction,
+)
 from fantasy_data import Headline, InactiveState, NflTransaction, TaggedAthlete
-from fantasy_engine import PeriodResult, Position
+from fantasy_engine import SCORE_FORMULA_VERSION, PeriodResult, Position
 from fantasy_reference import (
     CLOSING,
     OPENING,
@@ -668,3 +675,60 @@ def test_a_direction_with_nobody_in_it_says_so() -> None:
 
 def test_no_finished_period_renders_no_surprise_block() -> None:
     assert "RECENT-RESULT SURPRISE" not in render(snapshot())
+
+
+def test_each_team_s_finished_weeks_and_their_figures_sit_on_its_standing() -> None:
+    turn = snapshot()
+    schedule = turn.schedule
+    assert schedule is not None
+
+    def finished(
+        period: int, home: tuple[int, float], away: tuple[int, float]
+    ) -> Matchup:
+        def side(team_id: int, points: float) -> MatchupSide:
+            return MatchupSide(
+                team_id=team_id,
+                points=points,
+                projected_points=None,
+                pregame_projected_points=None,
+            )
+
+        return Matchup(
+            matchup_id=period * 10,
+            matchup_period=period,
+            home=side(*home),
+            away=side(*away),
+            winner="HOME",
+        )
+
+    played = replace(
+        schedule,
+        scoring_periods={1: (1,), 2: (2,), **schedule.scoring_periods},
+        matchups=(
+            finished(1, (1, 100.0), (2, 96.0)),
+            finished(2, (2, 120.0), (1, 90.0)),
+            *schedule.matchups,
+        ),
+    )
+    text = render(replace(turn, schedule=played))
+
+    assert SCORE_FORMULA_VERSION in text
+    assert (
+        "against [your team]; weeks 100.0 90.0; mean 95.0, median 95.0 over 2 weeks;"
+        " last-three mean 95.0 over 2 weeks"
+    ) in text
+    assert "; weeks 96.0 120.0; mean 108.0, median 108.0 over 2 weeks" in text
+
+
+def test_a_season_with_no_finished_week_carries_no_figure() -> None:
+    text = render(snapshot())
+
+    assert text.count("; no finished week yet") == 2
+    assert "; mean" not in text
+
+
+def test_standings_without_the_schedule_carry_no_weeks() -> None:
+    text = render(replace(snapshot(), schedule=None))
+
+    assert "against [your team]\n" in text
+    assert SCORE_FORMULA_VERSION not in text

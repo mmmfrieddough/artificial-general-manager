@@ -39,6 +39,12 @@ class Matchup:
 
 
 @dataclass(frozen=True, slots=True)
+class WeekScore:
+    scoring_period: int
+    points: float
+
+
+@dataclass(frozen=True, slots=True)
 class LeagueSchedule:
     current_matchup_period: int
     regular_season_matchup_periods: int
@@ -65,6 +71,25 @@ class LeagueSchedule:
 
     def current(self) -> tuple[Matchup, ...]:
         return self.for_matchup_period(self.current_matchup_period)
+
+    def weekly_scores(self, team_id: int) -> tuple[WeekScore, ...]:
+        """What the team scored in each finished week, in order.
+
+        The period in progress is not finished. A period covering two weeks
+        is left out, since only its total is carried and that is no one
+        week's score.
+        """
+        scores: list[WeekScore] = []
+        for matchup in sorted(self.matchups, key=lambda one: one.matchup_period):
+            weeks = self.scoring_periods.get(matchup.matchup_period, ())
+            if matchup.matchup_period >= self.current_matchup_period or len(weeks) != 1:
+                continue
+            scores.extend(
+                WeekScore(scoring_period=weeks[0], points=side.points)
+                for side in (matchup.home, matchup.away)
+                if side is not None and side.team_id == team_id
+            )
+        return tuple(scores)
 
     def remaining(self) -> tuple[Matchup, ...]:
         """Every matchup from the period in progress onward, that one included."""
