@@ -1704,10 +1704,9 @@ def build_server(
         order. The week in progress is not there, and neither is a matchup
         period covering two weeks, whose score is a total over both.
         `score_summary` is calculated here from those scores, and is null
-        before any week has finished: `mean` and `median` over `sample` weeks,
-        and `last_three_mean` over the latest `last_three_sample`, fewer than
-        three where fewer have finished. `formula_version` names that
-        arithmetic.
+        before any week has finished: `mean` and `median` over all of them,
+        and `last_three_weeks_mean` over the latest three, null until three
+        have finished. `formula_version` names that arithmetic.
         """
         installation = read_installation()
         schedule, teams = await schedule_and_teams(installation)

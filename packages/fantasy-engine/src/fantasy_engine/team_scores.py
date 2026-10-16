@@ -11,13 +11,11 @@ LAST_THREE = 3
 
 @dataclass(frozen=True, slots=True)
 class ScoreSummary:
-    sample: int
-    """The weeks the mean and the median are taken over."""
-
     mean: float
     median: float
-    last_three_sample: int
-    last_three_mean: float
+    last_three_weeks_mean: float | None
+    """Nothing until three weeks have scores."""
+
     formula_version: str
 
 
@@ -25,17 +23,17 @@ def summarize_scores(scores: Sequence[float]) -> ScoreSummary | None:
     """The mean and median of every score, and the mean of the latest three,
     or nothing where there are no scores.
 
-    `scores` run oldest first. Fewer than three make a latest three of all of
-    them.
+    `scores` run oldest first.
     """
     if not scores:
         return None
-    last_three = scores[-LAST_THREE:]
     return ScoreSummary(
-        sample=len(scores),
         mean=statistics.fmean(scores),
         median=statistics.median(scores),
-        last_three_sample=len(last_three),
-        last_three_mean=statistics.fmean(last_three),
+        last_three_weeks_mean=(
+            statistics.fmean(scores[-LAST_THREE:])
+            if len(scores) >= LAST_THREE
+            else None
+        ),
         formula_version=SCORE_FORMULA_VERSION,
     )

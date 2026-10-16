@@ -677,47 +677,59 @@ def test_no_finished_period_renders_no_surprise_block() -> None:
     assert "RECENT-RESULT SURPRISE" not in render(snapshot())
 
 
-def test_each_team_s_finished_weeks_and_their_figures_sit_on_its_standing() -> None:
+def _side(team_id: int, points: float) -> MatchupSide:
+    return MatchupSide(
+        team_id=team_id,
+        points=points,
+        projected_points=None,
+        pregame_projected_points=None,
+    )
+
+
+def _settled(*weeks: tuple[float, float]) -> str:
+    """The reference with only these weeks played, each as team 1's score
+    against team 2's, and every one settled."""
     turn = snapshot()
     schedule = turn.schedule
     assert schedule is not None
-
-    def finished(
-        period: int, home: tuple[int, float], away: tuple[int, float]
-    ) -> Matchup:
-        def side(team_id: int, points: float) -> MatchupSide:
-            return MatchupSide(
-                team_id=team_id,
-                points=points,
-                projected_points=None,
-                pregame_projected_points=None,
-            )
-
-        return Matchup(
-            matchup_id=period * 10,
-            matchup_period=period,
-            home=side(*home),
-            away=side(*away),
-            winner="HOME",
-        )
-
     played = replace(
         schedule,
-        scoring_periods={1: (1,), 2: (2,), **schedule.scoring_periods},
-        matchups=(
-            finished(1, (1, 100.0), (2, 96.0)),
-            finished(2, (2, 120.0), (1, 90.0)),
-            *schedule.matchups,
+        scoring_periods={week: (week,) for week in range(1, len(weeks) + 1)},
+        matchups=tuple(
+            Matchup(
+                matchup_id=week,
+                matchup_period=week,
+                home=_side(1, home),
+                away=_side(2, away),
+                winner="HOME",
+            )
+            for week, (home, away) in enumerate(weeks, start=1)
         ),
     )
-    text = render(replace(turn, schedule=played))
+    return render(replace(turn, schedule=played))
+
+
+def test_each_team_s_settled_weeks_and_their_figures_sit_on_its_standing() -> None:
+    text = _settled((100.0, 96.0), (90.0, 120.0), (110.0, 99.0), (140.0, 105.0))
 
     assert SCORE_FORMULA_VERSION in text
     assert (
-        "against [your team]; weeks p1 100.0, p2 90.0; mean 95.0, median 95.0 over 2 weeks;"
-        " last-three mean 95.0 over 2 weeks"
+        "against [your team]; weeks p1 100.0, p2 90.0, p3 110.0, p4 140.0;"
+        " mean 110.0, median 105.0, mean of the last 3 weeks 113.3\n"
     ) in text
-    assert "; weeks p1 96.0, p2 120.0; mean 108.0, median 108.0 over 2 weeks" in text
+    assert (
+        "; weeks p1 96.0, p2 120.0, p3 99.0, p4 105.0;"
+        " mean 105.0, median 102.0, mean of the last 3 weeks 108.0\n"
+    ) in text
+
+
+def test_fewer_than_three_settled_weeks_carry_no_mean_of_the_last_three() -> None:
+    text = _settled((100.0, 96.0), (90.0, 120.0))
+
+    assert (
+        "against [your team]; weeks p1 100.0, p2 90.0; mean 95.0, median 95.0\n" in text
+    )
+    assert "; weeks p1 96.0, p2 120.0; mean 108.0, median 108.0\n" in text
 
 
 def test_a_season_with_no_finished_week_carries_no_figure() -> None:

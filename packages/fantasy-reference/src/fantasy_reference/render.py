@@ -181,10 +181,6 @@ def _league_block(league: League) -> list[str]:
     return ["LEAGUE", identity, lineup, locks, acquisitions, waivers, trades]
 
 
-def _weeks(count: int) -> str:
-    return "1 week" if count == 1 else f"{count} weeks"
-
-
 def _scores(schedule: LeagueSchedule, team_id: int) -> str:
     weekly = schedule.weekly_scores(team_id)
     summary = summarize_scores([week.points for week in weekly])
@@ -193,12 +189,14 @@ def _scores(schedule: LeagueSchedule, team_id: int) -> str:
     weeks = ", ".join(
         f"p{week.scoring_period} {_points(week.points)}" for week in weekly
     )
+    recent = (
+        ""
+        if summary.last_three_weeks_mean is None
+        else f", mean of the last 3 weeks {_points(summary.last_three_weeks_mean)}"
+    )
     return (
         f"; weeks {weeks}"
-        f"; mean {_points(summary.mean)}, median {_points(summary.median)}"
-        f" over {_weeks(summary.sample)}"
-        f"; last-three mean {_points(summary.last_three_mean)}"
-        f" over {_weeks(summary.last_three_sample)}"
+        f"; mean {_points(summary.mean)}, median {_points(summary.median)}{recent}"
     )
 
 
@@ -209,8 +207,9 @@ def _standings_block(
     if schedule is not None:
         lines.append(
             "Weeks are each finished week's score in order, leaving out a matchup"
-            " period that covers two weeks. The mean, median and last-three mean"
-            f" are calculated here over them, formula {SCORE_FORMULA_VERSION}."
+            " period that covers two weeks. The mean and median are over those"
+            " weeks, and the mean of the last 3 weeks appears once 3 have"
+            f" finished. All are calculated here, formula {SCORE_FORMULA_VERSION}."
         )
     for team in sorted(teams, key=lambda team: (team.playoff_seed, team.team_id)):
         record = team.record

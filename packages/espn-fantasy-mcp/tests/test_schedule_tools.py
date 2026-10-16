@@ -243,8 +243,8 @@ def test_a_standing_carries_the_weeks_its_team_finished_and_their_figures() -> N
     (yours,) = [row for row in standings if row["is_yours"]]
     assert yours["weekly_scores"] == [{"scoring_period": 2, "points": 110.5}]
     summary = yours["score_summary"]
-    assert (summary["sample"], summary["mean"], summary["median"]) == (1, 110.5, 110.5)
-    assert (summary["last_three_sample"], summary["last_three_mean"]) == (1, 110.5)
+    assert (summary["mean"], summary["median"]) == (110.5, 110.5)
+    assert summary["last_three_weeks_mean"] is None
     assert summary["formula_version"] == "team-scores/1"
 
     (bystander,) = [row for row in standings if row["team_id"] == BYSTANDER]
