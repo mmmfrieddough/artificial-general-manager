@@ -1006,8 +1006,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 #### 5.4.3 Session history, compaction, and open memory
 
 - OpenClaw must use post-turn threshold compaction after successful
-  completed turns, once the reply has been delivered, with enough reserved
-  headroom for a representative new task.
+  completed turns, once the reply has been delivered, leaving enough
+  headroom above the post-compaction baseline for a representative new task.
   The reserve is the pinned release's own, which triggers compaction at about
   92.6% of the selected route's active window.
   The configured compaction mode must be one that carries a post-turn

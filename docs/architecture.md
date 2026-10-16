@@ -521,8 +521,9 @@ with its recent-turn preservation, tool-call pairing, and quality guard. A
 faster model writes the summary and about 30,000 recent tokens stay verbatim
 (ADR 0087). The reserve is the pinned release's own, so compaction fires at
 about 92.6% of the 272,000-token route (ADR 0072). A post-compaction baseline
-sits near a fifth of the route, which leaves room for a meaningful next task
-without compacting after every ordinary exchange.
+is the fixed context plus the kept history and summary, at most about a
+quarter of the route, which leaves room for a meaningful next task without
+compacting after every ordinary exchange.
 
 Do not introduce model-selected manual compaction or a parallel background
 compactor. Compaction and incoming work share a serialized session lane; new
@@ -2294,8 +2295,8 @@ rather than incidentally.
     turn. Its ambient snapshot does not refresh between internal tool/model
     continuations; semantic reads and pre-write revalidation provide stronger
     decision-relative freshness.
-24. Compaction occurs at completed-turn thresholds with provisional
-    50k next-task headroom, default recent-tail preservation, and no
+24. Compaction occurs at completed-turn thresholds at the pinned release's
+    reserve, keeps about 30,000 recent tokens verbatim, and carries no
     correctness dependency on generated summaries.
 25. The OpenClaw workspace is a purpose-built, pre-seeded mixed-permission
     namespace: repository-controlled bootstrap files and skills are immutable,

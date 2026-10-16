@@ -141,7 +141,7 @@ Before selecting a runtime mode:
    active budget and measure the post-compaction fixed baseline;
 4. test realistic long-history, large-league, and representative
    single-workflow growth from that baseline;
-5. verify that the provisional 50k reserve leaves useful next-task headroom
+5. verify that the release's own reserve leaves useful next-task headroom
    without compacting after nearly every ordinary exchange;
 6. measure cache reuse, latency, compaction frequency, and cost where
    observable;
