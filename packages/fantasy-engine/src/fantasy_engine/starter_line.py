@@ -10,7 +10,7 @@ import statistics
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from .availability import BASIS_GAMES, GAMES_MISSED
+from .availability import availability_rate
 from .position import Position
 
 NEGLIGIBLE_WEEK_SHARE = 0.1
@@ -133,7 +133,7 @@ def season_value(
     above = sum(max(0.0, margin) for margin in margins) if margins else None
     # The quarterback depth tier is a statement about role, which an in-season
     # projection may already carry, so only the position's rate applies.
-    factor = 1 - GAMES_MISSED[position] / BASIS_GAMES
+    factor = availability_rate(position)
     return SeasonValue(
         games=len(played),
         per_game=statistics.fmean(week.points for week in played),

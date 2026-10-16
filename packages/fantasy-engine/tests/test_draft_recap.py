@@ -146,13 +146,17 @@ RUNNING_BACK_RECEIVER, RECEIVER_TIGHT_END, FLEX = 5, 6, 7
 into them."""
 
 
+WEEK = 5
+
+
 def team(*roster: tuple[int, frozenset[int], float, float]) -> list[RosterPlayer]:
+    """Players projected in one week only."""
     return [
         RosterPlayer(
             player_id=player_id,
             eligible_slots=slots,
-            adjusted_points=adjusted,
-            raw_points=raw,
+            adjusted_points={WEEK: adjusted},
+            raw_points={WEEK: raw},
         )
         for player_id, slots, adjusted, raw in roster
     ]
@@ -177,7 +181,7 @@ def test_a_slot_takes_the_player_the_lineup_needs_it_to_rather_than_its_best() -
     )
 
     (standing,) = ranking.adjusted
-    assert standing.lineup.starters == (1, 2)
+    assert [start.player_id for start in standing.lineup.starters] == [1, 2]
     assert standing.lineup.starting_points == pytest.approx(190.0)
     assert standing.lineup.bench_points == pytest.approx(VACANT_SLOT_SHARE * 20.0)
 
@@ -255,3 +259,31 @@ def test_two_rankings_that_agree_report_no_disagreement() -> None:
     ranking = rank_rosters(agreed, starting_slots=STARTING_SLOTS)
 
     assert ranking.disagreements == ()
+
+
+def test_a_starter_s_missing_weeks_are_filled_by_whoever_starts_instead() -> None:
+    # Team 20's quarterback misses week 6, and its backup starts there rather
+    # than the slot scoring nothing.
+    def held(player_id: int, weeks: dict[int, float]) -> RosterPlayer:
+        return RosterPlayer(
+            player_id=player_id,
+            eligible_slots=frozenset({QUARTERBACK}),
+            adjusted_points=weeks,
+            raw_points=weeks,
+        )
+
+    rosters = {
+        10: [held(11, {5: 20.0, 6: 20.0}), held(12, {5: 15.0, 6: 15.0})],
+        20: [held(21, {5: 20.0}), held(22, {5: 15.0, 6: 15.0})],
+    }
+
+    ranking = rank_rosters(rosters, starting_slots={QUARTERBACK: 1})
+
+    lineups = {standing.team_id: standing.lineup for standing in ranking.raw}
+    assert lineups[10].starting_points == pytest.approx(40.0)
+    assert lineups[20].starting_points == pytest.approx(35.0)
+    assert [(s.player_id, s.weeks, s.points) for s in lineups[20].starters] == [
+        (21, 1, 20.0),
+        (22, 1, 15.0),
+    ]
+    assert lineups[20].bench_points == pytest.approx(VACANT_SLOT_SHARE * 15.0)

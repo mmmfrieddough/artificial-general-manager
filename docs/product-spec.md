@@ -622,8 +622,9 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   authoritative field governs and the conflict is reported.
 - Value above replacement prices a **selection**; projected
   points price a **team**. Comparing whole rosters must score each team's
-  optimal starting lineup — filled from the league's live lineup slots, bench
-  counted at a discount — in availability-adjusted projected points, and must
+  optimal starting lineup in each week left in the league's season, filled
+  from the league's live lineup slots with the bench counted at a discount, and
+  sum those weeks in availability-adjusted projected points. It must
   not sum a draft-valuation metric across the roster. Replacement level is a
   per-position constant that cancels between teams, and carrying it in both
   double-penalizes and inflates rosters that concentrate one position beyond
@@ -1248,7 +1249,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 - Reads, analysis, and notifications may occur autonomously.
 - During early live-write integration/testing, all autonomous writes may be disabled.
-- The repository commits the default stance every installation starts from (ADR 0100). The only writes it makes without asking are those the product carries itself: replacing the draft board (ADR 0051), withdrawing an approved trade offer at the point named when it was approved, and the disclosed deadline default below. Anything further is granted by the owner, per installation.
+- The repository commits the default stance every installation starts from (ADR 0101). The only writes it makes without asking are those the product carries itself: replacing the draft board (ADR 0051), withdrawing an approved trade offer at the point named when it was approved, and the disclosed deadline default below. Anything further is granted by the owner, per installation.
 - Every other write requires the owner's approval, given in conversation for the action in front of them or recorded earlier as described below.
 - The agent must describe the proposed action concretely, including affected players/slots or transaction and FAAB amount where applicable.
 - A clear typed response or Telegram approval button may be treated as approval when the agent judges that it clearly refers to the proposed action.
@@ -1337,7 +1338,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   commitment. A tactic may be fully permitted and permanently unbuilt, and
   unbuilt capabilities must not appear in agent-facing conduct policy.
 - Approval given for later must be recorded rather than left
-  to transcript text, which compaction summarizes away (ADR 0100). That covers a
+  to transcript text, which compaction summarizes away (ADR 0101). That covers a
   concrete action for a set time or on a condition, and standing authority over
   a kind of action. The record is one agent-written workspace file beside the
   memory files, and the context plugin adds the entries in force to every

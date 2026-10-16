@@ -390,7 +390,7 @@ Ownership rules:
 - the default write stance and portable conduct constraints have one
   authoritative version-controlled policy home, which is `AGENTS.md`;
 - authority the owner grants for later lives in the agent-written approvals
-  record, `APPROVALS.md` (ADR 0100);
+  record, `APPROVALS.md` (ADR 0101);
 - personal preferences, house rules, league conventions, and other
   owner/league-specific knowledge belong in mutable installation memory;
 - persistent strategy context contains complete common researched principles,
@@ -535,7 +535,7 @@ summary. Immediate proposals and follow-ups remain protected by the recent
 verbatim tail; durable operational state uses its owning component. An approval
 given for later is recorded in `APPROVALS.md`, which the context plugin adds to
 every turn's system context with expired entries left out, so compaction never
-reaches it (ADR 0100).
+reaches it (ADR 0101).
 
 Agent-editable memory is separate from compaction and consists of exactly two
 root files included in normal embedded-runtime context. They divide by

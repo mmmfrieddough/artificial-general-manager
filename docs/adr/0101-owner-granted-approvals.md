@@ -1,4 +1,4 @@
-# ADR 0100: The owner grants authority for later in a record every turn sees
+# ADR 0101: The owner grants authority for later in a record every turn sees
 
 **Status:** Accepted
 **Date:** October 16, 2026

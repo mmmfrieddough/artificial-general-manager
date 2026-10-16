@@ -13,7 +13,7 @@ from functools import cache
 
 from .availability import VACANT_SLOT_SHARE
 from .draft_board import BoardEntry, ValueBoard, replacement_levels
-from .eligibility import build_slot_graph
+from .eligibility import SlotGraph, build_slot_graph
 from .position import Position
 
 
@@ -148,24 +148,37 @@ def build_deviation_log(
 
 @dataclass(frozen=True, slots=True)
 class RosterPlayer:
-    """One drafted player, in both of the currencies a roster is scored in."""
+    """One rostered player, week by week, in both of the currencies a roster is
+    scored in."""
 
     player_id: int
     eligible_slots: frozenset[int]
     """ESPN's own slot ids. The solve matches them against the league's slots
     and interprets neither."""
 
-    adjusted_points: float
-    """Availability-adjusted expected points: what the board was built from."""
+    adjusted_points: Mapping[int, float]
+    """Each week's projection discounted by his position's measured rate of
+    games missed, by scoring period."""
 
-    raw_points: float
-    """ESPN's projection as published."""
+    raw_points: Mapping[int, float]
+    """ESPN's projection for each week as published, by scoring period. A week
+    he is not projected to play is absent and scores nothing."""
+
+
+@dataclass(frozen=True, slots=True)
+class Start:
+    player_id: int
+    weeks: int
+    """How many weeks the starting slots take him in."""
+
+    points: float
+    """What he scores across those weeks."""
 
 
 @dataclass(frozen=True, slots=True)
 class Lineup:
-    starters: tuple[int, ...]
-    """The players the slots take, best first."""
+    starters: tuple[Start, ...]
+    """Everyone the slots take in at least one week, most points first."""
 
     starting_points: float
     bench_points: float
@@ -198,24 +211,21 @@ class RosterRanking:
     disagreements: tuple[PlaceDisagreement, ...]
 
 
-def _solve_lineup(
+def _solve_week(
     players: Sequence[RosterPlayer],
-    starting_slots: Mapping[int, int],
-    points: Callable[[RosterPlayer], float],
-) -> Lineup:
-    """Fill the starting slots with the best assignment the roster allows.
+    graph: SlotGraph,
+    scores: Mapping[int, float],
+) -> tuple[dict[int, float], float]:
+    """Fill one week's starting slots with the best assignment the roster
+    allows, and price the bench behind them.
 
     Exhaustive rather than greedy: filling each slot with the best player it
     can hold spends a flex on someone a narrower slot needed, and the total it
     reports looks the same either way.
     """
     scored = sorted(
-        ((points(player), player) for player in players),
+        ((scores[player.player_id], player) for player in players),
         key=lambda pair: (-pair[0], pair[1].player_id),
-    )
-    graph = build_slot_graph(
-        {player.player_id: player.eligible_slots for player in players},
-        starting_slots=starting_slots,
     )
     slots = tuple(graph.seats)
 
@@ -234,13 +244,46 @@ def _solve_lineup(
                     best, chosen = score + below, (player.player_id, *taken)
         return best, chosen
 
-    starting_points, starters = fill(0, tuple(graph.seats.values()))
-    started = set(starters)
-    bench_points = VACANT_SLOT_SHARE * sum(
-        score for score, player in scored if player.player_id not in started
+    _, starters = fill(0, tuple(graph.seats.values()))
+    bench = VACANT_SLOT_SHARE * sum(
+        score for score, player in scored if player.player_id not in starters
     )
+    return {player_id: scores[player_id] for player_id in starters}, bench
+
+
+def _solve_lineup(
+    players: Sequence[RosterPlayer],
+    starting_slots: Mapping[int, int],
+    weeks: Sequence[int],
+    points: Callable[[RosterPlayer], Mapping[int, float]],
+) -> Lineup:
+    """The roster's best lineup in each week, added up over the weeks, so a
+    starter's bye or absence is filled by whoever would start in his place."""
+    graph = build_slot_graph(
+        {player.player_id: player.eligible_slots for player in players},
+        starting_slots=starting_slots,
+    )
+    starts: dict[int, list[float]] = {}
+    bench_points = 0.0
+    for week in weeks:
+        starters, bench = _solve_week(
+            players,
+            graph,
+            {player.player_id: points(player).get(week, 0.0) for player in players},
+        )
+        for player_id, score in starters.items():
+            starts.setdefault(player_id, []).append(score)
+        bench_points += bench
+    starters_by_points = sorted(
+        (
+            Start(player_id=player_id, weeks=len(scores), points=sum(scores))
+            for player_id, scores in starts.items()
+        ),
+        key=lambda start: (-start.points, start.player_id),
+    )
+    starting_points = sum(start.points for start in starters_by_points)
     return Lineup(
-        starters=starters,
+        starters=tuple(starters_by_points),
         starting_points=starting_points,
         bench_points=bench_points,
         points=starting_points + bench_points,
@@ -250,10 +293,11 @@ def _solve_lineup(
 def _standings(
     rosters: Mapping[int, Sequence[RosterPlayer]],
     starting_slots: Mapping[int, int],
-    points: Callable[[RosterPlayer], float],
+    weeks: Sequence[int],
+    points: Callable[[RosterPlayer], Mapping[int, float]],
 ) -> tuple[Standing, ...]:
     lineups = {
-        team_id: _solve_lineup(players, starting_slots, points)
+        team_id: _solve_lineup(players, starting_slots, weeks, points)
         for team_id, players in rosters.items()
     }
     ordered = sorted(lineups.items(), key=lambda team: (-team[1].points, team[0]))
@@ -269,7 +313,8 @@ def rank_rosters(
     *,
     starting_slots: Mapping[int, int],
 ) -> RosterRanking:
-    """Rank every team by its best starting lineup, in both currencies.
+    """Rank every team by its best starting lineup in each projected week,
+    added up over the weeks, in both currencies.
 
     Only starters score and a third elite runner fills no third slot, so a
     roster is worth its lineup rather than its players. Replacement level
@@ -288,10 +333,18 @@ def rank_rosters(
         raise ValueError(
             "a lineup with no starting slot ranks every roster on its bench"
         )
-    adjusted = _standings(
-        rosters, starting_slots, lambda player: player.adjusted_points
+    weeks = sorted(
+        {
+            week
+            for players in rosters.values()
+            for player in players
+            for week in player.raw_points
+        }
     )
-    raw = _standings(rosters, starting_slots, lambda player: player.raw_points)
+    adjusted = _standings(
+        rosters, starting_slots, weeks, lambda player: player.adjusted_points
+    )
+    raw = _standings(rosters, starting_slots, weeks, lambda player: player.raw_points)
     places = {standing.team_id: place for place, standing in enumerate(raw, start=1)}
     return RosterRanking(
         adjusted=adjusted,

@@ -79,7 +79,7 @@ none of that.
 The same distinction separates the two kinds of standing owner input:
 
 - **Substitutive authority** removes the per-move ask: the writes the product
-  makes on its own and the approvals the owner records for later (ADR 0100).
+  makes on its own and the approvals the owner records for later (ADR 0101).
   It is expensive because it carries authority into a moment the owner is not
   deciding.
 - **Dispositional preference** states what the owner is open to and removes no
