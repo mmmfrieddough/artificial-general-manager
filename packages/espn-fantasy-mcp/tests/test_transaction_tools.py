@@ -735,6 +735,23 @@ PENDING = [
 ]
 
 
+def test_a_drop_with_no_add_is_a_roster_move_and_not_a_lineup_change() -> None:
+    # ESPN files it under the lineup change's own type, which a question about
+    # the league's moves leaves out.
+    lone_drop = record(
+        "drop",
+        "ROSTER",
+        at=ADDED_AT,
+        items=[item(DROPPED, "DROP", sender=TEAM_ID, receiver=0, from_slot=BENCH)],
+    )
+    history = {CURRENT_WEEK: [LINEUP_CHANGE, lone_drop]}
+
+    (dropped,) = activity(history)
+
+    assert (dropped["transaction_id"], dropped["kind"]) == ("drop", "add_drop")
+    assert [row["kind"] for row in activity(history, kinds=["lineup"])] == ["lineup"]
+
+
 def outstanding(*, uses_budget: bool = False) -> Any:
     return Espn(pending=PENDING, uses_budget=uses_budget).result(
         "espn_get_pending_transactions"

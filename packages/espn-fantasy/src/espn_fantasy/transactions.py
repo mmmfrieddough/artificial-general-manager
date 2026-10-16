@@ -67,6 +67,11 @@ MOVING_STAGES = frozenset({"FREEAGENT", WAIVER_CLAIM, TRADE_OFFER, TRADE_ACCEPTE
 an uphold are absent because each repeats the offer's own items while refusing
 it, and a lineup change is absent because it moves nobody."""
 
+ROSTER_CHANGE = "ROSTER"
+"""The stage a lineup change is filed under, and a drop with no add beside it."""
+
+DROPPED = "DROP"
+
 
 @dataclass(frozen=True, slots=True)
 class TransactionItem:
@@ -148,6 +153,11 @@ class Transaction:
 
     items: tuple[TransactionItem, ...]
 
+    claim_order: int | None = None
+    """Where a pending claim stands among its team's own, `1` going first.
+    ESPN reports it only to a pending read that also asks for the teams, so it
+    is nothing on every other read."""
+
 
 @dataclass(frozen=True, slots=True)
 class TradeInbox:
@@ -204,6 +214,7 @@ def _transaction(payload: Mapping[str, Any]) -> Transaction:
         related_transaction_id=payload.get("relatedTransactionId"),
         team_responses={int(team): answer for team, answer in responses.items()},
         items=tuple(_item(item) for item in payload.get("items") or ()),
+        claim_order=payload.get("subOrder"),
     )
 
 
@@ -251,6 +262,17 @@ class MoveStage(Enum):
     EXECUTED = auto()
 
 
+def moves_a_player(record: Transaction) -> bool:
+    """Whether a record carries a player between teams.
+
+    A drop with no add is filed under the stage a lineup change is, which
+    moves nobody, so that stage is told apart by its items.
+    """
+    if record.stage == ROSTER_CHANGE:
+        return any(item.action == DROPPED for item in record.items)
+    return record.stage in MOVING_STAGES
+
+
 def move_stage(record: Transaction) -> MoveStage | None:
     """How far a record's move has got, or nothing where it carries none.
 
@@ -258,7 +280,7 @@ def move_stage(record: Transaction) -> MoveStage | None:
     marks the record it executed by execution type rather than by advancing a
     status.
     """
-    if record.stage not in MOVING_STAGES or record.execution_type == WITHDRAWN:
+    if not moves_a_player(record) or record.execution_type == WITHDRAWN:
         return None
     if record.status == EXECUTED:
         return MoveStage.EXECUTED

@@ -52,6 +52,7 @@ from espn_fantasy import (
     check_connection,
     check_credentials,
     happened_at,
+    moves_a_player,
     read_box_scores,
     read_draft_board,
     read_draft_record,
@@ -1200,6 +1201,8 @@ def _activity(
     if stage == TRADE_OFFER:
         return _trade(root, answers, transaction_id=transaction_id)
     kind = ACTIVITY_KINDS.get(stage, stage.lower())
+    if kind == "lineup" and moves_a_player(root):
+        kind = "add_drop"
     if stage in ACTIVITY_KINDS:
         return _Activity(
             transaction_id=transaction_id,
