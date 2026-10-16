@@ -39,6 +39,7 @@ from espn_fantasy.transport import (
     EspnStatusError,
     EspnUnavailableError,
 )
+from fantasy_engine import ClaimAllocation, resolve_claim_allocation
 
 WRITE_MODE_VARIABLE = "AGM_ESPN_WRITE_MODE"
 
@@ -421,10 +422,21 @@ async def submit_waiver_claim(
         return AcquisitionWrite(outcome="not_submitted", reason=mode)
     try:
         league = await read_league(http, season=season, league_id=league_id)
-        if league.acquisition.uses_acquisition_budget and bid is None:
-            raise ValueError("this league bids for players, so a claim names a bid")
-        if not league.acquisition.uses_acquisition_budget and bid is not None:
-            raise ValueError("this league has no budget, so a claim carries no bid")
+        allocation = resolve_claim_allocation(
+            has_waivers=league.acquisition.has_waivers(),
+            uses_budget=league.acquisition.uses_acquisition_budget,
+        )
+        if allocation is ClaimAllocation.IMMEDIATE:
+            raise ValueError(
+                "this league runs no waivers, so a player is added outright "
+                "rather than claimed"
+            )
+        if (allocation is ClaimAllocation.BUDGET) != (bid is not None):
+            raise ValueError(
+                "this league bids for players, so a claim names a bid"
+                if bid is None
+                else "this league has no budget, so a claim carries no bid"
+            )
         move = await plan_roster_move(
             http,
             season=season,

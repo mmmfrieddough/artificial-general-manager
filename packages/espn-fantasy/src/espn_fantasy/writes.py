@@ -722,6 +722,41 @@ because a player's own status moves with the roster that takes or releases
 him."""
 
 
+async def _send_move(
+    http: EspnHttpClient,
+    *,
+    operation: str,
+    transaction_type: str,
+    season: int,
+    league_id: int,
+    team_id: int,
+    scoring_period: int,
+    member_id: str,
+    move: RosterMove,
+    bid: Mapping[str, int] | None = None,
+) -> str | None:
+    return _filed(
+        operation,
+        await _post_transaction(
+            http,
+            operation=operation,
+            season=season,
+            league_id=league_id,
+            body={
+                "isLeagueManager": False,
+                "teamId": team_id,
+                "memberId": member_id,
+                "type": transaction_type,
+                "executionType": "EXECUTE",
+                "scoringPeriodId": scoring_period,
+                **(bid or {}),
+                "items": _move_items(team_id, move),
+            },
+            invalidates=ACQUISITION_INVALIDATES,
+        ),
+    )
+
+
 async def write_roster_move(
     http: EspnHttpClient,
     *,
@@ -737,26 +772,18 @@ async def write_roster_move(
     This executes at once rather than waiting on a waiver run: a player on
     waivers is not taken this way, and ESPN refuses him.
     """
-    return _filed(
-        ROSTER_MOVE,
-        await _post_transaction(
-            http,
-            operation=ROSTER_MOVE,
-            season=season,
-            league_id=league_id,
-            body={
-                "isLeagueManager": False,
-                "teamId": team_id,
-                "memberId": member_id,
-                "type": (
-                    ROSTER_TRANSACTION if move.add is None else FREE_AGENT_TRANSACTION
-                ),
-                "executionType": "EXECUTE",
-                "scoringPeriodId": scoring_period,
-                "items": _move_items(team_id, move),
-            },
-            invalidates=ACQUISITION_INVALIDATES,
+    return await _send_move(
+        http,
+        operation=ROSTER_MOVE,
+        transaction_type=(
+            ROSTER_TRANSACTION if move.add is None else FREE_AGENT_TRANSACTION
         ),
+        season=season,
+        league_id=league_id,
+        team_id=team_id,
+        scoring_period=scoring_period,
+        member_id=member_id,
+        move=move,
     )
 
 
@@ -777,25 +804,15 @@ async def file_waiver_claim(
     `bid` is the FAAB bid, and `0` where the league bids nothing; ESPN holds a
     bid against no budget until the run settles the claim.
     """
-    if move.add is None:
-        raise ValueError("a claim names the player it claims")
-    return _filed(
-        CLAIM,
-        await _post_transaction(
-            http,
-            operation=CLAIM,
-            season=season,
-            league_id=league_id,
-            body={
-                "isLeagueManager": False,
-                "teamId": team_id,
-                "memberId": member_id,
-                "type": WAIVER_CLAIM,
-                "executionType": "EXECUTE",
-                "scoringPeriodId": scoring_period,
-                "bidAmount": bid,
-                "items": _move_items(team_id, move),
-            },
-            invalidates=ACQUISITION_INVALIDATES,
-        ),
+    return await _send_move(
+        http,
+        operation=CLAIM,
+        transaction_type=WAIVER_CLAIM,
+        season=season,
+        league_id=league_id,
+        team_id=team_id,
+        scoring_period=scoring_period,
+        member_id=member_id,
+        move=move,
+        bid={"bidAmount": bid},
     )

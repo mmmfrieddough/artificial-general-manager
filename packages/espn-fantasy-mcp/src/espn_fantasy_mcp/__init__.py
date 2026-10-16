@@ -4,7 +4,7 @@ import asyncio
 import sqlite3
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib.metadata import version
@@ -3166,11 +3166,27 @@ def build_server(
         """
         return await trade_answer("reject", transaction_id)
 
-    async def acquisition_result(
-        installation: Installation, write: AcquisitionWrite
+    async def acquisition(
+        submit: Callable[..., Awaitable[AcquisitionWrite]], **move: int | None
     ) -> AcquisitionResult:
-        move = write.move
-        add, drop = (None, None) if move is None else (move.add, move.drop)
+        installation = read_installation()
+        write = await submit(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            team_id=installation.team_id,
+            member_id=read_credentials().swid,
+            mode=configured_write_mode(),
+            **move,
+        )
+        add, drop = (
+            (None, None)
+            if write.move is None
+            else (
+                write.move.add,
+                write.move.drop,
+            )
+        )
         players = await named_after_write(
             installation, (pid for pid in (add, drop) if pid is not None)
         )
@@ -3181,41 +3197,6 @@ def build_server(
             transaction_id=write.transaction_id,
             reason=write.reason,
             detail=write.detail,
-        )
-
-    async def roster_move(add: int | None, drop: int | None) -> AcquisitionResult:
-        installation = read_installation()
-        return await acquisition_result(
-            installation,
-            await submit_roster_move(
-                espn,
-                season=installation.season,
-                league_id=installation.league_id,
-                team_id=installation.team_id,
-                member_id=read_credentials().swid,
-                add=add,
-                drop=drop,
-                mode=configured_write_mode(),
-            ),
-        )
-
-    async def waiver_claim(
-        add: int, drop: int | None, bid: int | None
-    ) -> AcquisitionResult:
-        installation = read_installation()
-        return await acquisition_result(
-            installation,
-            await submit_waiver_claim(
-                espn,
-                season=installation.season,
-                league_id=installation.league_id,
-                team_id=installation.team_id,
-                member_id=read_credentials().swid,
-                add=add,
-                drop=drop,
-                bid=bid,
-                mode=configured_write_mode(),
-            ),
         )
 
     @server.tool()
@@ -3253,7 +3234,7 @@ def build_server(
         permits no writes or plans them without sending, and `cooling_down`
         where the adapter is holding back from ESPN.
         """
-        return await roster_move(player_id, None)
+        return await acquisition(submit_roster_move, add=player_id, drop=None)
 
     @server.tool()
     async def espn_drop_player(player_id: int) -> AcquisitionResult:
@@ -3286,7 +3267,7 @@ def build_server(
         permits no writes or plans them without sending, and `cooling_down`
         where the adapter is holding back from ESPN.
         """
-        return await roster_move(None, player_id)
+        return await acquisition(submit_roster_move, add=None, drop=player_id)
 
     @server.tool()
     async def espn_add_drop(
@@ -3329,7 +3310,9 @@ def build_server(
         permits no writes or plans them without sending, and `cooling_down`
         where the adapter is holding back from ESPN.
         """
-        return await roster_move(add_player_id, drop_player_id)
+        return await acquisition(
+            submit_roster_move, add=add_player_id, drop=drop_player_id
+        )
 
     @server.tool()
     async def espn_submit_waiver_claim(
@@ -3368,7 +3351,9 @@ def build_server(
         permits no writes or plans them without sending, and `cooling_down`
         where the adapter is holding back from ESPN.
         """
-        return await waiver_claim(player_id, drop_player_id, None)
+        return await acquisition(
+            submit_waiver_claim, add=player_id, drop=drop_player_id, bid=None
+        )
 
     @server.tool()
     async def espn_submit_faab_claim(
@@ -3414,7 +3399,9 @@ def build_server(
         permits no writes or plans them without sending, and `cooling_down`
         where the adapter is holding back from ESPN.
         """
-        return await waiver_claim(player_id, drop_player_id, bid)
+        return await acquisition(
+            submit_waiver_claim, add=player_id, drop=drop_player_id, bid=bid
+        )
 
     return server
 

@@ -610,3 +610,21 @@ async def test_a_claim_without_a_bid_where_the_league_bids_is_refused_unsent() -
 async def test_a_bid_where_the_league_has_no_budget_is_refused_unsent() -> None:
     with pytest.raises(ValueError, match="carries no bid"):
         await claim(acquisition_handler(httpx.Response(500)), "enabled", bid=7)
+
+
+@pytest.mark.anyio
+async def test_a_claim_in_a_league_without_waivers_is_refused_unsent() -> None:
+    # ESPN keeps the budget populated in a league that never claims, so it is
+    # not what says whether a claim exists here.
+    league = league_body(
+        scoring_period=5, lineup_slot_counts={"0": 1, "20": 5}, uses_budget=True
+    )
+    league["settings"]["acquisitionSettings"]["acquisitionType"] = "FREEAGENCY"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method != "GET":
+            raise AssertionError("a write left the process")
+        return httpx.Response(200, json=league)
+
+    with pytest.raises(ValueError, match="runs no waivers"):
+        await claim(handler, "enabled", bid=7)
