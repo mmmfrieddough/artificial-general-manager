@@ -260,7 +260,7 @@ def test_a_player_espn_projects_nothing_for_gains_no_marking() -> None:
         )
     )
 
-    assert "no projection" in text
+    assert "no projection this week" in text
     assert "last retrieved value" not in text
 
 

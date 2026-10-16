@@ -498,10 +498,10 @@ def test_more_rows_than_one_reply_carries_are_refused_rather_than_cut() -> None:
     refused = refusal(
         serving(entry()),
         "espn_find_players",
-        {"positions": ["RB", "FLEX"], "limit": 41},
+        {"positions": ["RB", "FLEX"], "limit": 31},
     )
 
-    assert "80" in refused
+    assert "60" in refused
 
 
 SORTED_POOL = (
@@ -811,22 +811,21 @@ def projections_by_week(request: httpx.Request) -> list[dict[str, Any]]:
 
 
 @pytest.mark.usefixtures("configured")
-def test_projections_read_each_week_once_for_every_player_named() -> None:
-    # ESPN answers one week per read whatever players it names, so the cost of
-    # a look ahead is its weeks rather than its weeks times its players.
+def test_projections_read_only_the_weeks_the_pool_does_not_hold() -> None:
+    # ESPN answers one week per read, and the pool already holds every week
+    # after the current one, so reading them again doubles a look ahead.
     asked, record = recorded(answering(projections_by_week))
 
     read = call(
         record,
         "espn_get_projections",
-        {"player_ids": [GIBBS, DETROIT_DEFENCE], "weeks": [8, CURRENT_WEEK, 6, 8]},
+        {"player_ids": [GIBBS, DETROIT_DEFENCE], "weeks": [8, CURRENT_WEEK, 6, 8, 3]},
     )
 
     requests = player_requests(asked)
     assert sorted(int(one.url.params["scoringPeriodId"]) for one in requests) == [
+        3,
         CURRENT_WEEK,
-        6,
-        8,
     ]
     assert all(
         player_filter(one)["filterIds"] == {"value": [GIBBS, DETROIT_DEFENCE]}
@@ -838,7 +837,12 @@ def test_projections_read_each_week_once_for_every_player_named() -> None:
         "RB",
         "DET",
     )
-    assert back["projections"] == {str(CURRENT_WEEK): 15.0, "6": None, "8": "bye"}
+    assert back["projections"] == {
+        "3": 13.0,
+        str(CURRENT_WEEK): 15.0,
+        "6": None,
+        "8": "bye",
+    }
     # Weeks 5 to 17 bar the one he misses and Detroit's bye.
     assert back["rest_of_season"]["games"] == 11
     assert defence["position"] == "D/ST"
