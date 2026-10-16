@@ -1710,10 +1710,7 @@ def build_server(
         arithmetic.
         """
         installation = read_installation()
-        where = {"season": installation.season, "league_id": installation.league_id}
-        teams, schedule = await asyncio.gather(
-            read_teams(espn, **where), read_league_schedule(espn, **where)
-        )
+        schedule, teams = await schedule_and_teams(installation)
 
         def row(team: Team) -> StandingsRow:
             weekly = schedule.weekly_scores(team.team_id)
@@ -1731,7 +1728,8 @@ def build_server(
             )
 
         return tuple(
-            row(team) for team in sorted(teams, key=lambda team: team.playoff_seed)
+            row(team)
+            for team in sorted(teams.values(), key=lambda team: team.playoff_seed)
         )
 
     async def schedule_and_teams(
