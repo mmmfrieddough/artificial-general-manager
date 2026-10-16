@@ -19,6 +19,7 @@ def in_play(
         "totalPointsLive": scored,
         "totalProjectedPoints": pregame,
         "totalProjectedPointsLive": projected,
+        "winProbability": 0.75,
     }
 
 
@@ -66,6 +67,7 @@ def test_a_period_espn_does_not_project_carries_no_projection() -> None:
     (future,) = schedule.for_matchup_period(3)
     assert future.home.projected_points is None
     assert future.home.pregame_projected_points is None
+    assert (current.home.win_probability, future.home.win_probability) == (0.75, None)
 
 
 def test_a_period_in_play_reports_the_running_score_rather_than_the_zero() -> None:

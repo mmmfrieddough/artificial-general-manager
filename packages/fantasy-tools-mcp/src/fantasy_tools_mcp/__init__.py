@@ -16,11 +16,15 @@ from datetime import UTC, datetime
 from importlib.metadata import version
 from typing import Any
 
+import httpx
 from espn_fantasy import (
     BENCH_SLOT,
     INJURED_RESERVE_SLOT,
     POSITION_NAMES,
     League,
+    LeagueSchedule,
+    MatchupSide,
+    NflGame,
     NflSeasonSchedule,
     Player,
     PlayerRead,
@@ -31,6 +35,7 @@ from espn_fantasy import (
     read_draft_record,
     read_draft_schedule,
     read_league,
+    read_league_schedule,
     read_nfl_season_schedule,
     read_pending_transactions,
     read_players,
@@ -42,11 +47,13 @@ from espn_fantasy import (
     slot_name,
     waiver_claims,
 )
-from espn_fantasy.transport import EspnHttpClient
+from espn_fantasy.games_feed import open_site_client, read_games_played
+from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from fantasy_engine import (
     FORMULA_VERSION,
     NEAR_MISS,
     SURPLUS_FLOOR,
+    WIN_CHANCE_FORMULA_VERSION,
     WORKING_BOUNDS,
     AvailablePlayer,
     BaselineError,
@@ -74,6 +81,8 @@ from fantasy_engine import (
     Scenario,
     SearchSide,
     Standing,
+    Starter,
+    TeamOutcome,
     TradeCheck,
     TradedPlayer,
     TradePackage,
@@ -93,6 +102,7 @@ from fantasy_engine import (
     enumerate_trade_packages,
     evaluate_trade,
     optimize_current_lineup,
+    projected_points,
     rank_available_players,
     rank_rosters,
     refuse_unsupported_board_lineup,
@@ -104,6 +114,7 @@ from fantasy_engine import (
     validate_lineup_change,
     validate_transaction,
     waiver_order,
+    win_chance,
 )
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
@@ -381,6 +392,14 @@ class CoverageChangeRow:
 
 
 @dataclass(frozen=True)
+class TradeWinChanceRow:
+    opponent_team_id: int
+    before: float | None
+    after: float | None
+    formula_version: str
+
+
+@dataclass(frozen=True)
 class TeamOutcomeRow:
     team_id: int
     open_spots: int
@@ -388,7 +407,23 @@ class TeamOutcomeRow:
     current: LineupOptimum
     lineup: LineupOptimum | None
     gain: float | None
+    win_chance: TradeWinChanceRow | None
     coverage: tuple[CoverageChangeRow, ...]
+
+
+@dataclass(frozen=True)
+class WinChanceReport:
+    matchup_period: int
+    week: int
+    team_id: int
+    opponent_team_id: int
+    projected_points: float | None
+    opponent_projected_points: float | None
+    espn_win_probability: float | None
+    win_chance: float | None
+    spread: float | None
+    formula_version: str
+    unresolved: tuple[int, ...]
 
 
 @dataclass(frozen=True)
@@ -687,6 +722,152 @@ def _optimum_row(
 
 def _projected_points(line: StatLine | None) -> float | None:
     return None if line is None else line.points
+
+
+@dataclass(frozen=True, slots=True)
+class _WeekFigures:
+    """What one player brings to a lineup in the week being played."""
+
+    player: Player
+    projection: float | None
+    points: float | None
+
+
+def _roster_figures(rosters: Iterable[Roster]) -> dict[int, _WeekFigures]:
+    return {
+        entry.player.player_id: _WeekFigures(
+            entry.player,
+            _projected_points(entry.projection),
+            _projected_points(entry.result),
+        )
+        for roster in rosters
+        for entry in roster.entries
+    }
+
+
+def _pool_figures(player: Player, *, season: int, week: int) -> _WeekFigures:
+    return _WeekFigures(
+        player,
+        _projected_points(
+            player.pregame_projection(season=season, scoring_period=week)
+        ),
+        _projected_points(player.weekly_result(season=season, scoring_period=week)),
+    )
+
+
+def _set_lineup(roster: Roster, starting: Mapping[int, int]) -> tuple[int, ...]:
+    return tuple(
+        entry.player.player_id
+        for entry in roster.entries
+        if entry.lineup_slot_id in starting
+    )
+
+
+def _started(lineup: OptimalLineup, starting: Mapping[int, int]) -> tuple[int, ...]:
+    return tuple(
+        placement.player_id
+        for placement in lineup.placements
+        if placement.slot in starting
+    )
+
+
+def _week_games(
+    player_ids: Iterable[int],
+    figures: Mapping[int, _WeekFigures],
+    nfl: NflSeasonSchedule,
+    *,
+    week: int,
+) -> list[NflGame]:
+    return [
+        game
+        for player_id in player_ids
+        if (game := nfl.team_week(figures[player_id].player.pro_team_id, week).game)
+        is not None
+    ]
+
+
+def _starter(
+    figures: _WeekFigures,
+    nfl: NflSeasonSchedule,
+    played: Mapping[int, float],
+    *,
+    week: int,
+    now: datetime,
+) -> Starter | None:
+    """Nothing where his position, his projection, or how far his game has
+    gone cannot be read, since a spread missing one player understates the
+    lineup's."""
+    player = figures.player
+    position = BOARD_POSITIONS.get(player.default_position_id)
+    team_week = nfl.team_week(player.pro_team_id, week)
+    if position is None or team_week.kind is TeamWeekKind.UNKNOWN:
+        return None
+    points = figures.points or 0.0
+    game = team_week.game
+    if game is None:
+        return Starter(position, 0.0, points=points, share_left=0.0)
+    share = played.get(game.game_id)
+    # Nothing more is expected of a player ruled out, so the projection ESPN
+    # withdraws from him is not needed.
+    ruled_out = _designation(player, now=now) is EspnPlayerStatus.OUT
+    projection = 0.0 if ruled_out else figures.projection
+    if projection is None or share is None:
+        return None
+    return Starter(
+        position,
+        projection,
+        points=points,
+        share_left=1.0 - share,
+        ruled_out=ruled_out,
+        club=player.pro_team_id,
+        facing=game.opponent_of(player.pro_team_id),
+    )
+
+
+def _starters(
+    player_ids: Iterable[int],
+    figures: Mapping[int, _WeekFigures],
+    nfl: NflSeasonSchedule,
+    played: Mapping[int, float],
+    *,
+    week: int,
+    now: datetime,
+) -> tuple[list[Starter], list[int]]:
+    """The lineup's starters, and the players among them who could not be
+    read as one."""
+    starters: list[Starter] = []
+    unresolved: list[int] = []
+    for player_id in player_ids:
+        starter = _starter(figures[player_id], nfl, played, week=week, now=now)
+        if starter is None:
+            unresolved.append(player_id)
+        else:
+            starters.append(starter)
+    return starters, unresolved
+
+
+def _meeting(
+    schedule: LeagueSchedule, team_id: int, *, week: int
+) -> tuple[MatchupSide, MatchupSide] | None:
+    """This team's side of the matchup it plays in the week being played, then
+    its opponent's. Nothing where it has no opponent, or where the period
+    covers more than this week: that would need both weeks' lineups, and
+    nothing says whether ESPN's live projection for one spans them."""
+    if schedule.scoring_periods.get(schedule.current_matchup_period) != (week,):
+        return None
+    return next(
+        (
+            (one, other)
+            for matchup in schedule.current()
+            if matchup.away is not None
+            for one, other in (
+                (matchup.home, matchup.away),
+                (matchup.away, matchup.home),
+            )
+            if one.team_id == team_id
+        ),
+        None,
+    )
 
 
 def _bench_candidate(
@@ -1150,6 +1331,12 @@ class TradeReads:
     named_players: Mapping[int, NamedPlayer]
     """Every rostered player and every player the trade names."""
 
+    week: int
+    nfl: NflSeasonSchedule
+    rosters: tuple[Roster, ...]
+    figures: Mapping[int, _WeekFigures]
+    """The same players' figures for the week being played."""
+
 
 def _refuse_unsupported_horizon(weeks: int) -> None:
     if not 1 <= weeks <= MAX_HORIZON_WEEKS:
@@ -1333,9 +1520,11 @@ def _bids(
 
 def build_server(
     connect: Callable[[], EspnHttpClient] = open_connection,
+    site: Callable[[], httpx.AsyncClient] = open_site_client,
 ) -> MCPServer:
     server = Server(name="fantasy-tools", version=version("fantasy-tools-mcp"))
     espn = connect()
+    games = site()
 
     async def league_of(installation: Installation) -> League:
         return await read_league(
@@ -1714,7 +1903,106 @@ def build_server(
                 **coverage.named_players,
                 **_named_all(found.values(), schedule),
             },
+            week=period,
+            nfl=schedule,
+            rosters=rosters,
+            figures={
+                **_roster_figures(rosters),
+                **{
+                    player_id: _pool_figures(
+                        player, season=installation.season, week=period
+                    )
+                    for player_id, player in found.items()
+                },
+            },
         )
+
+    async def trade_chances(
+        installation: Installation,
+        reads: TradeReads,
+        outcomes: Sequence[TeamOutcome],
+    ) -> dict[int, TradeWinChanceRow | None]:
+        """Each side's chance of winning this week's matchup before the trade
+        and after it.
+
+        Each side fields its best lineup, as the trade is priced. An opponent
+        outside the trade fields the lineup it has set, and one that is the
+        other side fields its own best lineup on either roster. Every lineup is
+        centred on its own points so far and projection for the rest, since
+        ESPN projects only the lineups that are set.
+        """
+        schedule = await read_league_schedule(
+            espn, season=installation.season, league_id=installation.league_id
+        )
+        week, starting, figures = reads.week, reads.starting, reads.figures
+        traded = {outcome.team_id: outcome for outcome in outcomes}
+        set_lineups = {
+            roster.team_id: _set_lineup(roster, starting) for roster in reads.rosters
+        }
+
+        def lineups(team_id: int) -> tuple[tuple[int, ...], tuple[int, ...] | None]:
+            outcome = traded.get(team_id)
+            if outcome is None:
+                return set_lineups[team_id], set_lineups[team_id]
+            after = (
+                None if outcome.lineup is None else _started(outcome.lineup, starting)
+            )
+            return _started(outcome.current, starting), after
+
+        meetings = {
+            team_id: meeting[1].team_id
+            for team_id in traded
+            if (meeting := _meeting(schedule, team_id, week=week)) is not None
+        }
+        fielded = {
+            player_id
+            for team_id in {*meetings, *meetings.values()}
+            for lineup in lineups(team_id)
+            for player_id in lineup or ()
+        }
+        now = datetime.now(UTC)
+        try:
+            played = await read_games_played(
+                games, _week_games(fielded, figures, reads.nfl, week=week), now=now
+            )
+        except EspnTransportError:
+            played = {}
+
+        def chance(
+            side: tuple[int, ...] | None, opponent: tuple[int, ...] | None
+        ) -> float | None:
+            if side is None or opponent is None:
+                return None
+            ours, unread = _starters(
+                side, figures, reads.nfl, played, week=week, now=now
+            )
+            theirs, unread_theirs = _starters(
+                opponent, figures, reads.nfl, played, week=week, now=now
+            )
+            if unread or unread_theirs:
+                return None
+            return win_chance(
+                ours,
+                theirs,
+                side_points=projected_points(ours),
+                opponent_points=projected_points(theirs),
+            ).chance
+
+        rows: dict[int, TradeWinChanceRow | None] = {}
+        for team_id in traded:
+            opponent_id = meetings.get(team_id)
+            if opponent_id is None:
+                rows[team_id] = None
+                continue
+            (own_before, own_after) = lineups(team_id)
+            (their_before, their_after) = lineups(opponent_id)
+            rows[team_id] = TradeWinChanceRow(
+                opponent_team_id=opponent_id,
+                before=chance(own_before, their_before),
+                after=chance(own_after, their_after),
+                formula_version=WIN_CHANCE_FORMULA_VERSION,
+            )
+        return rows
 
     async def league_reads(installation: Installation, *, weeks: int) -> LeagueReads:
         league = await league_of(installation)
@@ -2458,6 +2746,19 @@ def build_server(
         change, so a player this reports as movable may still be locked out of
         a lineup.
 
+        `win_chance` is what the trade does to the chance of winning this
+        week's matchup, calculated from how far results usually land from
+        ESPN's projections: `before` with the best lineup the side can set now,
+        `after` with the best lineup on the roster the trade leaves it. The
+        opponent fields the lineup it has set, or its own best lineup where it
+        is the other side of this trade. A trade costing points this week
+        costs little when `before` is already near 0 or 1 and a lot when it is
+        near even. Each figure is centred on the lineup's points so far plus
+        its projection for what is left of its games, and is null where a
+        starter's figures or how far his game has gone cannot be read, or the
+        trade is not legal. `win_chance` itself is null where the side has no
+        opponent this period or the period covers more than one week.
+
         The points are the period in play and nothing here carries them into
         the weeks after. `coverage` is what covers those: for each side, the
         positions and weeks over the next `weeks` of them where the trade
@@ -2496,6 +2797,7 @@ def build_server(
             now=reads.coverage.now,
             trades_close=reads.trades_close,
         )
+        chances = await trade_chances(installation, reads, evaluated.teams)
         return TradeReport(
             check=_trade_check_row(reads.named_players, evaluated.check),
             teams=tuple(
@@ -2514,6 +2816,7 @@ def build_server(
                         )
                     ),
                     gain=outcome.gain,
+                    win_chance=chances[outcome.team_id],
                     coverage=tuple(
                         CoverageChangeRow(
                             position=change.position.value,
@@ -2527,6 +2830,98 @@ def build_server(
                 )
                 for outcome in evaluated.teams
             ),
+        )
+
+    @server.tool()
+    async def fantasy_calculate_win_chance(
+        team_id: int | None = None,
+    ) -> WinChanceReport:
+        """The chance a team wins the matchup it is playing this week,
+        calculated from how far results usually land from ESPN's projections.
+
+        `team_id` is yours unless named, by the `team_id` on its standings row.
+
+        `win_chance` is this calculation, from 0 to 1. The margin is centred on
+        ESPN's live projection for each side, `projected_points` and
+        `opponent_projected_points`: points so far plus the pregame projection
+        for what is left to play. Its `spread`, one standard deviation of the
+        final margin, adds up how far each starter's result usually lands from
+        his projection over what is left of his game, with the pull between
+        players in the same NFL game, such as a quarterback and his own
+        receiver. A starter ruled out during his game adds nothing more.
+
+        `espn_win_probability` is ESPN's own figure for the same side. ESPN
+        builds it as though every starter has his best week at once, so it sits
+        too close to even. They are different figures: say which one is meant.
+
+        The calculation runs two or three points too confident for a heavy
+        favourite, and late in a week, with only the opponent still to play, it
+        underrates a narrow leader.
+
+        `win_chance` and `spread` are null where a starter's figures cannot be
+        read: one ESPN publishes no projection for, one whose game ESPN's games
+        feed does not place, or where ESPN serves no live projection for a
+        side. `unresolved` names those starters by player id.
+
+        A team with no opponent this week is refused, and so is a matchup
+        period covering more than one week, which this does not calculate.
+        """
+        installation = read_installation()
+        team = installation.team_id if team_id is None else team_id
+        league = await league_of(installation)
+        week = _period(league)
+        where = {"season": installation.season, "league_id": installation.league_id}
+        schedule = await read_league_schedule(espn, **where)
+        meeting = _meeting(schedule, team, week=week)
+        if meeting is None:
+            raise ValueError(
+                f"team {team} has no opponent in week {week} to calculate against:"
+                " it is unpaired, not in this league, or in a matchup period"
+                " covering more than one week"
+            )
+        side, other = meeting
+        rosters = {
+            roster.team_id: roster
+            for roster in await read_rosters(espn, **where, scoring_period=week)
+        }
+        nfl = await read_nfl_season_schedule(espn, season=installation.season)
+        figures = _roster_figures(rosters.values())
+        starting = league.roster.starting_slot_counts
+        yours = _set_lineup(rosters[team], starting)
+        theirs = _set_lineup(rosters[other.team_id], starting)
+        now = datetime.now(UTC)
+        played = await read_games_played(
+            games, _week_games([*yours, *theirs], figures, nfl, week=week), now=now
+        )
+        ours, unread = _starters(yours, figures, nfl, played, week=week, now=now)
+        opponent, unread_theirs = _starters(
+            theirs, figures, nfl, played, week=week, now=now
+        )
+        chance = None
+        if (
+            not unread
+            and not unread_theirs
+            and side.projected_points is not None
+            and other.projected_points is not None
+        ):
+            chance = win_chance(
+                ours,
+                opponent,
+                side_points=side.projected_points,
+                opponent_points=other.projected_points,
+            )
+        return WinChanceReport(
+            matchup_period=schedule.current_matchup_period,
+            week=week,
+            team_id=team,
+            opponent_team_id=other.team_id,
+            projected_points=side.projected_points,
+            opponent_projected_points=other.projected_points,
+            espn_win_probability=side.win_probability,
+            win_chance=None if chance is None else chance.chance,
+            spread=None if chance is None else chance.spread,
+            formula_version=WIN_CHANCE_FORMULA_VERSION,
+            unresolved=(*unread, *unread_theirs),
         )
 
     @server.tool()

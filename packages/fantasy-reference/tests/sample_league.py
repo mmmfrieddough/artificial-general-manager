@@ -195,12 +195,14 @@ def schedule() -> LeagueSchedule:
                 points=points,
                 projected_points=110.5,
                 pregame_projected_points=98.0,
+                win_probability=0.75,
             ),
             away=MatchupSide(
                 team_id=2,
                 points=points + 1,
                 projected_points=None,
                 pregame_projected_points=None,
+                win_probability=None,
             ),
             winner="UNDECIDED",
         )

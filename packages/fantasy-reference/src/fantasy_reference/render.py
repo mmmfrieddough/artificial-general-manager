@@ -29,9 +29,11 @@ from espn_fantasy import (
 from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
 from fantasy_engine import (
     SCHEDULE_FORMULA_VERSION,
+    WIN_CHANCE_FORMULA_VERSION,
     Meeting,
     OpponentStrength,
     ScheduleStanding,
+    WinChance,
     schedule_strength,
 )
 from fantasy_state import (
@@ -545,6 +547,34 @@ def _matchup_line(matchup: Matchup, teams: Sequence[Team] | None) -> str:
     )
 
 
+def _chance_line(
+    matchup: Matchup, team_id: int, calculated: WinChance | None
+) -> str | None:
+    side = matchup.home if matchup.home.team_id == team_id else matchup.away
+    espn = None if side is None else side.win_probability
+    if espn is None and calculated is None:
+        return None
+    own = "not served" if espn is None else f"{espn:.0%}"
+    if calculated is None:
+        ours = (
+            "not calculated, since a starter's projection or how far his game"
+            " has gone could not be read, or the period covers more than one week"
+        )
+    else:
+        ours = (
+            f"{calculated.chance:.1%} (projected margin {calculated.margin:+.1f},"
+            f" spread {_points(calculated.spread)}, formula"
+            f" {WIN_CHANCE_FORMULA_VERSION})"
+        )
+    return (
+        f"Your chance to win this period: ESPN's own figure {own}; calculated"
+        f" from how far results usually land from ESPN's projections {ours}."
+        " The calculated figure runs two or three points too confident for a"
+        " heavy favourite, and late in a week, with only the opponent still to"
+        " play, it underrates a narrow leader."
+    )
+
+
 def _plays(matchup: Matchup, team_id: int) -> bool:
     return team_id in {
         matchup.home.team_id,
@@ -553,7 +583,10 @@ def _plays(matchup: Matchup, team_id: int) -> bool:
 
 
 def _matchup_block(
-    schedule: LeagueSchedule, teams: Sequence[Team] | None, installation: Installation
+    schedule: LeagueSchedule,
+    teams: Sequence[Team] | None,
+    installation: Installation,
+    calculated: WinChance | None = None,
 ) -> list[str]:
     period = schedule.current_matchup_period
     covered = ", ".join(str(week) for week in schedule.scoring_periods.get(period, ()))
@@ -567,7 +600,11 @@ def _matchup_block(
         for matchup in schedule.current()
         if _plays(matchup, installation.team_id)
     ]
-    lines.extend(_matchup_line(matchup, teams) for matchup in yours)
+    for matchup in yours:
+        lines.append(_matchup_line(matchup, teams))
+        chance = _chance_line(matchup, installation.team_id, calculated)
+        if chance is not None:
+            lines.append(chance)
     if not yours:
         lines.append("You have no matchup in this period.")
     ahead = [
@@ -953,7 +990,12 @@ def render(snapshot: Snapshot) -> str:
         )
     if snapshot.schedule is not None and snapshot.installation is not None:
         blocks.append(
-            _matchup_block(snapshot.schedule, snapshot.teams, snapshot.installation)
+            _matchup_block(
+                snapshot.schedule,
+                snapshot.teams,
+                snapshot.installation,
+                snapshot.win_chance,
+            )
         )
     if snapshot.pending is not None:
         blocks.append(

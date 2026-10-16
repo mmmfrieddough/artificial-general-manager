@@ -156,6 +156,13 @@ from .trade_search import (
     TradePackage,
     enumerate_trade_packages,
 )
+from .win_chance import (
+    WIN_CHANCE_FORMULA_VERSION,
+    Starter,
+    WinChance,
+    projected_points,
+    win_chance,
+)
 
 __all__ = [
     "FORMULA_VERSION",
@@ -163,6 +170,7 @@ __all__ = [
     "SCHEDULE_FORMULA_VERSION",
     "SURPLUS_FLOOR",
     "UNPROJECTED",
+    "WIN_CHANCE_FORMULA_VERSION",
     "WORKING_BOUNDS",
     "AllPlayRecord",
     "AvailablePlayer",
@@ -230,6 +238,7 @@ __all__ = [
     "SlotGraph",
     "Standing",
     "Start",
+    "Starter",
     "SurveySelection",
     "TeamOutcome",
     "Tier",
@@ -249,6 +258,7 @@ __all__ = [
     "WaiverOrder",
     "WaiverOrderModel",
     "WaiverPosition",
+    "WinChance",
     "availability_rate",
     "binding_deadline",
     "budget_standing",
@@ -268,6 +278,7 @@ __all__ = [
     "optimize_current_lineup",
     "owner_pick_numbers",
     "player_locks",
+    "projected_points",
     "rank_available_players",
     "rank_rosters",
     "refuse_unsupported_board_lineup",
@@ -283,4 +294,5 @@ __all__ = [
     "validate_lineup_change",
     "validate_transaction",
     "waiver_order",
+    "win_chance",
 ]

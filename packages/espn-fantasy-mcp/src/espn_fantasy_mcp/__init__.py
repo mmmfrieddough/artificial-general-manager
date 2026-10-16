@@ -757,6 +757,7 @@ class MatchupSideRow:
     points: float
     projected_points: float | None
     pregame_projected_points: float | None
+    win_probability: float | None
 
 
 @dataclass(frozen=True)
@@ -940,6 +941,7 @@ def _matchup_side(
         points=side.points,
         projected_points=side.projected_points,
         pregame_projected_points=side.pregame_projected_points,
+        win_probability=side.win_probability,
     )
 
 
@@ -1786,6 +1788,12 @@ def build_server(
         the period's first game, which it does not revise as games are played.
         ESPN projects the period in progress and no other, so a null on any
         other period says nothing about the team.
+
+        `win_probability` is ESPN's own chance, from 0 to 1, that the side
+        wins, served for the period in progress only. ESPN builds it as though
+        every starter on a side has his best week at once, so it sits too
+        close to even: `fantasy_calculate_win_chance` is the calculated chance
+        for the same matchup, and the two are different figures.
 
         `away` is null where the period left a team unpaired. That is a
         fantasy bye, meaning a week with no opponent and nothing to do with

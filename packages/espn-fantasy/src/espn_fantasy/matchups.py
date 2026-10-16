@@ -24,6 +24,10 @@ class MatchupSide:
     """ESPN's projection from before the period's first game, which it does
     not revise as games are played."""
 
+    win_probability: float | None
+    """ESPN's own chance, from 0 to 1, that this side wins, served for the
+    period in progress and no other."""
+
 
 @dataclass(frozen=True, slots=True)
 class Matchup:
@@ -120,6 +124,7 @@ def _side(payload: Mapping[str, Any]) -> MatchupSide:
         points=payload.get("totalPointsLive", payload["totalPoints"]),
         projected_points=payload.get("totalProjectedPointsLive"),
         pregame_projected_points=payload.get("totalProjectedPoints"),
+        win_probability=payload.get("winProbability"),
     )
 
 
