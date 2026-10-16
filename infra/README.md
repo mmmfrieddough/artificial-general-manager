@@ -88,9 +88,9 @@ auth store rather than the exit status.
 ## Teardown
 
 `teardown` asks for the host name to be typed back before it does anything, and
-then destroys rather than archives. `USER.md` and `MEMORY.md`, which sit in the
-workspace under `/var/lib/agm/`, and the activity record are the owner's to copy
-off over SSH first; nothing here does it for them.
+then destroys rather than archives. `USER.md`, `MEMORY.md`, and `APPROVALS.md`,
+which sit in the workspace under `/var/lib/agm/`, and the activity record are
+the owner's to copy off over SSH first; nothing here does it for them.
 
 It also retires the external liveness check. A dead man's switch that outlives
 what it watches alerts forever, and an owner trained to dismiss it will dismiss

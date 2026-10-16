@@ -124,7 +124,7 @@ rejected call proves nothing, because a capability present but denied still
 consumes schema, still appears to the model, and still changes behavior.
 
 The same applies to the workspace boundary: that repository-controlled paths
-are not writable, and that `USER.md` and `MEMORY.md` are. Both halves are
+are not writable, and that `USER.md`, `MEMORY.md`, and `APPROVALS.md` are. Both halves are
 inspected against the assembled workspace rather than against file modes,
 because a read-only mode does not stop the
 workspace-scoped tools. A third assertion belongs with them: that no new path

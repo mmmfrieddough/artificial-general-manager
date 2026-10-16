@@ -1725,8 +1725,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   data. The repository must carry no retention policy, snapshot lifecycle,
   archival step, or scheduled extraction, and must not add custom backup
   tooling, encrypted object storage, or key custody.
-- `USER.md` and `MEMORY.md` are the only non-regenerable
-  state. Copying them off through existing operator access must remain
+- `USER.md`, `MEMORY.md`, and `APPROVALS.md` are the only
+  non-regenerable state. Copying them off through existing operator access must remain
   possible and must not be integrated into any workflow or require tooling.
   Everything else regenerates: the baseline from Git, ESPN credentials through
   the Telegram workflow, canonical cache from ESPN, and event checkpoints
@@ -2114,7 +2114,7 @@ The first useful end-to-end release is accepted when all of the following are de
     from a post-compaction baseline without planned compaction.
 19. The pre-seeded workspace uses the project `AGENTS.md`/`SOUL.md`, disables
     starter bootstrap, denies all repository-controlled mutations, and allows
-    workspace writes only to `USER.md` and `MEMORY.md` with
+    workspace writes only to `USER.md`, `MEMORY.md`, and `APPROVALS.md` with
     dated/session/dreaming memory absent and the heartbeat off. The first
     workflow remains correct when either memory file is empty or unavailable.
 20. The deployed ESPN adapter uses the reviewed browser-compatible request

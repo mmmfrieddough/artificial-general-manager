@@ -1842,10 +1842,10 @@ A rebuild from Git and externally held secrets alone must produce a
 functioning new assistant. This guarantee is load-bearing rather than
 theoretical, because nothing is required to survive a teardown.
 
-`USER.md` and `MEMORY.md` are the only non-regenerable state the assistant
-needs to run, totalling a few kilobytes. The owner may copy them off through
-existing SSH access; that is deliberately not integrated into any workflow and
-needs no tooling. Losing them costs a short `owner_setup` conversation, which
+`USER.md`, `MEMORY.md`, and `APPROVALS.md` are the only non-regenerable state
+the assistant needs to run, totalling a few kilobytes. The owner may copy them
+off through existing SSH access; that is deliberately not integrated into any
+workflow and needs no tooling. Losing them costs a short `owner_setup` conversation, which
 also refreshes league knowledge against current reality.
 
 The observation file in §6.3 is the other thing with no second source, and it
@@ -2285,7 +2285,8 @@ rather than incidentally.
     correctness dependency on generated summaries.
 25. The OpenClaw workspace is a purpose-built, pre-seeded mixed-permission
     namespace: repository-controlled bootstrap files and skills are immutable,
-    `USER.md` and `MEMORY.md` are the only writable workspace knowledge files,
+    `USER.md`, `MEMORY.md`, and `APPROVALS.md` are the only writable workspace
+    files,
     and the default personal-assistant bootstrap, heartbeat, dated journals,
     session-memory hook, and dreaming are disabled.
 26. The deployed model-visible tool, skill, and plugin surface is a positive
