@@ -67,6 +67,53 @@ class Starter:
 
 
 @dataclass(frozen=True, slots=True)
+class WeekGame:
+    """The NFL game a player's club plays in the period, as far as it has gone."""
+
+    club: int
+    facing: int
+    share_played: float | None
+    """From 0 to 1, and nothing where how far it has gone could not be read."""
+
+
+def starter_in_week(
+    position: Position,
+    *,
+    projection: float | None,
+    points: float | None,
+    ruled_out: bool,
+    game: WeekGame | None,
+) -> Starter | None:
+    """A player as his seat in a starting lineup counts, `game` being nothing
+    where his club does not play in the period.
+
+    Nothing where his projection or how far his game has gone cannot be read,
+    since a spread missing one player understates the lineup's. A player
+    barred from playing has nothing more expected of him, and one whose game
+    is over has nothing left to project, so neither needs the projection ESPN
+    may have withdrawn.
+    """
+    scored = points or 0.0
+    if game is None:
+        return Starter(position, 0.0, points=scored, share_left=0.0)
+    if game.share_played is None:
+        return None
+    if projection is None and (ruled_out or game.share_played >= 1.0):
+        projection = 0.0
+    if projection is None:
+        return None
+    return Starter(
+        position,
+        projection,
+        points=scored,
+        share_left=1.0 - game.share_played,
+        ruled_out=ruled_out,
+        club=game.club,
+        facing=game.facing,
+    )
+
+
+@dataclass(frozen=True, slots=True)
 class WinChance:
     chance: float
     """That the first side finishes ahead, from 0 to 1."""

@@ -583,7 +583,7 @@ def _matchup_block(
     schedule: LeagueSchedule,
     teams: Sequence[Team] | None,
     installation: Installation,
-    calculated: WinChance | None = None,
+    calculated: WinChance | None,
 ) -> list[str]:
     period = schedule.current_matchup_period
     covered = ", ".join(str(week) for week in schedule.scoring_periods.get(period, ()))

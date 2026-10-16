@@ -22,8 +22,6 @@ from espn_fantasy import (
     INJURED_RESERVE_SLOT,
     POSITION_NAMES,
     League,
-    LeagueSchedule,
-    MatchupSide,
     NflGame,
     NflSeasonSchedule,
     Player,
@@ -92,6 +90,7 @@ from fantasy_engine import (
     ValueBoard,
     WaiverOrder,
     WaiverOrderModel,
+    WeekGame,
     availability_rate,
     budget_standing,
     build_deviation_log,
@@ -110,6 +109,7 @@ from fantasy_engine import (
     resolve_claim_allocation,
     select_survey_rows,
     simulate_roster_change,
+    starter_in_week,
     team_coverage,
     validate_lineup_change,
     validate_transaction,
@@ -794,38 +794,24 @@ def _starter(
     week: int,
     now: datetime,
 ) -> Starter | None:
-    """Nothing where his position, his projection, or how far his game has
-    gone cannot be read, since a spread missing one player understates the
-    lineup's."""
     player = figures.player
     position = BOARD_POSITIONS.get(player.default_position_id)
     team_week = nfl.team_week(player.pro_team_id, week)
     if position is None or team_week.kind is TeamWeekKind.UNKNOWN:
         return None
-    points = figures.points or 0.0
     game = team_week.game
-    if game is None:
-        return Starter(position, 0.0, points=points, share_left=0.0)
-    share = played.get(game.game_id)
-    if share is None:
-        return None
-    # A player barred from playing has nothing more expected of him, and one
-    # whose game is over has nothing left to project, so neither needs the
-    # projection ESPN may have withdrawn.
-    ruled_out = _excluded(_designation(player, now=now))
-    projection = figures.projection
-    if projection is None and (ruled_out or share >= 1.0):
-        projection = 0.0
-    if projection is None:
-        return None
-    return Starter(
+    return starter_in_week(
         position,
-        projection,
-        points=points,
-        share_left=1.0 - share,
-        ruled_out=ruled_out,
-        club=player.pro_team_id,
-        facing=game.opponent_of(player.pro_team_id),
+        projection=figures.projection,
+        points=figures.points,
+        ruled_out=_excluded(_designation(player, now=now)),
+        game=None
+        if game is None
+        else WeekGame(
+            club=player.pro_team_id,
+            facing=game.opponent_of(player.pro_team_id),
+            share_played=played.get(game.game_id),
+        ),
     )
 
 
@@ -849,30 +835,6 @@ def _starters(
         else:
             starters.append(starter)
     return starters, unresolved
-
-
-def _meeting(
-    schedule: LeagueSchedule, team_id: int, *, week: int
-) -> tuple[MatchupSide, MatchupSide] | None:
-    """This team's side of the matchup it plays in the week being played, then
-    its opponent's. Nothing where it has no opponent, or where the period
-    covers more than this week: that would need both weeks' lineups, and
-    nothing says whether ESPN's live projection for one spans them."""
-    if schedule.scoring_periods.get(schedule.current_matchup_period) != (week,):
-        return None
-    return next(
-        (
-            (one, other)
-            for matchup in schedule.current()
-            if matchup.away is not None
-            for one, other in (
-                (matchup.home, matchup.away),
-                (matchup.away, matchup.home),
-            )
-            if one.team_id == team_id
-        ),
-        None,
-    )
 
 
 def _bench_candidate(
@@ -1336,9 +1298,10 @@ class TradeReads:
     named_players: Mapping[int, NamedPlayer]
     """Every rostered player and every player the trade names."""
 
-    week: int
     nfl: NflSeasonSchedule
-    rosters: tuple[Roster, ...]
+    set_lineups: Mapping[int, tuple[int, ...]]
+    """Who each team starts as its lineup stands, by team id."""
+
     figures: Mapping[int, _WeekFigures]
     """The same players' figures for the week being played."""
 
@@ -1908,9 +1871,11 @@ def build_server(
                 **coverage.named_players,
                 **_named_all(found.values(), schedule),
             },
-            week=period,
             nfl=schedule,
-            rosters=rosters,
+            set_lineups={
+                roster.team_id: _set_lineup(roster, league.roster.starting_slot_counts)
+                for roster in rosters
+            },
             figures={
                 **_roster_figures(rosters),
                 **{
@@ -1943,10 +1908,12 @@ def build_server(
             )
         except EspnTransportError:
             return dict.fromkeys(traded)
-        week, starting, figures = reads.week, reads.starting, reads.figures
-        set_lineups = {
-            roster.team_id: _set_lineup(roster, starting) for roster in reads.rosters
-        }
+        week, starting, figures = (
+            reads.horizon.current_period,
+            reads.starting,
+            reads.figures,
+        )
+        set_lineups = reads.set_lineups
 
         def lineups(team_id: int) -> tuple[tuple[int, ...], tuple[int, ...] | None]:
             outcome = traded.get(team_id)
@@ -1960,7 +1927,7 @@ def build_server(
         meetings = {
             team_id: meeting[1].team_id
             for team_id in traded
-            if (meeting := _meeting(schedule, team_id, week=week)) is not None
+            if (meeting := schedule.meeting(team_id, scoring_period=week)) is not None
         }
         fielded = {
             player_id
@@ -1968,7 +1935,7 @@ def build_server(
             for lineup in lineups(team_id)
             for player_id in lineup or ()
         }
-        now = datetime.now(UTC)
+        now = reads.coverage.now
         try:
             played = await read_games_played(
                 games, _week_games(fielded, figures, reads.nfl, week=week), now=now
@@ -2881,7 +2848,7 @@ def build_server(
         week = _period(league)
         where = {"season": installation.season, "league_id": installation.league_id}
         schedule = await read_league_schedule(espn, **where)
-        meeting = _meeting(schedule, team, week=week)
+        meeting = schedule.meeting(team, scoring_period=week)
         if meeting is None:
             raise ValueError(
                 f"team {team} has no opponent in week {week} to calculate against:"

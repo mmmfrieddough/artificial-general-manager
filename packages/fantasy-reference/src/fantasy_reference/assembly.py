@@ -16,7 +16,7 @@ from espn_fantasy import (
     POSITION_NAMES,
     League,
     LeagueSchedule,
-    Matchup,
+    MatchupSide,
     NflGame,
     NflSeasonSchedule,
     Player,
@@ -59,8 +59,10 @@ from fantasy_engine import (
     PeriodResult,
     Position,
     Starter,
+    WeekGame,
     WinChance,
     largest_surprises,
+    starter_in_week,
     win_chance,
 )
 from fantasy_state import (
@@ -403,41 +405,25 @@ def _starter(
     week: int,
     now: datetime,
 ) -> Starter | None:
-    """Nothing where his position, his projection, or how far his game has
-    gone cannot be read, since a spread missing one player understates the
-    lineup's."""
     player = entry.player
     position = POSITIONS.get(player.default_position_id)
     team_week = nfl.team_week(player.pro_team_id, week)
     if position is None or team_week.kind is TeamWeekKind.UNKNOWN:
         return None
-    points = _points(entry.result) or 0.0
     game = team_week.game
-    if game is None:
-        return Starter(position, 0.0, points=points, share_left=0.0)
-    share = played.get(game.game_id)
-    if share is None:
-        return None
-    # A player barred from playing has nothing more expected of him, and one
-    # whose game is over has nothing left to project, so neither needs the
-    # projection ESPN may have withdrawn.
-    ruled_out = (
-        espn_participation(espn_availability(player, observed_at=now).status)
-        is Participation.EXCLUDED
-    )
-    projection = _points(entry.projection)
-    if projection is None and (ruled_out or share >= 1.0):
-        projection = 0.0
-    if projection is None:
-        return None
-    return Starter(
+    return starter_in_week(
         position,
-        projection,
-        points=points,
-        share_left=1.0 - share,
-        ruled_out=ruled_out,
-        club=player.pro_team_id,
-        facing=game.opponent_of(player.pro_team_id),
+        projection=_points(entry.projection),
+        points=_points(entry.result),
+        ruled_out=espn_participation(espn_availability(player, observed_at=now).status)
+        is Participation.EXCLUDED,
+        game=None
+        if game is None
+        else WeekGame(
+            club=player.pro_team_id,
+            facing=game.opponent_of(player.pro_team_id),
+            share_played=played.get(game.game_id),
+        ),
     )
 
 
@@ -462,7 +448,7 @@ def _lineup(
 def _matchup_chance(
     yours: Roster,
     theirs: Roster,
-    matchup: Matchup,
+    sides: tuple[MatchupSide, MatchupSide],
     *,
     starting: Mapping[int, int],
     nfl: NflSeasonSchedule,
@@ -471,11 +457,8 @@ def _matchup_chance(
     now: datetime,
 ) -> WinChance | None:
     """The chance `yours` wins, centred on ESPN's live projection for each
-    side, or nothing where either side's figures are incomplete."""
-    sides = (matchup.home, matchup.away)
-    centres = {side.team_id: side.projected_points for side in sides if side}
-    side_points = centres.get(yours.team_id)
-    opponent_points = centres.get(theirs.team_id)
+    of `sides`, or nothing where either side's figures are incomplete."""
+    side_points, opponent_points = (side.projected_points for side in sides)
     if side_points is None or opponent_points is None:
         return None
     side = _lineup(yours, starting, nfl, played, week=week, now=now)
@@ -505,24 +488,10 @@ async def _your_win_chance(
     whether ESPN's live projection for one spans them.
     """
     week = league.current_scoring_period
-    if schedule.scoring_periods.get(schedule.current_matchup_period) != (week,):
+    sides = schedule.meeting(installation.team_id, scoring_period=week)
+    if sides is None:
         return None
-    meeting = next(
-        (
-            (matchup, other.team_id)
-            for matchup in schedule.current()
-            if matchup.away is not None
-            for one, other in (
-                (matchup.home, matchup.away),
-                (matchup.away, matchup.home),
-            )
-            if one.team_id == installation.team_id
-        ),
-        None,
-    )
-    if meeting is None:
-        return None
-    matchup, opponent_id = meeting
+    opponent_id = sides[1].team_id
     theirs = await _dataset(
         notes,
         OPPONENT_ROSTER,
@@ -548,7 +517,7 @@ async def _your_win_chance(
     return _matchup_chance(
         yours,
         theirs,
-        matchup,
+        sides,
         starting=starting,
         nfl=nfl,
         week=week,

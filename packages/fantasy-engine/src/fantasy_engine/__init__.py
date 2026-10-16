@@ -159,8 +159,10 @@ from .trade_search import (
 from .win_chance import (
     WIN_CHANCE_FORMULA_VERSION,
     Starter,
+    WeekGame,
     WinChance,
     projected_points,
+    starter_in_week,
     win_chance,
 )
 
@@ -258,6 +260,7 @@ __all__ = [
     "WaiverOrder",
     "WaiverOrderModel",
     "WaiverPosition",
+    "WeekGame",
     "WinChance",
     "availability_rate",
     "binding_deadline",
@@ -288,6 +291,7 @@ __all__ = [
     "season_value",
     "select_survey_rows",
     "simulate_roster_change",
+    "starter_in_week",
     "starter_lines",
     "team_coverage",
     "typical_miss",

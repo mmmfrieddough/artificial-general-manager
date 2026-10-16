@@ -98,18 +98,15 @@ async def read_games_played(
     """
     played: dict[int, float] = {}
     started: list[NflGame] = []
+    dates: list[date] = []
     for game in games:
         if game.kickoff is None or game.kickoff > now:
             played[game.game_id] = 0.0
         else:
             started.append(game)
+            dates.append(game.kickoff.astimezone(FEED_DATES).date())
     if not started:
         return played
-    dates = [
-        game.kickoff.astimezone(FEED_DATES).date()
-        for game in started
-        if game.kickoff is not None
-    ]
     feed = await _feed(
         client, GAMES_PLAYED, parse_games_played, first=min(dates), last=max(dates)
     )

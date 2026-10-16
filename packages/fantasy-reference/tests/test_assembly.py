@@ -15,7 +15,6 @@ from pathlib import Path
 import httpx
 import pytest
 from espn_fantasy import (
-    Matchup,
     MatchupSide,
     Player,
     PlayerRead,
@@ -329,7 +328,7 @@ def roster(team_id: int, *entries: RosterEntry) -> Roster:
     return Roster(team_id=team_id, entries=entries)
 
 
-def live(yours: float | None, theirs: float | None) -> Matchup:
+def live(yours: float | None, theirs: float | None) -> tuple[MatchupSide, MatchupSide]:
     def side(team_id: int, projected: float | None) -> MatchupSide:
         return MatchupSide(
             team_id=team_id,
@@ -339,19 +338,13 @@ def live(yours: float | None, theirs: float | None) -> Matchup:
             win_probability=0.5,
         )
 
-    return Matchup(
-        matchup_id=3,
-        matchup_period=SCORING_PERIOD,
-        home=side(1, yours),
-        away=side(2, theirs),
-        winner="UNDECIDED",
-    )
+    return side(1, yours), side(2, theirs)
 
 
 def calculated(
     yours: Roster,
     theirs: Roster,
-    matchup: Matchup,
+    matchup: tuple[MatchupSide, MatchupSide],
     *,
     played: Mapping[int, float] | None = None,
 ) -> WinChance | None:
@@ -368,7 +361,11 @@ def calculated(
 
 
 def spread(
-    yours: Roster, theirs: Roster, matchup: Matchup, *, played: float = 0.0
+    yours: Roster,
+    theirs: Roster,
+    matchup: tuple[MatchupSide, MatchupSide],
+    *,
+    played: float = 0.0,
 ) -> float | None:
     chance = calculated(yours, theirs, matchup, played={401: played})
     return None if chance is None else chance.spread
@@ -388,10 +385,10 @@ def test_the_spread_covers_both_sides_starters_and_leaves_out_the_bench() -> Non
 
 
 def test_the_margin_is_espn_s_live_projection_for_each_side() -> None:
-    yours = roster(2, starter(1, RB, position_id=ESPN_RB, club=BUFFALO, projection=16))
-    theirs = roster(1, starter(3, WR, position_id=ESPN_WR, club=MIAMI, projection=12))
+    yours = roster(1, starter(1, RB, position_id=ESPN_RB, club=BUFFALO, projection=16))
+    theirs = roster(2, starter(3, WR, position_id=ESPN_WR, club=MIAMI, projection=12))
 
-    chance = calculated(yours, theirs, live(110.0, 100.0))
+    chance = calculated(yours, theirs, live(100.0, 110.0))
 
     assert chance is not None
     assert chance.margin == pytest.approx(-10.0)
@@ -451,7 +448,7 @@ def test_a_starter_ruled_out_during_his_game_adds_no_spread() -> None:
     ],
 )
 def test_a_side_with_a_figure_missing_is_not_calculated(
-    yours: Roster, matchup: Matchup, played: Mapping[int, float]
+    yours: Roster, matchup: tuple[MatchupSide, MatchupSide], played: Mapping[int, float]
 ) -> None:
     assert calculated(yours, roster(2), matchup, played=played) is None
 
