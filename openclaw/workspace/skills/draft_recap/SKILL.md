@@ -48,4 +48,4 @@ Yours is whether a baseline error is big enough to matter next preseason, how to
 
 Nothing here carries a deadline. A record that is not yet complete, a projection set too thin to rank on, and a calibration you could not write down each leave the recap unfinished, so say which one stopped it: the record is only there to be read once.
 
-What a finished run has to say: the filled and unfilled slot counts; the owner's roster; the baseline error per position, with its direction and size; the deviation log; both rankings with their point gaps and whatever they disagree about; that no grade is being issued; and what was written down for next preseason.
+What a finished run has to say: the filled and unfilled slot counts; the owner's roster; the baseline error per position, with its direction and size, and the deviation log, or that a game since the draft has made both unavailable; both rankings with their point gaps and whatever they disagree about; that no grade is being issued; and what was written down for next preseason.
