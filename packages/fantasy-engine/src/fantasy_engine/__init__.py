@@ -13,6 +13,7 @@ from .acquisition import (
 from .availability import (
     ExpectedPoints,
     SeasonProjection,
+    availability_rate,
     convert_preseason_projections,
 )
 from .draft_board import (
@@ -31,6 +32,7 @@ from .draft_recap import (
     RosterPlayer,
     RosterRanking,
     Standing,
+    Start,
     build_deviation_log,
     calibrate_baselines,
     rank_rosters,
@@ -227,6 +229,7 @@ __all__ = [
     "SeasonValue",
     "SlotGraph",
     "Standing",
+    "Start",
     "SurveySelection",
     "TeamOutcome",
     "Tier",
@@ -246,6 +249,7 @@ __all__ = [
     "WaiverOrder",
     "WaiverOrderModel",
     "WaiverPosition",
+    "availability_rate",
     "binding_deadline",
     "budget_standing",
     "build_deviation_log",

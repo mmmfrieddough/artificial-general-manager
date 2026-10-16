@@ -35,6 +35,10 @@ PLAYED = datetime.now(UTC) - timedelta(hours=1)
 
 AHEAD = datetime.now(UTC) + timedelta(days=2)
 
+DRAFT_STARTED = datetime.now(UTC) - timedelta(minutes=30)
+"""After the kickoff already past and before the next, so the season
+projection still carries the figures the draft ran on."""
+
 TRADES_CLOSE = datetime.now(UTC) + timedelta(days=30)
 """Ahead of the moment a test runs, for the same reason the kickoffs are placed
 around it."""
@@ -125,8 +129,8 @@ def league_body(
                 "type": "SNAKE",
                 "orderType": "MANUAL",
                 "timePerSelection": 90,
-                "date": 1788224400000,
-                "availableDate": 1788220800000,
+                "date": _epoch_millis(DRAFT_STARTED),
+                "availableDate": _epoch_millis(DRAFT_STARTED - timedelta(hours=1)),
             },
             "rosterSettings": {
                 "lineupSlotCounts": lineup_slot_counts
@@ -146,14 +150,14 @@ def league_body(
     }
 
 
-def stat(*, split: int, total: float) -> dict[str, Any]:
-    external = f"{SEASON}{PERIOD}" if split else f"{SEASON}"
+def stat(*, split: int, total: float, period: int = PERIOD) -> dict[str, Any]:
+    external = f"{SEASON}{period}" if split else f"{SEASON}"
     return {
         "id": f"1{split}{external}",
         "statSourceId": 1,
         "statSplitTypeId": split,
         "seasonId": SEASON,
-        "scoringPeriodId": PERIOD,
+        "scoringPeriodId": period,
         "externalId": external,
         "appliedTotal": total,
         "stats": {"24": 1.0},
@@ -509,6 +513,18 @@ def draft_body() -> dict[str, Any]:
     }
 
 
+def projected_in(entry: dict[str, Any], period: int) -> dict[str, Any]:
+    """A pool entry as a read of `period` carries it: that week's projection,
+    the same in every week."""
+    stats = [
+        line
+        if line["statSplitTypeId"] == 0
+        else stat(split=1, total=line["appliedTotal"], period=period)
+        for line in entry["player"]["stats"]
+    ]
+    return entry | {"player": entry["player"] | {"stats": stats}}
+
+
 def handler(league: dict[str, Any] | None = None) -> Any:
     body = league or league_body()
 
@@ -517,7 +533,11 @@ def handler(league: dict[str, Any] | None = None) -> Any:
         if "proTeamSchedules_wl" in views:
             return httpx.Response(200, json=nfl_body())
         if "kona_player_info" in views:
-            return httpx.Response(200, json={"players": EVERY_ENTRY})
+            period = int(request.url.params["scoringPeriodId"])
+            return httpx.Response(
+                200,
+                json={"players": [projected_in(e, period) for e in EVERY_ENTRY]},
+            )
         if "mRoster" in views:
             own = re.search(r"/teams/(\d+)$", request.url.path)
             return httpx.Response(
@@ -546,7 +566,7 @@ def connection(league: dict[str, Any] | None = None) -> Any:
     def connect() -> EspnHttpClient:
         return EspnHttpClient(
             credentials=read_credentials,
-            policy=TransportPolicy(max_attempts=1),
+            policy=TransportPolicy(max_attempts=1, burst_requests=100),
             transport=httpx.MockTransport(handler(league)),
             telemetry=lambda record: None,
         )
