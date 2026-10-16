@@ -73,16 +73,15 @@ class LeagueSchedule:
         return self.for_matchup_period(self.current_matchup_period)
 
     def weekly_scores(self, team_id: int) -> tuple[WeekScore, ...]:
-        """What the team scored in each finished week, in order.
+        """What the team scored in each week ESPN has settled, in order.
 
-        The period in progress is not finished. A period covering two weeks
-        is left out, since only its total is carried and that is no one
-        week's score.
+        A period covering two weeks is left out, since only its total is
+        carried and that is no one week's score.
         """
         scores: list[WeekScore] = []
         for matchup in sorted(self.matchups, key=lambda one: one.matchup_period):
             weeks = self.scoring_periods.get(matchup.matchup_period, ())
-            if matchup.matchup_period >= self.current_matchup_period or len(weeks) != 1:
+            if matchup.winner == "UNDECIDED" or len(weeks) != 1:
                 continue
             scores.extend(
                 WeekScore(scoring_period=weeks[0], points=side.points)

@@ -714,10 +714,10 @@ def test_each_team_s_finished_weeks_and_their_figures_sit_on_its_standing() -> N
 
     assert SCORE_FORMULA_VERSION in text
     assert (
-        "against [your team]; weeks 100.0 90.0; mean 95.0, median 95.0 over 2 weeks;"
+        "against [your team]; weeks p1 100.0, p2 90.0; mean 95.0, median 95.0 over 2 weeks;"
         " last-three mean 95.0 over 2 weeks"
     ) in text
-    assert "; weeks 96.0 120.0; mean 108.0, median 108.0 over 2 weeks" in text
+    assert "; weeks p1 96.0, p2 120.0; mean 108.0, median 108.0 over 2 weeks" in text
 
 
 def test_a_season_with_no_finished_week_carries_no_figure() -> None:

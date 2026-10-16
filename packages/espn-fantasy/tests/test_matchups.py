@@ -291,11 +291,17 @@ def test_a_side_with_no_lineup_is_a_read_that_did_not_happen() -> None:
         parse_box_scores(body, season=SEASON, scoring_period=2)
 
 
-def test_a_team_s_weeks_are_read_off_whichever_side_it_played() -> None:
+def settled(*winners: str) -> dict[str, object]:
     body = payload()
-    body["status"] = {"currentMatchupPeriod": 4}
+    entries = body["schedule"]
+    assert isinstance(entries, list)
+    for entry, winner in zip(entries, winners, strict=False):
+        entry["winner"] = winner
+    return body
 
-    schedule = parse_league_schedule(body)
+
+def test_a_team_s_weeks_are_read_off_whichever_side_it_played() -> None:
+    schedule = parse_league_schedule(settled("HOME", "HOME", "AWAY"))
 
     # Period 3 covers two weeks, so its total is no one week's score.
     assert [
@@ -312,7 +318,8 @@ def test_a_team_s_weeks_are_read_off_whichever_side_it_played() -> None:
     ]
 
 
-def test_the_period_in_progress_is_not_a_finished_week() -> None:
-    schedule = parse_league_schedule(payload())
+def test_a_period_espn_has_not_settled_is_not_a_finished_week() -> None:
+    # The period in progress carries a running score, which is no week's total.
+    schedule = parse_league_schedule(settled("HOME"))
 
     assert [week.scoring_period for week in schedule.weekly_scores(1)] == [1]

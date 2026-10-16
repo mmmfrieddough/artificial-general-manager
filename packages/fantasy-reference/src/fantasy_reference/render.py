@@ -190,7 +190,9 @@ def _scores(schedule: LeagueSchedule, team_id: int) -> str:
     summary = summarize_scores([week.points for week in weekly])
     if summary is None:
         return "; no finished week yet"
-    weeks = " ".join(_points(week.points) for week in weekly)
+    weeks = ", ".join(
+        f"p{week.scoring_period} {_points(week.points)}" for week in weekly
+    )
     return (
         f"; weeks {weeks}"
         f"; mean {_points(summary.mean)}, median {_points(summary.median)}"
