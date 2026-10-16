@@ -41,6 +41,15 @@ LEAGUE_BODY = league_body(
 )
 
 
+SCHEDULE_BODY = {
+    "status": {"currentMatchupPeriod": 1},
+    "settings": {
+        "scheduleSettings": {"matchupPeriodCount": 1, "matchupPeriods": {"1": [1]}}
+    },
+    "schedule": [],
+}
+
+
 def team_body(team_id: int) -> dict[str, Any]:
     return {
         "id": team_id,
@@ -153,6 +162,8 @@ def answer(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json=NFL_BODY)
     if view == "mSettings":
         return httpx.Response(200, json=LEAGUE_BODY)
+    if view == "mMatchupScore":
+        return httpx.Response(200, json=SCHEDULE_BODY)
     if view == "mRoster":
         own = re.search(r"/teams/(\d+)$", request.url.path)
         if own is None:

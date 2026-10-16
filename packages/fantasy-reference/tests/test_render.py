@@ -5,7 +5,14 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 import sample_league
-from espn_fantasy import FREE_AGENCY, Player, StatKind, Transaction
+from espn_fantasy import (
+    FREE_AGENCY,
+    Matchup,
+    MatchupSide,
+    Player,
+    StatKind,
+    Transaction,
+)
 from fantasy_data import Headline, InactiveState, NflTransaction, TaggedAthlete
 from fantasy_engine import PeriodResult, Position
 from fantasy_reference import (
@@ -668,3 +675,57 @@ def test_a_direction_with_nobody_in_it_says_so() -> None:
 
 def test_no_finished_period_renders_no_surprise_block() -> None:
     assert "RECENT-RESULT SURPRISE" not in render(snapshot())
+
+
+def _side(team_id: int, points: float) -> MatchupSide:
+    return MatchupSide(
+        team_id=team_id,
+        points=points,
+        projected_points=None,
+        pregame_projected_points=None,
+    )
+
+
+def _settled(*weeks: tuple[float, float]) -> str:
+    """The reference with only these weeks played, each as team 1's score
+    against team 2's, and every one settled."""
+    turn = snapshot()
+    schedule = turn.schedule
+    assert schedule is not None
+    played = replace(
+        schedule,
+        scoring_periods={week: (week,) for week in range(1, len(weeks) + 1)},
+        matchups=tuple(
+            Matchup(
+                matchup_id=week,
+                matchup_period=week,
+                home=_side(1, home),
+                away=_side(2, away),
+                winner="HOME",
+            )
+            for week, (home, away) in enumerate(weeks, start=1)
+        ),
+    )
+    return render(replace(turn, schedule=played))
+
+
+def test_each_team_s_settled_weeks_sit_on_its_standing() -> None:
+    text = _settled((100.0, 96.0), (90.0, 120.0))
+
+    assert "Weeks are each settled week's score" in text
+    assert "against [your team]; weeks p1 100.0, p2 90.0\n" in text
+    assert "against; weeks p1 96.0, p2 120.0\n" in text
+
+
+def test_a_season_with_no_settled_week_lists_none() -> None:
+    text = render(snapshot())
+
+    assert "against [your team]\n" in text
+    assert "; weeks" not in text
+
+
+def test_standings_without_the_schedule_carry_no_weeks() -> None:
+    text = render(replace(snapshot(), schedule=None))
+
+    assert "against [your team]\n" in text
+    assert "Weeks are each settled week's score" not in text

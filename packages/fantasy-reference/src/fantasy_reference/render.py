@@ -180,16 +180,33 @@ def _league_block(league: League) -> list[str]:
     return ["LEAGUE", identity, lineup, locks, acquisitions, waivers, trades]
 
 
-def _standings_block(teams: Sequence[Team], installation: Installation) -> list[str]:
+def _weeks(schedule: LeagueSchedule, team_id: int) -> str:
+    weekly = schedule.weekly_scores(team_id)
+    if not weekly:
+        return ""
+    return "; weeks " + ", ".join(
+        f"p{week.scoring_period} {_points(week.points)}" for week in weekly
+    )
+
+
+def _standings_block(
+    teams: Sequence[Team], schedule: LeagueSchedule | None, installation: Installation
+) -> list[str]:
     lines = ["STANDINGS"]
+    if schedule is not None:
+        lines.append(
+            "Weeks are each settled week's score, leaving out a matchup period"
+            " that covers two weeks."
+        )
     for team in sorted(teams, key=lambda team: (team.playoff_seed, team.team_id)):
         record = team.record
         yours = " [your team]" if team.team_id == installation.team_id else ""
+        scores = "" if schedule is None else _weeks(schedule, team.team_id)
         lines.append(
             f"{team.playoff_seed}. {_text(team.name)}"
             f" {record.wins}-{record.losses}-{record.ties},"
             f" {_points(record.points_for)} for,"
-            f" {_points(record.points_against)} against{yours}"
+            f" {_points(record.points_against)} against{yours}{scores}"
         )
     return lines
 
@@ -849,7 +866,9 @@ def render(snapshot: Snapshot) -> str:
     if snapshot.league is not None:
         blocks.append(_league_block(snapshot.league))
     if snapshot.teams is not None and snapshot.installation is not None:
-        blocks.append(_standings_block(snapshot.teams, snapshot.installation))
+        blocks.append(
+            _standings_block(snapshot.teams, snapshot.schedule, snapshot.installation)
+        )
     if snapshot.surprises is not None and snapshot.installation is not None:
         blocks.append(
             _surprise_block(

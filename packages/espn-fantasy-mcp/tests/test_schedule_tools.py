@@ -232,3 +232,16 @@ def test_a_playoff_round_reaches_the_agent_though_espn_pairs_nobody_for_it() -> 
         period for period in schedule["periods"] if period["matchup_period"] == 5
     ]
     assert playoff["fixtures"] == []
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_standing_carries_the_weeks_its_team_has_settled() -> None:
+    # The owner's team played period 2 as the away side and carries a running
+    # score in the period in progress.
+    standings = structured("espn_get_standings")["result"]
+
+    (yours,) = [row for row in standings if row["is_yours"]]
+    assert yours["weekly_scores"] == [{"scoring_period": 2, "points": 110.5}]
+
+    (bystander,) = [row for row in standings if row["team_id"] == BYSTANDER]
+    assert bystander["weekly_scores"] == []
