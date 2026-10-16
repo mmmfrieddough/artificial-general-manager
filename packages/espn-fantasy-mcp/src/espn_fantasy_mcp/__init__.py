@@ -84,11 +84,9 @@ from fantasy_engine import (
     LineCandidate,
     Position,
     ProjectedWeek,
-    ScoreSummary,
     SeasonValue,
     season_value,
     starter_lines,
-    summarize_scores,
 )
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
@@ -896,7 +894,6 @@ class StandingsRow:
     waiver_rank: int
     is_yours: bool
     weekly_scores: tuple[WeekScore, ...]
-    score_summary: ScoreSummary | None
 
 
 def _team_name(team_id: int, teams: Mapping[int, Team]) -> str:
@@ -1700,20 +1697,15 @@ def build_server(
         placeholder; it is empty where ESPN reports no owner. `waiver_rank`
         is the team's place in the waiver order, `1` at the front.
 
-        `weekly_scores` is what the team scored in each finished week, in
-        order. The week in progress is not there, and neither is a matchup
-        period covering two weeks, whose score is a total over both.
-        `score_summary` is calculated here from those scores, and is null
-        before any week has finished: `mean` and `median` over all of them,
-        and `last_three_weeks_mean` over the latest three, null until three
-        have finished. `formula_version` names that arithmetic.
+        `weekly_scores` is what the team scored in each week ESPN has
+        settled, in order. The week in progress is not there, and neither is
+        a matchup period covering two weeks, whose score is a total over both.
         """
         installation = read_installation()
         schedule, teams = await schedule_and_teams(installation)
 
-        def row(team: Team) -> StandingsRow:
-            weekly = schedule.weekly_scores(team.team_id)
-            return StandingsRow(
+        return tuple(
+            StandingsRow(
                 team_id=team.team_id,
                 name=team.name,
                 abbrev=team.abbrev,
@@ -1722,12 +1714,8 @@ def build_server(
                 playoff_seed=team.playoff_seed,
                 waiver_rank=team.waiver_rank,
                 is_yours=team.team_id == installation.team_id,
-                weekly_scores=weekly,
-                score_summary=summarize_scores([week.points for week in weekly]),
+                weekly_scores=schedule.weekly_scores(team.team_id),
             )
-
-        return tuple(
-            row(team)
             for team in sorted(teams.values(), key=lambda team: team.playoff_seed)
         )
 

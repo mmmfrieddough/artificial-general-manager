@@ -27,7 +27,6 @@ from espn_fantasy import (
     TransactionItem,
 )
 from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
-from fantasy_engine import SCORE_FORMULA_VERSION, summarize_scores
 from fantasy_state import (
     CACHE_LIFETIME,
     EspnPlayerStatus,
@@ -181,22 +180,12 @@ def _league_block(league: League) -> list[str]:
     return ["LEAGUE", identity, lineup, locks, acquisitions, waivers, trades]
 
 
-def _scores(schedule: LeagueSchedule, team_id: int) -> str:
+def _weeks(schedule: LeagueSchedule, team_id: int) -> str:
     weekly = schedule.weekly_scores(team_id)
-    summary = summarize_scores([week.points for week in weekly])
-    if summary is None:
-        return "; no finished week yet"
-    weeks = ", ".join(
+    if not weekly:
+        return ""
+    return "; weeks " + ", ".join(
         f"p{week.scoring_period} {_points(week.points)}" for week in weekly
-    )
-    recent = (
-        ""
-        if summary.last_three_weeks_mean is None
-        else f", mean of the last 3 weeks {_points(summary.last_three_weeks_mean)}"
-    )
-    return (
-        f"; weeks {weeks}"
-        f"; mean {_points(summary.mean)}, median {_points(summary.median)}{recent}"
     )
 
 
@@ -206,15 +195,13 @@ def _standings_block(
     lines = ["STANDINGS"]
     if schedule is not None:
         lines.append(
-            "Weeks are each finished week's score in order, leaving out a matchup"
-            " period that covers two weeks. The mean and median are over those"
-            " weeks, and the mean of the last 3 weeks appears once 3 have"
-            f" finished. All are calculated here, formula {SCORE_FORMULA_VERSION}."
+            "Weeks are each settled week's score, leaving out a matchup period"
+            " that covers two weeks."
         )
     for team in sorted(teams, key=lambda team: (team.playoff_seed, team.team_id)):
         record = team.record
         yours = " [your team]" if team.team_id == installation.team_id else ""
-        scores = "" if schedule is None else _scores(schedule, team.team_id)
+        scores = "" if schedule is None else _weeks(schedule, team.team_id)
         lines.append(
             f"{team.playoff_seed}. {_text(team.name)}"
             f" {record.wins}-{record.losses}-{record.ties},"

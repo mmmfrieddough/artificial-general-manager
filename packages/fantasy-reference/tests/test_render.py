@@ -14,7 +14,7 @@ from espn_fantasy import (
     Transaction,
 )
 from fantasy_data import Headline, InactiveState, NflTransaction, TaggedAthlete
-from fantasy_engine import SCORE_FORMULA_VERSION, PeriodResult, Position
+from fantasy_engine import PeriodResult, Position
 from fantasy_reference import (
     CLOSING,
     OPENING,
@@ -709,38 +709,23 @@ def _settled(*weeks: tuple[float, float]) -> str:
     return render(replace(turn, schedule=played))
 
 
-def test_each_team_s_settled_weeks_and_their_figures_sit_on_its_standing() -> None:
-    text = _settled((100.0, 96.0), (90.0, 120.0), (110.0, 99.0), (140.0, 105.0))
-
-    assert SCORE_FORMULA_VERSION in text
-    assert (
-        "against [your team]; weeks p1 100.0, p2 90.0, p3 110.0, p4 140.0;"
-        " mean 110.0, median 105.0, mean of the last 3 weeks 113.3\n"
-    ) in text
-    assert (
-        "; weeks p1 96.0, p2 120.0, p3 99.0, p4 105.0;"
-        " mean 105.0, median 102.0, mean of the last 3 weeks 108.0\n"
-    ) in text
-
-
-def test_fewer_than_three_settled_weeks_carry_no_mean_of_the_last_three() -> None:
+def test_each_team_s_settled_weeks_sit_on_its_standing() -> None:
     text = _settled((100.0, 96.0), (90.0, 120.0))
 
-    assert (
-        "against [your team]; weeks p1 100.0, p2 90.0; mean 95.0, median 95.0\n" in text
-    )
-    assert "; weeks p1 96.0, p2 120.0; mean 108.0, median 108.0\n" in text
+    assert "Weeks are each settled week's score" in text
+    assert "against [your team]; weeks p1 100.0, p2 90.0\n" in text
+    assert "against; weeks p1 96.0, p2 120.0\n" in text
 
 
-def test_a_season_with_no_finished_week_carries_no_figure() -> None:
+def test_a_season_with_no_settled_week_lists_none() -> None:
     text = render(snapshot())
 
-    assert text.count("; no finished week yet") == 2
-    assert "; mean" not in text
+    assert "against [your team]\n" in text
+    assert "; weeks" not in text
 
 
 def test_standings_without_the_schedule_carry_no_weeks() -> None:
     text = render(replace(snapshot(), schedule=None))
 
     assert "against [your team]\n" in text
-    assert SCORE_FORMULA_VERSION not in text
+    assert "Weeks are each settled week's score" not in text

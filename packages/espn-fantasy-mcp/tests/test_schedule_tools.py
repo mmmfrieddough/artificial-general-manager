@@ -235,18 +235,13 @@ def test_a_playoff_round_reaches_the_agent_though_espn_pairs_nobody_for_it() -> 
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_standing_carries_the_weeks_its_team_finished_and_their_figures() -> None:
+def test_a_standing_carries_the_weeks_its_team_has_settled() -> None:
     # The owner's team played period 2 as the away side and carries a running
     # score in the period in progress.
     standings = structured("espn_get_standings")["result"]
 
     (yours,) = [row for row in standings if row["is_yours"]]
     assert yours["weekly_scores"] == [{"scoring_period": 2, "points": 110.5}]
-    summary = yours["score_summary"]
-    assert (summary["mean"], summary["median"]) == (110.5, 110.5)
-    assert summary["last_three_weeks_mean"] is None
-    assert summary["formula_version"] == "team-scores/1"
 
     (bystander,) = [row for row in standings if row["team_id"] == BYSTANDER]
     assert bystander["weekly_scores"] == []
-    assert bystander["score_summary"] is None
