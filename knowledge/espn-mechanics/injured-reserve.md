@@ -4,7 +4,7 @@ title: Player availability states and injured-reserve mechanics
 topics: [availability, injury-status, ir, il, suspended, roster-validity]
 applicability: ESPN Fantasy Football; IR/IL slots require league configuration
 season: 2026
-last_verified: 2026-09-06
+last_verified: 2026-10-16
 evidence:
   - SRC-HC-115003849911
   - SRC-HC-115003860512
@@ -13,6 +13,7 @@ evidence:
   - SRC-HC-360012409752
   - SRC-HC-360035123032
   - SRC-HC-4409019593108
+  - SRC-OBS-RULES-20261016
 ---
 
 # Player availability states and injured-reserve mechanics
@@ -38,8 +39,10 @@ elapsed [IRIL-C05]:
 | Designation | May occupy an IR/IL slot? |
 | --- | --- |
 | `IR` | Yes |
+| `O` | Yes [IRIL-C15 · observed] |
 | `Q` or `D` **after entering the slot** | Yes — the roster stays valid [IRIL-C06] |
 | No designation at all | No — the roster becomes invalid [IRIL-C07] |
+| `Q`, `D`, or none, moving into the slot | No. The move is refused [IRIL-C17 · observed] |
 | `SSPD` | No — suspension is not an IR-eligible state [IRIL-C08] |
 
 The distinction that matters: a player in the slot whose designation is
@@ -115,6 +118,12 @@ transaction and its appearance in league state is unestablished
 [IRIL-C16 · unresolved]. This matters for any decision timed against a
 designation change rather than against observed state.
 
+ESPN's articles disagree on whether `O` qualifies: two admit it and a third
+lists only `IR` and `IL`. Moves staged in the test league in week 6 of 2026
+settled it, putting an `O` player into the slot and having a `Q`, a `D` and a
+designation-free player refused, each "not injured" [IRIL-C15 · observed]
+[IRIL-C17 · observed]. See `evidence/contradictions.md` C-03.
+
 Reserve-return eligibility windows and guaranteed return timelines are not
 described by any ESPN Fantasy source found, and are not reconstructed here.
 
@@ -134,5 +143,6 @@ described by any ESPN Fantasy source found, and are not reconstructed here.
 | IRIL-C12 | documented | SRC-HC-360012409752 | IR slot count may increase, never decrease, in season. |
 | IRIL-C13 | documented | SRC-HC-360035123032 | The three documented claim-plus-IR scenarios. |
 | IRIL-C14 | documented | SRC-HC-4409019593108 | LM path for a locked IR player. |
-| IRIL-C15 | contradictory | SRC-HC-115003849911, SRC-HC-115003860512, SRC-HC-360035123032 | Two different eligible-designation lists. |
+| IRIL-C15 | observed | SRC-HC-115003849911, SRC-HC-115003860512, SRC-HC-360035123032, SRC-OBS-RULES-20261016 | An `O` player may enter the slot. Resolves C-03. |
 | IRIL-C16 | unresolved | SRC-HC-115003849911 | Propagation delay for a designation change is unpublished. |
+| IRIL-C17 | observed | SRC-OBS-RULES-20261016 | A `Q`, `D` or designation-free player is refused entry to the slot. |

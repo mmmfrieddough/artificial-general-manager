@@ -707,6 +707,27 @@ sources:
       the hours after it. The instant of the weekly reset and a run under the
       move-to-last setting were not observed.
 
+  - id: SRC-OBS-RULES-20261016
+    title: "Rules ESPN's Help Center contradicts, probed in the project's private ESPN test leagues"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-10-16
+    revalidate: RM-01
+    retrieval: >-
+      Settings changes, roster moves, free agent adds, drops and draft list
+      writes POSTed to the ESPN Fantasy write host from three test accounts,
+      one of them the commissioner, on October 15 and 16, 2026, each read back
+      through `mSettings`, `mRoster`, `mDraftDetail` and `kona_player_info`;
+      and the draft list measurement of August 2, 2026 against a live snake
+      draft. `docs/research/espn-rule-probes.md` holds the payloads and the
+      reads.
+    limitations: >-
+      Two four-team leagues, one drafted and in week 6, the other undrafted
+      with one team joined. Every setting changed was set back. What ESPN's
+      own settings interface offers after a draft was not checked, and the
+      autopick draft never ran, because the unfilled league lost its schedule
+      at the start time.
+
   - id: SRC-OBS-DEFAULTS-20260901
     title: "ESPN league format defaults, read for every format served"
     type: espn-api-observation

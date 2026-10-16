@@ -6,7 +6,9 @@ A manager may move a player between the active lineup and the bench up until
 that player's NFL game is scheduled to begin, in the scoring period concerned. Once the game starts, the player is **locked** and neither he nor
 the points he has already produced can be moved.
 
-Which lock rule applies is a league setting with two values:
+Which lock rule applies is a league setting with two values, and
+the LM can change it during the season, so read it from the league rather than
+carrying it forward:
 
 | Setting | Effect |
 | --- | --- |
@@ -33,8 +35,8 @@ which slot a rostered player occupies, distinct from an acquisition or a drop.
 
 | Setting | Values | Lock point |
 | --- | --- | --- |
-| Roster Locktime | Individually at gametime, or at the week's first game | Locks at the draft |
-| Lineup Changes | Governs when lineup changes are permitted | Locks at the draft |
+| Roster Locktime | Individually at gametime, or at the week's first game | Never; the LM can change it in season |
+| Lineup Changes | Governs when lineup changes are permitted | Never; the LM can change it in season |
 
 ## Lifecycle and timing
 

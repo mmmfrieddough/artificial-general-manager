@@ -20,8 +20,10 @@ elapsed:
 | Designation | May occupy an IR/IL slot? |
 | --- | --- |
 | `IR` | Yes |
+| `O` | Yes |
 | `Q` or `D` **after entering the slot** | Yes — the roster stays valid |
 | No designation at all | No — the roster becomes invalid |
+| `Q`, `D`, or none, moving into the slot | No. The move is refused |
 | `SSPD` | No — suspension is not an IR-eligible state |
 
 The distinction that matters: a player in the slot whose designation is

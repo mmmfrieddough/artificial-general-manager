@@ -1580,11 +1580,11 @@ register in `docs/open-questions.md` carries the entries that outlive this
 research under **lettered** ids — `OQ-DRAFT-B` and `-C` — which are different
 questions, plus `AS-ESPN-04`. The two sets do not correspond.
 
-**Ten of fifteen are answered.** The five that remain divide cleanly: only
+**Eleven of fifteen are answered.** The four that remain divide cleanly: only
 `OQ-DRAFT-15` needs a live draft, and it needs a specific *kind* of draft this
-research has never run — one without commissioner rights. `OQ-DRAFT-05` and
-`-06` need writes but no draft; `OQ-DRAFT-08` and `-09` are offline analysis of
-data already captured.
+research has never run, one without commissioner rights. `OQ-DRAFT-06` needs
+writes but no draft; `OQ-DRAFT-08` and `-09` are offline analysis of data
+already captured.
 
 ### OQ-DRAFT-01 — Do a real league's picks persist to `mDraftDetail`? — **ANSWERED**
 
@@ -1642,6 +1642,11 @@ data already captured.
   out r12, r18, r15 rather than a clean rank walk.
 
 ### OQ-DRAFT-05 — Is `type: AUTOPICK` exempt from the fullness reset?
+
+- **Answered, October 15, 2026:** from the T-60 reset, yes. An autopick
+  draft in an unfilled league kept its schedule through the final hour and
+  lost it at its start time, without a pick. See
+  `docs/research/espn-rule-probes.md` §4.
 
 - **Belief:** plausibly yes — there is no room to fill, and `availableDate`
   equals `date` rather than preceding it.
