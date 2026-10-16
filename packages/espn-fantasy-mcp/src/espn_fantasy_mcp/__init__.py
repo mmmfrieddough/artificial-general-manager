@@ -48,6 +48,7 @@ from espn_fantasy import (
     TradeRules,
     Transaction,
     TransactionItem,
+    WeekScore,
     check_connection,
     check_credentials,
     happened_at,
@@ -892,6 +893,7 @@ class StandingsRow:
     playoff_seed: int
     waiver_rank: int
     is_yours: bool
+    weekly_scores: tuple[WeekScore, ...]
 
 
 def _team_name(team_id: int, teams: Mapping[int, Team]) -> str:
@@ -1694,11 +1696,14 @@ def build_server(
         names ESPN holds for the team's owners, as typed, so one can be a
         placeholder; it is empty where ESPN reports no owner. `waiver_rank`
         is the team's place in the waiver order, `1` at the front.
+
+        `weekly_scores` is what the team scored in each week ESPN has
+        settled, in order. The week in progress is not there, and neither is
+        a matchup period covering two weeks, whose score is a total over both.
         """
         installation = read_installation()
-        teams = await read_teams(
-            espn, season=installation.season, league_id=installation.league_id
-        )
+        schedule, teams = await schedule_and_teams(installation)
+
         return tuple(
             StandingsRow(
                 team_id=team.team_id,
@@ -1709,8 +1714,9 @@ def build_server(
                 playoff_seed=team.playoff_seed,
                 waiver_rank=team.waiver_rank,
                 is_yours=team.team_id == installation.team_id,
+                weekly_scores=schedule.weekly_scores(team.team_id),
             )
-            for team in sorted(teams, key=lambda team: team.playoff_seed)
+            for team in sorted(teams.values(), key=lambda team: team.playoff_seed)
         )
 
     async def schedule_and_teams(

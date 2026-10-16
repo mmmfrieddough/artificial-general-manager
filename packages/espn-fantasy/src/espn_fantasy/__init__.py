@@ -37,6 +37,7 @@ from .matchups import (
     LineupEntry,
     Matchup,
     MatchupSide,
+    WeekScore,
 )
 from .nfl_games import NflGame, NflSeasonSchedule, ProTeam, TeamWeek, TeamWeekKind
 from .players import (
@@ -163,6 +164,7 @@ __all__ = [
     "TradeWriteRefusal",
     "Transaction",
     "TransactionItem",
+    "WeekScore",
     "answer_trade",
     "check_connection",
     "check_credentials",

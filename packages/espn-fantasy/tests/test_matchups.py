@@ -289,3 +289,36 @@ def test_a_side_with_no_lineup_is_a_read_that_did_not_happen() -> None:
 
     with pytest.raises(ValueError):
         parse_box_scores(body, season=SEASON, scoring_period=2)
+
+
+def settled(*winners: str) -> dict[str, object]:
+    body = payload()
+    entries = body["schedule"]
+    assert isinstance(entries, list)
+    for entry, winner in zip(entries, winners, strict=False):
+        entry["winner"] = winner
+    return body
+
+
+def test_a_team_s_weeks_are_read_off_whichever_side_it_played() -> None:
+    schedule = parse_league_schedule(settled("HOME", "HOME", "AWAY"))
+
+    # Period 3 covers two weeks.
+    assert [
+        (week.scoring_period, week.points) for week in schedule.weekly_scores(1)
+    ] == [
+        (1, 110.4),
+        (2, 63.7),
+    ]
+    assert [
+        (week.scoring_period, week.points) for week in schedule.weekly_scores(2)
+    ] == [
+        (1, 0.0),
+        (2, 0.0),
+    ]
+
+
+def test_a_period_espn_has_not_settled_is_not_a_finished_week() -> None:
+    schedule = parse_league_schedule(settled("HOME"))
+
+    assert [week.scoring_period for week in schedule.weekly_scores(1)] == [1]
