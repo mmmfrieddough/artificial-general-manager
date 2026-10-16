@@ -356,7 +356,6 @@ openclaw/workspace/
     ├── evaluate_trade/SKILL.md
     ├── weekly_plan/SKILL.md
     ├── league_event_review/SKILL.md
-    ├── manage_season_phase/SKILL.md
     └── owner_setup/SKILL.md
 ```
 
