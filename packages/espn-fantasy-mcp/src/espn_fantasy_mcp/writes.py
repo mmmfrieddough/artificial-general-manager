@@ -521,6 +521,12 @@ async def submit_claim_order(
     if mode == "disabled":
         return AcquisitionWrite(outcome="not_submitted", reason=mode)
     try:
+        league = await read_league(http, season=season, league_id=league_id)
+        if league.acquisition.uses_acquisition_budget:
+            raise ValueError(
+                "this league bids for players, and how ESPN orders claims "
+                "beside their bids is not established, so this sets no order"
+            )
         order = await plan_claim_order(
             http,
             season=season,

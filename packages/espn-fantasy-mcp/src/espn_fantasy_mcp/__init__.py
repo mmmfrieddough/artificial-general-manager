@@ -61,7 +61,7 @@ from espn_fantasy import (
     read_league,
     read_league_schedule,
     read_nfl_season_schedule,
-    read_pending_transactions,
+    read_ordered_pending_transactions,
     read_players,
     read_roster,
     read_rosters,
@@ -1099,7 +1099,9 @@ def _pending_transaction(
         # whether there is one to report is the league's own budget setting
         # rather than the amount.
         bid_amount=transaction.bid_amount if bids else None,
-        claim_order=transaction.claim_order,
+        claim_order=(
+            transaction.claim_order if transaction.stage == WAIVER_CLAIM else None
+        ),
         proposed_at=transaction.proposed_at,
         processes_at=transaction.processed_at,
         expires_at=transaction.expires_at,
@@ -1989,7 +1991,9 @@ def build_server(
 
         `claim_order` is where one of your waiver claims stands among your
         own, `1` first, and null on everything else. A new claim goes in at the
-        end, and `espn_reorder_waiver_claims` changes the order.
+        end, and `espn_reorder_waiver_claims` changes the order. In a league
+        that bids, how ESPN numbers claims beside their bids is not
+        established, so read it there alongside `bid_amount`.
 
         `proposed_at` is when the transaction was filed. `processes_at` is when
         ESPN is due to act on it: on a waiver claim the run it processes at,
@@ -2001,7 +2005,7 @@ def build_server(
         season, league_id = installation.season, installation.league_id
         league = await read_league(espn, season=season, league_id=league_id)
         names = await league_names(installation)
-        pending = await read_pending_transactions(
+        pending = await read_ordered_pending_transactions(
             espn, season=season, league_id=league_id
         )
         players = await named_players(
@@ -3426,7 +3430,7 @@ def build_server(
             submit_waiver_claim, add=player_id, drop=drop_player_id, bid=bid
         )
 
-    async def claims_result(write: AcquisitionWrite) -> ClaimsResult:
+    def claims_result(write: AcquisitionWrite) -> ClaimsResult:
         return ClaimsResult(
             outcome=write.outcome,
             transaction_id=write.transaction_id,
@@ -3444,7 +3448,8 @@ def build_server(
         and cannot be undone: the claim is gone from the run, and filing it
         again puts it back at the end of your claims.
 
-        Your claims behind it each move up one place in `claim_order`.
+        In a league without a budget, your claims behind it each move up one
+        place in `claim_order`.
 
         Four outcomes come back and they ask different things of you:
 
@@ -3452,7 +3457,7 @@ def build_server(
         the record it filed, where ESPN named one.
         `refused`: it did not land, and the claim stands. `reason` names the
         condition where this can name one, and `detail` is ESPN's own words
-        for it. A claim already processed or withdrawn is refused here.
+        for it.
         `unacknowledged`: it may have landed. Settle it by reading the pending
         transactions back, never by sending it again.
         `not_submitted`: it never reached ESPN. `reason` is the write mode
@@ -3462,7 +3467,7 @@ def build_server(
         it sent nothing.
         """
         installation = read_installation()
-        return await claims_result(
+        return claims_result(
             await submit_claim_cancel(
                 espn,
                 season=installation.season,
@@ -3487,6 +3492,9 @@ def build_server(
         rather than sent. Your claims are read fresh when this runs, so the
         check is against what is pending now.
 
+        This is for a league without a budget, and is refused in one that bids:
+        how ESPN orders claims beside their bids is not established.
+
         `order` is the order sent, and a dry run reports it having sent
         nothing. ESPN does not echo the ids back, so settle what it stored from
         `claim_order` in `espn_get_pending_transactions`.
@@ -3505,7 +3513,7 @@ def build_server(
         ESPN.
         """
         installation = read_installation()
-        return await claims_result(
+        return claims_result(
             await submit_claim_order(
                 espn,
                 season=installation.season,

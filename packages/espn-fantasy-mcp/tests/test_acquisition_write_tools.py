@@ -303,6 +303,36 @@ def test_a_reorder_leaving_a_claim_out_is_refused_before_anything_is_sent() -> N
         call("espn_reorder_waiver_claims", unsent, transaction_ids=[SECOND])
 
 
+@pytest.mark.usefixtures("configured")
+def test_a_reorder_dry_run_checks_the_order_and_sends_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(WRITE_MODE_VARIABLE, "dry-run")
+    handler = claims_pending()
+
+    def unsent(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            raise AssertionError("a write left the process")
+        return handler(request)
+
+    result = call("espn_reorder_waiver_claims", unsent, transaction_ids=[SECOND, FIRST])
+
+    assert not result.is_error, result.content
+    assert result.structured_content["outcome"] == "not_submitted"
+    assert result.structured_content["order"] == [SECOND, FIRST]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_reorder_in_a_league_that_bids_is_refused_before_anything_is_sent() -> None:
+    # How ESPN orders claims beside their bids has not been observed.
+    with pytest.raises(ToolError, match="bids for players"):
+        call(
+            "espn_reorder_waiver_claims",
+            league(uses_budget=True),
+            transaction_ids=[SECOND, FIRST],
+        )
+
+
 @pytest.mark.parametrize(
     ("tool", "arguments"),
     [

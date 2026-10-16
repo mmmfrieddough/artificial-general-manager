@@ -11,7 +11,7 @@ from .reads import ACTIVITY as ACTIVITY_READ
 from .reads import (
     BEFORE_WRITE_MAX_AGE,
     _parsed,
-    read_pending_transactions,
+    read_ordered_pending_transactions,
     read_roster,
     read_rosters,
 )
@@ -22,8 +22,10 @@ from .reads import ROSTER as ROSTER_READ
 from .reads import ROSTERS as ROSTERS_READ
 from .reads import TRANSACTIONS as TRANSACTIONS_READ
 from .transactions import (
+    DROPPED,
     FREE_AGENCY,
     PENDING,
+    ROSTER_CHANGE,
     STANDING_STATUSES,
     TRADE_ACCEPTED,
     TRADE_DECLINED,
@@ -149,10 +151,6 @@ async def write_draft_board(
 
 LINEUP = "lineup_write"
 
-ROSTER_TRANSACTION = "ROSTER"
-"""ESPN's transaction type for a lineup change inside the period being played,
-and for a drop with no add beside it. A period past the one the league is on is
-a `FUTURE_ROSTER` instead, which nothing here sends."""
 
 LINEUP_ITEM = "LINEUP"
 """The item type that moves a player between slots."""
@@ -310,7 +308,7 @@ async def write_lineup(
             "isLeagueManager": False,
             "teamId": team_id,
             "memberId": member_id,
-            "type": ROSTER_TRANSACTION,
+            "type": ROSTER_CHANGE,
             "executionType": "EXECUTE",
             "scoringPeriodId": scoring_period,
             "items": [
@@ -597,7 +595,6 @@ beside him. It refuses one carrying a drop alone, which goes as a `ROSTER`
 transaction instead."""
 
 ADD_ITEM = "ADD"
-DROP_ITEM = "DROP"
 
 OFF_ROSTER_SLOT = -1
 """ESPN's slot id for the side of an add or a drop that is on no roster."""
@@ -708,7 +705,7 @@ def _move_items(team_id: int, move: RosterMove) -> list[dict[str, int | str | No
         items.append(
             {
                 "playerId": move.drop,
-                "type": DROP_ITEM,
+                "type": DROPPED,
                 "fromTeamId": team_id,
                 "toTeamId": FREE_AGENCY,
                 "fromLineupSlotId": move.drop_from_slot_id,
@@ -785,7 +782,7 @@ async def write_roster_move(
         http,
         operation=ROSTER_MOVE,
         transaction_type=(
-            ROSTER_TRANSACTION if move.add is None else FREE_AGENT_TRANSACTION
+            ROSTER_CHANGE if move.add is None else FREE_AGENT_TRANSACTION
         ),
         season=season,
         league_id=league_id,
@@ -883,7 +880,7 @@ async def plan_claim_order(
     fresh here: a list leaving one out would give two claims the same place,
     and one naming a claim since processed or withdrawn orders nothing.
     """
-    pending = await read_pending_transactions(
+    pending = await read_ordered_pending_transactions(
         http, season=season, league_id=league_id, max_age=BEFORE_WRITE_MAX_AGE
     )
     held = {

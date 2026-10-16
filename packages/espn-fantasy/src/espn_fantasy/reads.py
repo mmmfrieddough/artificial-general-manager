@@ -494,12 +494,38 @@ async def read_pending_transactions(
     empty result is the one dependable sign that nothing is outstanding, the
     history view having left every resolved record reading as pending.
     """
+    return await _pending(http, season, league_id, max_age, "mPendingTransactions")
+
+
+async def read_ordered_pending_transactions(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    max_age: float = DEFAULT_MAX_AGE,
+) -> tuple[Transaction, ...]:
+    """As `read_pending_transactions`, with each claim's place in its team's order.
+
+    Asking for the teams beside it is what makes ESPN fill the place in; the
+    pending view alone reports none. It is the larger request, so only a
+    reader of the order makes it.
+    """
+    return await _pending(
+        http, season, league_id, max_age, ["mPendingTransactions", "mTeam"]
+    )
+
+
+async def _pending(
+    http: EspnHttpClient,
+    season: int,
+    league_id: int,
+    max_age: float,
+    views: str | list[str],
+) -> tuple[Transaction, ...]:
     answer = await http.get_json(
         operation=PENDING_TRANSACTIONS,
         url=_league_url(season, league_id),
-        # The teams view is what makes ESPN fill in each claim's place in its
-        # team's order; without it every claim reports none.
-        params={"view": ["mPendingTransactions", "mTeam"]},
+        params={"view": views},
         max_age=max_age,
     )
     return _parsed(PENDING_TRANSACTIONS, answer.payload, parse_pending_transactions)

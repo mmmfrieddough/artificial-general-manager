@@ -68,7 +68,9 @@ an uphold are absent because each repeats the offer's own items while refusing
 it, and a lineup change is absent because it moves nobody."""
 
 ROSTER_CHANGE = "ROSTER"
-"""The stage a lineup change is filed under, and a drop with no add beside it."""
+"""The stage a lineup change inside the period being played is filed under, and
+a drop with no add beside it. A period past the one the league is on is a
+`FUTURE_ROSTER` instead."""
 
 DROPPED = "DROP"
 

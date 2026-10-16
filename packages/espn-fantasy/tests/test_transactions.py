@@ -5,7 +5,12 @@ from typing import Any
 import httpx
 import pytest
 from conftest import SWID, FakeClock, build_client
-from espn_fantasy import read_pending_transactions, read_transactions, resolutions
+from espn_fantasy import (
+    read_ordered_pending_transactions,
+    read_pending_transactions,
+    read_transactions,
+    resolutions,
+)
 from espn_fantasy.transactions import (
     LEAGUE_PROCESSOR_MEMBER,
     parse_pending_transactions,
@@ -219,9 +224,26 @@ async def test_the_pending_read_asks_the_league_rather_than_the_sub_resource() -
 
     (request,) = seen
     assert request.url.path.endswith("/seasons/2026/segments/0/leagues/9998887")
-    # Without the teams view ESPN reports no claim's place in its team's order.
-    assert request.url.params.get_list("view") == ["mPendingTransactions", "mTeam"]
+    assert request.url.params.get("view") == "mPendingTransactions"
     assert outstanding == ()
+
+
+async def test_the_ordered_read_asks_for_the_teams_beside_the_pending_view() -> None:
+    # Without the teams view ESPN reports no claim's place in its team's order.
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"pendingTransactions": [], "teams": []})
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        await read_ordered_pending_transactions(http, season=2026, league_id=9998887)
+    finally:
+        await http.aclose()
+
+    (request,) = seen
+    assert request.url.params.get_list("view") == ["mPendingTransactions", "mTeam"]
 
 
 def test_a_pending_claim_carries_its_place_and_a_history_record_none() -> None:
