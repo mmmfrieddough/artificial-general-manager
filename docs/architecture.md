@@ -350,7 +350,6 @@ openclaw/workspace/
 │   └── explicitly-triggered-do-dont-cases.md
 └── skills/
     ├── audit_lineup/SKILL.md
-    ├── emergency_lineup/SKILL.md
     ├── waiver_review/SKILL.md
     ├── find_trades/SKILL.md
     ├── evaluate_trade/SKILL.md

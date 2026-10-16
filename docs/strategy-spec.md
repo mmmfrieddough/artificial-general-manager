@@ -1051,10 +1051,7 @@ Each contract below is the required content of, or input to, its named skill.
 The skill may be generated from this source, but the deployed agent receives
 the procedure automatically when the skill is invoked.
 
-### STR-SKILL-LINEUP — `audit_lineup` and `emergency_lineup`
-
-Both entry points share one procedure. Emergency mode changes urgency and
-notification behavior, not start/sit strategy.
+### STR-SKILL-LINEUP — `audit_lineup`
 
 **Triggers:** owner request; the lineup check before each group of kickoffs;
 roster, projection, availability, eligibility, schedule, or lock change;
@@ -1473,7 +1470,7 @@ notification and action policy.
 5. Identify current material effect on lineups, recommendations, approvals,
    acquisitions, trades, coverage, deadlines, jobs, phase, and expectations.
 6. Route the smallest workflow:
-   - starter/lock-sensitive status → lineup or emergency lineup;
+   - starter/lock-sensitive status → lineup;
    - acquisition availability/result → acquisition;
    - exact trade offer/lifecycle → exact trade evaluation;
    - completed owner roster transformation → lineup plus bounded weekly impact;
@@ -1946,7 +1943,7 @@ The following remain open in `docs/open-questions.md`:
 | Multi-game availability conversion | ESPN published projection guide, July 31 2026 capture; injury-predictability literature; the in-season change of the season projection observed September 29, 2026 in `docs/research/espn-read-capability-matrix.md` §11.10 | ADR 0033; ADR 0011; Product WF-06 and `FR-REASON-018`; `OQ-ESPN-03`; RM-02 |
 | Upside holds (STR-PRIN-06, STR-WF-ROSTER) | Newly authored October 3, 2026 from `docs/research/espn-projection-movement.md`; the claim tiebreak is a judgement about the market, not measured; the free-pool comparison and the league-first claim judgement added October 14, 2026 from an owner review of a declined swap | ADR 0011; ADR 0033 |
 | Shared and acquisition procedures | July 2026 design sessions | Product WF-04; Architecture §§3.4–3.5 |
-| Lineup procedure | July 2026 design sessions | Product WF-02/WF-03; Roadmap §1 |
+| Lineup procedure | July 2026 design sessions | Product WF-02; Roadmap §1 |
 | Weekly plan and scheduler reconciliation | July 2026 design sessions | Product WF-07/WF-09 and §5.8; Architecture §§5.5–5.6; ADR 0016 |
 | Trade procedures | July 2026 design sessions | Product WF-05/WF-06; Open questions OQ-TRADE-01/02 |
 | Conduct classification, veto tactics, and proposal volume | `docs/research/fantasy-dirty-tactics.md` (August 15, 2026) | ADR 0038; `docs/conduct-policy.md`; Product §5.6 `FR-AUTO-015`–`018`, `FR-AUTO-028`–`030`, WF-11, `FR-WRITE-015`, `FR-READ-012`; Architecture §5.3; `OQ-ESPN-06`, `OQ-CONDUCT-02` |

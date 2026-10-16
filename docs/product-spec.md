@@ -117,22 +117,8 @@ The initial product does not target multiple end users, multiple owners, or a pu
    meaningful changes.
 7. If the action is not allowlisted for autonomy, describe the exact move and
    obtain conversational approval.
-8. Reload relevant state immediately before a write and avoid applying a
-   materially stale recommendation.
-
-### WF-03 — Emergency lineup review
-
-This is an urgent entry mode over the same lineup procedure as WF-02:
-
-1. React to an out, inactive, or late-breaking starter concern.
-2. Establish current affected state immediately.
-3. Check locks, hard availability, legal replacements, and the earliest
-   consequential fallback deadline.
-4. Favor speed, preserve the best legal fallback, and provide an exact
-   recommendation without inventing a projection adjustment.
-5. Act autonomously only if the committed policy explicitly allows the case;
-   otherwise request approval.
-6. Revalidate and verify any resulting write.
+8. Reload relevant state immediately before a write, avoid applying a
+   materially stale recommendation, and verify the write afterwards.
 
 ### WF-04 — Waiver and free-agent review
 
@@ -1166,10 +1152,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   important rationale must be present in repository-controlled persistent
   context. Complete repeatable procedures and workflow-specific strategy must
   be supplied automatically by the invoked skill.
-- Initial named workflows must include `audit_lineup`,
-  `emergency_lineup`, `waiver_review`, `find_trades`, `evaluate_trade`,
-  `weekly_plan`, `league_event_review`, and `owner_setup`. Underscores are
-  required because the Telegram command surface rejects hyphens.
+- Initial named workflows must include `audit_lineup`, `waiver_review`,
+  `find_trades`, `evaluate_trade`, `weekly_plan`, `league_event_review`, and
+  `owner_setup`. Underscores are required because the Telegram command surface
+  rejects hyphens.
 - Each skill must declare whether it is user-invocable.
   `league_event_review` and `scheduled_jobs` are not: the first consumes an
   event message and the second is internal. Both remain invocable by the
