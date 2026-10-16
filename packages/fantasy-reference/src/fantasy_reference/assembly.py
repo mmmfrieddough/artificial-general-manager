@@ -404,7 +404,12 @@ async def assemble(
     pending = await _dataset(
         notes,
         "outstanding transactions",
-        lambda age: read_pending_transactions(http, **where, max_age=age),
+        lambda age: read_pending_transactions(
+            http,
+            season=installation.season,
+            league_id=installation.league_id,
+            max_age=age,
+        ),
         LIVE,
     )
     history = await _dataset(

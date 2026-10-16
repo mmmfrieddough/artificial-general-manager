@@ -498,7 +498,7 @@ endpoint.
 
 - Adjust the owner's lineup using semantic, typed operations.
 - Add a free agent, drop a player, or perform an add/drop where league rules permit.
-- Submit waiver claims and FAAB bids where league rules permit.
+- Submit waiver claims and FAAB bids where league rules permit, and cancel or reorder the owner's pending claims.
 - Propose, cancel, accept, and reject trades where ESPN exposes those actions.
 - Cast a trade-review vote on a trade between other teams
   where the league's configured review mode is a league vote. This is the first
@@ -508,7 +508,7 @@ endpoint.
   §4.1 gate, a read of third-party pending trades, and a deadline-bound
   decision point derived from the trade's published processing deadline. Where the configured mode is
   commissioner review or no review, the capability is absent rather than idle.
-- Potential later actions may include reordering or canceling waiver claims and modifying trades; these are not initial requirements.
+- Potential later actions may include modifying trades; this is not an initial requirement.
 - League administration is permanently outside the write
   surface. The product writes the owner's own team and nothing else: no league
   settings, no draft settings including `date` and `availableDate`, no draft
@@ -543,6 +543,8 @@ espn_drop_player
 espn_add_drop
 espn_submit_waiver_claim
 espn_submit_faab_claim
+espn_cancel_waiver_claim
+espn_reorder_waiver_claims
 espn_propose_trade
 espn_cancel_trade
 espn_accept_trade
@@ -550,7 +552,7 @@ espn_reject_trade
 espn_vote_on_trade
 ```
 
-Potential later semantic operations are `espn_reorder_waiver_claims`, `espn_modify_trade`, and `espn_cancel_waiver_claim`; their presence here does not move them into the initial release.
+A potential later semantic operation is `espn_modify_trade`; its presence here does not move it into the initial release.
 
 ### 5.4 Reasoning and deterministic tools
 

@@ -60,6 +60,22 @@ def test_only_a_player_changing_hands_reaches_the_tape() -> None:
     }
 
 
+def test_a_drop_with_no_add_reaches_the_tape_under_the_lineup_change_s_type() -> None:
+    tape = material(
+        [
+            filed(
+                "drop",
+                move(DROPPED, action="DROP", sender=1, receiver=0),
+                stage="ROSTER",
+                at=RECENTLY,
+            )
+        ],
+        now=RUN_AT,
+    )
+
+    assert [event.items[0].player_id for event in tape.events] == [DROPPED]
+
+
 def test_a_refused_trade_is_not_a_completed_one() -> None:
     """A decline and a veto each repeat the offer's own items while refusing
     it, and each carries an executed status while the offer it answers stays

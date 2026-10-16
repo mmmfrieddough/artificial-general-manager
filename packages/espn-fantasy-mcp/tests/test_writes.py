@@ -7,16 +7,19 @@ from typing import Literal
 import httpx
 import pytest
 from espn_fantasy import (
+    AcquisitionWriteRefusal,
     BoardWriteRefusal,
     EspnCredentials,
     LineupMove,
     LineupWriteRefusal,
+    RosterMove,
     TradeItem,
     TradeWriteRefusal,
 )
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from espn_fantasy_mcp.writes import (
     WRITE_MODE_VARIABLE,
+    AcquisitionWrite,
     BoardWrite,
     LineupWrite,
     TradeWrite,
@@ -24,8 +27,10 @@ from espn_fantasy_mcp.writes import (
     configured_write_mode,
     submit_draft_board,
     submit_lineup,
+    submit_roster_move,
     submit_trade_answer,
     submit_trade_proposal,
+    submit_waiver_claim,
 )
 from synthetic import league_body, roster_body, rosters_body
 
@@ -457,3 +462,168 @@ async def test_a_failure_espn_reports_inside_a_success_is_refused_not_unknown() 
         reason=TradeWriteRefusal.UNCLASSIFIED,
         detail="ESPN filed the write FAILED_INVALIDPLAYER",
     )
+
+
+ON_WAIVERS = 4372016
+SWAP = RosterMove(add=ON_WAIVERS, drop=16800, drop_from_slot_id=20)
+
+
+def acquisition_handler(
+    write: httpx.Response, *, uses_budget: bool = False
+) -> MockHandler:
+    """The reads an add, a drop or a claim takes, and one answer to the write."""
+    league = league_body(
+        scoring_period=5,
+        lineup_slot_counts={"0": 1, "2": 1, "20": 5},
+        uses_budget=uses_budget,
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method != "GET":
+            return write
+        if request.url.params.get("view") == "mRoster":
+            return httpx.Response(200, json=ROSTER_BODY)
+        return httpx.Response(200, json=league)
+
+    return handler
+
+
+def acquisition_reads_only(request: httpx.Request) -> httpx.Response:
+    if request.method != "GET":
+        raise AssertionError("a write left the process")
+    return acquisition_handler(httpx.Response(500))(request)
+
+
+async def move_roster(handler: MockHandler, mode: WriteMode) -> AcquisitionWrite:
+    http = build_client(handler)
+    try:
+        return await submit_roster_move(
+            http,
+            season=2026,
+            league_id=9998887,
+            team_id=4,
+            member_id="{SWID}",
+            add=ON_WAIVERS,
+            drop=16800,
+            mode=mode,
+        )
+    finally:
+        await http.aclose()
+
+
+async def claim(
+    handler: MockHandler, mode: WriteMode, bid: int | None = None
+) -> AcquisitionWrite:
+    http = build_client(handler)
+    try:
+        return await submit_waiver_claim(
+            http,
+            season=2026,
+            league_id=9998887,
+            team_id=4,
+            member_id="{SWID}",
+            add=ON_WAIVERS,
+            drop=16800,
+            bid=bid,
+            mode=mode,
+        )
+    finally:
+        await http.aclose()
+
+
+@pytest.mark.anyio
+async def test_a_disabled_installation_moves_and_claims_nobody_and_reads_nothing() -> (
+    None
+):
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("a request left the process")
+
+    nothing = AcquisitionWrite(outcome="not_submitted", reason="disabled")
+    assert await move_roster(handler, "disabled") == nothing
+    assert await claim(handler, "disabled") == nothing
+
+
+@pytest.mark.anyio
+async def test_a_dry_run_reports_the_move_and_the_claim_it_would_have_sent() -> None:
+    planned = AcquisitionWrite(outcome="not_submitted", move=SWAP, reason="dry_run")
+    assert await move_roster(acquisition_reads_only, "dry_run") == planned
+    assert await claim(acquisition_reads_only, "dry_run") == planned
+
+
+@pytest.mark.anyio
+async def test_an_accepted_move_carries_what_espn_filed_it_under() -> None:
+    moved = await move_roster(
+        acquisition_handler(httpx.Response(200, json=FILED | {"status": "EXECUTED"})),
+        "enabled",
+    )
+
+    assert moved == AcquisitionWrite(
+        outcome="accepted", move=SWAP, transaction_id=FILED["id"]
+    )
+
+
+@pytest.mark.anyio
+async def test_a_refused_claim_names_the_condition_and_carries_espn_s_words() -> None:
+    refused = await claim(
+        acquisition_handler(
+            httpx.Response(
+                409,
+                json={
+                    "messages": ["Jaylen Waddle is not on waivers"],
+                    "details": [{"type": "TRAN_PLAYER_NOT_WAIVERS"}],
+                },
+            )
+        ),
+        "enabled",
+    )
+
+    assert refused == AcquisitionWrite(
+        outcome="refused",
+        move=SWAP,
+        reason=AcquisitionWriteRefusal.NOT_ON_WAIVERS,
+        detail="Jaylen Waddle is not on waivers",
+    )
+
+
+@pytest.mark.anyio
+async def test_a_move_that_never_got_an_answer_is_not_reported_as_failed() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method != "GET":
+            raise httpx.ReadTimeout("gave up waiting")
+        return acquisition_reads_only(request)
+
+    assert await move_roster(handler, "enabled") == AcquisitionWrite(
+        outcome="unacknowledged", move=SWAP
+    )
+
+
+@pytest.mark.anyio
+async def test_a_claim_without_a_bid_where_the_league_bids_is_refused_unsent() -> None:
+    with pytest.raises(ValueError, match="names a bid"):
+        await claim(
+            acquisition_handler(httpx.Response(500), uses_budget=True), "enabled"
+        )
+
+
+@pytest.mark.anyio
+async def test_a_bid_where_the_league_has_no_budget_is_refused_unsent() -> None:
+    with pytest.raises(ValueError, match="carries no bid"):
+        await claim(acquisition_handler(httpx.Response(500)), "enabled", bid=7)
+
+
+@pytest.mark.anyio
+async def test_a_claim_in_a_league_without_waivers_is_refused_unsent() -> None:
+    # ESPN keeps the budget populated in a league that never claims, so it is
+    # not what says whether a claim exists here.
+    league = league_body(
+        scoring_period=5, lineup_slot_counts={"0": 1, "20": 5}, uses_budget=True
+    )
+    league["settings"]["acquisitionSettings"]["acquisitionType"] = "FREEAGENCY"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method != "GET":
+            raise AssertionError("a write left the process")
+        return httpx.Response(200, json=league)
+
+    with pytest.raises(ValueError, match="runs no waivers"):
+        await claim(handler, "enabled", bid=7)

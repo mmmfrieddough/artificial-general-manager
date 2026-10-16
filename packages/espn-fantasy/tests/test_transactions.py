@@ -5,7 +5,11 @@ from typing import Any
 import httpx
 import pytest
 from conftest import SWID, FakeClock, build_client
-from espn_fantasy import read_pending_transactions, read_transactions, resolutions
+from espn_fantasy import (
+    read_pending_transactions,
+    read_transactions,
+    resolutions,
+)
 from espn_fantasy.transactions import (
     LEAGUE_PROCESSOR_MEMBER,
     parse_pending_transactions,
@@ -221,6 +225,40 @@ async def test_the_pending_read_asks_the_league_rather_than_the_sub_resource() -
     assert request.url.path.endswith("/seasons/2026/segments/0/leagues/9998887")
     assert request.url.params.get("view") == "mPendingTransactions"
     assert outstanding == ()
+
+
+async def test_claim_order_is_read_by_asking_for_the_teams_beside_pending() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"pendingTransactions": [], "teams": []})
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        await read_pending_transactions(
+            http, season=2026, league_id=9998887, claim_order=True
+        )
+    finally:
+        await http.aclose()
+
+    (request,) = seen
+    assert request.url.params.get_list("view") == ["mPendingTransactions", "mTeam"]
+
+
+def test_a_pending_claim_carries_its_place_and_a_history_record_none() -> None:
+    (claimed,) = parse_pending_transactions(
+        {
+            "pendingTransactions": [
+                record_body("claim", "WAIVER", status="PENDING", subOrder=2)
+            ]
+        }
+    )
+    (filed,) = parse_transactions(
+        {"transactions": [record_body("claim", "WAIVER", status="PENDING")]}
+    )
+
+    assert (claimed.claim_order, filed.claim_order) == (2, None)
 
 
 async def test_a_past_period_is_asked_for_by_name_and_the_current_one_is_not() -> None:

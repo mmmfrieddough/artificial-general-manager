@@ -1133,7 +1133,7 @@ previously guessed at as `id`:
 | Decline an offer | `TRADE_DECLINE` | `relatedTransactionId`, optional `comment` | yes |
 | Offer a trade | `TRADE_PROPOSAL` | one `TRADE` item per player, each naming both teams | yes, §7.3.2 |
 | Withdraw your own offer | `TRADE_PROPOSAL` | `relatedTransactionId`, `executionType: CANCEL` | yes, §7.3.1 |
-| Cancel a waiver claim | `WAIVER` | `relatedTransactionId`, `executionType: CANCEL` | no |
+| Cancel a waiver claim | `WAIVER` | `relatedTransactionId`, `executionType: CANCEL` | yes, §7.7, §7.10 |
 | League manager approves | `TRADE_UPHOLD` | `relatedTransactionId`, `isLeagueManager: true`, the commissioner's own `teamId` | yes, §7.9.3 |
 | Vote to approve | `TRADE_UPHOLD` | `relatedTransactionId`, `isLeagueManager: false`, or acting as another team's owner | yes, §7.9.2 |
 | Vote to veto | `TRADE_VETO` | `relatedTransactionId`, optional `comment` | yes, §7.5 |
@@ -1800,6 +1800,43 @@ in review with its tally unchanged:
 So once an offer is accepted, a party's only exit is a veto, as §7.6 found for
 the accepting side and this for the proposer. It ends the trade alone only
 where the league needs a single veto.
+
+### 7.10 A team's claims in order, and reordering them
+
+**Observed on October 16, 2026**, against `2078126874` at `scoringPeriodId` 6,
+between 12:52 and 12:54 AM EDT, from team 4 on the manager account. Three, then
+two, `WAIVER` claims with no drop and `bidAmount: 0` were filed, read, reordered
+and cancelled, leaving nothing pending.
+
+**Each claim has a place in its team's order, and only one read reports it.**
+The write answers with `subOrder` 1, 2, 3 in filing order. `mPendingTransactions`
+alone returns every claim with `subOrder: null`, in an order matching neither
+filing nor priority, which is what `docs/research/espn-waiver-processing.md` §1
+saw. The same league address asked for `mPendingTransactions` and `mTeam`
+together returns the same claims with `subOrder` filled in. The team address
+`/teams/4?view=mPendingTransactions` returned no claims at all.
+
+**Reordering is one `POST` of the whole order to the team's pending claims.**
+From the client bundle, then exercised:
+
+```
+POST {WRITES}/…/leagues/2078126874/teams/4/pendingTransactions
+[{"id": "<second claim>", "subOrder": 1}, {"id": "<first claim>", "subOrder": 2}]
+→ 200, an array of the claims in their new places, each carrying `subOrder`
+  and its items but no `id`
+```
+
+The combined read then reported the two claims swapped.
+
+**Cancelling a claim moves the ones behind it up.** With the claims at 1 and 2,
+cancelling the one at 1 left the other reading `subOrder: 1`.
+
+**From the client bundle, not exercised:** a pending claim's bid is changed by a
+`POST` of `{"bidAmount": n}` to
+`{WRITES}/…/leagues/{id}/teams/{teamId}/pendingTransactions/{transactionId}`,
+and on removing a claim the client renumbers only the claims sharing its bid,
+which suggests that in a league that bids, `subOrder` orders claims of equal
+bid rather than every claim.
 
 ## 8. The activity feed
 

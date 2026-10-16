@@ -722,7 +722,7 @@ def test_the_owners_own_moves_are_marked_and_a_team_is_named() -> None:
 
 
 PENDING = [
-    claim(),
+    claim() | {"subOrder": 1},
     record(
         "offer",
         "TRADE_PROPOSAL",
@@ -733,6 +733,21 @@ PENDING = [
         expirationDate=epoch(OFFER_LAPSES),
     ),
 ]
+
+
+def test_a_drop_with_no_add_is_a_roster_move_and_not_a_lineup_change() -> None:
+    lone_drop = record(
+        "drop",
+        "ROSTER",
+        at=ADDED_AT,
+        items=[item(DROPPED, "DROP", sender=TEAM_ID, receiver=0, from_slot=BENCH)],
+    )
+    history = {CURRENT_WEEK: [LINEUP_CHANGE, lone_drop]}
+
+    (dropped,) = activity(history)
+
+    assert (dropped["transaction_id"], dropped["kind"]) == ("drop", "add_drop")
+    assert [row["kind"] for row in activity(history, kinds=["lineup"])] == ["lineup"]
 
 
 def outstanding(*, uses_budget: bool = False) -> Any:
@@ -771,6 +786,12 @@ def test_each_outstanding_record_says_when_espn_acts_on_it() -> None:
         None,
         stamp(OFFER_LAPSES),
     )
+
+
+def test_a_claim_says_where_it_stands_among_its_team_s_own() -> None:
+    claimed, offered = outstanding()
+
+    assert (claimed["claim_order"], offered["claim_order"]) == (1, None)
 
 
 def test_each_outstanding_move_keeps_its_player_and_direction() -> None:
