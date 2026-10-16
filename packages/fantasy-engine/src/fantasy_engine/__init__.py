@@ -99,6 +99,14 @@ from .scarcity import (
     select_survey_rows,
     team_coverage,
 )
+from .schedule_strength import (
+    SCHEDULE_FORMULA_VERSION,
+    AllPlayRecord,
+    Meeting,
+    OpponentStrength,
+    ScheduleStanding,
+    schedule_strength,
+)
 from .starter_line import (
     UNPROJECTED,
     LineCandidate,
@@ -150,9 +158,11 @@ from .trade_search import (
 __all__ = [
     "FORMULA_VERSION",
     "NEAR_MISS",
+    "SCHEDULE_FORMULA_VERSION",
     "SURPLUS_FLOOR",
     "UNPROJECTED",
     "WORKING_BOUNDS",
+    "AllPlayRecord",
     "AvailablePlayer",
     "BaselineError",
     "BindingDeadline",
@@ -181,7 +191,9 @@ __all__ = [
     "LineupProblem",
     "LineupValidation",
     "LockState",
+    "Meeting",
     "Move",
+    "OpponentStrength",
     "OptimalLineup",
     "PackageSearch",
     "PackageSide",
@@ -207,6 +219,7 @@ __all__ = [
     "Scenario",
     "ScenarioComparison",
     "ScenarioOutcome",
+    "ScheduleStanding",
     "SearchBounds",
     "SearchSide",
     "SearchTally",
@@ -256,6 +269,7 @@ __all__ = [
     "refuse_unsupported_board_lineup",
     "required_starts",
     "resolve_claim_allocation",
+    "schedule_strength",
     "season_value",
     "select_survey_rows",
     "simulate_roster_change",
