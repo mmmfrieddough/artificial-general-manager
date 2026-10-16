@@ -233,6 +233,13 @@ _gateway kind subject:
                     return frame.get("payload")
 
 
+    async def after(socket, key):
+        """What the transcript holds after the message sent under `key`, each with its run."""
+        messages = (await request(socket, "chat.history", {"sessionKey": "main", "limit": 200}))["messages"]
+        asked = [i for i, message in enumerate(messages) if message.get("idempotencyKey") == f"{key}:user"]
+        return [(message, (message.get("__openclaw") or {}).get("runId")) for message in messages[asked[-1] + 1:]] if asked else []
+
+
     async def main():
         async with connect(os.environ["OPENCLAW_GATEWAY_URL"], max_size=None) as socket:
             await request(socket, "connect", {
@@ -244,25 +251,34 @@ _gateway kind subject:
                 "scopes": ["operator.admin"],
                 "auth": {"token": os.environ["OPENCLAW_GATEWAY_TOKEN"]},
             })
-            sent = await request(socket, "chat.send", {
+            key = f"message:{uuid.uuid4()}"
+            await request(socket, "chat.send", {
                 "sessionKey": "main",
                 "message": sys.argv[1],
                 # Makes the turn the owner's Telegram message; without `deliver`
                 # the reply is not sent to Telegram.
                 "originatingChannel": "telegram",
                 "originatingTo": os.environ["AGM_OWNER_TELEGRAM_ID"],
-                "idempotencyKey": f"message:{uuid.uuid4()}",
+                "idempotencyKey": key,
             })
-            run_id = sent["runId"]
-            await request(socket, "agent.wait", {"runId": run_id, "timeoutMs": 600_000}, seconds=630)
-            history = await request(socket, "chat.history", {"sessionKey": "main", "limit": 50})
-        replies = [
-            block["text"]
-            for message in history["messages"]
-            if message.get("role") == "assistant" and (message.get("__openclaw") or {}).get("runId") == run_id
-            for block in message.get("content") or []
-            if isinstance(block, dict) and block.get("type") == "text"
-        ]
+            # A message sent while a turn runs is answered by that turn or a later
+            # one, not under the run id chat.send returns, so the reply is followed
+            # from the message itself, which the transcript keys by ours.
+            async with asyncio.timeout(630):
+                answering = None
+                while answering is None:
+                    await asyncio.sleep(2)
+                    answering = next((run for _, run in await after(socket, key) if run), None)
+                await request(socket, "agent.wait", {"runId": answering, "timeoutMs": 600_000}, seconds=630)
+                reply = await after(socket, key)
+        # A later message folded into the same turn is answered after this one,
+        # unless the turn reached both before replying to either.
+        replies = []
+        for message, run in reply:
+            if message.get("role") == "user" and replies:
+                break
+            if run == answering and message.get("role") == "assistant":
+                replies.extend(block["text"] for block in message.get("content") or [] if isinstance(block, dict) and block.get("type") == "text")
         print(replies[-1] if replies else "(no reply)")
 
 
