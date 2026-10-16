@@ -710,7 +710,6 @@ class ClaimsResult:
 
     outcome: WriteOutcome
     transaction_id: str | None
-    order: tuple[str, ...]
     reason: AcquisitionWriteReason | None
     detail: str | None
 
@@ -3434,7 +3433,6 @@ def build_server(
         return ClaimsResult(
             outcome=write.outcome,
             transaction_id=write.transaction_id,
-            order=write.order,
             reason=write.reason,
             detail=write.detail,
         )
@@ -3495,9 +3493,9 @@ def build_server(
         This is for a league without a budget, and is refused in one that bids:
         how ESPN orders claims beside their bids is not established.
 
-        `order` is the order sent, and a dry run reports it having sent
-        nothing. ESPN does not echo the ids back, so settle what it stored from
-        `claim_order` in `espn_get_pending_transactions`.
+        A dry run checks the list the same way and sends nothing. ESPN does
+        not echo the ids back, so settle what it stored from `claim_order` in
+        `espn_get_pending_transactions`.
 
         Four outcomes come back and they ask different things of you:
 

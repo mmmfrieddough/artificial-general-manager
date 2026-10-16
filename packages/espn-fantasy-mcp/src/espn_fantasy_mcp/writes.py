@@ -20,12 +20,12 @@ from espn_fantasy import (
     TradeWriteRefusal,
     answer_trade,
     cancel_waiver_claim,
+    check_claim_order,
     classify_acquisition_write_refusal,
     classify_board_write_refusal,
     classify_lineup_write_refusal,
     classify_trade_write_refusal,
     file_waiver_claim,
-    plan_claim_order,
     plan_lineup_change,
     plan_roster_move,
     plan_trade,
@@ -356,10 +356,6 @@ class AcquisitionWrite:
     detail: str | None = None
     """ESPN's own words for a refusal."""
 
-    order: tuple[str, ...] = ()
-    """The team's pending claims, first tried first, as a reorder sends them.
-    Empty on every other write."""
-
 
 async def submit_roster_move(
     http: EspnHttpClient,
@@ -527,7 +523,7 @@ async def submit_claim_order(
                 "this league bids for players, and how ESPN orders claims "
                 "beside their bids is not established, so this sets no order"
             )
-        order = await plan_claim_order(
+        await check_claim_order(
             http,
             season=season,
             league_id=league_id,
@@ -537,16 +533,15 @@ async def submit_claim_order(
     except EspnCooldownError:
         return AcquisitionWrite(outcome="not_submitted", reason="cooling_down")
     if mode == "dry_run":
-        return AcquisitionWrite(outcome="not_submitted", order=order, reason=mode)
+        return AcquisitionWrite(outcome="not_submitted", reason=mode)
     return await _acquired(
         write_claim_order(
             http,
             season=season,
             league_id=league_id,
             team_id=team_id,
-            transaction_ids=order,
-        ),
-        order=order,
+            transaction_ids=transaction_ids,
+        )
     )
 
 
@@ -554,26 +549,22 @@ async def _acquired(
     write: Coroutine[None, None, str | None],
     *,
     move: RosterMove | None = None,
-    order: tuple[str, ...] = (),
 ) -> AcquisitionWrite:
     try:
         filed = await write
     except EspnCooldownError:
         return AcquisitionWrite(
-            outcome="not_submitted", move=move, order=order, reason="cooling_down"
+            outcome="not_submitted", move=move, reason="cooling_down"
         )
     except EspnStatusError as refusal:
         return AcquisitionWrite(
             outcome="refused",
             move=move,
-            order=order,
             reason=classify_acquisition_write_refusal(refusal),
             detail=refusal.detail,
         )
     except EspnUnavailableError:
         # ESPN committing a write the client stopped waiting for has been
         # observed.
-        return AcquisitionWrite(outcome="unacknowledged", move=move, order=order)
-    return AcquisitionWrite(
-        outcome="accepted", move=move, order=order, transaction_id=filed
-    )
+        return AcquisitionWrite(outcome="unacknowledged", move=move)
+    return AcquisitionWrite(outcome="accepted", move=move, transaction_id=filed)

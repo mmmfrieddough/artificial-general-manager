@@ -10,9 +10,9 @@ from espn_fantasy import (
     AcquisitionWriteRefusal,
     RosterMove,
     cancel_waiver_claim,
+    check_claim_order,
     classify_acquisition_write_refusal,
     file_waiver_claim,
-    plan_claim_order,
     plan_roster_move,
     write_claim_order,
     write_roster_move,
@@ -280,10 +280,10 @@ def pending(*claims: dict[str, object]) -> MockHandler:
     )
 
 
-async def order(handler: MockHandler, transaction_ids: list[str]) -> tuple[str, ...]:
+async def order(handler: MockHandler, transaction_ids: list[str]) -> None:
     http = build_client(handler, clock=FakeClock())
     try:
-        return await plan_claim_order(
+        await check_claim_order(
             http,
             season=SEASON,
             league_id=LEAGUE_ID,
@@ -294,14 +294,12 @@ async def order(handler: MockHandler, transaction_ids: list[str]) -> tuple[str, 
         await http.aclose()
 
 
-async def test_an_order_naming_each_of_the_team_s_claims_once_is_kept_as_given() -> (
-    None
-):
+async def test_an_order_naming_each_of_the_team_s_claims_once_passes() -> None:
     claims = pending(
         claim_body(FIRST), claim_body(SECOND), claim_body(THEIRS, team_id=1)
     )
 
-    assert await order(claims, [SECOND, FIRST]) == (SECOND, FIRST)
+    await order(claims, [SECOND, FIRST])
 
 
 async def test_an_order_leaving_a_claim_out_is_refused() -> None:

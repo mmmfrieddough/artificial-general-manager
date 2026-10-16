@@ -95,6 +95,15 @@ def submitted(tool: str, handler: MockHandler, **arguments: Any) -> tuple[Any, A
     return json.loads(write.content), result.structured_content
 
 
+def unsent(handler: MockHandler) -> MockHandler:
+    def reading(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            raise AssertionError("a write left the process")
+        return handler(request)
+
+    return reading
+
+
 OWEN = {"player_id": HELD, "name": "Owen Ours", "position": "RB", "pro_team": "KC"}
 FRED = {"player_id": FREE, "name": "Fred Free", "position": "WR", "pro_team": "KC"}
 
@@ -176,15 +185,8 @@ def test_a_faab_claim_carries_its_bid_in_a_league_with_a_budget() -> None:
 def test_a_claim_sent_to_the_tool_for_the_other_kind_of_league_is_refused(
     tool: str, uses_budget: bool, arguments: dict[str, int]
 ) -> None:
-    handler = league(uses_budget=uses_budget)
-
-    def unsent(request: httpx.Request) -> httpx.Response:
-        if request.method == "POST":
-            raise AssertionError("a write left the process")
-        return handler(request)
-
     with pytest.raises(ToolError, match="this league"):
-        call(tool, unsent, player_id=FREE, **arguments)
+        call(tool, unsent(league(uses_budget=uses_budget)), player_id=FREE, **arguments)
 
 
 @pytest.mark.parametrize(
@@ -272,7 +274,6 @@ def test_a_claim_is_withdrawn_by_its_own_id() -> None:
     assert result == {
         "outcome": "accepted",
         "transaction_id": FILED,
-        "order": [],
         "reason": None,
         "detail": None,
     }
@@ -287,20 +288,17 @@ def test_a_reorder_sends_every_claim_in_its_new_place() -> None:
     )
 
     assert sent == [{"id": SECOND, "subOrder": 1}, {"id": FIRST, "subOrder": 2}]
-    assert (result["outcome"], result["order"]) == ("accepted", [SECOND, FIRST])
+    assert result["outcome"] == "accepted"
 
 
 @pytest.mark.usefixtures("configured")
 def test_a_reorder_leaving_a_claim_out_is_refused_before_anything_is_sent() -> None:
-    handler = claims_pending()
-
-    def unsent(request: httpx.Request) -> httpx.Response:
-        if request.method == "POST":
-            raise AssertionError("a write left the process")
-        return handler(request)
-
     with pytest.raises(ToolError, match="leaves out"):
-        call("espn_reorder_waiver_claims", unsent, transaction_ids=[SECOND])
+        call(
+            "espn_reorder_waiver_claims",
+            unsent(claims_pending()),
+            transaction_ids=[SECOND],
+        )
 
 
 @pytest.mark.usefixtures("configured")
@@ -308,18 +306,14 @@ def test_a_reorder_dry_run_checks_the_order_and_sends_nothing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv(WRITE_MODE_VARIABLE, "dry-run")
-    handler = claims_pending()
-
-    def unsent(request: httpx.Request) -> httpx.Response:
-        if request.method == "POST":
-            raise AssertionError("a write left the process")
-        return handler(request)
-
-    result = call("espn_reorder_waiver_claims", unsent, transaction_ids=[SECOND, FIRST])
+    result = call(
+        "espn_reorder_waiver_claims",
+        unsent(claims_pending()),
+        transaction_ids=[SECOND, FIRST],
+    )
 
     assert not result.is_error, result.content
     assert result.structured_content["outcome"] == "not_submitted"
-    assert result.structured_content["order"] == [SECOND, FIRST]
 
 
 @pytest.mark.usefixtures("configured")
@@ -358,7 +352,6 @@ def test_a_claim_change_this_installation_never_permitted_is_not_one_made(
     assert result.structured_content == {
         "outcome": "not_submitted",
         "transaction_id": None,
-        "order": [],
         "reason": "disabled",
         "detail": None,
     }

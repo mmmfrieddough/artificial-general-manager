@@ -494,7 +494,7 @@ async def read_pending_transactions(
     empty result is the one dependable sign that nothing is outstanding, the
     history view having left every resolved record reading as pending.
     """
-    return await _pending(http, season, league_id, max_age, "mPendingTransactions")
+    return await _pending(http, season, league_id, max_age, ["mPendingTransactions"])
 
 
 async def read_ordered_pending_transactions(
@@ -520,7 +520,7 @@ async def _pending(
     season: int,
     league_id: int,
     max_age: float,
-    views: str | list[str],
+    views: Sequence[str],
 ) -> tuple[Transaction, ...]:
     answer = await http.get_json(
         operation=PENDING_TRANSACTIONS,

@@ -11,7 +11,7 @@ from .reads import ACTIVITY as ACTIVITY_READ
 from .reads import (
     BEFORE_WRITE_MAX_AGE,
     _parsed,
-    read_ordered_pending_transactions,
+    read_pending_transactions,
     read_roster,
     read_rosters,
 )
@@ -861,26 +861,26 @@ async def cancel_waiver_claim(
                 "relatedTransactionId": transaction_id,
                 "items": [],
             },
-            invalidates=ACQUISITION_INVALIDATES,
+            invalidates=(PENDING_READ, TRANSACTIONS_READ, ACTIVITY_READ),
         ),
     )
 
 
-async def plan_claim_order(
+async def check_claim_order(
     http: EspnHttpClient,
     *,
     season: int,
     league_id: int,
     team_id: int,
     transaction_ids: Sequence[str],
-) -> tuple[str, ...]:
+) -> None:
     """Check `transaction_ids` names every pending claim of this team once.
 
     ESPN takes the order whole, one place per claim, so the claims are read
     fresh here: a list leaving one out would give two claims the same place,
     and one naming a claim since processed or withdrawn orders nothing.
     """
-    pending = await read_ordered_pending_transactions(
+    pending = await read_pending_transactions(
         http, season=season, league_id=league_id, max_age=BEFORE_WRITE_MAX_AGE
     )
     held = {
@@ -902,7 +902,6 @@ async def plan_claim_order(
         raise ValueError(
             f"an order names every pending claim, and leaves out {missing}"
         )
-    return tuple(named)
 
 
 async def write_claim_order(
