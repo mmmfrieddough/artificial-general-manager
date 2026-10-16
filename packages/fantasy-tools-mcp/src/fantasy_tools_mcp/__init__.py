@@ -1961,7 +1961,7 @@ def build_server(
             {entry.player.player_id for roster in rosters for entry in roster.entries}
         )
         schedule = await read_nfl_season_schedule(espn, season=installation.season)
-        # A league answers one week's projections a read.
+        # A read carries one scoring period's projections.
         weeks = await asyncio.gather(
             *(
                 read_players(

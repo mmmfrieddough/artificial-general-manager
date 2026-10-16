@@ -169,7 +169,7 @@ class RosterPlayer:
 class Start:
     player_id: int
     weeks: int
-    """The weeks the starting slots take him in."""
+    """How many weeks the starting slots take him in."""
 
     points: float
     """What he scores across those weeks."""

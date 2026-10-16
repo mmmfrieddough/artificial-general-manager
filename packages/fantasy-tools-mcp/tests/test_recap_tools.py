@@ -121,8 +121,6 @@ def test_the_deviation_log_answers_for_the_installation_s_own_team() -> None:
 def test_the_board_is_refused_once_a_game_has_kicked_off_since_the_draft(
     tool: str,
 ) -> None:
-    # The season projection then leaves out the weeks behind it, so a board
-    # rebuilt from it is one the draft never used.
     drafted_earlier = league_body()
     drafted_earlier["settings"]["draftSettings"]["date"] = int(
         (PLAYED - timedelta(days=1)).timestamp() * 1000
