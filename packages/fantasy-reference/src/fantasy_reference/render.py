@@ -27,6 +27,13 @@ from espn_fantasy import (
     TransactionItem,
 )
 from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
+from fantasy_engine import (
+    SCHEDULE_FORMULA_VERSION,
+    Meeting,
+    OpponentStrength,
+    ScheduleStanding,
+    schedule_strength,
+)
 from fantasy_state import (
     CACHE_LIFETIME,
     EspnPlayerStatus,
@@ -189,11 +196,75 @@ def _weeks(schedule: LeagueSchedule, team_id: int) -> str:
     )
 
 
+def _meetings(matchups: Sequence[Matchup]) -> list[Meeting]:
+    return [
+        Meeting(home=matchup.home.team_id, away=matchup.away.team_id)
+        for matchup in matchups
+        if matchup.away is not None
+    ]
+
+
+def _schedule_standings(
+    schedule: LeagueSchedule, teams: Sequence[Team]
+) -> tuple[int, Mapping[int, ScheduleStanding]]:
+    """Each team's all-play record and schedule strength, and how many settled
+    weeks they rest on.
+
+    Only the regular season counts: a playoff week pairs just the teams still
+    playing, so it is no comparison across the whole league.
+    """
+    regular = schedule.regular_season()
+    scores = {
+        team.team_id: {
+            week.scoring_period: week.points
+            for week in regular.weekly_scores(team.team_id)
+        }
+        for team in teams
+    }
+    # A period the league has moved past is played even before ESPN settles
+    # it, so it belongs to neither list until then.
+    played = _meetings([matchup for matchup in regular.matchups if matchup.settled])
+    to_play = _meetings(
+        [matchup for matchup in regular.remaining() if not matchup.settled]
+    )
+    settled = {week for weeks in scores.values() for week in weeks}
+    return len(settled), schedule_strength(scores, played, to_play)
+
+
+def _opponents(label: str, strength: OpponentStrength | None) -> str:
+    if strength is None:
+        return ""
+    return f", {label} {_points(strength.value)} (rank {strength.rank})"
+
+
+def _schedule(standing: ScheduleStanding | None) -> str:
+    if standing is None:
+        return ""
+    record = standing.all_play
+    return (
+        f"; all-play {record.wins}-{record.losses}-{record.ties}"
+        + _opponents("opponents met", standing.past)
+        + _opponents("still to meet", standing.remaining)
+    )
+
+
 def _standings_block(
     teams: Sequence[Team], schedule: LeagueSchedule | None, installation: Installation
 ) -> list[str]:
     lines = ["STANDINGS"]
+    standings: Mapping[int, ScheduleStanding] = {}
     if schedule is not None:
+        weeks, standings = _schedule_standings(schedule, teams)
+        if standings:
+            lines.append(
+                "All-play replays each settled regular-season week's score"
+                " against every other team's that week. Opponents met and still"
+                " to meet are schedule strength: the mean of those opponents'"
+                f" mean weekly scores over the {weeks} settled regular-season"
+                " weeks, an opponent counted once per meeting, still to meet"
+                " including this period, rank 1 the strongest, formula"
+                f" {SCHEDULE_FORMULA_VERSION}."
+            )
         lines.append(
             "Weeks are each settled week's score, leaving out a matchup period"
             " that covers two weeks."
@@ -201,12 +272,13 @@ def _standings_block(
     for team in sorted(teams, key=lambda team: (team.playoff_seed, team.team_id)):
         record = team.record
         yours = " [your team]" if team.team_id == installation.team_id else ""
+        strength = _schedule(standings.get(team.team_id))
         scores = "" if schedule is None else _weeks(schedule, team.team_id)
         lines.append(
             f"{team.playoff_seed}. {_text(team.name)}"
             f" {record.wins}-{record.losses}-{record.ties},"
             f" {_points(record.points_for)} for,"
-            f" {_points(record.points_against)} against{yours}{scores}"
+            f" {_points(record.points_against)} against{yours}{strength}{scores}"
         )
     return lines
 

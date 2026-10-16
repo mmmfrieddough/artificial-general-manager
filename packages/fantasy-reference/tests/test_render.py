@@ -686,35 +686,85 @@ def _side(team_id: int, points: float) -> MatchupSide:
     )
 
 
-def _settled(*weeks: tuple[float, float]) -> str:
-    """The reference with only these weeks played, each as team 1's score
-    against team 2's, and every one settled."""
+def _played(
+    *periods: tuple[float, float, str], regular_season_periods: int = 14
+) -> str:
+    """The reference with one matchup in each of these periods, each as team
+    1's score against team 2's, with ESPN's winner token."""
     turn = snapshot()
     schedule = turn.schedule
     assert schedule is not None
     played = replace(
         schedule,
-        scoring_periods={week: (week,) for week in range(1, len(weeks) + 1)},
+        regular_season_matchup_periods=regular_season_periods,
+        scoring_periods={period: (period,) for period in range(1, len(periods) + 1)},
         matchups=tuple(
             Matchup(
-                matchup_id=week,
-                matchup_period=week,
+                matchup_id=period,
+                matchup_period=period,
                 home=_side(1, home),
                 away=_side(2, away),
-                winner="HOME",
+                winner=winner,
             )
-            for week, (home, away) in enumerate(weeks, start=1)
+            for period, (home, away, winner) in enumerate(periods, start=1)
         ),
     )
     return render(replace(turn, schedule=played))
+
+
+def _settled(*weeks: tuple[float, float]) -> str:
+    return _played(*((home, away, "HOME") for home, away in weeks))
 
 
 def test_each_team_s_settled_weeks_sit_on_its_standing() -> None:
     text = _settled((100.0, 96.0), (90.0, 120.0))
 
     assert "Weeks are each settled week's score" in text
-    assert "against [your team]; weeks p1 100.0, p2 90.0\n" in text
-    assert "against; weeks p1 96.0, p2 120.0\n" in text
+    yours, theirs = [line for line in text.splitlines() if "; weeks" in line]
+    assert "[your team]" in yours
+    assert yours.endswith("; weeks p1 100.0, p2 90.0")
+    assert theirs.endswith("; weeks p1 96.0, p2 120.0")
+
+
+def test_each_team_s_all_play_record_and_schedule_strength_sit_on_its_standing() -> (
+    None
+):
+    text = _settled((100.0, 96.0), (90.0, 120.0), (110.0, 110.0))
+
+    assert "over the 3 settled regular-season weeks" in text
+    assert "schedule-strength/1" in text
+    assert (
+        "against [your team]; all-play 1-1-1, opponents met 108.7 (rank 1); weeks"
+        in text
+    )
+    assert "against; all-play 1-1-1, opponents met 100.0 (rank 2); weeks" in text
+
+
+def test_playoff_weeks_count_toward_neither_figure() -> None:
+    text = _played(
+        (100.0, 96.0, "HOME"),
+        (90.0, 120.0, "AWAY"),
+        (0.0, 0.0, "UNDECIDED"),
+        (300.0, 0.0, "HOME"),
+        regular_season_periods=3,
+    )
+
+    assert "over the 2 settled regular-season weeks" in text
+    assert (
+        "against [your team]; all-play 1-1-0, opponents met 108.0 (rank 1),"
+        " still to meet 108.0 (rank 1); weeks p1 100.0, p2 90.0, p4 300.0\n"
+    ) in text
+
+
+def test_a_period_moved_past_but_not_yet_settled_is_neither_met_nor_to_meet() -> None:
+    # The league is on period 3, and ESPN has not yet settled period 2.
+    text = _played(
+        (100.0, 96.0, "HOME"), (90.0, 120.0, "UNDECIDED"), regular_season_periods=2
+    )
+
+    assert (
+        "[your team]; all-play 1-0-0, opponents met 96.0 (rank 2); weeks p1 100.0\n"
+    ) in text
 
 
 def test_a_season_with_no_settled_week_lists_none() -> None:
@@ -722,6 +772,7 @@ def test_a_season_with_no_settled_week_lists_none() -> None:
 
     assert "against [your team]\n" in text
     assert "; weeks" not in text
+    assert "all-play" not in text
 
 
 def test_standings_without_the_schedule_carry_no_weeks() -> None:

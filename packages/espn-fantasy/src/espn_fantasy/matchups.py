@@ -1,7 +1,7 @@
 """The fantasy schedule: who plays whom, in which period, and where it stands."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from .players import StatLine, weekly_projection, weekly_result
@@ -36,6 +36,10 @@ class Matchup:
     winner: str
     """ESPN's own token, as sent. `UNDECIDED` until a period is decided; what it
     reads then is not a known set."""
+
+    @property
+    def settled(self) -> bool:
+        return self.winner != "UNDECIDED"
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,7 +85,7 @@ class LeagueSchedule:
         scores: list[WeekScore] = []
         for matchup in sorted(self.matchups, key=lambda one: one.matchup_period):
             weeks = self.scoring_periods.get(matchup.matchup_period, ())
-            if matchup.winner == "UNDECIDED" or len(weeks) != 1:
+            if not matchup.settled or len(weeks) != 1:
                 continue
             scores.extend(
                 WeekScore(scoring_period=weeks[0], points=side.points)
@@ -89,6 +93,17 @@ class LeagueSchedule:
                 if side is not None and side.team_id == team_id
             )
         return tuple(scores)
+
+    def regular_season(self) -> "LeagueSchedule":
+        """The same schedule without its playoff rounds."""
+        return replace(
+            self,
+            matchups=tuple(
+                matchup
+                for matchup in self.matchups
+                if matchup.matchup_period <= self.regular_season_matchup_periods
+            ),
+        )
 
     def remaining(self) -> tuple[Matchup, ...]:
         """Every matchup from the period in progress onward, that one included."""
