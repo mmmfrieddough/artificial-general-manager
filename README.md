@@ -144,10 +144,10 @@ development installation. A bare `npx openclaw` in the checkout reaches
 OpenClaw.
 
 The workspace is assembled rather than pointed at, because the agent writes
-`USER.md` and `MEMORY.md` and `openclaw/memory-seed/` is only where those
-start. Pointing the configuration at either directory in the checkout is silent
-rather than an error. The shipped half is reinstalled on every run and the two
-memory files are left alone once they exist.
+`USER.md`, `MEMORY.md`, and `APPROVALS.md`, and `openclaw/memory-seed/` is
+only where those start. Pointing the configuration at either directory in the checkout is silent
+rather than an error. The shipped half is reinstalled on every run and the
+agent's own files are left alone once they exist.
 
 `.run/` is everything the development installation keeps, and it is ignored by
 git: its `secrets.env`, written from the test credentials on every start, its

@@ -72,9 +72,9 @@ the runtime seeds for itself.
 
 The directory is one namespace with two halves. Everything in
 `openclaw/workspace/` is installed root-owned and carries the ext4 immutable
-attribute, which refuses replacement, rename, and deletion. `USER.md` and
-`MEMORY.md` are copied from `openclaw/memory-seed/` the first time only, owned
-by the Gateway's user, and never made immutable. Every file directly in that
+attribute, which refuses replacement, rename, and deletion. `USER.md`,
+`MEMORY.md`, and `APPROVALS.md` are copied from `openclaw/memory-seed/` the
+first time only, owned by the Gateway's user, and never made immutable. Every file directly in that
 seed directory is copied, so nothing else belongs there.
 
 The mixed permissions are the arrangement rather than a preference.
@@ -95,12 +95,12 @@ no group, so it gets no retirement either and a dropped file lingers there.
 `README.md` covers those.
 
 This path is what `installation.json` names, and the deploy asserts afterwards
-that the runtime assembled the one it named. The two memory files are outside
+that the runtime assembled the one it named. The agent's own files are outside
 `openclaw/workspace/` on purpose, so a checkout is not a workspace: pointing at
-one leaves the agent unable to write its memory at all.
+one leaves the agent unable to write them at all.
 
-`USER.md` and `MEMORY.md` are seeded with a placeholder line rather than left
-empty, because the agent edits files and cannot create them: a memory file that
+The agent's own files are seeded with a placeholder line rather than left
+empty, because the agent edits files and cannot create them: one that
 reaches zero bytes stays unwritable until someone restores a line by hand.
 Nothing here re-seeds one, since a run that did would overwrite what the agent
 wrote.

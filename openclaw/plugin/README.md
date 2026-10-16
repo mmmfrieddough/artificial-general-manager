@@ -8,9 +8,10 @@ capability surface is otherwise kept as small as the product allows.
 It contributes one block of system context, which the release places at the
 very top of the system prompt under a header naming it plugin-injected rather
 than workspace content. Two things are in it: the ESPN mechanics core, and then
-the common strategy. It also prepends the current fantasy reference to the
-trigger of every turn, and carries the agent's scheduled jobs, which is the one
-model-visible thing here: the `jobs` tool.
+the common strategy. It appends the owner's approvals in force to the end of the
+system prompt, prepends the current fantasy reference to the trigger of every
+turn, and carries the agent's scheduled jobs, which is the one model-visible
+thing here: the `jobs` tool.
 
 ## The reference it prepends
 
@@ -92,6 +93,16 @@ not there it guesses, fails, and answers from the core without saying it failed,
 which reads as verified. Two tests hold that: the contract's list against the
 installed directory, and the installed directory against the canonical source.
 `just mechanics` is what repairs the second.
+
+## The approvals it appends
+
+`approvals.mjs` reads `APPROVALS.md`, which the agent writes, from the
+workspace the turn runs in. The release injects only its own bootstrap file
+names, so a third agent-written file reaches a prompt only this way. Each `## `
+section is an entry, and one is left out once its `expires:` instant has
+passed, or when that line is missing or not an instant with an offset or
+`never`. It is read every turn, so an entry leaves the prompt the turn after it
+expires without a restart.
 
 ## The jobs it keeps
 

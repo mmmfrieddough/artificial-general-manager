@@ -1,6 +1,6 @@
 # ADR 0008: Use conversational approval and a committed autonomous-write allowlist
 
-**Status:** Accepted; conduct classification amended by ADR 0038  
+**Status:** Accepted; conduct classification amended by ADR 0038; allowlist and approval durability amended by ADR 0101  
 **Date:** July 22, 2026
 
 ## Context

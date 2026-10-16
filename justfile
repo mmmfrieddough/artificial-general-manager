@@ -19,7 +19,7 @@ install:
     uv run pre-commit install-hooks
 
 # What CI runs on every change.
-check: fmt-check lint types workflows doc-references doc-links catalog parity compaction secrets secret-rules test jobs verify-harness
+check: fmt-check lint types workflows doc-references doc-links catalog parity compaction secrets secret-rules test plugin verify-harness
 
 # Format the Python files.
 fmt:
@@ -79,9 +79,9 @@ mechanics:
 test:
     uv run pytest
 
-# The scheduling tool's timing arithmetic.
-jobs:
-    node --test tests/jobs.test.mjs
+# The context plugin's tests.
+plugin:
+    node --test 'tests/*.test.mjs'
 
 # The draft harness's fidelity suite against `docs/research/espn-draft-api.md`.
 verify-harness:
