@@ -366,17 +366,6 @@ class TeamRoster:
 
 
 @dataclass(frozen=True)
-class SeasonRosterSlot(RosterSlot):
-    rest_of_season: SeasonValue | None
-    rest_of_season_freshness: Freshness | None
-
-
-@dataclass(frozen=True)
-class SeasonRoster(TeamRoster):
-    players: tuple[SeasonRosterSlot, ...]
-
-
-@dataclass(frozen=True)
 class _SeasonPool:
     """What each player is projected for each week from the league's current
     one to its last, by week and player id, and what his weeks come to."""
@@ -2211,7 +2200,7 @@ def build_server(
             return {}
 
     @server.tool()
-    async def espn_get_roster(team_id: int | None = None) -> SeasonRoster:
+    async def espn_get_roster(team_id: int | None = None) -> TeamRoster:
         """One team's roster as it currently stands, bench and all.
 
         Yours where no `team_id` is given, and any other team by the `team_id`
@@ -2255,72 +2244,31 @@ def build_server(
         so far, and is null before his game. Either is null where ESPN
         published no figure, which is never the same as zero. Another week's
         projection comes from `espn_get_projections`, and every other figure
-        from `espn_get_player`. A player with no projection this week can
-        still have one for the weeks after it, which is what `rest_of_season`
-        shows.
+        from `espn_get_player`.
 
-        `freshness`, `rest_of_season` and `rest_of_season_freshness` read as
-        `espn_find_players` describes them. The last two are null where the
-        weeks after this one could not be read, which says nothing about the
-        player.
+        `freshness` reads as `espn_find_players` describes it.
         """
         installation = read_installation()
         names = await league_names(installation)
         wanted = installation.team_id if team_id is None else team_id
         if wanted not in names.teams:
             raise ValueError(f"ESPN lists no team {wanted} in this league")
+        roster = await read_roster(
+            espn,
+            season=installation.season,
+            league_id=installation.league_id,
+            team_id=wanted,
+            scoring_period=names.current_scoring_period,
+        )
         current = names.current_scoring_period
-        final = names.season_periods[-1]
-
-        async def weeks_ahead() -> _SeasonPool | None:
-            # The roster is what a lineup is read from, so it is answered even
-            # where the weeks after this one could not be read.
-            try:
-                return await season_pool(installation, names)
-            except EspnTransportError:
-                return None
-
-        roster, fresh, ahead = await asyncio.gather(
-            read_roster(
-                espn,
-                season=installation.season,
-                league_id=installation.league_id,
-                team_id=wanted,
-                scoring_period=current,
-            ),
-            freshness_for(installation, names, weeks=[current, final]),
-            weeks_ahead(),
-        )
-        team = _team_roster(
-            roster, names, your_team_id=installation.team_id, freshness=fresh(current)
-        )
-        players = {entry.player.player_id: entry.player for entry in roster.entries}
-        return SeasonRoster(
-            **{
-                **vars(team),
-                "players": tuple(
-                    SeasonRosterSlot(
-                        **vars(row),
-                        rest_of_season=None
-                        if ahead is None
-                        else ahead.value(row.player_id),
-                        rest_of_season_freshness=None
-                        if ahead is None
-                        else fresh(final)(
-                            players[row.player_id].pro_team_id,
-                            players[row.player_id].default_position_id,
-                        ),
-                    )
-                    for row in team.players
-                ),
-            }
+        freshness = (await freshness_for(installation, names, weeks=[current]))(current)
+        return _team_roster(
+            roster, names, your_team_id=installation.team_id, freshness=freshness
         )
 
     @server.tool()
     async def espn_get_all_rosters() -> tuple[TeamRoster, ...]:
-        """Every team's roster at once, in the shape `espn_get_roster` describes
-        less `rest_of_season` and its freshness, which over a whole league would
-        outrun what one result carries.
+        """Every team's roster at once, in the shape `espn_get_roster` describes.
 
         Several times the size of one roster, so ask `espn_get_roster` where a
         single team is the question. This is what answers one asked of the
