@@ -219,17 +219,20 @@ def _schedule_standings(
         }
         for team in teams
     }
-    meetings = [
-        Meeting(
-            home=matchup.home.team_id,
-            away=matchup.away.team_id,
-            settled=matchup.settled,
-        )
-        for matchup in schedule.matchups
-        if matchup.matchup_period <= regular and matchup.away is not None
-    ]
+    played: list[Meeting] = []
+    to_play: list[Meeting] = []
+    for matchup in schedule.matchups:
+        if matchup.matchup_period > regular or matchup.away is None:
+            continue
+        meeting = Meeting(home=matchup.home.team_id, away=matchup.away.team_id)
+        # A period the league has moved past is played even before ESPN
+        # settles it, so it belongs to neither list until then.
+        if matchup.settled:
+            played.append(meeting)
+        elif matchup.matchup_period >= schedule.current_matchup_period:
+            to_play.append(meeting)
     settled = {week for weeks in scores.values() for week in weeks}
-    return len(settled), schedule_strength(scores, meetings)
+    return len(settled), schedule_strength(scores, played, to_play)
 
 
 def _opponents(label: str, strength: OpponentStrength | None) -> str:

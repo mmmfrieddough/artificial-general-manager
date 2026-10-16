@@ -720,8 +720,14 @@ def test_each_team_s_settled_weeks_sit_on_its_standing() -> None:
     text = _settled((100.0, 96.0), (90.0, 120.0))
 
     assert "Weeks are each settled week's score" in text
-    assert "; weeks p1 100.0, p2 90.0\n" in text
-    assert "; weeks p1 96.0, p2 120.0\n" in text
+    assert (
+        "[your team]; all-play 1-1-0, opponents met 108.0 (rank 1);"
+        " weeks p1 100.0, p2 90.0\n"
+    ) in text
+    assert (
+        "against; all-play 1-1-0, opponents met 95.0 (rank 2);"
+        " weeks p1 96.0, p2 120.0\n"
+    ) in text
 
 
 def test_each_team_s_all_play_record_and_schedule_strength_sit_on_its_standing() -> (
@@ -751,6 +757,17 @@ def test_playoff_weeks_count_toward_neither_figure() -> None:
     assert (
         "against [your team]; all-play 1-1-0, opponents met 108.0 (rank 1),"
         " still to meet 108.0 (rank 1); weeks p1 100.0, p2 90.0, p4 300.0\n"
+    ) in text
+
+
+def test_a_period_moved_past_but_not_yet_settled_is_neither_met_nor_to_meet() -> None:
+    # The league is on period 3, and ESPN has not yet settled period 2.
+    text = _played(
+        (100.0, 96.0, "HOME"), (90.0, 120.0, "UNDECIDED"), regular_season_periods=2
+    )
+
+    assert (
+        "[your team]; all-play 1-0-0, opponents met 96.0 (rank 2); weeks p1 100.0\n"
     ) in text
 
 

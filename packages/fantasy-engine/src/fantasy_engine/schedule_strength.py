@@ -20,7 +20,6 @@ class Meeting:
 
     home: int
     away: int
-    settled: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +74,9 @@ def _opponent_strength(
 
 
 def schedule_strength(
-    scores: Mapping[int, Mapping[int, float]], meetings: Sequence[Meeting]
+    scores: Mapping[int, Mapping[int, float]],
+    played: Sequence[Meeting],
+    to_play: Sequence[Meeting],
 ) -> dict[int, ScheduleStanding]:
     """Each team's all-play record and schedule strength.
 
@@ -89,10 +90,8 @@ def schedule_strength(
             by_week.setdefault(week, {})[team] = points
 
     strength = {team: fmean(weeks.values()) for team, weeks in scores.items() if weeks}
-    past = _opponent_strength([one for one in meetings if one.settled], strength)
-    remaining = _opponent_strength(
-        [one for one in meetings if not one.settled], strength
-    )
+    past = _opponent_strength(played, strength)
+    remaining = _opponent_strength(to_play, strength)
 
     standings: dict[int, ScheduleStanding] = {}
     for team in strength:
