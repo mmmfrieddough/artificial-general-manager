@@ -6,7 +6,6 @@ import httpx
 import pytest
 from conftest import SWID, FakeClock, build_client
 from espn_fantasy import (
-    read_ordered_pending_transactions,
     read_pending_transactions,
     read_transactions,
     resolutions,
@@ -228,7 +227,7 @@ async def test_the_pending_read_asks_the_league_rather_than_the_sub_resource() -
     assert outstanding == ()
 
 
-async def test_the_ordered_read_asks_for_the_teams_beside_the_pending_view() -> None:
+async def test_claim_order_is_read_by_asking_for_the_teams_beside_pending() -> None:
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -237,7 +236,9 @@ async def test_the_ordered_read_asks_for_the_teams_beside_the_pending_view() -> 
 
     http = build_client(handler, clock=FakeClock())
     try:
-        await read_ordered_pending_transactions(http, season=2026, league_id=9998887)
+        await read_pending_transactions(
+            http, season=2026, league_id=9998887, claim_order=True
+        )
     finally:
         await http.aclose()
 

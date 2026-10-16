@@ -61,7 +61,7 @@ from espn_fantasy import (
     read_league,
     read_league_schedule,
     read_nfl_season_schedule,
-    read_ordered_pending_transactions,
+    read_pending_transactions,
     read_players,
     read_roster,
     read_rosters,
@@ -2004,8 +2004,8 @@ def build_server(
         season, league_id = installation.season, installation.league_id
         league = await read_league(espn, season=season, league_id=league_id)
         names = await league_names(installation)
-        pending = await read_ordered_pending_transactions(
-            espn, season=season, league_id=league_id
+        pending = await read_pending_transactions(
+            espn, season=season, league_id=league_id, claim_order=True
         )
         players = await named_players(
             installation,

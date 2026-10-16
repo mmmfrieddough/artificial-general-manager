@@ -316,7 +316,12 @@ async def _read_transaction_changes(
         )
 
     reviewing = under_review(
-        await read_pending_transactions(http, **where, max_age=FRESH)
+        await read_pending_transactions(
+            http,
+            season=installation.season,
+            league_id=installation.league_id,
+            max_age=FRESH,
+        )
     )
     votes: tuple[VoteCast, ...] = ()
     if not checkpoints.established(sources[VOTES]):
