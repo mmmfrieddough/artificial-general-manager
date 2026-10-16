@@ -1006,14 +1006,13 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 #### 5.4.3 Session history, compaction, and open memory
 
 - OpenClaw must use post-turn threshold compaction after successful
-  completed turns, once the reply has been delivered, with enough reserved
-  headroom for a representative new task.
-  The initial target is 50,000 reserved tokens, or the pinned-release
-  equivalent of triggering near 80–85% of the selected route's active window.
+  completed turns, once the reply has been delivered, leaving enough
+  headroom above the post-compaction baseline for a representative new task.
+  The reserve is the pinned release's own, which triggers compaction at about
+  92.6% of the selected route's active window.
   The configured compaction mode must be one that carries a post-turn
   trigger.
-- Keep the pinned release's default recent-tail behavior
-  when verified: approximately 20,000 transcript tokens and tool-call/result
+- About 30,000 recent transcript tokens and tool-call/result
   pairing remain verbatim across compaction, and the summarization mode keeps
   recent turns verbatim outside the summary.
 - Compaction summaries are low-authority conversational
@@ -1025,7 +1024,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   compaction. Bound deterministic searches and tool results rather than
   depending on mid-task summarization.
 - Do not initially add agent-selected `/compact` behavior,
-  a background compaction job, a custom summary prompt/model, a custom context
+  a background compaction job, a custom summary prompt, a custom context
   engine, or the optional mid-turn precheck. Revisit only after measured need.
 - Open memory consists of one small, curated, root
   `MEMORY.md` included through OpenClaw's normal embedded-runtime bootstrap.
@@ -2140,7 +2139,7 @@ The first useful end-to-end release is accepted when all of the following are de
     authentication survives the required unattended/restart smoke test, and
     the native Codex harness is not selected.
 18. The live route's effective context budget is recorded; post-turn
-    compaction triggers near the verified 50k-reserve equivalent, preserves
+    compaction triggers at the pinned release's reserve, preserves
     the recent verbatim tail, and the complete first-slice workflow finishes
     from a post-compaction baseline without planned compaction.
 19. The pre-seeded workspace uses the project `AGENTS.md`/`SOUL.md`, disables

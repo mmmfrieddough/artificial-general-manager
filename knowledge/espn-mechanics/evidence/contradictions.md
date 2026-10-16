@@ -1,7 +1,7 @@
 # Recorded contradictions
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, October 12 and October 14, 2026 ·
+**Extended:** September 1, September 6, October 12, October 14 and October 16, 2026 ·
 **Applicability:** 2026 NFL season
 
 Places where ESPN's own current documentation disagrees with itself. Each is
@@ -20,7 +20,9 @@ of September 6, 2026 re-read every cited article against the claim it backs and
 added none: the two candidates it raised were a standing reservation of rights
 and an observation narrower than a published sentence, and neither is this
 file's subject. Trades staged in the test league on October 4, 2026 resolved
-C-05, and a waiver run staged there on October 14, 2026 resolved C-01.
+C-05, and a waiver run staged there on October 14, 2026 resolved C-01. Settings
+changes, roster moves and draft list writes staged on October 15 and 16, 2026
+resolved C-02, C-03, C-08, C-10 and C-12.
 
 ---
 
@@ -71,6 +73,12 @@ player added late one day and dropped early the next. **Consequence:** whether
 such a player is immediately addable is unpredictable from documentation. The
 Players page is the fact; the transaction log is not (`WAIV-C26`).
 
+**Resolved, October 16, 2026, in favour of 24 hours.** In the test league, four
+players were each dropped within 24 hours of their add, one across Eastern
+midnight, one across UTC midnight, one across the nightly run, and one across
+none. All four went straight to free agency. A calendar-day test would have
+sent the first back to waivers. See O-18.
+
 ---
 
 ## C-03 — Which designations may occupy an IR/IL slot
@@ -89,6 +97,11 @@ The third omits `O`, which the other two admit. **Consequence:** whether an
 `O`-tagged player may be parked in the slot is documented both ways, and
 getting it wrong blocks every acquisition the team attempts. The two-of-three
 majority favors `O` being eligible, but that is a vote rather than evidence.
+
+**Resolved, October 15, 2026, in favour of the two.** In the test league an
+`OUT` player's move from the bench into the IR slot was accepted, as was an
+`INJURY_RESERVE` player's, while `QUESTIONABLE`, `DOUBTFUL` and undesignated
+players were each refused as "not injured". See O-18.
 
 ---
 
@@ -241,6 +254,13 @@ both without qualification.
 **Consequence:** the deadline is unpredictable from documentation across a
 window running from midnight the previous day to the draft itself.
 
+**Resolved, October 15, 2026, in favour of Draft Dates.** A list written 43
+minutes before a live snake draft on August 2 was accepted, and lists written
+44 and 2 minutes before an autopick draft scheduled after midnight on October
+15 were accepted and stored as sent. A running draft refuses the write. So the
+list is editable until a live or autopick draft starts; salary-cap and offline
+drafts were not tried. See O-18.
+
 ---
 
 ## C-09 — How long stat corrections can arrive
@@ -284,6 +304,12 @@ documented answers. A third statement — that eliminating waivers leaves
 already-waived players on waivers until the following day (`WAIV-C27`) —
 implies the change *is* possible mid-season, but it describes the transition
 rather than granting the permission.
+
+**Resolved, October 15, 2026: both readings name real settings, and neither
+locks at the draft.** In week 6 the test league's commissioner switched the
+acquisition system to each of the other three and set a zero-hour Waiver
+Period, and each took, while a scoring-type and a roster-slot change were
+refused because the league had drafted. See O-18.
 
 ---
 
@@ -333,3 +359,10 @@ but not evidence for it. Both agree the setting is fixed once the draft starts.
 changed at a moment, not what it holds. Settling it needs a settings write
 attempted inside the final hour before a draft, against an undrafted league,
 under commissioner credentials.
+
+**Resolved, October 15, 2026: neither deadline holds.** The write this asked
+for was accepted 44 and 2 minutes before a draft in an undrafted test league.
+In the drafted test league in week 6 it was accepted too, and with Thursday
+night's game under way the first-game lock it set refused a swap of two
+players who had not played, while the default let the same swap through. The
+setting stays editable through the draft and the season. See O-18.

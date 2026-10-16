@@ -4,12 +4,13 @@ title: Lineups, lock times, and roster moves
 topics: [lineups, locks, kickoff, roster-moves, game-start-limits]
 applicability: ESPN Fantasy Football; the lock setting is LM-configurable
 season: 2026
-last_verified: 2026-09-06
+last_verified: 2026-10-16
 evidence:
   - SRC-HC-115003847311
   - SRC-HC-115003938712
   - SRC-HC-360012409752
   - SRC-HC-4409019593108
+  - SRC-OBS-RULES-20261016
 ---
 
 # Lineups, lock times, and roster moves
@@ -21,7 +22,8 @@ that player's NFL game is scheduled to begin, in the scoring period concerned
 [LINE-C01]. Once the game starts, the player is **locked** and neither he nor
 the points he has already produced can be moved.
 
-Which lock rule applies is a league setting with two values [LINE-C02]:
+Which lock rule applies is a league setting with two values [LINE-C02], and
+it can change in season [LINE-C06 · observed]:
 
 | Setting | Effect |
 | --- | --- |
@@ -49,8 +51,8 @@ which slot a rostered player occupies, distinct from an acquisition or a drop.
 
 | Setting | Values | Lock point |
 | --- | --- | --- |
-| Roster Locktime | Individually at gametime, or at the week's first game | Locks at the draft [LINE-C05] |
-| Lineup Changes | Governs when lineup changes are permitted | Locks at the draft [LINE-C05] |
+| Roster Locktime | Individually at gametime, or at the week's first game | Not at the draft; it can change in season [LINE-C06 · observed] |
+| Lineup Changes | Governs when lineup changes are permitted | Not at the draft; it can change in season [LINE-C06 · observed] |
 
 ## Lifecycle and timing
 
@@ -100,8 +102,11 @@ exposes the player to acquisition in the interval between the two steps.
 
 ESPN's lineup-lock article has not been edited since 2020, while the settings
 article carrying the same lock rows was updated in 2026. They disagree about
-the editing deadline for the lock time itself — see `evidence/contradictions.md`
-C-12 — and the lock-time article is the older statement of the pair.
+the editing deadline for the lock time itself, one hour before the draft or the
+draft, and both place it before the season. In week 6 of 2026 the test league's
+commissioner changed it in a league that had drafted, and the change governed
+that week's lineup moves [LINE-C06 · observed]. See
+`evidence/contradictions.md` C-12.
 
 Two questions are not addressed by any source found: whether a game whose
 scheduled kickoff passes while the game itself is delayed locks its players at
@@ -116,8 +121,8 @@ scoring rather than about locking.
 | LINE-C02 | documented | SRC-HC-115003938712 | Two lock-time options and their effects. |
 | LINE-C03 | documented | SRC-HC-115003847311 | Swap requirement and slot-eligibility error. |
 | LINE-C04 | documented | SRC-HC-360012409752 | Game start limits exist and never lock. |
-| LINE-C05 | documented | SRC-HC-360012409752 | Roster locktime and lineup changes lock at the draft. |
-| LINE-C06 | contradictory | SRC-HC-115003938712, SRC-HC-360012409752 | One hour before the draft, versus a settings-lock table row placing Roster Locktime at the draft. See C-12. |
+| LINE-C05 | documented | SRC-HC-360012409752 | ESPN states roster locktime and lineup changes lock at the draft, which LINE-C06 found they do not. |
+| LINE-C06 | observed | SRC-HC-115003938712, SRC-HC-360012409752, SRC-OBS-RULES-20261016 | The lock time changes in season and governs the week's moves. Resolves C-12. |
 | LINE-C07 | documented | SRC-HC-4409019593108 | LM drop-and-re-add path for a locked IR player; private leagues, web only. |
 | LINE-C08 | documented | SRC-HC-115003847311 | Quick Lineup is app-only and ranking-driven. |
 | LINE-C09 | documented | SRC-HC-115003847311 | Empty-slot moves vacate rather than swap; changes save automatically. |

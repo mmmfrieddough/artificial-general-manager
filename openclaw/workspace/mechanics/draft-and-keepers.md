@@ -69,6 +69,8 @@ Deadlines cluster around the hour before the draft:
 - Autopick-draft settings are editable until **2:59 a.m. ET** on the draft day.
 - Offline-draft settings are editable until the LM begins entering results.
 - Managers may enter a live draft from **one hour** before the start.
+- A manager's draft list stays editable until a live or autopick draft starts,
+  its final hour included.
 - Keeper lock defaults to one hour before the draft and is LM-adjustable until
   the draft room opens.
 
