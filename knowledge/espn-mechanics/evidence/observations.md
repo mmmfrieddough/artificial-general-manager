@@ -469,8 +469,7 @@ to each of the other three, the Waiver Period to zero hours, and the lineup and
 roster lock times together, and every change took and was set back. Under No
 Waivers every player then on waivers was a free agent and one was added
 outright; restoring waivers gave the others back their clearing times (WAIV-C32,
-WAIV-C36, LSET-C14). Whether ESPN's settings page offers these changes after the
-draft was not checked. A scoring-type and a roster-slot change in the same
+WAIV-C36, LSET-C14). A scoring-type and a roster-slot change in the same
 league were refused because it had drafted, so the draft lock is enforced, only
 not for these settings. With Thursday night's game under way, switching the lock
 to the week's first game refused a swap of two players who had not played, as

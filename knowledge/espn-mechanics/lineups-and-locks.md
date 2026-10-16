@@ -23,8 +23,7 @@ that player's NFL game is scheduled to begin, in the scoring period concerned
 the points he has already produced can be moved.
 
 Which lock rule applies is a league setting with two values [LINE-C02], and
-it can change during the season, so read it from the league rather than
-carrying it forward [LINE-C06 · observed]:
+it can change in season [LINE-C06 · observed]:
 
 | Setting | Effect |
 | --- | --- |
@@ -52,8 +51,8 @@ which slot a rostered player occupies, distinct from an acquisition or a drop.
 
 | Setting | Values | Lock point |
 | --- | --- | --- |
-| Roster Locktime | Individually at gametime, or at the week's first game | Never; it can change in season [LINE-C06 · observed] |
-| Lineup Changes | Governs when lineup changes are permitted | Never; it can change in season [LINE-C06 · observed] |
+| Roster Locktime | Individually at gametime, or at the week's first game | Not at the draft; it can change in season [LINE-C06 · observed] |
+| Lineup Changes | Governs when lineup changes are permitted | Not at the draft; it can change in season [LINE-C06 · observed] |
 
 ## Lifecycle and timing
 

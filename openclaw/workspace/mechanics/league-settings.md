@@ -16,9 +16,7 @@ point, and once passed, **nobody** can change it — the League Manager included
 
 The draft is the dominant boundary. Scoring type, team count, roster slots,
 player universe, division settings, keeper rules for the current season, and
-every draft setting all lock when the draft starts. The lock time
-for lineup and roster moves and the player acquisition system do not: both can
-still change in season.
+every draft setting all lock when the draft starts.
 
 What never locks is equally consequential, because it means these can change
 under a running season: scoring categories and point values, positional and

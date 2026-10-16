@@ -607,7 +607,7 @@ expanding a short list is not proof about the autopick code path.
 | `draftSettings.date` — the schedule | **`availableDate`**, when the room opens | `409 SETTINGS_INVALID_DRAFT_INPROGRESS` |
 | `draftStrategy` — list, exclusions, round rules | while `draftDetail.inProgress` is set | `409 DRAFT_ALREADY_INPROGRESS` |
 | `draftStrategy` — same fields, second condition | once the draft has **completed**, `inProgress` notwithstanding | `409 DRAFT_ALREADY_COMPLETE` |
-| **all** league settings | once a draft has **completed** | `409 "Settings change cannot be made after draft."` |
+| most league settings | once a draft has **completed** | `409 "Settings change cannot be made after draft."`; the acquisition, trade and lock-time settings stay writable (§2.3, `docs/research/espn-rule-probes.md` §1 and §2) |
 
 The second `draftStrategy` row was added on August 20, 2026 by
 `espn-draft-strategy-writes.md` §4, which observed the refusal in a league with
@@ -1644,18 +1644,11 @@ already captured.
 
 ### OQ-DRAFT-05 — Is `type: AUTOPICK` exempt from the fullness reset?
 
-- **Answered, October 15, 2026:** from the T-60 reset, yes. An autopick
-  draft in an unfilled league kept its schedule through the final hour and
-  lost it at its start time, without a pick. See
-  `docs/research/espn-rule-probes.md` §4.
-
-- **Belief:** plausibly yes — there is no room to fill, and `availableDate`
-  equals `date` rather than preceding it.
-- **Evidence:** §3.3 establishes the rule for live drafts only.
-- **Falsified by:** the scheduled autopick draft losing its `date` at T-60.
-- **Experiment:** passive — check the schedule shortly before the scheduled time.
-- **Gates:** whether unattended real-league drafts are testable without
-  recruiting three more managers.
+- **Answer, October 15, 2026:** from the T-60 reset, yes. An autopick draft in
+  an unfilled league kept its schedule through the final hour and lost it at
+  its start time, without a pick. See `docs/research/espn-rule-probes.md` §4.
+- **Consequence:** an unattended draft still cannot run in a league with
+  unowned teams, so testing one needs a full league.
 
 ### OQ-DRAFT-06 — Do `SWID` + `espn_s2` alone authorize writes? — **PARTLY ANSWERED**
 

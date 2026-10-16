@@ -5,8 +5,9 @@
 feature.
 **Related:** #485, which this answers for C-02, C-03, C-08, C-10 and C-12 of
 `knowledge/espn-mechanics/evidence/contradictions.md`;
-`docs/research/espn-read-capability-matrix.md` §4.7, whose acquisition type
-table §1 extends to a drafted league; `docs/research/espn-draft-api.md` §5.3,
+`docs/research/espn-read-capability-matrix.md` §4.7 and §7.7, whose
+acquisition type changes in an undrafted league and in preseason §1 carries
+into week 6; `docs/research/espn-draft-api.md` §5.3,
 whose draft list measurement §4 builds on, and OQ-DRAFT-05, which §4 answers.
 **Method:** Settings, roster moves and transactions POSTed to the ESPN Fantasy
 write host from the three test accounts, then read back through `mSettings`,
@@ -20,9 +21,8 @@ changed was set back and read back.
 
 **Scope:** whether the settings ESPN locks at the draft can change in season,
 which designations the IR slot admits, when a draft list stops being editable,
-and when a player dropped soon after his add returns to waivers. The tiebreaker
-order after the first criterion (C-06), how late a stat correction arrives
-(C-09) and the sizes a Standard league is offered at (C-11) are not covered.
+and when a player dropped soon after his add returns to waivers. §6 names what
+it leaves open.
 
 ## 1. The acquisition system changes in season, and so does the waiver period
 
@@ -56,7 +56,8 @@ pending afterwards, and every team's `waiverRank` was unchanged.
 
 The other two systems took as well, each read back and then reverted:
 `WAIVERS_TRADITIONAL` with `isUsingAcquisitionBudget: true`, and
-`WAIVERS_CONTINUOUS` with a budget.
+`WAIVERS_CONTINUOUS` with a budget. The capability matrix §7.7 had made the
+last of these in this league after its draft, in preseason on August 21.
 
 **Observed: the waiver period is a separate setting.** `waiverHours: 0`, which
 reads as the "No Waivers" Waiver Period, was accepted at 00:18. The five
@@ -74,9 +75,8 @@ were each refused, and nothing changed:
  "details": [{"type": "SETTINGS_INVALID_DRAFTED", …}]}
 ```
 
-So the acceptances above are not the endpoint ignoring the draft. Had the
-acquisition system been locked, the write would have drawn this refusal. What
-ESPN's own interface offers after a draft was not checked.
+So the endpoint enforces the draft lock, and the acquisition system is not
+under it. What ESPN's own interface offers after a draft was not checked.
 
 ## 2. The lock time changes in season
 
@@ -109,9 +109,7 @@ started; St. Brown's team was on a bye:
 ```
 
 With both set back to `INDIVIDUAL_GAME` a second later, the same swap returned
-`200 EXECUTED`, and the reverse swap restored the lineup. So the setting written
-in week 6 locked the week's moves at its first kickoff straight away, and its
-removal unlocked them.
+`200 EXECUTED`, and the reverse swap restored the lineup.
 
 ## 3. An `O` player may occupy the IR slot
 
@@ -192,7 +190,7 @@ predict different patterns:
 
 **Observed.** Every player read `FREEAGENT` with no `waiverProcessDate`
 straight after the drop and again two minutes later, the run probe's recheck
-coming an hour late because the recording machine slept. The players were
+coming an hour late. The players were
 Deven Thompkins (twice), Roman Wilson and Dillon Bell, each an ordinary `ROSTER`
 drop returning `200 EXECUTED`. Only the 24-hour reading predicts all four.
 

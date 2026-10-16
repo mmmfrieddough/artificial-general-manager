@@ -17,14 +17,13 @@ cleared.
 Eligibility for the slot is by designation, not by injury severity or by time
 elapsed:
 
-| Designation | May occupy an IR/IL slot? |
-| --- | --- |
-| `IR` | Yes |
-| `O` | Yes |
-| `Q` or `D` **after entering the slot** | Yes — the roster stays valid |
-| No designation at all | No — the roster becomes invalid |
-| `Q`, `D`, or none, moving into the slot | No. The move is refused |
-| `SSPD` | No — suspension is not an IR-eligible state |
+| Designation | May move into the slot? | May stay in the slot? |
+| --- | --- | --- |
+| `IR` | Yes | Yes |
+| `O` | Yes | Yes |
+| `Q` or `D` | No | Yes. The roster stays valid |
+| No designation at all | No | No. The roster becomes invalid |
+| `SSPD` | No | No. Suspension is not an IR-eligible state |
 
 The distinction that matters: a player in the slot whose designation is
 upgraded to `Q` or `D` may stay there, but a player whose designation

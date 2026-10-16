@@ -3,7 +3,7 @@
 ## Core mechanics
 
 A league runs exactly one of four player-acquisition systems, and
-which one can change at any time, in season included:
+which one can change in season:
 
 - **Standard Waivers** — unrostered players spend a waiver period on waivers,
   claims resolve by waiver order, and whoever is left becomes a free agent.
@@ -75,8 +75,7 @@ a player on waivers; an **add** is an immediate acquisition of a free agent.
 Players acquired by trade do not count against signing limits.
 
 "No Waivers" is offered twice, as an acquisition system and as a Waiver
-Period, and either can change at any time, so read both from the league
-rather than assuming either is fixed.
+Period; read both from the league.
 
 ## Lifecycle and timing
 
@@ -110,8 +109,8 @@ included, so nobody can be added outright between them.
 
 **Quick recycling is blocked.** A player dropped less than 24 hours after he
 was added goes straight to free agency rather than back to waivers, whether or
-not a day boundary has passed in between. A player dropped by waiver processing itself
-returns to waivers normally. After any drop, the player's status in
+not a day boundary has passed in between. A player
+dropped by waiver processing itself returns to waivers normally. After any drop, the player's status in
 the player pool is the fact.
 
 ## Legality and enforcement

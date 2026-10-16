@@ -27,7 +27,7 @@ evidence:
 ## Core mechanics
 
 A league runs exactly one of four player-acquisition systems [WAIV-C01], and
-which one can change at any time, in season included [WAIV-C32 · observed]:
+which one can change in season [WAIV-C32 · observed]:
 
 - **Standard Waivers** — unrostered players spend a waiver period on waivers,
   claims resolve by waiver order, and whoever is left becomes a free agent.
@@ -103,8 +103,7 @@ a player on waivers; an **add** is an immediate acquisition of a free agent.
 Players acquired by trade do not count against signing limits [WAIV-C20].
 
 "No Waivers" is offered twice, as an acquisition system and as a Waiver
-Period, and either can change at any time, so read both from the league
-rather than assuming either is fixed [WAIV-C32 · observed].
+Period; read both from the league [WAIV-C32 · observed].
 
 ## Lifecycle and timing
 
@@ -139,8 +138,8 @@ included, so nobody can be added outright between them [WAIV-C34 · observed].
 
 **Quick recycling is blocked.** A player dropped less than 24 hours after he
 was added goes straight to free agency rather than back to waivers, whether or
-not a day boundary has passed in between [WAIV-C03 · observed]. A player dropped by waiver processing itself
-returns to waivers normally [WAIV-C02]. After any drop, the player's status in
+not a day boundary has passed in between [WAIV-C03 · observed]. A player
+dropped by waiver processing itself returns to waivers normally [WAIV-C02]. After any drop, the player's status in
 the player pool is the fact.
 
 ## Legality and enforcement
@@ -217,9 +216,8 @@ ESPN offers "No Waivers" twice: as one of the four acquisition systems, which
 its settings table locks at the start of the draft, and as a value of the
 Waiver Period setting the LM may change at any time. Changes staged in the test
 league in week 6 of 2026 found both are separate settings and both change in
-season; the platform refused a scoring-type or roster-slot change in the same
-league with the reason that the draft had happened [WAIV-C32 · observed]
-[WAIV-C36 · observed]. See `evidence/contradictions.md` C-10.
+season [WAIV-C32 · observed] [WAIV-C36 · observed]. See
+`evidence/contradictions.md` C-10.
 
 ESPN states the quick-recycling rule two ways, same calendar day or under 24
 hours rostered. Drops staged in the test league on October 15 and 16, 2026,

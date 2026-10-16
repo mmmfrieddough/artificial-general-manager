@@ -36,9 +36,7 @@ point, and once passed, **nobody** can change it — the League Manager included
 
 The draft is the dominant boundary. Scoring type, team count, roster slots,
 player universe, division settings, keeper rules for the current season, and
-every draft setting all lock when the draft starts [LSET-C02]. The lock time
-for lineup and roster moves and the player acquisition system do not: both can
-still change in season [LSET-C14 · observed].
+every draft setting all lock when the draft starts [LSET-C02].
 
 What never locks is equally consequential, because it means these can change
 under a running season: scoring categories and point values, positional and
@@ -134,8 +132,7 @@ commissioner changed the lock time and the acquisition system and both took,
 while a scoring-type and a roster-slot change were refused because the league
 had drafted [LSET-C14 · observed]. That the Lineup Changes and Roster Locktime
 rows are the two lock-type fields ESPN accepts only together is read from their
-names. Whether ESPN's settings page offers either change after the draft was
-not checked. See `evidence/contradictions.md` C-10 and C-12.
+names. See `evidence/contradictions.md` C-10 and C-12.
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |

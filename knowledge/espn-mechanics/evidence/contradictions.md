@@ -306,15 +306,10 @@ implies the change *is* possible mid-season, but it describes the transition
 rather than granting the permission.
 
 **Resolved, October 15, 2026: both readings name real settings, and neither
-locks at the draft.** In the test league in week 6 the commissioner switched
-the acquisition system to No Waivers, to FAB and to FAB (Continuous), and each
-took. Under No Waivers every player then on waivers read as a free agent and
-one was added outright; switching back returned the rest to waivers with their
-earlier clearing times. A zero-hour Waiver Period was accepted too and left the
-waiting players on waivers. The same league refused a scoring-type and a
-roster-slot change because it had drafted, so the settings table's lock is
-enforced for other rows and not for this one. Whether ESPN's own settings page
-offers the change after the draft was not checked. See O-18.
+locks at the draft.** In week 6 the test league's commissioner switched the
+acquisition system to each of the other three and set a zero-hour Waiver
+Period, and each took, while a scoring-type and a roster-slot change were
+refused because the league had drafted. See O-18.
 
 ---
 
