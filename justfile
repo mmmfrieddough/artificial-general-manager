@@ -79,7 +79,7 @@ mechanics:
 test:
     uv run pytest
 
-# The context plugin's scheduling arithmetic and approval expiry.
+# The context plugin's tests.
 plugin:
     node --test 'tests/*.test.mjs'
 

@@ -1,5 +1,4 @@
-// What reaches the prompt from this file is the only authority the agent holds
-// beyond the contract, so an entry shown past its expiry is one acted on.
+// An approval shown past its expiry is one the agent acts on.
 import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
