@@ -2,8 +2,8 @@
 
 ## Core mechanics
 
-A league runs exactly one of four player-acquisition systems, and it is locked
-once the draft starts:
+A league runs exactly one of four player-acquisition systems, and
+which one can change in season:
 
 - **Standard Waivers** — unrostered players spend a waiver period on waivers,
   claims resolve by waiver order, and whoever is left becomes a free agent.
@@ -65,7 +65,7 @@ a player on waivers; an **add** is an immediate acquisition of a free agent.
 
 | Setting | What it decides | Who may change it, and when |
 | --- | --- | --- |
-| Player Acquisition System | Which of the four systems above | LM, until the draft starts |
+| Player Acquisition System | Which of the four systems above | LM, any time in season |
 | Waiver Period | Days a player stays on waivers. LM options are No Waivers, 1 Day (default), and 2 Days | LM, any time in season |
 | Waiver Order | Whether the order is also rebuilt each week from the reverse of the playoff seeding, or changes only as successful claimants move to last | LM, any time in season |
 | Season Signing Limit | Cap on acquisitions across the season | LM, any time in season |
@@ -74,9 +74,8 @@ a player on waivers; an **add** is an immediate acquisition of a free agent.
 
 Players acquired by trade do not count against signing limits.
 
-The LM can change the Waiver Period at any time, including to No Waivers, so
-read the league's current Waiver Period and acquisition system rather than
-assuming either is fixed.
+"No Waivers" is offered twice, as an acquisition system and as a Waiver
+Period; read both from the league.
 
 ## Lifecycle and timing
 
@@ -108,9 +107,10 @@ earlier in the week stop counting against a team at that point.
 every unrostered player on waivers until the next night's run, free agents
 included, so nobody can be added outright between them.
 
-**Same-day recycling is blocked.** A player added and released on the same day
-goes straight to free agency rather than back to waivers. A player dropped by waiver processing itself
-returns to waivers normally. After any drop, the player's status in
+**Quick recycling is blocked.** A player dropped less than 24 hours after he
+was added goes straight to free agency rather than back to waivers, whether or
+not a day boundary has passed in between. A player
+dropped by waiver processing itself returns to waivers normally. After any drop, the player's status in
 the player pool is the fact.
 
 ## Legality and enforcement
@@ -163,13 +163,16 @@ Recent Activity is not a reliable timeline.
 ## Edge cases
 
 - The transaction log renders every drop as "dropped *player* to Waivers"
-  whatever actually happened, including when the same-day rule sent the player
+  whatever actually happened, including when the 24-hour rule sent the player
   straight to free agency. The player's availability on the Players page is the
   fact; the log text is not.
 - Changing the Waiver Period mid-season grandfathers pending claims; the new
   value governs players moved to waivers afterwards.
-- When a league switches away from waivers, a player already on waivers from a
-  drop stays there until the following day.
+- When the Waiver Period is set to No Waivers, a player already on waivers from
+  a drop stays there until the following day. When the
+  acquisition system is switched to No Waivers instead, every player on waivers
+  becomes a free agent at once, and switching back returns each to waivers with
+  the clearing time he had.
 - The LM can reverse a processed claim, but in salary-cap leagues cannot
   reorder the tiebreaker list afterwards.
 - A watch list exists and is purely a private marker; flagging a player has no

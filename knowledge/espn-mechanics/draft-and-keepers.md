@@ -4,7 +4,7 @@ title: Drafts, draft order, and keepers
 topics: [draft, snake, salary-cap, autopick, offline, keepers, pick-trading]
 applicability: ESPN Fantasy Football; several draft methods are LM-only
 season: 2026
-last_verified: 2026-09-06
+last_verified: 2026-10-16
 evidence:
   - SRC-HC-15713607159060
   - SRC-HC-15715036634004
@@ -28,6 +28,7 @@ evidence:
   - SRC-HC-360012409752
   - SRC-HC-4407164936980
   - SRC-HC-46879704879892
+  - SRC-OBS-RULES-20261016
 ---
 
 # Drafts, draft order, and keepers
@@ -103,6 +104,8 @@ Deadlines cluster around the hour before the draft [DRFT-C18]:
 - Autopick-draft settings are editable until **2:59 a.m. ET** on the draft day.
 - Offline-draft settings are editable until the LM begins entering results.
 - Managers may enter a live draft from **one hour** before the start.
+- A manager's draft list stays editable until a live or autopick draft starts,
+  its final hour included [DRFT-C20 · observed].
 - Keeper lock defaults to one hour before the draft and is LM-adjustable until
   the draft room opens [DRFT-C19].
 
@@ -165,6 +168,13 @@ Those are conventionally distinct formats in wider fantasy usage; the term is
 recorded as ESPN uses it and no separate dynasty mechanism was found
 [DRFT-C35 · observed].
 
+ESPN's articles give three deadlines for editing a draft list: midnight the day
+before, one hour before, and the draft itself. Lists written 43 minutes before a
+live snake draft in August 2026, and 44 and 2 minutes before an autopick draft
+scheduled after midnight in October, were each accepted; a list is refused once
+the draft is running [DRFT-C20 · observed]. See `evidence/contradictions.md`
+C-08. Salary-cap and offline drafts were not tried.
+
 Two draft-order questions are unaddressed by any source found: how a randomly
 determined order is generated, and whether the LM can change the order after
 it is randomized but before the draft [DRFT-C36 · unresolved].
@@ -190,7 +200,7 @@ it is randomized but before the draft [DRFT-C36 · unresolved].
 | DRFT-C17 | documented | SRC-HC-360012409752 | Reset draft is an end-of-season lock. |
 | DRFT-C18 | documented | SRC-HC-360000140951, SRC-HC-360000139452 | The pre-draft deadline cluster. |
 | DRFT-C19 | documented | SRC-HC-360000070552 | Keeper lock default and adjustability. |
-| DRFT-C20 | contradictory | SRC-HC-360000042712, SRC-HC-360000038151, SRC-HC-360000139452, SRC-HC-360000038231 | Three different draft-list edit deadlines. See C-08. |
+| DRFT-C20 | observed | SRC-HC-360000042712, SRC-HC-360000038151, SRC-HC-360000139452, SRC-HC-360000038231, SRC-OBS-RULES-20261016 | A draft list is editable until the draft starts. Resolves C-08. |
 | DRFT-C21 | documented | SRC-HC-360000038011 | $1-per-slot reserve and the offer ceiling. |
 | DRFT-C22 | documented | SRC-HC-360000037931 | Unspent budget does not carry over. |
 | DRFT-C23 | documented | SRC-HC-360000141091 | Keeper-league pick trades convey a round, before the keeper deadline. |

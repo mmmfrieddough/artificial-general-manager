@@ -4,7 +4,7 @@ title: League settings and their lock schedule
 topics: [settings, lock-times, lm-tools, configuration, retroactivity]
 applicability: ESPN Fantasy Football; the lock schedule applies to LM leagues
 season: 2026
-last_verified: 2026-09-06
+last_verified: 2026-10-16
 evidence:
   - SRC-HC-115003862932
   - SRC-HC-115003873831
@@ -14,6 +14,7 @@ evidence:
   - SRC-HC-360000072252
   - SRC-HC-360000140951
   - SRC-HC-360012409752
+  - SRC-OBS-RULES-20261016
 ---
 
 # League settings and their lock schedule
@@ -34,9 +35,8 @@ point, and once passed, **nobody** can change it — the League Manager included
 | Never Locks | Changeable at any time in the season |
 
 The draft is the dominant boundary. Scoring type, team count, roster slots,
-player universe, lineup-change rules, roster lock time, the player acquisition
-system, division settings, keeper rules for the current season, and every draft
-setting all lock when the draft starts [LSET-C02].
+player universe, division settings, keeper rules for the current season, and
+every draft setting all lock when the draft starts [LSET-C02].
 
 What never locks is equally consequential, because it means these can change
 under a running season: scoring categories and point values, positional and
@@ -126,10 +126,18 @@ in that source read "Your Draft" under a "Number of teams in league" heading
 whose lock column elsewhere reads "Draft"; the two are treated as the same lock
 point here, since ESPN's legend defines only one draft-related value.
 
+That article also puts lineup changes, roster lock time and the player
+acquisition system at the draft. In week 6 of 2026 the test league's
+commissioner changed the lock time and the acquisition system and both took,
+while a scoring-type and a roster-slot change were refused because the league
+had drafted [LSET-C14 · observed]. That the Lineup Changes and Roster Locktime
+rows are the two lock-type fields ESPN accepts only together is read from their
+names. See `evidence/contradictions.md` C-10 and C-12.
+
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | LSET-C01 | documented | SRC-HC-360012409752 | Lock points bind the LM too. |
-| LSET-C02 | documented | SRC-HC-360012409752 | Settings locking at the draft. |
+| LSET-C02 | documented | SRC-HC-360012409752 | Settings locking at the draft, less the lock-time rows and the acquisition system, which LSET-C14 found do not. |
 | LSET-C03 | documented | SRC-HC-360012409752 | Settings that never lock. |
 | LSET-C04 | documented | SRC-HC-360012409752, SRC-HC-115003873831 | Scoring and limit changes apply retroactively. |
 | LSET-C05 | documented | SRC-HC-360012409752, SRC-HC-360000041232, SRC-HC-115003914792 | Setting categories and edit paths. |
@@ -141,3 +149,4 @@ point here, since ESPN's legend defines only one draft-related value.
 | LSET-C11 | documented | SRC-HC-360000072252 | Player-universe change resets draft lists. |
 | LSET-C12 | documented | SRC-HC-115003862932 | Temporary undroppable-list toggle is documented. |
 | LSET-C13 | documented | SRC-HC-115003914992 | Settings submitted at creation change only by league vote through League Referenda. |
+| LSET-C14 | observed | SRC-HC-360012409752, SRC-OBS-RULES-20261016 | The lock time and the acquisition system change after the draft; scoring type and roster slots do not. |

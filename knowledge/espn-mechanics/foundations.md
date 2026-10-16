@@ -62,8 +62,8 @@ found, but it is not necessarily closed: besides per-person email invitations,
 the LM can post a league invite link that anyone may use to join, first come
 first served, until the league is full [FOUND-C12].
 
-Standard leagues have 8, 10, or 12 teams [FOUND-C13 · contradictory]. LM leagues
-run 4 to 20 [FOUND-C14].
+Read a Standard league's team count from the league rather than assuming a
+number [FOUND-C13 · contradictory]. LM leagues run 4 to 20 [FOUND-C14].
 
 An ESPN account may join up to 25 leagues per sport [FOUND-C03].
 

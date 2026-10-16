@@ -4,7 +4,7 @@ title: Waivers and free agency
 topics: [acquisitions, waivers, free-agency, faab, waiver-order, claims, drops]
 applicability: ESPN Fantasy Football, all league types
 season: 2026
-last_verified: 2026-10-14
+last_verified: 2026-10-16
 evidence:
   - SRC-HC-115003862932
   - SRC-HC-115003863672
@@ -18,6 +18,7 @@ evidence:
   - SRC-HC-360035123032
   - SRC-HC-4407164936980
   - SRC-HC-47186990340372
+  - SRC-OBS-RULES-20261016
   - SRC-OBS-WAIVERS-20261014
 ---
 
@@ -25,8 +26,8 @@ evidence:
 
 ## Core mechanics
 
-A league runs exactly one of four player-acquisition systems, and it is locked
-once the draft starts [WAIV-C01]:
+A league runs exactly one of four player-acquisition systems [WAIV-C01], and
+which one can change in season [WAIV-C32 · observed]:
 
 - **Standard Waivers** — unrostered players spend a waiver period on waivers,
   claims resolve by waiver order, and whoever is left becomes a free agent.
@@ -92,7 +93,7 @@ a player on waivers; an **add** is an immediate acquisition of a free agent.
 
 | Setting | What it decides | Who may change it, and when |
 | --- | --- | --- |
-| Player Acquisition System | Which of the four systems above | LM, until the draft starts [WAIV-C01] |
+| Player Acquisition System | Which of the four systems above | LM, any time in season [WAIV-C32 · observed] |
 | Waiver Period | Days a player stays on waivers. LM options are No Waivers, 1 Day (default), and 2 Days | LM, any time in season [WAIV-C05] |
 | Waiver Order | Whether the order is also rebuilt each week from the reverse of the playoff seeding, or changes only as successful claimants move to last | LM, any time in season [WAIV-C35] |
 | Season Signing Limit | Cap on acquisitions across the season | LM, any time in season [WAIV-C19] |
@@ -101,9 +102,8 @@ a player on waivers; an **add** is an immediate acquisition of a free agent.
 
 Players acquired by trade do not count against signing limits [WAIV-C20].
 
-The LM can change the Waiver Period at any time, including to No Waivers, so
-read the league's current Waiver Period and acquisition system rather than
-assuming either is fixed [WAIV-C32 · contradictory].
+"No Waivers" is offered twice, as an acquisition system and as a Waiver
+Period; read both from the league [WAIV-C32 · observed].
 
 ## Lifecycle and timing
 
@@ -136,10 +136,10 @@ earlier in the week stop counting against a team at that point [WAIV-C35].
 every unrostered player on waivers until the next night's run, free agents
 included, so nobody can be added outright between them [WAIV-C34 · observed].
 
-**Same-day recycling is blocked.** A player added and released on the same day
-goes straight to free agency rather than back to waivers
-[WAIV-C03 · contradictory]. A player dropped by waiver processing itself
-returns to waivers normally [WAIV-C02]. After any drop, the player's status in
+**Quick recycling is blocked.** A player dropped less than 24 hours after he
+was added goes straight to free agency rather than back to waivers, whether or
+not a day boundary has passed in between [WAIV-C03 · observed]. A player
+dropped by waiver processing itself returns to waivers normally [WAIV-C02]. After any drop, the player's status in
 the player pool is the fact.
 
 ## Legality and enforcement
@@ -195,13 +195,16 @@ Recent Activity is not a reliable timeline [WAIV-C25].
 ## Edge cases
 
 - The transaction log renders every drop as "dropped *player* to Waivers"
-  whatever actually happened, including when the same-day rule sent the player
+  whatever actually happened, including when the 24-hour rule sent the player
   straight to free agency. The player's availability on the Players page is the
   fact; the log text is not [WAIV-C26].
 - Changing the Waiver Period mid-season grandfathers pending claims; the new
   value governs players moved to waivers afterwards [WAIV-C05].
-- When a league switches away from waivers, a player already on waivers from a
-  drop stays there until the following day [WAIV-C27].
+- When the Waiver Period is set to No Waivers, a player already on waivers from
+  a drop stays there until the following day [WAIV-C27 · inferred]. When the
+  acquisition system is switched to No Waivers instead, every player on waivers
+  becomes a free agent at once, and switching back returns each to waivers with
+  the clearing time he had [WAIV-C36 · observed].
 - The LM can reverse a processed claim, but in salary-cap leagues cannot
   reorder the tiebreaker list afterwards [WAIV-C14].
 - A watch list exists and is purely a private marker; flagging a player has no
@@ -209,11 +212,19 @@ Recent Activity is not a reliable timeline [WAIV-C25].
 
 ## Evidence and unknowns
 
-ESPN offers "No Waivers" twice: as one of the four acquisition systems, locked
-at the start of the draft, and as a value of the Waiver Period setting the LM
-may change at any time [WAIV-C32 · contradictory]. Whether waivers can be
-switched off mid-season therefore has two documented answers; see
+ESPN offers "No Waivers" twice: as one of the four acquisition systems, which
+its settings table locks at the start of the draft, and as a value of the
+Waiver Period setting the LM may change at any time. Changes staged in the test
+league in week 6 of 2026 found both are separate settings and both change in
+season [WAIV-C32 · observed] [WAIV-C36 · observed]. See
 `evidence/contradictions.md` C-10.
+
+ESPN states the quick-recycling rule two ways, same calendar day or under 24
+hours rostered. Drops staged in the test league on October 15 and 16, 2026,
+each under 24 hours and each across a single boundary (Eastern midnight, UTC
+midnight, the nightly run, or none), all went straight to free agency, which
+only the 24-hour reading predicts [WAIV-C03 · observed]. See
+`evidence/contradictions.md` C-02.
 
 ESPN publishes the run time three ways and nothing on how one run sequences
 several teams' claims. A run staged in the test league on October 14, 2026
@@ -225,9 +236,9 @@ move-to-last setting.
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
-| WAIV-C01 | documented | SRC-HC-360000041152, SRC-HC-360012409752 | Four systems; setting locks at draft start. |
-| WAIV-C02 | documented | SRC-HC-360012531592 | Same-day add/drop stays a free agent; waiver-processing drops excepted. |
-| WAIV-C03 | contradictory | SRC-HC-360012531592, SRC-HC-360000036711 | Same calendar day versus 24 hours rostered. See `evidence/contradictions.md` C-02. |
+| WAIV-C01 | documented | SRC-HC-360000041152, SRC-HC-360012409752 | Four systems. ESPN also states the setting locks at draft start, which WAIV-C32 found it does not. |
+| WAIV-C02 | documented | SRC-HC-360012531592 | A quick add and drop stays a free agent; waiver-processing drops excepted. |
+| WAIV-C03 | observed | SRC-HC-360012531592, SRC-HC-360000036711, SRC-OBS-RULES-20261016 | Under 24 hours rostered, whatever day boundary passes. Resolves C-02. |
 | WAIV-C04 | documented | SRC-HC-360012531592 | Waiver period is time on waivers before claims process. |
 | WAIV-C05 | documented | SRC-HC-360012531592, SRC-HC-360012409752 | Options and mid-season change; pending claims grandfathered. |
 | WAIV-C06 | observed | SRC-HC-360012531592, SRC-OBS-WAIVERS-20261014 | Clears at the first run a full period after the drop. |
@@ -251,12 +262,13 @@ move-to-last setting.
 | WAIV-C24 | documented | SRC-HC-47186990340372 | Transaction counter categories; the LM-adjustable rule stated for head-to-head, which is every football league (`SCHD-C26`). |
 | WAIV-C25 | documented | SRC-HC-360029528571 | Waiver/Offers Report carries detail; Recent Activity timeline unreliable. |
 | WAIV-C26 | documented | SRC-HC-360012531592 | Drop log wording is uniform and can misdescribe the destination. |
-| WAIV-C27 | documented | SRC-HC-360012409752 | Eliminating waivers leaves already-waived players until the following day. |
+| WAIV-C27 | inferred | SRC-HC-360012409752, SRC-OBS-RULES-20261016 | ESPN says eliminating waivers leaves already-waived players until the following day without naming the setting. Placed on the Waiver Period because a zero-hour period left them on waivers, while the acquisition system frees them (WAIV-C36). |
 | WAIV-C28 | documented | SRC-HC-115003863672 | Watch list is a private marker only. |
 | WAIV-C29 | observed | SRC-OBS-WAIVERS-20261014 | Front of the order takes its best available claim; a win demotes before the next claim; a claim on a taken player costs nothing. |
 | WAIV-C30 | observed | SRC-OBS-WAIVERS-20261014 | A run processes before 4:00 a.m. ET and decides every claim at once. |
 | WAIV-C31 | unresolved | — | Bid visibility before FAB processing is unaddressed by any source. |
-| WAIV-C32 | contradictory | SRC-HC-360000041152, SRC-HC-360012531592, SRC-HC-360012409752 | "No Waivers" as a draft-locked acquisition system versus an always-editable waiver period, with the settings-lock table agreeing with both at once. See C-10. |
+| WAIV-C32 | observed | SRC-HC-360000041152, SRC-HC-360012531592, SRC-HC-360012409752, SRC-OBS-RULES-20261016 | The acquisition system and the Waiver Period are separate settings and both change in season. Resolves C-10. |
 | WAIV-C33 | observed | SRC-HC-4407164936980, SRC-OBS-WAIVERS-20261014 | The weekly reset is the playoff seeding reversed. |
 | WAIV-C34 | observed | SRC-OBS-WAIVERS-20261014 | The run opening a week puts the whole pool on waivers until the next night. |
 | WAIV-C35 | documented | SRC-HC-4407164936980 | The two Waiver Order settings: a weekly rebuild, or move-to-last with nothing rebuilding the order. |
+| WAIV-C36 | observed | SRC-OBS-RULES-20261016 | Switching the acquisition system to No Waivers frees every waiting player at once; switching back restores their clearing times. |
