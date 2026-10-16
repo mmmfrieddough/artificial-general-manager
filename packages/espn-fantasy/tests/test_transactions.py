@@ -229,7 +229,6 @@ async def test_the_pending_read_asks_the_league_rather_than_the_sub_resource() -
 
 
 async def test_the_ordered_read_asks_for_the_teams_beside_the_pending_view() -> None:
-    # Without the teams view ESPN reports no claim's place in its team's order.
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:

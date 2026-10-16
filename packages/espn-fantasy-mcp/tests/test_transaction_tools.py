@@ -736,8 +736,6 @@ PENDING = [
 
 
 def test_a_drop_with_no_add_is_a_roster_move_and_not_a_lineup_change() -> None:
-    # ESPN files it under the lineup change's own type, which a question about
-    # the league's moves leaves out.
     lone_drop = record(
         "drop",
         "ROSTER",

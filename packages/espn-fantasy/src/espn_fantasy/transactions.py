@@ -156,9 +156,8 @@ class Transaction:
     items: tuple[TransactionItem, ...]
 
     claim_order: int | None = None
-    """Where a pending claim stands among its team's own, `1` going first.
-    ESPN reports it only to a pending read that also asks for the teams, so it
-    is nothing on every other read."""
+    """Where a pending claim stands among its team's own, `1` going first, and
+    nothing where ESPN reports no place."""
 
 
 @dataclass(frozen=True, slots=True)

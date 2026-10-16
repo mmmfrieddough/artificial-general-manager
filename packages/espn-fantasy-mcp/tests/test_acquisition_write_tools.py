@@ -318,7 +318,6 @@ def test_a_reorder_dry_run_checks_the_order_and_sends_nothing(
 
 @pytest.mark.usefixtures("configured")
 def test_a_reorder_in_a_league_that_bids_is_refused_before_anything_is_sent() -> None:
-    # How ESPN orders claims beside their bids has not been observed.
     with pytest.raises(ToolError, match="bids for players"):
         call(
             "espn_reorder_waiver_claims",

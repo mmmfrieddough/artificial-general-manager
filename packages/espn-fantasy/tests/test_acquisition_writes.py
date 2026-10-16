@@ -303,7 +303,6 @@ async def test_an_order_naming_each_of_the_team_s_claims_once_passes() -> None:
 
 
 async def test_an_order_leaving_a_claim_out_is_refused() -> None:
-    # ESPN takes the order whole, so the claim left out would share a place.
     with pytest.raises(ValueError, match=f"leaves out \\['{SECOND}'\\]"):
         await order(pending(claim_body(FIRST), claim_body(SECOND)), [FIRST])
 

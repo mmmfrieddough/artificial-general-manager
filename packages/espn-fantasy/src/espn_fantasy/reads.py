@@ -506,9 +506,8 @@ async def read_ordered_pending_transactions(
 ) -> tuple[Transaction, ...]:
     """As `read_pending_transactions`, with each claim's place in its team's order.
 
-    Asking for the teams beside it is what makes ESPN fill the place in; the
-    pending view alone reports none. It is the larger request, so only a
-    reader of the order makes it.
+    Asking for the teams beside it is what makes ESPN fill the place in, at the
+    cost of a larger answer; the pending view alone reports none.
     """
     return await _pending(
         http, season, league_id, max_age, ["mPendingTransactions", "mTeam"]
