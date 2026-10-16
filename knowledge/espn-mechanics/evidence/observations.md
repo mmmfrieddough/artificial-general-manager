@@ -459,8 +459,8 @@ cleared at the Wednesday run (WAIV-C34).
 
 ## O-18: Settings, the IR slot and draft lists, probed
 
-**Related claims:** `WAIV-C03`, `WAIV-C27`, `WAIV-C32`, `WAIV-C36`, `IRIL-C15`,
-`IRIL-C17`, `DRFT-C20`, `LINE-C06`, `LSET-C14` · **Source:**
+**Related claims:** `WAIV-C03`, `WAIV-C27`, `WAIV-C32`, `WAIV-C36`,
+`IRIL-C15`, `IRIL-C17`, `DRFT-C20`, `LINE-C06`, `LSET-C14` · **Source:**
 SRC-OBS-RULES-20261016
 
 `docs/research/espn-rule-probes.md` carries the payloads and reads. In the
