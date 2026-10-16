@@ -100,6 +100,9 @@ The initial product does not target multiple end users, multiple owners, or a pu
 
 ### WF-02 — Lineup audit
 
+Runs on request and whenever something the lineup rests on changes, including
+a starter ruled out or declared inactive close to kickoff.
+
 1. Establish sufficiently current scoring period, league settings, roster,
    lineup, matchup, eligibility, locks, game timing, availability, and
    league-applied ESPN projections.
@@ -117,8 +120,8 @@ The initial product does not target multiple end users, multiple owners, or a pu
    meaningful changes.
 7. If the action is not allowlisted for autonomy, describe the exact move and
    obtain conversational approval.
-8. Reload relevant state immediately before a write and avoid applying a
-   materially stale recommendation.
+8. Reload relevant state immediately before a write, avoid applying a
+   materially stale recommendation, and verify the write afterwards.
 
 ### WF-04 — Waiver and free-agent review
 
