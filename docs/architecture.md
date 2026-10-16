@@ -516,13 +516,13 @@ of truth. OpenClaw compaction summarizes an older prefix after a
 successful completed turn and retains a verbatim recent tail. The summary
 supports conversational continuity only.
 
-Use the pinned release's default recent-tail, tool-pairing, and primary-model
-behavior when verified. Compaction runs in safeguard mode (ADR 0077), after the
-reply is delivered, with its recent-turn preservation and quality guard. Configure approximately 50,000 tokens of reserve on the expected
-272,000-token GPT subscription route, or the smallest pinned-release
-equivalent that triggers compaction near 80–85% active-window utilization.
-This leaves room for a meaningful next task without compacting after every
-ordinary exchange.
+Compaction runs in safeguard mode (ADR 0077), after the reply is delivered,
+with its recent-turn preservation, tool-call pairing, and quality guard. A
+faster model writes the summary and about 30,000 recent tokens stay verbatim
+(ADR 0087). The reserve is the pinned release's own, so compaction fires at
+about 92.6% of the 272,000-token route (ADR 0072). A post-compaction baseline
+sits near a fifth of the route, which leaves room for a meaningful next task
+without compacting after every ordinary exchange.
 
 Do not introduce model-selected manual compaction or a parallel background
 compactor. Compaction and incoming work share a serialized session lane; new
