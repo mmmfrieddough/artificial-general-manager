@@ -252,9 +252,6 @@ Responsibilities:
   projection, and ownership tagging, emitting actual,
   projection, and difference as separate components and never a composite
   score;
-- unattended plan evaluation under ADR 0034: expiry, precondition checks, and
-  predicate resolution against canonical state, distinguishing a failed
-  precondition from a predicate resolving to an unanticipated player;
 - deadline budgeting: expected process duration against the earliest binding
   lock among the players a decision touches, and consequence ordering of a
   write sequence;
@@ -390,8 +387,10 @@ handbook sizing under §3.9 directly constrains memory headroom.
 Ownership rules:
 
 - global invariant behavior and tool-use rules belong in the global policy layer;
-- the autonomous-write allowlist and portable conduct constraints have one
+- the default write stance and portable conduct constraints have one
   authoritative version-controlled policy home, which is `AGENTS.md`;
+- authority the owner grants for later lives in the agent-written approvals
+  record, `APPROVALS.md` (ADR 0100);
 - personal preferences, house rules, league conventions, and other
   owner/league-specific knowledge belong in mutable installation memory;
 - persistent strategy context contains complete common researched principles,
@@ -533,7 +532,10 @@ summarization.
 No current fact, exact approval, pending action, scheduler record, event
 checkpoint, or write outcome depends on old transcript text or a generated
 summary. Immediate proposals and follow-ups remain protected by the recent
-verbatim tail; durable operational state uses its owning component.
+verbatim tail; durable operational state uses its owning component. An approval
+given for later is recorded in `APPROVALS.md`, which the context plugin adds to
+every turn's system context with expired entries left out, so compaction never
+reaches it (ADR 0100).
 
 Agent-editable memory is separate from compaction and consists of exactly two
 root files included in normal embedded-runtime context. They divide by
@@ -668,17 +670,7 @@ Responsibilities:
 - short expiring per-key refresh coordination and write-driven invalidation;
 - repository interfaces injected into `espn-fantasy` and `fantasy-data`;
 - read paths for Events, reference preparation, and the data MCP composition
-  roots; and
-- expiring pre-approved plan artifacts under ADR 0034, in their own
-  installation-state directory separate from the agent-editable memory files
-  and from the locked-down `memory/` tree.
-
-Plan artifacts are written through a Fantasy Tools call rather than assembled
-in conversation, read by the turn that executes them, and never injected into
-ordinary context. Expiry is time-based, and a deterministic sweep folded into
-the ADR 0029 reconciliation tick removes expired artifacts so that an expired
-plan is unreadable rather than merely disallowed. Losing them is safe: an
-unattended turn with no readable plan takes no action.
+  roots.
 
 It does not fetch providers, expose model-facing schemas, choose prompt
 content, or perform fantasy calculations. SQLite is the initial deployment
@@ -1091,12 +1083,8 @@ start, every six hours by plugin configuration (ADR 0080). It waits for a
 running turn to end rather than joining it, and derives which
 baseline-purpose jobs should exist, creates missing ones, retires expired and
 duplicate owned jobs, preserves still-useful agent-created jobs, invokes
-anything overdue, removes expired pre-approved plan artifacts under ADR 0034,
-and performs no fantasy strategy. It is not agent-modifiable: `jobs` never
-lists or changes it. The plan sweep
-belongs here rather than in agent behavior for the same reason the rest of the
-tick does: an authority that expires only when the agent remembers to retire it
-has not expired.
+anything overdue, and performs no fantasy strategy. It is not
+agent-modifiable: `jobs` never lists or changes it.
 Work with real timing requirements becomes a baseline purpose with derived
 timing rather than tick logic. Every recurrence has a runtime phase guard.
 
@@ -1184,8 +1172,7 @@ Version control is authoritative for:
 - code and infrastructure;
 - OpenClaw declarative configuration;
 - portable global instructions;
-- approval/autonomy and conduct policy, including the autonomous-write
-  allowlist;
+- approval/autonomy and conduct policy, including the default write stance;
 - researched portable strategy;
 - the canonical mechanics handbook, evidence metadata, generated artifacts,
   schemas, and validation tooling;
@@ -1624,7 +1611,8 @@ or authorizing writes.
 The mechanics handbook is curated descriptive knowledge below policy but above
 unverified runtime observations. Current ESPN state and deterministic legality
 control actual feasibility. Installation memory cannot alter repository safety
-or expand the autonomous-write allowlist.
+or expand the default write stance; only an approval the owner gives, recorded
+in `APPROVALS.md`, adds authority.
 
 ### 8.2 Network
 
@@ -1723,7 +1711,7 @@ they add egress and untrusted-input boundaries but no deployment secret.
 - enforce the committed autonomy/approval instructions;
 - state the exact action when asking for approval;
 - reload current state immediately before writes;
-- keep particularly destructive drop, FAAB, and trade-response operations conservative unless explicitly allowlisted;
+- keep particularly destructive drop, FAAB, and trade-response operations conservative unless the owner has granted them;
 - log action basis/result without secrets.
 
 The architecture intentionally accepts reliance on agent judgment rather than mandating a deterministic approval subsystem.
@@ -1843,13 +1831,12 @@ Git       -> code, policy, skills, strategy, mechanics, schedules
 CI store  -> provisioning secrets, application secrets, installation values
 regenerated -> ESPN credentials via Telegram, canonical cache from ESPN,
                event checkpoints via periodic reconciliation
-lost      -> USER.md and MEMORY.md, prior conversations, unexpired plan
-             artifacts, recorded observations
+lost      -> USER.md, MEMORY.md, and APPROVALS.md, prior conversations,
+             recorded observations
 ```
 
-Losing a plan artifact is safe by construction: an unattended turn that finds
-no readable plan takes no action, which is the same outcome as the expiry
-sweep. Plans are never restored, only recomposed.
+Losing an approval is safe by construction: a turn with no entry covering a
+write asks for it.
 
 A rebuild from Git and externally held secrets alone must produce a
 functioning new assistant. This guarantee is load-bearing rather than
@@ -2376,7 +2363,6 @@ The following are not silently resolved here:
 - the liveness collector's cadence, grace windows, and alarm thresholds;
 - degraded-projection behavior at a final consequential deadline;
 - executable trade-counter support;
-- exact autonomous-write allowlist entries;
 - measured budgets for the two accepted memory layers, the provenance marker
   format, and the exact pinned per-path enforcement and bootstrap-cap values;
 - persistent OpenClaw/Fantasy Events identity split and shared credential-file

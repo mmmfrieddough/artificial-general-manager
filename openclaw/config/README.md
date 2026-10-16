@@ -337,7 +337,7 @@ in configuration.
 | The bundled `session-memory` hook, which writes a dated note under the workspace on `/new` and `/reset` | `hooks.internal.enabled`, which is `false` and takes every bundled hook with it. The section below covers why the switch is global |
 | Dreaming | `plugins.entries.memory-core.config.dreaming` |
 | The pre-compaction memory flush | `agents.defaults.compaction.memoryFlush`. Its write path is a dated note that no custom prompt redirects, so this is off rather than pointed elsewhere |
-| Anything else arriving under a dated path | Nothing writes one once those are off. The catalog holds no tool that can create a file, and the workspace root has to stay writable for the two memory files, so what keeps the path empty is the absence of a writer rather than the filesystem |
+| Anything else arriving under a dated path | Nothing writes one once those are off. The catalog holds no tool that can create a file, and the workspace root has to stay writable for the files the agent writes, so what keeps the path empty is the absence of a writer rather than the filesystem |
 
 ## No bundled hook runs
 
@@ -430,7 +430,7 @@ edits to them look harmless and are not:
 - denying `group:plugins` takes the MCP tools with it, because configured
   servers surface as plugin-owned tools;
 - adding `group:fs` back to `tools.deny` removes `read` and `edit`, leaving the
-  agent unable to write either memory file. Deny beats allow, so the allowlist
+  agent unable to write any of its own files. Deny beats allow, so the allowlist
   does not save them, and the edit reads as a correction restoring a denial that
   belongs beside the others.
 - dropping `jobs` from `tools.alsoAllow` removes the scheduling tool. A
@@ -450,7 +450,7 @@ mandatory recall step whose own description tells the model to surface the
 failure to the user. A wake looking for a skill file reached for `memory_get`,
 took the refusal as the file being unreadable, and told the owner so instead of
 reconciling anything. The memory layer the agent actually writes is `read` and
-`edit` over its two files, which are allowlisted above.
+`edit` over its own files, which are allowlisted above.
 
 `plugins.allow` is a positive allowlist and names two things. `openai` is the
 provider plugin the route needs. `agm-context` is this repository's own, which

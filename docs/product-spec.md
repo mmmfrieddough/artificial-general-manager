@@ -115,7 +115,7 @@ The initial product does not target multiple end users, multiple owners, or a pu
    policy.
 6. Optimize only still-actionable slots after locks and recommend only
    meaningful changes.
-7. If the action is not allowlisted for autonomy, describe the exact move and
+7. If no standing authority covers the action, describe the exact move and
    obtain conversational approval.
 8. Reload relevant state immediately before a write, avoid applying a
    materially stale recommendation, and verify the write afterwards.
@@ -143,9 +143,9 @@ The initial product does not target multiple end users, multiple owners, or a pu
    the processing window.
 6. Where action may be warranted in the window after processing — a fallback
    if a claim fails, or a deliberate wait on a player expected to clear —
-   compose a plan artifact for that run under ADR 0034 and present it for
-   approval alongside the claims themselves. The unattended turn executes the
-   approved plan against observed processing state; it does not decide.
+   ask the owner to approve it for later alongside the claims themselves, and
+   record the approval (§5.6). The turn after processing acts on it against the
+   state the run left.
 
 ### WF-05 — Trade search
 
@@ -698,17 +698,7 @@ fantasy_enumerate_trade_packages
 fantasy_calculate_roster_surplus
 fantasy_calculate_clinch_status
 fantasy_validate_transaction
-fantasy_write_unattended_plan
-fantasy_resolve_unattended_plan
 ```
-
-`fantasy_write_unattended_plan` records an ADR 0034 plan artifact with its
-event scope, expiry, preconditions, enumerated drops, parameterized slots, and
-guidance. `fantasy_resolve_unattended_plan` returns the live plan for a named
-event with preconditions evaluated and predicates resolved against current
-canonical state, or nothing where no live plan exists. Expired artifacts are
-never returned, and expiry removal belongs to the reconciliation tick rather
-than to either tool.
 
 These names are planned contracts. Bounds and exact schemas must be settled before the corresponding capability is released.
 
@@ -1065,9 +1055,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   paid embedding dependency, which requires explicit configuration because the
   default provider is `"openai"`. What this requirement excludes is ambient
   automatic accretion — facilities that write unprompted and grow without
-  bound. It is not a prohibition on deliberately composed, expiring artifacts,
-  which ADR 0034 places in their own installation-state directory precisely so
-  that this lockdown and its absence tests remain whole.
+  bound. It is not a prohibition on a deliberately composed, expiring record
+  such as the owner's approvals (§5.6), which sits at the workspace root rather
+  than under `memory/` so that this lockdown and its absence tests remain
+  whole.
 - The usage-triggered pre-compaction memory flush is
   disabled. It was specified as an enabled safety net writing only the
   agent-editable memory files, and ADR 0049 established that the pinned release
@@ -1082,7 +1073,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 - Agent-editable memory consists of exactly two workspace
   files: `USER.md` for directives and `MEMORY.md` for observations. No other
-  agent-managed knowledge file exists.
+  agent-managed knowledge file exists. The approvals record in §5.6 is the one
+  other file the agent writes, and it is not memory.
 - `USER.md` uses OpenClaw's built-in user-model format:
   imperative entries carrying one instruction each, with `observed:` date and
   `active`/`superseded` status. Changed entries must be superseded in place,
@@ -1256,13 +1248,13 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 - Reads, analysis, and notifications may occur autonomously.
 - During early live-write integration/testing, all autonomous writes may be disabled.
-- Initial operational use must have a non-empty, opinionated autonomous-write allowlist committed to the repository. The first entry is the draft board write, decided in ADR 0051 ahead of the rest because the draft-day runs are unattended and the write is their only product. The remaining entries are unresolved.
-- Writes not covered by the active allowlist require the owner's conversational approval.
+- The repository commits the default stance every installation starts from (ADR 0100). The only writes it makes without asking are those the product carries itself: replacing the draft board (ADR 0051), withdrawing an approved trade offer at the point named when it was approved, and the disclosed deadline default below. Anything further is granted by the owner, per installation.
+- Every other write requires the owner's approval, given in conversation for the action in front of them or recorded earlier as described below.
 - The agent must describe the proposed action concretely, including affected players/slots or transaction and FAAB amount where applicable.
 - A clear typed response or Telegram approval button may be treated as approval when the agent judges that it clearly refers to the proposed action.
 - The agent must ask again when it judges the approval or target action to be ambiguous.
 - If relevant ESPN state changes materially after approval, the agent must re-evaluate and ask again when the approved action is no longer substantially the same.
-- The product does not initially require a proposal database, approval token, deterministic approval state machine, formal expiry period, or exhaustive approval-language grammar. This governs conversational approvals, which remain agent judgment. ADR 0034 carves out one narrow exception for authority that must survive until unattended execution, where no conversation is available to carry it; that exception introduces expiring plan artifacts and nothing more general.
+- The product does not require a proposal database, approval token, deterministic approval state machine, or exhaustive approval-language grammar. Approval remains agent judgment, whether it was given for the action in front of the owner or recorded for later.
 - Approval is conversational agent judgment by design, not as
   an interim measure. No runtime approval gate exists for MCP tool calls: the
   host's model-backed automatic exec reviewer applies exclusively to host shell
@@ -1277,8 +1269,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   reply begins a new one; a synchronous question facility does not and must not
   be used for approvals. An unanswered question is never approval.
 - A hard-deadline action that would otherwise fail while the
-  owner is unavailable belongs on the autonomous-write allowlist, declared in
-  advance and auditable, rather than in agent discretion to exceed authority
+  owner is unavailable belongs in an approval the owner gives in advance,
+  recorded and auditable, rather than in agent discretion to exceed authority
   under time pressure. Adapting within authority already held is a
   separate question; uncertainty may never
   enlarge authority. Where a case is genuinely deadline-conditional, the agent
@@ -1316,9 +1308,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   question is asked once about the pursuit and every move inside it then follows
   its ordinary approval and autonomy rules unchanged. A pursuit lasts as long as
   the condition that raised it, and each gated entry must attach to a condition
-  the system already computes, which serves as trigger and expiry alike. This is
-  not ADR 0034 authority: pursuit confirmation substitutes for no approval and
-  therefore requires no artifact, precondition set, or expiry sweep. Under-use is
+  the system already computes, which serves as trigger and expiry alike.
+  Pursuit confirmation substitutes for no approval and therefore needs no
+  recorded entry. Under-use is
   the mirror failure of over-refusal — ambient policy nothing invokes is inert —
   and both must be exercised.
 - Tier 1 must not be enumerated. It is the complement of the
@@ -1344,35 +1336,27 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - Conduct classification must not be read as a delivery
   commitment. A tactic may be fully permitted and permanently unbuilt, and
   unbuilt capabilities must not appear in agent-facing conduct policy.
-- Authority granted in advance for unattended execution must
-  be carried by an expiring plan artifact under ADR 0034, not by transcript
-  text, agent-editable memory, or a general approval state machine. The
-  artifact is scoped to one named upcoming event, composed fresh for it, and
-  written through a tool call rather than assembled in conversation.
-- A plan artifact must state its preconditions, every player
-  it may drop by name, any parameterized acquisition slot, and composing-turn
-  guidance. Drops are never parameterized. An acquisition slot may be
-  parameterized only where it resolves deterministically against canonical
-  state; a slot requiring the executing turn to form a football judgment is
-  prohibited under ADR 0011.
-- Plan expiry must be time-based and tied to the next owner
-  touchpoint. Expiry must not depend on the agent concluding that the target
-  event finished, because a partially observed event is indistinguishable from
-  a completed one at execution time and an early retirement disarms the plan
-  silently.
-- Expired plans must be removed by a deterministic sweep
-  rather than by agent discipline, so that an expired plan is unreadable
-  rather than merely disallowed. An accidentally armed plan must disarm
-  without requiring anyone to notice it.
-- A failed precondition stops an unattended plan. The agent
-  must not substitute an improvised action for one whose precondition no
-  longer holds. A parameterized slot resolving to a different player than the
-  composing turn anticipated is not a failed precondition and does not stop
-  the plan.
-- Plan guidance is not authority. Quality floors, orderings,
-  and stated reasoning are the composing turn's judgment, which the executing
-  turn weighs and may decline to act on. Declining is always within authority,
-  and no plan obliges action.
+- Approval given for later must be recorded rather than left
+  to transcript text, which compaction summarizes away (ADR 0100). That covers a
+  concrete action for a set time or on a condition, and standing authority over
+  a kind of action. The record is one agent-written workspace file beside the
+  memory files, and the context plugin adds the entries in force to every
+  turn's system context.
+- Each entry carries the owner's words, the date, what it
+  covers, any condition, and an expiry, which is `never` for standing
+  authority. An entry whose expiry has passed or cannot be read is left out of
+  what the turn sees, and the agent removes entries once they are spent,
+  expired, or withdrawn.
+- An entry covers what the owner's words plainly cover, read
+  narrowly. Players may be described rather than named, drops included. Where
+  an entry allows a drop or a bid, the agent settles who is off limits and a
+  spending limit when it records the entry.
+- An entry is a ceiling, not a mandate. A condition that no
+  longer holds stops the action, the agent asks when what it would now do is
+  no longer substantially what was approved, and every write made on an entry
+  is reported to the owner, naming the entry.
+- Only the owner's own words become an entry. Directive
+  memory cannot create one.
 
 ### 5.7 Events and notifications
 
@@ -1605,7 +1589,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   must be delimited and unable to issue instructions, authorize actions, or
   alter tool policy.
 - Repository-controlled policy, strategy, skills, mechanics,
-  and the autonomous-write allowlist must be immutable to the deployed agent
+  and the default write stance must be immutable to the deployed agent
   through filesystem/deployment ownership and tool capability where
   practical, not prompt instruction alone.
 - Detailed handbook file reads must be confined to the
@@ -2063,7 +2047,7 @@ The initial system will not:
   in the initial release;
 - allow unreviewed research to update authoritative mechanics; or
 - allow the deployed agent to modify repository-controlled mechanics,
-  strategy, policy, skills, or its autonomous-write allowlist.
+  strategy, policy, skills, or its default write stance.
 
 ## 8. Project-wide acceptance criteria
 

@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { approvalsContext } from "./approvals.mjs";
 import { TOOL, convergeWake, jobsTool } from "./jobs.mjs";
 import { assembleCore } from "./mechanics.mjs";
 
@@ -34,7 +35,7 @@ export default {
   id: "agm-context",
   name: "AGM context",
   description:
-    "Puts the strategy, the ESPN mechanics core, and the current fantasy reference in front of every turn, and keeps the agent's scheduled jobs.",
+    "Puts the strategy, the ESPN mechanics core, the owner's approvals in force, and the current fantasy reference in front of every turn, and keeps the agent's scheduled jobs.",
   register(api) {
     // The release runs a copy of this directory and nothing beside it, so the
     // repository is found from `api.rootDir`, the directory the plugin was
@@ -45,6 +46,11 @@ export default {
     // module reaches the next turn rather than the next restart.
     api.on("before_prompt_build", () => ({
       prependSystemContext: systemContext(repository),
+    }));
+    // Read every turn so an entry leaves the prompt the moment it expires,
+    // whatever the agent remembers to tidy.
+    api.on("before_prompt_build", (_event, ctx) => ({
+      appendSystemContext: approvalsContext(ctx.workspaceDir),
     }));
     // A handler of its own, because the release times each one out separately
     // and drops only its result: a slow ESPN costs a turn its reference and not

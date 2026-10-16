@@ -1,6 +1,6 @@
 # ADR 0034: Store pre-approved unattended plans as expiring purpose-built artifacts
 
-**Status:** Accepted; `memory/` lockdown mechanism amended by ADR 0049
+**Status:** Superseded by ADR 0100; `memory/` lockdown mechanism amended by ADR 0049
 **Date:** August 1, 2026
 **Amends:** ADR 0019, ADR 0027; narrows `FR-AUTO-009`
 

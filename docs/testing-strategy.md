@@ -246,8 +246,8 @@ How far a write gets in an installation is that installation's own setting:
 disabled, dry-run, or enabled, and disabled unless it says otherwise. The
 development installation enables every write.
 
-Autonomous writes remain disabled until the committed allowlist is non-empty
-and each entry has been exercised.
+A write the default stance makes without asking is exercised in the test league
+before it ships.
 
 ### Write-path safety is a product feature
 
@@ -287,7 +287,7 @@ them:
   the review `docs/context-plan.md` §5 calls for, and the artifact is what
   makes it possible. It attaches to a deploy that changed context composition,
   not to a calendar;
-- deciding the autonomous-write allowlist and strategy preferences.
+- deciding the default write stance and strategy preferences.
 
 Record the date, environment or version, observed result, and limitations when
 the result is worth keeping.

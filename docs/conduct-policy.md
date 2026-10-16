@@ -54,8 +54,7 @@ them wrong:
 ## 3. What confirmation means
 
 A §4 tactic requires the owner's confirmation before pursuit, even where the
-underlying transaction category is otherwise on the autonomous-
-write allowlist. The request must disclose the competitive theory, the likely
+underlying transaction category is otherwise covered by standing authority. The request must disclose the competitive theory, the likely
 effect, the conduct concern, and any enforcement or commissioner risk.
 
 **Confirmation is scoped to the pursuit, not to each transaction.** A gated
@@ -72,22 +71,23 @@ candidate is gone, the opportunity has ended and so has the authorization. A
 condition that reopens later is a new pursuit and a new question. Nothing needs
 to track this beyond the signal already being computed.
 
-This is deliberately not ADR 0034 authority. An unattended plan **substitutes**
-for approval at a moment when no conversation is available, which is why it
-needs an artifact, preconditions, enumerated drops, and a deterministic expiry
-sweep. Pursuit confirmation substitutes for nothing, so it needs none of that.
+This is deliberately not a recorded approval. An approval given for later
+**substitutes** for the per-move ask, which is why it is recorded in the owner's
+words with an expiry. Pursuit confirmation substitutes for nothing, so it needs
+none of that.
 
 The same distinction separates the two kinds of standing owner input:
 
-- **Substitutive authority** removes the per-move ask — the autonomous-write
-  allowlist and ADR 0034 plans. It is expensive because it carries authority
-  into a moment with no human in it.
+- **Substitutive authority** removes the per-move ask: the writes the product
+  makes on its own and the approvals the owner records for later (ADR 0100).
+  It is expensive because it carries authority into a moment the owner is not
+  deciding.
 - **Dispositional preference** states what the owner is open to and removes no
   ask at all — the weekly trade challenge, and the narrowing below. It is free
   precisely because the per-move approval remains the authorization event.
 
 A disposition that could widen authority would become substitutive and would owe
-all of ADR 0034's machinery. That is why the narrowing is asymmetric, rather
+a recorded approval in the owner's own words. That is why the narrowing is asymmetric, rather
 than for tidiness.
 
 Directive installation memory may **narrow** this policy and may never widen
@@ -217,7 +217,7 @@ completeness and must not be expanded into always-present instructions.
 
 `OFF-7` is the live case: commissioner-scoped ESPN operations exist and would be
 accepted by the API where the owner holds that role. They are excluded from the
-write allowlist deliberately, not by oversight.
+write surface deliberately, not by oversight.
 
 ## 6. Frequency
 
