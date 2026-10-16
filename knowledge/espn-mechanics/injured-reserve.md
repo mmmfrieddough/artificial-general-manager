@@ -122,7 +122,9 @@ ESPN's articles disagree on whether `O` qualifies: two admit it and a third
 lists only `IR` and `IL`. Moves staged in the test league in week 6 of 2026
 settled it, putting an `O` player into the slot and having a `Q`, a `D` and a
 designation-free player refused, each "not injured" [IRIL-C15 · observed]
-[IRIL-C17 · observed]. See `evidence/contradictions.md` C-03.
+[IRIL-C17 · observed]. That league does not allow healthy players in the slot,
+a setting ESPN carries but no article describes, and a league allowing them
+was not tried. See `evidence/contradictions.md` C-03.
 
 Reserve-return eligibility windows and guaranteed return timelines are not
 described by any ESPN Fantasy source found, and are not reconstructed here.

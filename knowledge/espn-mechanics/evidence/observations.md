@@ -459,7 +459,7 @@ cleared at the Wednesday run (WAIV-C34).
 
 ## O-18: Settings, the IR slot and draft lists, probed
 
-**Related claims:** `WAIV-C03`, `WAIV-C32`, `WAIV-C36`, `IRIL-C15`,
+**Related claims:** `WAIV-C03`, `WAIV-C27`, `WAIV-C32`, `WAIV-C36`, `IRIL-C15`,
 `IRIL-C17`, `DRFT-C20`, `LINE-C06`, `LSET-C14` · **Source:**
 SRC-OBS-RULES-20261016
 
@@ -468,15 +468,16 @@ drafted test league in week 6, the commissioner changed the acquisition system
 to each of the other three, the Waiver Period to zero hours, and the lineup and
 roster lock times together, and every change took and was set back. Under No
 Waivers every player then on waivers was a free agent and one was added
-outright; restoring waivers gave the others back their clearing times
-(WAIV-C32, WAIV-C36, LSET-C14). A scoring-type and a roster-slot change in the
-same league were refused because it had drafted, so the draft lock is enforced,
-only not for these settings. With Thursday night's game under way, switching the
-lock to the week's first game refused a swap of two players who had not played,
-as locked, and switching back let it through (LINE-C06).
-An `OUT` player entered the IR slot; `QUESTIONABLE`, `DOUBTFUL` and undesignated
-players were refused as not injured (IRIL-C15, IRIL-C17). Draft lists were
-accepted 44 and 2 minutes before an autopick draft scheduled after midnight, as
-one had been 43 minutes before a live snake draft in August (DRFT-C20).
-Four players dropped within 24 hours of their add, across Eastern midnight, UTC
-midnight, the nightly run, or none, all went straight to free agency (WAIV-C03).
+outright; restoring waivers gave the others back their clearing times (WAIV-C32,
+WAIV-C36, LSET-C14). Whether ESPN's settings page offers these changes after the
+draft was not checked. A scoring-type and a roster-slot change in the same
+league were refused because it had drafted, so the draft lock is enforced, only
+not for these settings. With Thursday night's game under way, switching the lock
+to the week's first game refused a swap of two players who had not played, as
+locked, and switching back let it through (LINE-C06). An `OUT` player entered
+the IR slot; `QUESTIONABLE`, `DOUBTFUL` and undesignated players were refused as
+not injured (IRIL-C15, IRIL-C17). Draft lists were accepted 44 and 2 minutes
+before an autopick draft scheduled after midnight, as one had been 43 minutes
+before a live snake draft in August (DRFT-C20). Four players dropped within 24
+hours of their add, across Eastern midnight, UTC midnight, the nightly run, or
+none, all went straight to free agency (WAIV-C03).

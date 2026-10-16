@@ -3,7 +3,7 @@
 ## Core mechanics
 
 A league runs exactly one of four player-acquisition systems, and
-the LM can switch between them at any time, in season included:
+which one can change at any time, in season included:
 
 - **Standard Waivers** — unrostered players spend a waiver period on waivers,
   claims resolve by waiver order, and whoever is left becomes a free agent.
@@ -75,7 +75,7 @@ a player on waivers; an **add** is an immediate acquisition of a free agent.
 Players acquired by trade do not count against signing limits.
 
 "No Waivers" is offered twice, as an acquisition system and as a Waiver
-Period, and the LM can change either at any time, so read both from the league
+Period, and either can change at any time, so read both from the league
 rather than assuming either is fixed.
 
 ## Lifecycle and timing
@@ -170,10 +170,10 @@ Recent Activity is not a reliable timeline.
 - Changing the Waiver Period mid-season grandfathers pending claims; the new
   value governs players moved to waivers afterwards.
 - When the Waiver Period is set to No Waivers, a player already on waivers from
-  a drop stays there until the following day. When the acquisition
-  system is switched to No Waivers instead, every player on waivers becomes a
-  free agent at once, and switching back returns each to waivers with the
-  clearing time he had.
+  a drop stays there until the following day. When the
+  acquisition system is switched to No Waivers instead, every player on waivers
+  becomes a free agent at once, and switching back returns each to waivers with
+  the clearing time he had.
 - The LM can reverse a processed claim, but in salary-cap leagues cannot
   reorder the tiebreaker list afterwards.
 - A watch list exists and is purely a private marker; flagging a player has no

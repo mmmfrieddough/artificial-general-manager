@@ -99,8 +99,8 @@ getting it wrong blocks every acquisition the team attempts. The two-of-three
 majority favors `O` being eligible, but that is a vote rather than evidence.
 
 **Resolved, October 15, 2026, in favour of the two.** In the test league an
-`OUT` player moved from the bench into the IR slot and stayed there, as did an
-`INJURY_RESERVE` player, while `QUESTIONABLE`, `DOUBTFUL` and undesignated
+`OUT` player's move from the bench into the IR slot was accepted, as was an
+`INJURY_RESERVE` player's, while `QUESTIONABLE`, `DOUBTFUL` and undesignated
 players were each refused as "not injured". See O-18.
 
 ---
@@ -258,7 +258,8 @@ window running from midnight the previous day to the draft itself.
 minutes before a live snake draft on August 2 was accepted, and lists written
 44 and 2 minutes before an autopick draft scheduled after midnight on October
 15 were accepted and stored as sent. A running draft refuses the write. So the
-list is editable until the draft starts, whatever the method. See O-18.
+list is editable until a live or autopick draft starts; salary-cap and offline
+drafts were not tried. See O-18.
 
 ---
 
@@ -312,7 +313,8 @@ one was added outright; switching back returned the rest to waivers with their
 earlier clearing times. A zero-hour Waiver Period was accepted too and left the
 waiting players on waivers. The same league refused a scoring-type and a
 roster-slot change because it had drafted, so the settings table's lock is
-enforced for other rows and not for this one. See O-18.
+enforced for other rows and not for this one. Whether ESPN's own settings page
+offers the change after the draft was not checked. See O-18.
 
 ---
 
@@ -362,3 +364,10 @@ but not evidence for it. Both agree the setting is fixed once the draft starts.
 changed at a moment, not what it holds. Settling it needs a settings write
 attempted inside the final hour before a draft, against an undrafted league,
 under commissioner credentials.
+
+**Resolved, October 15, 2026: neither deadline holds.** The write this asked
+for was accepted 44 and 2 minutes before a draft in an undrafted test league.
+In the drafted test league in week 6 it was accepted too, and with Thursday
+night's game under way the first-game lock it set refused a swap of two
+players who had not played, while the default let the same swap through. The
+setting stays editable through the draft and the season. See O-18.

@@ -27,8 +27,7 @@ evidence:
 ## Core mechanics
 
 A league runs exactly one of four player-acquisition systems [WAIV-C01], and
-the LM can switch between them at any time, in season included
-[WAIV-C32 · observed]:
+which one can change at any time, in season included [WAIV-C32 · observed]:
 
 - **Standard Waivers** — unrostered players spend a waiver period on waivers,
   claims resolve by waiver order, and whoever is left becomes a free agent.
@@ -104,7 +103,7 @@ a player on waivers; an **add** is an immediate acquisition of a free agent.
 Players acquired by trade do not count against signing limits [WAIV-C20].
 
 "No Waivers" is offered twice, as an acquisition system and as a Waiver
-Period, and the LM can change either at any time, so read both from the league
+Period, and either can change at any time, so read both from the league
 rather than assuming either is fixed [WAIV-C32 · observed].
 
 ## Lifecycle and timing
@@ -203,10 +202,10 @@ Recent Activity is not a reliable timeline [WAIV-C25].
 - Changing the Waiver Period mid-season grandfathers pending claims; the new
   value governs players moved to waivers afterwards [WAIV-C05].
 - When the Waiver Period is set to No Waivers, a player already on waivers from
-  a drop stays there until the following day [WAIV-C27]. When the acquisition
-  system is switched to No Waivers instead, every player on waivers becomes a
-  free agent at once, and switching back returns each to waivers with the
-  clearing time he had [WAIV-C36 · observed].
+  a drop stays there until the following day [WAIV-C27 · inferred]. When the
+  acquisition system is switched to No Waivers instead, every player on waivers
+  becomes a free agent at once, and switching back returns each to waivers with
+  the clearing time he had [WAIV-C36 · observed].
 - The LM can reverse a processed claim, but in salary-cap leagues cannot
   reorder the tiebreaker list afterwards [WAIV-C14].
 - A watch list exists and is purely a private marker; flagging a player has no
@@ -265,7 +264,7 @@ move-to-last setting.
 | WAIV-C24 | documented | SRC-HC-47186990340372 | Transaction counter categories; the LM-adjustable rule stated for head-to-head, which is every football league (`SCHD-C26`). |
 | WAIV-C25 | documented | SRC-HC-360029528571 | Waiver/Offers Report carries detail; Recent Activity timeline unreliable. |
 | WAIV-C26 | documented | SRC-HC-360012531592 | Drop log wording is uniform and can misdescribe the destination. |
-| WAIV-C27 | documented | SRC-HC-360012409752 | Eliminating waivers leaves already-waived players until the following day. |
+| WAIV-C27 | inferred | SRC-HC-360012409752, SRC-OBS-RULES-20261016 | ESPN says eliminating waivers leaves already-waived players until the following day without naming the setting. Placed on the Waiver Period because a zero-hour period left them on waivers, while the acquisition system frees them (WAIV-C36). |
 | WAIV-C28 | documented | SRC-HC-115003863672 | Watch list is a private marker only. |
 | WAIV-C29 | observed | SRC-OBS-WAIVERS-20261014 | Front of the order takes its best available claim; a win demotes before the next claim; a claim on a taken player costs nothing. |
 | WAIV-C30 | observed | SRC-OBS-WAIVERS-20261014 | A run processes before 4:00 a.m. ET and decides every claim at once. |

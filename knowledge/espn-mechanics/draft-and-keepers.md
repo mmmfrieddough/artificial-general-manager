@@ -104,8 +104,8 @@ Deadlines cluster around the hour before the draft [DRFT-C18]:
 - Autopick-draft settings are editable until **2:59 a.m. ET** on the draft day.
 - Offline-draft settings are editable until the LM begins entering results.
 - Managers may enter a live draft from **one hour** before the start.
-- A manager's draft list stays editable until the draft starts, its final hour
-  included, whatever the draft method [DRFT-C20 · observed].
+- A manager's draft list stays editable until a live or autopick draft starts,
+  its final hour included [DRFT-C20 · observed].
 - Keeper lock defaults to one hour before the draft and is LM-adjustable until
   the draft room opens [DRFT-C19].
 
@@ -173,7 +173,7 @@ before, one hour before, and the draft itself. Lists written 43 minutes before a
 live snake draft in August 2026, and 44 and 2 minutes before an autopick draft
 scheduled after midnight in October, were each accepted; a list is refused once
 the draft is running [DRFT-C20 · observed]. See `evidence/contradictions.md`
-C-08.
+C-08. Salary-cap and offline drafts were not tried.
 
 Two draft-order questions are unaddressed by any source found: how a randomly
 determined order is generated, and whether the LM can change the order after

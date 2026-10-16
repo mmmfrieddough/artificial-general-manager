@@ -132,13 +132,15 @@ That article also puts lineup changes, roster lock time and the player
 acquisition system at the draft. In week 6 of 2026 the test league's
 commissioner changed the lock time and the acquisition system and both took,
 while a scoring-type and a roster-slot change were refused because the league
-had drafted [LSET-C14 · observed]. See `evidence/contradictions.md` C-10 and
-C-12.
+had drafted [LSET-C14 · observed]. That the Lineup Changes and Roster Locktime
+rows are the two lock-type fields ESPN accepts only together is read from their
+names. Whether ESPN's settings page offers either change after the draft was
+not checked. See `evidence/contradictions.md` C-10 and C-12.
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | LSET-C01 | documented | SRC-HC-360012409752 | Lock points bind the LM too. |
-| LSET-C02 | documented | SRC-HC-360012409752 | Settings locking at the draft, less the two LSET-C14 found do not. |
+| LSET-C02 | documented | SRC-HC-360012409752 | Settings locking at the draft, less the lock-time rows and the acquisition system, which LSET-C14 found do not. |
 | LSET-C03 | documented | SRC-HC-360012409752 | Settings that never lock. |
 | LSET-C04 | documented | SRC-HC-360012409752, SRC-HC-115003873831 | Scoring and limit changes apply retroactively. |
 | LSET-C05 | documented | SRC-HC-360012409752, SRC-HC-360000041232, SRC-HC-115003914792 | Setting categories and edit paths. |

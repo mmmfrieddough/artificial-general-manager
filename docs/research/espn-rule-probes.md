@@ -116,22 +116,23 @@ removal unlocked them.
 ## 3. An `O` player may occupy the IR slot
 
 **Observed**, from the third account (team 3) and the commissioner (team 1) at
-00:11 to 00:19 on October 15, in a league with one IR slot (`21`) and
-`allowHealthyIRPlayer: false`:
+00:11 to 00:19 on October 15 and 00:41 on October 16, in a league with one IR
+slot (`21`) and `allowHealthyIRPlayer: false`:
 
 | Player | `injuryStatus` | Move | Result |
 |---|---|---|---|
 | Travis Etienne Jr. | `INJURY_RESERVE` | bench to IR | `200 EXECUTED` |
 | Roman Wilson, added for this | `OUT` | bench to IR | `200 EXECUTED` |
 | Derrick Henry | `ACTIVE` | bench to IR | `409 TRAN_ROSTER_INELIGIBLE_IR_NOT_INJURED` |
-| Breece Hall | `DOUBTFUL` | to IR | `409 TRAN_ROSTER_INELIGIBLE_IR_NOT_INJURED` |
+| Breece Hall | `DOUBTFUL` | starting RB to IR | `409 TRAN_ROSTER_INELIGIBLE_IR_NOT_INJURED` |
 | DeVonta Smith | `QUESTIONABLE` | bench to IR | `409 TRAN_ROSTER_INELIGIBLE_IR_NOT_INJURED` |
 
 Each refusal read "*Player* is not eligible for the IL/IR slot, player is not
 injured." The `OUT` and `INJURY_RESERVE` players carried `injured: true` and the
 refused ones `injured: false`, which fits the refusal's wording; that the flag is
-what decides is **inferred**. Breece Hall's move named slot 20 as its origin
-though he sat in slot 2, so Henry's is the clean control. Every player's
+what decides is **inferred**. Breece Hall's first attempt, at 00:11 on October
+15, named slot 20 as his origin though he sat in slot 2; the row is the retry
+at 00:41 on October 16 from slot 2, refused the same way. Every player's
 `eligibleSlots` listed `21`, so that list does not decide it either.
 
 ## 4. A draft list can be edited until the draft starts
@@ -160,8 +161,10 @@ its final hour, and after midnight the day before, when it was scheduled. Team
 | 00:58:00 | 2 minutes | `[4689334, 4372063]` | `200`, stored as sent |
 
 Both published deadlines, midnight the day before and one hour before, had
-passed for both writes, and neither was refused. Together with the snake measurement, the list is editable until the draft
-starts.
+passed for both writes, and neither was refused. Together with the snake
+measurement, the list is editable until the draft starts. Salary-cap and offline
+drafts were not tried, and the refusal once a draft is running was seen for
+snake only.
 
 **Observed: the unfilled league's autopick draft was cancelled at its start, not
 an hour before.** The league held one joined team of four. A live draft in that

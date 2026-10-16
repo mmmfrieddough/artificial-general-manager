@@ -265,7 +265,8 @@ the product does make.
 
 **Consequence for testing:** a live draft cannot run in a league with unowned
 teams. `isFull: false` with `teamsJoined: 1` kills any scheduled live draft at
-T-60. **Untested:** whether `type: AUTOPICK` is exempt, since it needs no room.
+T-60. An autopick draft is exempt from the T-60 reset and loses its schedule at
+its start time instead (`docs/research/espn-rule-probes.md` §4).
 
 ### 3.4 League size constraints
 
