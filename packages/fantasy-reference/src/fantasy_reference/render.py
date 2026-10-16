@@ -196,6 +196,14 @@ def _weeks(schedule: LeagueSchedule, team_id: int) -> str:
     )
 
 
+def _meetings(matchups: Sequence[Matchup]) -> list[Meeting]:
+    return [
+        Meeting(home=matchup.home.team_id, away=matchup.away.team_id)
+        for matchup in matchups
+        if matchup.away is not None
+    ]
+
+
 def _schedule_standings(
     schedule: LeagueSchedule, teams: Sequence[Team]
 ) -> tuple[int, Mapping[int, ScheduleStanding]]:
@@ -205,32 +213,20 @@ def _schedule_standings(
     Only the regular season counts: a playoff week pairs just the teams still
     playing, so it is no comparison across the whole league.
     """
-    regular = schedule.regular_season_matchup_periods
-    regular_weeks = {
-        week
-        for period in range(1, regular + 1)
-        for week in schedule.scoring_periods.get(period, ())
-    }
+    regular = schedule.regular_season()
     scores = {
         team.team_id: {
             week.scoring_period: week.points
-            for week in schedule.weekly_scores(team.team_id)
-            if week.scoring_period in regular_weeks
+            for week in regular.weekly_scores(team.team_id)
         }
         for team in teams
     }
-    played: list[Meeting] = []
-    to_play: list[Meeting] = []
-    for matchup in schedule.matchups:
-        if matchup.matchup_period > regular or matchup.away is None:
-            continue
-        meeting = Meeting(home=matchup.home.team_id, away=matchup.away.team_id)
-        # A period the league has moved past is played even before ESPN
-        # settles it, so it belongs to neither list until then.
-        if matchup.settled:
-            played.append(meeting)
-        elif matchup.matchup_period >= schedule.current_matchup_period:
-            to_play.append(meeting)
+    # A period the league has moved past is played even before ESPN settles
+    # it, so it belongs to neither list until then.
+    played = _meetings([matchup for matchup in regular.matchups if matchup.settled])
+    to_play = _meetings(
+        [matchup for matchup in regular.remaining() if not matchup.settled]
+    )
     settled = {week for weeks in scores.values() for week in weeks}
     return len(settled), schedule_strength(scores, played, to_play)
 

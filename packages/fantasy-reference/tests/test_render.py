@@ -720,14 +720,10 @@ def test_each_team_s_settled_weeks_sit_on_its_standing() -> None:
     text = _settled((100.0, 96.0), (90.0, 120.0))
 
     assert "Weeks are each settled week's score" in text
-    assert (
-        "[your team]; all-play 1-1-0, opponents met 108.0 (rank 1);"
-        " weeks p1 100.0, p2 90.0\n"
-    ) in text
-    assert (
-        "against; all-play 1-1-0, opponents met 95.0 (rank 2);"
-        " weeks p1 96.0, p2 120.0\n"
-    ) in text
+    yours, theirs = [line for line in text.splitlines() if "; weeks" in line]
+    assert "[your team]" in yours
+    assert yours.endswith("; weeks p1 100.0, p2 90.0")
+    assert theirs.endswith("; weeks p1 96.0, p2 120.0")
 
 
 def test_each_team_s_all_play_record_and_schedule_strength_sit_on_its_standing() -> (

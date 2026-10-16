@@ -1,7 +1,7 @@
 """The fantasy schedule: who plays whom, in which period, and where it stands."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from .players import StatLine, weekly_projection, weekly_result
@@ -93,6 +93,17 @@ class LeagueSchedule:
                 if side is not None and side.team_id == team_id
             )
         return tuple(scores)
+
+    def regular_season(self) -> "LeagueSchedule":
+        """The same schedule without its playoff rounds."""
+        return replace(
+            self,
+            matchups=tuple(
+                matchup
+                for matchup in self.matchups
+                if matchup.matchup_period <= self.regular_season_matchup_periods
+            ),
+        )
 
     def remaining(self) -> tuple[Matchup, ...]:
         """Every matchup from the period in progress onward, that one included."""
