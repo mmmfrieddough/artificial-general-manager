@@ -20,6 +20,7 @@ REFERENCE = REPOSITORY / "packages/fantasy-reference/src/fantasy_reference"
 ADAPTERS = (
     REPOSITORY / "packages/espn-fantasy-mcp/src/espn_fantasy_mcp",
     REPOSITORY / "packages/fantasy-data-mcp/src/fantasy_data_mcp",
+    REPOSITORY / "packages/fantasy-tools-mcp/src/fantasy_tools_mcp",
 )
 
 SOURCES = ("espn_fantasy", "fantasy_data")

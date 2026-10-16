@@ -6,20 +6,26 @@ the same application operations the data MCPs call, and calls no MCP.
 """
 
 import sqlite3
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import Enum
 
+import httpx
 from espn_fantasy import (
     POSITION_NAMES,
     League,
     LeagueSchedule,
+    MatchupSide,
+    NflGame,
     NflSeasonSchedule,
     Player,
     PlayerRead,
     Roster,
+    RosterEntry,
+    StatLine,
     Team,
+    TeamWeekKind,
     Transaction,
     read_league,
     read_league_schedule,
@@ -30,6 +36,7 @@ from espn_fantasy import (
     read_teams,
     read_transactions,
 )
+from espn_fantasy.games_feed import read_games_played
 from espn_fantasy.transport import (
     EspnHttpClient,
     EspnTransportError,
@@ -48,11 +55,23 @@ from fantasy_data import (
     read_headlines,
     read_nfl_transactions,
 )
-from fantasy_engine import PeriodResult, Position, largest_surprises
+from fantasy_engine import (
+    PeriodResult,
+    Position,
+    Starter,
+    WeekGame,
+    WinChance,
+    largest_surprises,
+    starter_in_week,
+    win_chance,
+)
 from fantasy_state import (
     CACHE_LIFETIME,
     Installation,
+    Participation,
     SqliteProjectionObservations,
+    espn_availability,
+    espn_participation,
 )
 
 from .tape import Tape, material
@@ -62,6 +81,8 @@ OFFICIAL_INACTIVES = "official inactives"
 NFL_HEADLINES = "NFL headlines"
 NFL_MOVES = "NFL transactions"
 RECENT_RESULTS = "recent results"
+OPPONENT_ROSTER = "opponent's roster"
+GAMES_PLAYED = "games played"
 
 SEASON_STRUCTURE = 21600.0
 """Seconds a season-long structure is oriented from before it is asked for
@@ -164,6 +185,10 @@ class Snapshot:
     headlines: tuple[Headline, ...] | None = None
     nfl_moves: tuple[NflTransaction, ...] | None = None
     surprises: RecentSurprises | None = None
+    win_chance: WinChance | None = None
+    """That this installation's team wins the period in progress, calculated
+    from the spread around ESPN's projections."""
+
     notes: tuple[SourceNote, ...] = ()
     projection_changes: Mapping[int, datetime] = field(default_factory=dict)
     """When the projection a player carries now was first seen here, by
@@ -354,11 +379,159 @@ def _projection_changes(
     }
 
 
+def _starting(roster: Roster, starting: Mapping[int, int]) -> list[RosterEntry]:
+    return [entry for entry in roster.entries if entry.lineup_slot_id in starting]
+
+
+def _games(
+    entries: Iterable[RosterEntry], nfl: NflSeasonSchedule, *, week: int
+) -> list[NflGame]:
+    return [
+        game
+        for entry in entries
+        if (game := nfl.team_week(entry.player.pro_team_id, week).game) is not None
+    ]
+
+
+def _points(line: StatLine | None) -> float | None:
+    return None if line is None else line.points
+
+
+def _starter(
+    entry: RosterEntry,
+    nfl: NflSeasonSchedule,
+    played: Mapping[int, float],
+    *,
+    week: int,
+    now: datetime,
+) -> Starter | None:
+    player = entry.player
+    position = POSITIONS.get(player.default_position_id)
+    team_week = nfl.team_week(player.pro_team_id, week)
+    if position is None or team_week.kind is TeamWeekKind.UNKNOWN:
+        return None
+    game = team_week.game
+    return starter_in_week(
+        position,
+        projection=_points(entry.projection),
+        points=_points(entry.result),
+        ruled_out=espn_participation(espn_availability(player, observed_at=now).status)
+        is Participation.EXCLUDED,
+        game=None
+        if game is None
+        else WeekGame(
+            club=player.pro_team_id,
+            facing=game.opponent_of(player.pro_team_id),
+            share_played=played.get(game.game_id),
+        ),
+    )
+
+
+def _lineup(
+    roster: Roster,
+    starting: Mapping[int, int],
+    nfl: NflSeasonSchedule,
+    played: Mapping[int, float],
+    *,
+    week: int,
+    now: datetime,
+) -> list[Starter] | None:
+    starters = []
+    for entry in _starting(roster, starting):
+        starter = _starter(entry, nfl, played, week=week, now=now)
+        if starter is None:
+            return None
+        starters.append(starter)
+    return starters
+
+
+def _matchup_chance(
+    yours: Roster,
+    theirs: Roster,
+    sides: tuple[MatchupSide, MatchupSide],
+    *,
+    starting: Mapping[int, int],
+    nfl: NflSeasonSchedule,
+    week: int,
+    played: Mapping[int, float],
+    now: datetime,
+) -> WinChance | None:
+    """The chance `yours` wins, centred on ESPN's live projection for each
+    of `sides`, or nothing where either side's figures are incomplete."""
+    side_points, opponent_points = (side.projected_points for side in sides)
+    if side_points is None or opponent_points is None:
+        return None
+    side = _lineup(yours, starting, nfl, played, week=week, now=now)
+    opponent = _lineup(theirs, starting, nfl, played, week=week, now=now)
+    if side is None or opponent is None:
+        return None
+    return win_chance(
+        side, opponent, side_points=side_points, opponent_points=opponent_points
+    )
+
+
+async def _your_win_chance(
+    notes: list[SourceNote],
+    http: EspnHttpClient,
+    site: httpx.AsyncClient,
+    installation: Installation,
+    *,
+    league: League,
+    schedule: LeagueSchedule,
+    nfl: NflSeasonSchedule,
+    yours: Roster,
+    now: datetime,
+) -> WinChance | None:
+    """Calculated for a period covering one week, the week the league is on.
+
+    A period covering two would need both weeks' lineups, and nothing says
+    whether ESPN's live projection for one spans them.
+    """
+    week = league.current_scoring_period
+    sides = schedule.meeting(installation.team_id, scoring_period=week)
+    if sides is None:
+        return None
+    opponent_id = sides[1].team_id
+    theirs = await _dataset(
+        notes,
+        OPPONENT_ROSTER,
+        lambda age: read_roster(
+            http,
+            season=installation.season,
+            league_id=installation.league_id,
+            team_id=opponent_id,
+            scoring_period=week,
+            max_age=age,
+        ),
+        LIVE,
+    )
+    if theirs is None:
+        return None
+    starting = league.roster.starting_slot_counts
+    entries = [*_starting(yours, starting), *_starting(theirs, starting)]
+    try:
+        played = await read_games_played(site, _games(entries, nfl, week=week), now=now)
+    except (EspnTransportError, OSError) as refused:
+        notes.append(SourceNote(GAMES_PLAYED, DatasetState.UNAVAILABLE, str(refused)))
+        return None
+    return _matchup_chance(
+        yours,
+        theirs,
+        sides,
+        starting=starting,
+        nfl=nfl,
+        week=week,
+        played=played,
+        now=now,
+    )
+
+
 async def assemble(
     http: EspnHttpClient,
     installation: Installation,
     projections: SqliteProjectionObservations | None = None,
     football: PageClient | None = None,
+    site: httpx.AsyncClient | None = None,
 ) -> Snapshot:
     """Read the league as it stands, without letting one refusal cost the rest."""
     # One clock for the turn, so the tape's window and the assembled time cannot
@@ -391,7 +564,11 @@ async def assemble(
         notes,
         "roster",
         lambda age: read_roster(
-            http, **where, team_id=installation.team_id, max_age=age
+            http,
+            **where,
+            team_id=installation.team_id,
+            scoring_period=None if league is None else league.current_scoring_period,
+            max_age=age,
         ),
         LIVE,
     )
@@ -459,6 +636,20 @@ async def assemble(
         if pool is not None:
             surprises = _surprises(pool, season=installation.season)
 
+    chance = None
+    if site is not None and league and schedule and nfl and roster:
+        chance = await _your_win_chance(
+            notes,
+            http,
+            site,
+            installation,
+            league=league,
+            schedule=schedule,
+            nfl=nfl,
+            yours=roster,
+            now=run_at,
+        )
+
     figures = None
     changes: Mapping[int, datetime] = {}
     player_ids = _named_players(roster, pending, tape, surprises)
@@ -501,6 +692,7 @@ async def assemble(
         headlines=headlines,
         nfl_moves=nfl_moves,
         surprises=surprises,
+        win_chance=chance,
         notes=tuple(notes),
         projection_changes=changes,
     )

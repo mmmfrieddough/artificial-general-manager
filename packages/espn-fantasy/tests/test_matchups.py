@@ -19,6 +19,7 @@ def in_play(
         "totalPointsLive": scored,
         "totalProjectedPoints": pregame,
         "totalProjectedPointsLive": projected,
+        "winProbability": 0.75,
     }
 
 
@@ -66,6 +67,7 @@ def test_a_period_espn_does_not_project_carries_no_projection() -> None:
     (future,) = schedule.for_matchup_period(3)
     assert future.home.projected_points is None
     assert future.home.pregame_projected_points is None
+    assert (current.home.win_probability, future.home.win_probability) == (0.75, None)
 
 
 def test_a_period_in_play_reports_the_running_score_rather_than_the_zero() -> None:
@@ -322,3 +324,23 @@ def test_a_period_espn_has_not_settled_is_not_a_finished_week() -> None:
     schedule = parse_league_schedule(settled("HOME"))
 
     assert [week.scoring_period for week in schedule.weekly_scores(1)] == [1]
+
+
+def test_a_team_meets_its_opponent_only_in_the_week_its_period_covers() -> None:
+    schedule = parse_league_schedule(payload())
+
+    meeting = schedule.meeting(2, scoring_period=2)
+
+    assert meeting is not None
+    assert [side.team_id for side in meeting] == [2, 1]
+    assert schedule.meeting(2, scoring_period=3) is None
+    assert schedule.meeting(9, scoring_period=2) is None
+
+
+def test_a_period_covering_two_weeks_has_no_meeting_in_either() -> None:
+    body = payload()
+    body["status"] = {"currentMatchupPeriod": 3}
+    schedule = parse_league_schedule(body)
+
+    assert schedule.meeting(1, scoring_period=3) is None
+    assert schedule.meeting(1, scoring_period=4) is None

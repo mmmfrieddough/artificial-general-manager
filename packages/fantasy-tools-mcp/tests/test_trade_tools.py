@@ -20,6 +20,7 @@ from league_fixture import (
     PERIOD,
     TEAM_ID,
     connection,
+    games_feed,
     install,
     league_body,
 )
@@ -72,7 +73,8 @@ def closed_league() -> dict[str, Any]:
 
 
 def call(tool: str, league: dict[str, Any] | None = None, **arguments: Any) -> Any:
-    result = anyio.run(build_server(connection(league)).call_tool, tool, arguments)
+    server = build_server(connection(league), games_feed())
+    result = anyio.run(server.call_tool, tool, arguments)
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content
@@ -432,3 +434,39 @@ def test_a_league_that_has_stopped_accepting_trades_searches_nothing() -> None:
 def test_a_counterparty_this_league_does_not_field_is_refused() -> None:
     with pytest.raises(ToolError, match="fields no team 99; it fields 1, 2"):
         call("fantasy_enumerate_trade_packages", counterparty_team_ids=[99])
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_trade_between_opponents_moves_both_sides_chance_of_winning_this_week() -> (
+    None
+):
+    # The two sides meet this week, so each one's after is against the lineup
+    # the trade leaves the other, and the receiver moving changes both.
+    mine, theirs = swap()["teams"]
+
+    for side, opponent in ((mine, OTHER_TEAM_ID), (theirs, TEAM_ID)):
+        assert side["win_chance"]["opponent_team_id"] == opponent
+        assert side["win_chance"]["formula_version"] == "win-chance/1"
+    assert mine["win_chance"]["after"] > mine["win_chance"]["before"]
+    assert mine["win_chance"]["before"] + theirs["win_chance"]["before"] == (
+        pytest.approx(1.0)
+    )
+    assert mine["win_chance"]["after"] + theirs["win_chance"]["after"] == (
+        pytest.approx(1.0)
+    )
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_trade_that_is_not_legal_has_no_chance_after_it() -> None:
+    report = call(
+        "fantasy_evaluate_trade",
+        closed_league(),
+        sides=[
+            {"team_id": TEAM_ID, "sends": [BENCH_RUNNER]},
+            {"team_id": OTHER_TEAM_ID, "sends": [RIVAL_FLEX_RECEIVER]},
+        ],
+    )
+
+    mine, _ = report["teams"]
+    assert mine["win_chance"]["after"] is None
+    assert mine["win_chance"]["before"] is not None

@@ -9,6 +9,7 @@ import logging
 import sqlite3
 from datetime import UTC, datetime
 
+from espn_fantasy.games_feed import open_site_client
 from espn_fantasy.transport import EspnHttpClient
 from fantasy_data import CACHE_SOURCE, PageClient, open_client
 from fantasy_state import (
@@ -74,11 +75,13 @@ async def _assemble(installation: Installation) -> Snapshot:
     http = EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
     projections = _projections()
     football = _football()
+    site = open_site_client()
     try:
-        return await assemble(http, installation, projections, football)
+        return await assemble(http, installation, projections, football, site)
     finally:
         await http.aclose()
         await football.aclose()
+        await site.aclose()
         if projections is not None:
             projections.close()
 

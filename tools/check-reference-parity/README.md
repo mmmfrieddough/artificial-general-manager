@@ -40,6 +40,7 @@ exported name.
 | `packages/fantasy-reference/src/fantasy_reference` | what the reference renders from |
 | `packages/espn-fantasy-mcp/src/espn_fantasy_mcp` | what the agent can ask ESPN for |
 | `packages/fantasy-data-mcp/src/fantasy_data_mcp` | what the agent can ask the data source for |
+| `packages/fantasy-tools-mcp/src/fantasy_tools_mcp` | what the agent can ask to have calculated |
 
 An adapter reading more than the reference is not a failure. Parity runs one
 way: every fact the reference renders is retrievable, not the reverse.

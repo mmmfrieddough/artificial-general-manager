@@ -24,6 +24,10 @@ class MatchupSide:
     """ESPN's projection from before the period's first game, which it does
     not revise as games are played."""
 
+    win_probability: float | None
+    """ESPN's own chance, from 0 to 1, that this side wins, served for the
+    period in progress and no other."""
+
 
 @dataclass(frozen=True, slots=True)
 class Matchup:
@@ -76,6 +80,28 @@ class LeagueSchedule:
     def current(self) -> tuple[Matchup, ...]:
         return self.for_matchup_period(self.current_matchup_period)
 
+    def meeting(
+        self, team_id: int, *, scoring_period: int
+    ) -> tuple[MatchupSide, MatchupSide] | None:
+        """This team's side of the matchup it plays in the period in progress,
+        then its opponent's, where that period covers this one week alone.
+        Nothing where the team is unpaired."""
+        if self.scoring_periods.get(self.current_matchup_period) != (scoring_period,):
+            return None
+        return next(
+            (
+                (one, other)
+                for matchup in self.current()
+                if matchup.away is not None
+                for one, other in (
+                    (matchup.home, matchup.away),
+                    (matchup.away, matchup.home),
+                )
+                if one.team_id == team_id
+            ),
+            None,
+        )
+
     def weekly_scores(self, team_id: int) -> tuple[WeekScore, ...]:
         """What the team scored in each week ESPN has settled, in order.
 
@@ -120,6 +146,7 @@ def _side(payload: Mapping[str, Any]) -> MatchupSide:
         points=payload.get("totalPointsLive", payload["totalPoints"]),
         projected_points=payload.get("totalProjectedPointsLive"),
         pregame_projected_points=payload.get("totalProjectedPoints"),
+        win_probability=payload.get("winProbability"),
     )
 
 

@@ -14,7 +14,7 @@ from espn_fantasy import (
     Transaction,
 )
 from fantasy_data import Headline, InactiveState, NflTransaction, TaggedAthlete
-from fantasy_engine import PeriodResult, Position
+from fantasy_engine import PeriodResult, Position, WinChance
 from fantasy_reference import (
     CLOSING,
     OPENING,
@@ -683,6 +683,7 @@ def _side(team_id: int, points: float) -> MatchupSide:
         points=points,
         projected_points=None,
         pregame_projected_points=None,
+        win_probability=None,
     )
 
 
@@ -780,3 +781,29 @@ def test_standings_without_the_schedule_carry_no_weeks() -> None:
 
     assert "against [your team]\n" in text
     assert "Weeks are each settled week's score" not in text
+
+
+def _chance_line(turn: Snapshot) -> str:
+    (line,) = [
+        one for one in render(turn).splitlines() if one.startswith("Your chance")
+    ]
+    return line
+
+
+def test_espn_s_win_chance_and_the_calculated_one_are_told_apart() -> None:
+    turn = replace(
+        snapshot(), win_chance=WinChance(chance=0.933, margin=12.4, spread=8.3)
+    )
+
+    line = _chance_line(turn)
+
+    assert "ESPN's own figure 75%" in line
+    assert "projections 93.3% (projected margin +12.4, spread 8.3" in line
+    assert "formula win-chance/1" in line
+
+
+def test_a_win_chance_not_calculated_still_shows_espn_s() -> None:
+    line = _chance_line(snapshot())
+
+    assert "ESPN's own figure 75%" in line
+    assert "not calculated" in line

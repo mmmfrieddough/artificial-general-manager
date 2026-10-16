@@ -6,6 +6,7 @@ saying so. The optional projection record must cost the turn nothing when it
 is absent.
 """
 
+import math
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime
@@ -13,10 +14,17 @@ from pathlib import Path
 
 import httpx
 import pytest
-from espn_fantasy import Player, PlayerRead, StatKind
+from espn_fantasy import (
+    MatchupSide,
+    Player,
+    PlayerRead,
+    Roster,
+    RosterEntry,
+    StatKind,
+)
 from espn_fantasy.transport import EspnUnavailableError
 from fantasy_data import PageClient
-from fantasy_engine import PeriodResult, Position
+from fantasy_engine import PeriodResult, Position, WinChance, typical_miss
 from fantasy_reference import DatasetState, SourceNote
 from fantasy_reference.assembly import (
     NFL_HEADLINES,
@@ -26,6 +34,7 @@ from fantasy_reference.assembly import (
     Surprise,
     _dataset,
     _headlines,
+    _matchup_chance,
     _named_players,
     _nfl_moves,
     _official_inactives,
@@ -39,12 +48,20 @@ from fantasy_state import (
     open_projection_observations,
 )
 from sample_league import (
+    BENCH,
+    BUFFALO,
+    DENVER,
+    MIAMI,
+    QB,
+    RB,
     RUN_AT,
     SCORING_PERIOD,
+    WR,
     figures,
     filed,
     installation,
     move,
+    nfl,
     pending,
     player,
     weekly_line,
@@ -276,3 +293,169 @@ def test_only_a_player_both_projected_and_scored_in_the_period_is_ranked() -> No
     assert [(one.player.player_id, one.result.difference) for one in chosen.below] == [
         (2, -16.0)
     ]
+
+
+STARTING = {QB: 1, RB: 1, WR: 1}
+ESPN_RB, ESPN_WR = 2, 3
+
+
+def starter(
+    player_id: int,
+    slot: int,
+    *,
+    position_id: int,
+    club: int,
+    projection: float | None,
+    status: str | None = "ACTIVE",
+) -> RosterEntry:
+    one = replace(
+        player(player_id, f"Player {player_id}"),
+        default_position_id=position_id,
+        pro_team_id=club,
+        injury_status=status,
+    )
+    return RosterEntry(
+        lineup_slot_id=slot,
+        status="NORMAL",
+        injury_status=None,
+        player=one,
+        projection=weekly_line(StatKind.PROJECTION, SCORING_PERIOD, projection),
+        result=None,
+    )
+
+
+def roster(team_id: int, *entries: RosterEntry) -> Roster:
+    return Roster(team_id=team_id, entries=entries)
+
+
+def live(yours: float | None, theirs: float | None) -> tuple[MatchupSide, MatchupSide]:
+    def side(team_id: int, projected: float | None) -> MatchupSide:
+        return MatchupSide(
+            team_id=team_id,
+            points=0.0,
+            projected_points=projected,
+            pregame_projected_points=projected,
+            win_probability=0.5,
+        )
+
+    return side(1, yours), side(2, theirs)
+
+
+def calculated(
+    yours: Roster,
+    theirs: Roster,
+    matchup: tuple[MatchupSide, MatchupSide],
+    *,
+    played: Mapping[int, float] | None = None,
+) -> WinChance | None:
+    return _matchup_chance(
+        yours,
+        theirs,
+        matchup,
+        starting=STARTING,
+        nfl=nfl(),
+        week=SCORING_PERIOD,
+        played={401: 0.0} if played is None else played,
+        now=RUN_AT,
+    )
+
+
+def spread(
+    yours: Roster,
+    theirs: Roster,
+    matchup: tuple[MatchupSide, MatchupSide],
+    *,
+    played: float = 0.0,
+) -> float | None:
+    chance = calculated(yours, theirs, matchup, played={401: played})
+    return None if chance is None else chance.spread
+
+
+def test_the_spread_covers_both_sides_starters_and_leaves_out_the_bench() -> None:
+    yours = roster(
+        1,
+        starter(1, RB, position_id=ESPN_RB, club=BUFFALO, projection=16.0),
+        starter(2, BENCH, position_id=ESPN_WR, club=MIAMI, projection=30.0),
+    )
+    theirs = roster(2, starter(3, WR, position_id=ESPN_WR, club=MIAMI, projection=12))
+
+    assert spread(yours, theirs, live(110.0, 100.0)) == pytest.approx(
+        math.hypot(typical_miss(Position.RB, 16.0), typical_miss(Position.WR, 12.0))
+    )
+
+
+def test_the_margin_is_espn_s_live_projection_for_each_side() -> None:
+    yours = roster(1, starter(1, RB, position_id=ESPN_RB, club=BUFFALO, projection=16))
+    theirs = roster(2, starter(3, WR, position_id=ESPN_WR, club=MIAMI, projection=12))
+
+    chance = calculated(yours, theirs, live(100.0, 110.0))
+
+    assert chance is not None
+    assert chance.margin == pytest.approx(-10.0)
+    assert chance.chance < 0.5
+
+
+def test_a_starter_on_bye_adds_no_spread_and_needs_no_projection() -> None:
+    yours = roster(
+        1,
+        starter(1, RB, position_id=ESPN_RB, club=BUFFALO, projection=16.0),
+        starter(2, WR, position_id=ESPN_WR, club=DENVER, projection=None),
+    )
+
+    assert spread(yours, roster(2), live(16.0, 0.0)) == pytest.approx(
+        typical_miss(Position.RB, 16.0)
+    )
+
+
+def test_a_game_half_played_leaves_half_its_variance() -> None:
+    yours = roster(1, starter(1, RB, position_id=ESPN_RB, club=BUFFALO, projection=16))
+
+    assert spread(yours, roster(2), live(16.0, 0.0), played=0.5) == pytest.approx(
+        typical_miss(Position.RB, 16.0) * math.sqrt(0.5)
+    )
+
+
+def test_a_starter_ruled_out_during_his_game_adds_no_spread() -> None:
+    yours = roster(
+        1,
+        starter(1, RB, position_id=ESPN_RB, club=BUFFALO, projection=16, status="OUT"),
+    )
+
+    assert spread(yours, roster(2), live(1.7, 0.0), played=0.2) == 0.0
+
+
+@pytest.mark.parametrize(
+    ("yours", "matchup", "played"),
+    [
+        # ESPN publishes no projection for a starter whose club plays.
+        (
+            roster(1, starter(1, RB, position_id=ESPN_RB, club=MIAMI, projection=None)),
+            live(0.0, 0.0),
+            {401: 0.0},
+        ),
+        # ESPN serves no live projection for one side.
+        (
+            roster(1, starter(1, RB, position_id=ESPN_RB, club=MIAMI, projection=9)),
+            live(9.0, None),
+            {401: 0.0},
+        ),
+        # The games feed could not place his game.
+        (
+            roster(1, starter(1, RB, position_id=ESPN_RB, club=MIAMI, projection=9)),
+            live(9.0, 0.0),
+            {},
+        ),
+    ],
+)
+def test_a_side_with_a_figure_missing_is_not_calculated(
+    yours: Roster, matchup: tuple[MatchupSide, MatchupSide], played: Mapping[int, float]
+) -> None:
+    assert calculated(yours, roster(2), matchup, played=played) is None
+
+
+def test_a_starter_whose_game_is_over_needs_no_projection() -> None:
+    yours = roster(
+        1, starter(1, RB, position_id=ESPN_RB, club=BUFFALO, projection=None)
+    )
+
+    assert spread(yours, roster(2), live(12.0, 0.0), played=1.0) == 0.0

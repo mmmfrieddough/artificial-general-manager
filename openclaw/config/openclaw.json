@@ -68,7 +68,8 @@
             "fantasy_calculate_fab_context",
             "fantasy_calculate_roster_surplus",
             "fantasy_evaluate_trade",
-            "fantasy_enumerate_trade_packages"
+            "fantasy_enumerate_trade_packages",
+            "fantasy_calculate_win_chance"
           ],
           "exclude": ["prompts_*", "resources_*"]
         }

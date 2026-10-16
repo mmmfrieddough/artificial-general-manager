@@ -7,6 +7,7 @@ deployed adapter makes rather than an instant a caller supplied.
 
 import json
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -525,6 +526,58 @@ def projected_in(entry: dict[str, Any], period: int) -> dict[str, Any]:
     return entry | {"player": entry["player"] | {"stats": stats}}
 
 
+def matchup_side(team_id: int, projected: float) -> dict[str, Any]:
+    return {
+        "teamId": team_id,
+        "totalPoints": 0.0,
+        "totalPointsLive": 0.0,
+        "totalProjectedPoints": projected,
+        "totalProjectedPointsLive": projected,
+        "winProbability": 0.48 if team_id == TEAM_ID else 0.52,
+    }
+
+
+def schedule_body() -> dict[str, Any]:
+    """The two teams meeting in the week being played."""
+    return {
+        "status": {"currentMatchupPeriod": PERIOD},
+        "settings": {
+            "scheduleSettings": {
+                "matchupPeriodCount": 14,
+                "matchupPeriods": {str(period): [period] for period in range(1, 15)},
+            }
+        },
+        "schedule": [
+            {
+                "id": 7,
+                "matchupPeriodId": PERIOD,
+                "home": matchup_side(TEAM_ID, 38.2),
+                "away": matchup_side(OTHER_TEAM_ID, 39.4),
+                "winner": "UNDECIDED",
+            }
+        ],
+    }
+
+
+GAME_PLAYED = 50.0
+"""How far into the game already kicked off the games feed reports it, as a
+percentage."""
+
+
+def games_feed() -> Callable[[], httpx.AsyncClient]:
+    """ESPN's games feed, reporting the game already kicked off half played."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "events": [{"id": "1", "status": "in", "percentComplete": GAME_PLAYED}]
+            },
+        )
+
+    return lambda: httpx.AsyncClient(transport=httpx.MockTransport(answer))
+
+
 def handler(league: dict[str, Any] | None = None) -> Any:
     body = league or league_body()
 
@@ -555,6 +608,8 @@ def handler(league: dict[str, Any] | None = None) -> Any:
             return httpx.Response(200, json={"transactions": HISTORY})
         if "mPendingTransactions" in views:
             return httpx.Response(200, json={"pendingTransactions": PENDING})
+        if "mMatchupScore" in views:
+            return httpx.Response(200, json=schedule_body())
         if "mSettings" in views:
             return httpx.Response(200, json=body)
         raise AssertionError(f"unexpected read: {request.url}")

@@ -37,6 +37,7 @@ def in_play(
         "totalPointsLive": points,
         "totalProjectedPoints": pregame,
         "totalProjectedPointsLive": projected,
+        "winProbability": 0.62,
     }
 
 
@@ -166,6 +167,10 @@ def test_only_the_period_in_progress_carries_the_projection_espn_publishes() -> 
     live = current["matchups"][0]
     assert (live["home"]["projected_points"], live["home"]["points"]) == (124.4, 40.0)
     assert live["home"]["pregame_projected_points"] == 110.0
+    assert (settled["home"]["win_probability"], live["home"]["win_probability"]) == (
+        None,
+        0.62,
+    )
 
 
 @pytest.mark.usefixtures("configured")
