@@ -350,7 +350,6 @@ openclaw/workspace/
     ├── waiver_review/SKILL.md
     ├── find_trades/SKILL.md
     ├── evaluate_trade/SKILL.md
-    ├── weekly_plan/SKILL.md
     ├── league_event_review/SKILL.md
     └── owner_setup/SKILL.md
 ```
@@ -1040,7 +1039,7 @@ running turn as an event does and works with that turn's tools and context.
 
 ```text
 repository schedule policy and non-exhaustive baseline purpose catalog
-  + current date, league rules, season phase, deadlines, preferences, plan
+  + current date, league rules, season phase, deadlines, preferences
   + the agent's job inventory from `jobs`
   -> agent derives the job diff
   -> `jobs` schedule and cancel calls
@@ -1058,11 +1057,11 @@ or duplicate jobs.
 
 ### 5.6 Periodic full-state reconciliation
 
-The primary active-season weekly plan must run a comprehensive review
-independently of incremental event delivery:
+The week's scheduled checks run comprehensive reviews independently of
+incremental event delivery:
 
 ```text
-runtime-derived weekly planning/reconciliation job
+runtime-derived scheduled job
   -> OpenClaw main session
   -> reload complete relevant ESPN league state
   -> run lineup, roster, transaction, waiver, and trade checks appropriate to the schedule
@@ -1072,9 +1071,8 @@ runtime-derived weekly planning/reconciliation job
 
 This is the primary backstop for rare missed, collapsed, or undelivered incremental events. It reconciles the assistant to useful current state; it does not guarantee reconstruction of every historical transition that occurred between reviews. The exact cadence and review breadth remain configurable and must be chosen with the normal schedule policy.
 
-The weekly plan also verifies prior-plan results, derives the next planning
-horizon, and creates decision-timed one-shots. It does not reconcile owned jobs
-or ensure its own next run.
+The weekly plan is the check that looks past the coming week. It does not
+reconcile owned jobs or ensure its own next run.
 
 Schedule correctness belongs to a single declared reconciliation tick: the only
 scheduling entry that exists by configuration rather than derivation. It is a
@@ -1194,8 +1192,7 @@ OpenClaw owns:
 - the curated `USER.md` directive and `MEMORY.md` observation layers, plus
   compaction layers;
 - runtime cron state/history;
-- current weekly plan, phase snapshot, pending workflow state, and concrete
-  league-season jobs;
+- phase snapshot, pending workflow state, and concrete league-season jobs;
 - auth profiles;
 - background task records.
 

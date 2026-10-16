@@ -208,12 +208,11 @@ The initial product does not target multiple end users, multiple owners, or a pu
 
 ### WF-07 — Weekly plan
 
-Determine the current season phase and planning horizon; verify prior-plan
-results; review roster legality, lineup, acquisition windows, byes, coverage,
-pending transactions, weaknesses, trade opportunities, and deadlines; produce
-a prioritized plan; create needed follow-ups; and reconcile the
-installation-owned scheduler jobs needed to execute the plan. A healthy week
-may produce a compact no-action plan.
+The day after a week's last game, look at the weeks ahead: byes, the playoff
+picture, key matchups, and the trade deadline. Then review the roster, work
+out the claims for the next waiver run, and look for trades worth offering.
+It runs as a scheduled job with no skill of its own, and keeps no plan for a
+later turn to check.
 
 ### WF-08 — League event review
 
@@ -822,9 +821,9 @@ The target current fantasy reference includes:
 
 Workflow-specific data such as trade history, draft/acquisition history,
 manager negotiation evidence, keeper assets, legal alternative lineups,
-replacement value, roster surplus, playoff probabilities computed here rather
-than served by ESPN, and the agent's own weekly plan are loaded only by their
-explicit workflow. It is not a miscellaneous on-demand category.
+replacement value, roster surplus, and playoff probabilities computed here
+rather than served by ESPN are loaded only by their explicit workflow. It is
+not a miscellaneous on-demand category.
 
 ##### Availability and projection-conflict semantics
 
@@ -1146,9 +1145,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   context. Complete repeatable procedures and workflow-specific strategy must
   be supplied automatically by the invoked skill.
 - Initial named workflows must include `audit_lineup`, `waiver_review`,
-  `find_trades`, `evaluate_trade`, `weekly_plan`, `league_event_review`, and
-  `owner_setup`. Underscores are required because the Telegram command surface
-  rejects hyphens.
+  `find_trades`, `evaluate_trade`, `league_event_review`, and `owner_setup`.
+  Underscores are required because the Telegram command surface rejects
+  hyphens.
 - Each skill must declare whether it is user-invocable.
   `league_event_review` and `scheduled_jobs` are not: the first consumes an
   event message and the second is internal. Both remain invocable by the
@@ -1454,8 +1453,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   waits for a running turn to end instead of joining it.
 - Concrete recurring and one-off jobs must be derived and
   maintained at runtime from the authoritative date, league/season phase,
-  rules, deadlines, owner preferences, and current weekly plan. The repository
-  does not contain a manifest of concrete league-season jobs.
+  rules, deadlines, and owner preferences. The repository does not contain a
+  manifest of concrete league-season jobs.
 - Every job must have league, season, purpose, instance, and
   timezone identity sufficient for idempotent reconciliation. Reconciliation
   must preserve valid agent-created jobs beyond the baseline catalog.
@@ -1482,16 +1481,14 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   time-sensitive work. Any work with real
   timing requirements must become a baseline purpose with derived timing
   rather than tick logic.
-- The primary weekly plan must not reconcile owned jobs or
-  ensure its own next run. It is one reconciled baseline job responsible for
-  planning and for creating strategic decision-timed one-shots.
+- The weekly plan must not reconcile owned jobs or ensure its
+  own next run. It is one reconciled baseline job.
 - Owner setup must complete by invoking the tick's own
   reconciliation procedure rather than a setup-specific variant, so that one
   implementation serves both paths and a fresh installation leaves setup with
   its schedule fully built.
 - Runtime phase guards must suppress expired or out-of-phase
-  work. Specialized workflows own decision-timed one-shots, and weekly recap
-  is prior-plan verification rather than reflective strategy learning.
+  work. Specialized workflows own decision-timed one-shots.
 - Draft-day work must be derived from the league's live draft
   settings on **every** run, never from a time established by an earlier run.
   The draft time is owner-mutable until the room opens, and ESPN deletes the
