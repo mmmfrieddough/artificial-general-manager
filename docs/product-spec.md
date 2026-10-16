@@ -1168,14 +1168,12 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   be supplied automatically by the invoked skill.
 - Initial named workflows must include `audit_lineup`,
   `emergency_lineup`, `waiver_review`, `find_trades`, `evaluate_trade`,
-  `weekly_plan`, `league_event_review`, `manage_season_phase`, and
-  `owner_setup`. Underscores are required because the Telegram command surface
-  rejects hyphens.
+  `weekly_plan`, `league_event_review`, and `owner_setup`. Underscores are
+  required because the Telegram command surface rejects hyphens.
 - Each skill must declare whether it is user-invocable.
-  `league_event_review`, `manage_season_phase` and `scheduled_jobs` are not —
-  the first consumes an event message, and the other two are internal — while
-  remaining invocable by the model. All others are exposed as commands. The
-  declaration decides what the written menu carries (ADR 0054), and a skill is
+  `league_event_review` and `scheduled_jobs` are not: the first consumes an
+  event message and the second is internal. Both remain invocable by the
+  model. All others are exposed as commands. The declaration decides what the written menu carries (ADR 0054), and a skill is
   suppressed by absence from that menu rather than by a name that fails to
   register.
 - Output formatting must be deliberate and consistent, since
