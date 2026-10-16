@@ -10,22 +10,28 @@ from dataclasses import dataclass
 from typing import Literal
 
 from espn_fantasy import (
+    AcquisitionWriteRefusal,
     BoardWriteRefusal,
     LineupMove,
     LineupWriteRefusal,
+    RosterMove,
     TradeAnswer,
     TradeItem,
     TradeWriteRefusal,
     answer_trade,
+    classify_acquisition_write_refusal,
     classify_board_write_refusal,
     classify_lineup_write_refusal,
     classify_trade_write_refusal,
+    file_waiver_claim,
     plan_lineup_change,
+    plan_roster_move,
     plan_trade,
     propose_trade,
     read_league,
     write_draft_board,
     write_lineup,
+    write_roster_move,
 )
 from espn_fantasy.transport import (
     EspnCooldownError,
@@ -324,3 +330,146 @@ async def _submitted(
         # observed.
         return TradeWrite(outcome="unacknowledged", offer=offer)
     return TradeWrite(outcome="accepted", offer=offer, transaction_id=filed)
+
+
+type AcquisitionWriteReason = (
+    WriteMode | AcquisitionWriteRefusal | Literal["cooling_down"]
+)
+
+
+@dataclass(frozen=True)
+class AcquisitionWrite:
+    outcome: WriteOutcome
+    move: RosterMove | None = None
+    """What the write sends, planned against the roster this submission read.
+    Nothing where nothing was planned."""
+
+    transaction_id: str | None = None
+    """What ESPN filed the write under, where it accepted it and named one."""
+
+    reason: AcquisitionWriteReason | None = None
+
+    detail: str | None = None
+    """ESPN's own words for a refusal."""
+
+
+async def submit_roster_move(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    member_id: str,
+    add: int | None,
+    drop: int | None,
+    mode: WriteMode,
+) -> AcquisitionWrite:
+    """Take a free agent, drop a player, or both, once, and name what happened.
+
+    A dry run plans against the same fresh roster and stops there.
+    """
+    if mode == "disabled":
+        return AcquisitionWrite(outcome="not_submitted", reason=mode)
+    try:
+        move = await plan_roster_move(
+            http,
+            season=season,
+            league_id=league_id,
+            team_id=team_id,
+            add=add,
+            drop=drop,
+        )
+        if mode == "dry_run":
+            return AcquisitionWrite(outcome="not_submitted", move=move, reason=mode)
+        period = await _current_period(http, season=season, league_id=league_id)
+    except EspnCooldownError:
+        return AcquisitionWrite(outcome="not_submitted", reason="cooling_down")
+    return await _acquired(
+        write_roster_move(
+            http,
+            season=season,
+            league_id=league_id,
+            team_id=team_id,
+            scoring_period=period,
+            member_id=member_id,
+            move=move,
+        ),
+        move=move,
+    )
+
+
+async def submit_waiver_claim(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    member_id: str,
+    add: int,
+    drop: int | None,
+    bid: int | None,
+    mode: WriteMode,
+) -> AcquisitionWrite:
+    """File the claim once, and name what happened to it.
+
+    `bid` is present exactly where the league bids for players: a claim
+    without one in a league that bids would go in as a bid of nothing, and a
+    bid in a league that does not is a number ESPN has no budget to hold it
+    against. Either is refused here rather than sent.
+    """
+    if mode == "disabled":
+        return AcquisitionWrite(outcome="not_submitted", reason=mode)
+    try:
+        league = await read_league(http, season=season, league_id=league_id)
+        if league.acquisition.uses_acquisition_budget and bid is None:
+            raise ValueError("this league bids for players, so a claim names a bid")
+        if not league.acquisition.uses_acquisition_budget and bid is not None:
+            raise ValueError("this league has no budget, so a claim carries no bid")
+        move = await plan_roster_move(
+            http,
+            season=season,
+            league_id=league_id,
+            team_id=team_id,
+            add=add,
+            drop=drop,
+        )
+    except EspnCooldownError:
+        return AcquisitionWrite(outcome="not_submitted", reason="cooling_down")
+    if mode == "dry_run":
+        return AcquisitionWrite(outcome="not_submitted", move=move, reason=mode)
+    return await _acquired(
+        file_waiver_claim(
+            http,
+            season=season,
+            league_id=league_id,
+            team_id=team_id,
+            scoring_period=int(league.current_scoring_period),
+            member_id=member_id,
+            move=move,
+            bid=bid or 0,
+        ),
+        move=move,
+    )
+
+
+async def _acquired(
+    write: Coroutine[None, None, str | None], *, move: RosterMove
+) -> AcquisitionWrite:
+    try:
+        filed = await write
+    except EspnCooldownError:
+        return AcquisitionWrite(
+            outcome="not_submitted", move=move, reason="cooling_down"
+        )
+    except EspnStatusError as refusal:
+        return AcquisitionWrite(
+            outcome="refused",
+            move=move,
+            reason=classify_acquisition_write_refusal(refusal),
+            detail=refusal.detail,
+        )
+    except EspnUnavailableError:
+        # ESPN committing a write the client stopped waiting for has been
+        # observed.
+        return AcquisitionWrite(outcome="unacknowledged", move=move)
+    return AcquisitionWrite(outcome="accepted", move=move, transaction_id=filed)

@@ -117,6 +117,8 @@ from .freshness import (
     played_week,
 )
 from .writes import (
+    AcquisitionWrite,
+    AcquisitionWriteReason,
     BoardWrite,
     LineupWriteReason,
     TradeWrite,
@@ -125,8 +127,10 @@ from .writes import (
     configured_write_mode,
     submit_draft_board,
     submit_lineup,
+    submit_roster_move,
     submit_trade_answer,
     submit_trade_proposal,
+    submit_waiver_claim,
 )
 
 SERVICE = "espn-fantasy-mcp"
@@ -682,6 +686,18 @@ class TradeResult:
     offer: tuple[TradedPlayer, ...]
     transaction_id: str | None
     reason: TradeWriteReason | None
+    detail: str | None
+
+
+@dataclass(frozen=True)
+class AcquisitionResult:
+    """An add, a drop, or a claim, and what became of it."""
+
+    outcome: WriteOutcome
+    added: NamedPlayer | None
+    dropped: NamedPlayer | None
+    transaction_id: str | None
+    reason: AcquisitionWriteReason | None
     detail: str | None
 
 
@@ -3149,6 +3165,250 @@ def build_server(
         it sent nothing.
         """
         return await trade_answer("reject", transaction_id)
+
+    async def acquisition_result(
+        installation: Installation, write: AcquisitionWrite
+    ) -> AcquisitionResult:
+        move = write.move
+        add, drop = (None, None) if move is None else (move.add, move.drop)
+        players = await named_after_write(
+            installation, (pid for pid in (add, drop) if pid is not None)
+        )
+        return AcquisitionResult(
+            outcome=write.outcome,
+            added=None if add is None else _named(players, add),
+            dropped=None if drop is None else _named(players, drop),
+            transaction_id=write.transaction_id,
+            reason=write.reason,
+            detail=write.detail,
+        )
+
+    async def roster_move(add: int | None, drop: int | None) -> AcquisitionResult:
+        installation = read_installation()
+        return await acquisition_result(
+            installation,
+            await submit_roster_move(
+                espn,
+                season=installation.season,
+                league_id=installation.league_id,
+                team_id=installation.team_id,
+                member_id=read_credentials().swid,
+                add=add,
+                drop=drop,
+                mode=configured_write_mode(),
+            ),
+        )
+
+    async def waiver_claim(
+        add: int, drop: int | None, bid: int | None
+    ) -> AcquisitionResult:
+        installation = read_installation()
+        return await acquisition_result(
+            installation,
+            await submit_waiver_claim(
+                espn,
+                season=installation.season,
+                league_id=installation.league_id,
+                team_id=installation.team_id,
+                member_id=read_credentials().swid,
+                add=add,
+                drop=drop,
+                bid=bid,
+                mode=configured_write_mode(),
+            ),
+        )
+
+    @server.tool()
+    async def espn_add_free_agent(player_id: int) -> AcquisitionResult:
+        """Add a free agent to your roster outright, into a place already free.
+
+        `player_id` is taken the way `espn_find_players` reports it, and he
+        lands on your bench. Only a player whose `status` is `free agent` is
+        added this way; one on waivers is claimed instead.
+
+        This drops nobody, so it needs a free place on the roster.
+        `fantasy_validate_transaction` says whether there is one, and
+        `espn_add_drop` makes room and fills it as one transaction.
+
+        It executes at once rather than waiting on a waiver run. Nothing here
+        checks the add is legal or wise: ESPN refuses what is left, and that
+        refusal is the only legality check on this path.
+
+        `added` is the player the add names, and a dry run reports it having
+        sent nothing. It is empty where this installation permits no writes.
+
+        Four outcomes come back and they ask different things of you:
+
+        `accepted`: ESPN took the write and said so. `transaction_id` is what
+        it filed it under, where ESPN named one.
+        `refused`: it did not land, and the roster is as it was. `reason` names
+        the condition where this can name one, and `detail` is ESPN's own words
+        for it, which is usually the only thing that says why.
+        `unacknowledged`: it may have landed. Settle it by reading the roster
+        back, never by sending it again.
+        `not_submitted`: it never reached ESPN, and it is the only outcome a
+        resend is safe for. `reason` is the write mode where this installation
+        permits no writes or plans them without sending, and `cooling_down`
+        where the adapter is holding back from ESPN.
+        """
+        return await roster_move(player_id, None)
+
+    @server.tool()
+    async def espn_drop_player(player_id: int) -> AcquisitionResult:
+        """Release a player from your roster, adding nobody in his place.
+
+        `player_id` is taken the way `espn_get_roster` reports it, and he is
+        checked against your roster as it stands when this runs: one it does
+        not hold is refused rather than sent.
+
+        A dropped player goes to waivers for this league's waiver period, and
+        any team can claim him there. Getting him back is a claim like
+        anyone else's, so this is not undone by adding him again.
+
+        `dropped` is the player the drop names, and a dry run reports it having
+        sent nothing. It is empty where this installation permits no writes.
+
+        Four outcomes come back and they ask different things of you:
+
+        `accepted`: ESPN took the write and said so. `transaction_id` is what
+        it filed it under, where ESPN named one.
+        `refused`: it did not land, and the roster is as it was. `reason` names
+        the condition where this can name one, and `detail` is ESPN's own words
+        for it, which is usually the only thing that says why.
+        `unacknowledged`: it may have landed. Settle it by reading the roster
+        back, never by sending it again.
+        `not_submitted`: it never reached ESPN, and it is the only outcome a
+        resend is safe for. `reason` is the write mode where this installation
+        permits no writes or plans them without sending, and `cooling_down`
+        where the adapter is holding back from ESPN.
+        """
+        return await roster_move(None, player_id)
+
+    @server.tool()
+    async def espn_add_drop(
+        add_player_id: int, drop_player_id: int
+    ) -> AcquisitionResult:
+        """Add a free agent and release a player from your roster as one move.
+
+        `add_player_id` is a free agent, taken the way `espn_find_players`
+        reports him, and lands on your bench. `drop_player_id` is checked
+        against your roster as it stands when this runs: one it does not hold
+        is refused rather than sent. A player on waivers is claimed instead,
+        with `espn_submit_waiver_claim` or `espn_submit_faab_claim`.
+
+        Both happen or neither does, so the roster is never left a player short
+        in between. It executes at once, and the dropped player goes to waivers
+        for this league's waiver period.
+
+        Nothing here checks the pair is legal or wise. Bring one
+        `fantasy_simulate_roster_change` has priced, and read what comes back
+        rather than assuming: ESPN refuses what is left, and that refusal is the
+        only legality check on this path.
+
+        `added` and `dropped` are the players the move names, and a dry run
+        reports them having sent nothing. Both are empty where this
+        installation permits no writes.
+
+        Four outcomes come back and they ask different things of you:
+
+        `accepted`: ESPN took the write and said so. `transaction_id` is what
+        it filed it under, where ESPN named one.
+        `refused`: it did not land, and the roster is as it was. `reason` names
+        the condition where this can name one, and `detail` is ESPN's own words
+        for it, which is usually the only thing that says why.
+        `unacknowledged`: it may have landed. Settle it by reading the roster
+        back, never by sending it again.
+        `not_submitted`: it never reached ESPN, and it is the only outcome a
+        resend is safe for. `reason` is the write mode where this installation
+        permits no writes or plans them without sending, and `cooling_down`
+        where the adapter is holding back from ESPN.
+        """
+        return await roster_move(add_player_id, drop_player_id)
+
+    @server.tool()
+    async def espn_submit_waiver_claim(
+        player_id: int, drop_player_id: int | None = None
+    ) -> AcquisitionResult:
+        """Claim a player on waivers, in a league that claims without bidding.
+
+        `player_id` is a player whose `status` is `waivers`, taken the way
+        `espn_find_players` reports him. `drop_player_id` is who goes if the
+        claim succeeds, checked against your roster as it stands when this
+        runs; leave it out only where the roster will have a place free when
+        the claim processes. A league that bids for players takes its claims
+        through `espn_submit_faab_claim`, and one sent here is refused.
+
+        The claim waits for the waiver run that `waiver_clears_at` names, and
+        nothing moves until then. Whether it succeeds is the run's to decide,
+        by waiver priority against every other team's claims on him. Nothing
+        here withdraws a claim once it is filed.
+
+        `added` and `dropped` are the players the claim names, and a dry run
+        reports them having sent nothing. Both are empty where this
+        installation permits no writes. Once filed, the claim is in
+        `espn_get_pending_transactions` until the run settles it.
+
+        Four outcomes come back and they ask different things of you:
+
+        `accepted`: ESPN took the write and said so. `transaction_id` is what
+        it filed it under, where ESPN named one.
+        `refused`: it did not land, and the roster is as it was. `reason` names
+        the condition where this can name one, and `detail` is ESPN's own words
+        for it, which is usually the only thing that says why.
+        `unacknowledged`: it may have landed. Settle it by reading the pending transactions
+        back, never by sending it again.
+        `not_submitted`: it never reached ESPN, and it is the only outcome a
+        resend is safe for. `reason` is the write mode where this installation
+        permits no writes or plans them without sending, and `cooling_down`
+        where the adapter is holding back from ESPN.
+        """
+        return await waiver_claim(player_id, drop_player_id, None)
+
+    @server.tool()
+    async def espn_submit_faab_claim(
+        player_id: int,
+        bid: Annotated[int, Field(ge=0)],
+        drop_player_id: int | None = None,
+    ) -> AcquisitionResult:
+        """Bid on a player on waivers, in a league that acquires on a budget.
+
+        `player_id` is a player whose `status` is `waivers`, taken the way
+        `espn_find_players` reports him, and `bid` is what you offer from your
+        budget. `drop_player_id` is who goes if the bid wins, checked against
+        your roster as it stands when this runs; leave it out only where the
+        roster will have a place free when the claim processes. A league with
+        no budget takes its claims through `espn_submit_waiver_claim`, and one
+        sent here is refused.
+
+        `espn_get_league_settings` carries the budget and the minimum bid, and
+        ESPN refuses a bid outside them. Nothing is reserved when the bid is
+        filed, so bids still pending count against the budget only in your own
+        arithmetic.
+
+        The claim waits for the waiver run that `waiver_clears_at` names, and
+        nothing moves until then. Nothing here withdraws a bid once it is
+        filed.
+
+        `added` and `dropped` are the players the bid names, and a dry run
+        reports them having sent nothing. Both are empty where this
+        installation permits no writes. Once filed, the bid is in
+        `espn_get_pending_transactions` until the run settles it.
+
+        Four outcomes come back and they ask different things of you:
+
+        `accepted`: ESPN took the write and said so. `transaction_id` is what
+        it filed it under, where ESPN named one.
+        `refused`: it did not land, and the roster is as it was. `reason` names
+        the condition where this can name one, and `detail` is ESPN's own words
+        for it, which is usually the only thing that says why.
+        `unacknowledged`: it may have landed. Settle it by reading the pending transactions
+        back, never by sending it again.
+        `not_submitted`: it never reached ESPN, and it is the only outcome a
+        resend is safe for. `reason` is the write mode where this installation
+        permits no writes or plans them without sending, and `cooling_down`
+        where the adapter is holding back from ESPN.
+        """
+        return await waiver_claim(player_id, drop_player_id, bid)
 
     return server
 

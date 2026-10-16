@@ -10,14 +10,17 @@ from .league import BENCH_SLOT, INJURED_RESERVE_SLOT
 from .reads import BEFORE_WRITE_MAX_AGE, _parsed, read_roster, read_rosters
 from .reads import DRAFT_BOARD as BOARD_READ
 from .reads import PENDING_TRANSACTIONS as PENDING_READ
+from .reads import PLAYERS as PLAYERS_READ
 from .reads import ROSTER as ROSTER_READ
 from .reads import ROSTERS as ROSTERS_READ
 from .reads import TRANSACTIONS as TRANSACTIONS_READ
 from .transactions import (
+    FREE_AGENCY,
     STANDING_STATUSES,
     TRADE_ACCEPTED,
     TRADE_DECLINED,
     TRADE_OFFER,
+    WAIVER_CLAIM,
 )
 from .transport import (
     EspnCooldownError,
@@ -572,5 +575,226 @@ async def answer_trade(
                 "items": [],
             },
             invalidates=TRADE_INVALIDATES,
+        ),
+    )
+
+
+ROSTER_MOVE = "roster_move"
+CLAIM = "waiver_claim_write"
+
+FREE_AGENT_TRANSACTION = "FREEAGENT"
+"""ESPN's transaction type for taking a free agent, with or without a drop
+beside him. It refuses one carrying a drop alone, which goes as a `ROSTER`
+transaction instead."""
+
+ADD_ITEM = "ADD"
+DROP_ITEM = "DROP"
+
+OFF_ROSTER_SLOT = -1
+"""What ESPN puts where a slot goes for the side of a move that is no roster."""
+
+
+class AcquisitionWriteRefusal(StrEnum):
+    """Why an add, a drop, or a claim did not land."""
+
+    NOT_ON_WAIVERS = auto()
+    """A claim on a player who is not on waivers, a free agent included."""
+
+    OVER_BUDGET = auto()
+    BELOW_MINIMUM_BID = auto()
+    NOT_TEAM_OWNER = auto()
+    NOT_FOUND = auto()
+    UNCLASSIFIED = auto()
+    """The type space for these writes is uncharacterized, so most refusals
+    land here and ESPN's own message is what says why."""
+
+
+_ACQUISITION_REFUSAL_BY_TYPE = {
+    "TRAN_PLAYER_NOT_WAIVERS": AcquisitionWriteRefusal.NOT_ON_WAIVERS,
+    "TRAN_ACQUISITION_BUDGET_EXCEEDED": AcquisitionWriteRefusal.OVER_BUDGET,
+    "TRAN_ACQUISITION_BUDGET_MINIMUM": AcquisitionWriteRefusal.BELOW_MINIMUM_BID,
+    "AUTH_UNAUTHORIZED_FOR_TEAM": AcquisitionWriteRefusal.NOT_TEAM_OWNER,
+    "GENERAL_NOT_FOUND": AcquisitionWriteRefusal.NOT_FOUND,
+}
+
+
+def classify_acquisition_write_refusal(
+    error: EspnStatusError,
+) -> AcquisitionWriteRefusal:
+    """Why ESPN refused an add, a drop, or a claim.
+
+    Only the types there is evidence for are named. The status covers several
+    conditions at once here, so nothing is inferred from it.
+    """
+    if error.error is None or error.error.error_type is None:
+        return AcquisitionWriteRefusal.UNCLASSIFIED
+    return _ACQUISITION_REFUSAL_BY_TYPE.get(
+        error.error.error_type, AcquisitionWriteRefusal.UNCLASSIFIED
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class RosterMove:
+    """A player taken on, one let go, or both as one transaction."""
+
+    add: int | None
+    drop: int | None
+    drop_from_slot_id: int | None
+    """The slot the dropped player holds, read for this submission. Nothing
+    where nobody is dropped."""
+
+
+async def plan_roster_move(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    add: int | None,
+    drop: int | None,
+) -> RosterMove:
+    """What taking `add` and letting `drop` go would send, against the roster now.
+
+    A drop has to name the slot its player is leaving, so the roster is read
+    fresh here whenever there is one: a stale reading names a slot he has
+    since moved out of. An add alone carries no state of this team's and reads
+    nothing.
+
+    Nothing is checked for legality. A player somebody else holds, a full
+    roster and a locked player are all ESPN's to refuse.
+    """
+    if add is None and drop is None:
+        raise ValueError("a roster move adds or drops at least one player")
+    if add == drop:
+        raise ValueError(f"player {add} is both added and dropped")
+    if drop is None:
+        return RosterMove(add=add, drop=None, drop_from_slot_id=None)
+    roster = await read_roster(
+        http,
+        season=season,
+        league_id=league_id,
+        team_id=team_id,
+        max_age=BEFORE_WRITE_MAX_AGE,
+    )
+    held = {entry.player.player_id: entry.lineup_slot_id for entry in roster.entries}
+    if drop not in held:
+        raise ValueError(f"not on this roster: {drop}")
+    return RosterMove(add=add, drop=drop, drop_from_slot_id=held[drop])
+
+
+def _move_items(team_id: int, move: RosterMove) -> list[dict[str, int | str]]:
+    items: list[dict[str, int | str]] = []
+    if move.add is not None:
+        items.append(
+            {
+                "playerId": move.add,
+                "type": ADD_ITEM,
+                "fromTeamId": FREE_AGENCY,
+                "toTeamId": team_id,
+                "fromLineupSlotId": OFF_ROSTER_SLOT,
+                "toLineupSlotId": BENCH_SLOT,
+            }
+        )
+    if move.drop is not None and move.drop_from_slot_id is not None:
+        items.append(
+            {
+                "playerId": move.drop,
+                "type": DROP_ITEM,
+                "fromTeamId": team_id,
+                "toTeamId": FREE_AGENCY,
+                "fromLineupSlotId": move.drop_from_slot_id,
+                "toLineupSlotId": OFF_ROSTER_SLOT,
+            }
+        )
+    return items
+
+
+ACQUISITION_INVALIDATES = (
+    ROSTER_READ,
+    ROSTERS_READ,
+    PLAYERS_READ,
+    PENDING_READ,
+    TRANSACTIONS_READ,
+)
+"""What an add, a drop or a claim may have changed. The player pool is in it
+because a player's own status moves with the roster that takes or releases
+him."""
+
+
+async def write_roster_move(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    scoring_period: int,
+    member_id: str,
+    move: RosterMove,
+) -> str | None:
+    """Take a free agent, drop a player, or both at once, and return the record.
+
+    This executes at once rather than waiting on a waiver run: a player on
+    waivers is not taken this way, and ESPN refuses him.
+    """
+    return _filed(
+        ROSTER_MOVE,
+        await _post_transaction(
+            http,
+            operation=ROSTER_MOVE,
+            season=season,
+            league_id=league_id,
+            body={
+                "isLeagueManager": False,
+                "teamId": team_id,
+                "memberId": member_id,
+                "type": (
+                    ROSTER_TRANSACTION if move.add is None else FREE_AGENT_TRANSACTION
+                ),
+                "executionType": "EXECUTE",
+                "scoringPeriodId": scoring_period,
+                "items": _move_items(team_id, move),
+            },
+            invalidates=ACQUISITION_INVALIDATES,
+        ),
+    )
+
+
+async def file_waiver_claim(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    scoring_period: int,
+    member_id: str,
+    move: RosterMove,
+    bid: int,
+) -> str | None:
+    """Claim a player on waivers, with a drop beside him where one is named.
+
+    The claim waits for the next waiver run, and nothing moves until it does.
+    `bid` is the FAAB bid, and `0` where the league bids nothing; ESPN holds a
+    bid against no budget until the run settles the claim.
+    """
+    if move.add is None:
+        raise ValueError("a claim names the player it claims")
+    return _filed(
+        CLAIM,
+        await _post_transaction(
+            http,
+            operation=CLAIM,
+            season=season,
+            league_id=league_id,
+            body={
+                "isLeagueManager": False,
+                "teamId": team_id,
+                "memberId": member_id,
+                "type": WAIVER_CLAIM,
+                "executionType": "EXECUTE",
+                "scoringPeriodId": scoring_period,
+                "bidAmount": bid,
+                "items": _move_items(team_id, move),
+            },
+            invalidates=ACQUISITION_INVALIDATES,
         ),
     )

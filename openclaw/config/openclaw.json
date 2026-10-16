@@ -35,7 +35,12 @@
             "espn_propose_trade",
             "espn_cancel_trade",
             "espn_accept_trade",
-            "espn_reject_trade"
+            "espn_reject_trade",
+            "espn_add_free_agent",
+            "espn_drop_player",
+            "espn_add_drop",
+            "espn_submit_waiver_claim",
+            "espn_submit_faab_claim"
           ],
           "exclude": ["prompts_*", "resources_*"]
         }
