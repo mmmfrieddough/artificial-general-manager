@@ -22,11 +22,13 @@ Run it when the draft completes, when the owner asks for it afterwards, and agai
 
    A position the room took every candidate at leaves nothing to measure against, since there is no player left to read a replacement level off. Report the position as unmeasured rather than as an error of zero.
 
+   Once a game has kicked off since the draft, the board cannot be rebuilt: ESPN's season projection no longer holds the figures the draft ran on, and the tools refuse. Report the calibration and the deviation log as unavailable for that reason. That finishes steps 4, 5 and 9, since no later run can recover them.
+
 5. Build the deviation log from that same board: the owner's picks that were not the top of it when they were made, each with what the board would have taken instead and the value between the two. A player who was never on the board at all is an absence of value rather than a low one.
 
    Record these without judgment. This is a preseason input for next year rather than an account of mistakes, and every pick counts however it reached the board: a team that stages a board and lets the clock run drafted from it as much as one that picked by hand.
 
-6. Rank the rosters, in both currencies at once. Each team is worth its best starting lineup, filled from the league's live slots with the bench counted at a discount: once in the availability-adjusted points the board was built from, and once in ESPN's projections with no adjustment at all. Only starters score, so a third elite runner who fills no third slot is worth what the bench is worth. One solve answers both, along with each team's gap to the leader and the places the two rankings disagree on.
+6. Rank the rosters, in both currencies at once. Each team is worth its best starting lineup in each week left in the league's season, added up, filled from the league's live slots with the bench counted at a discount: once in projections discounted by each position's measured rate of games missed, and once in ESPN's projections with no adjustment at all. Only starters score, so a third elite runner who fills no third slot is worth what the bench is worth. One solve answers both, along with each team's gap to the leader and the places the two rankings disagree on.
 
 7. Report both as point gaps rather than as places alone, since teams separated by less than the error in a projection are not distinguishable.
 

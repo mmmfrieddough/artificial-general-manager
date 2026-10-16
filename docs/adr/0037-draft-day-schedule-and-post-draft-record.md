@@ -1,7 +1,8 @@
 # ADR 0037: Draft-day schedule and post-draft record
 
 **Status:** Accepted; ADR 0082 moves the re-timing of the draft's jobs to the
-reconciliation wake
+reconciliation wake; ADR 0100 ranks rosters week by week and refuses the board
+once a game has kicked off since the draft
 **Date:** August 2, 2026
 **Relates to:** ADR 0036 (pre-draft board), ADR 0016 (runtime-derived phase-aware
 scheduling), ADR 0029 (declared reconciliation tick), ADR 0035 (availability

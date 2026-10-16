@@ -622,8 +622,9 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   authoritative field governs and the conflict is reported.
 - Value above replacement prices a **selection**; projected
   points price a **team**. Comparing whole rosters must score each team's
-  optimal starting lineup — filled from the league's live lineup slots, bench
-  counted at a discount — in availability-adjusted projected points, and must
+  optimal starting lineup in each week left in the league's season, filled
+  from the league's live lineup slots with the bench counted at a discount, and
+  sum those weeks in availability-adjusted projected points. It must
   not sum a draft-valuation metric across the roster. Replacement level is a
   per-position constant that cancels between teams, and carrying it in both
   double-penalizes and inflates rosters that concentrate one position beyond

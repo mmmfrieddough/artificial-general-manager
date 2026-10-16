@@ -6,6 +6,7 @@ answer rather than the figures an answer was computed from, so a pool larger
 than one tool result and a kickoff no read publishes are both reachable.
 """
 
+import asyncio
 import logging
 import time
 from collections import Counter
@@ -22,6 +23,7 @@ from espn_fantasy import (
     League,
     NflSeasonSchedule,
     Player,
+    PlayerRead,
     Roster,
     StatLine,
     TeamWeekKind,
@@ -71,7 +73,6 @@ from fantasy_engine import (
     RosterPlayer,
     Scenario,
     SearchSide,
-    SeasonProjection,
     Standing,
     TradeCheck,
     TradedPlayer,
@@ -82,13 +83,13 @@ from fantasy_engine import (
     ValueBoard,
     WaiverOrder,
     WaiverOrderModel,
+    availability_rate,
     budget_standing,
     build_deviation_log,
     build_value_board,
     calculate_roster_surplus,
     calibrate_baselines,
     compare_lineup_scenarios,
-    convert_preseason_projections,
     enumerate_trade_packages,
     evaluate_trade,
     optimize_current_lineup,
@@ -178,8 +179,14 @@ class DeviationRow:
 
 
 @dataclass(frozen=True)
+class StarterRow(NamedPlayer):
+    weeks: int
+    points: float
+
+
+@dataclass(frozen=True)
 class LineupValueRow:
-    starters: tuple[NamedPlayer, ...]
+    starters: tuple[StarterRow, ...]
     starting_points: float
     bench_points: float
     points: float
@@ -991,38 +998,47 @@ def _available_pool(
     return tuple(available)
 
 
-def _scored_players(players: Sequence[Player], *, season: int) -> list[RosterPlayer]:
-    """Both currencies a roster is scored in, for the players a team holds.
+def _scored_players(
+    players: Sequence[Player],
+    weeks: Sequence[PlayerRead],
+    schedule: NflSeasonSchedule,
+    *,
+    season: int,
+) -> list[RosterPlayer]:
+    """Both currencies a roster is scored in, week by week, for the players a
+    team holds.
 
-    A player ESPN publishes no season projection for scores nothing rather
-    than being dropped, since he still occupies a roster place.
+    A bye scores nothing however ESPN projects it, since it projects a defence
+    in its bye. A player with no projected week still occupies a roster place,
+    so he is kept and scores nothing.
     """
-    projections = []
-    raw: dict[int, float] = {}
+    projected: dict[int, dict[int, float]] = {}
+    for read in weeks:
+        period = read.scoring_period
+        for player in read.players:
+            line = player.pregame_projection(season=season, scoring_period=period)
+            if (
+                line is None
+                or line.points is None
+                or schedule.team_week(player.pro_team_id, period).kind
+                is TeamWeekKind.BYE
+            ):
+                continue
+            projected.setdefault(player.player_id, {})[period] = line.points
+    scored = []
     for player in players:
         position = BOARD_POSITIONS.get(player.default_position_id)
-        line = player.season_projection(season=season)
-        if position is None or line is None or line.points is None:
-            continue
-        raw[player.player_id] = line.points
-        projections.append(
-            SeasonProjection(
-                player_id=player.player_id, position=position, raw_points=line.points
+        raw = {} if position is None else projected.get(player.player_id, {})
+        rate = 0.0 if position is None else availability_rate(position)
+        scored.append(
+            RosterPlayer(
+                player_id=player.player_id,
+                eligible_slots=frozenset(player.eligible_slots),
+                adjusted_points={week: points * rate for week, points in raw.items()},
+                raw_points=raw,
             )
         )
-    adjusted = {
-        expected.projection.player_id: expected.expected_points
-        for expected in convert_preseason_projections(projections)
-    }
-    return [
-        RosterPlayer(
-            player_id=player.player_id,
-            eligible_slots=frozenset(player.eligible_slots),
-            adjusted_points=adjusted.get(player.player_id, 0.0),
-            raw_points=raw.get(player.player_id, 0.0),
-        )
-        for player in players
-    ]
+    return scored
 
 
 @dataclass(frozen=True)
@@ -1361,12 +1377,33 @@ def build_server(
         The recap tools measure the picks against the board the draft was run
         with, which is derived rather than stored, so each rebuilds it here
         instead of carrying it through the agent between two calls.
+
+        Once a game has kicked off since the draft, the board is refused
+        rather than rebuilt: ESPN's season projection then stops counting the
+        weeks behind it, and keeps no copy of the figures the draft ran on.
         """
         league = await league_of(installation)
         _refuse_unsupported(league)
         schedule = await read_draft_schedule(
             espn, season=installation.season, league_id=installation.league_id
         )
+        if schedule.drafted:
+            if schedule.date is None:
+                raise ValueError(
+                    "the draft carries no date, so whether the season projection "
+                    "still holds the figures it ran on is unknown"
+                )
+            nfl = await read_nfl_season_schedule(espn, season=installation.season)
+            now = datetime.now(UTC)
+            if any(
+                game.kickoff is not None and schedule.date < game.kickoff <= now
+                for game in nfl.games.values()
+            ):
+                raise ValueError(
+                    "a game has kicked off since the draft, and ESPN's season "
+                    "projection no longer holds the figures the draft's board "
+                    "was built from, so the board cannot be rebuilt"
+                )
         if schedule.slot_count is None:
             raise ValueError(
                 "the draft carries no slot count, so the depth every baseline "
@@ -1883,43 +1920,62 @@ def build_server(
 
     @server.tool()
     async def fantasy_rank_rosters() -> RosterRankingRow:
-        """Rank every team in the league by its best starting lineup.
+        """Rank every team in the league by its best starting lineup in each
+        week left in the league's season, added up over those weeks.
 
         Only starters score, so a roster is worth its lineup rather than its
         players and a third elite runner who fills no third slot is worth what
-        the bench is worth. Replacement level cancels between whole teams and
-        stays out. The league's own starting slots are read here, so the bench
-        and injured reserve are already out of them.
+        the bench is worth. Each week is solved on its own, so a starter's bye
+        or a week ESPN expects him to miss is filled by whoever would start in
+        his place. Replacement level cancels between whole teams and stays out.
+        The league's own starting slots are read here, so the bench and injured
+        reserve are already out of them.
 
-        `adjusted` ranks on each projection discounted by its position's
-        measured availability rate, and `raw` on ESPN's projections as
+        The weeks run from the one the league is on to its final scoring
+        period. `starters` is everyone who starts at least one of them, with
+        how many and what he scores in them.
+
+        `adjusted` ranks on each week's projection discounted by its position's
+        measured rate of games missed, and `raw` on ESPN's projections as
         published. Both come back because the first shares its inputs with the
         decisions being ranked and the second does not, and `disagreements` is
         where the two place a team differently.
 
-        A player ESPN publishes no season projection for scores nothing rather
-        than being left out, since he still occupies a place on the roster.
+        A player ESPN projects in no remaining week scores nothing rather than
+        being left out, since he still occupies a place on the roster.
         """
         installation = read_installation()
         league = await league_of(installation)
+        periods = range(_period(league), league.final_scoring_period + 1)
+        if not periods:
+            raise ValueError(
+                "the league's season is over, so no week is left to rank rosters on"
+            )
         rosters = await read_rosters(
             espn,
             season=installation.season,
             league_id=installation.league_id,
             scoring_period=league.current_scoring_period,
         )
-        held = {
-            entry.player.player_id for roster in rosters for entry in roster.entries
-        }
-        pool = await read_players(
-            espn,
-            season=installation.season,
-            league_id=installation.league_id,
-            scoring_period=_period(league),
-            player_ids=sorted(held),
+        held = sorted(
+            {entry.player.player_id for roster in rosters for entry in roster.entries}
         )
-        by_id = {player.player_id: player for player in pool.players}
-        named_players = await named_against_schedule(installation, pool.players)
+        schedule = await read_nfl_season_schedule(espn, season=installation.season)
+        # A league answers one week's projections a read.
+        weeks = await asyncio.gather(
+            *(
+                read_players(
+                    espn,
+                    season=installation.season,
+                    league_id=installation.league_id,
+                    scoring_period=period,
+                    player_ids=held,
+                )
+                for period in periods
+            )
+        )
+        by_id = {player.player_id: player for player in weeks[0].players}
+        named_players = _named_all(weeks[0].players, schedule)
 
         def standing_rows(standings: Sequence[Standing]) -> tuple[StandingRow, ...]:
             return tuple(
@@ -1927,8 +1983,12 @@ def build_server(
                     team_id=standing.team_id,
                     lineup=LineupValueRow(
                         starters=tuple(
-                            named_players[player_id]
-                            for player_id in standing.lineup.starters
+                            StarterRow(
+                                **vars(named_players[start.player_id]),
+                                weeks=start.weeks,
+                                points=start.points,
+                            )
+                            for start in standing.lineup.starters
                         ),
                         starting_points=standing.lineup.starting_points,
                         bench_points=standing.lineup.bench_points,
@@ -1947,6 +2007,8 @@ def build_server(
                         for entry in roster.entries
                         if entry.player.player_id in by_id
                     ],
+                    weeks,
+                    schedule,
                     season=installation.season,
                 )
                 for roster in rosters
