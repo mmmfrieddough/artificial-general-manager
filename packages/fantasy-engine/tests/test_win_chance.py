@@ -95,8 +95,6 @@ def test_a_lineup_projects_its_points_so_far_and_the_rest_of_each_game() -> None
 
 
 def test_a_dst_counts_only_the_played_share_of_its_points_so_far() -> None:
-    # It starts on the full points-allowed tier and gives points back as the
-    # opponent scores, so its early figure is mostly not yet earned.
     defence = Starter(Position.DST, 6.0, points=10.0, share_left=0.75)
 
     assert projected_points([defence]) == pytest.approx(10.0 * 0.25 + 6.0 * 0.75)

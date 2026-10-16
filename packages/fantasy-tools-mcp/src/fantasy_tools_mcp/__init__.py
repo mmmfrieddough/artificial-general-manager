@@ -1895,11 +1895,8 @@ def build_server(
         """Each side's chance of winning this week's matchup before the trade
         and after it.
 
-        Each side fields its best lineup, as the trade is priced. An opponent
-        outside the trade fields the lineup it has set, and one that is the
-        other side fields its own best lineup on either roster. Every lineup is
-        centred on its own points so far and projection for the rest, since
-        ESPN projects only the lineups that are set.
+        Every lineup is centred on its own points so far and projection for
+        the rest, since ESPN projects only the lineups that are set.
         """
         traded = {outcome.team_id: outcome for outcome in outcomes}
         try:
@@ -2732,7 +2729,8 @@ def build_server(
         its projection for what is left of its games, and is null where a
         starter's figures or how far his game has gone cannot be read, or the
         trade is not legal. `win_chance` itself is null where the side has no
-        opponent this period or the period covers more than one week.
+        opponent this period, the period covers more than one week, or the
+        league's schedule cannot be read.
 
         The points are the period in play and nothing here carries them into
         the weeks after. `coverage` is what covers those: for each side, the
