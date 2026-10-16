@@ -798,9 +798,8 @@ The target current fantasy reference includes:
   and against, ESPN's playoff chance and most likely final record, ESPN's
   projected finish now and on draft day, ESPN's clinch status, waiver order
   position, FAAB state where applicable, and manager;
-- current-season weekly fantasy-team scores plus code-computed season mean,
-  season median, last-three mean, all-play record, and past/remaining
-  fantasy-league strength of schedule when released;
+- current-season weekly fantasy-team scores, and each team's code-computed
+  all-play record and past/remaining fantasy-league strength of schedule;
 - the league's full regular-season schedule, and the playoff bracket once ESPN
   draws it;
 - every matchup of the current period: each side's live score and live
@@ -952,6 +951,7 @@ remaining SOS = mean team strength of scheduled remaining opponents
 ```
 
 Repeated opponents count once per matchup. Exclude incomplete current weeks.
+Count the regular season only, for the all-play record as well.
 For every result, show the raw SOS value, league rank, completed-week sample
 size, and formula/version. This is fantasy-league schedule strength, not NFL
 player matchup strength, opponent-adjusted projection, or a “luck” score.

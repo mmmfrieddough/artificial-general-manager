@@ -37,6 +37,10 @@ class Matchup:
     """ESPN's own token, as sent. `UNDECIDED` until a period is decided; what it
     reads then is not a known set."""
 
+    @property
+    def settled(self) -> bool:
+        return self.winner != "UNDECIDED"
+
 
 @dataclass(frozen=True, slots=True)
 class WeekScore:
@@ -81,7 +85,7 @@ class LeagueSchedule:
         scores: list[WeekScore] = []
         for matchup in sorted(self.matchups, key=lambda one: one.matchup_period):
             weeks = self.scoring_periods.get(matchup.matchup_period, ())
-            if matchup.winner == "UNDECIDED" or len(weeks) != 1:
+            if not matchup.settled or len(weeks) != 1:
                 continue
             scores.extend(
                 WeekScore(scoring_period=weeks[0], points=side.points)
