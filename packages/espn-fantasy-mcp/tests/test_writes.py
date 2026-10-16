@@ -599,7 +599,6 @@ async def test_a_move_that_never_got_an_answer_is_not_reported_as_failed() -> No
 
 @pytest.mark.anyio
 async def test_a_claim_without_a_bid_where_the_league_bids_is_refused_unsent() -> None:
-    # Sent as it stands it would be a bid of nothing nobody chose.
     with pytest.raises(ValueError, match="names a bid"):
         await claim(
             acquisition_handler(httpx.Response(500), uses_budget=True), "enabled"

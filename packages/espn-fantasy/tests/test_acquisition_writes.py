@@ -204,7 +204,6 @@ async def test_an_add_drop_goes_as_one_free_agent_transaction() -> None:
 
 
 async def test_a_drop_alone_goes_as_a_roster_transaction() -> None:
-    # ESPN refuses a free-agent transaction carrying nothing but a drop.
     body = await sent(RosterMove(add=None, drop=HELD, drop_from_slot_id=RUNNING_BACK))
 
     assert (body["type"], body["items"]) == ("ROSTER", [DROPPED])

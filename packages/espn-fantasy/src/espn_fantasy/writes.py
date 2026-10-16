@@ -452,8 +452,9 @@ def _filed(operation: str, payload: object) -> str | None:
     """The transaction id ESPN answered a write with, where it named one.
 
     An answer naming none is not an unknown outcome: ESPN took the write and
-    said so, and the record is readable under an id this never saw. An answer naming a status ESPN's own table counts as a failure
-    is a write that did not land, so it is raised as the refusal it is.
+    said so, and the record is readable under an id this never saw. An answer
+    naming a status ESPN's own table counts as a failure is a write that did not
+    land, so it is raised as the refusal it is.
     """
     record = payload if isinstance(payload, Mapping) else {}
     status = record.get("status")
@@ -591,7 +592,7 @@ ADD_ITEM = "ADD"
 DROP_ITEM = "DROP"
 
 OFF_ROSTER_SLOT = -1
-"""What ESPN puts where a slot goes for the side of a move that is no roster."""
+"""ESPN's slot id for the side of an add or a drop that is on no roster."""
 
 
 class AcquisitionWriteRefusal(StrEnum):

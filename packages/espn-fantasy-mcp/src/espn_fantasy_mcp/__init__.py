@@ -3344,8 +3344,8 @@ def build_server(
         `refused`: it did not land, and the roster is as it was. `reason` names
         the condition where this can name one, and `detail` is ESPN's own words
         for it, which is usually the only thing that says why.
-        `unacknowledged`: it may have landed. Settle it by reading the pending transactions
-        back, never by sending it again.
+        `unacknowledged`: it may have landed. Settle it by reading the pending
+        transactions back, never by sending it again.
         `not_submitted`: it never reached ESPN, and it is the only outcome a
         resend is safe for. `reason` is the write mode where this installation
         permits no writes or plans them without sending, and `cooling_down`
@@ -3392,8 +3392,8 @@ def build_server(
         `refused`: it did not land, and the roster is as it was. `reason` names
         the condition where this can name one, and `detail` is ESPN's own words
         for it, which is usually the only thing that says why.
-        `unacknowledged`: it may have landed. Settle it by reading the pending transactions
-        back, never by sending it again.
+        `unacknowledged`: it may have landed. Settle it by reading the pending
+        transactions back, never by sending it again.
         `not_submitted`: it never reached ESPN, and it is the only outcome a
         resend is safe for. `reason` is the write mode where this installation
         permits no writes or plans them without sending, and `cooling_down`
