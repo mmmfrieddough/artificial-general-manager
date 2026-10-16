@@ -200,6 +200,13 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   before it is exercised. Where a change genuinely has no path to the agent, say
   so in the pull request in a line rather than leaving the evidence out.
 
+- **A change to what the reference renders quotes the blocks it changes before
+  and after**, rendered close enough together that the change is the only real
+  difference, beside the agent exchange. Once `just agent` has bound the test
+  league in a checkout, `just reference` there prints what the development
+  installation would put before its next turn; run it with the change and again
+  on `main`.
+
 - **Do not test text.** Tests of code need no argument. A test or check whose
   subject is documentation, prompts, skill or agent prose, exact wording, or
   whether documents agree is the kind this project removed, and adding one

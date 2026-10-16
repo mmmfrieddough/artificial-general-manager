@@ -188,6 +188,13 @@ openclaw *args:
 # Send one message to the agent this checkout is running, and print its reply.
 message text: (_gateway "message" text)
 
+# Print the current fantasy reference the development installation would give the agent's next turn.
+reference:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    {{ agm_load_test_credentials }}
+    exec "{{ justfile_directory() }}/.venv/bin/fantasy-reference"
+
 # The service keys a repeat on the moves it names, so the same ones again within
 # minutes answer with the earlier turn rather than starting another.
 # Deliver the test league's latest moves to the agent this checkout is running, as the events service would.
