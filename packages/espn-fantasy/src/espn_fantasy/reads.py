@@ -497,7 +497,9 @@ async def read_pending_transactions(
     answer = await http.get_json(
         operation=PENDING_TRANSACTIONS,
         url=_league_url(season, league_id),
-        params={"view": "mPendingTransactions"},
+        # The teams view is what makes ESPN fill in each claim's place in its
+        # team's order; without it every claim reports none.
+        params={"view": ["mPendingTransactions", "mTeam"]},
         max_age=max_age,
     )
     return _parsed(PENDING_TRANSACTIONS, answer.payload, parse_pending_transactions)

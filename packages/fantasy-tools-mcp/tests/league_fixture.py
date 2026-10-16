@@ -529,12 +529,14 @@ def handler(league: dict[str, Any] | None = None) -> Any:
         # The draft board is read with this same view against a team address,
         # so matching on the view alone would answer it with the league's teams
         # instead of letting the guard below report an unserved read.
+        if "mPendingTransactions" in views:
+            return httpx.Response(
+                200, json=teams_body() | {"pendingTransactions": PENDING}
+            )
         if "mTeam" in views and not re.search(r"/teams/\d+$", request.url.path):
             return httpx.Response(200, json=teams_body())
         if "mTransactions2" in views:
             return httpx.Response(200, json={"transactions": HISTORY})
-        if "mPendingTransactions" in views:
-            return httpx.Response(200, json={"pendingTransactions": PENDING})
         if "mSettings" in views:
             return httpx.Response(200, json=body)
         raise AssertionError(f"unexpected read: {request.url}")

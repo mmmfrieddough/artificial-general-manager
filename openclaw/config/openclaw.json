@@ -40,7 +40,9 @@
             "espn_drop_player",
             "espn_add_drop",
             "espn_submit_waiver_claim",
-            "espn_submit_faab_claim"
+            "espn_submit_faab_claim",
+            "espn_cancel_waiver_claim",
+            "espn_reorder_waiver_claims"
           ],
           "exclude": ["prompts_*", "resources_*"]
         }

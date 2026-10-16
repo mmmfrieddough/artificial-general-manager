@@ -19,16 +19,19 @@ from espn_fantasy import (
     TradeItem,
     TradeWriteRefusal,
     answer_trade,
+    cancel_waiver_claim,
     classify_acquisition_write_refusal,
     classify_board_write_refusal,
     classify_lineup_write_refusal,
     classify_trade_write_refusal,
     file_waiver_claim,
+    plan_claim_order,
     plan_lineup_change,
     plan_roster_move,
     plan_trade,
     propose_trade,
     read_league,
+    write_claim_order,
     write_draft_board,
     write_lineup,
     write_roster_move,
@@ -353,6 +356,10 @@ class AcquisitionWrite:
     detail: str | None = None
     """ESPN's own words for a refusal."""
 
+    order: tuple[str, ...] = ()
+    """The team's pending claims, first tried first, as a reorder sends them.
+    Empty on every other write."""
+
 
 async def submit_roster_move(
     http: EspnHttpClient,
@@ -464,24 +471,103 @@ async def submit_waiver_claim(
     )
 
 
+async def submit_claim_cancel(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    member_id: str,
+    transaction_id: str,
+    mode: WriteMode,
+) -> AcquisitionWrite:
+    """Withdraw a pending claim once, and name what happened.
+
+    The payload names the claim and carries nothing else, so a dry run has
+    nothing to report beyond not having sent.
+    """
+    if mode != "enabled":
+        return AcquisitionWrite(outcome="not_submitted", reason=mode)
+    try:
+        period = await _current_period(http, season=season, league_id=league_id)
+    except EspnCooldownError:
+        return AcquisitionWrite(outcome="not_submitted", reason="cooling_down")
+    return await _acquired(
+        cancel_waiver_claim(
+            http,
+            season=season,
+            league_id=league_id,
+            team_id=team_id,
+            scoring_period=period,
+            member_id=member_id,
+            transaction_id=transaction_id,
+        )
+    )
+
+
+async def submit_claim_order(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    transaction_ids: Sequence[str],
+    mode: WriteMode,
+) -> AcquisitionWrite:
+    """Set the order of this team's pending claims once, and name what happened.
+
+    A dry run checks the order against the same fresh read and stops there.
+    """
+    if mode == "disabled":
+        return AcquisitionWrite(outcome="not_submitted", reason=mode)
+    try:
+        order = await plan_claim_order(
+            http,
+            season=season,
+            league_id=league_id,
+            team_id=team_id,
+            transaction_ids=transaction_ids,
+        )
+    except EspnCooldownError:
+        return AcquisitionWrite(outcome="not_submitted", reason="cooling_down")
+    if mode == "dry_run":
+        return AcquisitionWrite(outcome="not_submitted", order=order, reason=mode)
+    return await _acquired(
+        write_claim_order(
+            http,
+            season=season,
+            league_id=league_id,
+            team_id=team_id,
+            transaction_ids=order,
+        ),
+        order=order,
+    )
+
+
 async def _acquired(
-    write: Coroutine[None, None, str | None], *, move: RosterMove
+    write: Coroutine[None, None, str | None],
+    *,
+    move: RosterMove | None = None,
+    order: tuple[str, ...] = (),
 ) -> AcquisitionWrite:
     try:
         filed = await write
     except EspnCooldownError:
         return AcquisitionWrite(
-            outcome="not_submitted", move=move, reason="cooling_down"
+            outcome="not_submitted", move=move, order=order, reason="cooling_down"
         )
     except EspnStatusError as refusal:
         return AcquisitionWrite(
             outcome="refused",
             move=move,
+            order=order,
             reason=classify_acquisition_write_refusal(refusal),
             detail=refusal.detail,
         )
     except EspnUnavailableError:
         # ESPN committing a write the client stopped waiting for has been
         # observed.
-        return AcquisitionWrite(outcome="unacknowledged", move=move)
-    return AcquisitionWrite(outcome="accepted", move=move, transaction_id=filed)
+        return AcquisitionWrite(outcome="unacknowledged", move=move, order=order)
+    return AcquisitionWrite(
+        outcome="accepted", move=move, order=order, transaction_id=filed
+    )

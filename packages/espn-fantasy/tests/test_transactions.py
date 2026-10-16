@@ -219,8 +219,24 @@ async def test_the_pending_read_asks_the_league_rather_than_the_sub_resource() -
 
     (request,) = seen
     assert request.url.path.endswith("/seasons/2026/segments/0/leagues/9998887")
-    assert request.url.params.get("view") == "mPendingTransactions"
+    # Without the teams view ESPN reports no claim's place in its team's order.
+    assert request.url.params.get_list("view") == ["mPendingTransactions", "mTeam"]
     assert outstanding == ()
+
+
+def test_a_pending_claim_carries_its_place_and_a_history_record_none() -> None:
+    (claimed,) = parse_pending_transactions(
+        {
+            "pendingTransactions": [
+                record_body("claim", "WAIVER", status="PENDING", subOrder=2)
+            ]
+        }
+    )
+    (filed,) = parse_transactions(
+        {"transactions": [record_body("claim", "WAIVER", status="PENDING")]}
+    )
+
+    assert (claimed.claim_order, filed.claim_order) == (2, None)
 
 
 async def test_a_past_period_is_asked_for_by_name_and_the_current_one_is_not() -> None:

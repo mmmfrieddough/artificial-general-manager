@@ -81,9 +81,7 @@ def call(tool: str, handler: MockHandler, **arguments: Any) -> CallToolResult:
     return result
 
 
-def submitted(
-    tool: str, handler: MockHandler, **arguments: Any
-) -> tuple[dict[str, Any], Any]:
+def submitted(tool: str, handler: MockHandler, **arguments: Any) -> tuple[Any, Any]:
     """What the tool sent, and what it answered with."""
     seen: list[httpx.Request] = []
 
@@ -219,6 +217,118 @@ def test_a_write_this_installation_never_permitted_is_not_reported_as_one_made(
         "added": None,
         "dropped": None,
         "transaction_id": None,
+        "reason": "disabled",
+        "detail": None,
+    }
+
+
+FIRST = "a0000000-0000-4000-8000-000000000001"
+SECOND = "a0000000-0000-4000-8000-000000000002"
+
+
+def claims_pending() -> MockHandler:
+    settings = league()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(200, json=[])
+        if "mPendingTransactions" in request.url.params.get_list("view"):
+            return httpx.Response(
+                200,
+                json={
+                    "pendingTransactions": [
+                        {
+                            "id": transaction_id,
+                            "type": "WAIVER",
+                            "status": "PENDING",
+                            "executionType": "EXECUTE",
+                            "teamId": 4,
+                            "memberId": SWID,
+                            "scoringPeriodId": PERIOD,
+                            "bidAmount": 0,
+                            "isLeagueManager": False,
+                            "proposedDate": 1792126370371,
+                            "subOrder": place,
+                            "items": [],
+                        }
+                        for place, transaction_id in enumerate((FIRST, SECOND), 1)
+                    ]
+                },
+            )
+        return settings(request)
+
+    return handler
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_claim_is_withdrawn_by_its_own_id() -> None:
+    sent, result = submitted("espn_cancel_waiver_claim", league(), transaction_id=FIRST)
+
+    assert (sent["type"], sent["executionType"], sent["relatedTransactionId"]) == (
+        "WAIVER",
+        "CANCEL",
+        FIRST,
+    )
+    assert result == {
+        "outcome": "accepted",
+        "transaction_id": FILED,
+        "order": [],
+        "reason": None,
+        "detail": None,
+    }
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_reorder_sends_every_claim_in_its_new_place() -> None:
+    sent, result = submitted(
+        "espn_reorder_waiver_claims",
+        claims_pending(),
+        transaction_ids=[SECOND, FIRST],
+    )
+
+    assert sent == [{"id": SECOND, "subOrder": 1}, {"id": FIRST, "subOrder": 2}]
+    assert (result["outcome"], result["order"]) == ("accepted", [SECOND, FIRST])
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_reorder_leaving_a_claim_out_is_refused_before_anything_is_sent() -> None:
+    handler = claims_pending()
+
+    def unsent(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            raise AssertionError("a write left the process")
+        return handler(request)
+
+    with pytest.raises(ToolError, match="leaves out"):
+        call("espn_reorder_waiver_claims", unsent, transaction_ids=[SECOND])
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("espn_cancel_waiver_claim", {"transaction_id": FIRST}),
+        ("espn_reorder_waiver_claims", {"transaction_ids": [SECOND, FIRST]}),
+    ],
+)
+def test_a_claim_change_this_installation_never_permitted_is_not_one_made(
+    tool: str,
+    arguments: dict[str, Any],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    install(tmp_path, monkeypatch)
+    monkeypatch.delenv(WRITE_MODE_VARIABLE, raising=False)
+
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("a request left the process")
+
+    result = call(tool, unreachable, **arguments)
+
+    assert not result.is_error, result.content
+    assert result.structured_content == {
+        "outcome": "not_submitted",
+        "transaction_id": None,
+        "order": [],
         "reason": "disabled",
         "detail": None,
     }

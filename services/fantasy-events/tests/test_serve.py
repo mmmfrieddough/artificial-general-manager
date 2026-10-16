@@ -193,10 +193,12 @@ def league(
             )
         if "proTeamSchedules_wl" in views:
             return httpx.Response(200, json=pro_teams((JETS, "NYJ")))
+        if "mPendingTransactions" in views:
+            return httpx.Response(
+                200, json=teams_body() | {"pendingTransactions": pending or []}
+            )
         if "mTeam" in views:
             return httpx.Response(200, json=teams_body())
-        if "mPendingTransactions" in views:
-            return httpx.Response(200, json={"pendingTransactions": pending or []})
         if "mTransactions2" in views and history_unreadable:
             return httpx.Response(200, json={})
         if "mTransactions2" in views:

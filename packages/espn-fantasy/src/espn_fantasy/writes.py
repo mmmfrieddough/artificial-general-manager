@@ -8,7 +8,13 @@ from typing import Literal
 from .draft import parse_draft_board
 from .league import BENCH_SLOT, INJURED_RESERVE_SLOT
 from .reads import ACTIVITY as ACTIVITY_READ
-from .reads import BEFORE_WRITE_MAX_AGE, _parsed, read_roster, read_rosters
+from .reads import (
+    BEFORE_WRITE_MAX_AGE,
+    _parsed,
+    read_pending_transactions,
+    read_roster,
+    read_rosters,
+)
 from .reads import DRAFT_BOARD as BOARD_READ
 from .reads import PENDING_TRANSACTIONS as PENDING_READ
 from .reads import PLAYERS as PLAYERS_READ
@@ -17,11 +23,13 @@ from .reads import ROSTERS as ROSTERS_READ
 from .reads import TRANSACTIONS as TRANSACTIONS_READ
 from .transactions import (
     FREE_AGENCY,
+    PENDING,
     STANDING_STATUSES,
     TRADE_ACCEPTED,
     TRADE_DECLINED,
     TRADE_OFFER,
     WAIVER_CLAIM,
+    WITHDRAWN,
 )
 from .transport import (
     EspnCooldownError,
@@ -247,8 +255,9 @@ async def _post_transaction(
     operation: str,
     season: int,
     league_id: int,
-    body: Mapping[str, object],
+    body: object,
     invalidates: Sequence[str],
+    path: str = "transactions/",
 ) -> object:
     """Send one transaction and return ESPN's answer to it.
 
@@ -262,8 +271,7 @@ async def _post_transaction(
         return await http.post_json(
             operation=operation,
             url=(
-                f"{WRITES_BASE}/seasons/{season}/segments/0"
-                f"/leagues/{league_id}/transactions/"
+                f"{WRITES_BASE}/seasons/{season}/segments/0/leagues/{league_id}/{path}"
             ),
             json_body=body,
         )
@@ -816,4 +824,112 @@ async def file_waiver_claim(
         member_id=member_id,
         move=move,
         bid={"bidAmount": bid},
+    )
+
+
+CLAIM_CANCEL = "waiver_claim_cancel"
+CLAIM_ORDER = "waiver_claim_order"
+
+
+async def cancel_waiver_claim(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    scoring_period: int,
+    member_id: str,
+    transaction_id: str,
+) -> str | None:
+    """Withdraw one of this team's pending claims, and return the record filed.
+
+    The claim is named through `relatedTransactionId`, as an offer is, and
+    stays in the history as it was filed; the record filed here is what says it
+    was withdrawn. The team's claims behind it each move up one place.
+    """
+    return _filed(
+        CLAIM_CANCEL,
+        await _post_transaction(
+            http,
+            operation=CLAIM_CANCEL,
+            season=season,
+            league_id=league_id,
+            body={
+                "isLeagueManager": False,
+                "teamId": team_id,
+                "memberId": member_id,
+                "type": WAIVER_CLAIM,
+                "executionType": WITHDRAWN,
+                "scoringPeriodId": scoring_period,
+                "relatedTransactionId": transaction_id,
+                "items": [],
+            },
+            invalidates=ACQUISITION_INVALIDATES,
+        ),
+    )
+
+
+async def plan_claim_order(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    transaction_ids: Sequence[str],
+) -> tuple[str, ...]:
+    """Check `transaction_ids` names every pending claim of this team once.
+
+    ESPN takes the order whole, one place per claim, so the claims are read
+    fresh here: a list leaving one out would give two claims the same place,
+    and one naming a claim since processed or withdrawn orders nothing.
+    """
+    pending = await read_pending_transactions(
+        http, season=season, league_id=league_id, max_age=BEFORE_WRITE_MAX_AGE
+    )
+    held = {
+        record.transaction_id
+        for record in pending
+        if record.stage == WAIVER_CLAIM
+        and record.team_id == team_id
+        and record.status == PENDING
+    }
+    named = list(transaction_ids)
+    twice = sorted({claim for claim in named if named.count(claim) > 1})
+    if twice:
+        raise ValueError(f"named twice: {twice}")
+    unknown = sorted(set(named) - held)
+    if unknown:
+        raise ValueError(f"not a pending claim of this team: {unknown}")
+    missing = sorted(held - set(named))
+    if missing:
+        raise ValueError(
+            f"an order names every pending claim, and leaves out {missing}"
+        )
+    return tuple(named)
+
+
+async def write_claim_order(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    team_id: int,
+    transaction_ids: Sequence[str],
+) -> None:
+    """Set the order this team's pending claims are tried in, first claim first.
+
+    ESPN answers with the claims in their new places but without their ids, so
+    what it stored is read back from the pending claims rather than from here.
+    """
+    await _post_transaction(
+        http,
+        operation=CLAIM_ORDER,
+        season=season,
+        league_id=league_id,
+        body=[
+            {"id": transaction_id, "subOrder": place}
+            for place, transaction_id in enumerate(transaction_ids, start=1)
+        ],
+        invalidates=(PENDING_READ,),
+        path=f"teams/{team_id}/pendingTransactions",
     )

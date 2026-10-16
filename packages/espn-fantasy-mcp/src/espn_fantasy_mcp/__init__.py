@@ -126,6 +126,8 @@ from .writes import (
     TradeWriteReason,
     WriteOutcome,
     configured_write_mode,
+    submit_claim_cancel,
+    submit_claim_order,
     submit_draft_board,
     submit_lineup,
     submit_roster_move,
@@ -703,6 +705,17 @@ class AcquisitionResult:
 
 
 @dataclass(frozen=True)
+class ClaimsResult:
+    """A claim withdrawn or a team's claims reordered, and what became of it."""
+
+    outcome: WriteOutcome
+    transaction_id: str | None
+    order: tuple[str, ...]
+    reason: AcquisitionWriteReason | None
+    detail: str | None
+
+
+@dataclass(frozen=True)
 class DraftResultPick:
     overall_pick_number: int
     round_number: int
@@ -841,6 +854,7 @@ class PendingTransaction:
     is_yours: bool
     scoring_period: int
     bid_amount: int | None
+    claim_order: int | None
     proposed_at: datetime
     processes_at: datetime | None
     expires_at: datetime | None
@@ -1085,6 +1099,7 @@ def _pending_transaction(
         # whether there is one to report is the league's own budget setting
         # rather than the amount.
         bid_amount=transaction.bid_amount if bids else None,
+        claim_order=transaction.claim_order,
         proposed_at=transaction.proposed_at,
         processes_at=transaction.processed_at,
         expires_at=transaction.expires_at,
@@ -1971,6 +1986,10 @@ def build_server(
         which is not a bid of nothing. Where it does, zero is a real bid and
         one a league with no minimum accepts. ESPN carries the field on every
         record including a trade, where it is always zero and means nothing.
+
+        `claim_order` is where one of your waiver claims stands among your
+        own, `1` first, and null on everything else. A new claim goes in at the
+        end, and `espn_reorder_waiver_claims` changes the order.
 
         `proposed_at` is when the transaction was filed. `processes_at` is when
         ESPN is due to act on it: on a waiver claim the run it processes at,
@@ -3332,8 +3351,9 @@ def build_server(
 
         The claim waits for the waiver run that `waiver_clears_at` names, and
         nothing moves until then. Whether it succeeds is the run's to decide,
-        by waiver priority against every other team's claims on him. Nothing
-        here withdraws a claim once it is filed.
+        by waiver priority against every other team's claims on him.
+        `espn_cancel_waiver_claim` withdraws it while it is pending, and
+        `espn_reorder_waiver_claims` sets where it stands among your claims.
 
         `added` and `dropped` are the players the claim names, and a dry run
         reports them having sent nothing. Both are empty where this
@@ -3380,8 +3400,8 @@ def build_server(
         arithmetic.
 
         The claim waits for the waiver run that `waiver_clears_at` names, and
-        nothing moves until then. Nothing here withdraws a bid once it is
-        filed.
+        nothing moves until then. `espn_cancel_waiver_claim` withdraws it
+        while it is pending.
 
         `added` and `dropped` are the players the bid names, and a dry run
         reports them having sent nothing. Both are empty where this
@@ -3404,6 +3424,96 @@ def build_server(
         """
         return await acquisition(
             submit_waiver_claim, add=player_id, drop=drop_player_id, bid=bid
+        )
+
+    async def claims_result(write: AcquisitionWrite) -> ClaimsResult:
+        return ClaimsResult(
+            outcome=write.outcome,
+            transaction_id=write.transaction_id,
+            order=write.order,
+            reason=write.reason,
+            detail=write.detail,
+        )
+
+    @server.tool()
+    async def espn_cancel_waiver_claim(transaction_id: str) -> ClaimsResult:
+        """Withdraw one of your pending waiver claims or FAAB bids.
+
+        `transaction_id` is the claim's own id, as
+        `espn_get_pending_transactions` reports it. Withdrawing is immediate
+        and cannot be undone: the claim is gone from the run, and filing it
+        again puts it back at the end of your claims.
+
+        Your claims behind it each move up one place in `claim_order`.
+
+        Four outcomes come back and they ask different things of you:
+
+        `accepted`: ESPN took the withdrawal and said so. `transaction_id` is
+        the record it filed, where ESPN named one.
+        `refused`: it did not land, and the claim stands. `reason` names the
+        condition where this can name one, and `detail` is ESPN's own words
+        for it. A claim already processed or withdrawn is refused here.
+        `unacknowledged`: it may have landed. Settle it by reading the pending
+        transactions back, never by sending it again.
+        `not_submitted`: it never reached ESPN. `reason` is the write mode
+        where this installation permits no writes or plans them without
+        sending, and `cooling_down` where the adapter is holding back from
+        ESPN. There is nothing to preview here, so a dry run reports only that
+        it sent nothing.
+        """
+        installation = read_installation()
+        return await claims_result(
+            await submit_claim_cancel(
+                espn,
+                season=installation.season,
+                league_id=installation.league_id,
+                team_id=installation.team_id,
+                member_id=read_credentials().swid,
+                transaction_id=transaction_id,
+                mode=configured_write_mode(),
+            )
+        )
+
+    @server.tool()
+    async def espn_reorder_waiver_claims(
+        transaction_ids: Annotated[Sequence[str], Field(min_length=1)],
+    ) -> ClaimsResult:
+        """Set the order your pending waiver claims are tried in.
+
+        `transaction_ids` is every one of your pending claims, by the id
+        `espn_get_pending_transactions` reports, the one to try first first.
+        The order is replaced whole, so a list leaving one of your claims out,
+        naming one twice, or naming one that is no longer pending is refused
+        rather than sent. Your claims are read fresh when this runs, so the
+        check is against what is pending now.
+
+        `order` is the order sent, and a dry run reports it having sent
+        nothing. ESPN does not echo the ids back, so settle what it stored from
+        `claim_order` in `espn_get_pending_transactions`.
+
+        Four outcomes come back and they ask different things of you:
+
+        `accepted`: ESPN took the order and said so.
+        `refused`: it did not land, and your claims keep the order they had.
+        `reason` names the condition where this can name one, and `detail` is
+        ESPN's own words for it.
+        `unacknowledged`: it may have landed. Settle it by reading the pending
+        transactions back; sending the same order again is harmless.
+        `not_submitted`: it never reached ESPN. `reason` is the write mode
+        where this installation permits no writes or plans them without
+        sending, and `cooling_down` where the adapter is holding back from
+        ESPN.
+        """
+        installation = read_installation()
+        return await claims_result(
+            await submit_claim_order(
+                espn,
+                season=installation.season,
+                league_id=installation.league_id,
+                team_id=installation.team_id,
+                transaction_ids=transaction_ids,
+                mode=configured_write_mode(),
+            )
         )
 
     return server

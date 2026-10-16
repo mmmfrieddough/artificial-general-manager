@@ -722,7 +722,7 @@ def test_the_owners_own_moves_are_marked_and_a_team_is_named() -> None:
 
 
 PENDING = [
-    claim(),
+    claim() | {"subOrder": 1},
     record(
         "offer",
         "TRADE_PROPOSAL",
@@ -788,6 +788,12 @@ def test_each_outstanding_record_says_when_espn_acts_on_it() -> None:
         None,
         stamp(OFFER_LAPSES),
     )
+
+
+def test_a_claim_says_where_it_stands_among_its_team_s_own() -> None:
+    claimed, offered = outstanding()
+
+    assert (claimed["claim_order"], offered["claim_order"]) == (1, None)
 
 
 def test_each_outstanding_move_keeps_its_player_and_direction() -> None:

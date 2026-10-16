@@ -1,6 +1,7 @@
 """What an add, a drop, or a claim puts on the wire, and what it reads to send it."""
 
 import json
+from collections.abc import Awaitable, Callable
 
 import httpx
 import pytest
@@ -8,12 +9,15 @@ from conftest import FakeClock, MockHandler, build_client
 from espn_fantasy import (
     AcquisitionWriteRefusal,
     RosterMove,
+    cancel_waiver_claim,
     classify_acquisition_write_refusal,
     file_waiver_claim,
+    plan_claim_order,
     plan_roster_move,
+    write_claim_order,
     write_roster_move,
 )
-from espn_fantasy.transport import EspnErrorEnvelope, EspnStatusError
+from espn_fantasy.transport import EspnErrorEnvelope, EspnHttpClient, EspnStatusError
 from test_lineup_writes import roster_body
 
 pytestmark = pytest.mark.anyio
@@ -247,3 +251,130 @@ async def test_a_status_espn_counts_as_a_failure_is_a_refusal_not_an_unknown() -
         await http.aclose()
 
     assert refused.value.detail == "ESPN filed the write FAILED_ROSTERLIMIT"
+
+
+FIRST = "a0000000-0000-4000-8000-000000000001"
+SECOND = "a0000000-0000-4000-8000-000000000002"
+THEIRS = "a0000000-0000-4000-8000-000000000003"
+
+
+def claim_body(transaction_id: str, *, team_id: int = TEAM_ID) -> dict[str, object]:
+    return {
+        "id": transaction_id,
+        "type": "WAIVER",
+        "status": "PENDING",
+        "executionType": "EXECUTE",
+        "teamId": team_id,
+        "memberId": MEMBER_ID,
+        "scoringPeriodId": 6,
+        "bidAmount": 0,
+        "isLeagueManager": False,
+        "proposedDate": 1792126370371,
+        "items": [],
+    }
+
+
+def pending(*claims: dict[str, object]) -> MockHandler:
+    return lambda request: httpx.Response(
+        200, json={"pendingTransactions": list(claims), "teams": []}
+    )
+
+
+async def order(handler: MockHandler, transaction_ids: list[str]) -> tuple[str, ...]:
+    http = build_client(handler, clock=FakeClock())
+    try:
+        return await plan_claim_order(
+            http,
+            season=SEASON,
+            league_id=LEAGUE_ID,
+            team_id=TEAM_ID,
+            transaction_ids=transaction_ids,
+        )
+    finally:
+        await http.aclose()
+
+
+async def test_an_order_naming_each_of_the_team_s_claims_once_is_kept_as_given() -> (
+    None
+):
+    claims = pending(
+        claim_body(FIRST), claim_body(SECOND), claim_body(THEIRS, team_id=1)
+    )
+
+    assert await order(claims, [SECOND, FIRST]) == (SECOND, FIRST)
+
+
+async def test_an_order_leaving_a_claim_out_is_refused() -> None:
+    # ESPN takes the order whole, so the claim left out would share a place.
+    with pytest.raises(ValueError, match=f"leaves out \\['{SECOND}'\\]"):
+        await order(pending(claim_body(FIRST), claim_body(SECOND)), [FIRST])
+
+
+async def test_an_order_naming_a_claim_not_the_team_s_or_twice_is_refused() -> None:
+    claims = pending(claim_body(FIRST), claim_body(THEIRS, team_id=1))
+
+    with pytest.raises(ValueError, match="not a pending claim of this team"):
+        await order(claims, [FIRST, THEIRS])
+    with pytest.raises(ValueError, match="named twice"):
+        await order(claims, [FIRST, FIRST])
+
+
+async def posted(write: Callable[[EspnHttpClient], Awaitable[object]]) -> httpx.Request:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"id": FILED, "status": "CANCELED"})
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        await write(http)
+    finally:
+        await http.aclose()
+    (request,) = seen
+    assert request.method == "POST"
+    assert request.url.host == "lm-api-writes.fantasy.espn.com"
+    return request
+
+
+async def test_a_claim_is_withdrawn_by_naming_it_with_a_cancelling_run() -> None:
+    request = await posted(
+        lambda http: cancel_waiver_claim(
+            http,
+            season=SEASON,
+            league_id=LEAGUE_ID,
+            team_id=TEAM_ID,
+            scoring_period=6,
+            member_id=MEMBER_ID,
+            transaction_id=FIRST,
+        )
+    )
+
+    assert request.url.path.endswith(f"/leagues/{LEAGUE_ID}/transactions/")
+    sent = json.loads(request.content)
+    assert (sent["type"], sent["executionType"], sent["relatedTransactionId"]) == (
+        "WAIVER",
+        "CANCEL",
+        FIRST,
+    )
+    assert sent["items"] == []
+
+
+async def test_an_order_goes_to_the_team_s_pending_claims_one_place_each() -> None:
+    request = await posted(
+        lambda http: write_claim_order(
+            http,
+            season=SEASON,
+            league_id=LEAGUE_ID,
+            team_id=TEAM_ID,
+            transaction_ids=[SECOND, FIRST],
+        )
+    )
+
+    assert request.url.path.endswith(
+        f"/leagues/{LEAGUE_ID}/teams/{TEAM_ID}/pendingTransactions"
+    )
+    assert json.loads(request.content) == [
+        {"id": SECOND, "subOrder": 1},
+        {"id": FIRST, "subOrder": 2},
+    ]
