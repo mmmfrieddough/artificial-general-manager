@@ -1105,7 +1105,7 @@ def _pending_transaction(
         ),
         proposed_at=transaction.proposed_at,
         processes_at=transaction.processed_at,
-        expires_at=transaction.expires_at,
+        expires_at=transaction.lapses_at,
         moves=_moves(transaction, names, players),
     )
 

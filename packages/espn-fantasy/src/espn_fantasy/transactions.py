@@ -159,6 +159,12 @@ class Transaction:
     """Where a pending claim stands among its team's own, `1` going first, and
     nothing where ESPN reports no place."""
 
+    @property
+    def lapses_at(self) -> datetime | None:
+        """When an offer nobody has answered lapses. The records an answered
+        offer spawns carry its expiry, which no longer applies to them."""
+        return self.expires_at if self.stage == TRADE_OFFER else None
+
 
 @dataclass(frozen=True, slots=True)
 class TradeInbox:

@@ -26,7 +26,6 @@ from espn_fantasy import (
     Transaction,
     TransactionItem,
 )
-from espn_fantasy.transactions import TRADE_OFFER
 from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
 from fantasy_engine import (
     SCHEDULE_FORMULA_VERSION,
@@ -654,10 +653,8 @@ def _transaction_line(
     # to show one is the league's own budget setting rather than the amount.
     bid = f", bid {transaction.bid_amount}" if bids else ""
     deadlines = ""
-    # An accepted trade's records inherit the offer's expiry, which no longer
-    # applies once it was answered.
-    if transaction.stage == TRADE_OFFER and transaction.expires_at is not None:
-        deadlines += f", offer lapses {_when(transaction.expires_at)}"
+    if transaction.lapses_at is not None:
+        deadlines += f", offer lapses {_when(transaction.lapses_at)}"
     # When ESPN's job is due to start, not when the outcome lands: a claim has
     # been decided almost half an hour into its run.
     if transaction.processed_at is not None:
