@@ -15,10 +15,10 @@ The architecture must preserve these boundaries:
   integration, deterministic fantasy computation, canonical source state,
   current-reference assembly, and event observation.
 - MCP is the agent-facing tool boundary, not the internal service-to-service protocol.
-- ESPN wire formats and ESPN credentials never enter model-visible context.
-  The owner's message carrying the cookies installs them before its turn, and
-  they are masked before any transcript write; they are never echoed into
-  replies, tool results, normal logs, repository files, or fixtures.
+- ESPN wire formats never enter model-visible context. ESPN credentials enter
+  it only during an explicit owner-initiated private-chat initialization or
+  rotation message; they are masked before any transcript write and never
+  echoed into tool results, normal logs, repository files, or fixtures.
 - One installation is durably bound to one owner-confirmed ESPN
   fantasy-football league; ordinary tool calls cannot select another league.
 - Portable behavior, mechanics, strategy, safety policy, skills, schemas, and
@@ -1139,7 +1139,7 @@ authorized owner private Telegram message carrying SWID and espn_s2
   -> atomically replace the credential pair
   -> next MCP operation and Fantasy Events poll observe the new file
   -> owner's message stored with espn_s2 replaced by the outcome
-  -> the turn reads the stored message and carries on with setup:
+  -> the turn is told the outcome and carries on with setup:
      lists the leagues the pair holds a team in, owner chooses where several,
      verifies the league and team/owner identity, activates the profile
 ```
@@ -1647,11 +1647,11 @@ they add egress and untrusted-input boundaries but no deployment secret.
 - The OpenClaw OS identity can launch the ESPN child and access the narrowly
   scoped mutable bundle. Ordinary model tools still have no generic shell or
   secret-reading capability, and no filesystem reach outside the workspace.
-- The model never receives `espn_s2`. The owner's message carrying it is
-  installed from before its turn, and the owner's messages are masked before
-  every transcript write, which is what the turn then reads. The values must
-  not be echoed into replies, tool results, normal logs, repository files,
-  fixtures, or notifications.
+- The model may receive `SWID` and `espn_s2` only in an explicit
+  owner-initiated private-chat initialization or replacement message, which
+  the context plugin installs from before its turn. Every transcript write
+  masks them. Those values must not be echoed into tool results, normal logs,
+  repository files, fixtures, or notifications.
 - Candidate values are accepted only as a complete pair, staged, checked
   against the confirmed league and expected team/owner identity, and
   atomically installed. ESPN passwords are never accepted.

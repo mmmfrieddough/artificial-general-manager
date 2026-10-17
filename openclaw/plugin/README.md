@@ -127,16 +127,15 @@ Where one carries something shaped like `espn_s2`, it hands the pair to
 and checks and prints the outcome without either value. It never claims the
 message, so the turn goes ahead.
 
-A `before_message_write` handler then masks the owner's messages before every
-write, replacing the value with that outcome. The model reads the turn from what
-was written, so the agent learns whether the pair went in and carries on with
-setup without ever seeing it. The two handlers run on different loads of the
+A `before_prompt_build` handler tells the turn that outcome, since the turn is
+sent the owner's words as typed. A `before_message_write` handler replaces the
+value with the same outcome in the text of every message before it is written,
+so the transcript never holds it. The handlers run on different loads of the
 module, so the outcome passes between them on the process, keyed by a digest of
 the value.
 
-Only the owner's messages are rewritten. Nothing else can carry a value the
-model never saw, and the assistant's messages carry provider signatures that a
-long base64 match would corrupt.
+Only text is rewritten. Provider signatures sit outside text blocks, and a long
+base64 match would corrupt them.
 
 ## Where it is installed from
 

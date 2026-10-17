@@ -1,7 +1,7 @@
 // A message carrying the owner's ESPN cookies installs them before its turn is
-// dispatched, and the transcript write hook replaces them with what ESPN made of
-// them. The turn then goes on as usual, reading the stored message, so the
-// agent carries on with setup and never sees a value.
+// dispatched. The turn is told what ESPN made of them, and every transcript
+// write replaces the value with the same note, so the stored conversation never
+// holds a cookie. The turn itself may still be sent the owner's words as typed.
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -20,9 +20,9 @@ const ESPN_S2 = /(?<![A-Za-z0-9%+/])AE[A-Za-z0-9%+/=]{100,}/g;
 
 const SWID = /\{[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}/;
 
-// The dispatch hook and the write hook run on different loads of this module,
-// so what one learns reaches the other through the process. Keyed by a digest,
-// so no value is held after its install.
+// The hooks run on different loads of this module, so what the dispatch hook
+// learns reaches the others through the process. Keyed by a digest, so no
+// value is held after its install.
 const OUTCOMES = Symbol.for("agm-context.cookie-outcomes");
 const outcomes = (globalThis[OUTCOMES] ??= new Map());
 
@@ -34,29 +34,31 @@ export function findPair(text) {
   return { swid: text.match(SWID)?.[0], espn_s2 };
 }
 
-// What the agent reads in place of the value, so a later turn replaying the
-// message is told the same thing.
-export function placeholder(outcome) {
-  if (!outcome) return "[espn_s2 withheld: these cookies were not checked, so they were not saved]";
+export function describe(outcome) {
+  if (!outcome) return "these cookies were not checked, so the owner needs to send them again";
   const { status, detail, league } = outcome;
-  if (status === "valid" && league) {
-    return `[espn_s2 withheld: these cookies work and are saved, connecting ${league.team_name} in ${league.league_name}]`;
-  }
-  if (status === "valid") return "[espn_s2 withheld: these cookies work and are saved; no league is bound yet]";
-  if (status === "invalid") return `[espn_s2 withheld: these cookies do not work, so they were not saved: ${detail}]`;
-  return `[espn_s2 withheld: these cookies could not be checked, so they were not saved: ${detail}]`;
+  if (status === "valid" && league) return `these cookies work, and they connect ${league.team_name} in ${league.league_name}`;
+  if (status === "valid") return "these cookies work; no league is chosen yet";
+  if (status === "invalid") return `these cookies do not work: ${detail}`;
+  return `these cookies could not be checked: ${detail}`;
+}
+
+// What the turn is told, wherever the owner's words reach it from.
+export function cookieNote(prompt) {
+  const value = prompt.match(ESPN_S2)?.at(-1);
+  if (!value) return undefined;
+  return `The ESPN cookies in the owner's message were checked before this turn: ${describe(outcomes.get(digest(value)))}.`;
 }
 
 function maskText(text) {
-  return text.replace(ESPN_S2, (value) => placeholder(outcomes.get(digest(value))));
+  return text.replace(ESPN_S2, (value) => `[espn_s2 withheld: ${describe(outcomes.get(digest(value)))}]`);
 }
 
-// Only the owner's messages: the model never sees a value this masks, so no
-// later message can carry one, and the rest hold provider signatures that a
-// base64 match would corrupt.
+// Text only, in every role: the agent may have seen the value and repeated it,
+// and provider signatures live outside text blocks, where a long base64 match
+// would corrupt them.
 export function maskMessage(message) {
-  if (message?.role !== "user") return undefined;
-  const { content } = message;
+  const content = message?.content;
   if (typeof content === "string") {
     const masked = maskText(content);
     return masked === content ? undefined : { ...message, content: masked };
@@ -88,7 +90,7 @@ export function installFromMessage(install, logger) {
     if (!pair) return;
     let outcome;
     if (!pair.swid) {
-      outcome = { status: "malformed", detail: "no SWID, wrapped in braces, came with it", league: null };
+      outcome = { status: "malformed", detail: "the SWID, with its braces, was not in the same message", league: null };
     } else {
       try {
         outcome = await install(pair);
@@ -96,7 +98,7 @@ export function installFromMessage(install, logger) {
         // The error is the installer's exit, never its input, but its output
         // is not repeated anywhere in case a value reached it.
         logger.warn(`agm-context: the cookie install did not finish (${error.code ?? error.signal ?? "no code"})`);
-        outcome = { status: "unknown", detail: "the installer did not finish, so this is no evidence about the pair", league: null };
+        outcome = { status: "unknown", detail: "the check did not finish, which says nothing about the cookies", league: null };
       }
     }
     outcomes.set(digest(pair.espn_s2), outcome);

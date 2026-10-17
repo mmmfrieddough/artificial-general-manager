@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
 
-import { findPair, installFromMessage, installPair, maskMessage, placeholder } from "../openclaw/plugin/cookies.mjs";
+import { cookieNote, describe, findPair, installFromMessage, installPair, maskMessage } from "../openclaw/plugin/cookies.mjs";
 
 const SWID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}";
 const ESPN_S2 = `AEb${"Qx7Lm2%2B".repeat(36)}%3D`;
@@ -44,13 +44,13 @@ test("the stored message carries what ESPN did in place of the value", async () 
   await installFromMessage(async () => ({ status: "invalid", detail: "ESPN refused the pair", league: null }), silent)({ content: `${SWID} ${value}` });
   const stored = maskMessage({ role: "user", content: `my cookies: ${SWID} ${value}` });
   assert.ok(!stored.content.includes(value));
-  assert.match(stored.content, /do not work.*ESPN refused the pair/);
+  assert.match(stored.content, /do not work: ESPN refused the pair/);
 });
 
 test("a value with no SWID beside it is withheld and not installed", async () => {
   const value = fresh();
   await installFromMessage(async () => assert.fail("nothing to install"), silent)({ content: value });
-  assert.match(maskMessage({ role: "user", content: value }).content, /not saved: no SWID/);
+  assert.match(maskMessage({ role: "user", content: value }).content, /could not be checked: the SWID/);
 });
 
 test("an install that never finishes is withheld as no evidence about the pair", async () => {
@@ -65,7 +65,16 @@ test("an install that never finishes is withheld as no evidence about the pair",
 
 test("a value the dispatch hook never saw is still withheld", () => {
   const value = fresh();
-  assert.equal(maskMessage({ role: "user", content: `espn_s2=${value}` }).content, `espn_s2=${placeholder(undefined)}`);
+  assert.equal(maskMessage({ role: "user", content: `espn_s2=${value}` }).content, "espn_s2=[espn_s2 withheld: these cookies were not checked, so the owner needs to send them again]");
+});
+
+test("the turn is told what ESPN made of the cookies in the owner's words", async () => {
+  const value = fresh();
+  await installFromMessage(async () => ({ status: "invalid", detail: "ESPN does not accept this pair", league: null }), silent)({ content: `${SWID} ${value}` });
+  const note = cookieNote(`[Telegram owner] here: ${SWID} ${value}`);
+  assert.match(note, /these cookies do not work: ESPN does not accept this pair/);
+  assert.ok(!note.includes(value));
+  assert.equal(cookieNote("start my lineup"), undefined);
 });
 
 test("text blocks are masked and every other block is left as it was", () => {
@@ -80,13 +89,14 @@ test("a message with nothing to mask is not rewritten", () => {
   assert.equal(maskMessage({ role: "user", content: [{ type: "text", text: SWID }] }), undefined);
 });
 
-test("only the owner's messages are touched", () => {
-  for (const role of ["assistant", "toolResult"]) {
-    assert.equal(maskMessage({ role, content: [{ type: "text", text: ESPN_S2 }] }), undefined);
-  }
+test("a value the agent repeats is masked too, and nothing outside text is touched", () => {
+  const signed = { type: "thinking", thinking: "", thinkingSignature: ESPN_S2 };
+  const stored = maskMessage({ role: "assistant", content: [signed, { type: "text", text: `you sent ${ESPN_S2}` }] });
+  assert.equal(stored.content[0], signed);
+  assert.ok(!stored.content[1].text.includes(ESPN_S2));
 });
 
-test("no placeholder repeats a submitted value", () => {
+test("no note repeats a submitted value", () => {
   const outcomes = [
     { status: "valid", detail: "ESPN accepts this pair", league: { team_name: "Team 4", league_name: "Synthetic" } },
     { status: "valid", detail: "ESPN accepts this pair", league: null },
@@ -95,8 +105,8 @@ test("no placeholder repeats a submitted value", () => {
     undefined,
   ];
   for (const outcome of outcomes) {
-    const text = placeholder(outcome);
-    assert.ok(!text.includes(ESPN_S2) && !text.includes(SWID) && text.startsWith("[espn_s2 withheld"));
+    const text = describe(outcome);
+    assert.ok(!text.includes(ESPN_S2) && !text.includes(SWID) && text.startsWith("these cookies"));
   }
 });
 

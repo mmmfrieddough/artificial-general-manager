@@ -1574,10 +1574,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   Telegram workflow, and are not part of the deployed secret set.
 - Credentials, authorization headers, refresh tokens, private
   chat, and sensitive URLs/query data must not enter normal logs, tool
-  results, committed fixtures, or repository files. The owner's ESPN cookies
-  are installed before their message's turn and masked in the owner's
-  messages before any transcript write, so they reach neither the prompt nor
-  the stored conversation.
+  results, committed fixtures, or repository files. The sole prompt
+  exception is an explicit owner-initiated private-chat ESPN initialization or
+  rotation message containing `SWID` and `espn_s2`. The transcript stores it
+  with the cookies masked, and the agent and tools must not repeat those values.
 - The model must receive only narrow semantic tools and
   bounded read-only access to installed repository references. Generic web
   search and browser access are disabled; generic shell and elevated access

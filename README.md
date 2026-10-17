@@ -29,8 +29,8 @@ curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" |
 ```
 
 ESPN is supplied once the installation is running: its owner sends the
-two browser cookies in the conversation, which installs them before the agent
-sees the message, and the agent then binds the league. Until then every ESPN
+two browser cookies in the conversation, which installs them before the
+agent's turn, and the agent then binds the league. Until then every ESPN
 read reports that nothing is connected. How far an ESPN write may get is
 the installation's own setting, `AGM_ESPN_WRITE_MODE`, which is `disabled`
 unless it says otherwise. [openclaw/config/README.md](openclaw/config/README.md)
