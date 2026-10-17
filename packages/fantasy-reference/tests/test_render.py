@@ -957,7 +957,7 @@ def _bye_race(*, playoff_teams: int, scoring_type: str = "H2H_POINTS") -> str:
 def test_a_team_no_remaining_result_can_lift_to_a_bye_is_out_of_the_race() -> None:
     text = _bye_race(playoff_teams=3)
 
-    assert "The bracket gives its top seed a first-round bye." in text
+    assert "A team out of the bye race cannot earn a first-round bye" in text
     assert "against [your team]; out of the bye race;" in text
     assert "against; out of the bye race" not in text
 
@@ -969,11 +969,10 @@ def test_a_bracket_without_byes_has_no_bye_race() -> None:
     assert "bye race" not in text
 
 
-def test_a_league_not_ranked_on_a_record_names_its_byes_and_judges_no_race() -> None:
-    text = _bye_race(playoff_teams=6, scoring_type="WEEKLY_ALL_PLAY_POINTS")
-
-    assert "The bracket gives its top 2 seeds a first-round bye.\n" in text
-    assert "bye race" not in text
+def test_a_league_not_ranked_on_a_record_judges_no_bye_race() -> None:
+    assert "bye race" not in _bye_race(
+        playoff_teams=6, scoring_type="WEEKLY_ALL_PLAY_POINTS"
+    )
 
 
 @pytest.mark.parametrize(

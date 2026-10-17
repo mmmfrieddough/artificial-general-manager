@@ -338,18 +338,15 @@ def _standings_block(
             " are ESPN's simulation of the rest of the regular season."
         )
     out_of_bye: frozenset[int] = frozenset()
-    if league is not None and (byes := bye_count(league.playoff_team_count)):
-        seeds = "seed" if byes == 1 else f"{byes} seeds"
-        line = f"The bracket gives its top {seeds} a first-round bye."
-        if schedule is not None and league.ranks_on_record:
-            out_of_bye = _out_of_bye_race(teams, schedule, byes)
-            line += (
-                " A team out of the bye race cannot earn one whatever its"
-                " remaining games bring: division winners seed first, then"
-                " winning percentage, and a tie on percentage is counted as one"
-                " it could win."
-            )
-        lines.append(line)
+    byes = 0 if league is None else bye_count(league.playoff_team_count)
+    if schedule is not None and league is not None and league.ranks_on_record and byes:
+        out_of_bye = _out_of_bye_race(teams, schedule, byes)
+        lines.append(
+            "A team out of the bye race cannot earn a first-round bye whatever"
+            " its remaining games bring: division winners seed first, then"
+            " winning percentage, and a tie on percentage is counted as one it"
+            " could win."
+        )
     standings: Mapping[int, ScheduleStanding] = {}
     if schedule is not None:
         weeks, standings = _schedule_standings(schedule, teams)
