@@ -1,9 +1,12 @@
 // A cookie stored in a transcript is a working ESPN login for anyone who later
 // reads the agent's database.
 import assert from "node:assert/strict";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 
-import { cookiesCommand, maskMessage, parsePair, replyFor } from "../openclaw/plugin/cookies.mjs";
+import { cookiesCommand, installPair, maskMessage, parsePair, replyFor } from "../openclaw/plugin/cookies.mjs";
 
 const SWID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}";
 const ESPN_S2 = `AEb${"Qx7Lm2%2B".repeat(36)}%3D`;
@@ -18,9 +21,13 @@ test("a pair in the owner's message is stored masked", () => {
   }
 });
 
-test("the command's whole argument line is masked, whatever its shape", () => {
-  const stored = maskMessage({ role: "user", content: "/espn_cookies {short} not-a-cookie" });
-  assert.ok(!stored.content.includes("not-a-cookie"));
+test("the command's arguments are masked in every spelling the release dispatches", () => {
+  for (const command of ["/espn_cookies", "/espn-cookies", "/ESPN_Cookies", "/ espn_cookies", "/espn_cookies@TestBot"]) {
+    for (const separator of [" ", "\n"]) {
+      const stored = maskMessage({ role: "user", content: `${command}${separator}{short}${separator}not-a-cookie` });
+      assert.ok(!stored.content.includes("{short}") && !stored.content.includes("not-a-cookie"), JSON.stringify(command + separator));
+    }
+  }
 });
 
 test("text blocks are masked and every other block is left as it was", () => {
@@ -79,4 +86,21 @@ test("a reply always says whether anything changed", () => {
   assert.match(replyFor({ status: "invalid", detail: "x", league: null }), /nothing changed/);
   assert.match(replyFor({ status: "unknown", detail: "x", league: null }), /nothing changed/);
   assert.doesNotMatch(replyFor({ status: "valid", detail: "x", league: null }), /nothing changed/);
+});
+
+test("an installer that answers badly rejects rather than throwing in the Gateway", async () => {
+  // Thrown outside the promise, either of these is an uncaught exception in
+  // the Gateway process and a command that never replies.
+  for (const body of ["echo not json", "exec 0<&-; exit 0"]) {
+    const bin = mkdtempSync(join(tmpdir(), "installer-"));
+    writeFileSync(join(bin, "espn-set-credentials"), `#!/bin/sh\n${body}\n`);
+    chmodSync(join(bin, "espn-set-credentials"), 0o755);
+    const path = process.env.PATH;
+    process.env.PATH = `${bin}${delimiter}${path}`;
+    try {
+      await assert.rejects(installPair({ swid: SWID, espn_s2: ESPN_S2 }), body);
+    } finally {
+      process.env.PATH = path;
+    }
+  }
 });

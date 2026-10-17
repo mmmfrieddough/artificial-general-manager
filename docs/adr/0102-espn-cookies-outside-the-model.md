@@ -47,8 +47,9 @@ once the owner comes back.
 ## Consequences
 
 - The values no longer reach the model provider, the transcript, its search
-  index, or the logs. Telegram's own history still holds the owner's message,
-  as ADR 0022 accepted.
+  index, or the Gateway's log at its default level. Verbose logging previews
+  inbound Telegram text, the command included. Telegram's own history still
+  holds the owner's message, as ADR 0022 accepted.
 - A copy of an installation's agent database carries no ESPN credential from
   a rotation made after this change. Rotations made before it are still in
   transcripts written then, until retention removes them.

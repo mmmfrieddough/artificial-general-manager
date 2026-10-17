@@ -192,8 +192,7 @@ def build(reads: MockHandler) -> MCPServer:
 def install(checks: MockHandler) -> dict[str, Any]:
     status = anyio.run(
         set_credentials,
-        SWID,
-        SENT_S2,
+        EspnCredentials(swid=SWID, espn_s2=SENT_S2),
         lambda credentials: client(lambda: credentials, checks),
     )
     return asdict(status)

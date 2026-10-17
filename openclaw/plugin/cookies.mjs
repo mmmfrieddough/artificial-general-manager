@@ -6,9 +6,9 @@ import { execFile } from "node:child_process";
 
 export const COMMAND = "espn_cookies";
 
-// Above the installer's own ESPN request budget, so a slow ESPN is reported by
-// the installer rather than cut off mid-write.
-const INSTALL_TIMEOUT_MS = 90_000;
+// Only a backstop for an installer that hangs. Its ESPN retries and backoff can
+// run past a minute against a slow ESPN, and that answer is worth waiting for.
+const INSTALL_TIMEOUT_MS = 300_000;
 
 export const WITHHELD = `[withheld: cookies go through /${COMMAND}]`;
 
@@ -16,9 +16,11 @@ export const WITHHELD = `[withheld: cookies go through /${COMMAND}]`;
 // `AE`, and a cookie inspector may show it decoded.
 const ESPN_S2 = /(?<![A-Za-z0-9%+/])AE[A-Za-z0-9%+/=]{100,}/g;
 
-// The rest of the command's line, whatever shape the pair arrived in. Inbound
-// text can carry an envelope ahead of the command, so it is not anchored.
-const COMMAND_LINE = new RegExp(`(/${COMMAND}(?:@\\w+)?)[ \\t]+\\S[^\\n]*`, "g");
+// Everything after the command, in every spelling the release dispatches:
+// a space after the slash, either case, a hyphen for the underscore, and the
+// pair on lines of its own. Inbound text can carry an envelope ahead of the
+// command, so it is not anchored.
+const COMMAND_ARGUMENTS = /(\/\s*espn[_-]cookies(?:@\w+)?)\s+\S[\s\S]*/gi;
 
 const USAGE = [
   `Send both cookies in one message: /${COMMAND} <SWID> <espn_s2>`,
@@ -26,7 +28,7 @@ const USAGE = [
 ].join("\n");
 
 function maskText(text) {
-  return text.replace(COMMAND_LINE, `$1 ${WITHHELD}`).replace(ESPN_S2, WITHHELD);
+  return text.replace(COMMAND_ARGUMENTS, `$1 ${WITHHELD}`).replace(ESPN_S2, WITHHELD);
 }
 
 // Only the owner's messages: the model never sees a value this masks, so no
@@ -85,11 +87,16 @@ export function replyFor(outcome) {
 // process on the host. What comes back is a status naming neither value.
 export function installPair(pair) {
   return new Promise((resolve, reject) => {
-    const child = execFile(
-      "espn-set-credentials",
-      { timeout: INSTALL_TIMEOUT_MS },
-      (error, stdout) => (error ? reject(error) : resolve(JSON.parse(stdout))),
-    );
+    const child = execFile("espn-set-credentials", { timeout: INSTALL_TIMEOUT_MS }, (error, stdout) => {
+      if (error) return reject(error);
+      try {
+        resolve(JSON.parse(stdout));
+      } catch (unreadable) {
+        reject(unreadable);
+      }
+    });
+    // An installer that exits before reading its input fails the write.
+    child.stdin.on("error", reject);
     child.stdin.end(JSON.stringify(pair));
   });
 }
@@ -99,7 +106,6 @@ export function cookiesCommand(install, logger) {
     name: COMMAND,
     description: "Hand over ESPN's SWID and espn_s2 cookies without the conversation keeping them.",
     acceptsArgs: true,
-    requireAuth: true,
     handler: async (ctx) => {
       const pair = parsePair(ctx.args ?? "");
       if (!pair) return { text: USAGE };
@@ -109,6 +115,9 @@ export function cookiesCommand(install, logger) {
         // The error is the installer's exit, never its input, but its output
         // is not repeated anywhere in case a value reached it.
         logger.warn(`agm-context: the cookie install did not finish (${error.code ?? error.signal ?? "no code"})`);
+        if (error.code === "ENOENT") {
+          return { text: "This installation has no cookie installer, so nothing changed. Redeploying it from the current release installs one." };
+        }
         return { text: "The cookies could not be checked just now, so nothing changed. Try again in a while." };
       }
     },

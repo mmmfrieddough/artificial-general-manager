@@ -1312,11 +1312,11 @@ def open_probe(credentials: EspnCredentials) -> EspnHttpClient:
 
 
 async def set_credentials(
-    swid: str,
-    espn_s2: str,
+    candidate: EspnCredentials,
     probe: Callable[[EspnCredentials], EspnHttpClient] = open_probe,
 ) -> ConnectionStatus:
-    """Give this installation the ESPN cookies it authenticates with.
+    """Give this installation the ESPN cookies it authenticates with, once
+    `staged_credentials` has accepted them as cookie values.
 
     The same call whether nothing is connected yet or a working pair has
     expired. It names no league: ESPN is asked only whether the pair is live, so
@@ -1327,10 +1327,7 @@ async def set_credentials(
     no longer manages its recorded team is refused too, so a rotation cannot
     quietly move the installation to another account. Nothing submitted comes
     back.
-
-    Raises `ValueError` where a value could not be sent as a cookie.
     """
-    candidate = staged_credentials(swid=swid, espn_s2=espn_s2)
     client = probe(candidate)
     try:
         checked = await check_credentials(client)
@@ -3564,9 +3561,11 @@ def set_credentials_main() -> None:
     configure(service=SERVICE, destination=log_file(SERVICE))
     submitted = json.load(sys.stdin)
     try:
-        status = asdict(
-            asyncio.run(set_credentials(submitted["swid"], submitted["espn_s2"]))
+        candidate = staged_credentials(
+            swid=submitted["swid"], espn_s2=submitted["espn_s2"]
         )
     except ValueError as malformed:
         status = {"status": "malformed", "detail": str(malformed), "league": None}
+    else:
+        status = asdict(asyncio.run(set_credentials(candidate)))
     print(json.dumps(status))
