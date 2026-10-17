@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from espn_fantasy import (
     FREE_AGENCY,
     POSITION_NAMES,
+    ActivityTopic,
     League,
     LeagueSchedule,
     Matchup,
@@ -27,6 +28,9 @@ from espn_fantasy import (
     Transaction,
     TransactionItem,
 )
+from espn_fantasy.activity import author_team, describe_setting
+from espn_fantasy.league_activity import Activity
+from espn_fantasy.transactions import TRADE_OFFER
 from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
 from fantasy_engine import (
     SCHEDULE_FORMULA_VERSION,
@@ -865,7 +869,7 @@ def _move(
 ) -> str:
     """One player changing hands, read from the direction rather than from
     ESPN's own token, which names a wider set than the three shapes a move
-    takes. The acting team is on the line above, so only a trade needs both
+    takes. The acting team is on the line already, so only a trade needs both
     ends named here."""
     name = _player_name(figures, item.player_id)
     if item.from_team_id == FREE_AGENCY:
@@ -878,23 +882,137 @@ def _move(
     )
 
 
+def _moved(record: Transaction) -> tuple[TransactionItem, ...]:
+    """The items that change a player's team. A record dropping one player can
+    carry lineup moves for others beside the drop."""
+    return tuple(item for item in record.items if item.from_team_id != item.to_team_id)
+
+
+def _asked(item: TransactionItem, figures: Mapping[int, Player]) -> str:
+    """One leg of a claim that did not go through."""
+    verb = "add" if item.from_team_id == FREE_AGENCY else "drop"
+    return f"{verb} {_player_name(figures, item.player_id)}"
+
+
+_TRADE_OUTCOMES = {
+    "accepted": "accepted and in review",
+    "canceled": "canceled by ESPN",
+}
+"""What a trade's outcome is written as, where it is not the outcome's own
+word."""
+
+
+def _legs(
+    record: Transaction, figures: Mapping[int, Player], teams: Sequence[Team] | None
+) -> str:
+    """What each side of a trade comes away with. A trade that would overfill a
+    roster carries the drop making room for it."""
+    gets: dict[int, list[str]] = {}
+    drops: dict[int, list[str]] = {}
+    for item in _moved(record):
+        name = _player_name(figures, item.player_id)
+        if item.to_team_id == FREE_AGENCY:
+            drops.setdefault(item.from_team_id, []).append(name)
+        else:
+            gets.setdefault(item.to_team_id, []).append(name)
+    legs = []
+    for team_id in sorted(gets.keys() | drops.keys()):
+        said = [
+            f"{verb} {', '.join(names)}"
+            for verb, names in (
+                ("gets", gets.get(team_id)),
+                ("drops", drops.get(team_id)),
+            )
+            if names
+        ]
+        legs.append(f"{_team_name(teams, team_id)} {' and '.join(said)}")
+    return "; ".join(legs)
+
+
+def _trade_line(
+    activity: Activity, figures: Mapping[int, Player], teams: Sequence[Team] | None
+) -> str:
+    record = activity.record
+    proposer = (
+        _team_name(teams, record.team_id)
+        if record.stage == TRADE_OFFER and record.related_transaction_id is None
+        else None
+    )
+    # The line opens with the time of its latest step, so the step that ended
+    # the trade, or made an offer still open, is said by the outcome alone.
+    steps: list[tuple[datetime, str]] = []
+    if proposer is not None and activity.outcome != "pending":
+        steps.append((record.proposed_at, f"offered by {proposer}"))
+    if activity.accepted_at is not None:
+        steps.append((activity.accepted_at, "accepted"))
+    steps.extend(
+        (vote.at, f"veto vote by {_team_name(teams, vote.team_id)}")
+        for vote in activity.veto_votes
+    )
+    if activity.outcome == "pending" and proposer is not None:
+        outcome = f"offered by {proposer}"
+    else:
+        outcome = _TRADE_OUTCOMES.get(activity.outcome, activity.outcome)
+    earlier = ", ".join(f"{label} {_when(moment)}" for moment, label in steps)
+    return f"trade {outcome}: {_legs(record, figures, teams)}" + (
+        f"; {earlier}" if earlier else ""
+    )
+
+
+def _claim_line(
+    activity: Activity,
+    figures: Mapping[int, Player],
+    teams: Sequence[Team] | None,
+    bids: bool,
+) -> str:
+    record = activity.record
+    team = _team_name(teams, record.team_id)
+    # Zero is a bid a league with no minimum accepts, so what decides whether
+    # to show one is the league's own budget setting rather than the amount.
+    if activity.outcome == "granted":
+        bid = f", winning bid {record.bid_amount}" if bids else ""
+        moves = ", ".join(_move(item, figures, teams) for item in _moved(record))
+        return f"waiver claim granted to {team}: {moves}{bid}"
+    bid = f", bid {record.bid_amount}" if bids else ""
+    asked = ", ".join(_asked(item, figures) for item in _moved(record))
+    reason = f", ESPN status {activity.detail}" if activity.detail else ""
+    return f"waiver claim by {team} {activity.outcome}{reason}: {asked}{bid}"
+
+
+def _author(topic: ActivityTopic, teams: Sequence[Team] | None) -> str:
+    holder = author_team(topic.messages[0], teams or ()) if topic.messages else None
+    return "a member who holds no team" if holder is None else _text(holder.name)
+
+
+def _settings_line(topic: ActivityTopic, teams: Sequence[Team] | None) -> str:
+    changes = "; ".join(
+        describe_setting(
+            message, team=lambda team_id: _team_name(teams, team_id), quote=_text
+        )
+        for message in topic.messages
+    )
+    return f"league settings changed by {_author(topic, teams)}: {changes}"
+
+
 def _event_line(
     event: Event,
     figures: Mapping[int, Player],
     teams: Sequence[Team] | None,
     bids: bool,
 ) -> str:
-    # ESPN's own job writes the record granting a waiver claim, and the team it
-    # granted the claim to is on that record.
-    actor = _team_name(teams, event.team_id)
-    if event.filed_by_league_processor:
-        actor = f"{actor}, through ESPN's own nightly run"
-    # ESPN carries a bid on every record including a trade, where it is always
-    # zero and means nothing, so a shown zero would read as a claim that won
-    # for nothing.
-    bid = f", winning bid {event.bid_amount}" if bids and event.bid_amount else ""
-    moves = ", ".join(_move(item, figures, teams) for item in event.items)
-    return f"{_when(event.at)} {actor}: {moves}{bid}"
+    happened = event.happened
+    if isinstance(happened, ActivityTopic):
+        said = _settings_line(happened, teams)
+    elif happened.kind == "trade":
+        said = _trade_line(happened, figures, teams)
+    elif happened.kind == "waiver_claim":
+        said = _claim_line(happened, figures, teams, bids)
+    else:
+        moves = ", ".join(
+            _move(item, figures, teams) for item in _moved(happened.record)
+        )
+        said = f"{_team_name(teams, happened.record.team_id)}: {moves}"
+    return f"{_when(event.at)} {said}"
 
 
 def _tape_block(
@@ -903,23 +1021,27 @@ def _tape_block(
     teams: Sequence[Team] | None,
     bids: bool,
 ) -> list[str]:
-    """The league's recent moves, oldest first."""
+    """The league's recent events, oldest first."""
     scope = (
-        "This tape carries ESPN league moves only: a player changing hands"
-        " between two teams or between a team and free agency. Draft picks,"
-        " lineup changes, and offers nobody has executed are not moves and are"
-        " not here. It carries no injury, depth or game-status events yet, so"
-        " nothing here says none occurred."
+        "This tape carries what happened in the ESPN league: adds and drops,"
+        " each waiver claim a run granted or failed, trades with each step they"
+        " reached, and settings changes. Lineup changes, draft picks, claims"
+        " their filer withdrew or a run skipped because their drop had already"
+        " gone, and trades this account sees without their players are left"
+        " out. Claims still waiting on their run are under OUTSTANDING"
+        " TRANSACTIONS. `espn_get_league_activity` returns everything this tape"
+        " leaves out, older events included. It carries no injury, depth or"
+        " game-status events, so nothing here says none occurred."
     )
     lines = [f"MATERIAL EVENTS, since {_when(tape.since)}.", scope]
     over = tape.omitted.get(Omission.OVER_CAP, 0)
     if over:
         lines.append(
-            f"{over} older move(s) inside this window are not shown."
-            f" These are the {CAP} most recent."
+            f"Only the newest {CAP} events in this window are below, and {over}"
+            " older ones are not shown."
         )
     if not tape.events:
-        lines.append("Nothing has changed hands in this window.")
+        lines.append("Nothing happened in the league in this window.")
     lines.extend(_event_line(event, figures, teams, bids) for event in tape.events)
     _logger.info(
         "material event tape rendered",

@@ -2749,3 +2749,69 @@ by the same batches. Moving next week's points by a tenth of the points
 surprise, the root-mean-square miss was 0.97 where neither the player nor a
 teammate changed injury status between the two reads, 1.8 where the player's
 own status changed, and 1.5 where a teammate's did.
+
+### 11.16 The client's table now, a drop with no add, and another team's trade
+
+**Observed**, October 14 to 17, 2026, reading the test league as team 4 and as
+team 3, and the web client's bundle served on October 17.
+
+**The client's `messageTypeId` table has grown.** It carries 152 entries: every
+id from 100 to 247, and 252, 284, 286 and 290, where §8 and §11.5 recorded 140
+from 100 to 239. It now names `244` `TRANSACTION_TRADE_PROCESSED_TRADE`. Among
+the new entries are a league manager's veto (`240` to `243`), the drop a trade
+forces at each of its stages (`225`, `228`, `231`, `234`, `237`, `245`), budget
+traded (`284`, `286`, `290`) and `252` `TRANSACTION_LIKELY_TO_TRADE`. None of
+those has been seen in the feed. The chat ids §11.5.1 decodes, `266` and `270`
+to `281`, are in no table still. The feed also emitted five settings ids that
+are in the table and were not named here before: `104`
+`ACQUISITION_SETTINGS_WAIVER_HOURS_CHANGE`, `131`
+`ROSTER_SETTINGS_LINEUP_LOCKTIME_CHANGE`, `132`
+`ROSTER_SETTINGS_LOCKTIME_CHANGE`, `166` `TEAM_OWNER_JOIN` and `218`
+`SCHEDULE_SETTINGS_PLAYOFF_SEEDING_RULE_CHANGE`.
+
+**A drop with no add is `239`, `TRANSACTION_ROSTER_DROP`.** It carries the
+dropped player in `targetId`, the team in `for`, the lineup slot the player
+left in `from` and `-1` in `to`. The eleven in fourteen days matched, to the
+second, the eleven `ROSTER` records in the history whose only item is a `DROP`.
+`179` appeared only beside a `178`.
+
+**A lineup change reaches the feed as `188`,** one message per player moved,
+the team in `for` and lineup slot ids in `from` and `to`. §8 had not observed
+it.
+
+**A league manager's uphold writes `244` at once,** authored by the manager's
+SWID and carrying `isAlternateFormat: true`. A review that ends writes it as
+`TradeTaskProcessor`.
+
+**A waiver run leaves one record per claim it processed, and only the granted
+ones reach the feed.** The run of October 14 at 07:41 UTC wrote each with
+execution type `PROCESS` and the run's processed time: `EXECUTED` where the
+claim was granted, `FAILED_INVALIDPLAYERSOURCE` where another team won the
+player. The run of October 15 also wrote a `FAILED_PLAYERALREADYDROPPED` for a
+team's claim whose drop a claim of its own granted earlier in the run had
+already made. Every team's processed claims were visible to team 4, the failed
+ones included. The feed held a `180` and `181` pair for each granted claim and
+nothing for a failed one.
+
+**What a member's history shows of a trade it is not party to follows one
+rule.** Every member reads the records that carry no items, whoever filed them:
+an acceptance (a `TRADE_ACCEPT` with no status), a decline (`TRADE_DECLINE`),
+and each veto vote (a `TRADE_VETO` per vote, the voter as its team, stamped
+when it was cast). Every member also reads the `CANCELED` copy a proposer's
+withdrawal writes, items and all. Only the two parties read the offer itself,
+the copy a decline writes, and the `TRADE_ACCEPT` / `CANCELED` copy that marks
+a veto. Every record a party cannot see names the offer by an id the history
+never returns to anyone else.
+
+Read on October 17 across every trade of weeks 5 and 6 as teams 4, 3 and 1, the
+split held for trades between teams 1 and 4 and between 1 and 3. It held again
+for three trades staged that day between teams 3 and 4, neither of them the
+league manager's, read as team 1: a withdrawn offer showed team 1 its copy with
+both players, a declined one only the decline, and an accepted one vetoed by a
+single vote only the acceptance and the vote. That differs from §11.13, where
+team 3's history held nothing of a trade under review between teams 4 and 1.
+
+**The feed's `224` is stamped 32 to 41 ms after the acceptance record,** across
+the five acceptances compared, which is what ties a trade's feed messages to
+the records of a trade whose players the history does not give. A `230` trails
+its offer record by a similar margin.

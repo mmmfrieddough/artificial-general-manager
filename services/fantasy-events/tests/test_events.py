@@ -39,9 +39,11 @@ from fantasy_state import (
 )
 from league_feed import (
     DRAFT_DATE_CHANGED,
+    DROP_ALONE,
     FALCONS,
     HAPPENED_AT,
     JETS,
+    LEAGUE_MANAGER_VETO,
     LINEUP,
     MEMBER,
     REVISION_HOURS_CHANGED,
@@ -117,6 +119,21 @@ def test_a_pickup_is_one_change_naming_both_halves() -> None:
     )
 
     assert [one.message_id for one in change.messages] == ["pickup-add", "pickup-drop"]
+
+
+def test_a_drop_with_no_add_is_announced_as_the_team_s_drop() -> None:
+    """ESPN files it under an id of its own, with the team where no other drop
+    puts it, so a reader of add-and-drop pairs alone never hears of it."""
+    alone = topic(
+        "drop",
+        message("drop", DROP_ALONE, target=DROPPED, source=20, to=-1) | {"for": 4},
+    )
+
+    line = compose(
+        unannounced(read(alone), set()), seen_at=SEEN_AT, names=NAMES
+    ).message.splitlines()[1]
+
+    assert '"Sandbox" (team 4): dropped "Bijan Robinson" (RB, ATL, 4685307)' in line
 
 
 def test_claims_and_lineup_changes_wake_nothing() -> None:
@@ -351,6 +368,20 @@ def test_the_deciding_vote_is_the_veto() -> None:
     text = line_for(trade_topic("veto", TRADE_VETO_VOTE))
 
     assert 'trade vetoed, the deciding vote by "Gridiron Ghosts" (team 1)' in text
+
+
+def test_a_league_manager_s_veto_is_not_told_as_a_vote() -> None:
+    vetoed = topic(
+        "veto",
+        message(
+            "veto", LEAGUE_MANAGER_VETO, target=ADDED, source=4, to=1, author=RIVAL
+        ),
+    )
+
+    text = line_for(vetoed)
+
+    assert 'trade vetoed by the league manager, "Gridiron Ghosts" (team 1)' in text
+    assert "vote" not in text
 
 
 def test_a_setting_names_what_changed_and_both_values() -> None:

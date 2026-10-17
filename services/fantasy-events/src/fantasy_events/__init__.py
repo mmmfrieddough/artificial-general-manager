@@ -25,6 +25,7 @@ from espn_fantasy import (
     Player,
     Transaction,
     check_connection,
+    read_activity_until,
     read_league,
     read_nfl_season_schedule,
     read_pending_transactions,
@@ -35,7 +36,6 @@ from espn_fantasy import (
     read_transactions,
 )
 from espn_fantasy.games_feed import open_site_client
-from espn_fantasy.reads import DEFAULT_ACTIVITY_LIMIT
 from espn_fantasy.transport import (
     EspnHttpClient,
     EspnStatusError,
@@ -507,24 +507,17 @@ async def _report_changes(
 async def _unread(
     http: EspnHttpClient, seen: Container[str], *, season: int, league_id: int
 ) -> tuple[ActivityTopic, ...]:
-    """The feed back to the newest message already recorded, a page at a time,
-    so a backlog longer than one page is not lost behind it."""
-    topics: dict[str, ActivityTopic] = {}
-    while True:
-        page = await read_recent_activity(
-            http,
-            season=season,
-            league_id=league_id,
-            offset=len(topics),
-            max_age=FRESH,
-        )
-        # A topic filed while paging shifts the next page by one, repeating
-        # the last topic of this one.
-        topics |= {topic.topic_id: topic for topic in page}
-        if len(page) < DEFAULT_ACTIVITY_LIMIT or any(
+    """The feed back to the newest message already recorded, so a backlog
+    longer than one page is not lost behind it."""
+    return await read_activity_until(
+        http,
+        season=season,
+        league_id=league_id,
+        reached=lambda page: any(
             message.message_id in seen for topic in page for message in topic.messages
-        ):
-            return tuple(topics.values())
+        ),
+        max_age=FRESH,
+    )
 
 
 async def _delivered(wake: Wake, deliver: Deliver) -> bool:

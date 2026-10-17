@@ -5,10 +5,11 @@ for a dataset it has none of, or one older than orientation can use. It calls
 the same application operations the data MCPs call, and calls no MCP.
 """
 
+import asyncio
 import sqlite3
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 
 import httpx
@@ -27,6 +28,7 @@ from espn_fantasy import (
     Team,
     TeamWeekKind,
     Transaction,
+    read_activity_since,
     read_league,
     read_league_schedule,
     read_nfl_season_schedule,
@@ -37,6 +39,7 @@ from espn_fantasy import (
     read_transactions,
 )
 from espn_fantasy.games_feed import read_games_played
+from espn_fantasy.transactions import TRADE_ACCEPTED
 from espn_fantasy.transport import (
     EspnHttpClient,
     EspnTransportError,
@@ -74,7 +77,7 @@ from fantasy_state import (
     espn_participation,
 )
 
-from .tape import Tape, material
+from .tape import WINDOW, Tape, material
 
 PLAYER_FIGURES = "player figures"
 OFFICIAL_INACTIVES = "official inactives"
@@ -273,6 +276,40 @@ async def _nfl_moves(
     except (SourceError, OSError, sqlite3.Error) as refused:
         notes.append(SourceNote(NFL_MOVES, DatasetState.UNAVAILABLE, str(refused)))
         return None
+
+
+def _feed_since(history: Sequence[Transaction], run_at: datetime) -> datetime:
+    """The window, or as far back as an acceptance the history gives without its
+    players, whose feed message is what names them."""
+    unnamed = (
+        record.proposed_at
+        for record in history
+        if record.stage == TRADE_ACCEPTED and not record.items
+    )
+    return min(unnamed, default=run_at - WINDOW)
+
+
+async def _history(
+    http: EspnHttpClient,
+    installation: Installation,
+    *,
+    current: int | None,
+    first: int | None,
+    max_age: float,
+) -> tuple[Transaction, ...]:
+    """Every period the tape's window can reach. ESPN answers one per request,
+    and a period is a week."""
+    where = {"season": installation.season, "league_id": installation.league_id}
+    if current is None or first is None:
+        return await read_transactions(http, **where, max_age=max_age)
+    reach = WINDOW // timedelta(weeks=1) + 1
+    periods = await asyncio.gather(
+        *(
+            read_transactions(http, **where, scoring_period=period, max_age=max_age)
+            for period in range(max(first, current - reach + 1), current + 1)
+        )
+    )
+    return tuple(record for period in periods for record in period)
 
 
 def _named_players(
@@ -592,10 +629,24 @@ async def assemble(
     history = await _dataset(
         notes,
         "transaction history",
-        lambda age: read_transactions(http, **where, max_age=age),
+        lambda age: _history(
+            http,
+            installation,
+            current=None if league is None else league.current_scoring_period,
+            first=None if league is None else league.first_scoring_period,
+            max_age=age,
+        ),
         LIVE,
     )
-    tape = None if history is None else material(history, now=run_at)
+    feed = await _dataset(
+        notes,
+        "league activity feed",
+        lambda age: read_activity_since(
+            http, **where, since=_feed_since(history or (), run_at), max_age=age
+        ),
+        LIVE,
+    )
+    tape = None if history is None else material(history, feed or (), now=run_at)
 
     official = None
     if football is not None and league is not None:

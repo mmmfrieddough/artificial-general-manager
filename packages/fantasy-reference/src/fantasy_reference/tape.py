@@ -1,24 +1,19 @@
-"""What changed hands in the league lately, and what was left out of it.
+"""What happened in the league lately, and what was left out of it.
 
-A transaction reaches the tape because a player moved between two teams or
-between a team and free agency inside the window. Everything else is counted
-under the rule that dropped it.
+Each transaction reaches the tape once, with what became of it, and a settings
+change as the feed files it. Everything else is counted under the rule that
+dropped it.
 """
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
 
-from espn_fantasy import (
-    DRAFT_PICK,
-    MoveStage,
-    Transaction,
-    TransactionItem,
-    happened_at,
-    move_stage,
-)
+from espn_fantasy import ActivityTopic, Transaction
+from espn_fantasy.activity import settings_changes
+from espn_fantasy.league_activity import Activity, activities
 
 WINDOW = timedelta(days=14)
 """How far back the tape reaches. Two scoring periods covers this week's
@@ -26,35 +21,41 @@ nightly waiver runs and last week's, which is as far back as a claim, a drop, or
 a rival's trade still bears on what to do this week."""
 
 CAP = 40
-"""The most moves the tape carries, newest kept. A busy waiver week in a full
-league fills this."""
+"""The most events the tape carries, newest kept: about 5,000 characters, which
+is what the block is sized to rather than what a busy window holds. What it
+cuts is counted on the tape, and the league activity tool reads it back."""
 
 
 class Omission(Enum):
-    """Why a record the history carried is not on the tape."""
+    """Why a transaction the history carried is not on the tape."""
 
     OUTSIDE_WINDOW = "older than the window"
-    DRAFT = "draft picks"
-    NO_MOVE = "records that carry no move"
-    UNEXECUTED = "moves that have not happened"
+    NO_MOVE = "lineup changes, draft picks and other records moving nobody"
+    WITHDRAWN_CLAIM = "claims their filer withdrew"
+    WAITING_CLAIM = "claims still waiting on their run"
+    MOOT_CLAIM = "claims a run skipped because their drop had already gone"
+    UNNAMED_TRADE = "trades this account sees without their players"
     OVER_CAP = "beyond the cap"
+
+
+ALREADY_DROPPED = "FAILED_PLAYERALREADYDROPPED"
+"""ESPN's status on a claim whose drop had already left the roster when the run
+reached it, usually through the same team's claim granted earlier in that run.
+Nobody beat the team to the player, so it says nothing about the league."""
 
 
 @dataclass(frozen=True, slots=True)
 class Event:
-    """One executed move, at the moment it took effect."""
-
     at: datetime
-    team_id: int
-    filed_by_league_processor: bool
-    bid_amount: int
-    items: tuple[TransactionItem, ...]
-    """Only the items that changed hands."""
+    """When anything last happened to it."""
+
+    happened: Activity | ActivityTopic
+    """A transaction and its outcome, or a feed topic changing settings."""
 
 
 @dataclass(frozen=True, slots=True)
 class Tape:
-    """The league's recent moves, oldest first, and what the rules dropped."""
+    """The league's recent events, oldest first, and what the rules dropped."""
 
     events: tuple[Event, ...]
     since: datetime
@@ -67,57 +68,68 @@ class Tape:
     def players(self) -> tuple[int, ...]:
         """Every player named here, so one figures read carries them all."""
         return tuple(
-            sorted({item.player_id for event in self.events for item in event.items})
+            sorted(
+                {
+                    item.player_id
+                    for event in self.events
+                    if isinstance(event.happened, Activity)
+                    for item in event.happened.record.items
+                }
+            )
         )
 
 
-def _moves(record: Transaction) -> tuple[TransactionItem, ...]:
-    return tuple(item for item in record.items if item.from_team_id != item.to_team_id)
-
-
-def _dropped(record: Transaction, *, since: datetime) -> Omission | None:
-    """Which rule drops a record, or nothing where none of them does."""
-    if happened_at(record) < since:
+def _dropped(activity: Activity, *, since: datetime) -> Omission | None:
+    """Which rule drops a transaction, or nothing where none of them does."""
+    if activity.latest < since:
         return Omission.OUTSIDE_WINDOW
-    if record.stage == DRAFT_PICK:
-        return Omission.DRAFT
-    stage = move_stage(record)
-    if stage is None or not _moves(record):
+    if activity.kind not in ("add_drop", "waiver_claim", "trade"):
         return Omission.NO_MOVE
-    if stage is not MoveStage.EXECUTED:
-        return Omission.UNEXECUTED
+    if activity.kind == "waiver_claim":
+        if activity.outcome == "canceled":
+            return Omission.WITHDRAWN_CLAIM
+        if activity.outcome == "pending":
+            return Omission.WAITING_CLAIM
+        if activity.detail == ALREADY_DROPPED:
+            return Omission.MOOT_CLAIM
+    if activity.kind == "trade" and not activity.record.items:
+        # Every member reads a decline, and an acceptance the feed cannot be
+        # matched to, with no trade or players in it.
+        return Omission.UNNAMED_TRADE
     return None
 
 
-def material(history: Sequence[Transaction], *, now: datetime) -> Tape:
-    """Apply the rules to one league's transaction history."""
+def material(
+    history: Sequence[Transaction],
+    feed: Iterable[ActivityTopic] = (),
+    *,
+    now: datetime,
+) -> Tape:
+    """Apply the rules to one league's transaction history and activity feed."""
+    feed = tuple(feed)
     since = now - WINDOW
     omitted: Counter[Omission] = Counter()
-    kept: list[Transaction] = []
-    for record in history:
-        reason = _dropped(record, since=since)
+    kept: list[tuple[datetime, str, Activity | ActivityTopic]] = []
+    for activity in activities(history, feed):
+        reason = _dropped(activity, since=since)
         if reason is None:
-            kept.append(record)
+            kept.append((activity.latest, activity.transaction_id, activity))
         else:
             omitted[reason] += 1
-    # The cap keeps the newest, so this sort decides which moves survive it.
-    # One nightly run stamps every claim it granted alike, and the id breaks
+    kept.extend(
+        (topic.occurred_at, topic.topic_id, topic)
+        for topic in settings_changes(feed, since=since)
+        if topic.occurred_at is not None
+    )
+    # The cap keeps the newest, so this sort decides which events survive it.
+    # One nightly run stamps every claim it decided alike, and the id breaks
     # that tie rather than ESPN's array position, which is not a stated order.
-    kept.sort(key=lambda record: (happened_at(record), record.transaction_id))
+    kept.sort(key=lambda entry: (entry[0], entry[1]))
     if len(kept) > CAP:
         omitted[Omission.OVER_CAP] = len(kept) - CAP
         kept = kept[-CAP:]
     return Tape(
-        events=tuple(
-            Event(
-                at=happened_at(record),
-                team_id=record.team_id,
-                filed_by_league_processor=record.filed_by_league_processor,
-                bid_amount=record.bid_amount,
-                items=_moves(record),
-            )
-            for record in kept
-        ),
+        events=tuple(Event(at=at, happened=happened) for at, _, happened in kept),
         since=since,
         read=len(history),
         omitted=omitted,

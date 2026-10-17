@@ -47,6 +47,11 @@ TRADE_ACCEPTED = "TRADE_ACCEPT"
 TRADE_DECLINED = "TRADE_DECLINE"
 """The stage a declined offer's refusal is filed under."""
 
+TRADE_VETO_VOTE = "TRADE_VETO"
+"""The stage a team's vote to veto a trade under review is filed under, one
+record per vote, stamped when it was cast. Every member reads them, a trade's
+outsiders included."""
+
 DRAFT_PICK = "DRAFT"
 """The stage a completed draft pick is filed under."""
 
@@ -101,9 +106,6 @@ class Transaction:
     member_id: str | None
     """The filing member's SWID. Nothing on a draft pick, which carries no
     member at all, and nothing where ESPN's own job filed the record."""
-
-    filed_by_league_processor: bool
-    """Whether ESPN's nightly job wrote this rather than a person."""
 
     stage: str
     """ESPN's transaction `type` token, which names the stage the view being
@@ -198,7 +200,6 @@ def _item(payload: Mapping[str, Any]) -> TransactionItem:
 
 def _transaction(payload: Mapping[str, Any]) -> Transaction:
     member = payload.get("memberId")
-    filed_by_processor = member == LEAGUE_PROCESSOR_MEMBER
     proposed_at = _instant(payload["proposedDate"])
     if proposed_at is None:
         raise ValueError("transaction without a proposed date")
@@ -206,8 +207,7 @@ def _transaction(payload: Mapping[str, Any]) -> Transaction:
     return Transaction(
         transaction_id=payload["id"],
         team_id=payload["teamId"],
-        member_id=None if filed_by_processor else member,
-        filed_by_league_processor=filed_by_processor,
+        member_id=None if member == LEAGUE_PROCESSOR_MEMBER else member,
         stage=payload["type"],
         status=payload.get("status"),
         execution_type=payload["executionType"],

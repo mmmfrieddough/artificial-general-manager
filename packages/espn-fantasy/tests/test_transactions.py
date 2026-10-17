@@ -137,7 +137,6 @@ def test_espns_own_job_is_not_handed_back_as_a_member() -> None:
     )
 
     assert processed.member_id is None
-    assert processed.filed_by_league_processor
     assert processed.processed_at is not None
 
 
