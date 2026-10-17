@@ -3,6 +3,7 @@
 import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from .activity import ActivityTopic, activity_filter, parse_activity
@@ -446,6 +447,34 @@ async def read_recent_activity(
         max_age=max_age,
     )
     return _parsed(ACTIVITY, answer.payload, parse_activity)
+
+
+async def read_activity_since(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    since: datetime | None,
+    max_age: float = DEFAULT_MAX_AGE,
+) -> tuple[ActivityTopic, ...]:
+    """The feed back to `since`, or all of it where that is nothing, newest
+    first and a page at a time. The last page read can reach past `since`."""
+    topics: dict[str, ActivityTopic] = {}
+    while True:
+        page = await read_recent_activity(
+            http,
+            season=season,
+            league_id=league_id,
+            offset=len(topics),
+            max_age=max_age,
+        )
+        # A topic filed while paging shifts the next page by one, repeating
+        # the last topic of this one.
+        topics |= {topic.topic_id: topic for topic in page}
+        oldest = page[-1].occurred_at if page else None
+        reached = since is not None and oldest is not None and oldest < since
+        if len(page) < DEFAULT_ACTIVITY_LIMIT or reached:
+            return tuple(topics.values())
 
 
 async def read_transactions(

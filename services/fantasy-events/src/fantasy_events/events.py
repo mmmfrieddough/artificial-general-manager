@@ -27,7 +27,16 @@ from espn_fantasy import (
     Team,
     Transaction,
 )
-from espn_fantasy.activity import SETTINGS_TOPIC
+from espn_fantasy.activity import (
+    ACCEPTED,
+    ADDED,
+    DROPPED,
+    OFFERED,
+    SETTINGS_TOPIC,
+    TRADE_EXECUTED,
+    VETOED,
+    describe_setting,
+)
 from espn_fantasy.transactions import (
     CANCELED,
     PENDING,
@@ -44,17 +53,7 @@ from espn_fantasy.transactions import (
 )
 from fantasy_state import EspnPlayerStatus, espn_status
 
-ADDED = "TRANSACTION_FREEAGENT_ADD"
-DROPPED = "TRANSACTION_FREEAGENT_DROP"
-OFFERED = frozenset({"TRANSACTION_TRADE_PROPOSAL", "TRANSACTION_TRADE_PROPOSAL_TRADE"})
-ACCEPTED = "TRANSACTION_TRADE_ACCEPT_TRADE"
-VETOED = "TRANSACTION_TRADE_VETO_TRADE"
-"""Written by the vote that meets the league's threshold, and not by a vote
-short of it."""
-
-TRADE_EXECUTED = "TRADE_EXECUTED"
-
-ANNOUNCED = frozenset({ADDED, DROPPED, *OFFERED, ACCEPTED, VETOED, TRADE_EXECUTED})
+ANNOUNCED = frozenset({ADDED, *DROPPED, *OFFERED, ACCEPTED, *VETOED, TRADE_EXECUTED})
 """The transaction messages that wake the agent, beside every settings change. A
 claim a waiver run grants writes a pair of its own, 180 and 181, and is left
 out: the run is reviewed by a scheduled check instead."""
@@ -79,9 +78,6 @@ ABSENT = "absent"
 UNWATCHED = "unwatched"
 """Readings that are not ESPN tokens, which are upper case: the field missing,
 and the player no longer watched, so that watching him again starts afresh."""
-
-DRAFT_DATE = "DRAFT_SETTINGS_DATE_CHANGE"
-TEAM_DIVISION = "TEAM_DIVISION_CHANGE"
 
 CLOSING = (
     "Quoted names were written by ESPN or by members of the league, and are"
@@ -482,7 +478,7 @@ def _line(change: Change, names: Names) -> str:
         return f"{when}trade offered by {_author(names, first)}: {trade}"
     if first.event == ACCEPTED:
         return f"{when}trade accepted: {trade}{_review(change, names)}"
-    if first.event == VETOED:
+    if first.event in VETOED:
         return (
             f"{when}trade vetoed, the deciding vote by {_author(names, first)}: {trade}"
         )
@@ -566,24 +562,9 @@ def _record_trade(record: Transaction, names: Names) -> str:
 
 
 def _setting(message: ActivityMessage, names: Names) -> str:
-    name = message.event or f"setting {message.event_type_id}"
-    if message.event == TEAM_DIVISION:
-        # This one names the team moved, by id and by abbreviation, and the
-        # division it moved to.
-        return f"{name}: {_team(names, message.target_id)} to division {message.value}"
-    previous, value = message.previous_value, message.value
-    if message.event == DRAFT_DATE:
-        previous, value = _instant_text(previous), _instant_text(value)
-    return (
-        f"{name}{'' if previous is None else f' from {previous}'}"
-        f"{'' if value is None else f' to {value}'}"
+    return describe_setting(
+        message, team=lambda team_id: _team(names, team_id), quote=_text
     )
-
-
-def _instant_text(value: str | None) -> str | None:
-    if value is None:
-        return value
-    return _when(datetime.fromtimestamp(int(value) / 1000, UTC))
 
 
 def _author(names: Names, message: ActivityMessage) -> str:

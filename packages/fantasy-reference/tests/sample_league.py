@@ -2,10 +2,12 @@
 
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import Any
 
 from espn_fantasy import (
     FREE_AGENCY,
     AcquisitionRules,
+    ActivityTopic,
     League,
     LeagueSchedule,
     Matchup,
@@ -31,6 +33,7 @@ from espn_fantasy import (
     TransactionItem,
     WinLoss,
 )
+from espn_fantasy.activity import parse_activity
 from fantasy_data import InactiveGame, InactivePlayer, InactiveState
 from fantasy_reference import Inactives, Snapshot
 from fantasy_state import AvailabilityAuthority, Installation, SourceAttribution
@@ -378,3 +381,37 @@ def game_of(away: str, home: str, *listed_players: InactivePlayer) -> InactiveGa
         home=home,
         listed=listed_players,
     )
+
+
+def feed_topic(
+    topic_id: str,
+    message_type_id: int,
+    *messages: dict[str, Any],
+    at: datetime = RUN_AT,
+    kind: str = "ACTIVITY_TRANSACTIONS",
+    author: str = "{MEMBER}",
+) -> ActivityTopic:
+    """One activity feed topic, each message given as the keys it adds."""
+    stamp = int(at.timestamp() * 1000)
+    (topic,) = parse_activity(
+        {
+            "topics": [
+                {
+                    "id": topic_id,
+                    "type": kind,
+                    "date": stamp,
+                    "messages": [
+                        {
+                            "id": f"{topic_id}-{index}",
+                            "messageTypeId": message_type_id,
+                            "date": stamp,
+                            "author": author,
+                        }
+                        | message
+                        for index, message in enumerate(messages)
+                    ],
+                }
+            ]
+        }
+    )
+    return topic

@@ -5,6 +5,7 @@ as an add, and a player named by nothing but his id.
 """
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -272,6 +273,18 @@ CANCELED_MIRROR = record(
     items=SWAP,
     expirationDate=epoch(OFFER_LAPSES),
 )
+LAPSED_AT = datetime(2026, 10, 10, 9, 16, tzinfo=UTC)
+LAPSE = record(
+    "offer-lapse",
+    "TRADE_PROPOSAL",
+    status="CANCELED",
+    execution_type="CANCEL",
+    member="TradeTaskProcessor",
+    related="offer",
+    at=LAPSED_AT,
+    items=SWAP,
+    expirationDate=epoch(OFFER_LAPSES),
+)
 
 
 def added(transaction_id: str, *, at: datetime, period: int) -> dict[str, Any]:
@@ -292,6 +305,8 @@ class Espn:
 
     history: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
     pending: list[dict[str, Any]] = field(default_factory=list)
+    feed: list[dict[str, Any]] = field(default_factory=list)
+    """The activity feed's topics, newest first."""
     uses_budget: bool = False
     seen: list[httpx.Request] = field(default_factory=list)
 
@@ -315,6 +330,11 @@ class Espn:
             return httpx.Response(200, json=PLAYERS_BODY)
         if view == "mPendingTransactions":
             return httpx.Response(200, json={"pendingTransactions": self.pending})
+        if view == "kona_league_communication":
+            page = json.loads(request.headers["X-Fantasy-Filter"])["topics"]
+            start = page["offset"]
+            topics = self.feed[start : start + page["limit"]]
+            return httpx.Response(200, json={"topics": topics})
         assert view == "mTransactions2", view
         period = int(request.url.params["scoringPeriodId"])
         return httpx.Response(200, json={"transactions": self.history.get(period, [])})
@@ -434,8 +454,13 @@ def activity(history: dict[int, list[dict[str, Any]]], **arguments: Any) -> Any:
         ),
         pytest.param(
             [OFFER, CANCELED_MIRROR],
-            ("offer", "trade", "canceled", None, stamp(OFFER_ANSWERED), None),
-            id="trade-canceled",
+            ("offer", "trade", "withdrawn", None, stamp(OFFER_ANSWERED), None),
+            id="trade-withdrawn",
+        ),
+        pytest.param(
+            [OFFER, LAPSE],
+            ("offer", "trade", "lapsed", None, stamp(LAPSED_AT), None),
+            id="trade-lapsed",
         ),
     ],
 )
@@ -827,3 +852,136 @@ def test_each_outstanding_move_keeps_its_player_and_direction() -> None:
     ]
     assert (claimed["is_yours"], offered["is_yours"]) == (True, False)
     assert offered["team_name"] == f"Team {COUNTERPARTY}"
+
+
+def feed_topic(
+    topic_id: str,
+    message_type_id: int,
+    *,
+    at: datetime,
+    moves: Sequence[tuple[int, int, int]] = (),
+    kind: str = "ACTIVITY_TRANSACTIONS",
+    author: str = SWID,
+    values: tuple[int | str, int | str] | None = None,
+) -> dict[str, Any]:
+    """One activity feed topic: a message per player a trade moves, or one
+    setting's old and new value."""
+    if values is not None:
+        bodies = [{"from": values[0], "to": values[1]}]
+    else:
+        bodies = [
+            {"targetId": player, "from": sender, "to": receiver}
+            for player, sender, receiver in moves
+        ]
+    return {
+        "id": topic_id,
+        "type": kind,
+        "date": epoch(at),
+        "messages": [
+            {
+                "id": f"{topic_id}-{index}",
+                "messageTypeId": message_type_id,
+                "date": epoch(at),
+                "author": author,
+            }
+            | body
+            for index, body in enumerate(bodies)
+        ],
+    }
+
+
+ELSEWHERE_ACCEPTED = datetime(2026, 10, 9, 20, 0, tzinfo=UTC)
+ELSEWHERE_VOTE = datetime(2026, 10, 9, 21, 0, tzinfo=UTC)
+ELSEWHERE_VETOED = datetime(2026, 10, 9, 22, 0, tzinfo=UTC)
+ELSEWHERE_SWAP = [
+    (ELSEWHERE, THIRD_TEAM, COUNTERPARTY),
+    (TRADED, COUNTERPARTY, THIRD_TEAM),
+]
+
+
+def test_a_trade_between_two_other_teams_takes_its_players_and_end_from_the_feed() -> (
+    None
+):
+    """This account reads only the answers to another team's trade, which name
+    nobody, and never the canceled acceptance that marks a veto. Read from them
+    alone, a vetoed trade is accepted forever and moves no one."""
+    history = {
+        CURRENT_WEEK: [
+            record(
+                "their-acceptance",
+                "TRADE_ACCEPT",
+                status=None,
+                team_id=COUNTERPARTY,
+                related="their-offer",
+                at=ELSEWHERE_ACCEPTED,
+            ),
+            record(
+                "their-vote",
+                "TRADE_VETO",
+                team_id=TEAM_ID,
+                related="their-offer",
+                at=ELSEWHERE_VOTE,
+            ),
+        ]
+    }
+    feed = [
+        feed_topic("vetoed", 236, at=ELSEWHERE_VETOED, moves=ELSEWHERE_SWAP),
+        feed_topic(
+            "accepted",
+            224,
+            # The feed's message lands a few milliseconds after the record.
+            at=ELSEWHERE_ACCEPTED.replace(microsecond=40_000),
+            moves=ELSEWHERE_SWAP,
+        ),
+    ]
+
+    (row,) = Espn(history=history, feed=feed).result("espn_get_league_activity")
+
+    assert (row["transaction_id"], row["outcome"], row["settled_at"]) == (
+        "their-offer",
+        "vetoed",
+        stamp(ELSEWHERE_VETOED),
+    )
+    assert row["accepted_at"] == stamp(ELSEWHERE_ACCEPTED)
+    assert [(vote["team_id"], vote["at"]) for vote in row["veto_votes"]] == [
+        (TEAM_ID, stamp(ELSEWHERE_VOTE))
+    ]
+    assert [
+        (move["player_id"], move["from_team_id"], move["to_team_id"])
+        for move in row["moves"]
+    ] == ELSEWHERE_SWAP
+
+
+def test_a_settings_change_is_a_row_naming_who_changed_what() -> None:
+    feed = [
+        feed_topic(
+            "votes",
+            177,
+            at=ADDED_AT,
+            kind="ACTIVITY_SETTINGS",
+            values=(2, 1),
+        )
+    ]
+    espn = Espn(history={CURRENT_WEEK: [claim()]}, feed=feed)
+
+    settings, _ = espn.result("espn_get_league_activity")
+    (only,) = espn.result("espn_get_league_activity", kinds=["settings"])
+
+    assert (settings["kind"], settings["outcome"], settings["detail"]) == (
+        "settings",
+        "changed",
+        "TRADE_SETTINGS_VOTES_REQ_CHANGE from 2 to 1",
+    )
+    assert (settings["team_id"], settings["is_yours"]) == (TEAM_ID, True)
+    assert only["transaction_id"] == "votes"
+
+
+def test_the_feed_is_not_read_where_nothing_asked_for_needs_it() -> None:
+    espn = Espn(history={CURRENT_WEEK: [claim()]})
+
+    espn.result("espn_get_league_activity", kinds=["waiver_claim"])
+
+    assert not any(
+        request.url.params.get("view") == "kona_league_communication"
+        for request in espn.seen
+    )

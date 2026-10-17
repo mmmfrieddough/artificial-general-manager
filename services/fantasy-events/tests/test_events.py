@@ -29,6 +29,7 @@ from fantasy_events.events import (
 )
 from league_feed import (
     DRAFT_DATE_CHANGED,
+    DROP_ALONE,
     FALCONS,
     HAPPENED_AT,
     JETS,
@@ -107,6 +108,21 @@ def test_a_pickup_is_one_change_naming_both_halves() -> None:
     )
 
     assert [one.message_id for one in change.messages] == ["pickup-add", "pickup-drop"]
+
+
+def test_a_drop_with_no_add_is_announced_as_the_team_s_drop() -> None:
+    """ESPN files it under an id of its own, with the team where no other drop
+    puts it, so a reader of add-and-drop pairs alone never hears of it."""
+    alone = topic(
+        "drop",
+        message("drop", DROP_ALONE, target=DROPPED, source=20, to=-1) | {"for": 4},
+    )
+
+    line = compose(
+        unannounced(read(alone), set()), seen_at=SEEN_AT, names=NAMES
+    ).message.splitlines()[1]
+
+    assert '"Sandbox" (team 4): dropped "Bijan Robinson" (RB, ATL, 4685307)' in line
 
 
 def test_claims_and_lineup_changes_wake_nothing() -> None:

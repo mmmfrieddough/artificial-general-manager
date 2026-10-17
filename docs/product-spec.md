@@ -815,9 +815,12 @@ The target current fantasy reference includes:
 - the last week's NFL signings, releases, trades and list moves across the
   league at QB, RB, FB, WR, TE and K, without practice-squad signings and
   releases, as ESPN files them;
-- a bounded league activity tape: completed moves, accepted trades awaiting
-  review with the time review ends, vetoes, the owner's declined, cancelled or
-  lapsed offers, and commissioner settings changes;
+- a bounded league activity tape of the last two weeks: adds and drops by any
+  team, each waiver claim a run granted or failed with ESPN's status, every
+  trade the owner's account can see with each step it reached (offered,
+  accepted, each veto vote, and executed, vetoed, declined, withdrawn or
+  lapsed), and settings changes. What is still open is in the outstanding
+  transactions rather than on the tape;
 - the agent's scheduled jobs with their next run times; and
 - source freshness and exceptional health.
 

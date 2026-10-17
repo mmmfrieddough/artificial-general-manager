@@ -14,8 +14,6 @@ from typing import Annotated, Literal
 
 from espn_fantasy import (
     AUTO_DRAFT_NAMES,
-    DRAFT_PICK,
-    EXECUTED,
     FREE_AGENCY,
     LAST_PROJECTED_WEEK,
     LINEUP_SLOT_NAMES,
@@ -54,8 +52,7 @@ from espn_fantasy import (
     WinLoss,
     check_connection,
     check_credentials,
-    happened_at,
-    moves_a_player,
+    read_activity_since,
     read_box_scores,
     read_draft_board,
     read_draft_record,
@@ -71,17 +68,12 @@ from espn_fantasy import (
     read_teams,
     read_template_players,
     read_transactions,
-    resolutions,
     slot_name,
     staged_credentials,
     stat_name,
 )
-from espn_fantasy.transactions import (
-    TRADE_ACCEPTED,
-    TRADE_DECLINED,
-    TRADE_OFFER,
-    WITHDRAWN,
-)
+from espn_fantasy.activity import SETTINGS_TOPIC, ActivityTopic, describe_setting
+from espn_fantasy.league_activity import Activity, activities
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from espn_fantasy.writes import LINEUP_ITEM
 from fantasy_engine import (
@@ -866,24 +858,30 @@ class PendingTransaction:
     moves: tuple[TransactionMove, ...]
 
 
-type ActivityKind = Literal["add_drop", "waiver_claim", "trade", "lineup", "draft"]
+type ActivityKind = Literal[
+    "add_drop", "waiver_claim", "trade", "settings", "lineup", "draft"
+]
 
-ACTIVITY_KINDS: Mapping[str, ActivityKind] = {
-    "FREEAGENT": "add_drop",
-    WAIVER_CLAIM: "waiver_claim",
-    TRADE_OFFER: "trade",
-    "ROSTER": "lineup",
-    DRAFT_PICK: "draft",
-}
-
-DEFAULT_ACTIVITY_KINDS: tuple[ActivityKind, ...] = ("add_drop", "waiver_claim", "trade")
+DEFAULT_ACTIVITY_KINDS: tuple[ActivityKind, ...] = (
+    "add_drop",
+    "waiver_claim",
+    "trade",
+    "settings",
+)
 """What a question about the league's activity is nearly always about. A
 lineup change and a draft pick each file a record of their own, and a draft
 alone is one per pick."""
 
-CANCELED = "CANCELED"
-FAILED_PREFIX = "FAILED"
-"""What every status ESPN gives a claim that did not go through starts with."""
+FEED_KINDS = frozenset({"trade", "settings"})
+"""The kinds the activity feed adds to: what changed in the league's settings,
+and the players and end of a trade between two other teams."""
+
+
+@dataclass(frozen=True)
+class VetoVoteRow:
+    team_id: int
+    team_name: str
+    at: datetime
 
 
 @dataclass(frozen=True)
@@ -892,31 +890,17 @@ class ActivityRow:
     kind: str
     outcome: str
     detail: str | None
-    team_id: int
-    team_name: str
+    team_id: int | None
+    team_name: str | None
     is_yours: bool
-    scoring_period: int
+    scoring_period: int | None
     filed_at: datetime
     settled_at: datetime | None
     due_at: datetime | None
+    accepted_at: datetime | None
+    veto_votes: tuple[VetoVoteRow, ...]
     bid_amount: int | None
     moves: tuple[TransactionMove, ...]
-
-
-@dataclass(frozen=True)
-class _Activity:
-    """One row before its players are named."""
-
-    transaction_id: str
-    kind: str
-    record: Transaction
-    """The root, or where the root was not read, the answer standing in for
-    it. Either carries the filing team, the period and the moves."""
-
-    outcome: str
-    detail: str | None = None
-    settled_at: datetime | None = None
-    due_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -1124,171 +1108,8 @@ def _pending_transaction(
     )
 
 
-def _as_recorded(
-    record: Transaction, said_by: Transaction, *, kind: str, transaction_id: str
-) -> _Activity:
-    """A row whose outcome is ESPN's own status on `said_by`, for a record
-    nothing here reads a lifecycle into."""
-    outcome = (said_by.status or "unknown").lower()
-    return _Activity(
-        transaction_id=transaction_id,
-        kind=kind,
-        record=record,
-        outcome=outcome,
-        settled_at=None if outcome == "pending" else happened_at(said_by),
-    )
-
-
-def _claim(
-    claim: Transaction, answers: Sequence[Transaction], *, transaction_id: str
-) -> _Activity:
-    def settled(
-        outcome: str, answer: Transaction, detail: str | None = None
-    ) -> _Activity:
-        return _Activity(
-            transaction_id=transaction_id,
-            kind="waiver_claim",
-            record=claim,
-            outcome=outcome,
-            detail=detail,
-            settled_at=happened_at(answer),
-        )
-
-    for answer in answers:
-        if answer.execution_type == WITHDRAWN:
-            return settled("canceled", answer)
-        if answer.status == EXECUTED:
-            return settled("granted", answer)
-        if answer.status is not None and answer.status.startswith(FAILED_PREFIX):
-            return settled("failed", answer, detail=answer.status)
-    if answers:
-        return _as_recorded(
-            claim, answers[-1], kind="waiver_claim", transaction_id=transaction_id
-        )
-    return _Activity(
-        transaction_id=transaction_id,
-        kind="waiver_claim",
-        record=claim,
-        outcome="pending",
-        due_at=claim.processed_at,
-    )
-
-
-def _trade(
-    offer: Transaction, answers: Sequence[Transaction], *, transaction_id: str
-) -> _Activity:
-    def answered(stage: str, status: str | None) -> list[Transaction]:
-        return [
-            answer
-            for answer in answers
-            if answer.stage == stage and answer.status == status
-        ]
-
-    final = (
-        ("executed", answered(TRADE_ACCEPTED, EXECUTED)),
-        # One vote is not a veto where the league needs several; the canceled
-        # acceptance ESPN writes is what marks the trade ended.
-        ("vetoed", answered(TRADE_ACCEPTED, CANCELED)),
-        ("declined", [answer for answer in answers if answer.stage == TRADE_DECLINED]),
-        # The mirror a decline writes is this same record, so it reads as a
-        # withdrawal only where no decline stands beside it.
-        ("canceled", answered(TRADE_OFFER, CANCELED)),
-    )
-    for outcome, deciding in final:
-        if deciding:
-            return _Activity(
-                transaction_id=transaction_id,
-                kind="trade",
-                record=offer,
-                outcome=outcome,
-                settled_at=max(happened_at(answer) for answer in deciding),
-            )
-    # Anything else answers a trade waiting out its review: its acceptance, the
-    # one record ESPN writes with no status, or a vote cast on it, whose own
-    # EXECUTED says only that the vote was cast.
-    if answers:
-        acceptances = answered(TRADE_ACCEPTED, None)
-        return _Activity(
-            transaction_id=transaction_id,
-            kind="trade",
-            record=offer,
-            outcome="accepted",
-            due_at=(
-                acceptances[-1].processed_at or offer.processed_at
-                if acceptances
-                else None
-            ),
-        )
-    return _Activity(
-        transaction_id=transaction_id, kind="trade", record=offer, outcome="pending"
-    )
-
-
-def _activity(
-    root: Transaction, answers: Sequence[Transaction], *, transaction_id: str
-) -> _Activity:
-    stage = root.stage
-    if stage == WAIVER_CLAIM:
-        return _claim(root, answers, transaction_id=transaction_id)
-    if stage == TRADE_OFFER:
-        return _trade(root, answers, transaction_id=transaction_id)
-    kind = ACTIVITY_KINDS.get(stage, stage.lower())
-    if kind == "lineup" and moves_a_player(root):
-        kind = "add_drop"
-    if stage in ACTIVITY_KINDS:
-        return _Activity(
-            transaction_id=transaction_id,
-            kind=kind,
-            record=root,
-            outcome="executed",
-            settled_at=happened_at(root),
-        )
-    return _as_recorded(root, root, kind=kind, transaction_id=transaction_id)
-
-
-def _unread_root(transaction_id: str, answers: Sequence[Transaction]) -> _Activity:
-    """A row built from what answered a transaction whose own record was not
-    read. A mirror repeats its team and moves where a decline or a vote carries
-    whoever cast it, so a mirror stands in where there is one."""
-    mirrors = [
-        answer
-        for answer in answers
-        if answer.stage in (WAIVER_CLAIM, TRADE_OFFER, TRADE_ACCEPTED)
-        and answer.status is not None
-    ]
-    stand_in = (mirrors or list(answers))[0]
-    if any(answer.stage == WAIVER_CLAIM for answer in answers):
-        return _claim(stand_in, answers, transaction_id=transaction_id)
-    if any(answer.stage.startswith("TRADE_") for answer in answers):
-        return _trade(stand_in, answers, transaction_id=transaction_id)
-    return _activity(stand_in, (), transaction_id=transaction_id)
-
-
-def _activities(records: Iterable[Transaction]) -> list[_Activity]:
-    """One row per root record, with what answered it folded in: resolving a
-    transaction writes new records naming it rather than changing it."""
-    ordered = sorted(records, key=lambda record: record.proposed_at)
-    read = {record.transaction_id for record in ordered}
-    answered = resolutions(ordered)
-    rows = [
-        _activity(
-            record,
-            answered.get(record.transaction_id, ()),
-            transaction_id=record.transaction_id,
-        )
-        for record in ordered
-        if record.related_transaction_id is None
-    ]
-    rows.extend(
-        _unread_root(target, answers)
-        for target, answers in answered.items()
-        if target not in read
-    )
-    return rows
-
-
 def _activity_row(
-    activity: _Activity,
+    activity: Activity,
     names: _LeagueNames,
     players: Mapping[int, NamedPlayer],
     *,
@@ -1308,8 +1129,58 @@ def _activity_row(
         filed_at=record.proposed_at,
         settled_at=activity.settled_at,
         due_at=activity.due_at,
+        accepted_at=activity.accepted_at,
+        veto_votes=tuple(
+            VetoVoteRow(
+                team_id=vote.team_id,
+                team_name=_team_name(vote.team_id, names.teams),
+                at=vote.at,
+            )
+            for vote in activity.veto_votes
+        ),
         bid_amount=record.bid_amount if bids else None,
         moves=_moves(record, names, players),
+    )
+
+
+def _author(topic: ActivityTopic, teams: Mapping[int, Team]) -> Team | None:
+    author = topic.messages[0].author if topic.messages else None
+    return next((team for team in teams.values() if author in team.owner_ids), None)
+
+
+def _settings_row(
+    topic: ActivityTopic, names: _LeagueNames, *, your_team_id: int
+) -> ActivityRow:
+    author = _author(topic, names.teams)
+    changes = (
+        describe_setting(
+            message,
+            team=lambda team_id: (
+                "a team ESPN did not name"
+                if team_id is None
+                else _team_name(team_id, names.teams)
+            ),
+            quote=json.dumps,
+        )
+        for message in topic.messages
+    )
+    at = topic.occurred_at or datetime.min.replace(tzinfo=UTC)
+    return ActivityRow(
+        transaction_id=topic.topic_id,
+        kind="settings",
+        outcome="changed",
+        detail="; ".join(changes),
+        team_id=None if author is None else author.team_id,
+        team_name=None if author is None else author.name,
+        is_yours=author is not None and author.team_id == your_team_id,
+        scoring_period=None,
+        filed_at=at,
+        settled_at=at,
+        due_at=None,
+        accepted_at=None,
+        veto_votes=(),
+        bid_amount=None,
+        moves=(),
     )
 
 
@@ -2088,8 +1959,9 @@ def build_server(
         `espn_get_pending_transactions`, which is the dependable view of that.
 
         `kinds` picks what to show: `add_drop` (a free-agent add, a drop, or
-        both at once), `waiver_claim`, `trade`, `lineup` and `draft`. Left
-        out, it shows the first three. `team_id` keeps the moves that team
+        both at once), `waiver_claim`, `trade`, `settings` (a change to the
+        league's settings), `lineup` and `draft`. Left out, it shows the first
+        four. `team_id` keeps the moves that team
         filed or that took a player to or from it, and `player_id` the moves
         involving that player, which is how to ask what happened to him.
         `transaction_id` finds the one row an id belongs to, whatever its kind:
@@ -2105,7 +1977,9 @@ def build_server(
 
         This is the reading account's history rather than the league's:
         another team's waiver claim is absent while it waits, and appears only
-        once it has run or been withdrawn.
+        once it has run or been withdrawn. A trade between two other teams
+        takes its players and its end from the league's activity feed, as do
+        settings changes, and the feed is read back as far as the history was.
 
         `outcome` is what became of the move. An add or drop, a lineup
         change and a draft pick are `executed` when filed. A waiver claim is
@@ -2113,9 +1987,9 @@ def build_server(
         reason in `detail`; a claim its filer withdrew is `canceled`. A trade
         is `pending` while the offer is unanswered and `accepted` while it
         waits out the league's review, then `executed`, `vetoed`, `declined`
-        by the team it was offered to, or `canceled`, meaning withdrawn by
-        its proposer or lapsed unanswered. Anything else carries ESPN's own
-        status, lowercased.
+        by the team it was offered to, `withdrawn` by its proposer, `lapsed`
+        unanswered, or `canceled` by ESPN before it lapsed. A settings change
+        is `changed`. Anything else carries ESPN's own status, lowercased.
 
         `team_id` and `team_name` are the team that filed it, and `is_yours`
         marks this installation's own, so an offer made to you is another
@@ -2128,6 +2002,14 @@ def build_server(
         claim processes at, or the end of an accepted trade's review, when it
         executes unless a veto ends it first. It is null otherwise, and
         wherever ESPN publishes none.
+
+        `accepted_at` is when a trade was accepted, and `veto_votes` each
+        team's vote to veto it with when it was cast.
+
+        A `settings` row has `detail` naming each setting changed with its
+        old and new value in ESPN's own encoding, and `team_id` and
+        `team_name` for the team of the member who changed it, null where
+        that member holds none. It has no `scoring_period` and no moves.
 
         `bid_amount` is null where this league does not acquire on a budget.
         Where it does, ESPN carries it on every row including a trade, where
@@ -2159,7 +2041,7 @@ def build_server(
             )
         wanted = set(kinds or DEFAULT_ACTIVITY_KINDS)
 
-        def matches(activity: _Activity) -> bool:
+        def matches(activity: Activity) -> bool:
             if transaction_id is not None:
                 return transaction_id == activity.transaction_id or any(
                     record.transaction_id == transaction_id
@@ -2183,8 +2065,17 @@ def build_server(
                 )
             )
 
+        def setting_matches(row: ActivityRow) -> bool:
+            if transaction_id is not None:
+                return row.transaction_id == transaction_id
+            return (
+                "settings" in wanted
+                and player_id is None
+                and (team_id is None or row.team_id == team_id)
+            )
+
         records: dict[str, Transaction] = {}
-        found: list[_Activity] = []
+        found: list[Activity] = []
         for period in range(current, (since_week or 1) - 1, -1):
             for record in await read_transactions(
                 espn, season=season, league_id=league_id, scoring_period=period
@@ -2192,25 +2083,52 @@ def build_server(
                 records[record.transaction_id] = record
             found = [
                 activity
-                for activity in _activities(records.values())
+                for activity in activities(records.values())
                 if matches(activity)
             ]
             if since_week is None and len(found) >= (
                 limit if transaction_id is None else 1
             ):
                 break
-        newest = sorted(
+        settings: list[ActivityRow] = []
+        if wanted & FEED_KINDS or transaction_id is not None:
+            # The feed is read back as far as the history was, so a row from
+            # either covers the same stretch of the season.
+            since = min(
+                (record.proposed_at for record in records.values()), default=None
+            )
+            feed = await read_activity_since(
+                espn, season=season, league_id=league_id, since=since
+            )
+            found = [
+                activity
+                for activity in activities(records.values(), feed)
+                if matches(activity)
+            ]
+            settings = [
+                row
+                for topic in feed
+                if topic.topic_type == SETTINGS_TOPIC
+                and (
+                    since is None or (topic.occurred_at and topic.occurred_at >= since)
+                )
+                and setting_matches(
+                    row := _settings_row(
+                        topic, names, your_team_id=installation.team_id
+                    )
+                )
+            ]
+        shown = sorted(
             found,
             key=lambda activity: activity.settled_at or activity.record.proposed_at,
             reverse=True,
-        )
-        shown = newest[:limit]
+        )[:limit]
         players = await named_players(
             installation,
             names,
             (item.player_id for activity in shown for item in activity.record.items),
         )
-        return tuple(
+        rows = [
             _activity_row(
                 activity,
                 names,
@@ -2219,7 +2137,9 @@ def build_server(
                 bids=league.acquisition.uses_acquisition_budget,
             )
             for activity in shown
-        )
+        ] + settings
+        rows.sort(key=lambda row: row.settled_at or row.filed_at, reverse=True)
+        return tuple(rows[:limit])
 
     async def league_names(
         installation: Installation, *, holders: bool = True

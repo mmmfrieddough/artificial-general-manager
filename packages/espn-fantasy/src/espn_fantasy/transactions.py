@@ -47,6 +47,11 @@ TRADE_ACCEPTED = "TRADE_ACCEPT"
 TRADE_DECLINED = "TRADE_DECLINE"
 """The stage a declined offer's refusal is filed under."""
 
+TRADE_VETO_VOTE = "TRADE_VETO"
+"""The stage a team's vote to veto a trade under review is filed under, one
+record per vote, stamped when it was cast. Every member reads them, a trade's
+outsiders included."""
+
 DRAFT_PICK = "DRAFT"
 """The stage a completed draft pick is filed under."""
 
