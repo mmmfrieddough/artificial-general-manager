@@ -418,7 +418,7 @@ async def _watched(
 ) -> tuple[tuple[Player, ...], Collection[int] | None] | None:
     """The watched players as read now, and who is watched, or nothing where
     they could not be read. Without `pending`, the players it would add are
-    not read and who is watched is unknown, so nobody stops being watched."""
+    not read and who is watched is unknown."""
     where = {"season": installation.season, "league_id": installation.league_id}
     try:
         roster = await read_roster(

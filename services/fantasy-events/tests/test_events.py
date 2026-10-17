@@ -738,8 +738,6 @@ def test_a_row_that_changed_within_the_week_is_announced_from_what_it_was() -> N
 
 
 def test_a_players_first_row_of_a_week_is_news_rather_than_a_change() -> None:
-    # The report starts over each week, so Wednesday's row is the week's first
-    # word on him whatever last week's said, and is the earliest one there is.
     for before in (f"{ADDED}:1:6:full:none", f"{ADDED}:1:unlisted"):
         (change,), _ = reported(weekly(SAT_OUT), [before])
 
@@ -750,7 +748,6 @@ def test_a_players_first_row_of_a_week_is_news_rather_than_a_change() -> None:
 
 
 def test_a_player_the_report_leaves_out_is_recorded_without_a_word() -> None:
-    # A club filing nothing about a player says nothing about his health.
     changes, quiet = reported(weekly(), [f"{ADDED}:1:7:limited:none"])
 
     assert changes == ()

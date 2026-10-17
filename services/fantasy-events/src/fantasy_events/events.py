@@ -569,7 +569,7 @@ def compose(
     report_check: str | None = None,
 ) -> Wake:
     """`report_check` is the scheduled read of the weekly report that found
-    `reports`, kept with them so that a refused delivery reads it again."""
+    `reports`."""
     subjects: dict[str, list[str]] = {
         OFFERS: [one.record.transaction_id for one in offers],
         VOTES: [vote_subject(one.record, one.team_id) for one in votes],

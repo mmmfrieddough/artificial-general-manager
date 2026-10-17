@@ -66,8 +66,6 @@ def test_the_weekly_page_is_not_read_outside_the_season() -> None:
 
 
 def test_the_opening_weeks_reports_are_read_before_its_first_kickoff() -> None:
-    # A Thursday opener's clubs file from the Monday, while every other club
-    # is already practising for the Sunday.
     monday = latest_check(datetime(2026, 9, 7, 23, 30, tzinfo=UTC))
     sunday = latest_check(datetime(2026, 9, 6, 23, 30, tzinfo=UTC))
 
