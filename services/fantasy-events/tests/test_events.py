@@ -10,8 +10,10 @@ from espn_fantasy.activity import parse_activity
 from espn_fantasy.players import parse_players
 from espn_fantasy.teams import parse_teams
 from espn_fantasy.transactions import parse_transactions
+from fantasy_data import InjuryReport, ReportState
 from fantasy_events.events import (
     FEED,
+    INJURY_REPORT,
     OFFERS,
     STATUS,
     VOTES,
@@ -21,11 +23,19 @@ from fantasy_events.events import (
     named_players,
     offers_ended,
     passed_over,
+    report_changes,
     status_changes,
     unannounced,
     under_review,
     veto_votes,
     watched_in,
+)
+from fantasy_state import (
+    AvailabilityAuthority,
+    GameDesignation,
+    PracticeParticipation,
+    SourceAttribution,
+    WeeklyInjuryReport,
 )
 from league_feed import (
     DRAFT_DATE_CHANGED,
@@ -639,3 +649,121 @@ def test_a_token_this_project_does_not_read_is_shown_as_espn_wrote_it() -> None:
     text = compose((), statuses=(change,), seen_at=SEEN_AT, names=NAMES).message
 
     assert ': no designation → ESPN token "PROBABLE"' in text
+
+
+def report_row(
+    practice: PracticeParticipation,
+    designation: GameDesignation,
+    *,
+    week: int = 7,
+    name: str = "Garrett Wilson",
+    club: str = "NYJ",
+    position: str = "WR",
+    injury: str | None = "Ankle",
+) -> WeeklyInjuryReport:
+    return WeeklyInjuryReport(
+        season=2026,
+        week=week,
+        team=club,
+        player_name=name,
+        participation=practice,
+        designation=designation,
+        source=SourceAttribution(
+            provider="nfl.com",
+            authority=AvailabilityAuthority.OFFICIAL_WEEKLY,
+            observed_at=SEEN_AT,
+        ),
+        position=position,
+        injury=injury,
+    )
+
+
+def weekly(
+    *rows: WeeklyInjuryReport, state: ReportState = ReportState.PUBLISHED
+) -> InjuryReport:
+    return InjuryReport(
+        season=2026,
+        week=7,
+        state=state,
+        observed_at=SEEN_AT,
+        age=0.0,
+        rows=rows,
+        teams_awaited=(),
+        clubs=frozenset({"NYJ", "DAL"}),
+    )
+
+
+LIMITED = report_row(PracticeParticipation.LIMITED, GameDesignation.NONE)
+SAT_OUT = report_row(
+    PracticeParticipation.DID_NOT_PARTICIPATE, GameDesignation.QUESTIONABLE
+)
+
+
+def reported(
+    report: InjuryReport, seen: list[str]
+) -> tuple[tuple[Any, ...], tuple[str, ...]]:
+    return report_changes(
+        report, [wilson(None)], seen, watched={ADDED}, clubs=NAMES.pro_teams
+    )
+
+
+def test_a_players_first_report_row_is_kept_without_being_announced() -> None:
+    changes, quiet = reported(weekly(LIMITED), [])
+
+    assert changes == ()
+    assert quiet == (f"{ADDED}:1:7:limited:none",)
+
+
+def test_a_row_that_changed_within_the_week_is_announced_from_what_it_was() -> None:
+    (change,), quiet = reported(weekly(SAT_OUT), [f"{ADDED}:1:7:limited:none"])
+
+    wake = compose((), reports=(change,), seen_at=SEEN_AT, names=NAMES)
+
+    assert quiet == ()
+    assert wake.subjects == {
+        INJURY_REPORT: (f"{ADDED}:2:7:did_not_participate:questionable",)
+    }
+    assert "INJURY REPORT (NFL.com), week 7, seen" in wake.message
+    assert (
+        '"Garrett Wilson" (WR, NYJ, 4683243): limited practice, no designation'
+        ' → did not practice, questionable ("Ankle")'
+    ) in wake.message
+
+
+def test_a_players_first_row_of_a_week_is_news_rather_than_a_change() -> None:
+    # The report starts over each week, so Wednesday's row is the week's first
+    # word on him whatever last week's said, and is the earliest one there is.
+    for before in (f"{ADDED}:1:6:full:none", f"{ADDED}:1:unlisted"):
+        (change,), _ = reported(weekly(SAT_OUT), [before])
+
+        text = compose((), reports=(change,), seen_at=SEEN_AT, names=NAMES).message
+
+        assert ': did not practice, questionable ("Ankle")' in text
+        assert "→" not in text
+
+
+def test_a_player_the_report_leaves_out_is_recorded_without_a_word() -> None:
+    # A club filing nothing about a player says nothing about his health.
+    changes, quiet = reported(weekly(), [f"{ADDED}:1:7:limited:none"])
+
+    assert changes == ()
+    assert quiet == (f"{ADDED}:2:unlisted",)
+
+
+def test_a_name_the_report_cannot_settle_on_one_row_is_left_as_it_was() -> None:
+    namesakes = weekly(
+        report_row(
+            PracticeParticipation.FULL, GameDesignation.NONE, club="DAL", position="WR"
+        ),
+        report_row(
+            PracticeParticipation.FULL, GameDesignation.NONE, club="NYJ", position="CB"
+        ),
+    )
+
+    assert reported(namesakes, [f"{ADDED}:1:7:limited:none"]) == ((), ())
+
+
+def test_a_report_not_yet_published_for_the_week_says_nothing() -> None:
+    unpublished = weekly(state=ReportState.NOT_PUBLISHED)
+
+    assert reported(unpublished, [f"{ADDED}:1:7:limited:none"]) == ((), ())

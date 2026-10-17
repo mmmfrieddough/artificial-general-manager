@@ -301,8 +301,7 @@ Responsibilities:
   it does not call MCP;
 - poll the league activity feed, the owner's pending transactions and
   transaction history, the league status, and the ESPN status of watched
-  players, and read NFL.com's weekly injury report and game-day inactives at
-  their scheduled checks;
+  players, and read NFL.com's weekly injury report at its scheduled checks;
 - compare watched state and manage activity cursors;
 - write what each poll found as one labelled-text message;
 - deliver events directly to OpenClaw Gateway with `chat.send`;
@@ -311,10 +310,7 @@ Responsibilities:
   keep event cursors/delivery checkpoints in SQLite;
 - watch ESPN's live games feed while a game could be ending, and keep each
   game's players' projected roles for the coming weeks as it ends, which the
-  projection freshness check compares against;
-- retain the last complete game-scoped inactive snapshot needed for exact
-  published/addition/correction events, with a bounded current-state fallback
-  when prior state is unavailable; and
+  projection freshness check compares against; and
 - avoid repeated unchanged notifications.
 
 Events monitors only source surfaces required by defined event logic. It does
@@ -1480,20 +1476,18 @@ around 4:15 p.m., 5:30 p.m., and 7:00 p.m. Eastern. Its normalized table
 content is hashed. The runtime does not encode every practice-report
 day/deadline permutation for this small request count.
 
-The current inactive publication is initially refreshed around 95, 85, and 75
-minutes before each distinct kickoff already present in canonical game state.
-Shared refresh coordination coalesces identical requests. The parser retains
-all source rows, while canonical hard availability requires sufficient identity
-evidence. Snapshot comparison occurs only within the same game scope. Empty,
-partial, stale, rolled-over, or malformed content preserves the last good state
-and degrades source health rather than producing false activation.
+The current inactive publication is read when a turn's reference is assembled
+or a tool asks for it, and wakes nothing (ADR 0103). Shared refresh
+coordination coalesces identical requests. The parser retains all source rows,
+while canonical hard availability requires sufficient identity evidence. A list
+applies only to games in the week it is read for, and a list not found, partial
+or malformed is unknown rather than activation.
 
 The current reference automatically renders a compact game/team-grouped
 inactive block, including defensive and special-teams rows, alongside other
 non-normal availability. This uses existing canonical/source state rather than
 a manual watchlist, workflow-specific registration, or inspection of model
-output. Events name exact changed games/rows when a reliable diff exists and
-fall back to a bounded current-state event only when prior state is missing.
+output.
 
 The sources do not establish daily practice progression, a publication
 timestamp, or historical inactive coverage. ESPN general reads are scoped to

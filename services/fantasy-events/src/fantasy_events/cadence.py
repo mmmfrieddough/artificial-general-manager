@@ -1,91 +1,58 @@
-"""At what clock times each NFL.com source is read.
+"""At what clock times NFL.com's weekly injury report is read, and for which
+week.
 
-Neither NFL.com page announces a publication schedule, so every offset below is
-a conservative choice rather than a measured one, and a season of running is
-what corrects them.
+The page announces no publication schedule, so the times below are a
+conservative choice rather than a measured one, and a season of running is what
+corrects them.
 """
 
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from enum import Enum, auto
 from zoneinfo import ZoneInfo
 
 from espn_fantasy import NflGame, NflSeasonSchedule
 
 PUBLICATION_ZONE = ZoneInfo("America/New_York")
-"""Both NFL.com pages publish against Eastern time."""
-
-
-class MonitoredSource(Enum):
-    """A source the service reads on a schedule of its own."""
-
-    WEEKLY_INJURY_REPORT = auto()
-    CURRENT_INACTIVES = auto()
-
+"""The page publishes against Eastern time."""
 
 WEEKLY_REPORT_CHECKS: tuple[time, ...] = (time(16, 15), time(17, 30), time(19, 0))
 """Eastern times bracketing the afternoon the report has been seen to publish
 in."""
 
-INACTIVE_LEADS: tuple[timedelta, ...] = (
-    timedelta(minutes=95),
-    timedelta(minutes=85),
-    timedelta(minutes=75),
-)
-"""Publication lands around ninety minutes ahead of kickoff, and three reads
-bracket that."""
 
-
-@dataclass(frozen=True, slots=True)
-class ScheduledCheck:
-    source: MonitoredSource
-    at: datetime
-    kickoff: datetime | None
-    """The kickoff an inactive check leads. Nothing on a weekly-report check."""
-
-
-def scheduled_checks(
+def weekly_report_checks(
     *, start: datetime, end: datetime, schedule: NflSeasonSchedule
-) -> tuple[ScheduledCheck, ...]:
-    """Every fixed-time NFL.com check falling in `[start, end)`, in firing order.
+) -> tuple[datetime, ...]:
+    """Every weekly-report check falling in `[start, end)`, in firing order.
 
-    The whole season rather than one week of it: the weekly page's own bounds
-    are the first and last kickoff in what it is given, so a week would stop
-    the reads at that week's edges.
+    The whole season rather than one week of it: the page's own bounds are the
+    first and last kickoff in what it is given, so a week would stop the reads
+    at that week's edges.
     """
     kickoffs = _scheduled_kickoffs(schedule.games.values())
-    checks = [
-        ScheduledCheck(
-            source=MonitoredSource.WEEKLY_INJURY_REPORT,
-            at=datetime.combine(day, at, PUBLICATION_ZONE),
-            kickoff=None,
-        )
+    checks = (
+        datetime.combine(day, at, PUBLICATION_ZONE)
         for day in _game_week_days(start, end, kickoffs)
         for at in WEEKLY_REPORT_CHECKS
-    ]
-    checks += [
-        ScheduledCheck(
-            source=MonitoredSource.CURRENT_INACTIVES, at=kickoff - lead, kickoff=kickoff
-        )
-        for kickoff in kickoffs
-        for lead in INACTIVE_LEADS
-    ]
-    return tuple(
-        sorted(
-            (check for check in checks if start <= check.at < end),
-            key=lambda check: (check.at, check.source.value),
-        )
     )
+    return tuple(sorted(check for check in checks if start <= check < end))
+
+
+def report_week(at: datetime, schedule: NflSeasonSchedule) -> int | None:
+    """The week whose report is being filed at `at`: that of the next game to
+    kick off, since a club files for the game it is preparing for. Nothing once
+    the last scheduled game has started."""
+    ahead = [
+        (game.kickoff, game.scoring_period)
+        for game in schedule.games.values()
+        if game.kickoff is not None and game.kickoff > at
+    ]
+    return min(ahead)[1] if ahead else None
 
 
 def _scheduled_kickoffs(games: Iterable[NflGame]) -> tuple[datetime, ...]:
-    """The distinct instants ESPN has actually set a kickoff for.
-
-    Distinct instants rather than games, because one read of the page covers
-    every game kicking off together. A game the NFL has not slotted carries no
-    kickoff at all.
-    """
+    """The distinct instants ESPN has actually set a kickoff for. A game the
+    NFL has not slotted carries no kickoff at all."""
     return tuple(sorted({game.kickoff for game in games if game.kickoff is not None}))
 
 

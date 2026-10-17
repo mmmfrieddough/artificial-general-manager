@@ -1363,7 +1363,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 ### 5.7 Events and notifications
 
 - A long-running watcher wakes the agent for these, and nothing else (ADR 0076,
-  ADR 0089):
+  ADR 0089, ADR 0103):
   - a player added or dropped by any team, the owner's included, read from the
     league activity feed. Claims a waiver run granted are not among them; the
     check scheduled after the run reviews what it did;
@@ -1375,16 +1375,14 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   - an ESPN status change for a watched player, read every poll. A watched
     player is one the owner holds, one on either side of a pending trade the
     owner is party to, or the target of the owner's pending claim;
-  - a designation or practice-participation change for a watched player in
-    NFL.com's weekly injury report, read at fixed afternoon checks in game
-    weeks;
-  - a watched player declared inactive, or active while questionable, in
-    NFL.com's game-day inactives, read at fixed times before each kickoff;
+  - a watched player's row in NFL.com's weekly injury report, new that week
+    or with its designation or practice participation changed, read at fixed
+    afternoon checks in game weeks;
   - ESPN refusing the stored credentials, and accepting them again.
-- Lineup changes, trade offers between two other teams, player
-  news, editorial content and in-game plays wake nothing. Weather, betting,
-  independent projection, social reporting, Sleeper, and nflverse feeds are not
-  planned runtime inputs.
+- Lineup changes, trade offers between two other teams, game-day
+  inactives, player news, editorial content and in-game plays wake nothing.
+  Weather, betting, independent projection, social reporting, Sleeper, and
+  nflverse feeds are not planned runtime inputs.
 - Comparing watched state must emit no event when nothing it watches has changed.
 - Activity entries should be processed oldest-unseen-first using a stable source ID when available or a stable normalized hash otherwise.
 - An event is labelled text in the reference's format, naming what changed
@@ -1427,21 +1425,6 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   recovery confirmation and allow the MCP adapter and Fantasy Events to use
   the new atomic bundle without requiring an OpenClaw, MCP, or event-service
   restart.
-- Current-inactive monitoring must compare only complete
-  snapshots within the same season/week/game scope. The first usable snapshot
-  may emit the applicable published rows; a later complete snapshot emits exact
-  added, removed, or corrected rows when source completeness makes that
-  inference safe. Missing prior state falls back to a bounded current-state
-  event with `change_details_unavailable`.
-- A current-inactive event must name the affected game and
-  changed source/player rows when a reliable diff exists, then instruct the
-  agent to reload authoritative state. It must not substitute a generic event
-  merely to avoid ordinary snapshot comparison, and it must not embed
-  replacement analysis.
-- Invalid current-inactive input must preserve the last good
-  snapshot, mark source health degraded, and avoid false removals or mass
-  activation. An explicit same-game official correction may supersede the
-  earlier source fact.
 
 ### 5.8 Scheduling
 
