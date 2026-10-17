@@ -549,6 +549,61 @@ def test_a_trade_carries_no_winning_bid() -> None:
     assert "winning bid 0" not in block
 
 
+def _outstanding_lines(*pending: Transaction) -> list[str]:
+    body = render(replace(snapshot(), pending=pending))
+    start = body.index("OUTSTANDING TRANSACTIONS")
+    return body[start : body.index("\n\n", start)].split("\n")[1:]
+
+
+def test_a_pending_offer_and_claim_each_carry_their_own_clock() -> None:
+    """Without them, an offer with six hours left reads the same as one with
+    forty, and a claim that runs tonight the same as one days away."""
+    offer = replace(
+        filed(
+            "offer",
+            move(14, action="TRADE", sender=2, receiver=1),
+            stage="TRADE_PROPOSAL",
+            status="PENDING",
+            team_id=2,
+        ),
+        expires_at=datetime(2026, 9, 26, 13, 30, tzinfo=UTC),
+    )
+    claim = filed(
+        "claim",
+        move(11),
+        stage="WAIVER",
+        status="PENDING",
+        processed_at=datetime(2026, 9, 25, 7, 0, tzinfo=UTC),
+    )
+
+    offer_line, claim_line = _outstanding_lines(offer, claim)
+
+    assert "offer lapses Sat 2026-09-26 13:30 UTC" in offer_line
+    assert "processing scheduled" not in offer_line
+    assert "processing scheduled Fri 2026-09-25 07:00 UTC" in claim_line
+    assert "lapses" not in claim_line
+
+
+def test_an_accepted_trade_does_not_carry_the_offer_s_lapse() -> None:
+    """ESPN copies the offer's expiry onto the accepted record, where it reads
+    as a trade that can still fall through on a day it cannot."""
+    accepted = replace(
+        filed(
+            "accepted",
+            move(14, action="TRADE", sender=2, receiver=1),
+            stage="TRADE_ACCEPT",
+            status="PENDING",
+            processed_at=datetime(2026, 9, 29, 7, 0, tzinfo=UTC),
+        ),
+        expires_at=datetime(2026, 9, 26, 13, 30, tzinfo=UTC),
+    )
+
+    (line,) = _outstanding_lines(accepted)
+
+    assert "lapses" not in line
+    assert "processing scheduled Tue 2026-09-29 07:00 UTC" in line
+
+
 def test_no_block_at_all_where_the_history_was_never_read() -> None:
     assert "MATERIAL EVENTS" not in render(snapshot())
 

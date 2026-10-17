@@ -26,6 +26,7 @@ from espn_fantasy import (
     Transaction,
     TransactionItem,
 )
+from espn_fantasy.transactions import TRADE_OFFER
 from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
 from fantasy_engine import (
     SCHEDULE_FORMULA_VERSION,
@@ -652,10 +653,19 @@ def _transaction_line(
     # Zero is a bid a league with no minimum accepts, so what decides whether
     # to show one is the league's own budget setting rather than the amount.
     bid = f", bid {transaction.bid_amount}" if bids else ""
+    deadlines = ""
+    # An accepted trade's records inherit the offer's expiry, which no longer
+    # applies once it was answered.
+    if transaction.stage == TRADE_OFFER and transaction.expires_at is not None:
+        deadlines += f", offer lapses {_when(transaction.expires_at)}"
+    # ESPN's run starts at this instant and decides the claim some minutes
+    # into it, so it is a schedule rather than the moment of the outcome.
+    if transaction.processed_at is not None:
+        deadlines += f", processing scheduled {_when(transaction.processed_at)}"
     return (
         f"{transaction.stage} filed by {_team_name(teams, transaction.team_id)}"
         f" {_when(transaction.proposed_at)}"
-        f" for scoring period {transaction.scoring_period}{bid}:"
+        f" for scoring period {transaction.scoring_period}{bid}{deadlines}:"
         f" {moves or 'no items'}"
     )
 
