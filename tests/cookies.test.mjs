@@ -44,13 +44,13 @@ test("the stored message carries what ESPN did in place of the value", async () 
   await installFromMessage(async () => ({ status: "invalid", detail: "ESPN refused the pair", league: null }), silent)({ content: `${SWID} ${value}` });
   const stored = maskMessage({ role: "user", content: `my cookies: ${SWID} ${value}` });
   assert.ok(!stored.content.includes(value));
-  assert.match(stored.content, /ESPN refused the pair/);
+  assert.match(stored.content, /do not work.*ESPN refused the pair/);
 });
 
 test("a value with no SWID beside it is withheld and not installed", async () => {
   const value = fresh();
   await installFromMessage(async () => assert.fail("nothing to install"), silent)({ content: value });
-  assert.match(maskMessage({ role: "user", content: value }).content, /not installed: no SWID/);
+  assert.match(maskMessage({ role: "user", content: value }).content, /not saved: no SWID/);
 });
 
 test("an install that never finishes is withheld as no evidence about the pair", async () => {
@@ -60,7 +60,7 @@ test("an install that never finishes is withheld as no evidence about the pair",
   }, silent)({ content: `${SWID} ${value}` });
   const stored = maskMessage({ role: "user", content: `${SWID} ${value}` }).content;
   assert.ok(!stored.includes(value));
-  assert.match(stored, /not installed/);
+  assert.match(stored, /could not be checked/);
 });
 
 test("a value the dispatch hook never saw is still withheld", () => {

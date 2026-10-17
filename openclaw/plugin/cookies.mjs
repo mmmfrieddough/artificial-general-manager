@@ -37,14 +37,14 @@ export function findPair(text) {
 // What the agent reads in place of the value, so a later turn replaying the
 // message is told the same thing.
 export function placeholder(outcome) {
-  if (!outcome) return "[espn_s2 withheld: not installed]";
+  if (!outcome) return "[espn_s2 withheld: these cookies were not checked, so they were not saved]";
   const { status, detail, league } = outcome;
   if (status === "valid" && league) {
-    return `[espn_s2 withheld: ESPN accepted the pair and it is installed, connecting ${league.team_name} in ${league.league_name}]`;
+    return `[espn_s2 withheld: these cookies work and are saved, connecting ${league.team_name} in ${league.league_name}]`;
   }
-  if (status === "valid") return "[espn_s2 withheld: ESPN accepted the pair and it is installed; no league is bound yet]";
-  if (status === "invalid") return `[espn_s2 withheld: ESPN refused the pair, so the installed one is unchanged: ${detail}]`;
-  return `[espn_s2 withheld: not installed: ${detail}]`;
+  if (status === "valid") return "[espn_s2 withheld: these cookies work and are saved; no league is bound yet]";
+  if (status === "invalid") return `[espn_s2 withheld: these cookies do not work, so they were not saved: ${detail}]`;
+  return `[espn_s2 withheld: these cookies could not be checked, so they were not saved: ${detail}]`;
 }
 
 function maskText(text) {

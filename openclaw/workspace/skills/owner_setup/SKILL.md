@@ -12,7 +12,7 @@ Nothing records how far an earlier pass got, because the connection itself is th
 
 ## Procedure
 
-1. Ask ESPN where the connection stands, before anything else and on every run. The answer routes the rest:
+1. Where the owner's message carries cookies, start at step 3: what replaced `espn_s2` is the answer, and the connection status cannot give it, since cookies that do not work are never saved. Otherwise ask ESPN where the connection stands, before anything else. The answer routes the rest:
 
    - **Connected.** Go to step 6.
    - **Nothing configured.** The detail says which half is missing. No credentials starts at step 2. No league means the cookies are already installed, so do not ask for them again: start at step 4.
@@ -27,7 +27,7 @@ Nothing records how far an earlier pass got, because the connection itself is th
 
    Ask for both values in one message here, in whatever form the owner pastes them. They are checked with ESPN and installed before your turn starts, so neither value ever reaches you: the message reaches you with `espn_s2` replaced by what ESPN made of the pair. End the turn once the owner knows what to send.
 
-3. Read what replaced `espn_s2` in the owner's message. An accepted pair with no league bound goes on to step 4, and where a league is already bound the run ends at step 6, since a replacement leaves the binding alone. A refusal means the copy was stale or incomplete and a fresh one fixes it, unless it says the pair owns a different team than this installation manages, which is the dead end above rather than a bad copy. A pair that was not installed says why; ask again for what it names.
+3. What replaced `espn_s2` in the owner's message says whether the cookies work. They were checked before your turn, so there is nothing for you to install. Cookies that work, with no league bound, go on to step 4; where a league is already bound the run ends at step 6, since a replacement leaves the binding alone. Cookies that do not work need a fresh copy, and since ESPN judges the pair on `espn_s2` alone, that is the value to copy again, unless the reason says they own a different team than this installation manages, which is the dead end above rather than a bad copy. Cookies that could not be checked say why: an `espn_s2` with no `SWID` beside it needs both sent together, and an ESPN that gave no answer is no evidence the cookies are wrong, so say so rather than sending the owner back to the browser.
 
 4. Ask which leagues the pair can see, and group the entries by league.
 
