@@ -249,6 +249,20 @@ def test_half_an_installation_is_not_configured(
     assert answer["league"] is None
 
 
+def test_an_installed_pair_with_no_league_says_the_cookies_are_in(
+    files: tuple[Path, Path],
+) -> None:
+    # Where setup stops between the cookies and the league, this is all the
+    # next turn has to go on.
+    _, credentials = files
+    credentials.write_text(json.dumps(INSTALLED))
+
+    answer = structured(build(espn()), "espn_get_auth_status")
+
+    assert answer["status"] == "not_configured"
+    assert "cookies are installed" in answer["detail"]
+
+
 @pytest.mark.usefixtures("connected")
 def test_a_connected_installation_reports_what_espn_answers() -> None:
     answer = structured(build(espn()), "espn_get_auth_status")

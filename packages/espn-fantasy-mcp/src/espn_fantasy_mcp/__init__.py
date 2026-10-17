@@ -1531,10 +1531,19 @@ def build_server(
         """
         try:
             credentials = read_credentials()
-            installation = read_installation()
         except NotConfigured as absent:
             return ConnectionStatus(
                 status="not_configured", detail=absent.detail, league=None
+            )
+        try:
+            installation = read_installation()
+        except NotConfigured as absent:
+            # Read alone, a missing league looks like a missing connection and
+            # sends the owner back for cookies that are already installed.
+            return ConnectionStatus(
+                status="not_configured",
+                detail=f"the ESPN cookies are installed, but {absent.detail}",
+                league=None,
             )
         # The adapter's own client, so repeated status calls answer under the
         # request budget and the cooldown that stop this knocking at an ESPN
