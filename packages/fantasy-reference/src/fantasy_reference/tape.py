@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from enum import Enum
 
 from espn_fantasy import ActivityTopic, Transaction
-from espn_fantasy.activity import SETTINGS_TOPIC
+from espn_fantasy.activity import settings_changes
 from espn_fantasy.league_activity import Activity, activities
 
 WINDOW = timedelta(days=14)
@@ -102,10 +102,8 @@ def material(
             omitted[reason] += 1
     kept.extend(
         (topic.occurred_at, topic.topic_id, topic)
-        for topic in feed
-        if topic.topic_type == SETTINGS_TOPIC
-        and topic.occurred_at is not None
-        and topic.occurred_at >= since
+        for topic in settings_changes(feed, since=since)
+        if topic.occurred_at is not None
     )
     # The cap keeps the newest, so this sort decides which events survive it.
     # One nightly run stamps every claim it decided alike, and the id breaks

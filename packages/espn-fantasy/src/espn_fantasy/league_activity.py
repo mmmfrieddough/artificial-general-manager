@@ -43,6 +43,8 @@ drop with no add, which is an `add_drop`."""
 FAILED_PREFIX = "FAILED"
 """What every status ESPN gives a claim that did not go through starts with."""
 
+_TRADE_EVENTS = frozenset({ACCEPTED, TRADE_EXECUTED, *VETOED})
+
 _ONE_ACT = timedelta(seconds=2)
 """How far apart an acceptance's record and its feed message can be stamped.
 One act writes both, the message tens of milliseconds after the record."""
@@ -178,48 +180,55 @@ def _trade(
         for answer in answers
         if answer.stage == TRADE_VETO_VOTE
     )
-    withdrawals = answered(TRADE_OFFER, CANCELED)
+
+    def row(
+        outcome: str,
+        *,
+        settled_at: datetime | None = None,
+        due_at: datetime | None = None,
+    ) -> Activity:
+        return Activity(
+            transaction_id=transaction_id,
+            kind="trade",
+            record=offer,
+            outcome=outcome,
+            settled_at=settled_at,
+            due_at=due_at,
+            accepted_at=accepted_at,
+            veto_votes=votes,
+        )
+
     final = (
         ("executed", answered(TRADE_ACCEPTED, EXECUTED)),
         # One vote is not a veto where the league needs several; the canceled
         # acceptance ESPN writes is what marks the trade ended.
         ("vetoed", answered(TRADE_ACCEPTED, CANCELED)),
         ("declined", [answer for answer in answers if answer.stage == TRADE_DECLINED]),
-        # The mirror a decline writes is this same record, so it reads as a
-        # withdrawal only where no decline stands beside it.
-        (offer_ending(withdrawals[0]) if withdrawals else "withdrawn", withdrawals),
     )
     for outcome, deciding in final:
         if deciding:
-            return Activity(
-                transaction_id=transaction_id,
-                kind="trade",
-                record=offer,
-                outcome=outcome,
-                settled_at=max(happened_at(answer) for answer in deciding),
-                accepted_at=accepted_at,
-                veto_votes=votes,
-            )
+            return row(outcome, settled_at=max(map(happened_at, deciding)))
+    # The mirror a decline writes is this same record, so it reads as a
+    # withdrawal or a lapse only where no decline stands beside it.
+    withdrawals = answered(TRADE_OFFER, CANCELED)
+    if withdrawals:
+        return row(
+            offer_ending(withdrawals[0]),
+            settled_at=max(map(happened_at, withdrawals)),
+        )
     # Anything else answers a trade waiting out its review: its acceptance, the
     # one record ESPN writes with no status, or a vote cast on it, whose own
     # EXECUTED says only that the vote was cast.
     if answers:
-        return Activity(
-            transaction_id=transaction_id,
-            kind="trade",
-            record=offer,
-            outcome="accepted",
+        return row(
+            "accepted",
             due_at=(
                 acceptances[-1].processed_at or offer.processed_at
                 if acceptances
                 else None
             ),
-            accepted_at=accepted_at,
-            veto_votes=votes,
         )
-    return Activity(
-        transaction_id=transaction_id, kind="trade", record=offer, outcome="pending"
-    )
+    return row("pending")
 
 
 def _activity(
@@ -266,21 +275,18 @@ def _feed_trades(feed: Iterable[ActivityTopic]) -> list[_FeedTrade]:
     trades: list[_FeedTrade] = []
     for topic in feed:
         messages = [
-            message
-            for message in topic.messages
-            if message.event == ACCEPTED
-            or message.event == TRADE_EXECUTED
-            or message.event in VETOED
+            message for message in topic.messages if message.event in _TRADE_EVENTS
         ]
-        if not messages or messages[0].event is None:
+        if not messages:
             continue
-        at = messages[0].occurred_at or topic.occurred_at
-        if at is None:
+        first = messages[0]
+        at = first.occurred_at or topic.occurred_at
+        if first.event is None or at is None:
             continue
         trades.append(
             _FeedTrade(
                 at=at,
-                event=messages[0].event,
+                event=first.event,
                 items=tuple(
                     TransactionItem(
                         player_id=message.target_id,

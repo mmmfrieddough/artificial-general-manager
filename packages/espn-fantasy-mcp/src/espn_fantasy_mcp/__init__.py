@@ -73,10 +73,10 @@ from espn_fantasy import (
     stat_name,
 )
 from espn_fantasy.activity import (
-    SETTINGS_TOPIC,
     ActivityTopic,
     author_team,
     describe_setting,
+    settings_changes,
 )
 from espn_fantasy.league_activity import Activity, activities
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
@@ -1157,11 +1157,7 @@ def _settings_row(
     changes = (
         describe_setting(
             message,
-            team=lambda team_id: (
-                "a team ESPN did not name"
-                if team_id is None
-                else _team_name(team_id, names.teams)
-            ),
+            team=lambda team_id: _team_name(team_id, names.teams),
             quote=json.dumps,
         )
         for message in topic.messages
@@ -2109,12 +2105,8 @@ def build_server(
             ]
             settings = [
                 row
-                for topic in feed
-                if topic.topic_type == SETTINGS_TOPIC
-                and (
-                    since is None or (topic.occurred_at and topic.occurred_at >= since)
-                )
-                and setting_matches(
+                for topic in settings_changes(feed, since=since)
+                if setting_matches(
                     row := _settings_row(
                         topic, names, your_team_id=installation.team_id
                     )

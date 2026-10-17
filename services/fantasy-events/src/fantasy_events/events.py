@@ -469,7 +469,12 @@ def _line(change: Change, names: Names) -> str:
     when = "" if change.at is None else f"{_when(change.at)} "
     first = change.messages[0]
     if change.kind == SETTINGS:
-        settings = "; ".join(_setting(message, names) for message in change.messages)
+        settings = "; ".join(
+            describe_setting(
+                message, team=lambda team_id: _team(names, team_id), quote=_text
+            )
+            for message in change.messages
+        )
         return f"{when}league settings changed by {_author(names, first)}: {settings}"
     trade = ", ".join(
         _traded(names, message.target_id, message.from_team_id, message.to_team_id)
@@ -561,12 +566,6 @@ def _record_trade(record: Transaction, names: Names) -> str:
     return ", ".join(
         _traded(names, item.player_id, item.from_team_id, item.to_team_id)
         for item in record.items
-    )
-
-
-def _setting(message: ActivityMessage, names: Names) -> str:
-    return describe_setting(
-        message, team=lambda team_id: _team(names, team_id), quote=_text
     )
 
 

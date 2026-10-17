@@ -893,13 +893,7 @@ def _author(topic: ActivityTopic, teams: Sequence[Team] | None) -> str:
 def _settings_line(topic: ActivityTopic, teams: Sequence[Team] | None) -> str:
     changes = "; ".join(
         describe_setting(
-            message,
-            team=lambda team_id: (
-                "a team ESPN did not name"
-                if team_id is None
-                else _team_name(teams, team_id)
-            ),
-            quote=_text,
+            message, team=lambda team_id: _team_name(teams, team_id), quote=_text
         )
         for message in topic.messages
     )

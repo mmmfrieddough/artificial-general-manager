@@ -107,9 +107,6 @@ class Transaction:
     """The filing member's SWID. Nothing on a draft pick, which carries no
     member at all, and nothing where ESPN's own job filed the record."""
 
-    filed_by_league_processor: bool
-    """Whether ESPN's nightly job wrote this rather than a person."""
-
     stage: str
     """ESPN's transaction `type` token, which names the stage the view being
     read is showing rather than a property of the transaction: one id reports
@@ -203,7 +200,6 @@ def _item(payload: Mapping[str, Any]) -> TransactionItem:
 
 def _transaction(payload: Mapping[str, Any]) -> Transaction:
     member = payload.get("memberId")
-    filed_by_processor = member == LEAGUE_PROCESSOR_MEMBER
     proposed_at = _instant(payload["proposedDate"])
     if proposed_at is None:
         raise ValueError("transaction without a proposed date")
@@ -211,8 +207,7 @@ def _transaction(payload: Mapping[str, Any]) -> Transaction:
     return Transaction(
         transaction_id=payload["id"],
         team_id=payload["teamId"],
-        member_id=None if filed_by_processor else member,
-        filed_by_league_processor=filed_by_processor,
+        member_id=None if member == LEAGUE_PROCESSOR_MEMBER else member,
         stage=payload["type"],
         status=payload.get("status"),
         execution_type=payload["executionType"],

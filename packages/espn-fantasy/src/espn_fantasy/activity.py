@@ -180,7 +180,8 @@ EVENT_NAMES: Mapping[int, str] = {
 it leaves out, each a post into league chat."""
 
 ADDED = "TRANSACTION_FREEAGENT_ADD"
-DROPPED = frozenset({"TRANSACTION_FREEAGENT_DROP", "TRANSACTION_ROSTER_DROP"})
+_ROSTER_DROP = "TRANSACTION_ROSTER_DROP"
+DROPPED = frozenset({"TRANSACTION_FREEAGENT_DROP", _ROSTER_DROP})
 """A drop beside an add, and a drop alone."""
 
 OFFERED = frozenset({"TRANSACTION_TRADE_PROPOSAL", "TRANSACTION_TRADE_PROPOSAL_TRADE"})
@@ -194,7 +195,6 @@ TRADE_EXECUTED = "TRANSACTION_TRADE_PROCESSED_TRADE"
 """A trade executing, whether its review ended or the league manager upheld it.
 One message per player it moves."""
 
-_ROSTER_DROP = "TRANSACTION_ROSTER_DROP"
 DRAFT_DATE = "DRAFT_SETTINGS_DATE_CHANGE"
 TEAM_DIVISION = "TEAM_DIVISION_CHANGE"
 
@@ -305,6 +305,21 @@ def activity_filter(*, limit: int, offset: int) -> dict[str, Any]:
     }
 
 
+def settings_changes(
+    feed: Iterable[ActivityTopic], *, since: datetime | None
+) -> tuple[ActivityTopic, ...]:
+    """The feed's settings changes, from `since` on where it names one."""
+    return tuple(
+        topic
+        for topic in feed
+        if topic.topic_type == SETTINGS_TOPIC
+        and (
+            since is None
+            or (topic.occurred_at is not None and topic.occurred_at >= since)
+        )
+    )
+
+
 def author_team(message: ActivityMessage, teams: Iterable[Team]) -> Team | None:
     """The team of the member who wrote `message`, or nothing for a member who
     holds none and for ESPN's own jobs."""
@@ -314,7 +329,7 @@ def author_team(message: ActivityMessage, teams: Iterable[Team]) -> Team | None:
 def describe_setting(
     message: ActivityMessage,
     *,
-    team: Callable[[int | None], str],
+    team: Callable[[int], str],
     quote: Callable[[str], str],
 ) -> str:
     """One changed setting as a line of text. `team` names the team a division
@@ -324,7 +339,12 @@ def describe_setting(
     if message.event == TEAM_DIVISION:
         # This one names the team moved, by id and by abbreviation, and the
         # division it moved to.
-        return f"{name}: {team(message.target_id)} to division {message.value}"
+        moved = (
+            "a team ESPN did not name"
+            if message.target_id is None
+            else team(message.target_id)
+        )
+        return f"{name}: {moved} to division {message.value}"
     previous, value = message.previous_value, message.value
     if message.event == DRAFT_DATE:
         previous, value = _instant_text(previous), _instant_text(value)

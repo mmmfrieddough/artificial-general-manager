@@ -449,16 +449,16 @@ async def read_recent_activity(
     return _parsed(ACTIVITY, answer.payload, parse_activity)
 
 
-async def read_activity_since(
+async def read_activity_until(
     http: EspnHttpClient,
     *,
     season: int,
     league_id: int,
-    since: datetime | None,
+    reached: Callable[[Sequence[ActivityTopic]], bool],
     max_age: float = DEFAULT_MAX_AGE,
 ) -> tuple[ActivityTopic, ...]:
-    """The feed back to `since`, or all of it where that is nothing, newest
-    first and a page at a time. The last page read can reach past `since`."""
+    """The feed newest first, a page at a time, up to the first page `reached`
+    accepts or the feed's end."""
     topics: dict[str, ActivityTopic] = {}
     while True:
         page = await read_recent_activity(
@@ -472,11 +472,29 @@ async def read_activity_since(
         # the last topic of this one.
         before = len(topics)
         topics |= {topic.topic_id: topic for topic in page}
-        oldest = page[-1].occurred_at if page else None
-        reached = since is not None and oldest is not None and oldest < since
         stalled = len(topics) == before
-        if len(page) < DEFAULT_ACTIVITY_LIMIT or reached or stalled:
+        if len(page) < DEFAULT_ACTIVITY_LIMIT or stalled or reached(page):
             return tuple(topics.values())
+
+
+async def read_activity_since(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    since: datetime | None,
+    max_age: float = DEFAULT_MAX_AGE,
+) -> tuple[ActivityTopic, ...]:
+    """The feed back to `since`, or all of it where that is nothing. The last
+    page read can reach past `since`."""
+
+    def reached(page: Sequence[ActivityTopic]) -> bool:
+        oldest = page[-1].occurred_at
+        return since is not None and oldest is not None and oldest < since
+
+    return await read_activity_until(
+        http, season=season, league_id=league_id, reached=reached, max_age=max_age
+    )
 
 
 async def read_transactions(
