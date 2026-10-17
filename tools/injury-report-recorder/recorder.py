@@ -14,7 +14,7 @@ import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 PAGE = "https://www.nfl.com/injuries/league/{season}/REG{week}"
@@ -68,11 +68,11 @@ class Page:
     served: str | None
     """The address of the week the page carries, which is not the one asked for
     while that week's address still redirects to the current one."""
-    games: int
-    tables: int
-    awaited: tuple[str, ...]
+    games: int = 0
+    tables: int = 0
+    awaited: tuple[str, ...] = ()
     """Clubs whose heading rendered with no table under it."""
-    rows: dict[Key, tuple[str, str | None, Line]]
+    rows: dict[Key, tuple[str, str | None, Line]] = field(default_factory=dict)
     """Each row's player name and slug, and what it says."""
 
 
@@ -85,41 +85,41 @@ class Recorder:
         self._connection.execute("PRAGMA journal_mode = WAL")
         self._connection.executescript(SCHEMA)
         self._latest: dict[
-            tuple[int, int, Key], tuple[str, str | None, Line | None]
-        ] = {
-            (season, week, (club, slug or player)): (
+            tuple[int, int], dict[Key, tuple[str, str | None, Line | None]]
+        ] = {}
+        for (
+            season,
+            week,
+            club,
+            player,
+            slug,
+            position,
+            injury,
+            practice,
+            designation,
+            listed,
+        ) in self._connection.execute(
+            "SELECT season, week, club, player, slug, position, injury,"
+            " practice, designation, listed FROM entries ORDER BY rowid"
+        ):
+            self._latest.setdefault((season, week), {})[(club, slug or player)] = (
                 player,
                 slug,
                 (position, injury, practice, designation) if listed else None,
             )
-            for (
-                season,
-                week,
-                club,
-                player,
-                slug,
-                position,
-                injury,
-                practice,
-                designation,
-                listed,
-            ) in self._connection.execute(
-                "SELECT season, week, club, player, slug, position, injury,"
-                " practice, designation, listed FROM entries ORDER BY rowid"
-            )
-        }
 
     def record(self, *, season: int, week: int, page: Page, at: float) -> int:
         # Rows are compared only on a page carrying the week asked for. Another
         # week's page, or one that did not parse, says nothing about this one's.
+        latest = self._latest.setdefault((season, week), {})
         changed: list[tuple[Key, str, str | None, Line | None]] = []
-        if page.served == served_path(season, week):
+        if page.served == f"/injuries/league/{season}/reg{week}":
             for key, (player, slug, line) in page.rows.items():
-                kept = self._latest.get((season, week, key))
+                kept = latest.get(key)
                 if kept is None or kept[2] != line:
                     changed.append((key, player, slug, line))
-            for (s, w, key), (player, slug, listed) in self._latest.items():
-                if (s, w) == (season, week) and listed and key not in page.rows:
+            for key, (player, slug, listed) in latest.items():
+                if listed and key not in page.rows:
                     changed.append((key, player, slug, None))
         with self._connection:
             self._connection.execute("BEGIN")
@@ -148,15 +148,11 @@ class Recorder:
                 ),
             )
         for key, player, slug, now in changed:
-            self._latest[(season, week, key)] = (player, slug, now)
+            latest[key] = (player, slug, now)
         return len(changed)
 
     def close(self) -> None:
         self._connection.close()
-
-
-def served_path(season: int, week: int) -> str:
-    return f"/injuries/league/{season}/reg{week}"
 
 
 def text(fragment: str) -> str:
@@ -173,7 +169,7 @@ def parse(document: str) -> Page:
     served = selected.group(1).lower() if selected else None
     start = document.find("nfl-o-injury-report__wrap")
     if start < 0:
-        return Page(served=None, games=0, tables=0, awaited=(), rows={})
+        return Page(served=None)
     body = document[start:]
     # The matchup strip pairs each club's nickname, which is all its heading
     # carries, with its abbreviation.
@@ -231,13 +227,16 @@ class _Unredirected(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def fetch(url: str, accept: str, redirect: bool = True) -> bytes:
+UNREDIRECTED = urllib.request.build_opener(_Unredirected)
+"""A redirect is an answer to record, not a page to follow."""
+
+
+def fetch(url: str, accept: str) -> bytes:
     request = urllib.request.Request(
         url,
         headers={"User-Agent": UA, "Accept": accept, "Accept-Encoding": "gzip"},
     )
-    opener = urllib.request.build_opener(*(() if redirect else (_Unredirected,)))
-    with opener.open(request, timeout=60) as response:
+    with UNREDIRECTED.open(request, timeout=60) as response:
         body: bytes = response.read()
         if response.headers.get("Content-Encoding") == "gzip":
             body = gzip.decompress(body)
@@ -264,12 +263,12 @@ def read_page(season: int, week: int) -> Page:
     """A week NFL.com has not reached yet redirects to the current week's page,
     which is not downloaded again for it."""
     try:
-        document = fetch(PAGE.format(season=season, week=week), "text/html", False)
+        document = fetch(PAGE.format(season=season, week=week), "text/html")
     except urllib.error.HTTPError as answer:
         if answer.code not in (301, 302):
             raise
         served = urllib.parse.urlsplit(answer.headers["Location"]).path.lower()
-        return Page(served=served, games=0, tables=0, awaited=(), rows={})
+        return Page(served=served)
     return parse(document.decode("utf-8", "replace"))
 
 
