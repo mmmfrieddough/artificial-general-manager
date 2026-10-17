@@ -73,18 +73,18 @@ def test_the_opening_weeks_reports_are_read_before_its_first_kickoff() -> None:
     assert not in_season(sunday, season())
 
 
-def test_a_day_carries_three_afternoon_checks_and_a_morning_has_none() -> None:
+def test_a_day_is_checked_hourly_through_the_afternoon_and_evening() -> None:
     wednesday = datetime(2026, 9, 16, 4, 0, tzinfo=UTC)
     readings = [
         latest_check(wednesday + timedelta(hours=hours)).astimezone(PUBLICATION_ZONE)
-        for hours in (8, 16.5, 17.75, 19.25)
+        for hours in (8, 15.5, 16.25, 21.5)
     ]
 
     assert [(at.day, at.strftime("%H:%M")) for at in readings] == [
-        (15, "19:00"),
+        (15, "21:15"),
+        (16, "15:15"),
         (16, "16:15"),
-        (16, "17:30"),
-        (16, "19:00"),
+        (16, "21:15"),
     ]
 
 

@@ -14,9 +14,10 @@ from espn_fantasy import NflSeasonSchedule
 PUBLICATION_ZONE = ZoneInfo("America/New_York")
 """The page publishes against Eastern time."""
 
-WEEKLY_REPORT_CHECKS: tuple[time, ...] = (time(16, 15), time(17, 30), time(19, 0))
-"""Eastern times bracketing the afternoon the report has been seen to publish
-in."""
+WEEKLY_REPORT_CHECKS: tuple[time, ...] = tuple(time(hour, 15) for hour in range(15, 22))
+"""Eastern times across the afternoon and evening clubs file in, hourly. Clubs
+are due to file by 4:00 p.m., so a check lands a quarter past the hour rather
+than on a deadline the page may not yet reflect."""
 
 OPENING_REPORTS = timedelta(days=3)
 """How long before the season's first kickoff its clubs begin filing: a

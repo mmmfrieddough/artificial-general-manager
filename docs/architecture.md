@@ -1471,10 +1471,9 @@ ESPN-operated source belongs here rather than in `espn-fantasy` when it is not
 part of the ESPN Fantasy league API.
 
 During active game weeks, the compact weekly NFL.com page is fetched on demand
-and at a small fixed set of afternoon publication-window checks, initially
-around 4:15 p.m., 5:30 p.m., and 7:00 p.m. Eastern. Each watched player's
-row is compared with the last one read. The runtime does not encode every practice-report
-day/deadline permutation for this small request count.
+and at fixed checks hourly from 3:15 p.m. to 9:15 p.m. Eastern. Each watched
+player's row is compared with the last one read. The runtime does not encode
+every practice-report day/deadline permutation for this small request count.
 
 The current inactive publication is read when a turn's reference is assembled
 or a tool asks for it, and wakes nothing (ADR 0103). Shared refresh
