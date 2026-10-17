@@ -1036,9 +1036,8 @@ def _tape_block(
     over = tape.omitted.get(Omission.OVER_CAP, 0)
     if over:
         lines.append(
-            f"{over} older event(s) inside this window are not shown."
-            f" These are the {CAP} most recent, and `espn_get_league_activity`"
-            " reads the rest."
+            f"Only the newest {CAP} events in this window are below. {over} older"
+            " ones are not shown, and `espn_get_league_activity` reads them."
         )
     if not tape.events:
         lines.append("Nothing happened in the league in this window.")

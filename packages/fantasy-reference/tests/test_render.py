@@ -686,7 +686,7 @@ def test_the_cap_says_what_it_cut_rather_than_ending_at_the_bound() -> None:
 
     block = _events_block(_with_tape(*history))
 
-    assert f"{over} older event(s) inside this window are not shown" in block
+    assert f"{over} older ones are not shown" in block
     assert block.count("added") == CAP
 
 
