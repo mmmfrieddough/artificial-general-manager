@@ -171,6 +171,8 @@ class TradeRules:
 SLOT_POINTS = "SLOT_POINTS"
 STAT_POINTS = "STAT_POINTS"
 
+HEAD_TO_HEAD_POINTS = "H2H_POINTS"
+
 
 @dataclass(frozen=True, slots=True)
 class TieRule:
@@ -222,6 +224,12 @@ class League:
     acquisition: AcquisitionRules
     trade: TradeRules
     standings: StandingsRules
+
+    @property
+    def ranks_on_record(self) -> bool:
+        """Whether the standings are a won-lost record. The all-play formats
+        rank on something no record bounds."""
+        return self.scoring_type == HEAD_TO_HEAD_POINTS
 
 
 def _limit(value: float) -> int | None:

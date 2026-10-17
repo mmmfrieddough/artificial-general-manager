@@ -6,6 +6,7 @@ the prefix a model has already been sent stays byte for byte what it was.
 
 import logging
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
@@ -30,10 +31,13 @@ from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
 from fantasy_engine import (
     SCHEDULE_FORMULA_VERSION,
     WIN_CHANCE_FORMULA_VERSION,
+    Contender,
     Meeting,
     OpponentStrength,
     ScheduleStanding,
     WinChance,
+    bye_count,
+    out_of_bye_race,
     schedule_strength,
 )
 from fantasy_state import (
@@ -138,6 +142,7 @@ def _league_block(league: League) -> list[str]:
         f"{_text(league.name)} (id {league.league_id}), up to {league.size} teams,"
         f" scoring type {league.scoring_type},"
         f" {league.playoff_team_count} teams reach the playoffs."
+        f" First-round byes: {bye_count(league.playoff_team_count)}."
     )
     lineup = (
         "Starting lineup: "
@@ -265,10 +270,84 @@ def _division(team: Team, schedule: LeagueSchedule) -> str:
     return f"; division {_text(name)} {record.wins}-{record.losses}-{record.ties}"
 
 
+def _out_of_bye_race(
+    teams: Sequence[Team], schedule: LeagueSchedule, byes: int
+) -> frozenset[int]:
+    # The record is counted off the schedule rather than taken from the teams
+    # read, which is cached apart from it: a matchup settled between the two
+    # reads would otherwise be in neither the record nor the games left.
+    regular = schedule.regular_season()
+    left = Counter(
+        team_id
+        for meeting in _meetings(
+            [matchup for matchup in regular.matchups if not matchup.settled]
+        )
+        for team_id in (meeting.home, meeting.away)
+    )
+    contenders = []
+    for team in teams:
+        records = regular.head_to_head(team.team_id).values()
+        contenders.append(
+            Contender(
+                team_id=team.team_id,
+                division_id=team.division_id,
+                wins=sum(record.wins for record in records),
+                losses=sum(record.losses for record in records),
+                ties=sum(record.ties for record in records),
+                games_left=left[team.team_id],
+            )
+        )
+    return out_of_bye_race(contenders, byes=byes)
+
+
+def _chance(value: float) -> str:
+    """Whole percents, except that a chance short of certain in either
+    direction never reads as 0% or 100%."""
+    if 0 < value < 0.005:
+        return "under 1%"
+    if 0.995 <= value < 1:
+        return "over 99%"
+    return f"{value:.0%}"
+
+
+def _outlook(team: Team) -> str:
+    outlook = team.playoff_outlook
+    if outlook is None:
+        return ""
+    likely = outlook.likely_record
+    return (
+        f"; ESPN clinch {outlook.clinch},"
+        f" playoff chance {_chance(outlook.playoff_chance)},"
+        f" most likely final {likely.wins}-{likely.losses}-{likely.ties}"
+    )
+
+
 def _standings_block(
-    teams: Sequence[Team], schedule: LeagueSchedule | None, installation: Installation
+    teams: Sequence[Team],
+    schedule: LeagueSchedule | None,
+    league: League | None,
+    installation: Installation,
 ) -> list[str]:
     lines = ["STANDINGS"]
+    if any(team.playoff_outlook is not None for team in teams):
+        lines.append(
+            "ESPN clinch is ESPN's own status: UNKNOWN while nothing is settled,"
+            " ELIMINATED once the playoffs are out of reach, and otherwise what"
+            " the team has secured, PLAYOFFS a berth, DIVISION its division and"
+            " TOP_SEED the first seed, a _BYE suffix or BYE alone adding a"
+            " first-round bye. Playoff chance and the most likely final record"
+            " are ESPN's simulation of the rest of the regular season."
+        )
+    out_of_bye: frozenset[int] = frozenset()
+    byes = 0 if league is None else bye_count(league.playoff_team_count)
+    if schedule is not None and league is not None and league.ranks_on_record and byes:
+        out_of_bye = _out_of_bye_race(teams, schedule, byes)
+        lines.append(
+            "A team out of the bye race cannot earn a first-round bye whatever"
+            " its remaining games bring: division winners seed first, then"
+            " winning percentage, and a tie on percentage is counted as one it"
+            " could win."
+        )
     standings: Mapping[int, ScheduleStanding] = {}
     if schedule is not None:
         weeks, standings = _schedule_standings(schedule, teams)
@@ -292,12 +371,13 @@ def _standings_block(
         division = "" if schedule is None else _division(team, schedule)
         strength = _schedule(standings.get(team.team_id))
         scores = "" if schedule is None else _weeks(schedule, team.team_id)
+        bye = "; out of the bye race" if team.team_id in out_of_bye else ""
         lines.append(
             f"{team.playoff_seed}. {_text(team.name)}"
             f" {record.wins}-{record.losses}-{record.ties},"
             f" {_points(record.points_for)} for,"
             f" {_points(record.points_against)} against{yours}{division}"
-            f"{strength}{scores}"
+            f"{_outlook(team)}{bye}{strength}{scores}"
         )
     return lines
 
@@ -997,7 +1077,12 @@ def render(snapshot: Snapshot) -> str:
         blocks.append(_league_block(snapshot.league))
     if snapshot.teams is not None and snapshot.installation is not None:
         blocks.append(
-            _standings_block(snapshot.teams, snapshot.schedule, snapshot.installation)
+            _standings_block(
+                snapshot.teams,
+                snapshot.schedule,
+                snapshot.league,
+                snapshot.installation,
+            )
         )
     if snapshot.surprises is not None and snapshot.installation is not None:
         blocks.append(

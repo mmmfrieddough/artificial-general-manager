@@ -10,6 +10,7 @@ from espn_fantasy import (
     Matchup,
     MatchupSide,
     Player,
+    PlayoffSimulation,
     StatKind,
     TieRule,
     Transaction,
@@ -891,3 +892,112 @@ def test_a_divided_league_shows_each_team_s_division_record() -> None:
 
 def test_an_undivided_league_shows_no_division() -> None:
     assert "; division" not in _settled((100.0, 96.0))
+
+
+def _with_outlook(outlook: PlayoffSimulation) -> str:
+    """The reference with ESPN's outlook on the owner's team alone."""
+    turn = snapshot()
+    assert turn.teams is not None
+    first, second = turn.teams
+    return render(
+        replace(turn, teams=(replace(first, playoff_outlook=outlook), second))
+    )
+
+
+def test_espn_s_playoff_outlook_sits_on_each_team_s_standing() -> None:
+    text = _with_outlook(
+        PlayoffSimulation(
+            clinch="PLAYOFFS_BYE",
+            playoff_chance=0.86825,
+            likely_record=WinLoss(wins=8, losses=6),
+        )
+    )
+
+    assert "ESPN clinch is ESPN's own status: UNKNOWN while nothing" in text
+    assert (
+        "against [your team]; ESPN clinch PLAYOFFS_BYE, playoff chance 87%,"
+        " most likely final 8-6-0\n"
+    ) in text
+
+
+def test_no_outlook_is_explained_where_espn_sent_none() -> None:
+    assert "ESPN clinch" not in render(snapshot())
+
+
+def _bye_race(*, playoff_teams: int, scoring_type: str = "H2H_POINTS") -> str:
+    """The owner's team has lost all five settled meetings with the other, and
+    two are left to play.
+
+    The teams read still carries an older record, as a read cached apart from
+    the schedule can, so a race judged on it would find nobody out.
+    """
+    turn = snapshot()
+    assert turn.schedule is not None
+    schedule = replace(
+        turn.schedule,
+        current_matchup_period=6,
+        scoring_periods={period: (period,) for period in range(1, 8)},
+        matchups=tuple(
+            Matchup(
+                matchup_id=period,
+                matchup_period=period,
+                home=_side(1, 90.0),
+                away=_side(2, 100.0),
+                winner="AWAY" if period < 6 else "UNDECIDED",
+            )
+            for period in range(1, 8)
+        ),
+    )
+    reviewed = replace(
+        league(), playoff_team_count=playoff_teams, scoring_type=scoring_type
+    )
+    return render(replace(turn, schedule=schedule, league=reviewed))
+
+
+def test_a_team_no_remaining_result_can_lift_to_a_bye_is_out_of_the_race() -> None:
+    text = _bye_race(playoff_teams=3)
+
+    assert "A team out of the bye race cannot earn a first-round bye" in text
+    assert "against [your team]; out of the bye race;" in text
+    assert "against; out of the bye race" not in text
+
+
+def test_the_league_s_first_round_byes_sit_beside_its_playoff_field() -> None:
+    assert "6 teams reach the playoffs. First-round byes: 2." in _bye_race(
+        playoff_teams=6
+    )
+
+
+def test_a_bracket_without_byes_has_no_bye_race() -> None:
+    text = _bye_race(playoff_teams=4)
+
+    assert "First-round byes: 0." in text
+    assert "bye race" not in text
+
+
+def test_a_league_not_ranked_on_a_record_judges_no_bye_race() -> None:
+    assert "bye race" not in _bye_race(
+        playoff_teams=6, scoring_type="WEEKLY_ALL_PLAY_POINTS"
+    )
+
+
+@pytest.mark.parametrize(
+    ("chance", "shown"),
+    [
+        (0.004, "under 1%"),
+        (0.0, "0%"),
+        (0.86825, "87%"),
+        (0.996, "over 99%"),
+        (1.0, "100%"),
+    ],
+)
+def test_a_playoff_chance_short_of_certain_never_reads_as_certain(
+    chance: float, shown: str
+) -> None:
+    text = _with_outlook(
+        PlayoffSimulation(
+            clinch="UNKNOWN", playoff_chance=chance, likely_record=WinLoss()
+        )
+    )
+
+    assert f"playoff chance {shown}," in text

@@ -258,9 +258,9 @@ Responsibilities:
 - FAB context and bid-bound validation;
 - roster-surplus and trade/waiver analysis;
 - bounded trade-package generation;
-- conservative clinch and elimination calculation, which is the league's
-  competitive state rather than the platform phase the agent reads from the
-  calendar;
+- conservative bye-elimination calculation beside ESPN's own clinch status,
+  which together are the league's competitive state rather than the platform
+  phase the agent reads from the calendar;
 - fantasy-domain transaction legality.
 
 The engine provides evidence and legal candidates. The agent remains responsible for synthesis and judgment.

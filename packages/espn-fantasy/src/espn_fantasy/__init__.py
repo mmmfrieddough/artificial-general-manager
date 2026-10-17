@@ -72,7 +72,7 @@ from .reads import (
 )
 from .rosters import Roster, RosterEntry
 from .stats import STAT_NAMES, stat_name
-from .teams import Team, TeamRecord, WinLoss
+from .teams import PlayoffSimulation, Team, TeamRecord, WinLoss
 from .transactions import (
     DRAFT_PICK,
     EXECUTED,
@@ -157,6 +157,7 @@ __all__ = [
     "NflSeasonSchedule",
     "Player",
     "PlayerRead",
+    "PlayoffSimulation",
     "ProTeam",
     "Roster",
     "RosterEntry",

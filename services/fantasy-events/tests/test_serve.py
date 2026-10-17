@@ -783,6 +783,7 @@ async def test_a_poll_reads_the_surfaces_kept_for_the_record_as_well() -> None:
         "mTransactions2",
         "mSettings",
         "mTeam",
+        "mStandings",
         "mPendingTransactions",
         "mRoster",
         # Which games could be ending, for their projection snapshots.
