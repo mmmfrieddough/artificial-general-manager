@@ -27,9 +27,10 @@ UA = (
     "(KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36"
 )
 POLL_INTERVAL = 300
-LOOKAHEAD = 4 * 86400
-"""How far ahead of a week's next kickoff its page is read. Clubs playing on a
-Thursday start filing on the Monday before it."""
+LOOKAHEAD = 7 * 86400
+"""How far ahead of a week's next kickoff its page is read: past any club's
+first filing for its next game. Reading a week early costs only a redirect
+until NFL.com reaches it."""
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS polls (

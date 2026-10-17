@@ -167,7 +167,7 @@ def test_reads_the_weeks_kicking_off_within_the_lookahead(
                     "proGamesByScoringPeriod": {
                         "6": [game(6, -day)],
                         "7": [game(7, 3 * day)],
-                        "8": [game(8, 5 * day)],
+                        "8": [game(8, 8 * day)],
                     }
                 },
                 {"proGamesByScoringPeriod": {"9": [game(9, day, tbd=True)]}},

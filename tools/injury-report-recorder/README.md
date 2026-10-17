@@ -1,7 +1,7 @@
 # Injury report recorder
 
 Records when NFL.com's weekly injury report changes, row by row, every five
-minutes, for every week with a game kicking off in the next four days. It is the
+minutes, for every week with a game kicking off in the next seven days. It is the
 instrument behind the publication timing in
 `docs/research/nfl-injury-information.md`, run beside the projection recorder,
 which keeps every change to ESPN's `injuryStatus` on the same five-minute clock.
@@ -14,8 +14,9 @@ PING_URL=https://hc-ping.com/<uuid> python3 recorder.py injury-report.sqlite3
 
 Python standard library only, and no login anywhere. Kickoffs come from ESPN's
 season schedule. A page costs about 77 KB compressed, 400 KB uncompressed; it
-offers no conditional request, so a poll always transfers the whole page. Four
-days covers the Monday a Thursday game's clubs start filing on.
+offers no conditional request, so a poll always transfers the whole page. Seven
+days is past any club's first filing for its next game, and until NFL.com moves
+on to a week its address costs only a redirect.
 
 The NFL.com terms permit no redistribution, so the database stays on the
 machine that recorded it, as `nfl-injury-page` keeps its pages.
