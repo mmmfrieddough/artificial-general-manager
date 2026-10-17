@@ -259,3 +259,19 @@ def test_the_lineup_is_the_slots_this_league_fields() -> None:
         "D/ST": 1,
         "Bench": 7,
     }
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_tiebreakers_reach_the_agent_with_what_they_compare(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scoring = LEAGUE_BODY["settings"]["scoringSettings"]
+    monkeypatch.setitem(scoring, "matchupTieRule", "SLOT_POINTS")
+    monkeypatch.setitem(scoring, "matchupTieRuleBy", 20)
+
+    assert structured("espn_get_league_settings")["standings"] == {
+        "seeding_tiebreaker": "TOTAL_POINTS_SCORED",
+        "matchup_tie": {"rule": "SLOT_POINTS", "compares": "Bench"},
+        "playoff_matchup_tie": {"rule": "NONE", "compares": None},
+        "playoff_reseed": False,
+    }

@@ -1,6 +1,7 @@
 """Schedule parsing whose failure would read as a fact about the league."""
 
 import pytest
+from espn_fantasy import WinLoss
 from espn_fantasy.matchups import parse_box_scores, parse_league_schedule
 
 
@@ -30,6 +31,7 @@ def payload() -> dict[str, object]:
             "scheduleSettings": {
                 "matchupPeriodCount": 2,
                 "matchupPeriods": {"1": [1], "2": [2], "3": [3, 4]},
+                "divisions": [{"id": 0, "name": "League Standings"}],
             }
         },
         "schedule": [
@@ -344,3 +346,57 @@ def test_a_period_covering_two_weeks_has_no_meeting_in_either() -> None:
 
     assert schedule.meeting(1, scoring_period=3) is None
     assert schedule.meeting(1, scoring_period=4) is None
+
+
+def meetings(*games: tuple[int, int, int, str]) -> dict[str, object]:
+    """A four-team league in two divisions, its season the given games, each
+    `(period, home, away, winner)`, with period 3 the playoffs."""
+    return {
+        "status": {"currentMatchupPeriod": 3},
+        "settings": {
+            "scheduleSettings": {
+                "matchupPeriodCount": 2,
+                "matchupPeriods": {"1": [1], "2": [2], "3": [3]},
+                "divisions": [{"id": 0, "name": "East"}, {"id": 1, "name": "West"}],
+            }
+        },
+        "schedule": [
+            {
+                "id": index,
+                "matchupPeriodId": period,
+                "home": side(home),
+                "away": side(away),
+                "winner": winner,
+            }
+            for index, (period, home, away, winner) in enumerate(games, start=1)
+        ],
+    }
+
+
+def test_head_to_head_follows_espn_s_winner_from_either_side() -> None:
+    schedule = parse_league_schedule(
+        meetings(
+            (1, 1, 2, "HOME"),
+            (1, 3, 4, "TIE"),
+            (2, 2, 1, "HOME"),
+            (2, 4, 3, "UNDECIDED"),
+            # A playoff meeting decides no seed, so it is no part of the record.
+            (3, 1, 2, "HOME"),
+        )
+    )
+
+    assert schedule.head_to_head(1) == {2: WinLoss(wins=1, losses=1)}
+    assert schedule.head_to_head(3) == {4: WinLoss(ties=1)}
+
+
+def test_a_division_is_named_only_where_the_league_is_divided() -> None:
+    body = meetings((1, 1, 2, "HOME"))
+    divided = parse_league_schedule(body)
+    settings = body["settings"]
+    assert isinstance(settings, dict)
+    settings["scheduleSettings"]["divisions"] = [{"id": 0, "name": "League Standings"}]
+
+    undivided = parse_league_schedule(body)
+
+    assert (divided.division_name(1), divided.division_name(7)) == ("West", None)
+    assert undivided.division_name(0) is None

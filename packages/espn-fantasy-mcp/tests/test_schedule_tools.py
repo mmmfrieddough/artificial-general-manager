@@ -49,6 +49,7 @@ SCHEDULE_BODY: dict[str, Any] = {
             # Period 5 is the playoff round and covers two weeks. ESPN
             # publishes the period here without publishing a matchup for it.
             "matchupPeriods": {"2": [2], "3": [3], "4": [4], "5": [5, 6]},
+            "divisions": [{"id": 0, "name": "League Standings"}],
         }
     },
     "schedule": [
@@ -92,16 +93,18 @@ def team_body(team_id: int) -> dict[str, Any]:
         "abbrev": "SAM",
         "name": f"Team {team_id}",
         "playoffSeed": team_id,
+        "divisionId": 0,
         "waiverRank": team_id,
         "transactionCounter": {"acquisitionBudgetSpent": 0},
         "record": {
+            "division": {"wins": 0, "losses": 0, "ties": 0},
             "overall": {
                 "wins": 1,
                 "losses": 1,
                 "ties": 0,
                 "pointsFor": 150.5,
                 "pointsAgainst": 140.0,
-            }
+            },
         },
     }
 
@@ -250,3 +253,49 @@ def test_a_standing_carries_the_weeks_its_team_has_settled() -> None:
 
     (bystander,) = [row for row in standings if row["team_id"] == BYSTANDER]
     assert bystander["weekly_scores"] == []
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_standing_carries_its_record_against_each_opponent_met() -> None:
+    # The owner won period 2 as the away side, so a winner read off a fixed
+    # side hands the owner's win to the opponent.
+    standings = structured("espn_get_standings")["result"]
+
+    (yours,) = [row for row in standings if row["is_yours"]]
+    assert yours["head_to_head"] == [
+        {"opponent_team_id": OPPONENT, "record": {"wins": 1, "losses": 0, "ties": 0}}
+    ]
+    (opponent,) = [row for row in standings if row["team_id"] == OPPONENT]
+    assert opponent["head_to_head"][0]["record"]["losses"] == 1
+    # One division is a league without divisions.
+    assert (yours["division"], yours["division_record"]) == (None, None)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_divided_league_puts_each_team_in_its_division(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(
+        SCHEDULE_BODY["settings"]["scheduleSettings"],
+        "divisions",
+        [{"id": 0, "name": "East"}, {"id": 1, "name": "West"}],
+    )
+    for team in TEAMS_BODY["teams"]:
+        monkeypatch.setitem(team, "divisionId", 0 if team["id"] == BYSTANDER else 1)
+    (yours,) = [team for team in TEAMS_BODY["teams"] if team["id"] == TEAM_ID]
+    monkeypatch.setitem(
+        yours["record"], "division", {"wins": 1, "losses": 0, "ties": 0}
+    )
+
+    standings = {
+        row["team_id"]: row for row in structured("espn_get_standings")["result"]
+    }
+
+    assert standings[TEAM_ID]["division"] == "West"
+    assert standings[TEAM_ID]["division_record"] == {"wins": 1, "losses": 0, "ties": 0}
+    assert standings[BYSTANDER]["division"] == "East"
+    assert standings[BYSTANDER]["division_record"] == {
+        "wins": 0,
+        "losses": 0,
+        "ties": 0,
+    }

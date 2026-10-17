@@ -1,7 +1,7 @@
 # Recorded contradictions
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, October 12, October 14 and October 16, 2026 ·
+**Extended:** September 1, September 6, October 12, October 14, October 16 and October 17, 2026 ·
 **Applicability:** 2026 NFL season
 
 Places where ESPN's own current documentation disagrees with itself. Each is
@@ -22,7 +22,8 @@ and an observation narrower than a published sentence, and neither is this
 file's subject. Trades staged in the test league on October 4, 2026 resolved
 C-05, and a waiver run staged there on October 14, 2026 resolved C-01. Settings
 changes, roster moves and draft list writes staged on October 15 and 16, 2026
-resolved C-02, C-03, C-08, C-10 and C-12.
+resolved C-02, C-03, C-08, C-10 and C-12. Seeding tiebreakers set there on
+October 17, 2026, with ESPN's settings page text, resolved the rest of C-06.
 
 ---
 
@@ -205,9 +206,23 @@ about. See O-07.
 
 **What the modules take from this is the mechanism, not the answer.** The
 primary criterion is exposed per league and read live, so the agent never needs
-the published default and nothing it does changes with it. `SCHD-C04` keeps
-both published orderings, because the sequence that runs *after* the primary
-criterion is a separate question this does not touch.
+the published default and nothing it does changes with it.
+
+**The sequence after it was settled October 17, 2026.** ESPN's settings page
+offers the League Manager one choice, "Playoff Seeding Tie Breaker", among
+`H2H_RECORD`, `TOTAL_POINTS_SCORED`, `INTRA_DIVISION_RECORD` and
+`TOTAL_POINTS_AGAINST` for a points league, and its help text reads: "Pick a
+tiebreaker for teams with identical records at season's end. If that doesn't
+settle it, we'll use head-to-head record, points scored, division record,
+points allowed, then a coin flip." Nothing else is configurable, so no field is
+missing. Each published ordering is that fixed sequence behind a different
+first pick, which is why they disagree only at the top.
+
+Set four ways in the test league the same day, the configured criterion moved
+the seeds at once, and two teams level on record, division record and
+head-to-head were separated by points for although points against favoured the
+other. Head-to-head record has not yet been seen deciding a tie. See
+SRC-OBS-CLIENTTIEBREAK-20261017 and SRC-OBS-SEEDING-20261017.
 
 ---
 

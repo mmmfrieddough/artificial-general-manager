@@ -10,7 +10,13 @@ pytestmark = pytest.mark.anyio
 
 EMPTY_LEAGUE_SCHEDULE = {
     "status": {"currentMatchupPeriod": 1},
-    "settings": {"scheduleSettings": {"matchupPeriodCount": 14, "matchupPeriods": {}}},
+    "settings": {
+        "scheduleSettings": {
+            "matchupPeriodCount": 14,
+            "matchupPeriods": {},
+            "divisions": [{"id": 0, "name": "League Standings"}],
+        }
+    },
     "schedule": [],
 }
 

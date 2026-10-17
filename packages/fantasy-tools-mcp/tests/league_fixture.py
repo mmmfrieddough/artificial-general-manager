@@ -124,8 +124,20 @@ def league_body(
         "settings": {
             "name": "Composed",
             "size": size,
-            "scoringSettings": {"scoringType": "H2H_POINTS", "scoringItems": []},
-            "scheduleSettings": {"playoffTeamCount": 2},
+            "scoringSettings": {
+                "matchupTieRule": "NONE",
+                "matchupTieRuleBy": 0,
+                "playoffMatchupTieRule": "NONE",
+                "playoffMatchupTieRuleBy": 0,
+                "scoringType": "H2H_POINTS",
+                "scoringItems": [],
+            },
+            "scheduleSettings": {
+                "playoffTeamCount": 2,
+                "playoffSeedingRule": "TOTAL_POINTS_SCORED",
+                "playoffReseed": False,
+                "divisions": [{"id": 0, "name": "League Standings"}],
+            },
             "draftSettings": {
                 "type": "SNAKE",
                 "orderType": "MANUAL",
@@ -421,16 +433,18 @@ def teams_body() -> dict[str, Any]:
                 "name": f"Team {team_id}",
                 "owners": [SWID],
                 "playoffSeed": team_id,
+                "divisionId": 0,
                 "waiverRank": WAIVER_RANKS[team_id],
                 "transactionCounter": {"acquisitionBudgetSpent": BUDGET_SPENT[team_id]},
                 "record": {
+                    "division": {"wins": 0, "losses": 0, "ties": 0},
                     "overall": {
                         "wins": 1,
                         "losses": 1,
                         "ties": 0,
                         "pointsFor": 100.0,
                         "pointsAgainst": 90.0,
-                    }
+                    },
                 },
             }
             for team_id in ROSTERS
@@ -545,6 +559,7 @@ def schedule_body() -> dict[str, Any]:
             "scheduleSettings": {
                 "matchupPeriodCount": 14,
                 "matchupPeriods": {str(period): [period] for period in range(1, 15)},
+                "divisions": [{"id": 0, "name": "League Standings"}],
             }
         },
         "schedule": [

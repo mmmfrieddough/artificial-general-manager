@@ -27,6 +27,8 @@ from .league import (
     League,
     RosterStructure,
     ScoringRule,
+    StandingsRules,
+    TieRule,
     TradeRules,
     slot_name,
 )
@@ -69,8 +71,8 @@ from .reads import (
     read_transactions,
 )
 from .rosters import Roster, RosterEntry
-from .stats import STAT_NAMES
-from .teams import Team, TeamRecord
+from .stats import STAT_NAMES, stat_name
+from .teams import Team, TeamRecord, WinLoss
 from .transactions import (
     DRAFT_PICK,
     EXECUTED,
@@ -161,6 +163,7 @@ __all__ = [
     "RosterMove",
     "RosterStructure",
     "ScoringRule",
+    "StandingsRules",
     "StatHorizon",
     "StatKind",
     "StatLine",
@@ -169,6 +172,7 @@ __all__ = [
     "TeamRecord",
     "TeamWeek",
     "TeamWeekKind",
+    "TieRule",
     "TradeAnswer",
     "TradeInbox",
     "TradeItem",
@@ -177,6 +181,7 @@ __all__ = [
     "Transaction",
     "TransactionItem",
     "WeekScore",
+    "WinLoss",
     "answer_trade",
     "cancel_waiver_claim",
     "check_claim_order",
@@ -216,6 +221,7 @@ __all__ = [
     "resolutions",
     "slot_name",
     "staged_credentials",
+    "stat_name",
     "trade_inbox",
     "waiver_claims",
     "write_claim_order",

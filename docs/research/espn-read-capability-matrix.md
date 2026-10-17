@@ -233,6 +233,9 @@ list are read as the continuous-waiver schedule.
 | `…scoringSettings.scoringType` | `mSettings` | yes | always | How a matchup is decided. `H2H_POINTS` observed |
 | `settings.scoringSettings.usingFractionalScoring`, `…maxDecimalsUsed` | `allon` only | **absent from `mSettings`** | always | How a point value should be read |
 | `settings.scheduleSettings.matchupPeriodCount`, `…playoffTeamCount`, `…divisions` | `mSettings` | yes | always | Schedule and playoff structure |
+| `settings.scheduleSettings.playoffSeedingRule`, `…playoffReseed` | `mSettings` | yes | always | The one configurable seeding tiebreaker, and whether the bracket reseeds after each round. `TOTAL_POINTS_SCORED` and `false` observed. The values are §4.1.2 |
+| `settings.scoringSettings.matchupTieRule`, `…matchupTieRuleBy`, `…playoffMatchupTieRule`, `…playoffMatchupTieRuleBy` | `mSettings` | yes | always | How a level score is decided, in the regular season and the playoffs. `NONE` and `0` observed. `…By` names the slot or stat the rule compares (§4.1.2) |
+| `teams[].divisionId` | `mTeam` | yes | always | The team's division, an id in `scheduleSettings.divisions` (§4.9) |
 | `status.firstScoringPeriod`, `…finalScoringPeriod` | any expanded view | yes | always | Season bounds, `1` and `17` observed |
 | `status.currentMatchupPeriod`, `…latestScoringPeriod` | *(no view)* | yes | always | Current period, and **Derived** in `docs/research/espn-scheduling-inputs.md` §1: neither says the season has started |
 | `status.waiverLastExecutionDate` | expanded `status` | yes | always | Last waiver run (epoch ms). **Derived** in `docs/research/espn-scheduling-inputs.md` §3 to be ESPN's nightly league task finishing, which advances daily whether or not a claim was resolved |
@@ -284,6 +287,54 @@ plausible and wrong throughout.
 Spot-checked against this league's own values: `3` `Passing Yards` at `0.04` is
 a point per 25 yards, `53` `Each reception` at `1.0` is full PPR, and `89`
 `0 points allowed` carries five points to a defence in its override.
+
+#### 4.1.2 The tiebreaker settings are explained only in the client bundle
+
+**Client bundle, October 17, 2026.** The league settings page chunk,
+`cdn1.espn.net/kona/{build}/_next/{id}/page/football/league/settings.js`,
+holds the controls that write the tiebreaker fields, with their options and
+help text.
+
+- **Playoff Seeding Tie Breaker** writes `scheduleSettings.playoffSeedingRule`.
+  For `H2H_POINTS` it offers `H2H_RECORD`, `TOTAL_POINTS_SCORED`,
+  `INTRA_DIVISION_RECORD` and `TOTAL_POINTS_AGAINST`; the category formats get
+  the first and third only. Its help text: "Pick a tiebreaker for teams with
+  identical records at season's end. If that doesn't settle it, we'll use
+  head-to-head record, points scored, division record, points allowed, then a
+  coin flip." One value is all the league stores, so the sequence after it is
+  ESPN's, not the league's.
+- **Matchup Tie Breaker** writes `scoringSettings.matchupTieRule` and
+  `…matchupTieRuleBy`. The values are `NONE`, `HOME_TEAM_WINS`, `SLOT_POINTS`
+  ("Most {slot} points", `…By` a lineup slot id), `STAT_POINTS` ("Based on Stat",
+  `…By` a stat id, offered in points and most-categories leagues) and
+  `HIGHEST_PLAYOFF_SEED`. The help text says it can change "anytime before your
+  playoffs start". The playoff pair is the same control over
+  `…playoffMatchupTieRule`.
+- **Allow for Playoff Bracket Reseeding** writes `scheduleSettings.playoffReseed`:
+  "After each playoff round ends, the bracket resets so the top seed plays the
+  lowest seed in the next round."
+
+**Observed, the same afternoon**, as the commissioner on league `2078126874`
+in week 6, with two divisions standing (§4.9): East teams 1 and 2, West teams 3
+and 4. Two pairs were level on record, 2 and 3 at 3-2 and 1 and 4 at 2-3, and
+each pair had split its two meetings. Each write of `playoffSeedingRule`
+returned `200`, stamped `status.standingsUpdateDate` within seconds, and moved
+`playoffSeed` at once, with no nightly run between:
+
+| Written | `playoffSeed`, teams 1 to 4 | What separated 1 (632.3 for, 623.5 against) from 4 (552.6 for, 624.5 against) |
+|---|---|---|
+| `TOTAL_POINTS_SCORED` (as found) | 3, 1, 2, 4 | points for, first |
+| `INTRA_DIVISION_RECORD` | 3, 1, 2, 4 | level at 0-1 in division and 1-1 head to head, then points for |
+| `H2H_RECORD` | 3, 1, 2, 4 | level at 1-1, then points for |
+| `TOTAL_POINTS_AGAINST` | 4, 1, 2, 3 | points against, first |
+
+So the configured criterion applies in season, the sequence continues past
+it, and points for comes ahead of points against, as the help text says.
+Teams 2 and 3 led on both points figures, so they separate nothing. The rule
+was set back to `TOTAL_POINTS_SCORED`.
+
+**Untested:** a tie separated by head-to-head record as the second step, which
+needs a pair level on the first criterion with one side ahead head to head.
 
 ### 4.2 Teams and the waiver order
 
@@ -803,6 +854,16 @@ write-only: it is how the partition is expressed on the way in, and
 The partition has to be total, and one error type covers a missing key, an
 unassigned team, and an id that names nothing, so a writer cannot tell those
 apart from the refusal.
+
+**A division write is accepted mid-season.** On **October 17, 2026**, in week
+6 with five periods settled, the same two-division write returned `200` and
+`teams[].divisionId` read back `{1: 0, 2: 0, 3: 1, 4: 1}` at once. Each team's
+`record.division` did not move: it still equalled the overall record, which is
+what a single division makes it, so ESPN computes it later than the write.
+The seeding writes in §4.1.2, minutes later, recomputed the standings, and
+`record.division` then read each team's record against the other team in its
+division (2 and 3 at 1-0, 1 and 4 at 0-1). The test league was left with the
+two divisions.
 
 **The schedule was not regenerated.** Read while the two divisions stood,
 `schedule[]` still held 28 entries, ids 1 to 28, with the period 1 and period 14

@@ -14,6 +14,13 @@ class TeamRecord:
     points_against: float
 
 
+@dataclass(frozen=True, slots=True)
+class WinLoss:
+    wins: int = 0
+    losses: int = 0
+    ties: int = 0
+
+
 @dataclass(frozen=True)
 class Team:
     team_id: int
@@ -33,6 +40,11 @@ class Team:
     padded."""
 
     record: TeamRecord
+    division_id: int
+    division_record: WinLoss
+    """ESPN's count against the rest of the team's division, which in a league
+    without divisions is the overall record again."""
+
     playoff_seed: int
     """The team's place in the standings, which ESPN publishes before a game
     has been played."""
@@ -55,6 +67,10 @@ def _record(payload: Mapping[str, Any]) -> TeamRecord:
         points_for=payload["pointsFor"],
         points_against=payload["pointsAgainst"],
     )
+
+
+def _win_loss(payload: Mapping[str, Any]) -> WinLoss:
+    return WinLoss(wins=payload["wins"], losses=payload["losses"], ties=payload["ties"])
 
 
 def _member_names(payload: Mapping[str, Any]) -> dict[str, str]:
@@ -84,6 +100,8 @@ def _team(payload: Mapping[str, Any], names: Mapping[str, str]) -> Team:
         owner_ids=owner_ids,
         owners=tuple(names[owner] for owner in owner_ids if owner in names),
         record=_record(payload["record"]["overall"]),
+        division_id=payload["divisionId"],
+        division_record=_win_loss(payload["record"]["division"]),
         playoff_seed=payload["playoffSeed"],
         waiver_rank=payload["waiverRank"],
         acquisition_budget_spent=payload["transactionCounter"][

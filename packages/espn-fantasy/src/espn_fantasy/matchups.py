@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from .players import StatLine, weekly_projection, weekly_result
+from .teams import WinLoss
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +61,9 @@ class LeagueSchedule:
     """The weeks each matchup period covers. A playoff round can span two."""
 
     matchups: tuple[Matchup, ...]
+    divisions: Mapping[int, str]
+    """Each division's name, by the id a team carries. ESPN holds a league
+    without divisions as one division, so only two or more divide it."""
 
     def matchup_periods(self) -> tuple[int, ...]:
         """Every period the league holds, in order.
@@ -119,6 +123,40 @@ class LeagueSchedule:
                 if side is not None and side.team_id == team_id
             )
         return tuple(scores)
+
+    def head_to_head(self, team_id: int) -> Mapping[int, WinLoss]:
+        """The team's regular-season record against each opponent it has met,
+        by the opponent's team id.
+
+        ESPN's winner decides each meeting rather than the scores, since a
+        league's tie rule can hand a level score to one side.
+        """
+        records: dict[int, WinLoss] = {}
+        for matchup in self.regular_season().matchups:
+            if matchup.away is None or matchup.winner not in ("HOME", "AWAY", "TIE"):
+                continue
+            if matchup.home.team_id == team_id:
+                side, opponent = "HOME", matchup.away.team_id
+            elif matchup.away.team_id == team_id:
+                side, opponent = "AWAY", matchup.home.team_id
+            else:
+                continue
+            record = records.get(opponent, WinLoss())
+            if matchup.winner == "TIE":
+                record = replace(record, ties=record.ties + 1)
+            elif matchup.winner == side:
+                record = replace(record, wins=record.wins + 1)
+            else:
+                record = replace(record, losses=record.losses + 1)
+            records[opponent] = record
+        return records
+
+    def division_name(self, division_id: int) -> str | None:
+        """The division's name where the league is divided, and nothing where
+        it is not or the id names no division this read carries."""
+        if len(self.divisions) < 2:
+            return None
+        return self.divisions.get(division_id)
 
     def regular_season(self) -> "LeagueSchedule":
         """The same schedule without its playoff rounds."""
@@ -186,6 +224,9 @@ def parse_league_schedule(payload: Any) -> LeagueSchedule:
             for period, weeks in settings["matchupPeriods"].items()
         },
         matchups=tuple(_matchup(entry) for entry in schedule),
+        divisions={
+            division["id"]: division["name"] for division in settings["divisions"]
+        },
     )
 
 

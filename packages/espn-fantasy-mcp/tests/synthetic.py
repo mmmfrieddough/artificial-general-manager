@@ -93,10 +93,19 @@ def league_body(
             "name": "Synthetic",
             "size": size,
             "scoringSettings": {
+                "matchupTieRule": "NONE",
+                "matchupTieRuleBy": 0,
+                "playoffMatchupTieRule": "NONE",
+                "playoffMatchupTieRuleBy": 0,
                 "scoringType": "H2H_POINTS",
                 "scoringItems": scoring_items or [],
             },
-            "scheduleSettings": {"playoffTeamCount": playoff_teams},
+            "scheduleSettings": {
+                "playoffTeamCount": playoff_teams,
+                "playoffSeedingRule": "TOTAL_POINTS_SCORED",
+                "playoffReseed": False,
+                "divisions": [{"id": 0, "name": "League Standings"}],
+            },
             "rosterSettings": {
                 "lineupSlotCounts": lineup_slot_counts,
                 "lineupLocktimeType": "INDIVIDUAL_GAME",

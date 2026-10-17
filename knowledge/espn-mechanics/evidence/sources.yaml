@@ -740,6 +740,39 @@ sources:
       belongs to no league and nothing writes to it, so what it carries is
       ESPN's own default rather than a setting somebody chose.
 
+  - id: SRC-OBS-CLIENTTIEBREAK-20261017
+    title: "Tiebreaker settings in the ESPN Fantasy web client bundle"
+    type: espn-client-bundle-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-10-17
+    revalidate: RM-01
+    retrieval: >-
+      The league settings page chunk of the fantasy web client, served as a
+      public asset from ESPN's CDN: the options and help text for the playoff
+      seeding tiebreaker, the matchup tiebreaker, and playoff reseeding, and
+      the settings paths each control writes.
+    limitations: >-
+      What ESPN's client tells a League Manager, which is weaker than a wire
+      observation of a tie being separated. The values the controls write were
+      read back from a league separately.
+
+  - id: SRC-OBS-SEEDING-20261017
+    title: "Playoff seeding under each tiebreaker, set in the project's private ESPN test league"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-10-17
+    revalidate: RM-01
+    retrieval: >-
+      `scheduleSettings.playoffSeedingRule` POSTed to the ESPN Fantasy write
+      host from the commissioner test account four times in week 6, each
+      followed by a read of every team's `playoffSeed`, record and division
+      record through `mTeam`. `docs/research/espn-read-capability-matrix.md`
+      §4.1.2 holds the table.
+    limitations: >-
+      One four-team league in two divisions, whose tied pairs had split their
+      meetings, so head-to-head record never separated a tie. The rule was set
+      back.
+
   - id: SRC-OBS-CLIENTSTATS-20260901
     title: "Stat definition table in the ESPN Fantasy web client bundle"
     type: espn-client-bundle-observation

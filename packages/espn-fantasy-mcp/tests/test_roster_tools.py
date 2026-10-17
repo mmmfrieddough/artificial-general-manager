@@ -44,7 +44,11 @@ LEAGUE_BODY = league_body(
 SCHEDULE_BODY = {
     "status": {"currentMatchupPeriod": 1},
     "settings": {
-        "scheduleSettings": {"matchupPeriodCount": 1, "matchupPeriods": {"1": [1]}}
+        "scheduleSettings": {
+            "matchupPeriodCount": 1,
+            "matchupPeriods": {"1": [1]},
+            "divisions": [{"id": 0, "name": "League Standings"}],
+        }
     },
     "schedule": [],
 }
@@ -57,16 +61,18 @@ def team_body(team_id: int) -> dict[str, Any]:
         "name": f"Team {team_id}",
         "owners": [SWID],
         "playoffSeed": SEEDS[team_id],
+        "divisionId": 0,
         "waiverRank": SEEDS[team_id],
         "transactionCounter": {"acquisitionBudgetSpent": 0},
         "record": {
+            "division": {"wins": 0, "losses": 0, "ties": 0},
             "overall": {
                 "wins": 3,
                 "losses": 1,
                 "ties": 0,
                 "pointsFor": 418.6,
                 "pointsAgainst": 377.2,
-            }
+            },
         },
     }
 

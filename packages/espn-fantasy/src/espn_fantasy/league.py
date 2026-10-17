@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+from .stats import stat_name
+
 NO_LIMIT = -1
 """ESPN's sentinel for an unbounded count, which reads as a real cap if kept."""
 
@@ -166,6 +168,35 @@ class TradeRules:
     and this pair does not encode one."""
 
 
+SLOT_POINTS = "SLOT_POINTS"
+STAT_POINTS = "STAT_POINTS"
+
+
+@dataclass(frozen=True, slots=True)
+class TieRule:
+    rule: str
+    """ESPN's own token for how a tied matchup is decided."""
+
+    compares: str | None
+    """The lineup slot under `SLOT_POINTS` or the stat under `STAT_POINTS`,
+    by name, and nothing under any other rule."""
+
+    def describe(self) -> str:
+        return self.rule if self.compares is None else f"{self.rule} {self.compares}"
+
+
+@dataclass(frozen=True, slots=True)
+class StandingsRules:
+    seeding_tiebreaker: str
+    """ESPN's token for the criterion a League Manager picked to separate
+    teams tied on record. It is the one configurable step: ESPN's fixed
+    sequence follows it."""
+
+    matchup_tie: TieRule
+    playoff_matchup_tie: TieRule
+    playoff_reseed: bool
+
+
 @dataclass(frozen=True, slots=True)
 class League:
     league_id: int
@@ -190,6 +221,7 @@ class League:
     roster: RosterStructure
     acquisition: AcquisitionRules
     trade: TradeRules
+    standings: StandingsRules
 
 
 def _limit(value: float) -> int | None:
@@ -242,6 +274,27 @@ def _trade(payload: Mapping[str, Any]) -> TradeRules:
     )
 
 
+def _tie_rule(rule: str, by: int) -> TieRule:
+    if rule == SLOT_POINTS:
+        return TieRule(rule=rule, compares=slot_name(LINEUP_SLOT_NAMES, by))
+    if rule == STAT_POINTS:
+        return TieRule(rule=rule, compares=stat_name(by))
+    return TieRule(rule=rule, compares=None)
+
+
+def _standings(
+    schedule: Mapping[str, Any], scoring: Mapping[str, Any]
+) -> StandingsRules:
+    return StandingsRules(
+        seeding_tiebreaker=schedule["playoffSeedingRule"],
+        matchup_tie=_tie_rule(scoring["matchupTieRule"], scoring["matchupTieRuleBy"]),
+        playoff_matchup_tie=_tie_rule(
+            scoring["playoffMatchupTieRule"], scoring["playoffMatchupTieRuleBy"]
+        ),
+        playoff_reseed=schedule["playoffReseed"],
+    )
+
+
 def parse_league(payload: Any) -> League:
     """Build the league record from `mSettings`.
 
@@ -272,4 +325,5 @@ def parse_league(payload: Any) -> League:
         roster=_roster(settings["rosterSettings"]),
         acquisition=_acquisition(settings["acquisitionSettings"]),
         trade=_trade(settings["tradeSettings"]),
+        standings=_standings(settings["scheduleSettings"], scoring),
     )

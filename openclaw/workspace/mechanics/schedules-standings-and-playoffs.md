@@ -18,9 +18,10 @@ Playoff seeding uses two primary factors in order: **division winners take the
 top seeds**, then **winning percentage** among the rest.
 
 When teams are tied on winning percentage, a tiebreaker sequence runs. The
-first criterion is a league setting, the playoff seeding rule; read it from the
-league. Where that criterion leaves teams tied, read the
-seeding ESPN displays rather than predicting it.
+first criterion is a league setting, the playoff seeding tiebreaker: head-to-head
+record, points for, division record, or points against. Read it from the league. Where it leaves teams tied, ESPN continues with
+head-to-head record, points for, division record, points against, and then a
+coin flip.
 
 Two rules govern how the sequence is applied:
 
@@ -57,8 +58,9 @@ An LM may also edit individual head-to-head matchups at any time and assign bye
 weeks to teams.
 
 **Regular-season matchup ties** are resolved by an LM-selected rule: leave it a
-tie, home team wins, most bench points, or most points from QB, RB, or WR. A
-change made after a week completes does not apply retroactively to earlier ties.
+tie, home team wins, most points from a chosen lineup slot such as the bench or
+a position, more of a chosen stat, or the higher playoff seed. A change made
+after a week completes does not apply retroactively to earlier ties.
 
 ## Lifecycle and timing
 
@@ -78,8 +80,8 @@ lowest wild card.
 ## Legality and enforcement
 
 Seeding and standings are computed by the platform. In an LM league the League
-Manager has final say over which teams advance and may reorder the tiebreaker
-sequence. In a tied playoff matchup the **higher seed advances** by
+Manager has final say over which teams advance and chooses the first seeding
+tiebreaker. In a tied playoff matchup the **higher seed advances** by
 default in both league types; where an LM league uses a custom rule, the LM
 advances the winner manually.
 
