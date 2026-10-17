@@ -105,3 +105,20 @@ def test_nothing_is_out_before_a_game_is_scheduled() -> None:
     teams = [team(1, 0, 0, left=0), team(2, 0, 0, left=0)]
 
     assert out_of_bye_race(teams, byes=1) == frozenset()
+
+
+def test_a_wild_card_seeds_below_every_division_winner_and_every_wild_card_ahead() -> (
+    None
+):
+    teams = [
+        team(1, 11, 1, left=2, division=0),
+        team(2, 10, 2, left=2, division=0),
+        team(3, 5, 7, left=2, division=0),
+        team(4, 6, 6, left=2, division=1),
+        team(5, 5, 7, left=2, division=1),
+    ]
+
+    # Team 3 cannot win its division, so both division winners seed above it,
+    # and whichever of teams 1 and 2 misses division 0 is a wild card above it
+    # too: three seeds, and three byes out of its reach.
+    assert 3 in out_of_bye_race(teams, byes=3)

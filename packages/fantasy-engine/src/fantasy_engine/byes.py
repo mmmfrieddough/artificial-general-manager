@@ -60,12 +60,13 @@ def out_of_bye_race(contenders: Sequence[Contender], *, byes: int) -> frozenset[
             and (floor := other.floor()) is not None
             and floor > ceiling
         ]
-        if any(other.division_id == team.division_id for other in ahead):
+        held = {other.division_id for other in ahead}
+        if team.division_id in held:
             # Without its division the team seeds after every division winner,
-            # and each team ahead of it takes a seed above it too.
-            if byes <= divisions or len(ahead) >= byes:
+            # and so does every team ahead of it that wins none.
+            if divisions + len(ahead) - len(held) >= byes:
                 out.add(team.team_id)
-        elif len({other.division_id for other in ahead}) >= byes:
+        elif len(held) >= byes:
             # Every other division holding a team ahead is won by a team ahead,
             # and division winners seed first.
             out.add(team.team_id)

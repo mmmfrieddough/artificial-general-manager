@@ -6,6 +6,7 @@ the prefix a model has already been sent stays byte for byte what it was.
 
 import logging
 import re
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
@@ -275,27 +276,41 @@ def _division(team: Team, schedule: LeagueSchedule) -> str:
 def _out_of_bye_race(
     teams: Sequence[Team], schedule: LeagueSchedule, byes: int
 ) -> frozenset[int]:
-    unplayed = [
-        matchup for matchup in schedule.regular_season().matchups if not matchup.settled
-    ]
-    return out_of_bye_race(
-        [
+    # The record is counted off the schedule rather than taken from the teams
+    # read, which is cached apart from it: a matchup settled between the two
+    # reads would otherwise be in neither the record nor the games left.
+    regular = schedule.regular_season()
+    left = Counter(
+        team_id
+        for meeting in _meetings(
+            [matchup for matchup in regular.matchups if not matchup.settled]
+        )
+        for team_id in (meeting.home, meeting.away)
+    )
+    contenders = []
+    for team in teams:
+        records = regular.head_to_head(team.team_id).values()
+        contenders.append(
             Contender(
                 team_id=team.team_id,
                 division_id=team.division_id,
-                wins=team.record.wins,
-                losses=team.record.losses,
-                ties=team.record.ties,
-                games_left=sum(
-                    team.team_id in (matchup.home.team_id, matchup.away.team_id)
-                    for matchup in unplayed
-                    if matchup.away is not None
-                ),
+                wins=sum(record.wins for record in records),
+                losses=sum(record.losses for record in records),
+                ties=sum(record.ties for record in records),
+                games_left=left[team.team_id],
             )
-            for team in teams
-        ],
-        byes=byes,
-    )
+        )
+    return out_of_bye_race(contenders, byes=byes)
+
+
+def _chance(value: float) -> str:
+    """Whole percents, except that a chance short of certain in either
+    direction never reads as 0% or 100%."""
+    if 0 < value < 0.005:
+        return "under 1%"
+    if 0.995 <= value < 1:
+        return "over 99%"
+    return f"{value:.0%}"
 
 
 def _outlook(team: Team) -> str:
@@ -305,7 +320,7 @@ def _outlook(team: Team) -> str:
     likely = simulation.likely_record
     return (
         f"; ESPN clinch {simulation.clinch},"
-        f" playoff chance {simulation.playoff_chance:.0%},"
+        f" playoff chance {_chance(simulation.playoff_chance)},"
         f" most likely final {likely.wins}-{likely.losses}-{likely.ties}"
     )
 

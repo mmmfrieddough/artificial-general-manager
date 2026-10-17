@@ -94,8 +94,13 @@ def _win_loss(payload: Mapping[str, Any]) -> WinLoss:
     return WinLoss(wins=payload["wins"], losses=payload["losses"], ties=payload["ties"])
 
 
+_SIMULATED = frozenset({"playoffClinchType", "playoffPct", "modeRecord"})
+
+
 def _simulation(payload: Mapping[str, Any] | None) -> PlayoffSimulation | None:
-    if payload is None:
+    # Every other caller of the teams read wants the standing alone, so an
+    # outlook ESPN sends incomplete is left out rather than failing the read.
+    if payload is None or not _SIMULATED <= payload.keys():
         return None
     return PlayoffSimulation(
         clinch=payload["playoffClinchType"],

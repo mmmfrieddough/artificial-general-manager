@@ -919,26 +919,40 @@ def test_no_outlook_is_explained_where_espn_sent_none() -> None:
 
 
 def _bye_race(*, playoff_teams: int, scoring_type: str = "H2H_POINTS") -> str:
-    """Two teams with both their remaining meetings to play, the owner's team
-    winless in ten and the other unbeaten in two."""
+    """The owner's team has lost all five settled meetings with the other, and
+    two are left to play.
+
+    The teams read still carries an older record, as a read cached apart from
+    the schedule can, so a race judged on it would find nobody out.
+    """
     turn = snapshot()
-    assert turn.teams is not None
-    yours, theirs = turn.teams
-    teams = (
-        replace(yours, record=replace(yours.record, wins=0, losses=10)),
-        replace(theirs, record=replace(theirs.record, wins=2, losses=0)),
+    assert turn.schedule is not None
+    schedule = replace(
+        turn.schedule,
+        current_matchup_period=6,
+        scoring_periods={period: (period,) for period in range(1, 8)},
+        matchups=tuple(
+            Matchup(
+                matchup_id=period,
+                matchup_period=period,
+                home=_side(1, 90.0),
+                away=_side(2, 100.0),
+                winner="AWAY" if period < 6 else "UNDECIDED",
+            )
+            for period in range(1, 8)
+        ),
     )
     reviewed = replace(
         league(), playoff_team_count=playoff_teams, scoring_type=scoring_type
     )
-    return render(replace(turn, teams=teams, league=reviewed))
+    return render(replace(turn, schedule=schedule, league=reviewed))
 
 
 def test_a_team_no_remaining_result_can_lift_to_a_bye_is_out_of_the_race() -> None:
     text = _bye_race(playoff_teams=3)
 
     assert "The bracket gives its top seed a first-round bye." in text
-    assert "against [your team]; out of the bye race\n" in text
+    assert "against [your team]; out of the bye race;" in text
     assert "against; out of the bye race" not in text
 
 
@@ -954,3 +968,28 @@ def test_a_league_not_ranked_on_a_record_names_its_byes_and_judges_no_race() -> 
 
     assert "The bracket gives its top 2 seeds a first-round bye.\n" in text
     assert "bye race" not in text
+
+
+@pytest.mark.parametrize(
+    ("chance", "shown"),
+    [
+        (0.004, "under 1%"),
+        (0.0, "0%"),
+        (0.86825, "87%"),
+        (0.996, "over 99%"),
+        (1.0, "100%"),
+    ],
+)
+def test_a_playoff_chance_short_of_certain_never_reads_as_certain(
+    chance: float, shown: str
+) -> None:
+    turn = snapshot()
+    assert turn.teams is not None
+    first, second = turn.teams
+    outlook = PlayoffSimulation(
+        clinch="UNKNOWN", playoff_chance=chance, likely_record=WinLoss()
+    )
+
+    text = render(replace(turn, teams=(replace(first, simulation=outlook), second)))
+
+    assert f"playoff chance {shown}," in text

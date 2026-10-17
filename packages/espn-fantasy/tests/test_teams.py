@@ -140,3 +140,13 @@ def test_a_team_espn_sends_no_outlook_for_has_none() -> None:
     (team,) = parse_teams({"teams": [team_body(4, seed=1)], "members": MEMBERS})
 
     assert team.simulation is None
+
+
+def test_an_incomplete_outlook_leaves_the_standing_readable() -> None:
+    body = team_body(4, seed=1)
+    body["currentSimulationResults"] = {"playoffClinchType": "UNKNOWN"}
+
+    (team,) = parse_teams({"teams": [body], "members": MEMBERS})
+
+    assert team.simulation is None
+    assert team.playoff_seed == 1
