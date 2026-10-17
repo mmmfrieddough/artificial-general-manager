@@ -1776,8 +1776,8 @@ def build_server(
         `DIVISION` its division, `TOP_SEED` the first seed, each with a `_BYE`
         suffix where a first-round bye comes with it, and `BYE` alone.
         `playoff_chance` runs from 0 to 1, and `likely_record` is the final
-        regular-season record ESPN's simulation lands on most often. It is
-        null where ESPN sent none.
+        regular-season record ESPN's simulation lands on most often.
+        `playoff_outlook` is null where ESPN sent none.
         """
         installation = read_installation()
         schedule, teams = await schedule_and_teams(installation)

@@ -1,4 +1,6 @@
-"""Which teams can no longer earn a first-round bye."""
+"""A team ruled out of a bye it could still earn reads just like one that
+cannot, and the owner stops chasing it.
+"""
 
 import pytest
 from fantasy_engine import Contender, bye_count, out_of_bye_race
@@ -33,7 +35,6 @@ def test_byes_fill_the_first_round_out_to_a_power_of_two(
 
 
 def test_a_team_level_on_its_best_record_is_still_in_the_race() -> None:
-    # Points break the tie, and the points still to come cannot be known.
     teams = [team(1, 8, 4, left=2), team(2, 6, 6, left=2)]
 
     assert out_of_bye_race(teams, byes=1) == frozenset()

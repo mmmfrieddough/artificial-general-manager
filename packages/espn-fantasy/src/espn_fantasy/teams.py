@@ -77,7 +77,7 @@ class Team:
     acquisition counter beside it stays at zero through successful adds."""
 
     playoff_outlook: PlayoffSimulation | None
-    """Absent where ESPN sends none."""
+    """Absent where ESPN sends none, or sends it incomplete."""
 
 
 def _record(payload: Mapping[str, Any]) -> TeamRecord:
@@ -95,8 +95,8 @@ def _win_loss(payload: Mapping[str, Any]) -> WinLoss:
 
 
 def _playoff_outlook(payload: Mapping[str, Any]) -> PlayoffSimulation | None:
-    # Every other caller of the teams read wants the standing alone, so an
-    # outlook ESPN sends incomplete is left out rather than failing the read.
+    # Dropped rather than raised: the same read carries the standing, which
+    # should not fail over the outlook.
     if not {"playoffClinchType", "playoffPct", "modeRecord"} <= payload.keys():
         return None
     return PlayoffSimulation(
