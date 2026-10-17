@@ -652,10 +652,17 @@ def _transaction_line(
     # Zero is a bid a league with no minimum accepts, so what decides whether
     # to show one is the league's own budget setting rather than the amount.
     bid = f", bid {transaction.bid_amount}" if bids else ""
+    deadlines = ""
+    if transaction.lapses_at is not None:
+        deadlines += f", offer lapses {_when(transaction.lapses_at)}"
+    # When ESPN's job is due to start, not when the outcome lands: a claim has
+    # been decided almost half an hour into its run.
+    if transaction.processed_at is not None:
+        deadlines += f", processing scheduled {_when(transaction.processed_at)}"
     return (
         f"{transaction.stage} filed by {_team_name(teams, transaction.team_id)}"
         f" {_when(transaction.proposed_at)}"
-        f" for scoring period {transaction.scoring_period}{bid}:"
+        f" for scoring period {transaction.scoring_period}{bid}{deadlines}:"
         f" {moves or 'no items'}"
     )
 

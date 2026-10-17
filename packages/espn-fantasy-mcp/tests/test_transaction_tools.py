@@ -788,6 +788,22 @@ def test_each_outstanding_record_says_when_espn_acts_on_it() -> None:
     )
 
 
+def test_an_accepted_trade_reports_no_lapse() -> None:
+    accepted = record(
+        "accepted",
+        "TRADE_ACCEPT",
+        status="PENDING",
+        team_id=COUNTERPARTY,
+        at=OFFER_FILED,
+        items=[item(TRADED, "TRADE", sender=COUNTERPARTY, receiver=TEAM_ID)],
+        expirationDate=epoch(OFFER_LAPSES),
+    )
+
+    (reported,) = Espn(pending=[accepted]).result("espn_get_pending_transactions")
+
+    assert reported["expires_at"] is None
+
+
 def test_a_claim_says_where_it_stands_among_its_team_s_own() -> None:
     claimed, offered = outstanding()
 
