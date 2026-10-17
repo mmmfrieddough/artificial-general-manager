@@ -64,6 +64,7 @@ def candidate(
         slot=slot,
         game=PlayerGame(kickoff=SUNDAY),
         projection=projection,
+        ruled_out=False,
     )
 
 

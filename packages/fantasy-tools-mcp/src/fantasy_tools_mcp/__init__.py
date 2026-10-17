@@ -279,6 +279,7 @@ class LineupOptimum:
     locked_points: float | None
     vacant: tuple[str, ...]
     unprojected: tuple[NamedPlayer, ...]
+    ruled_out: tuple[NamedPlayer, ...]
     deadline: DeadlineRow
 
 
@@ -716,6 +717,7 @@ def _optimum_row(
         locked_points=lineup.locked_points,
         vacant=tuple(reads.named(slot) for slot in lineup.vacant),
         unprojected=tuple(named[player_id] for player_id in lineup.unprojected),
+        ruled_out=tuple(named[player_id] for player_id in lineup.ruled_out),
         deadline=_deadline_row(named, lineup.deadline),
     )
 
@@ -859,6 +861,7 @@ def _bench_candidate(
         projection=_projected_points(
             player.pregame_projection(season=season, scoring_period=scoring_period)
         ),
+        ruled_out=_excluded(_designation(player, now=datetime.now(UTC))),
     )
 
 
@@ -1650,6 +1653,7 @@ def build_server(
         """
         names = league.roster.lineup_slot_names
         period = league.current_scoring_period
+        now = datetime.now(UTC)
         return LineupReads(
             slot_names=names,
             slot_ids={
@@ -1669,6 +1673,7 @@ def build_server(
                         locked=entry.player.lineup_locked,
                     ),
                     projection=_projected_points(entry.projection),
+                    ruled_out=_excluded(_designation(entry.player, now=now)),
                 )
                 for entry in roster.entries
                 if entry.lineup_slot_id != INJURED_RESERVE_SLOT
@@ -2407,6 +2412,13 @@ def build_server(
         already closed to is left out. `fantasy_compare_lineup_scenarios`
         starts one anyway, or holds out one who holds a seat, but reports no
         cost for either: neither answer can price what he was worth.
+
+        `ruled_out` names every player ESPN designates out, injured reserve, or
+        suspended. None is started, whatever figure ESPN still publishes for
+        him, and a seat one holds counts as already empty in `current_points`,
+        so the gain includes filling it. One whose game has started where he
+        sits stays there. Questionable and doubtful rule nobody out, and a
+        club's game-day inactive list is not read here at all.
         """
         reads = await lineup_of(read_installation())
         return _optimum_row(
@@ -2430,8 +2442,8 @@ def build_server(
         A scenario names the players it holds `without`, which is how a starter
         who may not play is priced and the fallback to fall back to is found,
         and the players it must `require`, which is how the owner's own choice
-        is priced and how a player ESPN publishes no projection for is started
-        at all. A required player is placed wherever he fits best rather than
+        is priced and how a player ESPN publishes no projection for, or one it
+        has ruled out, is started at all. A required player is placed wherever he fits best rather than
         in a named slot.
 
         A scenario naming anybody ESPN publishes no projection for carries no

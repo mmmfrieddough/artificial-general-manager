@@ -132,3 +132,37 @@ def test_a_total_over_a_seat_carrying_no_figure_reaches_the_agent_as_nothing() -
         }
     ]
     assert forced["cost"] is None
+
+
+def designate(monkeypatch: pytest.MonkeyPatch, player_id: int, token: str) -> None:
+    for _, entry in league_fixture.ROSTERS[TEAM_ID]:
+        if entry["id"] == player_id:
+            monkeypatch.setitem(entry["player"], "injuryStatus", token)
+
+
+@pytest.mark.usefixtures("configured")
+@pytest.mark.parametrize("token", ["OUT", "INJURY_RESERVE", "SUSPENSION"])
+def test_a_starter_espn_has_ruled_out_gives_up_his_seat(
+    monkeypatch: pytest.MonkeyPatch, token: str
+) -> None:
+    # ESPN still publishes his figure, so nothing but the designation on the
+    # roster read says the seat scores nothing.
+    designate(monkeypatch, FLEX_RUNNER, token)
+
+    best = call("fantasy_optimize_current_lineup")
+
+    assert held(best["placements"], "FLEX") == {BENCH_RUNNER}
+    assert [p["player_id"] for p in best["ruled_out"]] == [FLEX_RUNNER]
+    assert best["recommended_gain"] == pytest.approx(100 / WEEKS)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_starter_in_doubt_keeps_his_seat(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A forecast is priced by holding him out in a scenario. Benching him here
+    # would be a discount on his projection by another name.
+    designate(monkeypatch, FLEX_RUNNER, "QUESTIONABLE")
+
+    best = call("fantasy_optimize_current_lineup")
+
+    assert held(best["placements"], "FLEX") == {FLEX_RUNNER}
+    assert best["ruled_out"] == []

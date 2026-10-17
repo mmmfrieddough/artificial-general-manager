@@ -14,7 +14,7 @@ Run it when the owner asks, when a lineup check comes due, and whenever somethin
 
 1. Read the scoring period in progress, the seats this league fields, the roster as it stands, and what is pending against it. A claim can change the roster this run is built on before the lock does, at the run its `processes_at` names. A period boundary moves every deadline at once.
 
-2. Exclude only what makes a placement impossible, never what makes it doubtful. The optimizer scores on the projection alone and reads no availability at all, so every hard exclusion is yours to apply: a player ESPN designates out, on injured reserve, or suspended, and one his club has declared inactive, which is final for that game whatever figure is still published for him. Hold each of them out of the lineup you ask for, because nothing else will.
+2. Exclude only what makes a placement impossible, never what makes it doubtful. The optimizer already holds out every player ESPN designates out, on injured reserve, or suspended, and names them under `ruled_out`. One his club has declared inactive is yours to apply: that is final for that game whatever figure is still published for him, and the optimizer never reads the club's list, so hold him out of the lineup you ask for.
 
    The club's list is filed about ninety minutes before kickoff and reads as unpublished until then, so it is worth reading once a starter the decision turns on is inside that hour and a half, and not before. A designation short of exclusion says a player might not play, which is a fallback to hold rather than a smaller number, and an unpublished report is unknown rather than nobody being hurt.
 

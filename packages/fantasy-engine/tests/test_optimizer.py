@@ -77,6 +77,7 @@ def candidate(
         slot=slot,
         game=PlayerGame(kickoff=kickoff),
         projection=projection,
+        ruled_out=False,
     )
 
 
@@ -361,6 +362,62 @@ def test_a_starter_on_a_bye_is_benched_whatever_was_published(
     assert WR1 not in {placement.player_id for placement in best.placements}
     assert best.unprojected == ()
     assert best.total_points is not None
+
+
+@pytest.mark.parametrize("published", [None, 0.43], ids=["empty", "figure"])
+def test_a_starter_ruled_out_is_benched_whatever_was_published(
+    published: float | None,
+) -> None:
+    # Kept in his seat with no figure, he withholds every total over it, and
+    # with a stale one he is the optimum. Either way the seat scores nothing,
+    # so the lineup as it stands is worth nothing there either.
+    out = tuple(
+        replace(player, projection=published, ruled_out=True)
+        if player.player_id == WR1
+        else player
+        for player in ROSTER
+    )
+
+    best = optimize_current_lineup(out, starting_slots=STARTING, now=BEFORE_KICKOFF)
+
+    assert WR1 not in {placement.player_id for placement in best.placements}
+    assert best.ruled_out == (WR1,)
+    assert best.unprojected == ()
+    assert best.total_points == 99.0
+    assert best.recommended_gain == 13.0
+
+
+def test_a_starter_ruled_out_after_his_kickoff_keeps_his_seat() -> None:
+    # Nothing can move him once Thursday has kicked off, so holding him out
+    # would make every lineup unreachable rather than a better one.
+    out = tuple(
+        replace(player, ruled_out=True) if player.player_id == WR3 else player
+        for player in ROSTER
+    )
+
+    best = optimize_current_lineup(out, starting_slots=STARTING, now=FRIDAY)
+
+    assert Placement(slot=FLEX, player_id=WR3) in best.placements
+    assert best.ruled_out == (WR3,)
+
+
+def test_a_scenario_can_still_start_a_player_ruled_out() -> None:
+    out = tuple(
+        replace(player, ruled_out=True) if player.player_id == RB3 else player
+        for player in ROSTER
+    )
+
+    compared = compare_lineup_scenarios(
+        out,
+        [Scenario(name="start him anyway", require=frozenset({RB3}))],
+        starting_slots=STARTING,
+        now=BEFORE_KICKOFF,
+    )
+    forced = compared.scenarios[0]
+
+    assert RB3 not in {p.player_id for p in compared.baseline.placements}
+    assert forced.lineup is not None
+    assert RB3 in {p.player_id for p in forced.lineup.placements}
 
 
 def test_an_unprojected_player_is_named_rather_than_started_or_valued() -> None:
