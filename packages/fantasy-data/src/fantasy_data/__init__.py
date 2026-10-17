@@ -64,6 +64,7 @@ from .transport import (
     SourceError,
     SourceUnavailableError,
     open_client,
+    open_shared_client,
 )
 
 __all__ = [
@@ -107,6 +108,7 @@ __all__ = [
     "find_players",
     "games_for",
     "open_client",
+    "open_shared_client",
     "parse_depth_chart",
     "parse_headlines",
     "parse_inactives",

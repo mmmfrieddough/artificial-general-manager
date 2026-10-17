@@ -12,10 +12,11 @@ from collections.abc import (
     Callable,
     Collection,
     Container,
+    Iterable,
     Mapping,
     Sequence,
 )
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import httpx
 from espn_fantasy import (
@@ -41,11 +42,10 @@ from espn_fantasy.transport import (
     EspnTransportError,
 )
 from fantasy_data import (
-    CACHE_SOURCE,
     FINAL_WEEK,
     PageClient,
     SourceError,
-    open_client,
+    open_shared_client,
     read_weekly_report,
 )
 from fantasy_state import (
@@ -55,15 +55,13 @@ from fantasy_state import (
     UnknownSchema,
     open_checkpoints,
     open_espn_cache,
-    open_read_cache,
     open_snapshots,
     read_credentials,
     read_installation,
-    state_path,
 )
 from fantasy_telemetry import configure, log_file
 
-from .cadence import report_week, weekly_report_checks
+from .cadence import in_season, latest_check, report_week
 from .events import (
     CREDENTIALS,
     FEED,
@@ -129,10 +127,6 @@ def open_connection() -> EspnHttpClient:
     return EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
 
 
-def open_pages() -> PageClient:
-    return open_client(open_read_cache(state_path(), source=CACHE_SOURCE))
-
-
 async def serve(
     *,
     connect: Callable[[], EspnHttpClient] = open_connection,
@@ -140,7 +134,7 @@ async def serve(
     polls: int | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     site: Callable[[], httpx.AsyncClient] = open_site_client,
-    pages: Callable[[], PageClient] = open_pages,
+    pages: Callable[[], PageClient] = open_shared_client,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> None:
     """Poll until the process is stopped, or `polls` times where a caller is
@@ -271,8 +265,9 @@ async def _poll(
             checkpoints,
             sources,
             installation,
-            watched,
-            settled=watched_before(seen),
+            players,
+            watched=ids,
+            seen_status=seen,
             now=now,
         )
 
@@ -454,9 +449,10 @@ async def _report_changes(
     checkpoints: SqliteEventCheckpoints,
     sources: Mapping[str, str],
     installation: Installation,
-    watched: tuple[tuple[Player, ...], Collection[int] | None],
+    players: Iterable[Player],
     *,
-    settled: Collection[int],
+    watched: Collection[int] | None,
+    seen_status: Iterable[str],
     now: datetime,
 ) -> tuple[tuple[ReportChange, ...], str | None]:
     """The watched players' changes on the weekly injury report, and the check
@@ -467,6 +463,10 @@ async def _report_changes(
     is recorded with what it announced, so a refused delivery is offered again
     from the page this check fetched.
     """
+    check = latest_check(now)
+    made = check.isoformat()
+    if made in checkpoints.delivered(sources[REPORT_CHECKS]):
+        return (), None
     try:
         schedule = await read_nfl_season_schedule(
             http, season=installation.season, max_age=NFL_SCHEDULE_MAX_AGE
@@ -474,43 +474,33 @@ async def _report_changes(
     except EspnTransportError as failure:
         _logger.warning("injury report unscheduled", extra={"detail": str(failure)})
         return (), None
-    due = weekly_report_checks(
-        start=now - timedelta(days=1), end=now, schedule=schedule
-    )
-    if not due:
-        return (), None
-    check = due[-1].isoformat()
-    if check in checkpoints.delivered(sources[REPORT_CHECKS]):
-        return (), None
     week = report_week(now, schedule)
     changes: tuple[ReportChange, ...] = ()
-    if week is not None and week <= FINAL_WEEK:
+    if in_season(check, schedule) and week is not None and week <= FINAL_WEEK:
         try:
             report = await read_weekly_report(
                 football,
                 season=installation.season,
                 week=week,
                 observed_at=now,
-                max_age=(now - due[-1]).total_seconds(),
+                max_age=(now - check).total_seconds(),
             )
         except (SourceError, OSError, sqlite3.Error) as failure:
             _logger.warning("injury report unread", extra={"detail": str(failure)})
-            report = None
-        if report is not None:
-            players, ids = watched
+        else:
             changes, quiet = report_changes(
                 report,
                 players,
                 checkpoints.delivered(sources[INJURY_REPORT]),
-                watched=ids,
-                settled=settled,
+                watched=watched,
+                settled=watched_before(seen_status),
                 clubs=schedule.teams,
             )
             for subject in quiet:
                 checkpoints.record(sources[INJURY_REPORT], subject)
     if changes:
-        return changes, check
-    checkpoints.record(sources[REPORT_CHECKS], check)
+        return changes, made
+    checkpoints.record(sources[REPORT_CHECKS], made)
     return (), None
 
 

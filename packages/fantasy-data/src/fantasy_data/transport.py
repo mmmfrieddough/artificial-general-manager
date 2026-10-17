@@ -17,6 +17,7 @@ import httpx
 # the one that does. Nothing here revalidates, so `etag` is always absent and
 # `renew` is never called.
 from espn_fantasy.transport import CURRENT_PROFILE, CachedRead, CacheKey, ReadCache
+from fantasy_state import open_read_cache, state_path
 
 _logger = logging.getLogger(__name__)
 
@@ -154,3 +155,10 @@ def open_client(cache: ReadCache | None = None) -> PageClient:
         # announces as stale.
         browser={"User-Agent": CURRENT_PROFILE.user_agent, "Accept": "text/html"},
     )
+
+
+def open_shared_client() -> PageClient:
+    """The installation's shared cache, with no observation record beneath it:
+    this provider is read on terms that do not cover keeping a history of what
+    it published."""
+    return open_client(open_read_cache(state_path(), source=CACHE_SOURCE))

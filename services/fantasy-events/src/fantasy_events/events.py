@@ -159,11 +159,11 @@ class ReportChange:
     changed since the last read of it."""
 
     player: Player
-    before: str
-    """The last reading kept: an earlier row, possibly another week's, or
-    `UNLISTED`."""
-
     row: WeeklyInjuryReport
+    earlier: tuple[PracticeParticipation, GameDesignation] | None
+    """What the same week's row said before, or nothing where this is the
+    player's first row of the week."""
+
     subject: str
 
 
@@ -416,18 +416,20 @@ def report_changes(
             readings[player_id] = UNLISTED
     moved, quiet = _compared(
         readings,
-        [*seen, *(_reading(player_id, 0, UNLISTED) for player_id in settled)],
+        seen,
         watched=watched,
+        baseline=dict.fromkeys(settled, UNLISTED),
+        silent={UNLISTED},
     )
-    changes: list[ReportChange] = []
-    for player_id, before, after, subject in moved:
-        if after == UNLISTED:
-            quiet.append(subject)
-        else:
-            changes.append(
-                ReportChange(players[player_id], before, rows[player_id], subject)
-            )
-    return tuple(changes), tuple(quiet)
+    return tuple(
+        ReportChange(
+            players[player_id],
+            rows[player_id],
+            _same_week(before, rows[player_id].week),
+            subject,
+        )
+        for player_id, before, _, subject in moved
+    ), tuple(quiet)
 
 
 def _identity(player: Player, clubs: Mapping[int, ProTeam]) -> Identity:
@@ -443,6 +445,18 @@ def _row_reading(row: WeeklyInjuryReport) -> str:
     return f"{row.week}:{row.participation.value}:{row.designation.value}"
 
 
+def _same_week(
+    reading: str, week: int
+) -> tuple[PracticeParticipation, GameDesignation] | None:
+    """The row `reading` kept, where it is of `week`. Another week's is the
+    club starting over, and an unlisted player had no row to change from."""
+    held, *earlier = reading.split(":")
+    if held != str(week):
+        return None
+    practice, designation = earlier
+    return PracticeParticipation(practice), GameDesignation(designation)
+
+
 def watched_before(seen: Iterable[str]) -> frozenset[int]:
     """The players `seen` last read while they were watched."""
     return frozenset(
@@ -453,11 +467,18 @@ def watched_before(seen: Iterable[str]) -> frozenset[int]:
 
 
 def _compared(
-    readings: Mapping[int, str], seen: Iterable[str], *, watched: Collection[int] | None
+    readings: Mapping[int, str],
+    seen: Iterable[str],
+    *,
+    watched: Collection[int] | None,
+    baseline: Mapping[int, str] | None = None,
+    silent: Collection[str] = (),
 ) -> tuple[list[tuple[int, str, str, str]], list[str]]:
     """Each player whose reading differs from the last one `seen` kept, as
     `(player_id, before, after, subject)`, and the subjects to record without
-    saying anything: a first reading, and a player no longer watched.
+    saying anything: a first reading, a move to a `silent` reading, and a
+    player no longer watched. A player `seen` holds nothing about is taken to
+    have read his `baseline`, failing which his reading is a first one.
 
     Readings are numbered since `seen` holds no order, and a reading returning
     to an earlier one would otherwise repeat a subject already delivered.
@@ -467,11 +488,13 @@ def _compared(
     moved: list[tuple[int, str, str, str]] = []
     quiet: list[str] = []
     for player_id, after in sorted(readings.items()):
-        number, before = latest.get(player_id, (0, UNWATCHED))
+        number, before = latest.get(
+            player_id, (0, (baseline or {}).get(player_id, UNWATCHED))
+        )
         if after == before:
             continue
         subject = _reading(player_id, number + 1, after)
-        if before == UNWATCHED:
+        if before == UNWATCHED or after in silent:
             quiet.append(subject)
         else:
             moved.append((player_id, before, after, subject))
@@ -578,9 +601,9 @@ def compose(
             *(_status_line(one, names) for one in statuses),
         ]
     if reports:
+        week = reports[0].row.week
         lines += [
-            f"INJURY REPORT (NFL.com), week {reports[0].row.week}, seen"
-            + f" {_when(seen_at)}.",
+            f"INJURY REPORT (NFL.com), week {week}, seen {_when(seen_at)}.",
             *(_report_line(one, names) for one in reports),
         ]
     return _wake([*lines, CLOSING], subjects)
@@ -668,15 +691,8 @@ def _designation(reading: str) -> str:
 def _report_line(change: ReportChange, names: Names) -> str:
     row = change.row
     said = _report_words(row.participation, row.designation)
-    week, *earlier = change.before.split(":")
-    # Only a row of the same week is a change. Another week's is the club
-    # starting over, and an unlisted player had no row to change from.
-    if week == str(row.week):
-        practice, designation = earlier
-        before = _report_words(
-            PracticeParticipation(practice), GameDesignation(designation)
-        )
-        said = f"{before} → {said}"
+    if change.earlier is not None:
+        said = f"{_report_words(*change.earlier)} → {said}"
     reason = "" if row.injury is None else f" ({_text(row.injury)})"
     return f"{_player(names, change.player.player_id)}: {said}{reason}"
 

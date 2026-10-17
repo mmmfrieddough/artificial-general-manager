@@ -6,11 +6,10 @@ conservative choice rather than a measured one, and a season of running is what
 corrects them.
 """
 
-from collections.abc import Iterable, Sequence
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from espn_fantasy import NflGame, NflSeasonSchedule
+from espn_fantasy import NflSeasonSchedule
 
 PUBLICATION_ZONE = ZoneInfo("America/New_York")
 """The page publishes against Eastern time."""
@@ -24,22 +23,26 @@ OPENING_REPORTS = timedelta(days=3)
 Thursday opener's report starts on the Monday."""
 
 
-def weekly_report_checks(
-    *, start: datetime, end: datetime, schedule: NflSeasonSchedule
-) -> tuple[datetime, ...]:
-    """Every weekly-report check falling in `[start, end)`, in firing order.
-
-    The whole season rather than one week of it: the page's own bounds are the
-    first and last kickoff in what it is given, so a week would stop the reads
-    at that week's edges.
-    """
-    kickoffs = _scheduled_kickoffs(schedule.games.values())
-    checks = (
-        datetime.combine(day, at, PUBLICATION_ZONE)
-        for day in _game_week_days(start, end, kickoffs)
+def latest_check(now: datetime) -> datetime:
+    """The last check time at or before `now`, in season or not."""
+    today = _local_date(now)
+    return max(
+        check
+        for day in (today - timedelta(days=1), today)
         for at in WEEKLY_REPORT_CHECKS
+        if (check := datetime.combine(day, at, PUBLICATION_ZONE)) <= now
     )
-    return tuple(sorted(check for check in checks if start <= check < end))
+
+
+def in_season(check: datetime, schedule: NflSeasonSchedule) -> bool:
+    """Whether clubs are filing on the day of `check`: from the first filing
+    for the season's first kickoff until its last kickoff. A game the NFL has
+    not slotted carries no kickoff, and bounds nothing."""
+    kickoffs = [game.kickoff for game in schedule.games.values() if game.kickoff]
+    if not kickoffs:
+        return False
+    first = _local_date(min(kickoffs) - OPENING_REPORTS)
+    return first <= _local_date(check) <= _local_date(max(kickoffs))
 
 
 def report_week(at: datetime, schedule: NflSeasonSchedule) -> int | None:
@@ -52,31 +55,6 @@ def report_week(at: datetime, schedule: NflSeasonSchedule) -> int | None:
         if game.kickoff is not None and game.kickoff > at
     ]
     return min(ahead)[1] if ahead else None
-
-
-def _scheduled_kickoffs(games: Iterable[NflGame]) -> tuple[datetime, ...]:
-    """The distinct instants ESPN has actually set a kickoff for. A game the
-    NFL has not slotted carries no kickoff at all."""
-    return tuple(sorted({game.kickoff for game in games if game.kickoff is not None}))
-
-
-def _game_week_days(
-    start: datetime, end: datetime, kickoffs: Sequence[datetime]
-) -> tuple[date, ...]:
-    """The Eastern dates in the window that the season is being played across.
-
-    The weekly page is worth reading from the first filing for the season's
-    first kickoff until its last kickoff, and is pointless outside them.
-    """
-    if not kickoffs:
-        return ()
-    day = max(_local_date(start), _local_date(kickoffs[0] - OPENING_REPORTS))
-    last = min(_local_date(end), _local_date(kickoffs[-1]))
-    days: list[date] = []
-    while day <= last:
-        days.append(day)
-        day += timedelta(days=1)
-    return tuple(days)
 
 
 def _local_date(moment: datetime) -> date:
