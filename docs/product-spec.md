@@ -679,7 +679,8 @@ The deterministic engine must support, progressively:
 - FAB budget/history context and model-selected ceiling enforcement;
 - roster-surplus and trade analysis;
 - bounded trade-package generation;
-- conservative clinch and elimination derivation;
+- conservative derivation of which teams can no longer earn a first-round
+  bye, the one competitive state ESPN's own clinch status does not report;
 - transaction validation.
 
 The planned agent-facing Fantasy Tools surface is:
@@ -697,7 +698,6 @@ fantasy_calculate_fab_context
 fantasy_evaluate_trade
 fantasy_enumerate_trade_packages
 fantasy_calculate_roster_surplus
-fantasy_calculate_clinch_status
 fantasy_calculate_win_chance
 fantasy_validate_transaction
 ```
@@ -777,7 +777,8 @@ The target current fantasy reference includes:
   projected finish now and on draft day, ESPN's clinch status, waiver order
   position, FAAB state where applicable, and manager;
 - current-season weekly fantasy-team scores, and each team's code-computed
-  all-play record and past/remaining fantasy-league strength of schedule;
+  all-play record, past/remaining fantasy-league strength of schedule, and,
+  where the bracket gives byes, whether it can still earn one;
 - the league's full regular-season schedule, and the playoff bracket once ESPN
   draws it;
 - every matchup of the current period: each side's live score and live

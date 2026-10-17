@@ -21,6 +21,24 @@ class WinLoss:
     ties: int = 0
 
 
+@dataclass(frozen=True, slots=True)
+class PlayoffSimulation:
+    """ESPN's own outlook for the team's season, refreshed whenever a result
+    or the playoff field changes."""
+
+    clinch: str
+    """ESPN's token, as sent. `UNKNOWN` while nothing is settled and
+    `ELIMINATED` once the playoffs are out of reach. Otherwise what the team
+    has secured: `PLAYOFFS`, `DIVISION` or `TOP_SEED`, each also sent with a
+    `_BYE` suffix when a first-round bye comes with it, and `BYE` alone."""
+
+    playoff_chance: float
+    """From 0 to 1."""
+
+    likely_record: WinLoss
+    """The final regular-season record ESPN's simulation lands on most often."""
+
+
 @dataclass(frozen=True)
 class Team:
     team_id: int
@@ -58,6 +76,9 @@ class Team:
     is not counted here and has to be added from the claim itself. The
     acquisition counter beside it stays at zero through successful adds."""
 
+    simulation: PlayoffSimulation | None
+    """Absent where ESPN sends none."""
+
 
 def _record(payload: Mapping[str, Any]) -> TeamRecord:
     return TeamRecord(
@@ -71,6 +92,16 @@ def _record(payload: Mapping[str, Any]) -> TeamRecord:
 
 def _win_loss(payload: Mapping[str, Any]) -> WinLoss:
     return WinLoss(wins=payload["wins"], losses=payload["losses"], ties=payload["ties"])
+
+
+def _simulation(payload: Mapping[str, Any] | None) -> PlayoffSimulation | None:
+    if payload is None:
+        return None
+    return PlayoffSimulation(
+        clinch=payload["playoffClinchType"],
+        playoff_chance=payload["playoffPct"],
+        likely_record=_win_loss(payload["modeRecord"]),
+    )
 
 
 def _member_names(payload: Mapping[str, Any]) -> dict[str, str]:
@@ -107,11 +138,12 @@ def _team(payload: Mapping[str, Any], names: Mapping[str, str]) -> Team:
         acquisition_budget_spent=payload["transactionCounter"][
             "acquisitionBudgetSpent"
         ],
+        simulation=_simulation(payload.get("currentSimulationResults")),
     )
 
 
 def parse_teams(payload: Any) -> tuple[Team, ...]:
-    """Build team records from `mTeam`.
+    """Build team records from `mTeam` and `mStandings`.
 
     A body carrying no view at all still lists the teams, so an unhonoured
     view shows as a field missing from an entry rather than as a missing

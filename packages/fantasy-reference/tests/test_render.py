@@ -10,6 +10,7 @@ from espn_fantasy import (
     Matchup,
     MatchupSide,
     Player,
+    PlayoffSimulation,
     StatKind,
     TieRule,
     Transaction,
@@ -891,3 +892,65 @@ def test_a_divided_league_shows_each_team_s_division_record() -> None:
 
 def test_an_undivided_league_shows_no_division() -> None:
     assert "; division" not in _settled((100.0, 96.0))
+
+
+def test_espn_s_playoff_outlook_sits_on_each_team_s_standing() -> None:
+    turn = snapshot()
+    assert turn.teams is not None
+    first, second = turn.teams
+    outlook = PlayoffSimulation(
+        clinch="PLAYOFFS_BYE",
+        playoff_chance=0.86825,
+        likely_record=WinLoss(wins=8, losses=6),
+    )
+    teams = (replace(first, simulation=outlook), second)
+
+    text = render(replace(turn, teams=teams))
+
+    assert "ESPN clinch is ESPN's own status: UNKNOWN while nothing" in text
+    assert (
+        "against [your team]; ESPN clinch PLAYOFFS_BYE, playoff chance 87%,"
+        " most likely final 8-6-0\n"
+    ) in text
+
+
+def test_no_outlook_is_explained_where_espn_sent_none() -> None:
+    assert "ESPN clinch" not in render(snapshot())
+
+
+def _bye_race(*, playoff_teams: int, scoring_type: str = "H2H_POINTS") -> str:
+    """Two teams with both their remaining meetings to play, the owner's team
+    winless in ten and the other unbeaten in two."""
+    turn = snapshot()
+    assert turn.teams is not None
+    yours, theirs = turn.teams
+    teams = (
+        replace(yours, record=replace(yours.record, wins=0, losses=10)),
+        replace(theirs, record=replace(theirs.record, wins=2, losses=0)),
+    )
+    reviewed = replace(
+        league(), playoff_team_count=playoff_teams, scoring_type=scoring_type
+    )
+    return render(replace(turn, teams=teams, league=reviewed))
+
+
+def test_a_team_no_remaining_result_can_lift_to_a_bye_is_out_of_the_race() -> None:
+    text = _bye_race(playoff_teams=3)
+
+    assert "The bracket gives its top seed a first-round bye." in text
+    assert "against [your team]; out of the bye race\n" in text
+    assert "against; out of the bye race" not in text
+
+
+def test_a_bracket_without_byes_has_no_bye_race() -> None:
+    text = _bye_race(playoff_teams=4)
+
+    assert "first-round bye" not in text
+    assert "bye race" not in text
+
+
+def test_a_league_not_ranked_on_a_record_names_its_byes_and_judges_no_race() -> None:
+    text = _bye_race(playoff_teams=6, scoring_type="WEEKLY_ALL_PLAY_POINTS")
+
+    assert "The bracket gives its top 2 seeds a first-round bye.\n" in text
+    assert "bye race" not in text

@@ -106,6 +106,26 @@ def team_body(team_id: int) -> dict[str, Any]:
                 "pointsAgainst": 140.0,
             },
         },
+        # As `mStandings` sends it: the simulation's own record carries no
+        # points, and the clinch token is repeated beside it.
+        "playoffClinchType": "UNKNOWN",
+        "currentSimulationResults": {
+            "divisionWinPct": 0.727,
+            "modeRecord": {
+                "gamesBack": 0.0,
+                "losses": 6,
+                "percentage": 0.0,
+                "pointsAgainst": 0.0,
+                "pointsFor": 0.0,
+                "streakLength": 0,
+                "streakType": "NONE",
+                "ties": 0,
+                "wins": 8,
+            },
+            "playoffClinchType": "UNKNOWN",
+            "playoffPct": 0.86825,
+            "rank": 1,
+        },
     }
 
 
@@ -269,6 +289,18 @@ def test_a_standing_carries_its_record_against_each_opponent_met() -> None:
     assert opponent["head_to_head"][0]["record"]["losses"] == 1
     # One division is a league without divisions.
     assert (yours["division"], yours["division_record"]) == (None, None)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_standing_carries_espn_s_playoff_outlook() -> None:
+    standings = structured("espn_get_standings")["result"]
+
+    (yours,) = [row for row in standings if row["is_yours"]]
+    assert yours["playoff_outlook"] == {
+        "clinch": "UNKNOWN",
+        "playoff_chance": 0.86825,
+        "likely_record": {"wins": 8, "losses": 6, "ties": 0},
+    }
 
 
 @pytest.mark.usefixtures("configured")
