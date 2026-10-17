@@ -154,8 +154,9 @@ class _ReportParser(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         classes = _classes(attrs)
-        if tag == "option" and "selected" in dict(attrs):
-            self.selected.add((dict(attrs).get("value") or "").lower())
+        values = dict(attrs)
+        if tag == "option" and "selected" in values:
+            self.selected.add((values.get("value") or "").lower())
         if _WRAPPER in classes:
             self.found_wrapper = True
         if not self.found_wrapper:
@@ -284,18 +285,17 @@ def parse_weekly_report(
     parser.feed(document if start < 0 else document[start:])
     parser.close()
 
-    if (
-        not parser.found_wrapper
-        or _PATH.format(season=season, week=week).lower() not in parser.selected
-    ):
+    if not parser.found_wrapper or not parser.selected:
+        absent = ReportState.UNREADABLE
+    elif _PATH.format(season=season, week=week).lower() not in parser.selected:
+        absent = ReportState.NOT_PUBLISHED
+    else:
+        absent = None
+    if absent is not None:
         return InjuryReport(
             season=season,
             week=week,
-            state=(
-                ReportState.UNREADABLE
-                if not parser.found_wrapper or not parser.selected
-                else ReportState.NOT_PUBLISHED
-            ),
+            state=absent,
             observed_at=observed_at,
             age=age,
             rows=(),

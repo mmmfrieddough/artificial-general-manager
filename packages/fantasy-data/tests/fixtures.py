@@ -62,12 +62,12 @@ def strip(*clubs: tuple[str, str]) -> str:
     )
 
 
-def page(*units: str, season: int = 2026, week: int = 2) -> str:
+def page(*units: str, week: int = 2) -> str:
     """The selector names the week the page carries, which is not always the
     week its address asked for."""
     return (
         "<html><body>"
-        f'<select><option value="/injuries/league/{season}/reg{week}" selected>'
+        f'<select><option value="/injuries/league/2026/reg{week}" selected>'
         f"WEEK {week}</option></select>"
         '<div class="nfl-o-injury-report__wrap">'
         '<h2 class="d3-o-section-title">SUNDAY, SEPTEMBER 13TH</h2>'
