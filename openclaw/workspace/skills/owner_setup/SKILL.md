@@ -1,6 +1,6 @@
 ---
 name: owner_setup
-description: Connects this installation to the owner's ESPN league, or replaces a cookie pair ESPN has stopped accepting, then reads the league back to prove the connection works. Use it when the owner asks, and whenever a read finds the connection is not working.
+description: Connects this installation to the owner's ESPN league, or replaces a cookie pair ESPN has stopped accepting, then reads the league back to prove the connection works. Use it when the owner asks, when the owner sends ESPN cookies, and whenever a read finds the connection is not working.
 user-invocable: true
 ---
 
@@ -25,9 +25,9 @@ Nothing records how far an earlier pass got, because the connection itself is th
 
    **On an iPhone**, Safari will not show either one, and no page or bookmarklet can read `espn_s2` because it is withheld from scripts by design. It takes a cookie inspection extension from the App Store, switched on in Safari's settings and granted access to ESPN alone rather than to every site.
 
-   Both values arrive in one message.
+   Ask for both values in one message here. They are checked with ESPN before your turn, and a note with the message says what ESPN made of them.
 
-3. Install the pair. The answers are step 1's. A refusal means the copy was stale or incomplete and a fresh one fixes it, unless the answer names the team it does not manage, which is the dead end above rather than a bad copy. Where a league is already bound the run ends at step 6, since a replacement leaves the binding alone.
+3. The note says what ESPN made of the pair, and there is nothing for you to install. A refusal means the copy was stale or incomplete and a fresh one fixes it, unless the note names the team it does not manage, which is the dead end above rather than a bad copy. Where a league is already bound the run ends at step 6, since a replacement leaves the binding alone.
 
 4. Ask which leagues the pair can see, and group the entries by league.
 
@@ -51,6 +51,6 @@ Yours is how to explain a refusal, whether an answer that came back ambiguous is
 
 ## Reporting
 
-Say what the connection was when you started, what you asked the owner for, what ESPN did with it, which league was bound, and the summary.
+Say what ESPN did with the pair, which league was bound, and the summary.
 
 A run that ends without a connection says what stopped it and what happens next, and is plain about which of the two it is: something the owner can fix by fetching a fresh pair, or something at ESPN that only waiting answers.

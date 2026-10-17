@@ -389,15 +389,16 @@ Names are planned contracts and must be verified during implementation; they are
 The privileged connection-maintenance surface is:
 
 ```text
-espn_set_credentials
 espn_list_leagues
 espn_set_league
 ```
 
-`espn_set_credentials` accepts `SWID` and `espn_s2`, stages them, and installs
-them only once ESPN accepts the pair. It names no league: the check is
-league-free, so a first connection needs nothing else. Where a league is
-already bound it additionally requires the recorded team/owner identity to
+The cookies themselves never pass through it. The owner sends `SWID` and
+`espn_s2` in one message, and the pair is staged and installed before that
+message's turn, only once ESPN accepts it. The turn reads the message with the
+value replaced by the outcome. The check names no league, so a first connection
+needs nothing else. Where a league
+is already bound it additionally requires the recorded team/owner identity to
 still match, so a rotation cannot move the installation to another account.
 `espn_list_leagues` reports the leagues the installed pair holds a team in,
 with their names and seasons, which is what a league is chosen by.
@@ -1573,10 +1574,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   Telegram workflow, and are not part of the deployed secret set.
 - Credentials, authorization headers, refresh tokens, private
   chat, and sensitive URLs/query data must not enter normal logs, tool
-  results, committed fixtures, or repository files. The sole prompt and
-  conversation exception is an explicit owner-initiated private-chat ESPN
-  initialization or rotation message containing `SWID` and `espn_s2`; the
-  agent and tools must not repeat those values.
+  results, committed fixtures, or repository files. The sole prompt
+  exception is an explicit owner-initiated private-chat ESPN initialization or
+  rotation message containing `SWID` and `espn_s2`. The transcript stores it
+  with the cookies masked, and the agent and tools must not repeat those values.
 - The model must receive only narrow semantic tools and
   bounded read-only access to installed repository references. Generic web
   search and browser access are disabled; generic shell and elevated access
@@ -2122,8 +2123,8 @@ The first useful end-to-end release is accepted when all of the following are de
     read smoke test from the actual VPS egress IP.
 21. The Telegram surface is deliberately presented: long polling with no
     webhook configuration, a named bot with an avatar and descriptions,
-    a written underscore command menu carrying the user-invocable skills
-    and nothing else, no acknowledgement reactions in chat, progress narration
+    a written underscore command menu whose entries each name a skill or
+    command the owner can run, no acknowledgement reactions in chat, progress narration
     and tool activity confined to a temporary draft that is deleted when the
     answer arrives and absent from the finished transcript,
     link previews disabled, and consistent output formatting at phone width.

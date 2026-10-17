@@ -3,7 +3,7 @@
 **Status:** Accepted; narrows `FR-SKILL-014`, rewrites `FR-CONV-004`,
 `docs/architecture.md` §7.2's interaction surface, `docs/product-spec.md` §8.1
 item 21, and the Telegram bullet in `docs/roadmap.md` §2; partially resolves
-`OQ-TELEGRAM-03`  
+`OQ-TELEGRAM-03`; amended by [ADR 0102](0102-espn-cookies-outside-the-transcript.md)  
 **Date:** August 29, 2026  
 **Relates to:** ADR 0020 (minimal model-visible capability surface), ADR 0032
 (Telegram delivery and turn discipline), ADR 0042 (portable OpenClaw

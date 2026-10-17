@@ -2,7 +2,8 @@
 
 **Status:** Accepted  
 **Date:** July 31, 2026  
-**Amends:** ADR 0016 and ADR 0022
+**Amends:** ADR 0016 and ADR 0022  
+**Amended by:** [ADR 0102](0102-espn-cookies-outside-the-transcript.md)
 
 ## Context
 

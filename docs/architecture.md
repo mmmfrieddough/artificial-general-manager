@@ -17,8 +17,8 @@ The architecture must preserve these boundaries:
 - MCP is the agent-facing tool boundary, not the internal service-to-service protocol.
 - ESPN wire formats never enter model-visible context. ESPN credentials enter
   it only during an explicit owner-initiated private-chat initialization or
-  rotation message; they are never echoed into tool results, normal logs,
-  repository files, or fixtures.
+  rotation message; they are masked before any transcript write and never
+  echoed into tool results, normal logs, repository files, or fixtures.
 - One installation is durably bound to one owner-confirmed ESPN
   fantasy-football league; ordinary tool calls cannot select another league.
 - Portable behavior, mechanics, strategy, safety policy, skills, schemas, and
@@ -1132,17 +1132,16 @@ a refresh rather than the critical path.
 ### 5.7 ESPN connection initialization and recovery
 
 ```text
-authorized owner private Telegram message
-  -> initial: league ID + SWID + espn_s2
-     rotation: SWID + espn_s2
-  -> agent calls the narrow ESPN connection-maintenance tool over MCP stdio
-  -> shared library parses and stages the complete candidate bundle
-  -> authenticated private-league probe
-  -> verify requested league and retrieve or match team/owner identity
-  -> atomically activate installation profile and/or credential pair
+authorized owner private Telegram message carrying SWID and espn_s2
+  -> context plugin's dispatch hook, before any turn runs
+  -> installer reads the pair on standard input, stages the complete bundle
+  -> authenticated probe; where a league is bound, match team/owner identity
+  -> atomically replace the credential pair
   -> next MCP operation and Fantasy Events poll observe the new file
-  -> Telegram confirmation without submitted values
-  -> best-effort deletion of the credential-bearing message when narrowly supported
+  -> owner's message stored with espn_s2 replaced by the outcome
+  -> the turn is told the outcome and carries on with setup:
+     lists the leagues the pair holds a team in, owner chooses where several,
+     verifies the league and team/owner identity, activates the profile
 ```
 
 Before initialization, connection status reports `not_configured`, normal ESPN
@@ -1400,7 +1399,8 @@ periodic status message.
 
 The command menu is written rather than registered. The release's own
 registration admits its entire built-in harness or nothing, so the project
-carries the menu itself and puts only the owner's skills in it (ADR 0054).
+carries the menu itself, and each entry names a skill or command the owner can
+run (ADR 0054, ADR 0102).
 Command names still use underscores, since the platform rejects hyphens. Skills
 that are not user-invocable, event review and season-phase management, are
 absent from that menu while staying invocable by the model. Absence from it
@@ -1648,9 +1648,10 @@ they add egress and untrusted-input boundaries but no deployment secret.
   scoped mutable bundle. Ordinary model tools still have no generic shell or
   secret-reading capability, and no filesystem reach outside the workspace.
 - The model may receive `SWID` and `espn_s2` only in an explicit
-  owner-initiated private-chat initialization or replacement message. Those
-  values must not be echoed into tool results, normal logs, repository files,
-  fixtures, or notifications.
+  owner-initiated private-chat initialization or replacement message, which
+  the context plugin installs from before its turn. Every transcript write
+  masks them. Those values must not be echoed into tool results, normal logs,
+  repository files, fixtures, or notifications.
 - Candidate values are accepted only as a complete pair, staged, checked
   against the confirmed league and expected team/owner identity, and
   atomically installed. ESPN passwords are never accepted.
@@ -2172,12 +2173,10 @@ the session is still live, so §10.2's artifact is produced at the turn it
 describes rather than recoverable afterwards.
 
 Redaction is best effort at capture, under the §10.1 never-log discipline. The
-transcript necessarily retains the credential exception — the
-owner's own ESPN setup and rotation messages — and no retroactive scrubbing is
-planned. This is an accepted single-owner, single-machine risk recorded in
-ADR 0022 rather than a control gap; what changes with the durable record is
-duration, since a submitted value now persists on the host across the season
-rather than incidentally.
+owner's ESPN cookies are masked before the transcript is written, so the
+durable record carries none from a rotation made through the command. Values
+submitted before the command existed stay in the transcripts written then, and
+no retroactive scrubbing is planned.
 
 ## 11. Failure handling
 

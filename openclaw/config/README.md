@@ -175,8 +175,11 @@ to write at all.
 
 They carry a name and a description and nothing else, so tapping one sends that
 text as an ordinary message, and a name matching a packaged user-invocable skill
-dispatches into it through the text path that `commands.text` leaves on. Every
-entry names such a skill, and the test suite fails if one does not.
+dispatches into it through the text path that `commands.text` leaves on. A name
+the context plugin registers as a command is answered by the plugin instead. An
+entry naming neither reaches the model as bare text and fails silently, so the
+test suite fails when the menu and the skills and commands the owner can run
+disagree in either direction.
 
 The descriptions are written for the owner. A skill's own `description` is
 routing text addressed to the model, and the release carries no second one, so
@@ -237,10 +240,12 @@ and the credential file the pair ESPN authenticates with:
 The pair sits beside the profile rather than in it, because the binding above
 is ordinary configuration and the pair is not. Both are read per call rather
 than held, so a pair replaced under a running adapter is observed by the next
-operation. Neither is placed here by hand in the ordinary case:
-`espn_set_credentials` writes the pair once ESPN accepts it, and
+operation. Neither is placed here by hand in the ordinary case: the owner's
+message carrying the cookies writes the pair once ESPN accepts it, and
 `espn_set_league` writes the binding once ESPN opens a league the pair holds a
-team in. Replacing the pair leaves the binding alone. Either one
+team in. The pair is installed in the Gateway rather than in the adapter, so
+the Gateway's environment has to resolve the same credential file the
+adapter's does. Replacing the pair leaves the binding alone. Either one
 missing or unreadable reports the whole installation as `not_configured`: half
 of one is an installation every ESPN read and write refuses, and reporting it
 as configured leaves the owner with nothing to supply. The connection tools are

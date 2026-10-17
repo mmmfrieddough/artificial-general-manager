@@ -1,11 +1,13 @@
 """Agent-facing stdio MCP adapter for ESPN Fantasy."""
 
 import asyncio
+import json
 import sqlite3
+import sys
 import unicodedata
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from importlib.metadata import version
 from typing import Annotated, Literal
@@ -1309,6 +1311,40 @@ def open_probe(credentials: EspnCredentials) -> EspnHttpClient:
     return EspnHttpClient(credentials=lambda: credentials)
 
 
+async def set_credentials(
+    candidate: EspnCredentials,
+    probe: Callable[[EspnCredentials], EspnHttpClient] = open_probe,
+) -> ConnectionStatus:
+    """Install `candidate`, already accepted by `staged_credentials`, as the
+    ESPN cookies this installation authenticates with.
+
+    The pair in place is replaced only once ESPN accepts the new one, and
+    survives every other outcome. Where a league is already bound, a pair that
+    no longer manages its recorded team is refused too, so a rotation cannot
+    quietly move the installation to another account. Nothing submitted comes
+    back.
+    """
+    client = probe(candidate)
+    try:
+        checked = await check_credentials(client)
+        bound = bound_league()
+        if checked.health == "valid" and bound is not None:
+            # A league is only read here to protect one already bound: an
+            # unbound installation has nothing this could invalidate.
+            checked = await check_connection(
+                client,
+                season=bound.season,
+                league_id=bound.league_id,
+                swid=candidate.swid,
+                expected_team_id=bound.team_id,
+            )
+    finally:
+        await client.aclose()
+    if checked.health == "valid":
+        install_credentials(candidate)
+    return _status(checked)
+
+
 FRESHNESS_MAX_AGE = 300.0
 """Seconds the whole pool's read behind a freshness check is reused for. ESPN
 publishes the batches that change the answer a few times a day."""
@@ -1322,7 +1358,6 @@ batches a few times a day."""
 
 def build_server(
     connect: Callable[[], EspnHttpClient] = open_connection,
-    probe: Callable[[EspnCredentials], EspnHttpClient] = open_probe,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> MCPServer:
     server = Server(name="espn-fantasy", version=version("espn-fantasy-mcp"))
@@ -1479,8 +1514,8 @@ def build_server(
         """Whether this installation reaches its ESPN league, asked of ESPN now.
 
         `not_configured`: no credentials, or no league bound to them. `detail`
-        says which half is missing; `espn_set_credentials` and
-        `espn_set_league` are what supply them.
+        says which half is missing. Credentials are installed from the owner's
+        message carrying them, and `espn_set_league` binds the league.
         `valid`: the pair is live, ESPN opened the bound league with it, and it
         owns the team recorded there. `league` names what it opened.
         `invalid`: ESPN refused the pair outright, or the pair owns another
@@ -1496,10 +1531,19 @@ def build_server(
         """
         try:
             credentials = read_credentials()
-            installation = read_installation()
         except NotConfigured as absent:
             return ConnectionStatus(
                 status="not_configured", detail=absent.detail, league=None
+            )
+        try:
+            installation = read_installation()
+        except NotConfigured as absent:
+            # Read alone, a missing league looks like a missing connection and
+            # sends the owner back for cookies that are already installed.
+            return ConnectionStatus(
+                status="not_configured",
+                detail=f"the ESPN cookies are installed, but {absent.detail}",
+                league=None,
             )
         # The adapter's own client, so repeated status calls answer under the
         # request budget and the cooldown that stop this knocking at an ESPN
@@ -1511,45 +1555,6 @@ def build_server(
             swid=credentials.swid,
             expected_team_id=installation.team_id,
         )
-        return _status(checked)
-
-    @server.tool()
-    async def espn_set_credentials(swid: str, espn_s2: str) -> ConnectionStatus:
-        """Give this installation the ESPN cookies it authenticates with.
-
-        The same call whether nothing is connected yet or a working pair has
-        expired. It names no league: ESPN is asked only whether the pair is
-        live, so a first connection needs nothing else.
-
-        `swid` and `espn_s2` are the two cookies from the owner's own ESPN
-        browser session, and they are the only credential material there is: an
-        ESPN password is not one of them and no field here accepts one.
-
-        The pair in place is replaced only once ESPN accepts the new one, and
-        survives every other outcome. Where a league is already bound, a pair
-        that no longer manages its recorded team is refused too, so a rotation
-        cannot quietly move the installation to another account. Nothing
-        submitted comes back.
-        """
-        candidate = staged_credentials(swid=swid, espn_s2=espn_s2)
-        client = probe(candidate)
-        try:
-            checked = await check_credentials(client)
-            bound = bound_league()
-            if checked.health == "valid" and bound is not None:
-                # A league is only read here to protect one already bound: an
-                # unbound installation has nothing this could invalidate.
-                checked = await check_connection(
-                    client,
-                    season=bound.season,
-                    league_id=bound.league_id,
-                    swid=candidate.swid,
-                    expected_team_id=bound.team_id,
-                )
-        finally:
-            await client.aclose()
-        if checked.health == "valid":
-            install_credentials(candidate)
         return _status(checked)
 
     @server.tool()
@@ -1579,14 +1584,15 @@ def build_server(
         bound unless ESPN opens that league with the installed pair and the
         `SWID` owns a team in it.
 
-        Available only while nothing is bound. Credentials are replaced with
-        `espn_set_credentials`, which leaves the binding alone; moving the
-        installation to a different league is not something this can do.
+        Available only while nothing is bound. The owner replaces credentials
+        by sending fresh cookies, which leaves the binding alone;
+        moving the installation to a different league is not something this
+        can do.
         """
         if is_bound():
             raise ValueError(
                 "this installation is already bound to a league; "
-                "espn_set_credentials replaces the pair it uses"
+                "fresh cookies from the owner replace the pair it uses"
             )
         credentials = read_credentials()
         return _status(
@@ -3542,3 +3548,19 @@ def _status(checked: ConnectionCheck) -> ConnectionStatus:
 def main() -> None:
     configure(service=SERVICE, destination=log_file(SERVICE))
     build_server().run()
+
+
+def set_credentials_main() -> None:
+    """Install the pair read from standard input as `{"swid": ..., "espn_s2": ...}`
+    and print the outcome as JSON."""
+    configure(service=SERVICE, destination=log_file(SERVICE))
+    submitted = json.load(sys.stdin)
+    try:
+        candidate = staged_credentials(
+            swid=submitted["swid"], espn_s2=submitted["espn_s2"]
+        )
+    except ValueError as malformed:
+        status = {"status": "malformed", "detail": str(malformed), "league": None}
+    else:
+        status = asdict(asyncio.run(set_credentials(candidate)))
+    print(json.dumps(status))

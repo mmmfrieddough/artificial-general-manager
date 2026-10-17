@@ -11,7 +11,9 @@ than workspace content. Two things are in it: the ESPN mechanics core, and then
 the common strategy. It appends the owner's approvals in force to the end of the
 system prompt, prepends the current fantasy reference to the trigger of every
 turn, and carries the agent's scheduled jobs, which is the one model-visible
-thing here: the `jobs` tool.
+thing here: the `jobs` tool. It also installs the owner's ESPN cookies from
+the message carrying them and keeps them out of every stored copy of the
+conversation.
 
 ## The reference it prepends
 
@@ -116,6 +118,24 @@ The handle is therefore kept on the process rather than in the module, and a
 tool holding it in a closure reports a scheduler that is not running. The wake
 is converged when the scheduler reports itself reconciled, at every Gateway
 start, so a changed cadence or message reaches the job on the next restart.
+
+## The cookies it keeps out of the conversation
+
+A `before_dispatch` handler looks at each inbound message before its turn runs.
+Where one carries something shaped like `espn_s2`, it hands the pair to
+`espn-set-credentials` on standard input, which runs the adapter's own staging
+and checks and prints the outcome without either value. It never claims the
+message, so the turn goes ahead.
+
+A `before_prompt_build` handler tells the turn that outcome, since the turn is
+sent the owner's words as typed. A `before_message_write` handler replaces the
+value with the same outcome in the text of every message before it is written,
+so the transcript never holds it. The handlers run on different loads of the
+module, so the outcome passes between them on the process, keyed by a digest of
+the value.
+
+Only text is rewritten. Provider signatures sit outside text blocks, and a long
+base64 match would corrupt them.
 
 ## Where it is installed from
 

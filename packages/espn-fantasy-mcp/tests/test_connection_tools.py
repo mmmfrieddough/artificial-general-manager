@@ -1,7 +1,10 @@
-"""What the connection tools could install, move, echo, or fail to report."""
+"""What the connection tools and the credential install could install, move,
+echo, or fail to report."""
 
+import io
 import json
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +13,7 @@ import httpx
 import pytest
 from espn_fantasy import EspnCredentials
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
-from espn_fantasy_mcp import build_server
+from espn_fantasy_mcp import build_server, set_credentials, set_credentials_main
 from fantasy_state import (
     CREDENTIALS_PATH_VARIABLE,
     PROFILE_PATH_VARIABLE,
@@ -171,21 +174,28 @@ def espn(
     return handle
 
 
-def build(reads: MockHandler, checks: MockHandler | None = None) -> MCPServer:
-    def client(
-        credentials: Callable[[], EspnCredentials], handler: MockHandler
-    ) -> EspnHttpClient:
-        return EspnHttpClient(
-            credentials=credentials,
-            policy=TransportPolicy(max_attempts=1),
-            transport=httpx.MockTransport(handler),
-            telemetry=lambda record: None,
-        )
-
-    return build_server(
-        lambda: client(read_credentials, reads),
-        lambda credentials: client(lambda: credentials, checks or reads),
+def client(
+    credentials: Callable[[], EspnCredentials], handler: MockHandler
+) -> EspnHttpClient:
+    return EspnHttpClient(
+        credentials=credentials,
+        policy=TransportPolicy(max_attempts=1),
+        transport=httpx.MockTransport(handler),
+        telemetry=lambda record: None,
     )
+
+
+def build(reads: MockHandler) -> MCPServer:
+    return build_server(lambda: client(read_credentials, reads))
+
+
+def install(checks: MockHandler) -> dict[str, Any]:
+    status = anyio.run(
+        set_credentials,
+        EspnCredentials(swid=SWID, espn_s2=SENT_S2),
+        lambda credentials: client(lambda: credentials, checks),
+    )
+    return asdict(status)
 
 
 def call(server: MCPServer, tool: str, **arguments: Any) -> CallToolResult:
@@ -239,6 +249,20 @@ def test_half_an_installation_is_not_configured(
     assert answer["league"] is None
 
 
+def test_an_installed_pair_with_no_league_says_the_cookies_are_in(
+    files: tuple[Path, Path],
+) -> None:
+    # Where setup stops between the cookies and the league, this is all the
+    # next turn has to go on.
+    _, credentials = files
+    credentials.write_text(json.dumps(INSTALLED))
+
+    answer = structured(build(espn()), "espn_get_auth_status")
+
+    assert answer["status"] == "not_configured"
+    assert "cookies are installed" in answer["detail"]
+
+
 @pytest.mark.usefixtures("connected")
 def test_a_connected_installation_reports_what_espn_answers() -> None:
     answer = structured(build(espn()), "espn_get_auth_status")
@@ -269,7 +293,7 @@ def test_binding_records_the_team_espn_names(files: tuple[Path, Path]) -> None:
     profile, credentials = files
     server = build(espn())
 
-    pair = structured(server, "espn_set_credentials", swid=SWID, espn_s2=SENT_S2)
+    pair = install(espn())
     listed = structured(server, "espn_list_leagues")
     bound = structured(server, "espn_set_league", league_id=LEAGUE_ID)
 
@@ -305,9 +329,7 @@ def test_a_pair_espn_will_not_accept_is_not_installed(
     # An installed pair ESPN never accepted looks connected and answers nothing.
     _, credentials = files
 
-    answer = structured(
-        build(handler), "espn_set_credentials", swid=SWID, espn_s2=SENT_S2
-    )
+    answer = install(handler)
 
     assert answer["status"] == status
     assert not credentials.exists()
@@ -343,9 +365,7 @@ def test_replacing_credentials_leaves_the_binding_alone(
     profile, credentials = connected
     bound = profile.read_text()
 
-    answer = structured(
-        build(espn()), "espn_set_credentials", swid=SWID, espn_s2=SENT_S2
-    )
+    answer = install(espn())
 
     assert answer["status"] == "valid"
     assert json.loads(credentials.read_text()) == {"swid": SWID, "espn_s2": SENT_S2}
@@ -360,12 +380,7 @@ def test_replacing_credentials_refuses_a_pair_that_owns_another_team(
     # bound league says it manages a different team.
     _, credentials = connected
 
-    answer = structured(
-        build(espn(owned=OTHER_TEAM_ID)),
-        "espn_set_credentials",
-        swid=SWID,
-        espn_s2=SENT_S2,
-    )
+    answer = install(espn(owned=OTHER_TEAM_ID))
 
     assert answer["status"] == "invalid"
     assert json.loads(credentials.read_text())["espn_s2"] == INSTALLED_S2
@@ -380,20 +395,17 @@ def test_replacing_credentials_refuses_a_pair_that_owns_another_team(
     ],
     ids=["accepted", "refused", "rejected against a bound league"],
 )
-def test_nothing_a_tool_reports_carries_a_submitted_value(
+def test_nothing_an_install_reports_carries_a_submitted_value(
     files: tuple[Path, Path], handler: MockHandler, already: bool
 ) -> None:
-    # Success, refusal, and rejection are all text the agent may repeat to the
-    # owner, and a value reaching one has already been logged and sent to the
-    # model.
+    # Success, refusal, and rejection all reach the owner's chat, and the
+    # transcript the agent reads keeps whatever the reply carried.
     profile, credentials = files
     if already:
         profile.write_text(json.dumps(PROFILE))
         credentials.write_text(json.dumps(INSTALLED))
 
-    reported = call(
-        build(handler), "espn_set_credentials", swid=SWID, espn_s2=SENT_S2
-    ).model_dump_json()
+    reported = json.dumps(install(handler))
 
     assert SENT_S2 not in reported
     assert INSTALLED_S2 not in reported
@@ -407,9 +419,9 @@ def test_a_read_carries_the_new_pair_without_a_restart(
     # adapter holding the pair it started with reads for the old account until
     # something restarts it.
     sent: list[str] = []
-    server = build(espn(seen=sent), espn())
+    server = build(espn(seen=sent))
 
-    structured(server, "espn_set_credentials", swid=SWID, espn_s2=SENT_S2)
+    install(espn())
     structured(server, "espn_set_league", league_id=LEAGUE_ID)
     overview = structured(server, "espn_get_league_overview")
 
@@ -437,3 +449,23 @@ def test_a_league_played_before_binds_to_the_current_season(
 
     assert answer["status"] == "valid"
     assert json.loads(profile.read_text())["season"] == SEASON
+
+
+def test_a_pair_that_cannot_be_a_cookie_is_refused_without_naming_it(
+    files: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Refused before ESPN is asked, so nothing here reaches the network.
+    _, credentials = files
+    pasted = f"{SENT_S2} trailing"
+    monkeypatch.setattr(
+        "sys.stdin", io.StringIO(json.dumps({"swid": SWID, "espn_s2": pasted}))
+    )
+
+    set_credentials_main()
+
+    reported = capsys.readouterr().out
+    assert json.loads(reported)["status"] == "malformed"
+    assert SENT_S2 not in reported
+    assert not credentials.exists()
