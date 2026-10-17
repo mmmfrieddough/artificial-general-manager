@@ -357,11 +357,11 @@ async def read_teams(
     league_id: int,
     max_age: float = DEFAULT_MAX_AGE,
 ) -> tuple[Team, ...]:
-    """Every team, with its owners and its standing."""
+    """Every team, with its owners, its standing, and ESPN's playoff outlook."""
     answer = await http.get_json(
         operation=TEAMS,
         url=_league_url(season, league_id),
-        params={"view": "mTeam"},
+        params={"view": ["mTeam", "mStandings"]},
         max_age=max_age,
     )
     return _parsed(TEAMS, answer.payload, parse_teams)

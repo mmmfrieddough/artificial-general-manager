@@ -89,7 +89,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0073](0073-living-documents-without-identifiers.md) | The documents are living again, and the identifier system is retired | Accepted; amended by ADR 0095 |
 | [0074](0074-opinion-and-ownership-as-counterparty-evidence.md) | Analyst opinion and ESPN's ownership figures are admitted as evidence about managers, never about players | Accepted |
 | [0075](0075-whole-league-reference-in-labelled-facts.md) | The current fantasy reference covers the whole league, written as labelled facts | Accepted |
-| [0076](0076-what-wakes-the-agent.md) | What wakes the agent, from which source, and in what words | Accepted; amended by ADR 0089 and ADR 0090 |
+| [0076](0076-what-wakes-the-agent.md) | What wakes the agent, from which source, and in what words | Accepted; amended by ADR 0089, ADR 0090 and ADR 0103 |
 | [0077](0077-compact-after-delivery.md) | Compaction runs after the reply is delivered, in safeguard mode | Accepted |
 | [0078](0078-one-session-final-reply-only.md) | Every input reaches one session, and the final reply is the only voice | Accepted |
 | [0079](0079-projection-change-log-for-the-owner.md) | A projection change log kept for the owner, out of the agent's reach | Superseded by ADR 0081 |
@@ -116,5 +116,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0100](0100-roster-ranking-by-week-and-a-board-only-the-draft-saw.md) | Rosters are ranked by their best lineup in each remaining league week; the draft's board is refused once a game has kicked off since the draft | Accepted |
 | [0101](0101-owner-granted-approvals.md) | The owner grants deferred and standing authority in a record every turn sees, over a committed default stance | Accepted |
 | [0102](0102-espn-cookies-outside-the-transcript.md) | The owner's ESPN cookies are installed before their message's turn and masked before any transcript write | Accepted |
+| [0103](0103-inactives-wake-nothing.md) | Game-day inactives wake nothing; the weekly report does | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

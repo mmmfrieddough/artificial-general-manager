@@ -16,6 +16,7 @@ from .availability import (
     availability_rate,
     convert_preseason_projections,
 )
+from .byes import Contender, bye_count, out_of_bye_race
 from .draft_board import (
     BoardCandidate,
     BoardEntry,
@@ -183,6 +184,7 @@ __all__ = [
     "BudgetStanding",
     "ChangeOutcome",
     "ClaimAllocation",
+    "Contender",
     "Corroborated",
     "Counterparty",
     "CoverageChange",
@@ -269,6 +271,7 @@ __all__ = [
     "build_slot_graph",
     "build_tier_sheet",
     "build_value_board",
+    "bye_count",
     "calculate_roster_surplus",
     "calibrate_baselines",
     "compare_lineup_scenarios",
@@ -279,6 +282,7 @@ __all__ = [
     "largest_surprises",
     "normalized_name",
     "optimize_current_lineup",
+    "out_of_bye_race",
     "owner_pick_numbers",
     "player_locks",
     "projected_points",

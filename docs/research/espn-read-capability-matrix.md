@@ -2078,11 +2078,25 @@ cases: `sortLastNewsDate` and `sortNewsDate` both answered
 |---|---|---|
 | `positionAgainstOpponent.positionalRatings[{positionId}].ratingsByOpponent[{proTeamId}]` | `mPositionalRatings` | `{average, rank}`. The `rank` is the **OPRK** the lineup page shows against each player |
 | `player.ownership.percentChange` | `mRoster`, `kona_player_info` | The **+/-** column. §4.3 records `percentOwned` and `percentStarted` beside it and not this one |
-| `teams[].playoffClinchType` | `mTeam` | Clinch state. Read `PLAYOFFS` on all four teams inside `currentSimulationResults` |
+| `teams[].playoffClinchType` | `mStandings` | Clinch state, sent both on the team and inside `currentSimulationResults`. See below |
 | `teams[].valuesByStat` | `mTeam` | Present, contents not decoded here |
 | `teams[].pointsAdjusted`, `…pointsDelta` | `mTeam` | Present, contents not decoded here |
 | `teams[].rankFinal` | `mTeam` | Read `0` throughout a season in progress |
 | `player.outlooks.outlooksByWeek[{week}]` | `mRoster`, `kona_player_info`, `mRosterRecommends` | Per-week analyst prose. §4.3 records `seasonOutlook` and not this one. `docs/research/espn-live-game-and-news-surface.md` §5 covers both and their coverage across the pool |
+
+**`playoffClinchType`, observed October 17, 2026** in the test league, four
+teams in two divisions, six weeks into a fourteen-week regular season. It is on
+`mStandings` and absent from `mTeam`. All four teams read `PLAYOFFS` while the
+playoff field was four teams, which is every team in by construction. A
+commissioner write taking the field to three changed all four to `UNKNOWN` on
+the next read, with `playoffPct` recomputed beside it, so the value follows a
+settings change at once rather than at the nightly run.
+
+ESPN's standings page names the rest of the vocabulary. Its Kona bundle
+(`449ae61ae2f5-1.520`, read the same day) maps `TOP_SEED_BYE`, `TOP_SEED`,
+`DIVISION_BYE`, `DIVISION`, `PLAYOFFS_BYE`, `PLAYOFFS`, `ELIMINATED`, and `BYE`
+to standings markers, labelling `ELIMINATED` "Eliminated From Playoff
+Contention". No token says a team can no longer earn a bye.
 
 ### 11.4 The notification catalogue
 

@@ -2,7 +2,9 @@
 
 import json
 import sqlite3
-from collections.abc import Callable, Mapping
+import sys
+from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -10,11 +12,14 @@ import httpx
 import pytest
 from espn_fantasy import EspnCredentials
 from espn_fantasy.transport import EspnHttpClient
+from fantasy_data import PageClient
 from fantasy_events import serve
 from fantasy_events.events import (
     CREDENTIALS,
     FEED,
+    INJURY_REPORT,
     OFFERS,
+    REPORT_CHECKS,
     SETTINGS,
     STATUS,
     VOTES,
@@ -46,6 +51,12 @@ from league_feed import (
     record,
     topic,
 )
+
+sys.path.append(
+    str(Path(__file__).resolve().parents[3] / "packages" / "fantasy-data" / "tests")
+)
+
+import fixtures
 
 pytestmark = pytest.mark.anyio
 
@@ -176,12 +187,13 @@ def league(
     refusal: Mapping[str, tuple[int, str]] | None = None,
     roster: Mapping[int, str | None] | None = None,
     injuries: Mapping[int, str | None] | None = None,
+    kickoffs: Sequence[tuple[int, datetime]] = (),
 ) -> Callable[[], EspnHttpClient]:
     """A stand-in whose activity feed the caller can grow between polls, and
     which pages it the way ESPN does. A view named in `refusal` is refused with
     that status and ESPN error type instead. `roster` is the installation's
     team, each player with his ESPN status, and `injuries` the status any other
-    read gives a player."""
+    read gives a player. `kickoffs` are the Jets' games, by week."""
 
     def pool_entry(player_id: int, injury: str | None) -> dict[str, Any]:
         name, position = {
@@ -231,7 +243,22 @@ def league(
             ]
             return httpx.Response(200, json={"id": 1, "roster": {"entries": entries}})
         if "proTeamSchedules_wl" in views:
-            return httpx.Response(200, json=pro_teams((JETS, "NYJ")))
+            schedule = pro_teams((JETS, "NYJ"))
+            schedule["settings"]["proTeams"][0]["proGamesByScoringPeriod"] = {
+                str(week): [
+                    {
+                        "id": week,
+                        "scoringPeriodId": week,
+                        "homeProTeamId": JETS,
+                        "awayProTeamId": 1,
+                        "date": int(kickoff.timestamp() * 1000),
+                        "startTimeTBD": False,
+                        "validForLocking": True,
+                    }
+                ]
+                for week, kickoff in kickoffs
+            }
+            return httpx.Response(200, json=schedule)
         if "mTeam" in views:
             return httpx.Response(200, json=teams_body())
         if "mPendingTransactions" in views:
@@ -756,6 +783,7 @@ async def test_a_poll_reads_the_surfaces_kept_for_the_record_as_well() -> None:
         "mTransactions2",
         "mSettings",
         "mTeam",
+        "mStandings",
         "mPendingTransactions",
         "mRoster",
         # Which games could be ending, for their projection snapshots.
@@ -853,6 +881,110 @@ async def test_a_status_change_the_gateway_refused_is_offered_again() -> None:
     )
 
     assert [wake.subjects for wake in announced] == [{STATUS: (f"{HALL}:2:OUT",)}]
+
+
+REPORT_WEEK = 7
+SEASON_GAMES = (
+    (1, datetime(2026, 9, 13, 17, 0, tzinfo=UTC)),
+    (REPORT_WEEK, datetime(2026, 10, 25, 17, 0, tzinfo=UTC)),
+)
+FIRST_CHECK = datetime(2026, 10, 21, 20, 20, tzinfo=UTC)
+"""Five minutes after the Wednesday 4:15 p.m. Eastern check."""
+
+SECOND_CHECK = datetime(2026, 10, 21, 21, 35, tzinfo=UTC)
+"""Five minutes after the 5:30 p.m. one."""
+
+
+def report_page(practice: str, game: str) -> str:
+    return fixtures.page(
+        fixtures.strip(("NYJ", "Jets"), ("ATL", "Falcons")),
+        fixtures.club(
+            "Jets",
+            fixtures.row(
+                player="Breece Hall",
+                slug="breece-hall",
+                position="RB",
+                injury="Ankle",
+                practice=practice,
+                game=game,
+            ),
+        ),
+        week=REPORT_WEEK,
+    )
+
+
+def nfl_com(document: str, asked: list[str]) -> Callable[[], PageClient]:
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        return httpx.Response(200, text=document)
+
+    return lambda: PageClient(httpx.AsyncClient(transport=httpx.MockTransport(answer)))
+
+
+async def report_poll(
+    deliver: Deliver, at: datetime, document: str, asked: list[str]
+) -> None:
+    await serve(
+        connect=league(
+            [EXISTING], roster={HALL: "QUESTIONABLE"}, kickoffs=SEASON_GAMES
+        ),
+        deliver=deliver,
+        polls=1,
+        pages=nfl_com(document, asked),
+        now=lambda: at,
+    )
+
+
+LIMITED = "Limited Participation in Practice"
+SAT_OUT = "Did Not Participate In Practice"
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_report_row_that_changed_between_checks_reaches_delivery_once() -> None:
+    announced: list[Wake] = []
+    asked: list[str] = []
+
+    await report_poll(
+        collector(announced), FIRST_CHECK, report_page(LIMITED, ""), asked
+    )
+    for _ in range(2):
+        await report_poll(
+            collector(announced),
+            SECOND_CHECK,
+            report_page(SAT_OUT, "Questionable"),
+            asked,
+        )
+
+    (wake,) = announced
+    assert wake.subjects[INJURY_REPORT] == (
+        f"{HALL}:2:{REPORT_WEEK}:did_not_participate:questionable",
+    )
+    assert (
+        '"Breece Hall" (RB, NYJ, 4685307): limited practice, no designation'
+        ' → did not practice, questionable ("Ankle")'
+    ) in wake.message
+    # One read per scheduled check, not one per poll.
+    assert (
+        asked == [f"https://www.nfl.com/injuries/league/{SEASON}/REG{REPORT_WEEK}"] * 2
+    )
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_report_change_the_gateway_refused_is_read_and_offered_again() -> None:
+    refused: list[Wake] = []
+    announced: list[Wake] = []
+    asked: list[str] = []
+    changed = report_page(SAT_OUT, "Questionable")
+
+    await report_poll(
+        collector(announced), FIRST_CHECK, report_page(LIMITED, ""), asked
+    )
+    await report_poll(refusing(refused), SECOND_CHECK, changed, asked)
+    await report_poll(collector(announced), SECOND_CHECK, changed, asked)
+
+    (wake,) = announced
+    assert wake.subjects.keys() == {INJURY_REPORT, REPORT_CHECKS}
+    assert len(asked) == 3
 
 
 async def test_a_deployment_with_no_league_yet_waits_instead_of_failing(

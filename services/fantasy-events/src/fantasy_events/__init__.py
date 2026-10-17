@@ -7,13 +7,22 @@ whatever will carry it to the agent.
 import asyncio
 import logging
 import sqlite3
-from collections.abc import Awaitable, Callable, Container, Mapping, Sequence
+from collections.abc import (
+    Awaitable,
+    Callable,
+    Collection,
+    Container,
+    Iterable,
+    Mapping,
+    Sequence,
+)
 from datetime import UTC, datetime
 
 import httpx
 from espn_fantasy import (
     NFL_SCHEDULE_MAX_AGE,
     ActivityTopic,
+    Player,
     Transaction,
     check_connection,
     read_activity_until,
@@ -32,6 +41,13 @@ from espn_fantasy.transport import (
     EspnStatusError,
     EspnTransportError,
 )
+from fantasy_data import (
+    FINAL_WEEK,
+    PageClient,
+    SourceError,
+    open_shared_client,
+    read_weekly_report,
+)
 from fantasy_state import (
     Installation,
     NotConfigured,
@@ -45,10 +61,13 @@ from fantasy_state import (
 )
 from fantasy_telemetry import configure, log_file
 
+from .cadence import in_season, latest_check, report_week
 from .events import (
     CREDENTIALS,
     FEED,
+    INJURY_REPORT,
     OFFERS,
+    REPORT_CHECKS,
     SETTINGS,
     STATUS,
     VOTES,
@@ -56,6 +75,7 @@ from .events import (
     Deliver,
     Names,
     OfferEnded,
+    ReportChange,
     StatusChange,
     VoteCast,
     Wake,
@@ -65,12 +85,14 @@ from .events import (
     named_players,
     offers_ended,
     passed_over,
+    report_changes,
     settings_messages,
     status_changes,
     unannounced,
     under_review,
     veto_votes,
     vote_subject,
+    watched_before,
     watched_in,
 )
 from .gateway import SERVICE, DeliveryFailed, configured_delivery
@@ -87,7 +109,16 @@ OBSERVED = (read_teams,)
 no test and silently stops the league's state reaching the record kept beneath
 the cache."""
 
-KINDS = (FEED, SETTINGS, OFFERS, VOTES, CREDENTIALS, STATUS)
+KINDS = (
+    FEED,
+    SETTINGS,
+    OFFERS,
+    VOTES,
+    CREDENTIALS,
+    STATUS,
+    INJURY_REPORT,
+    REPORT_CHECKS,
+)
 
 _logger = logging.getLogger(__name__)
 
@@ -103,11 +134,13 @@ async def serve(
     polls: int | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     site: Callable[[], httpx.AsyncClient] = open_site_client,
+    pages: Callable[[], PageClient] = open_shared_client,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> None:
     """Poll until the process is stopped, or `polls` times where a caller is
     checking."""
     http: EspnHttpClient | None = None
+    football: PageClient | None = None
     checkpoints: SqliteEventCheckpoints | None = None
     snapshots: Snapshots | None = None
     attempts = 0
@@ -118,9 +151,11 @@ async def serve(
                 # build cannot open would otherwise take the process with it.
                 if http is None:
                     http = connect()
+                if football is None:
+                    football = pages()
                 if checkpoints is None:
                     checkpoints = open_checkpoints()
-                await _poll(http, deliver, checkpoints)
+                await _poll(http, football, deliver, checkpoints, now=now())
             except NotConfigured as absent:
                 _logger.info(
                     "waiting for an installation", extra={"detail": absent.detail}
@@ -156,6 +191,8 @@ async def serve(
     finally:
         if http is not None:
             await http.aclose()
+        if football is not None:
+            await football.aclose()
         if checkpoints is not None:
             checkpoints.close()
         if snapshots is not None:
@@ -174,7 +211,12 @@ def checkpoint_source(kind: str, installation: Installation) -> str:
 
 
 async def _poll(
-    http: EspnHttpClient, deliver: Deliver, checkpoints: SqliteEventCheckpoints
+    http: EspnHttpClient,
+    football: PageClient,
+    deliver: Deliver,
+    checkpoints: SqliteEventCheckpoints,
+    *,
+    now: datetime,
 ) -> None:
     installation = read_installation()
     sources = {kind: checkpoint_source(kind, installation) for kind in KINDS}
@@ -205,23 +247,42 @@ async def _poll(
     ended, votes, pending = await _transaction_changes(
         http, checkpoints, sources, installation
     )
-    statuses, readings = await _status_changes(
-        http, checkpoints.delivered(sources[STATUS]), installation, pending
-    )
-    # These readings announce nothing, so they are kept whatever delivery does.
-    for subject in readings:
-        checkpoints.record(sources[STATUS], subject)
+    watched = await _watched(http, installation, pending)
+    statuses: tuple[StatusChange, ...] = ()
+    reports: tuple[ReportChange, ...] = ()
+    report_check: str | None = None
+    if watched is not None:
+        players, ids = watched
+        seen = checkpoints.delivered(sources[STATUS])
+        statuses, readings = status_changes(players, seen, watched=ids)
+        # These readings announce nothing, so they are kept whatever delivery
+        # does.
+        for subject in readings:
+            checkpoints.record(sources[STATUS], subject)
+        reports, report_check = await _report_changes(
+            http,
+            football,
+            checkpoints,
+            sources,
+            installation,
+            players,
+            watched=ids,
+            seen_status=seen,
+            now=now,
+        )
 
     wake: Wake | None = None
-    if changes or ended or votes or statuses:
+    if changes or ended or votes or statuses or reports:
         wake = await wake_for(
             http,
             changes,
             ended,
             votes,
             statuses,
+            reports,
             reviewing=under_review(pending or ()),
             credentials=restored,
+            report_check=report_check,
             **where,
         )
     elif restored is not None:
@@ -350,15 +411,14 @@ async def _read_transaction_changes(
     return ended, votes, pending
 
 
-async def _status_changes(
+async def _watched(
     http: EspnHttpClient,
-    seen: set[str],
     installation: Installation,
     pending: tuple[Transaction, ...] | None,
-) -> tuple[tuple[StatusChange, ...], tuple[str, ...]]:
-    """The watched players' ESPN status changes, and the readings to keep
-    quietly, or neither where the players could not be read. Without `pending`,
-    the players it would add are not read and nobody stops being watched."""
+) -> tuple[tuple[Player, ...], Collection[int] | None] | None:
+    """The watched players as read now, and who is watched, or nothing where
+    they could not be read. Without `pending`, the players it would add are
+    not read and who is watched is unknown."""
     where = {"season": installation.season, "league_id": installation.league_id}
     try:
         roster = await read_roster(
@@ -379,10 +439,69 @@ async def _status_changes(
             read |= {player.player_id: player for player in found.players}
     except EspnTransportError as failure:
         _logger.warning("player status unread", extra={"detail": str(failure)})
-        return (), ()
-    return status_changes(
-        read.values(), seen, watched=None if pending is None else read.keys() | others
-    )
+        return None
+    return tuple(read.values()), None if pending is None else read.keys() | others
+
+
+async def _report_changes(
+    http: EspnHttpClient,
+    football: PageClient,
+    checkpoints: SqliteEventCheckpoints,
+    sources: Mapping[str, str],
+    installation: Installation,
+    players: Iterable[Player],
+    *,
+    watched: Collection[int] | None,
+    seen_status: Iterable[str],
+    now: datetime,
+) -> tuple[tuple[ReportChange, ...], str | None]:
+    """The watched players' changes on the weekly injury report, and the check
+    that found them, where the latest scheduled check has not been made.
+
+    A check that announces nothing is recorded here, and so is one the page
+    refused, which the next check makes up for. One that announces something
+    is recorded with what it announced, so a refused delivery is offered again
+    from the page this check fetched.
+    """
+    check = latest_check(now)
+    made = check.isoformat()
+    if made in checkpoints.delivered(sources[REPORT_CHECKS]):
+        return (), None
+    try:
+        schedule = await read_nfl_season_schedule(
+            http, season=installation.season, max_age=NFL_SCHEDULE_MAX_AGE
+        )
+    except EspnTransportError as failure:
+        _logger.warning("injury report unscheduled", extra={"detail": str(failure)})
+        return (), None
+    week = report_week(now, schedule)
+    changes: tuple[ReportChange, ...] = ()
+    if in_season(check, schedule) and week is not None and week <= FINAL_WEEK:
+        try:
+            report = await read_weekly_report(
+                football,
+                season=installation.season,
+                week=week,
+                observed_at=now,
+                max_age=(now - check).total_seconds(),
+            )
+        except (SourceError, OSError, sqlite3.Error) as failure:
+            _logger.warning("injury report unread", extra={"detail": str(failure)})
+        else:
+            changes, quiet = report_changes(
+                report,
+                players,
+                checkpoints.delivered(sources[INJURY_REPORT]),
+                watched=watched,
+                settled=watched_before(seen_status),
+                clubs=schedule.teams,
+            )
+            for subject in quiet:
+                checkpoints.record(sources[INJURY_REPORT], subject)
+    if changes:
+        return changes, made
+    checkpoints.record(sources[REPORT_CHECKS], made)
+    return (), None
 
 
 async def _unread(
@@ -423,9 +542,11 @@ async def wake_for(
     offers: tuple[OfferEnded, ...] = (),
     votes: tuple[VoteCast, ...] = (),
     statuses: tuple[StatusChange, ...] = (),
+    reports: tuple[ReportChange, ...] = (),
     *,
     reviewing: Sequence[Transaction] = (),
     credentials: str | None = None,
+    report_check: str | None = None,
     season: int,
     league_id: int,
 ) -> Wake:
@@ -449,11 +570,13 @@ async def wake_for(
         offers,
         votes,
         statuses,
+        reports,
         seen_at=datetime.now(UTC),
         names=Names(
             teams={team.team_id: team for team in teams},
             players={
                 **{one.player.player_id: one.player for one in statuses},
+                **{one.player.player_id: one.player for one in reports},
                 **{player.player_id: player for player in players.players},
             },
             pro_teams=nfl.teams,
@@ -461,6 +584,7 @@ async def wake_for(
             veto_votes_required=league.trade.veto_votes_required,
         ),
         credentials=credentials,
+        report_check=report_check,
     )
 
 

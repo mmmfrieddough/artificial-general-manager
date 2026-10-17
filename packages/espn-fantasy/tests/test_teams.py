@@ -3,7 +3,7 @@
 import httpx
 import pytest
 from conftest import SWID, FakeClock, build_client
-from espn_fantasy import read_teams
+from espn_fantasy import PlayoffSimulation, WinLoss, read_teams
 from espn_fantasy.teams import parse_teams
 from espn_fantasy.transport import EspnUnavailableError
 
@@ -107,3 +107,46 @@ async def test_an_unhonoured_view_is_not_a_league_without_records() -> None:
             await read_teams(http, season=2026, league_id=9998887)
     finally:
         await http.aclose()
+
+
+async def test_the_read_asks_for_espn_s_playoff_outlook_beside_the_teams() -> None:
+    seen: list[list[str]] = []
+    body = team_body(4, seed=1)
+    body["currentSimulationResults"] = {
+        "modeRecord": {"wins": 6, "losses": 8, "ties": 0, "pointsFor": 0.0},
+        "playoffClinchType": "ELIMINATED",
+        "playoffPct": 0.0,
+    }
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.params.get_list("view"))
+        return httpx.Response(200, json={"teams": [body], "members": MEMBERS})
+
+    http = build_client(answer, clock=FakeClock())
+    try:
+        (team,) = await read_teams(http, season=2026, league_id=9998887)
+    finally:
+        await http.aclose()
+
+    assert seen == [["mTeam", "mStandings"]]
+    assert team.playoff_outlook == PlayoffSimulation(
+        clinch="ELIMINATED",
+        playoff_chance=0.0,
+        likely_record=WinLoss(wins=6, losses=8, ties=0),
+    )
+
+
+def test_a_team_espn_sends_no_outlook_for_has_none() -> None:
+    (team,) = parse_teams({"teams": [team_body(4, seed=1)], "members": MEMBERS})
+
+    assert team.playoff_outlook is None
+
+
+def test_an_incomplete_outlook_leaves_the_standing_readable() -> None:
+    body = team_body(4, seed=1)
+    body["currentSimulationResults"] = {"playoffClinchType": "UNKNOWN"}
+
+    (team,) = parse_teams({"teams": [body], "members": MEMBERS})
+
+    assert team.playoff_outlook is None
+    assert team.playoff_seed == 1

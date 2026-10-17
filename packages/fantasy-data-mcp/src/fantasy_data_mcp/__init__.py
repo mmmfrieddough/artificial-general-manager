@@ -7,7 +7,6 @@ from importlib.metadata import version
 from typing import Annotated
 
 from fantasy_data import (
-    CACHE_SOURCE,
     FINAL_WEEK,
     FIRST_WEEK,
     DepthChart,
@@ -21,7 +20,7 @@ from fantasy_data import (
     current_state,
     find_players,
     games_for,
-    open_client,
+    open_shared_client,
     read_current_inactives,
     read_depth_chart,
     read_headlines,
@@ -30,11 +29,7 @@ from fantasy_data import (
 )
 from fantasy_engine import Identity
 from fantasy_mcp import Server
-from fantasy_state import (
-    open_read_cache,
-    read_installation,
-    state_path,
-)
+from fantasy_state import read_installation
 from fantasy_telemetry import configure, log_file
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
@@ -175,13 +170,9 @@ class NflTransactionsView:
     transactions: tuple[NflTransactionItem, ...]
 
 
-def open_source() -> PageClient:
-    """The shared cache with no observation record beneath it: this provider is
-    read on terms that do not cover keeping a history of what it published."""
-    return open_client(open_read_cache(state_path(), source=CACHE_SOURCE))
-
-
-def build_server(connect: Callable[[], PageClient] = open_source) -> MCPServer:
+def build_server(
+    connect: Callable[[], PageClient] = open_shared_client,
+) -> MCPServer:
     server = Server(name="fantasy-data", version=version("fantasy-data-mcp"))
     source = connect()
 

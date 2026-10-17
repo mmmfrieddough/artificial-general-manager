@@ -487,6 +487,7 @@ source = { editable = "services/fantasy-events" }
 dependencies = [
     { name = "espn-fantasy" },
     { name = "fantasy-data" },
+    { name = "fantasy-engine" },
     { name = "fantasy-state" },
     { name = "fantasy-telemetry" },
     { name = "httpx" },
@@ -497,6 +498,7 @@ dependencies = [
 requires-dist = [
     { name = "espn-fantasy", editable = "packages/espn-fantasy" },
     { name = "fantasy-data", editable = "packages/fantasy-data" },
+    { name = "fantasy-engine", editable = "packages/fantasy-engine" },
     { name = "fantasy-state", editable = "packages/fantasy-state" },
     { name = "fantasy-telemetry", editable = "packages/fantasy-telemetry" },
     { name = "httpx", specifier = ">=0.28" },

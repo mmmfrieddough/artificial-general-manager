@@ -35,6 +35,7 @@ from espn_fantasy import (
     MatchupSide,
     NflSeasonSchedule,
     Player,
+    PlayoffSimulation,
     Roster,
     RosterEntry,
     RosterStructure,
@@ -928,6 +929,7 @@ class StandingsRow:
     waiver_rank: int
     is_yours: bool
     weekly_scores: tuple[WeekScore, ...]
+    playoff_outlook: PlayoffSimulation | None
 
 
 def _team_name(team_id: int, teams: Mapping[int, Team]) -> str:
@@ -1636,6 +1638,15 @@ def build_server(
         opponent it has met, by `opponent_team_id`. `division` and
         `division_record` are null in a league without divisions; elsewhere
         the record is ESPN's count against the rest of the team's division.
+
+        `playoff_outlook` is ESPN's own. `clinch` is `UNKNOWN` while nothing
+        is settled and `ELIMINATED` once the playoffs are out of reach, and
+        otherwise names what the team has secured: `PLAYOFFS` a berth,
+        `DIVISION` its division, `TOP_SEED` the first seed, each with a `_BYE`
+        suffix where a first-round bye comes with it, and `BYE` alone.
+        `playoff_chance` runs from 0 to 1, and `likely_record` is the final
+        regular-season record ESPN's simulation lands on most often.
+        `playoff_outlook` is null where ESPN sent none.
         """
         installation = read_installation()
         schedule, teams = await schedule_and_teams(installation)
@@ -1660,6 +1671,7 @@ def build_server(
                 waiver_rank=team.waiver_rank,
                 is_yours=team.team_id == installation.team_id,
                 weekly_scores=schedule.weekly_scores(team.team_id),
+                playoff_outlook=team.playoff_outlook,
             )
 
         return tuple(
