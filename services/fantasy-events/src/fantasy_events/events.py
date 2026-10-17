@@ -340,9 +340,10 @@ def status_changes(
     latest: dict[int, tuple[int, str]] = {}
     for subject in seen:
         who, count, reading = subject.split(":", 2)
-        held = latest.get(int(who))
-        if held is None or int(count) > held[0]:
-            latest[int(who)] = (int(count), reading)
+        player_id, number = int(who), int(count)
+        held = latest.get(player_id)
+        if held is None or number > held[0]:
+            latest[player_id] = (number, reading)
     changes: list[StatusChange] = []
     quiet: list[str] = []
     for player in sorted(read, key=lambda one: one.player_id):
