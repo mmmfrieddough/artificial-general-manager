@@ -389,15 +389,15 @@ Names are planned contracts and must be verified during implementation; they are
 The privileged connection-maintenance surface is:
 
 ```text
-espn_set_credentials
 espn_list_leagues
 espn_set_league
 ```
 
-`espn_set_credentials` accepts `SWID` and `espn_s2`, stages them, and installs
-them only once ESPN accepts the pair. It names no league: the check is
-league-free, so a first connection needs nothing else. Where a league is
-already bound it additionally requires the recorded team/owner identity to
+The cookies themselves never pass through it. The owner sends `SWID` and
+`espn_s2` in one `/espn_cookies` chat command, which the Gateway answers without
+a model turn: the pair is staged and installed only once ESPN accepts it. The
+check names no league, so a first connection needs nothing else. Where a league
+is already bound it additionally requires the recorded team/owner identity to
 still match, so a rotation cannot move the installation to another account.
 `espn_list_leagues` reports the leagues the installed pair holds a team in,
 with their names and seasons, which is what a league is chosen by.
@@ -1573,10 +1573,10 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   Telegram workflow, and are not part of the deployed secret set.
 - Credentials, authorization headers, refresh tokens, private
   chat, and sensitive URLs/query data must not enter normal logs, tool
-  results, committed fixtures, or repository files. The sole prompt and
-  conversation exception is an explicit owner-initiated private-chat ESPN
-  initialization or rotation message containing `SWID` and `espn_s2`; the
-  agent and tools must not repeat those values.
+  results, committed fixtures, or repository files. The owner's ESPN cookies
+  arrive in a chat command answered without a model turn and are masked in
+  the owner's messages before any transcript write, so they reach neither the
+  prompt nor the stored conversation; the command's reply must not repeat them.
 - The model must receive only narrow semantic tools and
   bounded read-only access to installed repository references. Generic web
   search and browser access are disabled; generic shell and elevated access

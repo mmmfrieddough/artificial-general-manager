@@ -28,9 +28,10 @@ curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/getUpdates" |
   python3 -c 'import json,sys; print(*{u["message"]["from"]["id"] for u in json.load(sys.stdin)["result"] if "message" in u})'
 ```
 
-ESPN is supplied once the installation is running: its owner hands the agent the
-league and the two browser cookies in the conversation, and until then every
-ESPN read reports that nothing is connected. How far an ESPN write may get is
+ESPN is supplied once the installation is running: its owner sends the two
+browser cookies with the `/espn_cookies` chat command, which installs them
+without the agent seeing them, and then chooses the league with the agent. Until
+then every ESPN read reports that nothing is connected. How far an ESPN write may get is
 the installation's own setting, `AGM_ESPN_WRITE_MODE`, which is `disabled`
 unless it says otherwise. [openclaw/config/README.md](openclaw/config/README.md)
 carries every value the Gateway reads.

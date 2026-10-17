@@ -11,7 +11,8 @@ than workspace content. Two things are in it: the ESPN mechanics core, and then
 the common strategy. It appends the owner's approvals in force to the end of the
 system prompt, prepends the current fantasy reference to the trigger of every
 turn, and carries the agent's scheduled jobs, which is the one model-visible
-thing here: the `jobs` tool.
+thing here: the `jobs` tool. It also takes the owner's ESPN cookies in a chat
+command and keeps them out of every stored copy of the conversation.
 
 ## The reference it prepends
 
@@ -116,6 +117,22 @@ The handle is therefore kept on the process rather than in the module, and a
 tool holding it in a closure reports a scheduler that is not running. The wake
 is converged when the scheduler reports itself reconciled, at every Gateway
 start, so a changed cadence or message reaches the job on the next restart.
+
+## The cookies it keeps out of the conversation
+
+`/espn_cookies <SWID> <espn_s2>` is answered by the Gateway with no model turn.
+The handler hands the pair to `espn-set-credentials` on standard input, which
+runs the adapter's own staging and checks and prints the outcome without either
+value, and the reply says what ESPN did. A command arriving through the
+Gateway's own chat interface still has its message written to the transcript,
+so a `before_message_write` handler masks the owner's messages before every
+write: the command's arguments whatever their shape, and
+anything shaped like `espn_s2` elsewhere. The model reads the turn from what was
+written, so a cookie pasted into ordinary chat reaches it withheld.
+
+Only the owner's messages are rewritten. Nothing else can carry a value the
+model never saw, and the assistant's messages carry provider signatures that a
+long base64 match would corrupt.
 
 ## Where it is installed from
 

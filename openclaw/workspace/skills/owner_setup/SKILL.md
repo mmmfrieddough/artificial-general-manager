@@ -15,7 +15,7 @@ Nothing records how far an earlier pass got, because the connection itself is th
 1. Ask ESPN where the connection stands, before anything else and on every run. The answer routes the rest:
 
    - **Connected.** Go to step 6.
-   - **Nothing configured.** No credentials starts at step 2; credentials with no league bound starts at step 4.
+   - **Nothing configured.** The detail says which half is missing. No credentials starts at step 2. No league means the cookies are already installed, so do not ask for them again: start at step 4.
    - **Refused.** Where ESPN rejected the pair, step 2 and replace it. Where the answer instead says the account no longer manages the team this installation is bound to, a fresh pair from that account is refused for the same reason and the binding is not yours to move, so say what has happened and stop rather than sending them for cookies that cannot be installed.
    - **Nothing conclusive**, which covers a refusal ESPN gave no reason for, an unreachable ESPN, and a read that learned nothing. None of them is evidence about the pair, so say what happened rather than pronouncing it dead, and do not send the owner to a browser on the strength of it: that costs them the trip to replace a pair that is probably fine. Take one they offer anyway.
 
@@ -25,9 +25,9 @@ Nothing records how far an earlier pass got, because the connection itself is th
 
    **On an iPhone**, Safari will not show either one, and no page or bookmarklet can read `espn_s2` because it is withheld from scripts by design. It takes a cookie inspection extension from the App Store, switched on in Safari's settings and granted access to ESPN alone rather than to every site.
 
-   Both values arrive in one message.
+   Both values go in one message, as `/espn_cookies <SWID> <espn_s2>`, and not to you. The command installs the pair without a turn of yours and replies to the owner itself, so neither value ever reaches you; one pasted into ordinary chat reaches you withheld and installs nothing, so ask for it again through the command. End the turn once the owner knows what to send.
 
-3. Install the pair. The answers are step 1's. A refusal means the copy was stale or incomplete and a fresh one fixes it, unless the answer names the team it does not manage, which is the dead end above rather than a bad copy. Where a league is already bound the run ends at step 6, since a replacement leaves the binding alone.
+3. When the owner comes back, ask ESPN where the connection stands again, as in step 1, since the command's exchange with the owner may never reach you. A pair with no league bound goes on to step 4, and where a league is already bound the run ends at step 6, since a replacement leaves the binding alone. A pair still missing or still refused means the command refused the new one and its reply told the owner why: a stale or incomplete copy is fixed by a fresh one, unless that reply said the pair owns a different team than this installation manages, which is the dead end above rather than a bad copy.
 
 4. Ask which leagues the pair can see, and group the entries by league.
 

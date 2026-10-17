@@ -16,6 +16,7 @@ dependencies = [
 
 [project.scripts]
 espn-fantasy-mcp = "espn_fantasy_mcp:main"
+espn-set-credentials = "espn_fantasy_mcp:set_credentials_main"
 
 [build-system]
 requires = ["hatchling"]

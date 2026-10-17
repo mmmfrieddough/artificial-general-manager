@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { approvalsContext } from "./approvals.mjs";
+import { cookiesCommand, installPair, maskMessage } from "./cookies.mjs";
 import { TOOL, convergeWake, jobsTool } from "./jobs.mjs";
 import { assembleCore } from "./mechanics.mjs";
 
@@ -35,7 +36,7 @@ export default {
   id: "agm-context",
   name: "AGM context",
   description:
-    "Puts the strategy, the ESPN mechanics core, the owner's approvals in force, and the current fantasy reference in front of every turn, and keeps the agent's scheduled jobs.",
+    "Puts the strategy, the ESPN mechanics core, the owner's approvals in force, and the current fantasy reference in front of every turn, keeps the agent's scheduled jobs, and takes the owner's ESPN cookies outside the conversation.",
   register(api) {
     // The release runs a copy of this directory and nothing beside it, so the
     // repository is found from `api.rootDir`, the directory the plugin was
@@ -89,6 +90,13 @@ export default {
       await convergeWake(cron, api.pluginConfig.wakeEveryHours);
     });
     api.registerTool(jobsTool(scheduler), { name: TOOL });
+
+    api.registerCommand(cookiesCommand(installPair, api.logger));
+    // Synchronous, as the release requires of this hook.
+    api.on("before_message_write", (event) => {
+      const message = maskMessage(event.message);
+      return message && { message };
+    });
   },
 };
 

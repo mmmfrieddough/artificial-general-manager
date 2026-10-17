@@ -1,7 +1,7 @@
 {
   "id": "agm-context",
   "name": "AGM context",
-  "description": "Puts the strategy, the ESPN mechanics core, and the current fantasy reference in front of every turn, and keeps the agent's scheduled jobs.",
+  "description": "Puts the strategy, the ESPN mechanics core, and the current fantasy reference in front of every turn, keeps the agent's scheduled jobs, and takes the owner's ESPN cookies outside the conversation.",
   "activation": {
     "onStartup": true,
     "onCapabilities": ["hook", "tool"]
@@ -9,6 +9,7 @@
   "contracts": {
     "tools": ["jobs"]
   },
+  "commandAliases": [{ "name": "espn_cookies", "kind": "runtime-slash" }],
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
