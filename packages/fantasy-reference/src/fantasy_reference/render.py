@@ -658,8 +658,8 @@ def _transaction_line(
     # applies once it was answered.
     if transaction.stage == TRADE_OFFER and transaction.expires_at is not None:
         deadlines += f", offer lapses {_when(transaction.expires_at)}"
-    # ESPN's run starts at this instant and decides the claim some minutes
-    # into it, so it is a schedule rather than the moment of the outcome.
+    # When ESPN's job is due to start, not when the outcome lands: a claim has
+    # been decided almost half an hour into its run.
     if transaction.processed_at is not None:
         deadlines += f", processing scheduled {_when(transaction.processed_at)}"
     return (
