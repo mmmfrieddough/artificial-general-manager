@@ -7,6 +7,10 @@ Wednesday-to-Friday progression.
 An unpublished page does not look unpublished. It renders its whole scaffold,
 every game and all 32 club headings, and carries no tables. Completeness keys
 on tables and rows for that reason.
+
+Nor does a week not yet reached look like one. Its address redirects to the
+current week's page, so the week is read off the page rather than trusted from
+the address.
 """
 
 from collections.abc import Sequence
@@ -45,7 +49,8 @@ def espn_club(club: str) -> str:
 WEEKLY_REPORT = "weekly-injury-report"
 """The cache dataset these pages are held under."""
 
-_URL = "https://www.nfl.com/injuries/league/{season}/REG{week}"
+_PATH = "/injuries/league/{season}/REG{week}"
+_URL = "https://www.nfl.com" + _PATH
 
 FIRST_WEEK = 1
 FINAL_WEEK = 18
@@ -77,8 +82,10 @@ _DESIGNATION = {
 
 
 class ReportState(Enum):
-    """Whether the page carried a report at all.
+    """Whether the page carried a report for the week asked for.
 
+    A page carrying another week's report is `NOT_PUBLISHED` for this one, and
+    a page that does not say which week it carries is `UNREADABLE`.
     `NOT_PUBLISHED` and `UNREADABLE` are both unknown and neither is an empty
     report: no club filing a row is not the same fact as every club filing
     none, and only the first is something this source can express.
@@ -126,6 +133,9 @@ class _ReportParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.found_wrapper = False
+        # The season and week selectors mark the address of the page actually
+        # served, which is not the one asked for when it redirected.
+        self.selected: set[str] = set()
         self.saw_filing = False
         self.teams_awaited: list[str] = []
         self.rows: list[tuple[str, list[str], str | None]] = []
@@ -144,6 +154,9 @@ class _ReportParser(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         classes = _classes(attrs)
+        values = dict(attrs)
+        if tag == "option" and "selected" in values:
+            self.selected.add((values.get("value") or "").lower())
         if _WRAPPER in classes:
             self.found_wrapper = True
         if not self.found_wrapper:
@@ -256,17 +269,39 @@ def _slug(href: str | None) -> str | None:
 def parse_weekly_report(
     document: str, *, season: int, week: int, observed_at: datetime, age: float = 0.0
 ) -> InjuryReport:
-    """The report on this page, stamped with the season and week it was
-    addressed by: neither is read back off the document."""
+    """The report on this page for the season and week asked for, which is
+    not published while the page carries any other."""
     parser = _ReportParser()
     # Most of the page is chrome the parser discards a tag at a time, and this
-    # runs on the event loop of an MCP child mid tool call. The first
+    # runs on the event loop of an MCP child mid tool call, so parsing starts at
+    # the selectors, which sit a few kilobytes above the report. The first
     # occurrence of the wrapper's own class never falls after the tag carrying
     # it, so the tag still decides whether the report was found at all.
-    found = document.find(_WRAPPER)
+    found = min(
+        (at for at in (document.find("<select"), document.find(_WRAPPER)) if at >= 0),
+        default=-1,
+    )
     start = -1 if found < 0 else document.rfind("<", 0, found)
     parser.feed(document if start < 0 else document[start:])
     parser.close()
+
+    if not parser.found_wrapper or not parser.selected:
+        absent = ReportState.UNREADABLE
+    elif _PATH.format(season=season, week=week).lower() not in parser.selected:
+        absent = ReportState.NOT_PUBLISHED
+    else:
+        absent = None
+    if absent is not None:
+        return InjuryReport(
+            season=season,
+            week=week,
+            state=absent,
+            observed_at=observed_at,
+            age=age,
+            rows=(),
+            teams_awaited=(),
+            clubs=frozenset(),
+        )
 
     source = SourceAttribution(
         provider=PROVIDER,
@@ -294,16 +329,10 @@ def parse_weekly_report(
         )
         for club, cells, slug in parser.rows
     )
-    if not parser.found_wrapper:
-        state = ReportState.UNREADABLE
-    elif parser.saw_filing:
-        state = ReportState.PUBLISHED
-    else:
-        state = ReportState.NOT_PUBLISHED
     return InjuryReport(
         season=season,
         week=week,
-        state=state,
+        state=ReportState.PUBLISHED if parser.saw_filing else ReportState.NOT_PUBLISHED,
         observed_at=observed_at,
         age=age,
         rows=rows,

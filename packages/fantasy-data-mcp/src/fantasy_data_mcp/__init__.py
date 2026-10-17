@@ -211,12 +211,13 @@ def build_server(connect: Callable[[], PageClient] = open_source) -> MCPServer:
 
         `published` is what to read before anything else.
         `published`: clubs have filed, and `reported` is what they filed.
-        `not_published`: the page rendered and carries no report at all. This
-        is **unknown, not a clean bill of health for anyone**. An unpublished
+        `not_published`: no club has filed for this week yet. This is
+        **unknown, not a clean bill of health for anyone**. An unpublished
         page renders its full scaffold at a normal size, so it does not look
         empty, and every player asked for comes back under `absent` for the
         same reason a genuinely unlisted player does.
-        `unreadable`: the page was not the report, which is a source failure.
+        `unreadable`: the page was not the report, or did not say which week
+        it carries, which is a source failure.
 
         `absent` are players carrying no row. On a published report that means
         the club filed nothing about them, which is a club's silence rather

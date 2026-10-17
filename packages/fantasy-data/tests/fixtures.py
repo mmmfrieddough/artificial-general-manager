@@ -1,8 +1,8 @@
 """Weekly injury report pages, hand-written from a real one.
 
-Reduced to the markup the parser keys on: the report wrapper, a unit per game,
-the matchup strip that names the game's two clubs, a sub-title per club, and a
-five-column row per player.
+Reduced to the markup the parser keys on: the selector naming the season and
+week, the report wrapper, a unit per game, the matchup strip that names the
+game's two clubs, a sub-title per club, and a five-column row per player.
 """
 
 _ROW = (
@@ -61,9 +61,12 @@ def strip(*clubs: tuple[str, str]) -> str:
     )
 
 
-def page(*units: str) -> str:
+def page(*units: str, week: int = 2) -> str:
     return (
-        '<html><body><div class="nfl-o-injury-report__wrap">'
+        "<html><body>"
+        f'<select><option value="/injuries/league/2026/reg{week}" selected>'
+        f"WEEK {week}</option></select>"
+        '<div class="nfl-o-injury-report__wrap">'
         '<h2 class="d3-o-section-title">SUNDAY, SEPTEMBER 13TH</h2>'
         + "".join(
             f'<section class="nfl-o-injury-report__unit">{unit}</section>'
@@ -142,6 +145,10 @@ ARIZONA_AT_KANSAS_CITY = (
 )
 
 PUBLISHED = page(DALLAS_AT_PHILADELPHIA, ARIZONA_AT_KANSAS_CITY)
+
+LAST_WEEK = page(DALLAS_AT_PHILADELPHIA, ARIZONA_AT_KANSAS_CITY, week=1)
+"""What the address of a week not yet reached serves: the current week's page,
+every club filed, under a selector naming that week."""
 
 PARTIALLY_PUBLISHED = page(
     DALLAS_PHILADELPHIA + awaited("Cowboys") + club("Eagles", BROWN, SMITH)
