@@ -368,9 +368,8 @@ def test_a_starter_on_a_bye_is_benched_whatever_was_published(
 def test_a_starter_ruled_out_is_benched_whatever_was_published(
     published: float | None,
 ) -> None:
-    # Kept in his seat with no figure, he withholds every total over it, and
-    # with a stale one he is the optimum. Either way the seat scores nothing,
-    # so the lineup as it stands is worth nothing there either.
+    # ESPN may still publish a figure for him or none. Either way his seat
+    # scores nothing, in the lineup as it stands as much as in the optimum.
     out = tuple(
         replace(player, projection=published, ruled_out=True)
         if player.player_id == WR1
@@ -388,10 +387,8 @@ def test_a_starter_ruled_out_is_benched_whatever_was_published(
 
 
 def test_a_starter_ruled_out_after_his_kickoff_keeps_a_seat_worth_nothing() -> None:
-    # Nothing can move him once Thursday has kicked off, so holding him out
-    # would make every lineup unreachable rather than a better one. Whatever
-    # was published for him, a roster compared against another gets nothing
-    # from that seat.
+    # Nothing can move him once Thursday has kicked off, so he keeps the flex,
+    # but it adds nothing to the locked points.
     out = tuple(
         replace(player, ruled_out=True) if player.player_id == WR3 else player
         for player in ROSTER
@@ -405,8 +402,8 @@ def test_a_starter_ruled_out_after_his_kickoff_keeps_a_seat_worth_nothing() -> N
 
 
 def test_a_scenario_starting_a_player_ruled_out_prices_him_at_nothing() -> None:
-    # Priced on the figure ESPN still publishes, starting him reads as nearly
-    # free.
+    # Whatever ESPN still publishes for him, starting him costs the whole
+    # projection of the starter he displaces.
     out = tuple(
         replace(player, ruled_out=True) if player.player_id == RB3 else player
         for player in ROSTER

@@ -2418,8 +2418,8 @@ def build_server(
         starts one anyway, or holds out one who holds a seat, but reports no
         cost for either: neither answer can price what he was worth.
 
-        `ruled_out` names every player ESPN designates out, injured reserve, or
-        suspended. One whose game has started where he sits stays there, still
+        `ruled_out` names every player ESPN designates out, on injured reserve,
+        or suspended. One whose game has started where he sits stays there, still
         scored zero. Questionable and doubtful rule nobody out, and a club's
         game-day inactive list is not read here at all.
         """
