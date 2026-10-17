@@ -2005,9 +2005,9 @@ def build_server(
         team's vote to veto it with when it was cast.
 
         A `settings` row has `detail` naming each setting changed with its
-        old and new value in ESPN's own encoding, and `team_id` and
-        `team_name` for the team of the member who changed it, null where
-        that member holds none. It has no `scoring_period` and no moves.
+        old and new value: a number as ESPN gives it, a draft date as a time,
+        and anything else quoted. `team_id` and `team_name` are the team of
+        the member who changed it, null where that member holds none. It has no `scoring_period` and no moves.
 
         `bid_amount` is null where this league does not acquire on a budget.
         Where it does, ESPN carries it on every row including a trade, where

@@ -872,14 +872,13 @@ def _claim_line(
 ) -> str:
     record = activity.record
     team = _team_name(teams, record.team_id)
-    # ESPN carries a bid on every record including a trade, where it is always
-    # zero and means nothing, so a shown zero would read as a claim that won
-    # for nothing.
+    # Zero is a bid a league with no minimum accepts, so what decides whether
+    # to show one is the league's own budget setting rather than the amount.
     if activity.outcome == "granted":
-        bid = f", winning bid {record.bid_amount}" if bids and record.bid_amount else ""
+        bid = f", winning bid {record.bid_amount}" if bids else ""
         moves = ", ".join(_move(item, figures, teams) for item in _moved(record))
         return f"waiver claim granted to {team}: {moves}{bid}"
-    bid = f", bid {record.bid_amount}" if bids and record.bid_amount else ""
+    bid = f", bid {record.bid_amount}" if bids else ""
     asked = ", ".join(_asked(item, figures) for item in _moved(record))
     reason = f", ESPN status {activity.detail}" if activity.detail else ""
     return f"waiver claim by {team} {activity.outcome}{reason}: {asked}{bid}"

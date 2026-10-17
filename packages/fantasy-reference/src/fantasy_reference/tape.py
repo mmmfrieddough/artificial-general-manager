@@ -21,8 +21,9 @@ nightly waiver runs and last week's, which is as far back as a claim, a drop, or
 a rival's trade still bears on what to do this week."""
 
 CAP = 80
-"""The most events the tape carries, newest kept. Leagues have been seen to fill
-about thirty in a scoring period, most of them adds, drops and waiver results."""
+"""The most events the tape carries, newest kept. A busy league fills about
+thirty in a scoring period, most of them adds, drops and waiver results, and the
+window spans two."""
 
 
 class Omission(Enum):

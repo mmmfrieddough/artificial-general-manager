@@ -929,7 +929,7 @@ def test_a_trade_between_two_other_teams_takes_its_players_and_end_from_the_feed
         feed_topic(
             "accepted",
             224,
-            # The feed's message lands a few milliseconds after the record.
+            # The feed's message lands tens of milliseconds after the record.
             at=ELSEWHERE_ACCEPTED.replace(microsecond=40_000),
             moves=ELSEWHERE_SWAP,
         ),
