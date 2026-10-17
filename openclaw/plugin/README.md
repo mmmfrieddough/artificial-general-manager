@@ -11,8 +11,9 @@ than workspace content. Two things are in it: the ESPN mechanics core, and then
 the common strategy. It appends the owner's approvals in force to the end of the
 system prompt, prepends the current fantasy reference to the trigger of every
 turn, and carries the agent's scheduled jobs, which is the one model-visible
-thing here: the `jobs` tool. It also takes the owner's ESPN cookies in a chat
-command and keeps them out of every stored copy of the conversation.
+thing here: the `jobs` tool. It also installs the owner's ESPN cookies from
+the message carrying them and keeps them out of every stored copy of the
+conversation.
 
 ## The reference it prepends
 
@@ -120,15 +121,18 @@ start, so a changed cadence or message reaches the job on the next restart.
 
 ## The cookies it keeps out of the conversation
 
-`/espn_cookies <SWID> <espn_s2>` is answered by the Gateway with no model turn.
-The handler hands the pair to `espn-set-credentials` on standard input, which
-runs the adapter's own staging and checks and prints the outcome without either
-value, and the reply says what ESPN did. A command arriving through the
-Gateway's own chat interface still has its message written to the transcript,
-so a `before_message_write` handler masks the owner's messages before every
-write: the command's arguments whatever their shape, and
-anything shaped like `espn_s2` elsewhere. The model reads the turn from what was
-written, so a cookie pasted into ordinary chat reaches it withheld.
+A `before_dispatch` handler looks at each inbound message before its turn runs.
+Where one carries something shaped like `espn_s2`, it hands the pair to
+`espn-set-credentials` on standard input, which runs the adapter's own staging
+and checks and prints the outcome without either value. It never claims the
+message, so the turn goes ahead.
+
+A `before_message_write` handler then masks the owner's messages before every
+write, replacing the value with that outcome. The model reads the turn from what
+was written, so the agent learns whether the pair went in and carries on with
+setup without ever seeing it. The two handlers run on different loads of the
+module, so the outcome passes between them on the process, keyed by a digest of
+the value.
 
 Only the owner's messages are rewritten. Nothing else can carry a value the
 model never saw, and the assistant's messages carry provider signatures that a

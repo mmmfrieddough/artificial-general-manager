@@ -1514,8 +1514,8 @@ def build_server(
         """Whether this installation reaches its ESPN league, asked of ESPN now.
 
         `not_configured`: no credentials, or no league bound to them. `detail`
-        says which half is missing. The owner supplies credentials with the
-        `/espn_cookies` chat command, and `espn_set_league` binds the league.
+        says which half is missing. Credentials are installed from the owner's
+        message carrying them, and `espn_set_league` binds the league.
         `valid`: the pair is live, ESPN opened the bound league with it, and it
         owns the team recorded there. `league` names what it opened.
         `invalid`: ESPN refused the pair outright, or the pair owns another
@@ -1585,14 +1585,14 @@ def build_server(
         `SWID` owns a team in it.
 
         Available only while nothing is bound. The owner replaces credentials
-        with the `/espn_cookies` chat command, which leaves the binding alone;
+        by sending fresh cookies, which leaves the binding alone;
         moving the installation to a different league is not something this
         can do.
         """
         if is_bound():
             raise ValueError(
                 "this installation is already bound to a league; "
-                "the owner's /espn_cookies command replaces the pair it uses"
+                "fresh cookies from the owner replace the pair it uses"
             )
         credentials = read_credentials()
         return _status(

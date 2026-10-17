@@ -115,6 +115,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0099](0099-value-against-the-weekly-starter-line.md) | Players are valued week by week against the league's starter line, over the league's own weeks | Accepted |
 | [0100](0100-roster-ranking-by-week-and-a-board-only-the-draft-saw.md) | Rosters are ranked by their best lineup in each remaining league week; the draft's board is refused once a game has kicked off since the draft | Accepted |
 | [0101](0101-owner-granted-approvals.md) | The owner grants deferred and standing authority in a record every turn sees, over a committed default stance | Accepted |
-| [0102](0102-espn-cookies-outside-the-model.md) | The owner's ESPN cookies reach the installation through a chat command no model turn sees, and are masked before any transcript write | Accepted |
+| [0102](0102-espn-cookies-outside-the-model.md) | The owner's ESPN cookies are installed before their message's turn and masked before any transcript write, so the model never sees them | Accepted |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

@@ -9,7 +9,6 @@ from pathlib import Path
 REPOSITORY = Path(__file__).resolve().parent.parent
 SKILLS = REPOSITORY / "openclaw" / "workspace" / "skills"
 CONFIGURATION = REPOSITORY / "openclaw" / "config" / "openclaw.json"
-PLUGIN_MANIFEST = REPOSITORY / "openclaw" / "plugin" / "openclaw.plugin.json"
 
 COMMAND_NAME = re.compile(r"^[a-z0-9_]{1,32}$")
 """What Telegram accepts. A hyphen fails registration for the whole menu."""
@@ -52,9 +51,8 @@ def test_every_skill_declares_what_the_command_menu_needs() -> None:
         assert declared["user-invocable"] in {"true", "false"}
 
 
-def test_the_menu_offers_exactly_what_the_owner_can_run() -> None:
+def test_the_menu_offers_exactly_the_skills_the_owner_can_run() -> None:
     configured = json.loads(CONFIGURATION.read_text(encoding="utf-8"))
-    manifest = json.loads(PLUGIN_MANIFEST.read_text(encoding="utf-8"))
     packaged = _packaged()
     menu = {
         entry["command"]
@@ -66,15 +64,10 @@ def test_the_menu_offers_exactly_what_the_owner_can_run() -> None:
     assert configured["commands"].get("text", True) is True
 
     # This is the whole menu only while native registration stays off. A skill
-    # or plugin command left out is one the owner is never offered, and an
-    # entry naming anything else reaches the model as bare text with nothing
-    # behind it.
+    # left out is one the owner is never offered, and an entry naming anything
+    # else reaches the model as bare text with no skill behind it.
     assert menu == {
         name
         for name in configured["agents"]["defaults"]["skills"]
         if _frontmatter(packaged[name])["user-invocable"] == "true"
-    } | {
-        alias["name"]
-        for alias in manifest.get("commandAliases", [])
-        if alias.get("kind") == "runtime-slash"
     }

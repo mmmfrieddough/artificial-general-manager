@@ -262,10 +262,6 @@
         {
           "command": "owner_setup",
           "description": "Connect me to your ESPN league, or hand me fresh cookies once the old ones stop working."
-        },
-        {
-          "command": "espn_cookies",
-          "description": "Send your ESPN cookies. They are installed without the conversation keeping them."
         }
       ]
     }

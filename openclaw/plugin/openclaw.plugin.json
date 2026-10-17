@@ -9,7 +9,6 @@
   "contracts": {
     "tools": ["jobs"]
   },
-  "commandAliases": [{ "name": "espn_cookies", "kind": "runtime-slash" }],
   "configSchema": {
     "type": "object",
     "additionalProperties": false,

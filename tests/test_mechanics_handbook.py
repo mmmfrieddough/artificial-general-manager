@@ -167,7 +167,7 @@ def test_the_hook_reads_the_repository_from_a_copy_of_the_plugin(
         "let hook;\n"
         f"plugin.register({{ rootDir: {str(PLUGIN)!r}, "
         "on: (name, run) => { if (name === 'before_prompt_build') hook ??= run; }, "
-        "registerService: () => {}, registerTool: () => {}, registerCommand: () => {} });\n"
+        "registerService: () => {}, registerTool: () => {} });\n"
         "process.stdout.write(String(hook().prependSystemContext.length));\n"
     )
     ran = subprocess.run(

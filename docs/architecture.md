@@ -16,9 +16,9 @@ The architecture must preserve these boundaries:
   current-reference assembly, and event observation.
 - MCP is the agent-facing tool boundary, not the internal service-to-service protocol.
 - ESPN wire formats and ESPN credentials never enter model-visible context.
-  The owner sends the cookies in a chat command the Gateway answers without a
-  model turn, and they are masked before any transcript write; they are never
-  echoed into replies, tool results, normal logs, repository files, or fixtures.
+  The owner's message carrying the cookies installs them before its turn, and
+  they are masked before any transcript write; they are never echoed into
+  replies, tool results, normal logs, repository files, or fixtures.
 - One installation is durably bound to one owner-confirmed ESPN
   fantasy-football league; ordinary tool calls cannot select another league.
 - Portable behavior, mechanics, strategy, safety policy, skills, schemas, and
@@ -1132,19 +1132,16 @@ a refresh rather than the critical path.
 ### 5.7 ESPN connection initialization and recovery
 
 ```text
-authorized owner private Telegram message: /espn_cookies SWID espn_s2
-  -> context plugin command, answered by the Gateway with no model turn
-  -> owner's message masked before the transcript write
+authorized owner private Telegram message carrying SWID and espn_s2
+  -> context plugin's dispatch hook, before any turn runs
   -> installer reads the pair on standard input, stages the complete bundle
   -> authenticated probe; where a league is bound, match team/owner identity
   -> atomically replace the credential pair
   -> next MCP operation and Fantasy Events poll observe the new file
-  -> Telegram reply with the outcome and no submitted value
-
-unbound installation, owner back with the agent
-  -> agent lists the leagues the pair holds a team in; owner chooses
-  -> verify the league and retrieve team/owner identity
-  -> atomically activate the installation profile
+  -> owner's message stored with espn_s2 replaced by the outcome
+  -> the turn reads the stored message and carries on with setup:
+     lists the leagues the pair holds a team in, owner chooses where several,
+     verifies the league and team/owner identity, activates the profile
 ```
 
 Before initialization, connection status reports `not_configured`, normal ESPN
@@ -1650,10 +1647,9 @@ they add egress and untrusted-input boundaries but no deployment secret.
 - The OpenClaw OS identity can launch the ESPN child and access the narrowly
   scoped mutable bundle. Ordinary model tools still have no generic shell or
   secret-reading capability, and no filesystem reach outside the workspace.
-- The model never receives `SWID` or `espn_s2`. They arrive in the owner's
-  `/espn_cookies` chat command, whose handler installs them without a model
-  turn, and the owner's messages are masked before every transcript write, so
-  a pair pasted into ordinary chat reaches the model withheld. The values must
+- The model never receives `espn_s2`. The owner's message carrying it is
+  installed from before its turn, and the owner's messages are masked before
+  every transcript write, which is what the turn then reads. The values must
   not be echoed into replies, tool results, normal logs, repository files,
   fixtures, or notifications.
 - Candidate values are accepted only as a complete pair, staged, checked

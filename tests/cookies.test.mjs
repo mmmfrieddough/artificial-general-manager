@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
 
-import { cookiesCommand, installPair, maskMessage, parsePair, replyFor } from "../openclaw/plugin/cookies.mjs";
+import { findPair, installFromMessage, installPair, maskMessage, placeholder } from "../openclaw/plugin/cookies.mjs";
 
 const SWID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}";
 const ESPN_S2 = `AEb${"Qx7Lm2%2B".repeat(36)}%3D`;
@@ -14,32 +14,70 @@ const DECODED = ESPN_S2.replaceAll("%2B", "+").replaceAll("%3D", "=");
 
 const silent = { warn() {} };
 
-test("a pair in the owner's message is stored masked", () => {
-  for (const content of [`/espn_cookies ${SWID} ${ESPN_S2}`, `[Telegram owner] /espn_cookies ${ESPN_S2} ${SWID}`, `here they are: ${SWID} ${ESPN_S2}`, `espn_s2=${DECODED}`]) {
-    const stored = JSON.stringify(maskMessage({ role: "user", content }));
-    assert.ok(!stored.includes(ESPN_S2.slice(10, 60)) && !stored.includes(DECODED.slice(10, 60)), content.slice(0, 30));
+// Each test sends its own value, since outcomes are remembered per value.
+let sent = 0;
+function fresh() {
+  sent += 1;
+  return `AE${String(sent).padStart(4, "0")}${"Qx7Lm2%2B".repeat(36)}`;
+}
+
+test("the pair is found however the owner phrased the message", () => {
+  for (const text of [`${SWID} ${ESPN_S2}`, `espn_s2=${DECODED}\nSWID: ${SWID}`, `here: ${ESPN_S2} and ${SWID}.`]) {
+    const pair = findPair(text);
+    assert.equal(pair.swid, SWID, text.slice(0, 20));
+    assert.ok(pair.espn_s2 === ESPN_S2 || pair.espn_s2 === DECODED);
   }
+  assert.equal(findPair(`${SWID} and nothing else`), undefined);
+  assert.equal(findPair("AEshort"), undefined);
 });
 
-test("the command's arguments are masked in every spelling the release dispatches", () => {
-  for (const command of ["/espn_cookies", "/espn-cookies", "/ESPN_Cookies", "/ espn_cookies", "/espn_cookies@TestBot"]) {
-    for (const separator of [" ", "\n"]) {
-      const stored = maskMessage({ role: "user", content: `${command}${separator}{short}${separator}not-a-cookie` });
-      assert.ok(!stored.content.includes("{short}") && !stored.content.includes("not-a-cookie"), JSON.stringify(command + separator));
-    }
-  }
+test("the message installs the pair and then lets its turn go ahead", async () => {
+  const value = fresh();
+  const installed = [];
+  const claim = await installFromMessage(async (pair) => (installed.push(pair), { status: "valid", detail: "", league: null }), silent)({ content: `${SWID} ${value}` });
+  assert.equal(claim, undefined);
+  assert.deepEqual(installed, [{ swid: SWID, espn_s2: value }]);
+});
+
+test("the stored message carries what ESPN did in place of the value", async () => {
+  const value = fresh();
+  await installFromMessage(async () => ({ status: "invalid", detail: "ESPN refused the pair", league: null }), silent)({ content: `${SWID} ${value}` });
+  const stored = maskMessage({ role: "user", content: `my cookies: ${SWID} ${value}` });
+  assert.ok(!stored.content.includes(value));
+  assert.match(stored.content, /ESPN refused the pair/);
+});
+
+test("a value with no SWID beside it is withheld and not installed", async () => {
+  const value = fresh();
+  await installFromMessage(async () => assert.fail("nothing to install"), silent)({ content: value });
+  assert.match(maskMessage({ role: "user", content: value }).content, /not installed: no SWID/);
+});
+
+test("an install that never finishes is withheld as no evidence about the pair", async () => {
+  const value = fresh();
+  await installFromMessage(async () => {
+    throw Object.assign(new Error(`failed with ${value}`), { code: 1 });
+  }, silent)({ content: `${SWID} ${value}` });
+  const stored = maskMessage({ role: "user", content: `${SWID} ${value}` }).content;
+  assert.ok(!stored.includes(value));
+  assert.match(stored, /not installed/);
+});
+
+test("a value the dispatch hook never saw is still withheld", () => {
+  const value = fresh();
+  assert.equal(maskMessage({ role: "user", content: `espn_s2=${value}` }).content, `espn_s2=${placeholder(undefined)}`);
 });
 
 test("text blocks are masked and every other block is left as it was", () => {
   const image = { type: "image", data: ESPN_S2 };
-  const stored = maskMessage({ role: "user", content: [{ type: "text", text: `/espn_cookies ${SWID} ${ESPN_S2}` }, image] });
+  const stored = maskMessage({ role: "user", content: [{ type: "text", text: `${SWID} ${ESPN_S2}` }, image] });
   assert.ok(!stored.content[0].text.includes(ESPN_S2));
   assert.equal(stored.content[1], image);
 });
 
 test("a message with nothing to mask is not rewritten", () => {
-  assert.equal(maskMessage({ role: "user", content: "/espn_cookies" }), undefined);
-  assert.equal(maskMessage({ role: "user", content: [{ type: "text", text: "start my lineup" }] }), undefined);
+  assert.equal(maskMessage({ role: "user", content: "start my lineup" }), undefined);
+  assert.equal(maskMessage({ role: "user", content: [{ type: "text", text: SWID }] }), undefined);
 });
 
 test("only the owner's messages are touched", () => {
@@ -48,55 +86,23 @@ test("only the owner's messages are touched", () => {
   }
 });
 
-test("the pair is read in either order and must be exactly two values", () => {
-  assert.deepEqual(parsePair(` ${SWID}\n${ESPN_S2} `), { swid: SWID, espn_s2: ESPN_S2 });
-  assert.deepEqual(parsePair(`${ESPN_S2} ${SWID}`), { swid: SWID, espn_s2: ESPN_S2 });
-  assert.equal(parsePair(ESPN_S2), undefined);
-  assert.equal(parsePair(`${SWID} ${ESPN_S2} extra`), undefined);
-});
-
-test("the command installs the pair and never repeats it", async () => {
+test("no placeholder repeats a submitted value", () => {
   const outcomes = [
-    { status: "valid", detail: "ESPN accepted the pair", league: { team_name: "Team 4", league_name: "Synthetic" } },
-    { status: "valid", detail: "ESPN accepted the pair", league: null },
+    { status: "valid", detail: "ESPN accepts this pair", league: { team_name: "Team 4", league_name: "Synthetic" } },
+    { status: "valid", detail: "ESPN accepts this pair", league: null },
     { status: "invalid", detail: "ESPN refused the pair", league: null },
-    { status: "upstream_unavailable", detail: "ESPN did not answer", league: null },
     { status: "malformed", detail: "the espn_s2 value is not one a cookie header can hold", league: null },
+    undefined,
   ];
   for (const outcome of outcomes) {
-    const installed = [];
-    const command = cookiesCommand(async (pair) => (installed.push(pair), outcome), silent);
-    const { text } = await command.handler({ args: `${SWID} ${ESPN_S2}` });
-    assert.deepEqual(installed, [{ swid: SWID, espn_s2: ESPN_S2 }]);
-    assert.ok(!text.includes(ESPN_S2) && !text.includes(SWID), outcome.status);
+    const text = placeholder(outcome);
+    assert.ok(!text.includes(ESPN_S2) && !text.includes(SWID) && text.startsWith("[espn_s2 withheld"));
   }
-});
-
-test("a bare or badly formed command says what to send and installs nothing", async () => {
-  const command = cookiesCommand(async () => assert.fail("nothing to install"), silent);
-  for (const args of [undefined, "", ESPN_S2, `${SWID} ${ESPN_S2} extra`]) {
-    assert.match((await command.handler({ args })).text, /\/espn_cookies <SWID> <espn_s2>/);
-  }
-});
-
-test("an install that never answers changes nothing and says so", async () => {
-  const command = cookiesCommand(async () => {
-    throw Object.assign(new Error(`failed with ${ESPN_S2}`), { code: 1 });
-  }, silent);
-  const { text } = await command.handler({ args: `${SWID} ${ESPN_S2}` });
-  assert.match(text, /nothing changed/);
-  assert.ok(!text.includes(ESPN_S2));
-});
-
-test("a reply always says whether anything changed", () => {
-  assert.match(replyFor({ status: "invalid", detail: "x", league: null }), /nothing changed/);
-  assert.match(replyFor({ status: "unknown", detail: "x", league: null }), /nothing changed/);
-  assert.doesNotMatch(replyFor({ status: "valid", detail: "x", league: null }), /nothing changed/);
 });
 
 test("an installer that answers badly rejects rather than throwing in the Gateway", async () => {
   // Thrown outside the promise, either of these is an uncaught exception in
-  // the Gateway process and a command that never replies.
+  // the Gateway process and a message whose turn never starts.
   for (const body of ["echo not json", "exec 0<&-; exit 0"]) {
     const bin = mkdtempSync(join(tmpdir(), "installer-"));
     writeFileSync(join(bin, "espn-set-credentials"), `#!/bin/sh\n${body}\n`);

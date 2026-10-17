@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { approvalsContext } from "./approvals.mjs";
-import { cookiesCommand, installPair, maskMessage } from "./cookies.mjs";
+import { installFromMessage, installPair, maskMessage } from "./cookies.mjs";
 import { TOOL, convergeWake, jobsTool } from "./jobs.mjs";
 import { assembleCore } from "./mechanics.mjs";
 
@@ -91,7 +91,7 @@ export default {
     });
     api.registerTool(jobsTool(scheduler), { name: TOOL });
 
-    api.registerCommand(cookiesCommand(installPair, api.logger));
+    api.on("before_dispatch", installFromMessage(installPair, api.logger));
     // Synchronous, as the release requires of this hook.
     api.on("before_message_write", (event) => {
       const message = maskMessage(event.message);
