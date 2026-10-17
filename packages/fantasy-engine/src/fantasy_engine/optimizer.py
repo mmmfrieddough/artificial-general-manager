@@ -4,7 +4,7 @@ A seat is searched only where a decision can still reach it: its holder has not
 kicked off, and ESPN publishes a projection to weigh him against. What the
 answer is worth is what those seats are worth, and every assignment is scored
 on that projection and nothing else, save that a player with no game in the
-period scores zero and is never started, and neither is one ESPN has ruled out.
+period scores zero and is never started, and so does one ESPN has ruled out.
 """
 
 from collections import Counter
@@ -31,7 +31,8 @@ class LineupCandidate(LineupPlayer):
     projection: float | None
     """ESPN's league-applied projection for the period, and nothing where ESPN
     publishes none. Nothing is unknown rather than zero, except for a player
-    with no game in the period, who is scored zero whatever this holds."""
+    with no game in the period or one ESPN has ruled out, who is scored zero
+    whatever this holds."""
 
     ruled_out: bool
     """ESPN designates him out, on injured reserve, or suspended. Questionable
@@ -50,7 +51,7 @@ class Scenario:
     require: frozenset[int] = frozenset()
     """Players the lineup must start, wherever they fit best. This is what
     prices the owner's own choice, and what starts a player ESPN publishes no
-    projection for."""
+    projection for or has ruled out."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,8 +99,8 @@ class OptimalLineup:
     than a complete optimum."""
 
     ruled_out: tuple[int, ...]
-    """Every player on the roster ESPN has ruled out, each held out of this
-    lineup unless his game has started where he sits or a scenario requires
+    """Every player on the roster ESPN has ruled out, none of whom this lineup
+    starts unless his game has started where he sits or a scenario requires
     him."""
 
     deadline: BindingDeadline
@@ -155,9 +156,8 @@ def optimize_current_lineup(
     Locked players are left exactly where they are, whether that is a starting
     slot or the bench, and so is a starter ESPN publishes no projection for,
     since benching him would be an act taken on a number nobody has. A player
-    ESPN has ruled out is never started, and a seat he holds counts as empty in
-    the lineup as it stands, whatever figure is still published for him. Only
-    the seats left over are searched. The search is exhaustive rather than greedy:
+    ESPN has ruled out scores zero, as one with no game does, whatever figure
+    is still published for him. Only the seats left over are searched. The search is exhaustive rather than greedy:
     filling each slot with the best player it can hold spends a flex on someone
     a narrower slot needed.
 
@@ -199,11 +199,7 @@ def compare_lineup_scenarios(
         raise ValueError("no scenarios to compare against the lineup as it stands")
     players = _scheduled(players)
     baseline = _solve(players, _UNCONSTRAINED, starting_slots=starting_slots, now=now)
-    unpriced = {
-        player.player_id
-        for player in players
-        if player.projection is None and not player.ruled_out
-    }
+    unpriced = {player.player_id for player in players if player.projection is None}
     outcomes: list[ScenarioOutcome] = []
     for scenario in scenarios:
         try:
@@ -225,9 +221,12 @@ def compare_lineup_scenarios(
 
 def _scheduled(players: Sequence[LineupCandidate]) -> list[LineupCandidate]:
     """A player with no game in the period scores nothing, whatever figure ESPN
-    attached to him. That is the schedule rather than a forecast."""
+    attached to him, and neither does one ESPN has ruled out. Those are the
+    schedule and a designation rather than forecasts."""
     return [
-        player if player.game is not None else replace(player, projection=0.0)
+        player
+        if player.game is not None and not player.ruled_out
+        else replace(player, projection=0.0)
         for player in players
     ]
 
@@ -312,16 +311,6 @@ def _solve(
     )
     if any(placement.player_id in scenario.without for placement in locked_seats):
         raise _Unfillable
-    # Whatever figure ESPN still publishes for him, he scores nothing, so he is
-    # held out as a scenario would hold him. Only a kickoff that has already
-    # fixed him in place, or a scenario requiring him, keeps him seated.
-    held_out = scenario.without | {
-        player_id
-        for player_id, player in roster.items()
-        if player.ruled_out
-        and not locked(player_id)
-        and player_id not in scenario.require
-    }
     # Starting and benching a player nobody published a number for are both
     # acts taken on nothing, so he stays where he is. A scenario naming him is
     # the caller overriding that with a judgement of its own.
@@ -331,7 +320,7 @@ def _solve(
         if seated(player_id)
         and not locked(player_id)
         and player.projection is None
-        and player_id not in held_out | scenario.require
+        and player_id not in named
     )
     frozen = locked_seats + unprojected_seats
     frozen_ids = {placement.player_id for placement in frozen}
@@ -343,18 +332,19 @@ def _solve(
                 f"slot {placement.slot} holds more players than this league seats there"
             )
 
-    # A player with no game would tie an empty seat at zero and could keep
-    # his seat on the tiebreak, so he is left out of the search.
+    # A player with no game, or ruled out, would tie an empty seat at zero
+    # and could keep his seat on the tiebreak, so he is left out of the search.
     pool = [
         player
         for player_id, player in sorted(roster.items())
         if not locked(player_id)
-        and player_id not in held_out
+        and player_id not in scenario.without
         and (
             player_id in scenario.require
             or (
                 player.projection is not None
                 and locks[player_id].state is not LockState.NO_GAME
+                and not player.ruled_out
             )
         )
     ]
@@ -437,7 +427,7 @@ def _solve(
         for player_id, player in roster.items()
         if player.slot in graph.seats
         and player_id not in frozen_ids
-        and player_id not in held_out
+        and player_id not in scenario.without
     )
     started = {placement.player_id for placement in placements}
     # A required player consumes a seat `open_seats` still counts as free, and
@@ -460,7 +450,7 @@ def _solve(
             player_id
             for player_id, player in sorted(roster.items())
             if player.projection is None
-            and player_id not in held_out
+            and player_id not in scenario.without
             and (
                 player_id in started
                 or (

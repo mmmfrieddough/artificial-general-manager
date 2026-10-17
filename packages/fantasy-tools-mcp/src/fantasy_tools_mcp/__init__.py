@@ -2375,9 +2375,10 @@ def build_server(
         for him are all read here, against the scoring period in progress. That
         projection is the only thing a lineup is scored on and there is no
         substitute for it, except that a player whose club has no game this
-        period is scored zero and benched, whatever ESPN published for him. A
-        player on injured reserve is activated by a roster move rather than
-        placed by a lineup change and is left out.
+        period, or whom ESPN has ruled out, is scored zero and benched,
+        whatever ESPN published for him. A player on injured reserve is
+        activated by a roster move rather than placed by a lineup change and is
+        left out.
 
         A player whose game has started is left exactly where he is, in his
         slot or on the bench, and so is a starter ESPN publishes no projection
@@ -2414,11 +2415,9 @@ def build_server(
         cost for either: neither answer can price what he was worth.
 
         `ruled_out` names every player ESPN designates out, injured reserve, or
-        suspended. None is started, whatever figure ESPN still publishes for
-        him, and a seat one holds counts as already empty in `current_points`,
-        so the gain includes filling it. One whose game has started where he
-        sits stays there. Questionable and doubtful rule nobody out, and a
-        club's game-day inactive list is not read here at all.
+        suspended. One whose game has started where he sits stays there, still
+        scored zero. Questionable and doubtful rule nobody out, and a club's
+        game-day inactive list is not read here at all.
         """
         reads = await lineup_of(read_installation())
         return _optimum_row(
@@ -2443,14 +2442,14 @@ def build_server(
         who may not play is priced and the fallback to fall back to is found,
         and the players it must `require`, which is how the owner's own choice
         is priced and how a player ESPN publishes no projection for, or one it
-        has ruled out, is started at all. A required player is placed wherever he fits best rather than
-        in a named slot.
+        has ruled out, is started at all. A required player is placed wherever
+        he fits best rather than in a named slot.
 
-        A scenario naming anybody ESPN publishes no projection for carries no
-        `cost`, since neither answer can price what he was worth. Its lineup
-        still comes back, and every total covering a seat he holds is withheld
-        along with `recommended_gain`: those seats are worth an unknown rather
-        than the zero a sum would make of him.
+        A scenario naming anybody ESPN publishes no projection for, and has not
+        ruled out, carries no `cost`, since neither answer can price what he
+        was worth. Its lineup still comes back, and every total covering a seat
+        he holds is withheld along with `recommended_gain`: those seats are
+        worth an unknown rather than the zero a sum would make of him.
 
         Inside a scenario, `current_points` and `recommended_gain` count the
         seat of a player it holds `without` as already empty, so the gain is

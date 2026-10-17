@@ -387,9 +387,11 @@ def test_a_starter_ruled_out_is_benched_whatever_was_published(
     assert best.recommended_gain == 13.0
 
 
-def test_a_starter_ruled_out_after_his_kickoff_keeps_his_seat() -> None:
+def test_a_starter_ruled_out_after_his_kickoff_keeps_a_seat_worth_nothing() -> None:
     # Nothing can move him once Thursday has kicked off, so holding him out
-    # would make every lineup unreachable rather than a better one.
+    # would make every lineup unreachable rather than a better one. Whatever
+    # was published for him, a roster compared against another gets nothing
+    # from that seat.
     out = tuple(
         replace(player, ruled_out=True) if player.player_id == WR3 else player
         for player in ROSTER
@@ -399,9 +401,12 @@ def test_a_starter_ruled_out_after_his_kickoff_keeps_his_seat() -> None:
 
     assert Placement(slot=FLEX, player_id=WR3) in best.placements
     assert best.ruled_out == (WR3,)
+    assert best.locked_points == 18.0
 
 
-def test_a_scenario_can_still_start_a_player_ruled_out() -> None:
+def test_a_scenario_starting_a_player_ruled_out_prices_him_at_nothing() -> None:
+    # Priced on the figure ESPN still publishes, starting him reads as nearly
+    # free.
     out = tuple(
         replace(player, ruled_out=True) if player.player_id == RB3 else player
         for player in ROSTER
@@ -418,6 +423,7 @@ def test_a_scenario_can_still_start_a_player_ruled_out() -> None:
     assert RB3 not in {p.player_id for p in compared.baseline.placements}
     assert forced.lineup is not None
     assert RB3 in {p.player_id for p in forced.lineup.placements}
+    assert forced.cost == 9.0
 
 
 def test_an_unprojected_player_is_named_rather_than_started_or_valued() -> None:
