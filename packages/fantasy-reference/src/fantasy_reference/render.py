@@ -1028,16 +1028,17 @@ def _tape_block(
         " reached, and settings changes. Lineup changes, draft picks, claims"
         " their filer withdrew or a run skipped because their drop had already"
         " gone, and trades this account sees without their players are left"
-        " out, and `espn_get_league_activity` returns them. Claims still waiting"
-        " on their run are under OUTSTANDING TRANSACTIONS. It carries no injury,"
-        " depth or game-status events, so nothing here says none occurred."
+        " out. Claims still waiting on their run are under OUTSTANDING"
+        " TRANSACTIONS. `espn_get_league_activity` returns everything this tape"
+        " leaves out, older events included. It carries no injury, depth or"
+        " game-status events, so nothing here says none occurred."
     )
     lines = [f"MATERIAL EVENTS, since {_when(tape.since)}.", scope]
     over = tape.omitted.get(Omission.OVER_CAP, 0)
     if over:
         lines.append(
-            f"Only the newest {CAP} events in this window are below. {over} older"
-            " ones are not shown, and `espn_get_league_activity` reads them."
+            f"Only the newest {CAP} events in this window are below, and {over}"
+            " older ones are not shown."
         )
     if not tape.events:
         lines.append("Nothing happened in the league in this window.")
