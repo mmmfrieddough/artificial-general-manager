@@ -273,10 +273,10 @@ def parse_weekly_report(
     not published while the page carries any other."""
     parser = _ReportParser()
     # Most of the page is chrome the parser discards a tag at a time, and this
-    # runs on the event loop of an MCP child mid tool call. The selectors sit a
-    # few kilobytes above the report. The first occurrence of the wrapper's
-    # own class never falls after the tag carrying it, so the tag still
-    # decides whether the report was found at all.
+    # runs on the event loop of an MCP child mid tool call, so parsing starts at
+    # the selectors, which sit a few kilobytes above the report. The first
+    # occurrence of the wrapper's own class never falls after the tag carrying
+    # it, so the tag still decides whether the report was found at all.
     found = min(
         (at for at in (document.find("<select"), document.find(_WRAPPER)) if at >= 0),
         default=-1,

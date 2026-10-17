@@ -1,9 +1,8 @@
 """Weekly injury report pages, hand-written from a real one.
 
 Reduced to the markup the parser keys on: the selector naming the season and
-week, the report wrapper, a unit per game,
-the matchup strip that names the game's two clubs, a sub-title per club, and a
-five-column row per player.
+week, the report wrapper, a unit per game, the matchup strip that names the
+game's two clubs, a sub-title per club, and a five-column row per player.
 """
 
 _ROW = (
@@ -63,8 +62,6 @@ def strip(*clubs: tuple[str, str]) -> str:
 
 
 def page(*units: str, week: int = 2) -> str:
-    """The selector names the week the page carries, which is not always the
-    week its address asked for."""
     return (
         "<html><body>"
         f'<select><option value="/injuries/league/2026/reg{week}" selected>'
