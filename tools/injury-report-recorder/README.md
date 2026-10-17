@@ -25,17 +25,18 @@ machine that recorded it, as `nfl-injury-page` keeps its pages.
 - `polls`: a row for every page read. `served` is the week the page carries,
   read off its own week selector: until NFL.com moves on to a week, that week's
   address redirects to the current one, so a `served` other than the week asked
-  for is another week's page, and null is a page that did not parse. `games` and
-  `tables` count the matchup strips and the club tables, and `awaited` lists the
-  clubs whose heading rendered with no table under it, which is a filing still
-  to come.
+  for is another week's page, and null is a page that did not parse. A
+  redirect is recorded from its target without downloading the page again, and
+  with no counts. `games` and `tables` count the matchup strips and the club
+  tables, and `awaited` lists the clubs whose heading rendered with no table
+  under it, which is a filing still to come.
 - `entries`: a row only where a club's row for a player differs from the last
   one kept for the week: position, injury, practice participation, or
   designation, as printed. `listed` is 0 where the row left the page, with the
   rest null. Rows are compared only on a page carrying the week asked for, so
   another week's page removes nothing. `club` is the abbreviation the page's
   matchup strip pairs with the club's heading, and players are keyed by their
-  profile slug.
+  profile slug, or by name where the page links no profile.
 
 A club's filing time is when its rows changed, after the latest poll before it:
 
@@ -43,15 +44,18 @@ A club's filing time is when its rows changed, after the latest poll before it:
 SELECT e.season, e.week, e.club, e.seen_at, COUNT(*) AS rows,
        (SELECT MAX(q.polled_at) FROM polls q
          WHERE q.season = e.season AND q.week = e.week
+           AND q.served = '/injuries/league/' || e.season || '/reg' || e.week
            AND q.polled_at < e.seen_at) AS not_before
 FROM entries e
 GROUP BY e.season, e.week, e.club, e.seen_at
 ORDER BY e.seen_at;
 ```
 
-ESPN's side is the projection recorder's `statuses` table, keyed by ESPN player
-id. The two join on name, club, and position; `nfl-injury-page` measured a
-normalized name alone as unambiguous within one week of this page.
+ESPN's side is the projection recorder's `statuses` table, which keeps only
+ESPN's player id. Joining the two takes each player's name, team, and position
+from ESPN's player pool; `nfl-injury-page` measured a normalized name alone as
+unambiguous within one week of this page. On October 17, 2026 the page spelled
+two clubs differently from ESPN: its `AZ` and `WAS` are ESPN's `ARI` and `WSH`.
 
 ## Running it as a service
 

@@ -11,6 +11,8 @@ import sqlite3
 import sys
 import time
 import traceback
+import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from typing import Any
@@ -224,12 +226,18 @@ def parse(document: str) -> Page:
     )
 
 
-def fetch(url: str, accept: str) -> bytes:
+class _Unredirected(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_: Any) -> None:
+        return None
+
+
+def fetch(url: str, accept: str, redirect: bool = True) -> bytes:
     request = urllib.request.Request(
         url,
         headers={"User-Agent": UA, "Accept": accept, "Accept-Encoding": "gzip"},
     )
-    with urllib.request.urlopen(request, timeout=60) as response:
+    opener = urllib.request.build_opener(*(() if redirect else (_Unredirected,)))
+    with opener.open(request, timeout=60) as response:
         body: bytes = response.read()
         if response.headers.get("Content-Encoding") == "gzip":
             body = gzip.decompress(body)
@@ -252,12 +260,24 @@ def weeks_ahead(schedule: Any, now: float) -> list[int]:
     )
 
 
+def read_page(season: int, week: int) -> Page:
+    """A week NFL.com has not reached yet redirects to the current week's page,
+    which is not downloaded again for it."""
+    try:
+        document = fetch(PAGE.format(season=season, week=week), "text/html", False)
+    except urllib.error.HTTPError as answer:
+        if answer.code not in (301, 302):
+            raise
+        served = urllib.parse.urlsplit(answer.headers["Location"]).path.lower()
+        return Page(served=served, games=0, tables=0, awaited=(), rows={})
+    return parse(document.decode("utf-8", "replace"))
+
+
 def poll(recorder: Recorder) -> None:
     season = json.loads(fetch(GAME, "application/json"))["currentSeason"]["id"]
     schedule = json.loads(fetch(SCHEDULE.format(season=season), "application/json"))
     for week in weeks_ahead(schedule, time.time()):
-        document = fetch(PAGE.format(season=season, week=week), "text/html")
-        page = parse(document.decode("utf-8", "replace"))
+        page = read_page(season, week)
         changed = recorder.record(season=season, week=week, page=page, at=time.time())
         print(
             f"week {week}: served {page.served}, {page.tables} tables,"
