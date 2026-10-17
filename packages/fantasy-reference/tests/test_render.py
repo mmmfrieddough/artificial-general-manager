@@ -962,10 +962,16 @@ def test_a_team_no_remaining_result_can_lift_to_a_bye_is_out_of_the_race() -> No
     assert "against; out of the bye race" not in text
 
 
+def test_the_league_s_first_round_byes_sit_beside_its_playoff_field() -> None:
+    assert "6 teams reach the playoffs. First-round byes: 2." in _bye_race(
+        playoff_teams=6
+    )
+
+
 def test_a_bracket_without_byes_has_no_bye_race() -> None:
     text = _bye_race(playoff_teams=4)
 
-    assert "first-round bye" not in text
+    assert "First-round byes: 0." in text
     assert "bye race" not in text
 
 

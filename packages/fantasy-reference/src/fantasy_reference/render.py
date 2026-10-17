@@ -142,6 +142,7 @@ def _league_block(league: League) -> list[str]:
         f"{_text(league.name)} (id {league.league_id}), up to {league.size} teams,"
         f" scoring type {league.scoring_type},"
         f" {league.playoff_team_count} teams reach the playoffs."
+        f" First-round byes: {bye_count(league.playoff_team_count)}."
     )
     lineup = (
         "Starting lineup: "
