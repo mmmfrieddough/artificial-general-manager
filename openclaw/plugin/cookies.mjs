@@ -3,14 +3,17 @@
 // every stored copy of the conversation, including the command's own message.
 
 import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 
-export const COMMAND = "espn_cookies";
+const COMMAND = "espn_cookies";
+
+const run = promisify(execFile);
 
 // Only a backstop for an installer that hangs. Its ESPN retries and backoff can
 // run past a minute against a slow ESPN, and that answer is worth waiting for.
 const INSTALL_TIMEOUT_MS = 300_000;
 
-export const WITHHELD = `[withheld: cookies go through /${COMMAND}]`;
+const WITHHELD = `[withheld: cookies go through /${COMMAND}]`;
 
 // `espn_s2` is a few hundred characters of URL-encoded base64 opening with
 // `AE`, and a cookie inspector may show it decoded.
@@ -37,28 +40,21 @@ function maskText(text) {
 export function maskMessage(message) {
   if (message?.role !== "user") return undefined;
   const { content } = message;
-  let masked;
   if (typeof content === "string") {
-    masked = maskText(content);
-    if (masked === content) return undefined;
-  } else if (Array.isArray(content)) {
-    let changed = false;
-    masked = content.map((block) => {
-      if (block?.type !== "text" || typeof block.text !== "string") return block;
-      const text = maskText(block.text);
-      if (text === block.text) return block;
-      changed = true;
-      return { ...block, text };
-    });
-    if (!changed) return undefined;
-  } else {
-    return undefined;
+    const masked = maskText(content);
+    return masked === content ? undefined : { ...message, content: masked };
   }
-  return { ...message, content: masked };
+  if (!Array.isArray(content)) return undefined;
+  const blocks = content.map((block) => {
+    if (block?.type !== "text" || typeof block.text !== "string") return block;
+    const text = maskText(block.text);
+    return text === block.text ? block : { ...block, text };
+  });
+  return blocks.some((block, i) => block !== content[i]) ? { ...message, content: blocks } : undefined;
 }
 
 export function parsePair(args) {
-  const values = args.trim().split(/\s+/).filter(Boolean);
+  const values = args.split(/\s+/).filter(Boolean);
   if (values.length !== 2) return undefined;
   const [first, second] = values;
   return second.startsWith("{") && !first.startsWith("{")
@@ -85,20 +81,13 @@ export function replyFor(outcome) {
 
 // The pair goes over standard input, since arguments are visible to every
 // process on the host. What comes back is a status naming neither value.
-export function installPair(pair) {
-  return new Promise((resolve, reject) => {
-    const child = execFile("espn-set-credentials", { timeout: INSTALL_TIMEOUT_MS }, (error, stdout) => {
-      if (error) return reject(error);
-      try {
-        resolve(JSON.parse(stdout));
-      } catch (unreadable) {
-        reject(unreadable);
-      }
-    });
-    // An installer that exits before reading its input fails the write.
-    child.stdin.on("error", reject);
-    child.stdin.end(JSON.stringify(pair));
-  });
+export async function installPair(pair) {
+  const running = run("espn-set-credentials", { timeout: INSTALL_TIMEOUT_MS });
+  // An installer that exits before reading its input fails this write, and its
+  // exit or its output settles the promise either way.
+  running.child.stdin.on("error", () => {});
+  running.child.stdin.end(JSON.stringify(pair));
+  return JSON.parse((await running).stdout);
 }
 
 export function cookiesCommand(install, logger) {
