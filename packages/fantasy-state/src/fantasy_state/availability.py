@@ -222,8 +222,6 @@ _ESPN_TOKENS: Mapping[str, EspnPlayerStatus] = {
     "INJURY_RESERVE": EspnPlayerStatus.INJURY_RESERVE,
     "SUSPENSION": EspnPlayerStatus.SUSPENSION,
 }
-"""`DOUBTFUL` is the one token here not seen from ESPN itself; it is mapped on
-the symmetry of the designations beside it."""
 
 _ESPN_STATEMENT: Mapping[EspnPlayerStatus, Participation] = {
     EspnPlayerStatus.ACTIVE: Participation.ELIGIBLE,
@@ -261,6 +259,13 @@ class EspnAvailability:
         return espn_participation(self.status)
 
 
+def espn_status(token: str | None) -> EspnPlayerStatus:
+    """What ESPN's `injuryStatus` token says, `None` being the field absent."""
+    if token is None:
+        return EspnPlayerStatus.NOT_PUBLISHED
+    return _ESPN_TOKENS.get(token, EspnPlayerStatus.UNKNOWN)
+
+
 def espn_availability(player: Player, *, observed_at: datetime) -> EspnAvailability:
     """ESPN's designation for a player a read returned.
 
@@ -270,11 +275,7 @@ def espn_availability(player: Player, *, observed_at: datetime) -> EspnAvailabil
     token = player.injury_status
     return EspnAvailability(
         player_id=player.player_id,
-        status=(
-            EspnPlayerStatus.NOT_PUBLISHED
-            if token is None
-            else _ESPN_TOKENS.get(token, EspnPlayerStatus.UNKNOWN)
-        ),
+        status=espn_status(token),
         source=SourceAttribution(
             provider="espn-fantasy",
             authority=AvailabilityAuthority.ESPN_FANTASY,

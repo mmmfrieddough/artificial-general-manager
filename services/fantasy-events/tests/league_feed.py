@@ -84,8 +84,15 @@ def add_and_drop(
 
 
 def player(
-    player_id: int, name: str, *, position: int, pro_team: int
+    player_id: int,
+    name: str,
+    *,
+    position: int,
+    pro_team: int,
+    injury: str | None = None,
 ) -> dict[str, Any]:
+    """A pool entry, with ESPN's `injuryStatus` left out where `injury` is
+    nothing, as ESPN leaves it."""
     return {
         "id": player_id,
         "status": "ONTEAM",
@@ -100,6 +107,7 @@ def player(
             "eligibleSlots": [],
             "proTeamId": pro_team,
             "injured": False,
+            **({} if injury is None else {"injuryStatus": injury}),
         },
     }
 

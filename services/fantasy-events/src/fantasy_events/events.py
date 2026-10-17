@@ -36,7 +36,13 @@ from espn_fantasy.transactions import (
     TRADE_OFFER,
     TRADE_PROCESSOR_MEMBER,
     moves_for,
+    trade_inbox,
+    waiver_claims,
 )
+from espn_fantasy.transactions import (
+    DROPPED as DROP,
+)
+from fantasy_state import EspnPlayerStatus, espn_status
 
 ADDED = "TRANSACTION_FREEAGENT_ADD"
 DROPPED = "TRANSACTION_FREEAGENT_DROP"
@@ -60,12 +66,19 @@ SETTINGS = "espn.settings"
 OFFERS = "espn.offers"
 VOTES = "espn.veto-votes"
 CREDENTIALS = "espn.credentials"
+STATUS = "espn.status"
 """What each announced subject is checkpointed under: a feed message about a
 move, one about a setting, a transaction record, a team's vote on a trade
-under review, or ESPN starting or stopping refusing the stored credentials."""
+under review, ESPN starting or stopping refusing the stored credentials, or a
+reading of a watched player's ESPN status."""
 
 REFUSED = "refused"
 RESTORED = "restored"
+
+ABSENT = "absent"
+UNWATCHED = "unwatched"
+"""Readings that are not ESPN tokens, which are upper case: the field missing,
+and the player no longer watched, so that watching him again starts afresh."""
 
 DRAFT_DATE = "DRAFT_SETTINGS_DATE_CHANGE"
 TEAM_DIVISION = "TEAM_DIVISION_CHANGE"
@@ -111,6 +124,17 @@ class VoteCast:
 
     team_id: int
     record: Transaction
+
+
+@dataclass(frozen=True, slots=True)
+class StatusChange:
+    """A watched player's status moving between two readings, each ESPN's token
+    or `ABSENT`."""
+
+    player: Player
+    before: str
+    after: str
+    subject: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -286,6 +310,64 @@ def named_players(
     return tuple(sorted(from_feed | from_records))
 
 
+def watched_in(pending: Sequence[Transaction], *, team_id: int) -> frozenset[int]:
+    """Both sides of the owner's pending trades and the targets of their pending
+    claims. A drop is left out: the owner's is on the roster already, and one
+    the other team files to make room is on neither side."""
+    inbox = trade_inbox(pending, team_id=team_id)
+    claims = [one for one in waiver_claims(pending) if one.team_id == team_id]
+    return frozenset(
+        item.player_id
+        for record in (*inbox.incoming, *inbox.outgoing, *inbox.under_review, *claims)
+        for item in record.items
+        if item.action != DROP
+    )
+
+
+def status_changes(
+    read: Iterable[Player],
+    seen: Iterable[str],
+    *,
+    watched: Collection[int] | None,
+) -> tuple[tuple[StatusChange, ...], tuple[str, ...]]:
+    """The watched players whose ESPN status moved since `seen` last read it,
+    and the readings to record without saying anything.
+
+    A player's first reading, and his first after a spell unwatched, is
+    recorded quietly: acquiring an injured player is announced as the move.
+    Readings are numbered since `seen` holds no order, and a status returning to
+    an earlier one would otherwise repeat a subject already delivered. Nobody is
+    marked unwatched where `watched` is unknown.
+    """
+    latest: dict[int, tuple[int, str]] = {}
+    for subject in seen:
+        who, count, reading = subject.split(":", 2)
+        player_id, number = int(who), int(count)
+        held = latest.get(player_id)
+        if held is None or number > held[0]:
+            latest[player_id] = (number, reading)
+    changes: list[StatusChange] = []
+    quiet: list[str] = []
+    for player in sorted(read, key=lambda one: one.player_id):
+        number, before = latest.get(player.player_id, (0, UNWATCHED))
+        after = ABSENT if player.injury_status is None else player.injury_status
+        if after == before:
+            continue
+        subject = _reading(player.player_id, number + 1, after)
+        if before == UNWATCHED:
+            quiet.append(subject)
+        else:
+            changes.append(StatusChange(player, before, after, subject))
+    for player_id, (number, before) in sorted(latest.items()):
+        if watched is not None and player_id not in watched and before != UNWATCHED:
+            quiet.append(_reading(player_id, number + 1, UNWATCHED))
+    return tuple(changes), tuple(quiet)
+
+
+def _reading(player_id: int, number: int, reading: str) -> str:
+    return f"{player_id}:{number}:{reading}"
+
+
 def credentials_change(seen: Collection[str], *, refused: bool) -> str | None:
     """The subject announcing that ESPN began or stopped refusing the stored
     credentials, or nothing where `seen` already says what `refused` does.
@@ -327,6 +409,7 @@ def compose(
     changes: tuple[Change, ...],
     offers: tuple[OfferEnded, ...] = (),
     votes: tuple[VoteCast, ...] = (),
+    statuses: tuple[StatusChange, ...] = (),
     *,
     seen_at: datetime,
     names: Names,
@@ -336,6 +419,7 @@ def compose(
         OFFERS: [one.record.transaction_id for one in offers],
         VOTES: [vote_subject(one.record, one.team_id) for one in votes],
         CREDENTIALS: [] if credentials is None else [credentials],
+        STATUS: [one.subject for one in statuses],
     }
     for change in changes:
         subjects.setdefault(change.kind, []).extend(
@@ -346,15 +430,20 @@ def compose(
         *((one.record.proposed_at, _offer_line(one, names)) for one in offers),
     ]
     dated.sort(key=lambda pair: pair[0] or _UNDATED)
-    lines = [
-        *_connection_lines(credentials, seen_at),
-        f"LEAGUE ACTIVITY, seen {_when(seen_at)}.",
-        *(line for _, line in dated),
-        # The tally records no time, so a vote is listed as of this read.
-        *(_vote_line(one, names) for one in votes),
-        CLOSING,
-    ]
-    return _wake(lines, subjects)
+    lines = _connection_lines(credentials, seen_at)
+    if dated or votes:
+        lines += [
+            f"LEAGUE ACTIVITY, seen {_when(seen_at)}.",
+            *(line for _, line in dated),
+            # The tally records no time, so a vote is listed as of this read.
+            *(_vote_line(one, names) for one in votes),
+        ]
+    if statuses:
+        lines += [
+            f"PLAYER STATUS (ESPN), seen {_when(seen_at)}.",
+            *(_status_line(one, names) for one in statuses),
+        ]
+    return _wake([*lines, CLOSING], subjects)
 
 
 def _wake(lines: Sequence[str], subjects: Mapping[str, Sequence[str]]) -> Wake:
@@ -418,6 +507,22 @@ def _offer_line(offer: OfferEnded, names: Names) -> str:
         f"{_when(record.proposed_at)} offer from {_team(names, record.team_id)}"
         f" to {to} {offer.ending.value}: {_record_trade(record, names)}"
     )
+
+
+def _status_line(change: StatusChange, names: Names) -> str:
+    return (
+        f"{_player(names, change.player.player_id)}:"
+        f" {_designation(change.before)} → {_designation(change.after)}"
+    )
+
+
+def _designation(reading: str) -> str:
+    status = espn_status(None if reading == ABSENT else reading)
+    if status is EspnPlayerStatus.NOT_PUBLISHED:
+        return "no designation"
+    if status is EspnPlayerStatus.UNKNOWN:
+        return f"ESPN token {_text(reading)}"
+    return str(status.value)
 
 
 def _review(change: Change, names: Names) -> str:
