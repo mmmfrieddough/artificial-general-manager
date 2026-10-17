@@ -94,6 +94,7 @@ from .events import (
     under_review,
     veto_votes,
     vote_subject,
+    watched_before,
     watched_in,
 )
 from .gateway import SERVICE, DeliveryFailed, configured_delivery
@@ -129,8 +130,6 @@ def open_connection() -> EspnHttpClient:
 
 
 def open_pages() -> PageClient:
-    """The cache the data tools read NFL.com through, so a check's read serves
-    the next turn's question about the same page."""
     return open_client(open_read_cache(state_path(), source=CACHE_SOURCE))
 
 
@@ -260,15 +259,21 @@ async def _poll(
     report_check: str | None = None
     if watched is not None:
         players, ids = watched
-        statuses, readings = status_changes(
-            players, checkpoints.delivered(sources[STATUS]), watched=ids
-        )
+        seen = checkpoints.delivered(sources[STATUS])
+        statuses, readings = status_changes(players, seen, watched=ids)
         # These readings announce nothing, so they are kept whatever delivery
         # does.
         for subject in readings:
             checkpoints.record(sources[STATUS], subject)
         reports, report_check = await _report_changes(
-            http, football, checkpoints, sources, installation, watched, now=now
+            http,
+            football,
+            checkpoints,
+            sources,
+            installation,
+            watched,
+            settled=watched_before(seen),
+            now=now,
         )
 
     wake: Wake | None = None
@@ -451,18 +456,24 @@ async def _report_changes(
     installation: Installation,
     watched: tuple[tuple[Player, ...], Collection[int] | None],
     *,
+    settled: Collection[int],
     now: datetime,
 ) -> tuple[tuple[ReportChange, ...], str | None]:
     """The watched players' changes on the weekly injury report, and the check
     that found them, where the latest scheduled check has not been made.
 
-    A check that announces nothing is recorded here. One that announces
-    something is recorded with what it announced, so a refused delivery reads
-    the page again rather than waiting hours for the next check.
+    A check that announces nothing is recorded here, and so is one the page
+    refused, which the next check makes up for. One that announces something
+    is recorded with what it announced, so a refused delivery is offered again
+    from the page this check fetched.
     """
-    schedule = await read_nfl_season_schedule(
-        http, season=installation.season, max_age=NFL_SCHEDULE_MAX_AGE
-    )
+    try:
+        schedule = await read_nfl_season_schedule(
+            http, season=installation.season, max_age=NFL_SCHEDULE_MAX_AGE
+        )
+    except EspnTransportError as failure:
+        _logger.warning("injury report unscheduled", extra={"detail": str(failure)})
+        return (), None
     due = weekly_report_checks(
         start=now - timedelta(days=1), end=now, schedule=schedule
     )
@@ -480,21 +491,23 @@ async def _report_changes(
                 season=installation.season,
                 week=week,
                 observed_at=now,
-                max_age=FRESH,
+                max_age=(now - due[-1]).total_seconds(),
             )
         except (SourceError, OSError, sqlite3.Error) as failure:
             _logger.warning("injury report unread", extra={"detail": str(failure)})
-            return (), None
-        players, ids = watched
-        changes, quiet = report_changes(
-            report,
-            players,
-            checkpoints.delivered(sources[INJURY_REPORT]),
-            watched=ids,
-            clubs=schedule.teams,
-        )
-        for subject in quiet:
-            checkpoints.record(sources[INJURY_REPORT], subject)
+            report = None
+        if report is not None:
+            players, ids = watched
+            changes, quiet = report_changes(
+                report,
+                players,
+                checkpoints.delivered(sources[INJURY_REPORT]),
+                watched=ids,
+                settled=settled,
+                clubs=schedule.teams,
+            )
+            for subject in quiet:
+                checkpoints.record(sources[INJURY_REPORT], subject)
     if changes:
         return changes, check
     checkpoints.record(sources[REPORT_CHECKS], check)

@@ -679,7 +679,9 @@ def report_row(
 
 
 def weekly(
-    *rows: WeeklyInjuryReport, state: ReportState = ReportState.PUBLISHED
+    *rows: WeeklyInjuryReport,
+    state: ReportState = ReportState.PUBLISHED,
+    awaited: tuple[str, ...] = (),
 ) -> InjuryReport:
     return InjuryReport(
         season=2026,
@@ -688,7 +690,7 @@ def weekly(
         observed_at=SEEN_AT,
         age=0.0,
         rows=rows,
-        teams_awaited=(),
+        teams_awaited=awaited,
         clubs=frozenset({"NYJ", "DAL"}),
     )
 
@@ -700,10 +702,15 @@ SAT_OUT = report_row(
 
 
 def reported(
-    report: InjuryReport, seen: list[str]
+    report: InjuryReport, seen: list[str], *, settled: frozenset[int] = frozenset()
 ) -> tuple[tuple[Any, ...], tuple[str, ...]]:
     return report_changes(
-        report, [wilson(None)], seen, watched={ADDED}, clubs=NAMES.pro_teams
+        report,
+        [wilson(None)],
+        seen,
+        watched={ADDED},
+        settled=settled,
+        clubs=NAMES.pro_teams,
     )
 
 
@@ -748,6 +755,21 @@ def test_a_player_the_report_leaves_out_is_recorded_without_a_word() -> None:
 
     assert changes == ()
     assert quiet == (f"{ADDED}:2:unlisted",)
+
+
+def test_a_season_opens_with_news_for_players_already_watched() -> None:
+    # The first report of a season finds no reading of anyone, and a starter
+    # the owner has held since the draft is not a player newly watched.
+    (change,), quiet = reported(weekly(SAT_OUT), [], settled=frozenset({ADDED}))
+
+    assert quiet == ()
+    assert change.subject == f"{ADDED}:1:7:did_not_participate:questionable"
+
+
+def test_a_player_whose_club_has_yet_to_file_is_left_as_it_was() -> None:
+    awaited = weekly(awaited=("NYJ",))
+
+    assert reported(awaited, [f"{ADDED}:1:7:limited:none"]) == ((), ())
 
 
 def test_a_name_the_report_cannot_settle_on_one_row_is_left_as_it_was() -> None:

@@ -87,6 +87,18 @@ def test_the_weekly_page_is_not_read_outside_the_season() -> None:
     assert after == ()
 
 
+def test_the_opening_weeks_reports_are_read_before_its_first_kickoff() -> None:
+    # A Thursday opener's clubs file from the Monday, while every other club
+    # is already practising for the Sunday.
+    monday = datetime(2026, 9, 7, 4, 0, tzinfo=UTC)
+
+    checks = weekly_report_checks(
+        start=monday, end=monday + timedelta(days=1), schedule=season()
+    )
+
+    assert len(checks) == 3
+
+
 def test_a_day_inside_the_season_carries_all_three_afternoon_reads() -> None:
     wednesday = datetime(2026, 9, 16, 4, 0, tzinfo=UTC)
 

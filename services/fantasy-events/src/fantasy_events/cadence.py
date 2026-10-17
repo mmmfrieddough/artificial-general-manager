@@ -19,6 +19,10 @@ WEEKLY_REPORT_CHECKS: tuple[time, ...] = (time(16, 15), time(17, 30), time(19, 0
 """Eastern times bracketing the afternoon the report has been seen to publish
 in."""
 
+OPENING_REPORTS = timedelta(days=3)
+"""How long before the season's first kickoff its clubs begin filing: a
+Thursday opener's report starts on the Monday."""
+
 
 def weekly_report_checks(
     *, start: datetime, end: datetime, schedule: NflSeasonSchedule
@@ -61,12 +65,12 @@ def _game_week_days(
 ) -> tuple[date, ...]:
     """The Eastern dates in the window that the season is being played across.
 
-    The weekly page is worth reading between the season's first kickoff and its
-    last, and is pointless outside them.
+    The weekly page is worth reading from the first filing for the season's
+    first kickoff until its last kickoff, and is pointless outside them.
     """
     if not kickoffs:
         return ()
-    day = max(_local_date(start), _local_date(kickoffs[0]))
+    day = max(_local_date(start), _local_date(kickoffs[0] - OPENING_REPORTS))
     last = min(_local_date(end), _local_date(kickoffs[-1]))
     days: list[date] = []
     while day <= last:
