@@ -43,7 +43,6 @@ test("a message with nothing to mask is not rewritten", () => {
 });
 
 test("only the owner's messages are touched", () => {
-  // Assistant messages carry provider signatures that are long base64 runs.
   for (const role of ["assistant", "toolResult"]) {
     assert.equal(maskMessage({ role, content: [{ type: "text", text: ESPN_S2 }] }), undefined);
   }

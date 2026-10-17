@@ -1315,12 +1315,8 @@ async def set_credentials(
     candidate: EspnCredentials,
     probe: Callable[[EspnCredentials], EspnHttpClient] = open_probe,
 ) -> ConnectionStatus:
-    """Give this installation the ESPN cookies it authenticates with, once
-    `staged_credentials` has accepted them as cookie values.
-
-    The same call whether nothing is connected yet or a working pair has
-    expired. It names no league: ESPN is asked only whether the pair is live, so
-    a first connection needs nothing else.
+    """Install `candidate`, already accepted by `staged_credentials`, as the
+    ESPN cookies this installation authenticates with.
 
     The pair in place is replaced only once ESPN accepts the new one, and
     survives every other outcome. Where a league is already bound, a pair that
@@ -1542,8 +1538,8 @@ def build_server(
         try:
             installation = read_installation()
         except NotConfigured as absent:
-            # Read alone, a missing league looks like a missing connection and
-            # sends the owner back for cookies that are already installed.
+            # `absent.detail` alone reads like a missing connection and sends
+            # the owner back for cookies that are already installed.
             return ConnectionStatus(
                 status="not_configured",
                 detail=f"the ESPN cookies are installed, but {absent.detail}",
@@ -3556,8 +3552,7 @@ def main() -> None:
 
 def set_credentials_main() -> None:
     """Install the pair read from standard input as `{"swid": ..., "espn_s2": ...}`
-    and print the outcome as JSON. Standard input rather than arguments, which
-    any process on the host can list."""
+    and print the outcome as JSON."""
     configure(service=SERVICE, destination=log_file(SERVICE))
     submitted = json.load(sys.stdin)
     try:
