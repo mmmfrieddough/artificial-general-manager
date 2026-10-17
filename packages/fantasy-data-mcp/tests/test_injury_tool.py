@@ -35,8 +35,8 @@ def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def structured(document: str, arguments: dict[str, Any]) -> Any:
     def answer(request: httpx.Request) -> httpx.Response:
-        # Every fixture page carries the week the tests ask for whatever
-        # address reached it, so only this shows the request named that week.
+        # A fixture page names its week whatever address reached it, so only
+        # this shows the request named the week asked for.
         assert str(request.url) == (
             f"https://www.nfl.com/injuries/league/{SEASON}/REG{arguments['week']}"
         )

@@ -8,12 +8,11 @@ An unpublished page does not look unpublished. It renders its whole scaffold,
 every game and all 32 club headings, and carries no tables. Completeness keys
 on tables and rows for that reason.
 
-Nor does a week not yet reached look like one. Its address serves the current
-week's page in its place, so the week is read off the page rather than trusted
-from the address.
+Nor does a week not yet reached look like one. Its address redirects to the
+current week's page, so the week is read off the page rather than trusted from
+the address.
 """
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -50,7 +49,8 @@ def espn_club(club: str) -> str:
 WEEKLY_REPORT = "weekly-injury-report"
 """The cache dataset these pages are held under."""
 
-_URL = "https://www.nfl.com/injuries/league/{season}/REG{week}"
+_PATH = "/injuries/league/{season}/REG{week}"
+_URL = "https://www.nfl.com" + _PATH
 
 FIRST_WEEK = 1
 FINAL_WEEK = 18
@@ -64,10 +64,6 @@ day, and each one costs the whole document because the page carries no
 validator to revalidate against."""
 
 _WRAPPER = "nfl-o-injury-report__wrap"
-_TITLE = "nfl-c-content-header__title"
-_ROOFLINE = "nfl-c-content-header__roofline"
-_SEASON = re.compile(r"(\d{4}) NFL Injury Report")
-_WEEK = re.compile(r"Injuries - WEEK (\d+)")
 _TEAM_HEADING = "d3-o-section-sub-title"
 _STRIP_ABBREVIATION = "nfl-c-matchup-strip__team-abbreviation"
 _STRIP_FULLNAME = "nfl-c-matchup-strip__team-fullname"
@@ -86,8 +82,10 @@ _DESIGNATION = {
 
 
 class ReportState(Enum):
-    """Whether the page carried a report at all.
+    """Whether the page carried a report for the week asked for.
 
+    A page carrying another week's report is `NOT_PUBLISHED` for this one, and
+    a page that does not say which week it carries is `UNREADABLE`.
     `NOT_PUBLISHED` and `UNREADABLE` are both unknown and neither is an empty
     report: no club filing a row is not the same fact as every club filing
     none, and only the first is something this source can express.
@@ -135,10 +133,9 @@ class _ReportParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.found_wrapper = False
-        self.title: str | None = None
-        self.roofline: str | None = None
-        self._title: list[str] | None = None
-        self._roofline: list[str] | None = None
+        # The season and week selectors mark the address of the page actually
+        # served, which is not the one asked for when it redirected.
+        self.selected: set[str] = set()
         self.saw_filing = False
         self.teams_awaited: list[str] = []
         self.rows: list[tuple[str, list[str], str | None]] = []
@@ -157,10 +154,8 @@ class _ReportParser(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         classes = _classes(attrs)
-        if _TITLE in classes:
-            self._title = []
-        elif _ROOFLINE in classes:
-            self._roofline = []
+        if tag == "option" and "selected" in dict(attrs):
+            self.selected.add((dict(attrs).get("value") or "").lower())
         if _WRAPPER in classes:
             self.found_wrapper = True
         if not self.found_wrapper:
@@ -189,12 +184,6 @@ class _ReportParser(HTMLParser):
             self._slug = _slug(dict(attrs).get("href"))
 
     def handle_endtag(self, tag: str) -> None:
-        if self._title is not None:
-            self.title = _text(self._title)
-            self._title = None
-        elif self._roofline is not None:
-            self.roofline = _text(self._roofline)
-            self._roofline = None
         if not self.found_wrapper:
             return
         if self._heading is not None and tag == "div":
@@ -224,11 +213,7 @@ class _ReportParser(HTMLParser):
             self._slug = None
 
     def handle_data(self, data: str) -> None:
-        if self._title is not None:
-            self._title.append(data)
-        elif self._roofline is not None:
-            self._roofline.append(data)
-        elif self._heading is not None:
+        if self._heading is not None:
             self._heading.append(data)
         elif self._abbreviation is not None:
             self._abbreviation.append(data)
@@ -236,14 +221,6 @@ class _ReportParser(HTMLParser):
             self._fullname.append(data)
         elif self._cell is not None and self._filing():
             self._cell.append(data)
-
-    def reported_week(self) -> tuple[int, int] | None:
-        """The season and week the page's own header says it carries."""
-        season = _SEASON.fullmatch(self.title or "")
-        week = _WEEK.fullmatch(self.roofline or "")
-        if season is None or week is None:
-            return None
-        return int(season.group(1)), int(week.group(1))
 
     def _club_named(self, nickname: str) -> str | None:
         return self.abbreviations.get(nickname, nickname) or None
@@ -295,26 +272,28 @@ def parse_weekly_report(
     not published while the page carries any other."""
     parser = _ReportParser()
     # Most of the page is chrome the parser discards a tag at a time, and this
-    # runs on the event loop of an MCP child mid tool call. The header sits a
-    # few kilobytes above the report. The first occurrence of either class
-    # never falls after the tag carrying it, so the tags still decide what was
-    # found.
-    found = next(
-        (at for at in (document.find(_TITLE), document.find(_WRAPPER)) if at >= 0),
-        -1,
+    # runs on the event loop of an MCP child mid tool call. The selectors sit a
+    # few kilobytes above the report. The first occurrence of the wrapper's
+    # own class never falls after the tag carrying it, so the tag still
+    # decides whether the report was found at all.
+    found = min(
+        (at for at in (document.find("<select"), document.find(_WRAPPER)) if at >= 0),
+        default=-1,
     )
     start = -1 if found < 0 else document.rfind("<", 0, found)
     parser.feed(document if start < 0 else document[start:])
     parser.close()
 
-    reported = parser.reported_week()
-    if not parser.found_wrapper or reported != (season, week):
+    if (
+        not parser.found_wrapper
+        or _PATH.format(season=season, week=week).lower() not in parser.selected
+    ):
         return InjuryReport(
             season=season,
             week=week,
             state=(
                 ReportState.UNREADABLE
-                if not parser.found_wrapper or reported is None
+                if not parser.found_wrapper or not parser.selected
                 else ReportState.NOT_PUBLISHED
             ),
             observed_at=observed_at,

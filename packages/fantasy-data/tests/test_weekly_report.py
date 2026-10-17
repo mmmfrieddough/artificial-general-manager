@@ -40,9 +40,9 @@ def test_the_previous_week_served_at_this_week_address_is_not_this_week() -> Non
     assert find_players(report, [LAMB]).absent == ("CeeDee Lamb",)
 
 
-def test_a_report_whose_header_names_no_week_is_unreadable() -> None:
-    headless = fixtures.PUBLISHED.replace("WEEK 2", "")
-    report = read(headless)
+def test_a_report_that_names_no_week_is_unreadable() -> None:
+    unnamed = fixtures.PUBLISHED.replace(" selected", "")
+    report = read(unnamed)
     assert report.state is ReportState.UNREADABLE
     assert report.rows == ()
 

@@ -1,6 +1,6 @@
 """Weekly injury report pages, hand-written from a real one.
 
-Reduced to the markup the parser keys on: the header naming the season and
+Reduced to the markup the parser keys on: the selector naming the season and
 week, the report wrapper, a unit per game,
 the matchup strip that names the game's two clubs, a sub-title per club, and a
 five-column row per player.
@@ -63,12 +63,12 @@ def strip(*clubs: tuple[str, str]) -> str:
 
 
 def page(*units: str, season: int = 2026, week: int = 2) -> str:
-    """The header names the week the page carries, which is not always the
+    """The selector names the week the page carries, which is not always the
     week its address asked for."""
     return (
         "<html><body>"
-        f'<h1 class="nfl-c-content-header__title">{season} NFL Injury Report</h1>'
-        f'<h2 class="nfl-c-content-header__roofline">Injuries - WEEK {week}</h2>'
+        f'<select><option value="/injuries/league/{season}/reg{week}" selected>'
+        f"WEEK {week}</option></select>"
         '<div class="nfl-o-injury-report__wrap">'
         '<h2 class="d3-o-section-title">SUNDAY, SEPTEMBER 13TH</h2>'
         + "".join(
@@ -151,7 +151,7 @@ PUBLISHED = page(DALLAS_AT_PHILADELPHIA, ARIZONA_AT_KANSAS_CITY)
 
 LAST_WEEK = page(DALLAS_AT_PHILADELPHIA, ARIZONA_AT_KANSAS_CITY, week=1)
 """What the address of a week not yet reached serves: the current week's page,
-every club filed, under a header naming that week."""
+every club filed, under a selector naming that week."""
 
 PARTIALLY_PUBLISHED = page(
     DALLAS_PHILADELPHIA + awaited("Cowboys") + club("Eagles", BROWN, SMITH)
