@@ -819,8 +819,10 @@ The target current fantasy reference includes:
   team, each waiver claim a run granted or failed with ESPN's status, every
   trade the owner's account can see with each step it reached (offered,
   accepted, each veto vote, and executed, vetoed, declined, withdrawn or
-  lapsed), and settings changes. An offer or a claim still waiting on an
-  answer or a run is in the outstanding transactions rather than on the tape;
+  lapsed), and settings changes. A claim still waiting on its run is in the
+  outstanding transactions rather than on the tape. A claim a run skipped
+  because its drop had already gone is left off, and the league activity tool
+  still returns it;
 - the agent's scheduled jobs with their next run times; and
 - source freshness and exceptional health.
 

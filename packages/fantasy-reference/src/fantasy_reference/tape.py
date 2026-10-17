@@ -32,8 +32,16 @@ class Omission(Enum):
     OUTSIDE_WINDOW = "older than the window"
     NO_MOVE = "lineup changes, draft picks and other records moving nobody"
     WITHDRAWN_CLAIM = "claims their filer withdrew"
-    STILL_OPEN = "offers and claims still waiting on an answer or a run"
+    WAITING_CLAIM = "claims still waiting on their run"
+    MOOT_CLAIM = "claims a run skipped because their drop had already gone"
+    UNNAMED_TRADE = "trades this account sees without their players"
     OVER_CAP = "beyond the cap"
+
+
+ALREADY_DROPPED = "FAILED_PLAYERALREADYDROPPED"
+"""ESPN's status on a claim whose drop had already left the roster when the run
+reached it, usually through the same team's claim granted earlier in that run.
+Nobody beat the team to the player, so it says nothing about the league."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,10 +85,17 @@ def _dropped(activity: Activity, *, since: datetime) -> Omission | None:
         return Omission.OUTSIDE_WINDOW
     if activity.kind not in ("add_drop", "waiver_claim", "trade"):
         return Omission.NO_MOVE
-    if activity.kind == "waiver_claim" and activity.outcome == "canceled":
-        return Omission.WITHDRAWN_CLAIM
-    if activity.outcome == "pending":
-        return Omission.STILL_OPEN
+    if activity.kind == "waiver_claim":
+        if activity.outcome == "canceled":
+            return Omission.WITHDRAWN_CLAIM
+        if activity.outcome == "pending":
+            return Omission.WAITING_CLAIM
+        if activity.detail == ALREADY_DROPPED:
+            return Omission.MOOT_CLAIM
+    if activity.kind == "trade" and not activity.record.items:
+        # Every member reads a decline, and an acceptance the feed cannot be
+        # matched to, with no trade or players in it.
+        return Omission.UNNAMED_TRADE
     return None
 
 

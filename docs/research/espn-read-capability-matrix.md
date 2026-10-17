@@ -2779,16 +2779,23 @@ already made. Every team's processed claims were visible to team 4, the failed
 ones included. The feed held a `180` and `181` pair for each granted claim and
 nothing for a failed one.
 
-**A member's history carries another team's trade from its acceptance, without
-its players.** Read as team 4, the history held each trade between teams 1 and
-3 as its acceptance, a `TRADE_ACCEPT` with no status and no items, and each
-veto vote, a `TRADE_VETO` per vote with the voter as its team, stamped when it
-was cast and carrying no items, all naming an offer id the history never
-returned. Read as team 3, the same held for trades between teams 4 and 1, one of
-them still under review. That differs from §11.13, where team 3's history held
-nothing of a trade under review between teams 4 and 1. Team 3's history also
-held the decline records of offers between teams 4 and 1, and the canceled
-copies, with their items, of offers team 1 withdrew.
+**What a member's history shows of a trade it is not party to follows one
+rule.** Every member reads the records that carry no items, whoever filed them:
+an acceptance (a `TRADE_ACCEPT` with no status), a decline (`TRADE_DECLINE`),
+and each veto vote (a `TRADE_VETO` per vote, the voter as its team, stamped
+when it was cast). Every member also reads the `CANCELED` copy a proposer's
+withdrawal writes, items and all. Only the two parties read the offer itself,
+the copy a decline writes, and the `TRADE_ACCEPT` / `CANCELED` copy that marks
+a veto. Every record a party cannot see names the offer by an id the history
+never returns to anyone else.
+
+Read on October 17 across every trade of weeks 5 and 6 as teams 4, 3 and 1, the
+split held for trades between teams 1 and 4 and between 1 and 3. It held again
+for three trades staged that day between teams 3 and 4, neither of them the
+league manager's, read as team 1: a withdrawn offer showed team 1 its copy with
+both players, a declined one only the decline, and an accepted one vetoed by a
+single vote only the acceptance and the vote. That differs from §11.13, where
+team 3's history held nothing of a trade under review between teams 4 and 1.
 
 **The feed's `224` is stamped 32 to 41 ms after the acceptance record,** across
 the five acceptances compared, which is what ties a trade's feed messages to

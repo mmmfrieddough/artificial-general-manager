@@ -30,8 +30,8 @@ def _activities(tape: Tape) -> list[Activity]:
 def test_what_happened_reaches_the_tape_and_the_rest_is_counted() -> None:
     """The rules together, because a league's history is mostly the records
     they exclude: one per draft pick, one per lineup change, and the claims
-    the owner files and refiles. What is still open is the outstanding
-    block's."""
+    the owner files, refiles and stacks behind one another. An offer is an
+    event the moment it is made."""
     tape = material(
         [
             filed("draft", move(TRADED, action="DRAFT"), stage="DRAFT", at=RECENTLY),
@@ -54,6 +54,22 @@ def test_what_happened_reaches_the_tape_and_the_rest_is_counted() -> None:
             filed("old", move(DROPPED), at=LONG_AGO),
             filed("added", move(CLAIMED), at=RECENTLY),
             filed("offer", *SWAP, stage="TRADE_PROPOSAL", status="PENDING"),
+            filed(
+                "backup", move(TRADED), stage="WAIVER", status="PENDING", at=LONG_AGO
+            ),
+            filed(
+                "backup-run",
+                move(TRADED),
+                stage="WAIVER",
+                status="FAILED_PLAYERALREADYDROPPED",
+                execution_type="PROCESS",
+                by_league_processor=True,
+                processed_at=RECENTLY,
+                answers="backup",
+            ),
+            # Another team's decline, which every member reads without the
+            # trade it answers.
+            filed("declined", stage="TRADE_DECLINE", team_id=2, answers="theirs"),
             # Next week's lineup, set early, under a stage of its own.
             filed(
                 "next-week",
@@ -66,13 +82,16 @@ def test_what_happened_reaches_the_tape_and_the_rest_is_counted() -> None:
     )
 
     assert [(one.transaction_id, one.outcome) for one in _activities(tape)] == [
-        ("added", "executed")
+        ("added", "executed"),
+        ("offer", "pending"),
     ]
-    assert tape.read == 9
+    assert tape.read == 12
     assert tape.omitted == {
         Omission.NO_MOVE: 3,
-        Omission.STILL_OPEN: 2,
+        Omission.WAITING_CLAIM: 1,
         Omission.WITHDRAWN_CLAIM: 1,
+        Omission.MOOT_CLAIM: 1,
+        Omission.UNNAMED_TRADE: 1,
         Omission.OUTSIDE_WINDOW: 1,
     }
 

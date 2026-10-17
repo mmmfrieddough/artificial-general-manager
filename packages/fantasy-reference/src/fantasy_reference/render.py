@@ -822,46 +822,61 @@ _TRADE_OUTCOMES = {
 word."""
 
 
+def _legs(
+    record: Transaction, figures: Mapping[int, Player], teams: Sequence[Team] | None
+) -> str:
+    """What each side of a trade comes away with. A trade that would overfill a
+    roster carries the drop making room for it."""
+    gets: dict[int, list[str]] = {}
+    drops: dict[int, list[str]] = {}
+    for item in _moved(record):
+        name = _player_name(figures, item.player_id)
+        if item.to_team_id == FREE_AGENCY:
+            drops.setdefault(item.from_team_id, []).append(name)
+        else:
+            gets.setdefault(item.to_team_id, []).append(name)
+    legs = []
+    for team_id in sorted(gets.keys() | drops.keys()):
+        said = [
+            f"{verb} {', '.join(names)}"
+            for verb, names in (
+                ("gets", gets.get(team_id)),
+                ("drops", drops.get(team_id)),
+            )
+            if names
+        ]
+        legs.append(f"{_team_name(teams, team_id)} {' and '.join(said)}")
+    return "; ".join(legs)
+
+
 def _trade_line(
     activity: Activity, figures: Mapping[int, Player], teams: Sequence[Team] | None
 ) -> str:
     record = activity.record
-    sides = sorted(
-        {side for item in record.items for side in (item.from_team_id, item.to_team_id)}
-        - {FREE_AGENCY}
+    proposer = (
+        _team_name(teams, record.team_id)
+        if record.stage == TRADE_OFFER and record.related_transaction_id is None
+        else None
     )
-    between = " and ".join(_team_name(teams, side) for side in sides)
-    # A trade that would overfill a roster carries the drop making room for it.
-    moves = ", ".join(
-        f"{_team_name(teams, item.from_team_id)} dropped"
-        f" {_player_name(figures, item.player_id)}"
-        if item.to_team_id == FREE_AGENCY
-        else _move(item, figures, teams)
-        for item in _moved(record)
-    )
-    steps = []
-    if record.stage == TRADE_OFFER and record.related_transaction_id is None:
-        steps.append(
-            f"offered by {_team_name(teams, record.team_id)}"
-            f" {_when(record.proposed_at)}"
-        )
+    # The line opens with the time of its latest step, so the step that ended
+    # the trade, or made an offer still open, is said by the outcome alone.
+    steps: list[tuple[datetime, str]] = []
+    if proposer is not None and activity.outcome != "pending":
+        steps.append((record.proposed_at, f"offered by {proposer}"))
     if activity.accepted_at is not None:
-        steps.append(f"accepted {_when(activity.accepted_at)}")
+        steps.append((activity.accepted_at, "accepted"))
     steps.extend(
-        f"veto vote by {_team_name(teams, vote.team_id)} {_when(vote.at)}"
+        (vote.at, f"veto vote by {_team_name(teams, vote.team_id)}")
         for vote in activity.veto_votes
     )
-    if activity.settled_at is not None:
-        steps.append(f"{activity.outcome} {_when(activity.settled_at)}")
-    outcome = _TRADE_OUTCOMES.get(activity.outcome, activity.outcome)
-    if not record.items:
-        # ESPN shows this account only the answers to some trades, and those
-        # name nobody.
-        shown = ", ".join(steps)
-        return (
-            f"trade {outcome}, its teams and players not shown to this account: {shown}"
-        )
-    return f"trade between {between}, {outcome}: {moves}; {', '.join(steps)}"
+    if activity.outcome == "pending" and proposer is not None:
+        outcome = f"offered by {proposer}"
+    else:
+        outcome = _TRADE_OUTCOMES.get(activity.outcome, activity.outcome)
+    earlier = ", ".join(f"{label} {_when(moment)}" for moment, label in steps)
+    return f"trade {outcome}: {_legs(record, figures, teams)}" + (
+        f"; {earlier}" if earlier else ""
+    )
 
 
 def _claim_line(
@@ -931,10 +946,10 @@ def _tape_block(
         "This tape carries what happened in the ESPN league: adds and drops,"
         " each waiver claim a run granted or failed, trades with each step they"
         " reached, and settings changes. Lineup changes, draft picks, and claims"
-        " their filer withdrew are not here. Offers and claims still waiting on"
-        " an answer or a run are under OUTSTANDING TRANSACTIONS. It carries no"
-        " injury, depth or game-status events, so nothing here says none"
-        " occurred."
+        " their filer withdrew or a run skipped because their drop had already"
+        " gone are not here, and claims still waiting on their run are under"
+        " OUTSTANDING TRANSACTIONS. It carries no injury, depth or game-status"
+        " events, so nothing here says none occurred."
     )
     lines = [f"MATERIAL EVENTS, since {_when(tape.since)}.", scope]
     over = tape.omitted.get(Omission.OVER_CAP, 0)

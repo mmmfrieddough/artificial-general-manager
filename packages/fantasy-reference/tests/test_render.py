@@ -558,7 +558,7 @@ def test_a_failed_claim_says_what_was_asked_for_and_espn_s_reason() -> None:
     ) in block
 
 
-def test_a_trade_names_both_sides_and_every_step_it_reached() -> None:
+def test_a_trade_says_what_each_side_gets_and_when_each_earlier_step_was() -> None:
     swap = (
         move(14, action="TRADE", sender=2, receiver=1),
         move(11, action="TRADE", sender=1, receiver=2),
@@ -592,13 +592,12 @@ def test_a_trade_names_both_sides_and_every_step_it_reached() -> None:
     )
 
     assert (
-        'trade between "Home Team" and "Away Team", accepted and in review:'
-        ' "Spare Runner" from "Away Team" to "Home Team",'
-        ' "Starting Quarterback" from "Home Team" to "Away Team";'
+        "Thu 2026-09-24 12:30 UTC trade accepted and in review:"
+        ' "Home Team" gets "Spare Runner"; "Away Team" gets "Starting Quarterback";'
         ' offered by "Away Team" Thu 2026-09-24 10:30 UTC,'
         " accepted Thu 2026-09-24 11:30 UTC,"
-        ' veto vote by "Home Team" Thu 2026-09-24 12:30 UTC'
-    ) in block
+        ' veto vote by "Home Team" Thu 2026-09-24 12:30 UTC\n'
+    ) in block + "\n"
 
 
 def test_a_forced_drop_is_no_side_and_lineup_moves_beside_a_drop_are_no_adds() -> None:
@@ -626,10 +625,26 @@ def test_a_forced_drop_is_no_side_and_lineup_moves_beside_a_drop_are_no_adds() -
         )
     )
 
-    assert 'trade between "Home Team" and "Away Team", executed:' in block
-    assert '"Home Team" dropped "Benched Receiver"' in block
+    assert (
+        'trade executed: "Home Team" gets "Spare Runner" and drops "Benched Receiver"'
+    ) in block
     assert '"Home Team": dropped "Benched Receiver"\n' in block
     assert "Starting Quarterback" not in block
+
+
+def test_an_offer_still_open_names_who_made_it() -> None:
+    offer = filed(
+        "offer",
+        move(14, action="TRADE", sender=2, receiver=1),
+        stage="TRADE_PROPOSAL",
+        status="PENDING",
+        team_id=1,
+    )
+
+    assert (
+        'Thu 2026-09-24 13:30 UTC trade offered by "Home Team":'
+        ' "Home Team" gets "Spare Runner"\n'
+    ) in _events_block(_with_tape(offer)) + "\n"
 
 
 def test_a_settings_change_names_who_changed_it_and_quotes_what_a_member_wrote() -> (
