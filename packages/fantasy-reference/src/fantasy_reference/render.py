@@ -71,10 +71,6 @@ _STORED_HOURS = int(CACHE_LIFETIME // 3600)
 """How old a dataset shown from what was retrieved earlier can be, which is how
 long the shared cache keeps a document at all."""
 
-_HEAD_TO_HEAD = "H2H_POINTS"
-"""ESPN's scoring type for a league ranked on a won-lost record. The all-play
-formats rank on something no record bounds."""
-
 _logger = logging.getLogger(__name__)
 
 _FIRST_SEEN = (
@@ -314,13 +310,13 @@ def _chance(value: float) -> str:
 
 
 def _outlook(team: Team) -> str:
-    simulation = team.simulation
-    if simulation is None:
+    outlook = team.playoff_outlook
+    if outlook is None:
         return ""
-    likely = simulation.likely_record
+    likely = outlook.likely_record
     return (
-        f"; ESPN clinch {simulation.clinch},"
-        f" playoff chance {_chance(simulation.playoff_chance)},"
+        f"; ESPN clinch {outlook.clinch},"
+        f" playoff chance {_chance(outlook.playoff_chance)},"
         f" most likely final {likely.wins}-{likely.losses}-{likely.ties}"
     )
 
@@ -332,7 +328,7 @@ def _standings_block(
     installation: Installation,
 ) -> list[str]:
     lines = ["STANDINGS"]
-    if any(team.simulation is not None for team in teams):
+    if any(team.playoff_outlook is not None for team in teams):
         lines.append(
             "ESPN clinch is ESPN's own status: UNKNOWN while nothing is settled,"
             " ELIMINATED once the playoffs are out of reach, and otherwise what"
@@ -341,12 +337,11 @@ def _standings_block(
             " first-round bye. Playoff chance and the most likely final record"
             " are ESPN's simulation of the rest of the regular season."
         )
-    byes = 0 if league is None else bye_count(league.playoff_team_count)
     out_of_bye: frozenset[int] = frozenset()
-    if league is not None and byes:
+    if league is not None and (byes := bye_count(league.playoff_team_count)):
         seeds = "seed" if byes == 1 else f"{byes} seeds"
         line = f"The bracket gives its top {seeds} a first-round bye."
-        if schedule is not None and league.scoring_type == _HEAD_TO_HEAD:
+        if schedule is not None and league.ranks_on_record:
             out_of_bye = _out_of_bye_race(teams, schedule, byes)
             line += (
                 " A team out of the bye race cannot earn one whatever its"

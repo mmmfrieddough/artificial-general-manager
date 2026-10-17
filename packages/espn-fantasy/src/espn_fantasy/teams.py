@@ -76,7 +76,7 @@ class Team:
     is not counted here and has to be added from the claim itself. The
     acquisition counter beside it stays at zero through successful adds."""
 
-    simulation: PlayoffSimulation | None
+    playoff_outlook: PlayoffSimulation | None
     """Absent where ESPN sends none."""
 
 
@@ -94,13 +94,10 @@ def _win_loss(payload: Mapping[str, Any]) -> WinLoss:
     return WinLoss(wins=payload["wins"], losses=payload["losses"], ties=payload["ties"])
 
 
-_SIMULATED = frozenset({"playoffClinchType", "playoffPct", "modeRecord"})
-
-
-def _simulation(payload: Mapping[str, Any] | None) -> PlayoffSimulation | None:
+def _playoff_outlook(payload: Mapping[str, Any]) -> PlayoffSimulation | None:
     # Every other caller of the teams read wants the standing alone, so an
     # outlook ESPN sends incomplete is left out rather than failing the read.
-    if payload is None or not _SIMULATED <= payload.keys():
+    if not {"playoffClinchType", "playoffPct", "modeRecord"} <= payload.keys():
         return None
     return PlayoffSimulation(
         clinch=payload["playoffClinchType"],
@@ -143,7 +140,7 @@ def _team(payload: Mapping[str, Any], names: Mapping[str, str]) -> Team:
         acquisition_budget_spent=payload["transactionCounter"][
             "acquisitionBudgetSpent"
         ],
-        simulation=_simulation(payload.get("currentSimulationResults")),
+        playoff_outlook=_playoff_outlook(payload.get("currentSimulationResults") or {}),
     )
 
 

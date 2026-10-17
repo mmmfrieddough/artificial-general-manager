@@ -1802,7 +1802,7 @@ def build_server(
                 waiver_rank=team.waiver_rank,
                 is_yours=team.team_id == installation.team_id,
                 weekly_scores=schedule.weekly_scores(team.team_id),
-                playoff_outlook=team.simulation,
+                playoff_outlook=team.playoff_outlook,
             )
 
         return tuple(

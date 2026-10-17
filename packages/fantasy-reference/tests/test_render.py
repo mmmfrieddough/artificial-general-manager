@@ -894,18 +894,24 @@ def test_an_undivided_league_shows_no_division() -> None:
     assert "; division" not in _settled((100.0, 96.0))
 
 
-def test_espn_s_playoff_outlook_sits_on_each_team_s_standing() -> None:
+def _with_outlook(outlook: PlayoffSimulation) -> str:
+    """The reference with ESPN's outlook on the owner's team alone."""
     turn = snapshot()
     assert turn.teams is not None
     first, second = turn.teams
-    outlook = PlayoffSimulation(
-        clinch="PLAYOFFS_BYE",
-        playoff_chance=0.86825,
-        likely_record=WinLoss(wins=8, losses=6),
+    return render(
+        replace(turn, teams=(replace(first, playoff_outlook=outlook), second))
     )
-    teams = (replace(first, simulation=outlook), second)
 
-    text = render(replace(turn, teams=teams))
+
+def test_espn_s_playoff_outlook_sits_on_each_team_s_standing() -> None:
+    text = _with_outlook(
+        PlayoffSimulation(
+            clinch="PLAYOFFS_BYE",
+            playoff_chance=0.86825,
+            likely_record=WinLoss(wins=8, losses=6),
+        )
+    )
 
     assert "ESPN clinch is ESPN's own status: UNKNOWN while nothing" in text
     assert (
@@ -983,13 +989,10 @@ def test_a_league_not_ranked_on_a_record_names_its_byes_and_judges_no_race() -> 
 def test_a_playoff_chance_short_of_certain_never_reads_as_certain(
     chance: float, shown: str
 ) -> None:
-    turn = snapshot()
-    assert turn.teams is not None
-    first, second = turn.teams
-    outlook = PlayoffSimulation(
-        clinch="UNKNOWN", playoff_chance=chance, likely_record=WinLoss()
+    text = _with_outlook(
+        PlayoffSimulation(
+            clinch="UNKNOWN", playoff_chance=chance, likely_record=WinLoss()
+        )
     )
-
-    text = render(replace(turn, teams=(replace(first, simulation=outlook), second)))
 
     assert f"playoff chance {shown}," in text

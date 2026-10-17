@@ -129,7 +129,7 @@ async def test_the_read_asks_for_espn_s_playoff_outlook_beside_the_teams() -> No
         await http.aclose()
 
     assert seen == [["mTeam", "mStandings"]]
-    assert team.simulation == PlayoffSimulation(
+    assert team.playoff_outlook == PlayoffSimulation(
         clinch="ELIMINATED",
         playoff_chance=0.0,
         likely_record=WinLoss(wins=6, losses=8, ties=0),
@@ -139,7 +139,7 @@ async def test_the_read_asks_for_espn_s_playoff_outlook_beside_the_teams() -> No
 def test_a_team_espn_sends_no_outlook_for_has_none() -> None:
     (team,) = parse_teams({"teams": [team_body(4, seed=1)], "members": MEMBERS})
 
-    assert team.simulation is None
+    assert team.playoff_outlook is None
 
 
 def test_an_incomplete_outlook_leaves_the_standing_readable() -> None:
@@ -148,5 +148,5 @@ def test_an_incomplete_outlook_leaves_the_standing_readable() -> None:
 
     (team,) = parse_teams({"teams": [body], "members": MEMBERS})
 
-    assert team.simulation is None
+    assert team.playoff_outlook is None
     assert team.playoff_seed == 1
