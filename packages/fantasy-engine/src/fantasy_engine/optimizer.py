@@ -4,7 +4,7 @@ A seat is searched only where a decision can still reach it: its holder has not
 kicked off, and ESPN publishes a projection to weigh him against. What the
 answer is worth is what those seats are worth, and every assignment is scored
 on that projection and nothing else, save that a player with no game in the
-period scores zero and is never started.
+period scores zero and is never started, and so does one ESPN has ruled out.
 """
 
 from collections import Counter
@@ -31,7 +31,12 @@ class LineupCandidate(LineupPlayer):
     projection: float | None
     """ESPN's league-applied projection for the period, and nothing where ESPN
     publishes none. Nothing is unknown rather than zero, except for a player
-    with no game in the period, who is scored zero whatever this holds."""
+    with no game in the period or one ESPN has ruled out, who is scored zero
+    whatever this holds."""
+
+    ruled_out: bool
+    """ESPN designates him out, on injured reserve, or suspended. Questionable
+    and doubtful are not this: they say a club has not decided."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +51,7 @@ class Scenario:
     require: frozenset[int] = frozenset()
     """Players the lineup must start, wherever they fit best. This is what
     prices the owner's own choice, and what starts a player ESPN publishes no
-    projection for."""
+    projection for or has ruled out."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +97,11 @@ class OptimalLineup:
     one holding a seat in it, and one the search could still have placed. While
     any is named this is the best lineup the published figures support rather
     than a complete optimum."""
+
+    ruled_out: tuple[int, ...]
+    """Every player on the roster ESPN has ruled out, none of whom this lineup
+    starts unless his game has started where he sits or a scenario requires
+    him."""
 
     deadline: BindingDeadline
     """Read over the players the changes move."""
@@ -210,9 +220,12 @@ def compare_lineup_scenarios(
 
 def _scheduled(players: Sequence[LineupCandidate]) -> list[LineupCandidate]:
     """A player with no game in the period scores nothing, whatever figure ESPN
-    attached to him. That is the schedule rather than a forecast."""
+    attached to him, and neither does one ESPN has ruled out. Those are the
+    schedule and a designation rather than forecasts."""
     return [
-        player if player.game is not None else replace(player, projection=0.0)
+        player
+        if player.game is not None and not player.ruled_out
+        else replace(player, projection=0.0)
         for player in players
     ]
 
@@ -318,8 +331,8 @@ def _solve(
                 f"slot {placement.slot} holds more players than this league seats there"
             )
 
-    # A player with no game would tie an empty seat at zero and could keep
-    # his seat on the tiebreak, so he is left out of the search.
+    # A player with no game, or ruled out, would tie an empty seat at zero
+    # and could keep his seat on the tiebreak, so he is left out of the search.
     pool = [
         player
         for player_id, player in sorted(roster.items())
@@ -330,6 +343,7 @@ def _solve(
             or (
                 player.projection is not None
                 and locks[player_id].state is not LockState.NO_GAME
+                and not player.ruled_out
             )
         )
     ]
@@ -446,6 +460,11 @@ def _solve(
                     )
                 )
             )
+        ),
+        ruled_out=tuple(
+            player_id
+            for player_id, player in sorted(roster.items())
+            if player.ruled_out
         ),
         deadline=checked.deadline,
     )
