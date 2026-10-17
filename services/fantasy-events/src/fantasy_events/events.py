@@ -35,8 +35,12 @@ from espn_fantasy.transactions import (
     TRADE_DECLINED,
     TRADE_OFFER,
     TRADE_PROCESSOR_MEMBER,
-    WAIVER_CLAIM,
     moves_for,
+    trade_inbox,
+    waiver_claims,
+)
+from espn_fantasy.transactions import (
+    DROPPED as DROP,
 )
 from fantasy_state import EspnPlayerStatus, espn_status
 
@@ -75,8 +79,6 @@ ABSENT = "absent"
 UNWATCHED = "unwatched"
 """Readings that are not ESPN tokens, which are upper case: the field missing,
 and the player no longer watched, so that watching him again starts afresh."""
-
-WATCHING_STAGES = frozenset({TRADE_OFFER, TRADE_ACCEPTED, WAIVER_CLAIM})
 
 DRAFT_DATE = "DRAFT_SETTINGS_DATE_CHANGE"
 TEAM_DIVISION = "TEAM_DIVISION_CHANGE"
@@ -307,14 +309,17 @@ def named_players(
     return tuple(sorted(from_feed | from_records))
 
 
-def watched_in(pending: Iterable[Transaction], *, team_id: int) -> frozenset[int]:
-    """Both sides of the owner's pending trades and their claims' players. A
-    claim's drop is already on the roster, and adding it changes nothing."""
+def watched_in(pending: Sequence[Transaction], *, team_id: int) -> frozenset[int]:
+    """Both sides of the owner's pending trades and the targets of their pending
+    claims. A drop is left out: the owner's is on the roster already, and one
+    the other team files to make room is on neither side."""
+    inbox = trade_inbox(pending, team_id=team_id)
+    claims = [one for one in waiver_claims(pending) if one.team_id == team_id]
     return frozenset(
         item.player_id
-        for record in pending
-        if record.stage in WATCHING_STAGES and moves_for(record, team_id)
+        for record in (*inbox.incoming, *inbox.outgoing, *inbox.under_review, *claims)
         for item in record.items
+        if item.action != DROP
     )
 
 
@@ -342,7 +347,7 @@ def status_changes(
     quiet: list[str] = []
     for player in sorted(read, key=lambda one: one.player_id):
         number, before = latest.get(player.player_id, (0, UNWATCHED))
-        after = player.injury_status or ABSENT
+        after = ABSENT if player.injury_status is None else player.injury_status
         if after == before:
             continue
         subject = _reading(player.player_id, number + 1, after)

@@ -592,6 +592,11 @@ def test_nobody_stops_being_watched_where_the_watched_set_is_unknown() -> None:
 
 
 def test_both_sides_of_the_owners_trades_and_their_claims_are_watched() -> None:
+    # A drop filed to make room is on neither side of what is pending.
+    claim = record(
+        "claim", "WAIVER", team=4, status="PENDING", moves=((3, 0, 4), (4, 4, 0))
+    )
+    claim["items"][1]["type"] = "DROP"
     pending = parse_transactions(
         {
             "transactions": [
@@ -602,13 +607,7 @@ def test_both_sides_of_the_owners_trades_and_their_claims_are_watched() -> None:
                     status="PENDING",
                     moves=((1, 1, 4), (2, 4, 1)),
                 ),
-                record(
-                    "claim",
-                    "WAIVER",
-                    team=4,
-                    status="PENDING",
-                    moves=((3, 0, 4), (4, 4, 0)),
-                ),
+                claim,
                 record(
                     "theirs",
                     "TRADE_ACCEPT",
@@ -620,7 +619,7 @@ def test_both_sides_of_the_owners_trades_and_their_claims_are_watched() -> None:
         }
     )
 
-    assert watched_in(pending, team_id=4) == {1, 2, 3, 4}
+    assert watched_in(pending, team_id=4) == {1, 2, 3}
 
 
 def test_a_status_change_names_the_player_and_both_designations() -> None:
