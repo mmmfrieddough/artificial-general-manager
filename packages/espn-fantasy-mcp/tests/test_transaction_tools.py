@@ -71,16 +71,18 @@ def team_body(team_id: int) -> dict[str, Any]:
         "name": f"Team {team_id}",
         "owners": [SWID],
         "playoffSeed": team_id,
+        "divisionId": 0,
         "waiverRank": team_id,
         "transactionCounter": {"acquisitionBudgetSpent": 0},
         "record": {
+            "division": {"wins": 0, "losses": 0, "ties": 0},
             "overall": {
                 "wins": 1,
                 "losses": 1,
                 "ties": 0,
                 "pointsFor": 1.0,
                 "pointsAgainst": 1.0,
-            }
+            },
         },
     }
 

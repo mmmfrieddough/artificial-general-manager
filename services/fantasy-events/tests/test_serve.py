@@ -100,8 +100,20 @@ def league_body() -> dict[str, Any]:
                 "lineupSlotCounts": {"0": 1, "20": 7},
                 "rosterLocktimeType": "INDIVIDUAL_GAME",
             },
-            "scheduleSettings": {"playoffTeamCount": 4},
-            "scoringSettings": {"scoringType": "H2H_POINTS", "scoringItems": []},
+            "scheduleSettings": {
+                "playoffTeamCount": 4,
+                "playoffSeedingRule": "TOTAL_POINTS_SCORED",
+                "playoffReseed": False,
+                "divisions": [{"id": 0, "name": "League Standings"}],
+            },
+            "scoringSettings": {
+                "matchupTieRule": "NONE",
+                "matchupTieRuleBy": 0,
+                "playoffMatchupTieRule": "NONE",
+                "playoffMatchupTieRuleBy": 0,
+                "scoringType": "H2H_POINTS",
+                "scoringItems": [],
+            },
             "tradeSettings": {
                 "deadlineDate": 1796230800000,
                 "max": -1,
@@ -121,16 +133,18 @@ def teams_body() -> dict[str, Any]:
                 "name": "John's Supreme Team",
                 "owners": [PAIR.swid],
                 "playoffSeed": 1,
+                "divisionId": 0,
                 "waiverRank": 1,
                 "transactionCounter": {"acquisitionBudgetSpent": 0},
                 "record": {
+                    "division": {"wins": 0, "losses": 0, "ties": 0},
                     "overall": {
                         "wins": 0,
                         "losses": 0,
                         "ties": 0,
                         "pointsFor": 0.0,
                         "pointsAgainst": 0.0,
-                    }
+                    },
                 },
             }
         ]

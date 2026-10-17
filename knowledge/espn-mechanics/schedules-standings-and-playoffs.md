@@ -4,7 +4,7 @@ title: Schedules, standings, tiebreakers, and playoffs
 topics: [schedule, matchups, standings, tiebreakers, playoffs, byes, seeding]
 applicability: ESPN Fantasy Football; schedule shape is LM-configurable
 season: 2026
-last_verified: 2026-10-14
+last_verified: 2026-10-17
 evidence:
   - SRC-HC-115003850751
   - SRC-HC-115003870091
@@ -21,8 +21,10 @@ evidence:
   - SRC-HC-360031085331
   - SRC-HC-360036952471
   - SRC-HC-47190901074708
+  - SRC-OBS-CLIENTTIEBREAK-20261017
   - SRC-OBS-DEFAULTS-20260901
   - SRC-OBS-LEAGUE-20260901
+  - SRC-OBS-SEEDING-20261017
   - SRC-OBS-WAIVERS-20261014
 ---
 
@@ -46,9 +48,11 @@ Playoff seeding uses two primary factors in order: **division winners take the
 top seeds**, then **winning percentage** among the rest [SCHD-C03].
 
 When teams are tied on winning percentage, a tiebreaker sequence runs. The
-first criterion is a league setting, the playoff seeding rule; read it from the
-league [SCHD-C27 · observed]. Where that criterion leaves teams tied, read the
-seeding ESPN displays rather than predicting it [SCHD-C04 · contradictory].
+first criterion is a league setting, the playoff seeding tiebreaker: head-to-head
+record, points for, division record, or points against. Read it from the league
+[SCHD-C27 · observed]. Where it leaves teams tied, ESPN continues with
+head-to-head record, points for, division record, points against, and then a
+coin flip [SCHD-C04].
 
 Two rules govern how the sequence is applied [SCHD-C05]:
 
@@ -85,8 +89,9 @@ An LM may also edit individual head-to-head matchups at any time and assign bye
 weeks to teams [SCHD-C11].
 
 **Regular-season matchup ties** are resolved by an LM-selected rule: leave it a
-tie, home team wins, most bench points, or most points from QB, RB, or WR. A
-change made after a week completes does not apply retroactively to earlier ties
+tie, home team wins, most points from a chosen lineup slot such as the bench or
+a position, more of a chosen stat, or the higher playoff seed. A change made
+after a week completes does not apply retroactively to earlier ties
 [SCHD-C12].
 
 ## Lifecycle and timing
@@ -107,8 +112,8 @@ lowest wild card [SCHD-C17].
 ## Legality and enforcement
 
 Seeding and standings are computed by the platform. In an LM league the League
-Manager has final say over which teams advance and may reorder the tiebreaker
-sequence [SCHD-C18]. In a tied playoff matchup the **higher seed advances** by
+Manager has final say over which teams advance and chooses the first seeding
+tiebreaker [SCHD-C18]. In a tied playoff matchup the **higher seed advances** by
 default in both league types; where an LM league uses a custom rule, the LM
 advances the winner manually [SCHD-C19].
 
@@ -141,14 +146,10 @@ or produce all-bye weeks, and repairing the resulting matchups is the LM's job
 
 ## Evidence and unknowns
 
-The two tiebreaker orderings above are the most consequential unresolved
-conflict in this module and one of the clearest cases in the handbook where an
-apparently settled rule is not. Both statements are current; one article
-asserts Points For is the default "for all leagues unless changed", another
-asserts H2H heads the standard sequence while noting Points For is first in
-public leagues.
-
-See `evidence/contradictions.md` C-06.
+ESPN's articles publish two tiebreaker orderings, one led by Points For and
+one by H2H. Both are the fixed sequence behind a different first criterion: the
+League Manager picks only that first criterion, and ESPN's settings page states
+the sequence that follows it. See `evidence/contradictions.md` C-06.
 
 ESPN's statement that every football league scores head to head on points
 [SCHD-C26] is not contradicted by another article; it is simply narrower than
@@ -165,7 +166,7 @@ non-result, a win, or otherwise — for LM leagues that assign byes
 | SCHD-C01 | documented | SRC-HC-360003914032, SRC-HC-360031085331 | Head-to-head points format; the sources scope this to customizable leagues. |
 | SCHD-C02 | documented | SRC-HC-360004507992 | Standings order on winning percentage. |
 | SCHD-C03 | documented | SRC-HC-360036952471, SRC-HC-47190901074708 | Division winners then winning percentage. |
-| SCHD-C04 | contradictory | SRC-HC-360036952471, SRC-HC-360004507992, SRC-HC-115003870271 | Two published tiebreaker orders. The primary criterion is settled by SCHD-C27; the order after it is not. See C-06. |
+| SCHD-C04 | documented | SRC-OBS-CLIENTTIEBREAK-20261017, SRC-OBS-SEEDING-20261017, SRC-HC-360036952471, SRC-HC-360004507992, SRC-HC-115003870271 | The fixed sequence after the configured criterion, from the help text on ESPN's own settings page, and seen putting points for ahead of points against. The published orderings are that sequence with different first criteria. Resolves C-06. |
 | SCHD-C05 | documented | SRC-HC-360036952471, SRC-HC-47190901074708 | H2H validity rule and per-seed restart. |
 | SCHD-C06 | documented | SRC-HC-360036952471 | Points Against as a strength-of-schedule proxy; most wins the tie. |
 | SCHD-C07 | observed | SRC-HC-360000095931, SRC-OBS-WAIVERS-20261014 | Standings, seeding and waiver order update at the nightly run, stamped when it executes. |
@@ -173,13 +174,13 @@ non-result, a win, or otherwise — for LM leagues that assign byes
 | SCHD-C09 | documented | SRC-HC-360012409752 | Schedule and playoff setting lock points. |
 | SCHD-C10 | documented | SRC-HC-115003850751, SRC-HC-115003914792 | Home-field advantage is an LM setting. |
 | SCHD-C11 | documented | SRC-HC-115003914792 | LM may edit matchups and assign byes at any time. |
-| SCHD-C12 | documented | SRC-HC-115003870271 | Regular-season tie options; no retroactive application. |
+| SCHD-C12 | documented | SRC-HC-115003870271, SRC-OBS-CLIENTTIEBREAK-20261017 | Regular-season tie options; no retroactive application. The article names bench and QB, RB or WR points; the settings page offers any slot, a stat, and the higher seed. |
 | SCHD-C13 | documented | SRC-HC-360000065991, SRC-HC-115003883312, SRC-HC-360004507992 | Fourteen fixed Standard regular-season weeks. |
 | SCHD-C14 | documented | SRC-HC-115003883612, SRC-HC-115003870091 | A multi-week playoff round scores cumulatively across its weeks. |
 | SCHD-C15 | documented | SRC-HC-115003870091 | LM-configurable playoff round length. |
 | SCHD-C16 | observed | SRC-HC-360000065991, SRC-HC-115003883552, SRC-OBS-DEFAULTS-20260901 | Playoffs begin the week after the regular season, so neither published week is a constant. Resolves C-07. |
 | SCHD-C17 | documented | SRC-HC-360004507992 | Standard-league four-team championship bracket and pairing. |
-| SCHD-C18 | documented | SRC-HC-360036952471, SRC-HC-47190901074708 | LM authority over advancement and tiebreaker order. |
+| SCHD-C18 | documented | SRC-HC-360036952471, SRC-HC-47190901074708, SRC-OBS-CLIENTTIEBREAK-20261017 | LM authority over advancement and the first tiebreaker. The articles say the LM may reorder the sequence; the settings page offers one choice, the first criterion. |
 | SCHD-C19 | documented | SRC-HC-115003870091, SRC-HC-360004507992 | Higher seed advances on a playoff tie. |
 | SCHD-C20 | documented | SRC-HC-115003883612 | Two-week playoff projection is the sum of both weeks. |
 | SCHD-C21 | documented | SRC-HC-360012409752 | Late playoff-setting changes truncate or add all-bye weeks. |

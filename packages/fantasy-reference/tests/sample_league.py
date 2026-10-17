@@ -18,15 +18,18 @@ from espn_fantasy import (
     Roster,
     RosterEntry,
     RosterStructure,
+    StandingsRules,
     StatHorizon,
     StatKind,
     StatLine,
     StatSurface,
     Team,
     TeamRecord,
+    TieRule,
     TradeRules,
     Transaction,
     TransactionItem,
+    WinLoss,
 )
 from fantasy_data import InactiveGame, InactivePlayer, InactiveState
 from fantasy_reference import Inactives, Snapshot
@@ -85,6 +88,12 @@ def league(name: str = "Test League") -> League:
             review_window_hours=24,
             veto_votes_required=2,
         ),
+        standings=StandingsRules(
+            seeding_tiebreaker="TOTAL_POINTS_SCORED",
+            matchup_tie=TieRule(rule="NONE", compares=None),
+            playoff_matchup_tie=TieRule(rule="NONE", compares=None),
+            playoff_reseed=False,
+        ),
     )
 
 
@@ -99,6 +108,8 @@ def teams(*names: str) -> tuple[Team, ...]:
             record=TeamRecord(
                 wins=index, losses=0, ties=0, points_for=100.5, points_against=90.25
             ),
+            division_id=0,
+            division_record=WinLoss(),
             playoff_seed=index,
             waiver_rank=index,
             acquisition_budget_spent=0,
@@ -212,6 +223,7 @@ def schedule() -> LeagueSchedule:
         regular_season_matchup_periods=14,
         scoring_periods={3: (3,), 4: (4,)},
         matchups=(matchup(3, 88.0), matchup(4, 0.0)),
+        divisions={0: "League Standings"},
     )
 
 

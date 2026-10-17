@@ -46,8 +46,20 @@ LEAGUE_BODY: dict[str, Any] = {
     "settings": {
         "name": "Synthetic",
         "size": 10,
-        "scoringSettings": {"scoringType": "H2H_POINTS", "scoringItems": []},
-        "scheduleSettings": {"playoffTeamCount": 6},
+        "scoringSettings": {
+            "matchupTieRule": "NONE",
+            "matchupTieRuleBy": 0,
+            "playoffMatchupTieRule": "NONE",
+            "playoffMatchupTieRuleBy": 0,
+            "scoringType": "H2H_POINTS",
+            "scoringItems": [],
+        },
+        "scheduleSettings": {
+            "playoffTeamCount": 6,
+            "playoffSeedingRule": "TOTAL_POINTS_SCORED",
+            "playoffReseed": False,
+            "divisions": [{"id": 0, "name": "League Standings"}],
+        },
         "rosterSettings": {
             "lineupSlotCounts": {"0": 1, "20": 7},
             "lineupLocktimeType": "INDIVIDUAL_GAME",
@@ -87,15 +99,17 @@ def teams_body(owned: int | None) -> dict[str, Any]:
                 "abbrev": f"T{team_id}",
                 "owners": [SWID] if team_id == owned else ["{SOMEONE-ELSE}"],
                 "record": {
+                    "division": {"wins": 0, "losses": 0, "ties": 0},
                     "overall": {
                         "wins": 1,
                         "losses": 2,
                         "ties": 0,
                         "pointsFor": 100.0,
                         "pointsAgainst": 110.0,
-                    }
+                    },
                 },
                 "playoffSeed": team_id,
+                "divisionId": 0,
                 "waiverRank": team_id,
                 "transactionCounter": {"acquisitionBudgetSpent": 0},
             }

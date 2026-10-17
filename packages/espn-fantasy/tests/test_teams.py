@@ -38,16 +38,18 @@ def team_body(
         "name": "John's Supreme Team",
         "owners": [SWID] if owners is None else owners,
         "playoffSeed": seed,
+        "divisionId": 0,
         "waiverRank": seed,
         "transactionCounter": {"acquisitionBudgetSpent": 0},
         "record": {
+            "division": {"wins": 0, "losses": 0, "ties": 0},
             "overall": {
                 "wins": 3,
                 "losses": 1,
                 "ties": 0,
                 "pointsFor": 418.6,
                 "pointsAgainst": 377.2,
-            }
+            },
         },
     }
 

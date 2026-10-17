@@ -11,7 +11,9 @@ from espn_fantasy import (
     MatchupSide,
     Player,
     StatKind,
+    TieRule,
     Transaction,
+    WinLoss,
 )
 from fantasy_data import Headline, InactiveState, NflTransaction, TaggedAthlete
 from fantasy_engine import PeriodResult, Position, WinChance
@@ -853,3 +855,39 @@ def test_a_win_chance_not_calculated_still_shows_espn_s() -> None:
 
     assert "ESPN's own figure 75%" in line
     assert "not calculated" in line
+
+
+def test_the_league_s_tiebreakers_sit_in_its_block() -> None:
+    reviewed = league()
+    standings = replace(
+        reviewed.standings,
+        seeding_tiebreaker="H2H_RECORD",
+        playoff_matchup_tie=TieRule(rule="SLOT_POINTS", compares="Bench"),
+        playoff_reseed=True,
+    )
+    text = render(replace(snapshot(), league=replace(reviewed, standings=standings)))
+
+    assert (
+        "Seeding tiebreaker: H2H_RECORD. Matchup tiebreaker: NONE."
+        " Playoff matchup tiebreaker: SLOT_POINTS Bench. Playoff reseeding: on."
+    ) in text
+
+
+def test_a_divided_league_shows_each_team_s_division_record() -> None:
+    turn = snapshot()
+    assert turn.schedule is not None and turn.teams is not None
+    east, west = turn.teams
+    teams = (
+        replace(east, division_record=WinLoss(wins=1, losses=1)),
+        replace(west, division_id=1),
+    )
+    divided = replace(turn.schedule, divisions={0: "East", 1: "West"})
+
+    text = render(replace(turn, teams=teams, schedule=divided))
+
+    assert '; division "East" 1-1-0' in text
+    assert '; division "West" 0-0-0' in text
+
+
+def test_an_undivided_league_shows_no_division() -> None:
+    assert "; division" not in _settled((100.0, 96.0))

@@ -186,7 +186,14 @@ def _league_block(league: League) -> list[str]:
         f" The trade review window is set to {trade.review_window_hours} hours,"
         f" {overturn}."
     )
-    return ["LEAGUE", identity, lineup, locks, acquisitions, waivers, trades]
+    standings = league.standings
+    ties = (
+        f"Seeding tiebreaker: {standings.seeding_tiebreaker}."
+        f" Matchup tiebreaker: {standings.matchup_tie.describe()}."
+        f" Playoff matchup tiebreaker: {standings.playoff_matchup_tie.describe()}."
+        f" Playoff reseeding: {'on' if standings.playoff_reseed else 'off'}."
+    )
+    return ["LEAGUE", identity, lineup, locks, acquisitions, waivers, trades, ties]
 
 
 def _weeks(schedule: LeagueSchedule, team_id: int) -> str:
@@ -250,6 +257,14 @@ def _schedule(standing: ScheduleStanding | None) -> str:
     )
 
 
+def _division(team: Team, schedule: LeagueSchedule) -> str:
+    name = schedule.division_name(team.division_id)
+    if name is None:
+        return ""
+    record = team.division_record
+    return f"; division {_text(name)} {record.wins}-{record.losses}-{record.ties}"
+
+
 def _standings_block(
     teams: Sequence[Team], schedule: LeagueSchedule | None, installation: Installation
 ) -> list[str]:
@@ -274,13 +289,15 @@ def _standings_block(
     for team in sorted(teams, key=lambda team: (team.playoff_seed, team.team_id)):
         record = team.record
         yours = " [your team]" if team.team_id == installation.team_id else ""
+        division = "" if schedule is None else _division(team, schedule)
         strength = _schedule(standings.get(team.team_id))
         scores = "" if schedule is None else _weeks(schedule, team.team_id)
         lines.append(
             f"{team.playoff_seed}. {_text(team.name)}"
             f" {record.wins}-{record.losses}-{record.ties},"
             f" {_points(record.points_for)} for,"
-            f" {_points(record.points_against)} against{yours}{strength}{scores}"
+            f" {_points(record.points_against)} against{yours}{division}"
+            f"{strength}{scores}"
         )
     return lines
 

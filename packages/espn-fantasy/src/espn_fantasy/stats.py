@@ -233,3 +233,9 @@ STAT_NAMES: Mapping[int, str] = {
     233: "Every 50 FG Attempt yards",
     234: "Every 100 FG Attempt yards",
 }
+
+
+def stat_name(stat_id: int) -> str:
+    """The category's name, or the id spelled out where the table has none, the
+    same way on every surface that shows one."""
+    return STAT_NAMES.get(stat_id, f"stat {stat_id}")

@@ -58,8 +58,17 @@ def league_body(
                 "lineupSlotCounts": lineup_slot_counts,
                 "rosterLocktimeType": "INDIVIDUAL_GAME",
             },
-            "scheduleSettings": {"playoffTeamCount": 4},
+            "scheduleSettings": {
+                "playoffTeamCount": 4,
+                "playoffSeedingRule": "TOTAL_POINTS_SCORED",
+                "playoffReseed": False,
+                "divisions": [{"id": 0, "name": "League Standings"}],
+            },
             "scoringSettings": {
+                "matchupTieRule": "NONE",
+                "matchupTieRuleBy": 0,
+                "playoffMatchupTieRule": "NONE",
+                "playoffMatchupTieRuleBy": 0,
                 "scoringType": "H2H_POINTS",
                 "scoringItems": [
                     {
@@ -203,3 +212,28 @@ def test_an_acquisition_type_nothing_decodes_is_refused_rather_than_read() -> No
 
     with pytest.raises(ValueError, match="cannot be established"):
         league.acquisition.has_waivers()
+
+
+def test_a_tie_rule_names_the_slot_or_stat_it_compares() -> None:
+    body = league_body()
+    settings = body["settings"]
+    assert isinstance(settings, dict)
+    settings["scoringSettings"].update(
+        matchupTieRule="SLOT_POINTS",
+        matchupTieRuleBy=20,
+        playoffMatchupTieRule="STAT_POINTS",
+        playoffMatchupTieRuleBy=3,
+    )
+    settings["scheduleSettings"].update(playoffSeedingRule="H2H_RECORD")
+
+    standings = parse_league(body).standings
+
+    assert standings.seeding_tiebreaker == "H2H_RECORD"
+    assert standings.matchup_tie.describe() == "SLOT_POINTS Bench"
+    assert standings.playoff_matchup_tie.describe() == "STAT_POINTS Passing Yards"
+
+
+def test_a_tie_rule_comparing_nothing_reads_as_its_token() -> None:
+    standings = parse_league(league_body()).standings
+
+    assert standings.matchup_tie.describe() == "NONE"

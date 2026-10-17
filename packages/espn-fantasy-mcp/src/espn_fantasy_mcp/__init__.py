@@ -21,7 +21,6 @@ from espn_fantasy import (
     LINEUP_SLOT_NAMES,
     NFL_SCHEDULE_MAX_AGE,
     POSITION_NAMES,
-    STAT_NAMES,
     WAIVER_CLAIM,
     AcquisitionRules,
     BoxScoreSide,
@@ -42,6 +41,7 @@ from espn_fantasy import (
     RosterEntry,
     RosterStructure,
     ScoringRule,
+    StandingsRules,
     StatLine,
     Team,
     TeamRecord,
@@ -51,6 +51,7 @@ from espn_fantasy import (
     Transaction,
     TransactionItem,
     WeekScore,
+    WinLoss,
     check_connection,
     check_credentials,
     happened_at,
@@ -73,6 +74,7 @@ from espn_fantasy import (
     resolutions,
     slot_name,
     staged_credentials,
+    stat_name,
 )
 from espn_fantasy.transactions import (
     TRADE_ACCEPTED,
@@ -200,6 +202,7 @@ class LeagueSettings:
     lineup: LineupRules
     acquisition: AcquisitionRules
     trade: TradeRules
+    standings: StandingsRules
 
 
 def _week_kickoffs(nfl: NflSeasonSchedule, scoring_period: int) -> WeekKickoffs:
@@ -221,7 +224,7 @@ def _week_kickoffs(nfl: NflSeasonSchedule, scoring_period: int) -> WeekKickoffs:
 
 def _scoring_line(rule: ScoringRule) -> ScoringLine:
     return ScoringLine(
-        category=STAT_NAMES.get(rule.stat_id, f"stat {rule.stat_id}"),
+        category=stat_name(rule.stat_id),
         points=rule.points,
         by_position={
             # ESPN keys these 16 for a defence, which is the same id in the
@@ -917,12 +920,21 @@ class _Activity:
 
 
 @dataclass(frozen=True)
+class HeadToHead:
+    opponent_team_id: int
+    record: WinLoss
+
+
+@dataclass(frozen=True)
 class StandingsRow:
     team_id: int
     name: str
     abbrev: str
     owners: tuple[str, ...]
     record: TeamRecord
+    division: str | None
+    division_record: WinLoss | None
+    head_to_head: tuple[HeadToHead, ...]
     playoff_seed: int
     waiver_rank: int
     is_yours: bool
@@ -1708,6 +1720,12 @@ def build_server(
         one. A window of zero is a setting a league can hold rather than a
         sign that review is switched off.
 
+        `standings.seeding_tiebreaker` is the criterion the league separates
+        teams tied on record by first, before ESPN's fixed sequence. The two
+        matchup tie rules decide a level score in the regular season and in
+        the playoffs, `NONE` leaving it a tie, and `compares` names the slot or
+        stat a rule compares.
+
         A limit that is null is no limit, wherever one appears. The remaining
         tokens are ESPN's own.
         """
@@ -1721,6 +1739,7 @@ def build_server(
             lineup=_lineup_rules(league.roster),
             acquisition=league.acquisition,
             trade=league.trade,
+            standings=league.standings,
         )
 
     @server.tool()
@@ -1743,22 +1762,39 @@ def build_server(
         `weekly_scores` is what the team scored in each week ESPN has
         settled, in order. The week in progress is not there, and neither is
         a matchup period covering two weeks, whose score is a total over both.
+
+        `head_to_head` is the team's regular-season record against each
+        opponent it has met, by `opponent_team_id`. `division` and
+        `division_record` are null in a league without divisions; elsewhere
+        the record is ESPN's count against the rest of the team's division.
         """
         installation = read_installation()
         schedule, teams = await schedule_and_teams(installation)
 
-        return tuple(
-            StandingsRow(
+        def row(team: Team) -> StandingsRow:
+            division = schedule.division_name(team.division_id)
+            return StandingsRow(
                 team_id=team.team_id,
                 name=team.name,
                 abbrev=team.abbrev,
                 owners=team.owners,
                 record=team.record,
+                division=division,
+                division_record=None if division is None else team.division_record,
+                head_to_head=tuple(
+                    HeadToHead(opponent_team_id=opponent, record=record)
+                    for opponent, record in sorted(
+                        schedule.head_to_head(team.team_id).items()
+                    )
+                ),
                 playoff_seed=team.playoff_seed,
                 waiver_rank=team.waiver_rank,
                 is_yours=team.team_id == installation.team_id,
                 weekly_scores=schedule.weekly_scores(team.team_id),
             )
+
+        return tuple(
+            row(team)
             for team in sorted(teams.values(), key=lambda team: team.playoff_seed)
         )
 
