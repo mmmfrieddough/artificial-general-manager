@@ -845,6 +845,7 @@ def _bench_candidate(
     *,
     season: int,
     scoring_period: int,
+    now: datetime,
 ) -> LineupCandidate:
     """One player, as the roster taking him on finds him: on the bench,
     whatever seat he holds where he is now."""
@@ -861,7 +862,7 @@ def _bench_candidate(
         projection=_projected_points(
             player.pregame_projection(season=season, scoring_period=scoring_period)
         ),
-        ruled_out=_excluded(_designation(player, now=datetime.now(UTC))),
+        ruled_out=_excluded(_designation(player, now=now)),
     )
 
 
@@ -1705,6 +1706,7 @@ def build_server(
         period = league.current_scoring_period
         wanted = sorted(set(player_ids))
         found = await players_by_id(installation, wanted, scoring_period=period)
+        now = datetime.now(UTC)
         on_reserve = {
             entry.player.player_id
             for entry in roster.entries
@@ -1744,6 +1746,7 @@ def build_server(
                     player,
                     season=installation.season,
                     scoring_period=period,
+                    now=now,
                 )
                 for player in (found[player_id] for player_id in wanted)
                 if player.on_team_id != installation.team_id
@@ -1866,6 +1869,7 @@ def build_server(
                     found[player_id],
                     season=installation.season,
                     scoring_period=period,
+                    now=coverage.now,
                 )
                 # A side sending a player it holds on injured reserve is
                 # refused rather than priced, so nothing is built for him.
