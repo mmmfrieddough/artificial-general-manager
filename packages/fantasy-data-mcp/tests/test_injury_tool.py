@@ -35,10 +35,8 @@ def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def structured(document: str, arguments: dict[str, Any]) -> Any:
     def answer(request: httpx.Request) -> httpx.Response:
-        # The season and week the page is addressed by are the ones the rows
-        # are stamped with, and neither is read back off the page, so a pair
-        # transposed here returns another week's report under this week's
-        # label and every other assertion still holds.
+        # Every fixture page carries the week the tests ask for whatever
+        # address reached it, so only this shows the request named that week.
         assert str(request.url) == (
             f"https://www.nfl.com/injuries/league/{SEASON}/REG{arguments['week']}"
         )
@@ -172,6 +170,15 @@ def test_an_unpublished_page_is_never_reported_as_a_week_nobody_is_hurt_in() -> 
     # Absence here and absence from a published report read identically, and
     # only `published` separates them.
     view = structured(fixtures.SCAFFOLD_ONLY, {"players": [LAMB], "week": WEEK})
+
+    assert view["published"] == "not_published"
+    assert view["reported"] == []
+    assert view["absent"] == ["CeeDee Lamb"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_last_week_filing_is_never_reported_as_this_week() -> None:
+    view = structured(fixtures.LAST_WEEK, {"players": [LAMB], "week": WEEK})
 
     assert view["published"] == "not_published"
     assert view["reported"] == []

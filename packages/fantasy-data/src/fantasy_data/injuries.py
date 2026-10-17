@@ -7,8 +7,13 @@ Wednesday-to-Friday progression.
 An unpublished page does not look unpublished. It renders its whole scaffold,
 every game and all 32 club headings, and carries no tables. Completeness keys
 on tables and rows for that reason.
+
+Nor does a week not yet reached look like one. Its address serves the current
+week's page in its place, so the week is read off the page rather than trusted
+from the address.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -59,6 +64,10 @@ day, and each one costs the whole document because the page carries no
 validator to revalidate against."""
 
 _WRAPPER = "nfl-o-injury-report__wrap"
+_TITLE = "nfl-c-content-header__title"
+_ROOFLINE = "nfl-c-content-header__roofline"
+_SEASON = re.compile(r"(\d{4}) NFL Injury Report")
+_WEEK = re.compile(r"Injuries - WEEK (\d+)")
 _TEAM_HEADING = "d3-o-section-sub-title"
 _STRIP_ABBREVIATION = "nfl-c-matchup-strip__team-abbreviation"
 _STRIP_FULLNAME = "nfl-c-matchup-strip__team-fullname"
@@ -126,6 +135,10 @@ class _ReportParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.found_wrapper = False
+        self.title: str | None = None
+        self.roofline: str | None = None
+        self._title: list[str] | None = None
+        self._roofline: list[str] | None = None
         self.saw_filing = False
         self.teams_awaited: list[str] = []
         self.rows: list[tuple[str, list[str], str | None]] = []
@@ -144,6 +157,10 @@ class _ReportParser(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         classes = _classes(attrs)
+        if _TITLE in classes:
+            self._title = []
+        elif _ROOFLINE in classes:
+            self._roofline = []
         if _WRAPPER in classes:
             self.found_wrapper = True
         if not self.found_wrapper:
@@ -172,6 +189,12 @@ class _ReportParser(HTMLParser):
             self._slug = _slug(dict(attrs).get("href"))
 
     def handle_endtag(self, tag: str) -> None:
+        if self._title is not None:
+            self.title = _text(self._title)
+            self._title = None
+        elif self._roofline is not None:
+            self.roofline = _text(self._roofline)
+            self._roofline = None
         if not self.found_wrapper:
             return
         if self._heading is not None and tag == "div":
@@ -201,7 +224,11 @@ class _ReportParser(HTMLParser):
             self._slug = None
 
     def handle_data(self, data: str) -> None:
-        if self._heading is not None:
+        if self._title is not None:
+            self._title.append(data)
+        elif self._roofline is not None:
+            self._roofline.append(data)
+        elif self._heading is not None:
             self._heading.append(data)
         elif self._abbreviation is not None:
             self._abbreviation.append(data)
@@ -209,6 +236,14 @@ class _ReportParser(HTMLParser):
             self._fullname.append(data)
         elif self._cell is not None and self._filing():
             self._cell.append(data)
+
+    def reported_week(self) -> tuple[int, int] | None:
+        """The season and week the page's own header says it carries."""
+        season = _SEASON.fullmatch(self.title or "")
+        week = _WEEK.fullmatch(self.roofline or "")
+        if season is None or week is None:
+            return None
+        return int(season.group(1)), int(week.group(1))
 
     def _club_named(self, nickname: str) -> str | None:
         return self.abbreviations.get(nickname, nickname) or None
@@ -256,17 +291,38 @@ def _slug(href: str | None) -> str | None:
 def parse_weekly_report(
     document: str, *, season: int, week: int, observed_at: datetime, age: float = 0.0
 ) -> InjuryReport:
-    """The report on this page, stamped with the season and week it was
-    addressed by: neither is read back off the document."""
+    """The report on this page for the season and week asked for, which is
+    not published while the page carries any other."""
     parser = _ReportParser()
     # Most of the page is chrome the parser discards a tag at a time, and this
-    # runs on the event loop of an MCP child mid tool call. The first
-    # occurrence of the wrapper's own class never falls after the tag carrying
-    # it, so the tag still decides whether the report was found at all.
-    found = document.find(_WRAPPER)
+    # runs on the event loop of an MCP child mid tool call. The header sits a
+    # few kilobytes above the report. The first occurrence of either class
+    # never falls after the tag carrying it, so the tags still decide what was
+    # found.
+    found = next(
+        (at for at in (document.find(_TITLE), document.find(_WRAPPER)) if at >= 0),
+        -1,
+    )
     start = -1 if found < 0 else document.rfind("<", 0, found)
     parser.feed(document if start < 0 else document[start:])
     parser.close()
+
+    reported = parser.reported_week()
+    if not parser.found_wrapper or reported != (season, week):
+        return InjuryReport(
+            season=season,
+            week=week,
+            state=(
+                ReportState.UNREADABLE
+                if not parser.found_wrapper or reported is None
+                else ReportState.NOT_PUBLISHED
+            ),
+            observed_at=observed_at,
+            age=age,
+            rows=(),
+            teams_awaited=(),
+            clubs=frozenset(),
+        )
 
     source = SourceAttribution(
         provider=PROVIDER,
@@ -294,16 +350,10 @@ def parse_weekly_report(
         )
         for club, cells, slug in parser.rows
     )
-    if not parser.found_wrapper:
-        state = ReportState.UNREADABLE
-    elif parser.saw_filing:
-        state = ReportState.PUBLISHED
-    else:
-        state = ReportState.NOT_PUBLISHED
     return InjuryReport(
         season=season,
         week=week,
-        state=state,
+        state=ReportState.PUBLISHED if parser.saw_filing else ReportState.NOT_PUBLISHED,
         observed_at=observed_at,
         age=age,
         rows=rows,

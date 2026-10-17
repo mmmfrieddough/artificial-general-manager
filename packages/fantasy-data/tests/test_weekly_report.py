@@ -32,6 +32,21 @@ def test_a_page_that_is_not_the_report_is_unreadable_rather_than_unpublished() -
     assert read(fixtures.NOT_THE_REPORT).state is ReportState.UNREADABLE
 
 
+def test_the_previous_week_served_at_this_week_address_is_not_this_week() -> None:
+    report = read(fixtures.LAST_WEEK)
+    assert report.state is ReportState.NOT_PUBLISHED
+    assert report.rows == ()
+    assert report.teams_awaited == ()
+    assert find_players(report, [LAMB]).absent == ("CeeDee Lamb",)
+
+
+def test_a_report_whose_header_names_no_week_is_unreadable() -> None:
+    headless = fixtures.PUBLISHED.replace("WEEK 2", "")
+    report = read(headless)
+    assert report.state is ReportState.UNREADABLE
+    assert report.rows == ()
+
+
 def test_a_club_with_no_filing_does_not_take_the_next_club_rows() -> None:
     report = read(fixtures.PARTIALLY_PUBLISHED)
     assert report.state is ReportState.PUBLISHED

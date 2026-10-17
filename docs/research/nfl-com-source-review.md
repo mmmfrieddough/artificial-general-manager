@@ -213,6 +213,22 @@ dated page. The in-page selector offers `REG1` through `REG18` plus `POST1`
 through `POST4`, and a season list reaching back to 1969. The current-season
 page is reachable without a dated path at `/injuries/`.
 
+**Observed**, Saturday October 17, 2026, during week 6: the address of a week
+not yet reached answers `302` to the current week. `/injuries/league/2026/REG7`,
+`REG8`, and `REG19` all redirected to `/injuries/league/2026/reg6`, which served
+week 6's report with its filings, while `REG5` and `REG6` answered `200` with
+their own weeks. The page names the week it carries in its header,
+`<h1 class="nfl-c-content-header__title">2026 NFL Injury Report</h1>` and
+`<h2 class="nfl-c-content-header__roofline">Injuries - WEEK 6</h2>`, and its
+week selector marks the same week `selected`. `/injuries/league/2027/REG1`
+answered `200` with no report wrapper at all.
+
+**Derived:** a client following redirects receives the current week's filings
+under the address of a later week. Between a week's last games and the next
+week's first practice report, that is the previous week's final filing served
+for the coming week, which fits what Tuesday reads in weeks 5 and 6 of 2026
+returned. That window itself was not captured.
+
 ### 3.2 Row shape
 
 **Observed**, structural excerpt from the 2025 `REG1` page, one row, reduced to
