@@ -40,11 +40,11 @@ to the command.
 The connection tool that accepted a pair leaves the model's catalog. The model
 has no way to receive a value, so a tool for passing one on is unreachable.
 
-The command has an entry in the Telegram menu. ADR 0054 allowed only skills
-there, because any other entry would reach the model as bare text with no
-procedure behind it. A plugin command is answered before the model, so that
-reason does not apply: an entry may name a user-invocable skill or a command the
-plugin registers. Tapped bare, the command replies with what to send.
+The command has an entry in the Telegram menu, and ADR 0054's requirement that
+every entry name a skill is dropped. What it guarded against was an entry naming
+nothing the installation runs, which reaches the model as bare text and fails
+silently. A check that the menu and what it names agree covers that without
+saying what an entry may be. Tapped bare, the command replies with what to send.
 
 The setup skill still guides retrieval, routes on the connection status, and
 binds the league. It tells the owner what to send and picks up from the status
