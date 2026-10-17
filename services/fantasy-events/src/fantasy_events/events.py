@@ -31,19 +31,21 @@ from espn_fantasy.activity import (
     ACCEPTED,
     ADDED,
     DROPPED,
+    LEAGUE_MANAGER_VETO,
     OFFERED,
     SETTINGS_TOPIC,
     TRADE_EXECUTED,
     VETOED,
+    author_team,
     describe_setting,
 )
+from espn_fantasy.league_activity import offer_ending
 from espn_fantasy.transactions import (
     CANCELED,
     PENDING,
     TRADE_ACCEPTED,
     TRADE_DECLINED,
     TRADE_OFFER,
-    TRADE_PROCESSOR_MEMBER,
     moves_for,
     trade_inbox,
     waiver_claims,
@@ -101,6 +103,13 @@ class Ending(Enum):
     WITHDRAWN = "withdrawn"
     LAPSED = "lapsed"
     CANCELLED = "cancelled by ESPN before it lapsed"
+
+
+_ENDINGS = {
+    "withdrawn": Ending.WITHDRAWN,
+    "lapsed": Ending.LAPSED,
+    "canceled": Ending.CANCELLED,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -249,16 +258,8 @@ def offers_ended(
         if record.related_transaction_id in declined:
             if record.team_id == team_id:
                 ended.append(OfferEnded(Ending.DECLINED, record))
-        elif record.member_id == TRADE_PROCESSOR_MEMBER:
-            expired = (
-                record.expires_at is not None
-                and record.proposed_at >= record.expires_at
-            )
-            ended.append(
-                OfferEnded(Ending.LAPSED if expired else Ending.CANCELLED, record)
-            )
         else:
-            ended.append(OfferEnded(Ending.WITHDRAWN, record))
+            ended.append(OfferEnded(_ENDINGS[offer_ending(record)], record))
     return tuple(sorted(ended, key=lambda one: one.record.proposed_at))
 
 
@@ -478,6 +479,8 @@ def _line(change: Change, names: Names) -> str:
         return f"{when}trade offered by {_author(names, first)}: {trade}"
     if first.event == ACCEPTED:
         return f"{when}trade accepted: {trade}{_review(change, names)}"
+    if first.event == LEAGUE_MANAGER_VETO:
+        return f"{when}trade vetoed by the league manager, {_author(names, first)}: {trade}"
     if first.event in VETOED:
         return (
             f"{when}trade vetoed, the deciding vote by {_author(names, first)}: {trade}"
@@ -568,10 +571,7 @@ def _setting(message: ActivityMessage, names: Names) -> str:
 
 
 def _author(names: Names, message: ActivityMessage) -> str:
-    holder = next(
-        (team for team in names.teams.values() if message.author in team.owner_ids),
-        None,
-    )
+    holder = author_team(message, names.teams.values())
     return (
         "a member who holds no team" if holder is None else _team(names, holder.team_id)
     )

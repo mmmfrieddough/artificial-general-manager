@@ -5,10 +5,12 @@ event, and says what an event is only through a numeric message type. The table
 below names them, and an id outside it keeps its number and gets no name.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+
+from .teams import Team
 
 TRANSACTION_TOPIC = "ACTIVITY_TRANSACTIONS"
 """The topic type carrying adds, drops and trade events."""
@@ -183,7 +185,8 @@ DROPPED = frozenset({"TRANSACTION_FREEAGENT_DROP", "TRANSACTION_ROSTER_DROP"})
 
 OFFERED = frozenset({"TRANSACTION_TRADE_PROPOSAL", "TRANSACTION_TRADE_PROPOSAL_TRADE"})
 ACCEPTED = "TRANSACTION_TRADE_ACCEPT_TRADE"
-VETOED = frozenset({"TRANSACTION_TRADE_VETO_TRADE", "TRANSACTION_TRADE_VETO_LM_TRADE"})
+LEAGUE_MANAGER_VETO = "TRANSACTION_TRADE_VETO_LM_TRADE"
+VETOED = frozenset({"TRANSACTION_TRADE_VETO_TRADE", LEAGUE_MANAGER_VETO})
 """A veto by vote, written by the vote that meets the league's threshold and not
 by one short of it, and a veto by the league manager."""
 
@@ -300,6 +303,12 @@ def activity_filter(*, limit: int, offset: int) -> dict[str, Any]:
             "sortMessageDate": {"sortPriority": 1, "sortAsc": False},
         }
     }
+
+
+def author_team(message: ActivityMessage, teams: Iterable[Team]) -> Team | None:
+    """The team of the member who wrote `message`, or nothing for a member who
+    holds none and for ESPN's own jobs."""
+    return next((team for team in teams if message.author in team.owner_ids), None)
 
 
 def describe_setting(

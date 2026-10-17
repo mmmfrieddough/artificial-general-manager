@@ -601,6 +601,37 @@ def test_a_trade_names_both_sides_and_every_step_it_reached() -> None:
     ) in block
 
 
+def test_a_forced_drop_is_no_side_and_lineup_moves_beside_a_drop_are_no_adds() -> None:
+    """A trade that overfills a roster carries the drop making room, to free
+    agency, and a drop can carry lineup moves for the players left, between
+    slots of one team. Rendered as moves, the first names free agency as a
+    trading party and the second reports pickups that never happened."""
+    block = _events_block(
+        _with_tape(
+            filed(
+                "trade",
+                move(14, action="TRADE", sender=2, receiver=1),
+                move(12, action="DROP", sender=1, receiver=0),
+                stage="TRADE_ACCEPT",
+                execution_type="PROCESS",
+                processed_at=RUN_AT,
+                answers="offer",
+            ),
+            filed(
+                "drop",
+                move(12, action="DROP", sender=1, receiver=0),
+                move(11, action="LINEUP", sender=0, receiver=0),
+                stage="ROSTER",
+            ),
+        )
+    )
+
+    assert 'trade between "Home Team" and "Away Team", executed:' in block
+    assert '"Home Team" dropped "Benched Receiver"' in block
+    assert '"Home Team": dropped "Benched Receiver"\n' in block
+    assert "Starting Quarterback" not in block
+
+
 def test_a_settings_change_names_who_changed_it_and_quotes_what_a_member_wrote() -> (
     None
 ):

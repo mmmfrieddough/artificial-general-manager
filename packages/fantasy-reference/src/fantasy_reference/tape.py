@@ -29,9 +29,9 @@ class Omission(Enum):
     """Why a transaction the history carried is not on the tape."""
 
     OUTSIDE_WINDOW = "older than the window"
-    LINEUP_OR_DRAFT = "lineup changes and draft picks"
+    NO_MOVE = "lineup changes, draft picks and other records moving nobody"
     WITHDRAWN_CLAIM = "claims their filer withdrew"
-    WAITING_CLAIM = "claims still waiting on their run"
+    STILL_OPEN = "offers and claims still waiting on an answer or a run"
     OVER_CAP = "beyond the cap"
 
 
@@ -74,12 +74,12 @@ def _dropped(activity: Activity, *, since: datetime) -> Omission | None:
     """Which rule drops a transaction, or nothing where none of them does."""
     if activity.latest < since:
         return Omission.OUTSIDE_WINDOW
-    if activity.kind in ("lineup", "draft"):
-        return Omission.LINEUP_OR_DRAFT
+    if activity.kind not in ("add_drop", "waiver_claim", "trade"):
+        return Omission.NO_MOVE
     if activity.kind == "waiver_claim" and activity.outcome == "canceled":
         return Omission.WITHDRAWN_CLAIM
-    if activity.kind == "waiver_claim" and activity.outcome == "pending":
-        return Omission.WAITING_CLAIM
+    if activity.outcome == "pending":
+        return Omission.STILL_OPEN
     return None
 
 

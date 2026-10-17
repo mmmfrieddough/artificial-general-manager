@@ -146,7 +146,7 @@ def _claim(
     )
 
 
-def _ended(mirror: Transaction) -> str:
+def offer_ending(mirror: Transaction) -> str:
     """How an offer nobody accepted ended, from the canceled copy that ended it.
     ESPN's trade job writes the copy when the offer lapses, and when it cancels
     one for some other reason before then."""
@@ -187,7 +187,7 @@ def _trade(
         ("declined", [answer for answer in answers if answer.stage == TRADE_DECLINED]),
         # The mirror a decline writes is this same record, so it reads as a
         # withdrawal only where no decline stands beside it.
-        (_ended(withdrawals[0]) if withdrawals else "withdrawn", withdrawals),
+        (offer_ending(withdrawals[0]) if withdrawals else "withdrawn", withdrawals),
     )
     for outcome, deciding in final:
         if deciding:

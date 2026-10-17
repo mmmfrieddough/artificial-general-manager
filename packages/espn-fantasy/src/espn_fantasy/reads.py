@@ -470,10 +470,12 @@ async def read_activity_since(
         )
         # A topic filed while paging shifts the next page by one, repeating
         # the last topic of this one.
+        before = len(topics)
         topics |= {topic.topic_id: topic for topic in page}
         oldest = page[-1].occurred_at if page else None
         reached = since is not None and oldest is not None and oldest < since
-        if len(page) < DEFAULT_ACTIVITY_LIMIT or reached:
+        stalled = len(topics) == before
+        if len(page) < DEFAULT_ACTIVITY_LIMIT or reached or stalled:
             return tuple(topics.values())
 
 

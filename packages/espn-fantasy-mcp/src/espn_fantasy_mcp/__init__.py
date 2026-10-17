@@ -72,7 +72,12 @@ from espn_fantasy import (
     staged_credentials,
     stat_name,
 )
-from espn_fantasy.activity import SETTINGS_TOPIC, ActivityTopic, describe_setting
+from espn_fantasy.activity import (
+    SETTINGS_TOPIC,
+    ActivityTopic,
+    author_team,
+    describe_setting,
+)
 from espn_fantasy.league_activity import Activity, activities
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from espn_fantasy.writes import LINEUP_ITEM
@@ -1143,15 +1148,12 @@ def _activity_row(
     )
 
 
-def _author(topic: ActivityTopic, teams: Mapping[int, Team]) -> Team | None:
-    author = topic.messages[0].author if topic.messages else None
-    return next((team for team in teams.values() if author in team.owner_ids), None)
-
-
 def _settings_row(
     topic: ActivityTopic, names: _LeagueNames, *, your_team_id: int
 ) -> ActivityRow:
-    author = _author(topic, names.teams)
+    author = (
+        author_team(topic.messages[0], names.teams.values()) if topic.messages else None
+    )
     changes = (
         describe_setting(
             message,

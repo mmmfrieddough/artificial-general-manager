@@ -628,8 +628,17 @@ async def assemble(
     feed = await _dataset(
         notes,
         "league activity feed",
+        # As far back as the history, so a trade on the tape finds the
+        # acceptance that names its players even where that came before the
+        # window.
         lambda age: read_activity_since(
-            http, **where, since=run_at - WINDOW, max_age=age
+            http,
+            **where,
+            since=min(
+                (record.proposed_at for record in history or ()),
+                default=run_at - WINDOW,
+            ),
+            max_age=age,
         ),
         LIVE,
     )

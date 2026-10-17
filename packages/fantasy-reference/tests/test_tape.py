@@ -30,7 +30,8 @@ def _activities(tape: Tape) -> list[Activity]:
 def test_what_happened_reaches_the_tape_and_the_rest_is_counted() -> None:
     """The rules together, because a league's history is mostly the records
     they exclude: one per draft pick, one per lineup change, and the claims
-    the owner files and refiles."""
+    the owner files and refiles. What is still open is the outstanding
+    block's."""
     tape = material(
         [
             filed("draft", move(TRADED, action="DRAFT"), stage="DRAFT", at=RECENTLY),
@@ -53,18 +54,24 @@ def test_what_happened_reaches_the_tape_and_the_rest_is_counted() -> None:
             filed("old", move(DROPPED), at=LONG_AGO),
             filed("added", move(CLAIMED), at=RECENTLY),
             filed("offer", *SWAP, stage="TRADE_PROPOSAL", status="PENDING"),
+            # Next week's lineup, set early, under a stage of its own.
+            filed(
+                "next-week",
+                move(CLAIMED, action="LINEUP", sender=0, receiver=0),
+                stage="FUTURE_ROSTER",
+                at=RECENTLY,
+            ),
         ],
         now=RUN_AT,
     )
 
     assert [(one.transaction_id, one.outcome) for one in _activities(tape)] == [
-        ("added", "executed"),
-        ("offer", "pending"),
+        ("added", "executed")
     ]
-    assert tape.read == 8
+    assert tape.read == 9
     assert tape.omitted == {
-        Omission.LINEUP_OR_DRAFT: 2,
-        Omission.WAITING_CLAIM: 1,
+        Omission.NO_MOVE: 3,
+        Omission.STILL_OPEN: 2,
         Omission.WITHDRAWN_CLAIM: 1,
         Omission.OUTSIDE_WINDOW: 1,
     }
@@ -238,4 +245,4 @@ def test_a_tape_the_rules_emptied_says_how_many_records_it_read() -> None:
     tape = material([filed("draft", move(TRADED), stage="DRAFT")], now=RUN_AT)
 
     assert tape.events == ()
-    assert (tape.read, tape.omitted) == (1, {Omission.LINEUP_OR_DRAFT: 1})
+    assert (tape.read, tape.omitted) == (1, {Omission.NO_MOVE: 1})
