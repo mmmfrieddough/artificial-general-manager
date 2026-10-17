@@ -157,9 +157,9 @@ def optimize_current_lineup(
     slot or the bench, and so is a starter ESPN publishes no projection for,
     since benching him would be an act taken on a number nobody has. A player
     ESPN has ruled out scores zero, as one with no game does, whatever figure
-    is still published for him. Only the seats left over are searched. The search is exhaustive rather than greedy:
-    filling each slot with the best player it can hold spends a flex on someone
-    a narrower slot needed.
+    is still published for him. Only the seats left over are searched. The
+    search is exhaustive rather than greedy: filling each slot with the best
+    player it can hold spends a flex on someone a narrower slot needed.
 
     Among assignments worth the same, later replacement flexibility decides.
     A seat stops being swappable when whoever holds it locks, so the players
