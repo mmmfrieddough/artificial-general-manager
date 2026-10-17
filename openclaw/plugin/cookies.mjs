@@ -28,6 +28,7 @@ const COMMAND_ARGUMENTS = /(\/\s*espn[_-]cookies(?:@\w+)?)\s+\S[\s\S]*/gi;
 const USAGE = [
   `Send both cookies in one message: /${COMMAND} <SWID> <espn_s2>`,
   "SWID keeps its braces. Neither value is repeated back or kept in the conversation.",
+  "/owner_setup explains where to find them.",
 ].join("\n");
 
 function maskText(text) {

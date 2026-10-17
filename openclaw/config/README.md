@@ -175,8 +175,10 @@ to write at all.
 
 They carry a name and a description and nothing else, so tapping one sends that
 text as an ordinary message, and a name matching a packaged user-invocable skill
-dispatches into it through the text path that `commands.text` leaves on. Every
-entry names such a skill, and the test suite fails if one does not.
+dispatches into it through the text path that `commands.text` leaves on. A name
+the context plugin registers as a command is answered by the plugin instead.
+Every entry names one or the other, and the test suite fails if one does not:
+anything else reaches the model as bare text with nothing behind it.
 
 The descriptions are written for the owner. A skill's own `description` is
 routing text addressed to the model, and the release carries no second one, so

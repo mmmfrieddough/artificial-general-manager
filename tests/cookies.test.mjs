@@ -72,6 +72,13 @@ test("the command installs the pair and never repeats it", async () => {
   }
 });
 
+test("a bare or badly formed command says what to send and installs nothing", async () => {
+  const command = cookiesCommand(async () => assert.fail("nothing to install"), silent);
+  for (const args of [undefined, "", ESPN_S2, `${SWID} ${ESPN_S2} extra`]) {
+    assert.match((await command.handler({ args })).text, /\/espn_cookies <SWID> <espn_s2>/);
+  }
+});
+
 test("an install that never answers changes nothing and says so", async () => {
   const command = cookiesCommand(async () => {
     throw Object.assign(new Error(`failed with ${ESPN_S2}`), { code: 1 });

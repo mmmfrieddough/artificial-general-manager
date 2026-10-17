@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** October 17, 2026
-**Amends:** [ADR 0022](0022-telegram-espn-credential-rotation.md), [ADR 0028](0028-owner-setup-skill.md)
+**Amends:** [ADR 0022](0022-telegram-espn-credential-rotation.md), [ADR 0028](0028-owner-setup-skill.md), [ADR 0054](0054-hand-written-telegram-command-menu.md)
 
 ## Context
 
@@ -39,6 +39,12 @@ to the command.
 
 The connection tool that accepted a pair leaves the model's catalog. The model
 has no way to receive a value, so a tool for passing one on is unreachable.
+
+The command has an entry in the Telegram menu. ADR 0054 allowed only skills
+there, because any other entry would reach the model as bare text with no
+procedure behind it. A plugin command is answered before the model, so that
+reason does not apply: an entry may name a user-invocable skill or a command the
+plugin registers. Tapped bare, the command replies with what to send.
 
 The setup skill still guides retrieval, routes on the connection status, and
 binds the league. It tells the owner what to send and picks up from the status

@@ -1402,7 +1402,8 @@ periodic status message.
 
 The command menu is written rather than registered. The release's own
 registration admits its entire built-in harness or nothing, so the project
-carries the menu itself and puts only the owner's skills in it (ADR 0054).
+carries the menu itself and puts only the owner's skills and the context
+plugin's commands in it (ADR 0054, ADR 0102).
 Command names still use underscores, since the platform rejects hyphens. Skills
 that are not user-invocable, event review and season-phase management, are
 absent from that menu while staying invocable by the model. Absence from it

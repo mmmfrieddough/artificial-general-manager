@@ -2123,7 +2123,7 @@ The first useful end-to-end release is accepted when all of the following are de
 21. The Telegram surface is deliberately presented: long polling with no
     webhook configuration, a named bot with an avatar and descriptions,
     a written underscore command menu carrying the user-invocable skills
-    and nothing else, no acknowledgement reactions in chat, progress narration
+    and the context plugin's commands and nothing else, no acknowledgement reactions in chat, progress narration
     and tool activity confined to a temporary draft that is deleted when the
     answer arrives and absent from the finished transcript,
     link previews disabled, and consistent output formatting at phone width.
