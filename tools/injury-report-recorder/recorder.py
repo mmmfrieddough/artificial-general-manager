@@ -66,8 +66,8 @@ type Line = tuple[str | None, str, str, str]
 @dataclass(frozen=True, slots=True)
 class Page:
     served: str | None
-    """The address of the week the page carries, which is not the one asked for
-    while that week's address still redirects to the current one."""
+    """The address of the week the page carries, which can differ from the week
+    asked for."""
     games: int = 0
     tables: int = 0
     awaited: tuple[str, ...] = ()
@@ -160,11 +160,7 @@ def text(fragment: str) -> str:
 
 
 def parse(document: str) -> Page:
-    """The report on the page, under each club's abbreviation.
-
-    The page renders every game and club heading before any club files, so a
-    club is reported only where a table opened beneath its own heading.
-    """
+    """The report on the page, under each club's abbreviation."""
     selected = re.search(r'<option value="([^"]+)" selected', document)
     served = selected.group(1).lower() if selected else None
     start = document.find("nfl-o-injury-report__wrap")
@@ -193,8 +189,8 @@ def parse(document: str) -> Page:
     for position in range(1, len(blocks), 2):
         nickname = text(blocks[position])
         club = clubs.get(nickname, nickname)
-        # Up to the next heading only, so a club that has not filed cannot
-        # claim the table of the club after it.
+        # Up to the next heading only: every heading renders before any club
+        # files, so a club that has not filed would claim the next one's table.
         table = re.search(r"<table.*?</table>", blocks[position + 1], re.DOTALL)
         if not table:
             awaited.append(club)
