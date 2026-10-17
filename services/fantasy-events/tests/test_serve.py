@@ -773,8 +773,6 @@ async def test_a_rostered_players_status_change_reaches_delivery_once() -> None:
 
 @pytest.mark.usefixtures("configured")
 async def test_the_target_of_a_pending_claim_is_watched() -> None:
-    # An injury to a player the owner is claiming changes whether to keep the
-    # claim.
     announced: list[Wake] = []
     claim = record(
         "claim",

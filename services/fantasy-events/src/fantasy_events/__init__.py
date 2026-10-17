@@ -208,7 +208,7 @@ async def _poll(
     statuses, readings = await _status_changes(
         http, checkpoints.delivered(sources[STATUS]), installation, pending
     )
-    # A first reading waits on nothing, so it is kept whatever delivery does.
+    # These readings announce nothing, so they are kept whatever delivery does.
     for subject in readings:
         checkpoints.record(sources[STATUS], subject)
 
@@ -357,7 +357,7 @@ async def _status_changes(
     pending: tuple[Transaction, ...] | None,
 ) -> tuple[tuple[StatusChange, ...], tuple[str, ...]]:
     """The watched players' ESPN status changes, and the readings to keep
-    quietly, or neither where the roster could not be read. Without `pending`,
+    quietly, or neither where the players could not be read. Without `pending`,
     the players it would add are not read and nobody stops being watched."""
     where = {"season": installation.season, "league_id": installation.league_id}
     try:

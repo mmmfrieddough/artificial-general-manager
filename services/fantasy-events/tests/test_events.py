@@ -532,8 +532,6 @@ def wilson(injury: str | None) -> Any:
 
 
 def test_a_player_first_read_is_kept_without_being_announced() -> None:
-    # Acquiring an injured player is announced as the move, and the first poll
-    # finding the roster as it stands is no news at all.
     changes, quiet = status_changes([wilson("OUT")], (), watched={ADDED})
 
     assert changes == ()
@@ -557,7 +555,7 @@ def test_a_status_that_moved_is_announced_and_one_that_held_is_not() -> None:
 
 def test_a_status_returning_to_an_earlier_one_is_still_a_change() -> None:
     # A player ruled out in his game reads questionable again once it ends,
-    # and that second line is next week's status.
+    # and that second questionable is next week's.
     seen = [f"{ADDED}:1:QUESTIONABLE", f"{ADDED}:2:OUT"]
 
     (change,), _ = status_changes([wilson("QUESTIONABLE")], seen, watched={ADDED})
@@ -592,7 +590,6 @@ def test_nobody_stops_being_watched_where_the_watched_set_is_unknown() -> None:
 
 
 def test_both_sides_of_the_owners_trades_and_their_claims_are_watched() -> None:
-    # A drop filed to make room is on neither side of what is pending.
     claim = record(
         "claim", "WAIVER", team=4, status="PENDING", moves=((3, 0, 4), (4, 4, 0))
     )

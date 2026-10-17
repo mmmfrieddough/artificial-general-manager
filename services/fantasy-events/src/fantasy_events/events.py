@@ -128,11 +128,12 @@ class VoteCast:
 
 @dataclass(frozen=True, slots=True)
 class StatusChange:
+    """A watched player's status moving between two readings, each ESPN's token
+    or `ABSENT`."""
+
     player: Player
     before: str
     after: str
-    """Readings: ESPN's token, or `ABSENT`."""
-
     subject: str
 
 
@@ -332,10 +333,11 @@ def status_changes(
     """The watched players whose ESPN status moved since `seen` last read it,
     and the readings to record without saying anything.
 
-    A player's first reading, and his first since he was last watched, is
+    A player's first reading, and his first after a spell unwatched, is
     recorded quietly: acquiring an injured player is announced as the move.
-    Each reading is numbered so a status that returns to an earlier one is still
-    a change. Nobody is marked unwatched where `watched` is unknown.
+    Readings are numbered since `seen` holds no order, and a status returning to
+    an earlier one would otherwise repeat a subject already delivered. Nobody is
+    marked unwatched where `watched` is unknown.
     """
     latest: dict[int, tuple[int, str]] = {}
     for subject in seen:
