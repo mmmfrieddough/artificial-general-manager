@@ -20,10 +20,10 @@ WINDOW = timedelta(days=14)
 nightly waiver runs and last week's, which is as far back as a claim, a drop, or
 a rival's trade still bears on what to do this week."""
 
-CAP = 80
-"""The most events the tape carries, newest kept. A busy league fills about
-thirty in a scoring period, most of them adds, drops and waiver results, and the
-window spans two."""
+CAP = 40
+"""The most events the tape carries, newest kept: about 5,000 characters, which
+is what the block is sized to rather than what a busy window holds. What it
+cuts is counted on the tape, and the league activity tool reads it back."""
 
 
 class Omission(Enum):
