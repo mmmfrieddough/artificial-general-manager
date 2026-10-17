@@ -555,8 +555,6 @@ def _outstanding_lines(*pending: Transaction) -> list[str]:
 
 
 def test_a_pending_offer_and_claim_each_carry_their_own_clock() -> None:
-    """Without them, an offer with six hours left reads the same as one with
-    forty, and a claim that runs tonight the same as one days away."""
     offer = filed(
         "offer",
         move(14, action="TRADE", sender=2, receiver=1),
@@ -582,8 +580,6 @@ def test_a_pending_offer_and_claim_each_carry_their_own_clock() -> None:
 
 
 def test_an_accepted_trade_does_not_carry_the_offer_s_lapse() -> None:
-    """ESPN copies the offer's expiry onto the accepted record, where it reads
-    as a trade that can still fall through on a day it cannot."""
     accepted = filed(
         "accepted",
         move(14, action="TRADE", sender=2, receiver=1),

@@ -789,8 +789,6 @@ def test_each_outstanding_record_says_when_espn_acts_on_it() -> None:
 
 
 def test_an_accepted_trade_reports_no_lapse() -> None:
-    # ESPN copies the offer's expiry onto the accepted record, where it reads
-    # as a trade that can still fall through on a day it cannot.
     accepted = record(
         "accepted",
         "TRADE_ACCEPT",
