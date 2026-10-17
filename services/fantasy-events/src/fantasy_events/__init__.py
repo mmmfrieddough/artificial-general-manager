@@ -21,6 +21,7 @@ from espn_fantasy import (
     read_pending_transactions,
     read_players,
     read_recent_activity,
+    read_roster,
     read_teams,
     read_transactions,
 )
@@ -49,11 +50,13 @@ from .events import (
     FEED,
     OFFERS,
     SETTINGS,
+    STATUS,
     VOTES,
     Change,
     Deliver,
     Names,
     OfferEnded,
+    StatusChange,
     VoteCast,
     Wake,
     compose,
@@ -63,10 +66,12 @@ from .events import (
     offers_ended,
     passed_over,
     settings_messages,
+    status_changes,
     unannounced,
     under_review,
     veto_votes,
     vote_subject,
+    watched_in,
 )
 from .gateway import SERVICE, DeliveryFailed, configured_delivery
 from .snapshots import Snapshots
@@ -82,7 +87,7 @@ OBSERVED = (read_teams,)
 no test and silently stops the league's state reaching the record kept beneath
 the cache."""
 
-KINDS = (FEED, SETTINGS, OFFERS, VOTES, CREDENTIALS)
+KINDS = (FEED, SETTINGS, OFFERS, VOTES, CREDENTIALS, STATUS)
 
 _logger = logging.getLogger(__name__)
 
@@ -197,18 +202,25 @@ async def _poll(
                     checkpoints.record(sources[CREDENTIALS], refused)
         raise
     restored = credentials_change(credentials, refused=False)
-    ended, votes, reviewing = await _transaction_changes(
+    ended, votes, pending = await _transaction_changes(
         http, checkpoints, sources, installation
     )
+    statuses, readings = await _status_changes(
+        http, checkpoints.delivered(sources[STATUS]), installation, pending
+    )
+    # A first reading waits on nothing, so it is kept whatever delivery does.
+    for subject in readings:
+        checkpoints.record(sources[STATUS], subject)
 
     wake: Wake | None = None
-    if changes or ended or votes:
+    if changes or ended or votes or statuses:
         wake = await wake_for(
             http,
             changes,
             ended,
             votes,
-            reviewing=reviewing,
+            statuses,
+            reviewing=under_review(pending or ()),
             credentials=restored,
             **where,
         )
@@ -271,15 +283,17 @@ async def _transaction_changes(
     checkpoints: SqliteEventCheckpoints,
     sources: Mapping[str, str],
     installation: Installation,
-) -> tuple[tuple[OfferEnded, ...], tuple[VoteCast, ...], tuple[Transaction, ...]]:
-    """The owner's offers that ended, the veto votes cast, and the trades under
-    review, from the two transaction views, or none of them where those views
-    could not be read: the feed's own changes go out whatever they do."""
+) -> tuple[
+    tuple[OfferEnded, ...], tuple[VoteCast, ...], tuple[Transaction, ...] | None
+]:
+    """The owner's offers that ended, the veto votes cast, and what is pending,
+    from the two transaction views, or none of them where those views could not
+    be read: the feed's own changes go out whatever they do."""
     try:
         return await _read_transaction_changes(http, checkpoints, sources, installation)
     except EspnTransportError as failure:
         _logger.warning("transaction views unread", extra={"detail": str(failure)})
-        return (), (), ()
+        return (), (), None
 
 
 async def _read_transaction_changes(
@@ -315,14 +329,13 @@ async def _read_transaction_changes(
             team_id=installation.team_id,
         )
 
-    reviewing = under_review(
-        await read_pending_transactions(
-            http,
-            season=installation.season,
-            league_id=installation.league_id,
-            max_age=FRESH,
-        )
+    pending = await read_pending_transactions(
+        http,
+        season=installation.season,
+        league_id=installation.league_id,
+        max_age=FRESH,
     )
+    reviewing = under_review(pending)
     votes: tuple[VoteCast, ...] = ()
     if not checkpoints.established(sources[VOTES]):
         checkpoints.establish(
@@ -334,7 +347,42 @@ async def _read_transaction_changes(
         )
     else:
         votes = veto_votes(reviewing, checkpoints.delivered(sources[VOTES]))
-    return ended, votes, reviewing
+    return ended, votes, pending
+
+
+async def _status_changes(
+    http: EspnHttpClient,
+    seen: set[str],
+    installation: Installation,
+    pending: tuple[Transaction, ...] | None,
+) -> tuple[tuple[StatusChange, ...], tuple[str, ...]]:
+    """The watched players' ESPN status changes, and the readings to keep
+    quietly, or neither where the roster could not be read. Without `pending`,
+    the players it would add are not read and nobody stops being watched."""
+    where = {"season": installation.season, "league_id": installation.league_id}
+    try:
+        roster = await read_roster(
+            http, **where, team_id=installation.team_id, max_age=FRESH
+        )
+        read = {entry.player.player_id: entry.player for entry in roster.entries}
+        others = watched_in(pending or (), team_id=installation.team_id) - read.keys()
+        if others:
+            league = await read_league(http, **where)
+            found = await read_players(
+                http,
+                season=installation.season,
+                league_id=installation.league_id,
+                scoring_period=league.current_scoring_period,
+                player_ids=sorted(others),
+                max_age=FRESH,
+            )
+            read |= {player.player_id: player for player in found.players}
+    except EspnTransportError as failure:
+        _logger.warning("player status unread", extra={"detail": str(failure)})
+        return (), ()
+    return status_changes(
+        read.values(), seen, watched=None if pending is None else read.keys() | others
+    )
 
 
 async def _unread(
@@ -381,6 +429,7 @@ async def wake_for(
     changes: tuple[Change, ...],
     offers: tuple[OfferEnded, ...] = (),
     votes: tuple[VoteCast, ...] = (),
+    statuses: tuple[StatusChange, ...] = (),
     *,
     reviewing: Sequence[Transaction] = (),
     credentials: str | None = None,
@@ -406,10 +455,14 @@ async def wake_for(
         changes,
         offers,
         votes,
+        statuses,
         seen_at=datetime.now(UTC),
         names=Names(
             teams={team.team_id: team for team in teams},
-            players={player.player_id: player for player in players.players},
+            players={
+                **{one.player.player_id: one.player for one in statuses},
+                **{player.player_id: player for player in players.players},
+            },
             pro_teams=nfl.teams,
             under_review=reviewing,
             veto_votes_required=league.trade.veto_votes_required,

@@ -16,6 +16,7 @@ from fantasy_events.events import (
     FEED,
     OFFERS,
     SETTINGS,
+    STATUS,
     VOTES,
     Deliver,
     Wake,
@@ -34,6 +35,7 @@ from league_feed import (
     JETS,
     LINEUP,
     REVISION_HOURS_CHANGED,
+    RUNNING_BACK,
     WIDE_RECEIVER,
     add_and_drop,
     feed,
@@ -53,6 +55,8 @@ LEAGUE_ID = 9998887
 EXISTING = add_and_drop("existing", team=1, added=4683243, dropped=4685307)
 NEW = add_and_drop("new", team=1, added=4685307, dropped=4683243)
 NEW_SUBJECTS = ("new-add", "new-drop")
+WILSON = 4683243
+HALL = 4685307
 
 
 @pytest.fixture
@@ -156,10 +160,21 @@ def league(
     pending: list[dict[str, Any]] | None = None,
     history_unreadable: bool = False,
     refusal: Mapping[str, tuple[int, str]] | None = None,
+    roster: Mapping[int, str | None] | None = None,
+    injuries: Mapping[int, str | None] | None = None,
 ) -> Callable[[], EspnHttpClient]:
     """A stand-in whose activity feed the caller can grow between polls, and
     which pages it the way ESPN does. A view named in `refusal` is refused with
-    that status and ESPN error type instead."""
+    that status and ESPN error type instead. `roster` is the installation's
+    team, each player with his ESPN status, and `injuries` the status any other
+    read gives a player."""
+
+    def pool_entry(player_id: int, injury: str | None) -> dict[str, Any]:
+        name, position = {
+            WILSON: ("Garrett Wilson", WIDE_RECEIVER),
+            HALL: ("Breece Hall", RUNNING_BACK),
+        }[player_id]
+        return player(player_id, name, position=position, pro_team=JETS, injury=injury)
 
     def handle(request: httpx.Request) -> httpx.Response:
         views = request.url.params.get_list("view")
@@ -185,12 +200,22 @@ def league(
             return httpx.Response(
                 200,
                 json=players(
-                    player(
-                        4683243, "Garrett Wilson", position=WIDE_RECEIVER, pro_team=JETS
-                    ),
-                    player(4685307, "Breece Hall", position=2, pro_team=JETS),
+                    *(
+                        pool_entry(one, (injuries or {}).get(one))
+                        for one in (WILSON, HALL)
+                    )
                 ),
             )
+        if "mRoster" in views:
+            entries = [
+                {
+                    "lineupSlotId": 20,
+                    "status": "NORMAL",
+                    "playerPoolEntry": pool_entry(one, injury),
+                }
+                for one, injury in (roster or {}).items()
+            ]
+            return httpx.Response(200, json={"id": 1, "roster": {"entries": entries}})
         if "proTeamSchedules_wl" in views:
             return httpx.Response(200, json=pro_teams((JETS, "NYJ")))
         if "mTeam" in views:
@@ -706,7 +731,7 @@ async def test_rebinding_to_another_league_does_not_inject_its_whole_history(
 
 @pytest.mark.usefixtures("configured")
 async def test_a_poll_reads_the_surfaces_kept_for_the_record_as_well() -> None:
-    # Nothing consumes four of these five reads on a quiet poll, so a tidy-up
+    # Nothing consumes four of these six reads on a quiet poll, so a tidy-up
     # that drops them fails no test and stops the record accumulating.
     asked: list[str] = []
 
@@ -718,9 +743,104 @@ async def test_a_poll_reads_the_surfaces_kept_for_the_record_as_well() -> None:
         "mSettings",
         "mTeam",
         "mPendingTransactions",
+        "mRoster",
         # Which games could be ending, for their projection snapshots.
         "proTeamSchedules_wl",
     }
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_rostered_players_status_change_reaches_delivery_once() -> None:
+    # The first poll finds the roster as it stands, which is no news.
+    announced: list[Wake] = []
+
+    await serve(
+        connect=league([EXISTING], roster={HALL: "QUESTIONABLE"}),
+        deliver=collector(announced),
+        polls=1,
+    )
+    for _ in range(2):
+        await serve(
+            connect=league([EXISTING], roster={HALL: "OUT"}),
+            deliver=collector(announced),
+            polls=1,
+        )
+
+    (wake,) = announced
+    assert wake.subjects == {STATUS: (f"{HALL}:2:OUT",)}
+    assert '"Breece Hall" (RB, NYJ, 4685307): questionable → out' in wake.message
+
+
+@pytest.mark.usefixtures("configured")
+async def test_the_target_of_a_pending_claim_is_watched() -> None:
+    # An injury to a player the owner is claiming changes whether to keep the
+    # claim.
+    announced: list[Wake] = []
+    claim = record(
+        "claim",
+        "WAIVER",
+        team=1,
+        status="PENDING",
+        moves=((WILSON, 0, 1), (HALL, 1, 0)),
+    )
+
+    for status in ("QUESTIONABLE", "OUT"):
+        await serve(
+            connect=league(
+                [EXISTING],
+                pending=[claim],
+                roster={HALL: "ACTIVE"},
+                injuries={WILSON: status},
+            ),
+            deliver=collector(announced),
+            polls=1,
+        )
+
+    (wake,) = announced
+    assert wake.subjects == {STATUS: (f"{WILSON}:2:OUT",)}
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_status_change_and_a_move_found_together_are_one_message() -> None:
+    announced: list[Wake] = []
+
+    await serve(
+        connect=league([EXISTING], roster={HALL: "QUESTIONABLE"}),
+        deliver=collector(announced),
+        polls=1,
+    )
+    await serve(
+        connect=league([EXISTING, NEW], roster={HALL: "OUT"}),
+        deliver=collector(announced),
+        polls=1,
+    )
+
+    (wake,) = announced
+    assert wake.subjects == {FEED: NEW_SUBJECTS, STATUS: (f"{HALL}:2:OUT",)}
+
+
+@pytest.mark.usefixtures("configured")
+async def test_a_status_change_the_gateway_refused_is_offered_again() -> None:
+    refused: list[Wake] = []
+    announced: list[Wake] = []
+
+    await serve(
+        connect=league([EXISTING], roster={HALL: "QUESTIONABLE"}),
+        deliver=collector(announced),
+        polls=1,
+    )
+    await serve(
+        connect=league([EXISTING], roster={HALL: "OUT"}),
+        deliver=refusing(refused),
+        polls=1,
+    )
+    await serve(
+        connect=league([EXISTING], roster={HALL: "OUT"}),
+        deliver=collector(announced),
+        polls=1,
+    )
+
+    assert [wake.subjects for wake in announced] == [{STATUS: (f"{HALL}:2:OUT",)}]
 
 
 async def test_a_deployment_with_no_league_yet_waits_instead_of_failing(

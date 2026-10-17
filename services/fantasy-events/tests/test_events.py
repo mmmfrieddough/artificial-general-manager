@@ -13,6 +13,7 @@ from espn_fantasy.transactions import parse_transactions
 from fantasy_events.events import (
     FEED,
     OFFERS,
+    STATUS,
     VOTES,
     Ending,
     Names,
@@ -20,9 +21,11 @@ from fantasy_events.events import (
     named_players,
     offers_ended,
     passed_over,
+    status_changes,
     unannounced,
     under_review,
     veto_votes,
+    watched_in,
 )
 from league_feed import (
     DRAFT_DATE_CHANGED,
@@ -511,3 +514,132 @@ def test_a_team_moved_between_divisions_names_the_team() -> None:
     )
 
     assert 'TEAM_DIVISION_CHANGE: "Sandbox" (team 4) to division 1' in line_for(change)
+
+
+def wilson(injury: str | None) -> Any:
+    (one,) = parse_players(
+        players(
+            player(
+                ADDED,
+                "Garrett Wilson",
+                position=WIDE_RECEIVER,
+                pro_team=JETS,
+                injury=injury,
+            )
+        )
+    )
+    return one
+
+
+def test_a_player_first_read_is_kept_without_being_announced() -> None:
+    # Acquiring an injured player is announced as the move, and the first poll
+    # finding the roster as it stands is no news at all.
+    changes, quiet = status_changes([wilson("OUT")], (), watched={ADDED})
+
+    assert changes == ()
+    assert quiet == (f"{ADDED}:1:OUT",)
+
+
+def test_a_status_that_moved_is_announced_and_one_that_held_is_not() -> None:
+    held = status_changes([wilson("OUT")], [f"{ADDED}:1:OUT"], watched={ADDED})
+    (change,), quiet = status_changes(
+        [wilson("OUT")], [f"{ADDED}:1:QUESTIONABLE"], watched={ADDED}
+    )
+
+    assert held == ((), ())
+    assert (change.before, change.after, change.subject) == (
+        "QUESTIONABLE",
+        "OUT",
+        f"{ADDED}:2:OUT",
+    )
+    assert quiet == ()
+
+
+def test_a_status_returning_to_an_earlier_one_is_still_a_change() -> None:
+    # A player ruled out in his game reads questionable again once it ends,
+    # and that second line is next week's status.
+    seen = [f"{ADDED}:1:QUESTIONABLE", f"{ADDED}:2:OUT"]
+
+    (change,), _ = status_changes([wilson("QUESTIONABLE")], seen, watched={ADDED})
+
+    assert (change.before, change.after) == ("OUT", "QUESTIONABLE")
+
+
+def test_a_designation_disappearing_is_a_change_and_not_a_return_to_health() -> None:
+    (change,), _ = status_changes(
+        [wilson(None)], [f"{ADDED}:1:QUESTIONABLE"], watched={ADDED}
+    )
+
+    assert change.after == "absent"
+
+
+def test_a_player_watched_again_starts_afresh() -> None:
+    # Dropped while questionable and picked up weeks later healthy, he would
+    # otherwise arrive with a change that happened while nobody watched.
+    _, dropped = status_changes([], [f"{ADDED}:1:QUESTIONABLE"], watched=set())
+    changes, quiet = status_changes(
+        [wilson("ACTIVE")], [f"{ADDED}:1:QUESTIONABLE", *dropped], watched={ADDED}
+    )
+
+    assert dropped == (f"{ADDED}:2:unwatched",)
+    assert changes == ()
+    assert quiet == (f"{ADDED}:3:ACTIVE",)
+
+
+def test_nobody_stops_being_watched_where_the_watched_set_is_unknown() -> None:
+    # With the pending view unread, a claim's target only looks unwatched.
+    assert status_changes([], [f"{ADDED}:1:OUT"], watched=None) == ((), ())
+
+
+def test_both_sides_of_the_owners_trades_and_their_claims_are_watched() -> None:
+    pending = parse_transactions(
+        {
+            "transactions": [
+                record(
+                    "offer",
+                    "TRADE_PROPOSAL",
+                    team=1,
+                    status="PENDING",
+                    moves=((1, 1, 4), (2, 4, 1)),
+                ),
+                record(
+                    "claim",
+                    "WAIVER",
+                    team=4,
+                    status="PENDING",
+                    moves=((3, 0, 4), (4, 4, 0)),
+                ),
+                record(
+                    "theirs",
+                    "TRADE_ACCEPT",
+                    team=1,
+                    status="PENDING",
+                    moves=((5, 1, 2), (6, 2, 1)),
+                ),
+            ]
+        }
+    )
+
+    assert watched_in(pending, team_id=4) == {1, 2, 3, 4}
+
+
+def test_a_status_change_names_the_player_and_both_designations() -> None:
+    (change,), _ = status_changes(
+        [wilson("OUT")], [f"{ADDED}:1:QUESTIONABLE"], watched={ADDED}
+    )
+
+    wake = compose((), statuses=(change,), seen_at=SEEN_AT, names=NAMES)
+
+    assert wake.subjects == {STATUS: (f"{ADDED}:2:OUT",)}
+    assert "LEAGUE ACTIVITY" not in wake.message
+    assert '"Garrett Wilson" (WR, NYJ, 4683243): questionable → out' in wake.message
+
+
+def test_a_token_this_project_does_not_read_is_shown_as_espn_wrote_it() -> None:
+    (change,), _ = status_changes(
+        [wilson("PROBABLE")], [f"{ADDED}:1:absent"], watched={ADDED}
+    )
+
+    text = compose((), statuses=(change,), seen_at=SEEN_AT, names=NAMES).message
+
+    assert ': no designation → ESPN token "PROBABLE"' in text
