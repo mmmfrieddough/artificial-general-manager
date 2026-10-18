@@ -68,8 +68,8 @@ def _section(text: str, heading: str) -> str:
 
 
 def _rows(text: str, heading: str) -> list[dict[str, str]]:
-    """The block's list, each line read against the header that ends the
-    block's other lines."""
+    """The block's table rows, keyed by its header. A table ends its block, so
+    every line after the header is a row."""
     lines = _section(text, heading).splitlines()
     start = next(index for index, line in enumerate(lines) if " | " in line)
     header = lines[start].split(" | ")

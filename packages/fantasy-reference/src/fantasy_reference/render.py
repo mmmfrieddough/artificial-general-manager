@@ -974,7 +974,7 @@ def _trade_row(
         if record.stage == TRADE_OFFER and record.related_transaction_id is None
         else None
     )
-    # The line opens with the time of its latest step, so the step that ended
+    # The row's time is that of its latest step, so the step that ended
     # the trade, or made an offer still open, is said by the outcome alone.
     steps: list[tuple[datetime, str]] = []
     if proposer is not None and activity.outcome != "pending":
