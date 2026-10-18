@@ -248,7 +248,14 @@ def test_recent_results_reach_back_no_further_than_this_season() -> None:
                 stats=(
                     (*one.stats, last_season)
                     if one.name == "Starting Quarterback"
-                    else (one.stats[0], last_season)
+                    else (
+                        *(
+                            line
+                            for line in one.stats
+                            if not line.surface.is_weekly_result
+                        ),
+                        last_season,
+                    )
                 ),
             )
             for one in turn.figures.players

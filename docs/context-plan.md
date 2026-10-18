@@ -222,7 +222,7 @@ observed.
 
 Scope clarified August 1, 2026: this rejection is about adjusting the forecast.
 It does not reach the counterparty-valuation use the strategy adds, which
-compares the current projection against the three or four recent actual results
+compares the current projection against the season's recent actual results
 already retained in the reference to locate where another manager's valuation
 may have drifted. That use makes a claim about a manager rather than a player,
 introduces no historical projection, and requires no new retention. Anything
