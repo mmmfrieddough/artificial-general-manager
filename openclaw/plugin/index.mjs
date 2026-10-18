@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Run it with the workspace to print the length of the system context its
-// synchronous handlers contribute to a turn, the approvals included, which is
-// what the deploy's context probe holds the assembled prompt against.
+// synchronous handlers contribute to a turn, which is what the deploy's context
+// probe holds the assembled prompt against.
 
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -57,9 +57,9 @@ export default {
     // before each model call, so every call after a tool result carries the same
     // snapshot. The command resolves from the Gateway's PATH.
     //
-    // System context, after the approvals: the provider reads its cache back
-    // only to the end of an earlier request the new one begins with whole, so
-    // the reference sits where every earlier request also had it.
+    // Last in the system context: the provider reads its cache back only to the
+    // end of an earlier request the new one begins with whole, so a reference
+    // unchanged from the last turn keeps the whole conversation cached.
     api.on(
       "before_prompt_build",
       async () => ({

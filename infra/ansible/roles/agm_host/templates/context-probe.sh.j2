@@ -57,7 +57,7 @@ as_agent agent --agent main \
     --session-key "$session" \
     --message 'Deploy context probe. Reply with the single word: ok.' > /dev/null
 
-# The plugin itself, so the size asserted against is what its hooks return.
+# The plugin itself, so the size asserted against is what its synchronous hooks return.
 contributed=$(node {{ agm_source_dir }}/openclaw/plugin/index.mjs {{ agm_workspace }})
 
 # Not exec'd, so the EXIT trap still runs once it finishes.

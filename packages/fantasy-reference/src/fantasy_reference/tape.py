@@ -22,9 +22,9 @@ a rival's trade still bears on what to do this week."""
 
 
 def window_start(now: datetime) -> datetime:
-    """The first midnight UTC within a window of `now`, so the window, and the
-    reference that names its start, change once a day rather than every turn,
-    and never reach further back than the periods read for it."""
+    """The first midnight UTC within `WINDOW` of `now`. Rounding to a day keeps
+    the reference that names it the same from turn to turn, and rounding forward
+    keeps it inside the periods read for the window."""
     earliest = now - WINDOW
     midnight = datetime.combine(earliest.astimezone(UTC).date(), time(), UTC)
     return midnight if midnight >= earliest else midnight + timedelta(days=1)

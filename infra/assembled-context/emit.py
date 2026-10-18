@@ -30,11 +30,9 @@ REDACTED = {
     "[Oversized diagnostic JSON redacted]",
 }
 
-# Past the plugin's synchronous blocks, the system prompt carries the release's
-# framing of its sections, a couple of hundred characters, and the reference,
-# which runs to thousands for any league. The notice that stands in for a
-# reference that could not be had is shorter than this, so it reads as the
-# reference not arriving.
+# Past the plugin's synchronous blocks, the system prompt carries a couple of
+# hundred characters of the release's framing, then either the reference,
+# thousands for any league, or the shorter notice standing in for one.
 REFERENCE_MIN_CHARS = 1_000
 
 
@@ -582,7 +580,7 @@ def main() -> int:
     else:
         trigger_chars = len(compiled["prompt"]) if trigger_recorded else None
     assembled = None if cut or not trigger_recorded else _assembled_text(compiled)
-    # The report describes the prompt before a plugin prepends to it, and the
+    # The report describes the prompt before a plugin adds to it, and the
     # compiled record describes it after.
     compiled_chars = cut["originalChars"] if cut else len(compiled["systemPrompt"])
     contributed = compiled_chars - report["systemPrompt"]["chars"]
