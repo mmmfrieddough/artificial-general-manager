@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 import pytest
-from conftest import SWID, FakeClock, build_client
+from conftest import SWID, FakeCache, FakeClock, build_client
 from espn_fantasy import HeldFeed, read_activity_since, read_recent_activity
 from espn_fantasy.activity import parse_activity
 
@@ -217,8 +217,7 @@ async def _read(
 
 
 async def test_a_held_feed_is_asked_only_for_what_was_posted_since() -> None:
-    """Reading the whole window on every turn costs a request per page, which
-    is what kept a busy league's reference from arriving in time."""
+    """Reading the whole window on every turn costs a request per page."""
     older = [
         topic_body(f"topic-{index}", messages=[]) | {"date": HAPPENED_AT - index * DAY}
         for index in range(60)
@@ -250,3 +249,47 @@ async def test_a_window_reaching_past_what_is_held_is_read_back_to_its_start() -
 
     assert offsets == [0, 25, 50]
     assert len(read) == 56
+
+
+async def test_a_later_page_is_never_older_than_the_page_before_it() -> None:
+    """A page stored earlier than the fresh one ahead of it misses the topics
+    that newer posts pushed past its offset, and the store would hold that gap
+    as read."""
+    older = [
+        topic_body(f"topic-{index}", messages=[]) | {"date": HAPPENED_AT - index * DAY}
+        for index in range(60)
+    ]
+    feed = older
+    clock = FakeClock()
+    cache = FakeCache(clock.monotonic)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        page = json.loads(request.headers["X-Fantasy-Filter"])["topics"]
+        start = page["offset"]
+        return httpx.Response(200, json={"topics": feed[start : start + page["limit"]]})
+
+    http = build_client(handler, clock=clock, cache=cache)
+    try:
+        await read_recent_activity(http, season=2026, league_id=9998887)
+        clock.now = 20.0
+        await read_recent_activity(http, season=2026, league_id=9998887, offset=25)
+        clock.now = 70.0
+        feed = [
+            topic_body("new", messages=[]) | {"date": HAPPENED_AT + 1},
+            *older,
+        ]
+        read = await read_activity_since(
+            http,
+            season=2026,
+            league_id=9998887,
+            since=_days_back(40),
+            max_age=60.0,
+            store=_Held(),
+        )
+    finally:
+        await http.aclose()
+
+    assert [topic.topic_id for topic in read] == [
+        "new",
+        *(f"topic-{index}" for index in range(41)),
+    ]

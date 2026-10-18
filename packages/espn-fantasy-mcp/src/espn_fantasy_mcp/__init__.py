@@ -2109,7 +2109,7 @@ def build_server(
             since = min(
                 (record.proposed_at for record in records.values()), default=None
             )
-            with closing(open_activity_topics()) as held:
+            with closing(open_activity_topics(installation.team_id)) as held:
                 feed = await read_activity_since(
                     espn, season=season, league_id=league_id, since=since, store=held
                 )

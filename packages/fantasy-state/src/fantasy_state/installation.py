@@ -175,9 +175,10 @@ def open_espn_cache() -> LoggingReadCache:
     )
 
 
-def open_activity_topics() -> SqliteActivityTopics:
-    """The activity feed's topics this installation has already read."""
-    return _open_activity_topics(state_path())
+def open_activity_topics(team_id: int) -> SqliteActivityTopics:
+    """The activity feed's topics this installation has already read as
+    `team_id`."""
+    return _open_activity_topics(state_path(), team_id=team_id)
 
 
 def open_projections() -> SqliteProjectionObservations:

@@ -31,6 +31,7 @@ from .transactions import (
     parse_transactions,
 )
 from .transport import EspnHttpClient, EspnUnreadableError
+from .transport.client import Answer
 
 READS_BASE = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl"
 ACTIVITY = "activity"
@@ -439,14 +440,33 @@ async def read_recent_activity(
     process writes nothing here for anyone, including the team that filed it,
     and neither does a declined or withdrawn offer.
     """
-    answer = await http.get_json(
+    answer = await _activity_page(
+        http,
+        season=season,
+        league_id=league_id,
+        limit=limit,
+        offset=offset,
+        max_age=max_age,
+    )
+    return _parsed(ACTIVITY, answer.payload, parse_activity)
+
+
+async def _activity_page(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    league_id: int,
+    limit: int,
+    offset: int,
+    max_age: float,
+) -> Answer:
+    return await http.get_json(
         operation=ACTIVITY,
         url=f"{_league_url(season, league_id)}/communication/",
         params={"view": "kona_league_communication"},
         fantasy_filter=json.dumps(activity_filter(limit=limit, offset=offset)),
         max_age=max_age,
     )
-    return _parsed(ACTIVITY, answer.payload, parse_activity)
 
 
 FEED_START = datetime.fromtimestamp(0, UTC)
@@ -519,15 +539,17 @@ async def _held_activity_since(
     )
     read: dict[str, Mapping[str, Any]] = {}
     while True:
-        answer = await http.get_json(
-            operation=ACTIVITY,
-            url=f"{_league_url(season, league_id)}/communication/",
-            params={"view": "kona_league_communication"},
-            fantasy_filter=json.dumps(
-                activity_filter(limit=DEFAULT_ACTIVITY_LIMIT, offset=len(read))
-            ),
+        answer = await _activity_page(
+            http,
+            season=season,
+            league_id=league_id,
+            limit=DEFAULT_ACTIVITY_LIMIT,
+            offset=len(read),
             max_age=max_age,
         )
+        # A page stored from before the one ahead of it was read would skip
+        # whatever the topics posted between them pushed past its offset.
+        max_age = min(max_age, answer.age)
         page = _parsed(ACTIVITY, answer.payload, _raw_topics)
         before = len(read)
         read |= {topic["id"]: topic for topic in page}

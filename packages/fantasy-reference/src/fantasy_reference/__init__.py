@@ -62,11 +62,11 @@ def _projections() -> SqliteProjectionObservations | None:
         return None
 
 
-def _activity() -> SqliteActivityTopics | None:
+def _activity(installation: Installation) -> SqliteActivityTopics | None:
     """None where the store cannot be opened: the feed is then read back over
-    the whole window, as it was before anything was kept."""
+    the whole window."""
     try:
-        return open_activity_topics()
+        return open_activity_topics(installation.team_id)
     except (OSError, UnknownSchema, sqlite3.Error) as failure:
         _logger.warning("activity topics unavailable", extra={"detail": str(failure)})
         return None
@@ -78,7 +78,7 @@ async def _assemble(installation: Installation) -> Snapshot:
     # transport is sized for.
     http = EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
     projections = _projections()
-    activity = _activity()
+    activity = _activity(installation)
     football = open_shared_client()
     site = open_site_client()
     try:
