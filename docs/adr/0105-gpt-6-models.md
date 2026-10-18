@@ -26,10 +26,6 @@ The conversation runs on `gpt-6.1-sol` at the same `medium` thinking, and
 context budget is unchanged: the native window is the same 1,050,000 tokens
 and the long-context price tier still starts above 272,000.
 
-The pinned release's catalog stops at GPT-6 Sol, so the model entry carries the
-definition later releases ship for GPT-6.1 Sol. Without it every turn ran at
-thinking `off`.
-
 This amends ADR 0017's choice of OpenAI's flagship: the model is the one OpenAI
 recommends for agentic work, not its largest.
 
@@ -38,5 +34,3 @@ recommends for agentic work, not its largest.
 - GPT-6.1 Sol reasons sparingly at `medium`: most calls in the test turns
   spent no reasoning tokens, where GPT-5.6 Sol and GPT-6 Sol spent about a
   hundred on the same question.
-- Moving the pin to a release that lists GPT-6.1 Sol makes the stated fields
-  restatements to remove.
