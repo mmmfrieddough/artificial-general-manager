@@ -1,0 +1,259 @@
+"""Who to roster for the week, answered from the wrong pool, reads exactly like
+the answer.
+
+What the engine's suite cannot see is which league facts reached it: the pool
+token that calls a free agent `ONTEAM`, the waiver run a player on waivers
+clears at, the kickoff that has already locked a seat or a free agent, and the
+designation that holds a player out. Each of those, dropped or swapped,
+answers with a lineup that looks ordinary.
+"""
+
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import anyio
+import league_fixture
+import pytest
+from fantasy_tools_mcp import EASTERN, _final_report_out, _reset_done, build_server
+from league_fixture import (
+    EARLY_TEAM,
+    LATE_TEAM,
+    PERIOD,
+    connection,
+    install,
+    player,
+)
+from mcp.types import CallToolResult
+
+LOCKED_QUARTERBACK, RUNNER, FLEX_RUNNER, BENCH_RUNNER = 101, 102, 103, 104
+RIVAL_RECEIVER = 204
+UPGRADE, PLAYED_RECEIVER, LATE_RECEIVER, SECOND_UPGRADE = 400, 401, 402, 403
+WEEKS = 17
+"""What the fixture's season figures are spread over, so a week is a
+seventeenth of one."""
+
+CLEARS = datetime(2026, 10, 21, 9, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    install(tmp_path, monkeypatch)
+
+
+def offer(monkeypatch: pytest.MonkeyPatch, *entries: dict[str, Any]) -> None:
+    monkeypatch.setattr(
+        league_fixture, "EVERY_ENTRY", [*league_fixture.EVERY_ENTRY, *entries]
+    )
+
+
+@pytest.fixture
+def upgrade_available(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A runner nobody holds, worth more than anybody the roster starts."""
+    offer(
+        monkeypatch,
+        player(UPGRADE, "RB", team_id=0, pro_team_id=LATE_TEAM, season_points=400.0),
+    )
+
+
+@pytest.fixture
+def upgrade_on_waivers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The same runner, waiting for a waiver run to clear."""
+    entry = player(UPGRADE, "RB", team_id=0, pro_team_id=LATE_TEAM, season_points=400.0)
+    offer(
+        monkeypatch,
+        entry
+        | {"status": "WAIVERS", "waiverProcessDate": int(CLEARS.timestamp() * 1000)},
+    )
+
+
+def call(tool: str, **arguments: Any) -> Any:
+    result = anyio.run(build_server(connection()).call_tool, tool, arguments)
+    assert isinstance(result, CallToolResult)
+    assert not result.is_error, result.content
+    return result.structured_content
+
+
+def seats(targets: dict[str, Any]) -> dict[int, Any]:
+    return {seat["player_id"]: seat for seat in targets["lineup"]}
+
+
+def target(targets: dict[str, Any], player_id: int) -> Any:
+    return next(row for row in targets["targets"] if row["player_id"] == player_id)
+
+
+def designate(monkeypatch: pytest.MonkeyPatch, player_id: int, status: str) -> None:
+    for entry in league_fixture.EVERY_ENTRY:
+        if entry["id"] == player_id:
+            monkeypatch.setitem(entry["player"], "injuryStatus", status)
+
+
+@pytest.mark.usefixtures("configured", "upgrade_available")
+def test_a_runner_nobody_holds_enters_the_lineup_as_a_target() -> None:
+    # The league-scoped bodies call him `ONTEAM` like every rostered player,
+    # so a pool read off that token would never offer him at all.
+    targets = call("fantasy_find_week_targets")
+
+    assert targets["scoring_period"] == PERIOD
+    assert seats(targets)[UPGRADE]["held_by"] == "free agent"
+    assert seats(targets)[UPGRADE]["projection"] == pytest.approx(400 / WEEKS)
+    upgrade = target(targets, UPGRADE)
+    assert upgrade["adds"] == pytest.approx((400 - 150) / WEEKS)
+    assert upgrade["clears_at"] is None
+    assert targets["targets"][0]["player_id"] == UPGRADE
+
+
+@pytest.mark.usefixtures("configured", "upgrade_available")
+def test_the_roster_alone_is_reported_beside_the_lineup_the_wire_makes() -> None:
+    targets = call("fantasy_find_week_targets")
+
+    assert targets["total_points"] == pytest.approx((300 + 400 + 200) / WEEKS)
+    assert targets["roster_only_points"] == pytest.approx((300 + 200 + 150) / WEEKS)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_seat_whose_game_has_started_is_left_out_but_counted() -> None:
+    targets = call("fantasy_find_week_targets")
+
+    assert LOCKED_QUARTERBACK not in seats(targets)
+    assert targets["total_points"] == pytest.approx((300 + 200 + 150) / WEEKS)
+
+
+@pytest.mark.usefixtures("configured", "upgrade_available")
+def test_a_target_names_who_to_fall_back_on_in_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    offer(
+        monkeypatch,
+        player(
+            SECOND_UPGRADE, "RB", team_id=0, pro_team_id=LATE_TEAM, season_points=175.0
+        ),
+    )
+
+    fallbacks = target(call("fantasy_find_week_targets"), UPGRADE)["fallbacks"]
+
+    # The second upgrade takes the flex only once the first is gone, and
+    # without either the flex runner already on the roster starts, ending the
+    # chain.
+    assert [(f["player_id"], f["held_by"]) for f in fallbacks] == [
+        (SECOND_UPGRADE, "free agent"),
+        (FLEX_RUNNER, "yours"),
+    ]
+    assert fallbacks[0]["total_points"] == pytest.approx((300 + 200 + 175) / WEEKS)
+    assert fallbacks[1]["total_points"] == pytest.approx((300 + 200 + 150) / WEEKS)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_questionable_starter_counts_and_is_listed_in_doubt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    designate(monkeypatch, RUNNER, "QUESTIONABLE")
+
+    targets = call("fantasy_find_week_targets")
+
+    (doubt,) = targets["doubts"]
+    # His club has no game before this one, so he missed nothing; the final
+    # report's timing decides between the two rates.
+    assert doubt["player_id"] == RUNNER
+    assert doubt["chance"] in (0.25, 0.15)
+    assert doubt["basis"].startswith("questionable, played his club's last game")
+    assert doubt["in_lineup"]
+    assert RUNNER in seats(targets)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_doubtful_starter_is_held_out_and_listed_as_one_who_would_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    designate(monkeypatch, RUNNER, "DOUBTFUL")
+
+    targets = call("fantasy_find_week_targets")
+
+    (doubt,) = targets["doubts"]
+    assert doubt["player_id"] == RUNNER
+    assert doubt["chance"] >= 0.5
+    assert not doubt["in_lineup"]
+    assert RUNNER not in seats(targets)
+    assert BENCH_RUNNER in seats(targets)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_player_whose_game_has_started_is_no_doubt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    designate(monkeypatch, LOCKED_QUARTERBACK, "QUESTIONABLE")
+
+    assert call("fantasy_find_week_targets")["doubts"] == []
+
+
+@pytest.mark.usefixtures("configured", "upgrade_on_waivers")
+def test_a_player_on_waivers_says_when_he_clears() -> None:
+    targets = call("fantasy_find_week_targets")
+
+    upgrade = target(targets, UPGRADE)
+    assert upgrade["held_by"] == "waivers"
+    assert datetime.fromisoformat(upgrade["clears_at"]) == CLEARS
+    assert seats(targets)[UPGRADE]["held_by"] == "waivers"
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_free_agent_whose_game_has_started_crowds_out_nobody(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The flex is the only seat a receiver fills, so one receiver nobody holds
+    # is kept for it. Kept for his projection, the one who has already played
+    # takes that place and the one who can still be added never reaches the
+    # search.
+    offer(
+        monkeypatch,
+        player(
+            PLAYED_RECEIVER,
+            "WR",
+            team_id=0,
+            pro_team_id=EARLY_TEAM,
+            season_points=500.0,
+        ),
+        player(
+            LATE_RECEIVER, "WR", team_id=0, pro_team_id=LATE_TEAM, season_points=300.0
+        ),
+    )
+
+    targets = call("fantasy_find_week_targets")
+
+    assert PLAYED_RECEIVER not in seats(targets)
+    assert seats(targets)[LATE_RECEIVER]["slot"] == "FLEX"
+
+
+@pytest.mark.parametrize(
+    ("kickoff", "filed"),
+    [
+        # Thursday night: filed Wednesday afternoon.
+        (
+            datetime(2026, 10, 22, 20, 15, tzinfo=EASTERN),
+            datetime(2026, 10, 21, 16, 0, tzinfo=EASTERN),
+        ),
+        # Sunday: filed Friday.
+        (
+            datetime(2026, 10, 25, 13, 0, tzinfo=EASTERN),
+            datetime(2026, 10, 23, 16, 0, tzinfo=EASTERN),
+        ),
+        # Monday night: filed Saturday.
+        (
+            datetime(2026, 10, 26, 20, 15, tzinfo=EASTERN),
+            datetime(2026, 10, 24, 16, 0, tzinfo=EASTERN),
+        ),
+    ],
+)
+def test_the_final_report_lands_a_day_before_thursday_and_two_before_others(
+    kickoff: datetime, filed: datetime
+) -> None:
+    assert not _final_report_out(kickoff, now=filed - timedelta(minutes=1))
+    assert _final_report_out(kickoff, now=filed)
+
+
+def test_espns_reset_has_landed_by_tuesday_afternoon_of_the_games_week() -> None:
+    monday_night = datetime(2026, 10, 26, 20, 15, tzinfo=EASTERN)
+    tuesday = datetime(2026, 10, 20, 15, 0, tzinfo=EASTERN)
+
+    assert not _reset_done(monday_night, now=tuesday - timedelta(minutes=1))
+    assert _reset_done(monday_night, now=tuesday)

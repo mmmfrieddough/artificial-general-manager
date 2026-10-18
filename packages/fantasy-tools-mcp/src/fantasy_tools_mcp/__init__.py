@@ -12,9 +12,10 @@ import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from importlib.metadata import version
-from typing import Any
+from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 import httpx
 from espn_fantasy import (
@@ -116,6 +117,8 @@ from fantasy_engine import (
     waiver_order,
     win_chance,
 )
+from fantasy_engine.sit_chance import sit_chance
+from fantasy_engine.week_targets import find_week_targets
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
     EspnPlayerStatus,
@@ -146,6 +149,7 @@ BOARD_POSITIONS = {
 ids beside it. A position outside this is one the board does not rank."""
 
 QUARTERBACK_SLOT = 0
+QUARTERBACK_POSITION = 1
 SUPERFLEX_SLOT = 7
 RECEPTION_STAT = 53
 
@@ -301,6 +305,48 @@ class ScenarioCost:
 class ScenarioReport:
     baseline: LineupOptimum
     scenarios: tuple[ScenarioCost, ...]
+
+
+type HeldBy = Literal["yours", "free agent", "waivers"]
+
+
+@dataclass(frozen=True, slots=True)
+class TargetSeat(NamedPlayer):
+    slot: str
+    projection: float | None
+    held_by: HeldBy
+
+
+@dataclass(frozen=True, slots=True)
+class TargetFallback(NamedPlayer):
+    held_by: HeldBy
+    total_points: float | None
+
+
+@dataclass(frozen=True, slots=True)
+class TargetPlayer(NamedPlayer):
+    held_by: HeldBy
+    clears_at: datetime | None
+    adds: float | None
+    fallbacks: tuple[TargetFallback, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class WeekDoubt(NamedPlayer):
+    held_by: HeldBy
+    chance: float
+    basis: str
+    in_lineup: bool
+
+
+@dataclass(frozen=True)
+class WeekTargets:
+    scoring_period: int
+    total_points: float | None
+    roster_only_points: float | None
+    lineup: tuple[TargetSeat, ...]
+    targets: tuple[TargetPlayer, ...]
+    doubts: tuple[WeekDoubt, ...]
 
 
 @dataclass(frozen=True)
@@ -910,6 +956,63 @@ MAX_HORIZON_WEEKS = 8
 DEFAULT_RANKING_LIMIT = 5
 """Players per position rather than in total: the answer covers every position
 so that narrowing it is the caller's choice rather than a cut's side effect."""
+
+SIT_THRESHOLD = 0.5
+"""A player at least as likely to sit as to play is held out of the lineup."""
+
+EASTERN = ZoneInfo("America/New_York")
+"""The clock the NFL files its injury reports by."""
+
+FINAL_REPORT_HOUR = 16
+RESET_HOUR = 15
+"""ESPN's Tuesday pass over last week's Out tags has landed by mid-afternoon
+Eastern."""
+
+
+def _final_report_out(kickoff: datetime, *, now: datetime) -> bool:
+    """A club files its last report the day before a Thursday game and two
+    days before any other."""
+    local = kickoff.astimezone(EASTERN)
+    before = 1 if local.weekday() == 3 else 2
+    filed = (local - timedelta(days=before)).replace(
+        hour=FINAL_REPORT_HOUR, minute=0, second=0, microsecond=0
+    )
+    return now >= filed
+
+
+def _reset_done(kickoff: datetime, *, now: datetime) -> bool:
+    """Whether the Tuesday of the game's week has passed ESPN's reset."""
+    local = kickoff.astimezone(EASTERN)
+    tuesday = (local - timedelta(days=(local.weekday() - 1) % 7)).replace(
+        hour=RESET_HOUR, minute=0, second=0, microsecond=0
+    )
+    return now >= tuesday
+
+
+def _missed_last_game(
+    player: Player, schedule: NflSeasonSchedule, *, season: int, week: int
+) -> bool:
+    game = next(
+        (
+            game
+            for earlier in range(week - 1, 0, -1)
+            if (game := schedule.team_week(player.pro_team_id, earlier).game)
+        ),
+        None,
+    )
+    if game is None:
+        return False
+    result = player.weekly_result(season=season, scoring_period=game.scoring_period)
+    return result is None or result.game_id != game.game_id
+
+
+def _held_by(player: Player, *, team_id: int) -> HeldBy:
+    """Where a player stands, read from `on_team_id` rather than from the
+    availability token beside it, which the league-scoped bodies carry as
+    `ONTEAM` for a free agent too."""
+    if player.on_team_id == team_id:
+        return "yours"
+    return "free agent" if player.waiver_clears_at is None else "waivers"
 
 
 def _market_rows(markets: Sequence[PositionMarket]) -> tuple[MarketRow, ...]:
@@ -2494,6 +2597,175 @@ def build_server(
                     cost=outcome.cost,
                 )
                 for outcome in compared.scenarios
+            ),
+        )
+
+    @server.tool()
+    async def fantasy_find_week_targets() -> WeekTargets:
+        """Who your team needs rostered for its best lineup this week, and who
+        to fall back on for each player it cannot get.
+
+        Your roster, this league's starting slots, each player's eligibility,
+        the kickoff his lock is read from, and ESPN's league-applied projection
+        are all read here, against the scoring period in progress, and so is
+        everyone nobody holds who has a projection this week, is not ruled out,
+        and has a game still to kick off. These figures answer this week alone.
+
+        `lineup` is the best lineup from your roster and the players nobody
+        holds together, its seats still open: a seat whose game has started is
+        settled and left out, though `total_points` counts it.
+        `roster_only_points` is the best your roster reaches alone, so what the
+        wire adds is the difference. Each seat names the league's own `slot`,
+        the `projection` it was scored on, and `held_by` as `yours`, `free
+        agent` or `waivers`.
+
+        `targets` are the lineup's players you do not hold, most valuable
+        first. `adds` is the best total less the best total without him.
+        `fallbacks` are who takes his seat if he cannot be had, each in turn
+        where the ones before cannot be had either, with the best total then,
+        ending at a player of yours, after four, or where the seat would go
+        empty: his claim chain's order. They assume every other target is had.
+        `clears_at` is when a player on waivers clears, and null for anyone
+        else.
+
+        A player ESPN still projects who carries a designation, or none
+        although his club played its last game without him, may sit. His
+        chance comes from that designation, whether he missed that game, a
+        quarterback's higher rate, and whether the final report for this
+        week's game is out (the day before a Thursday game, two days before any
+        other); before ESPN's Tuesday afternoon pass, an Out carried over from
+        a missed game counts as questionable. A player whose chance is 0.5 or
+        more is held out, whatever ESPN tags him, and one under it counts as
+        playing. Putting a player back can only seat him and bump one other,
+        so holding him out never hides a player the week would need. `doubts`
+        lists the players in doubt who matter here, each with his `chance`, the
+        `basis` it was worked from, and `in_lineup`: whether he counts in the
+        lineup, or is held out although he would start if he played.
+        """
+        installation = read_installation()
+        season = installation.season
+        league, roster, schedule = await roster_reads(installation)
+        reads = lineup_reads(league, roster, schedule)
+        period = _period(league)
+        pool = await pool_of(installation, league)
+        # The pool read carries this week's projection, which a roster entry
+        # holds beside the player rather than on him.
+        players = {entry.player.player_id: entry.player for entry in roster.entries} | {
+            player.player_id: player for player in pool
+        }
+        now = datetime.now(UTC)
+
+        def chance_of(player: Player) -> tuple[float, str] | None:
+            projection = player.pregame_projection(season=season, scoring_period=period)
+            game = schedule.team_week(player.pro_team_id, period).game
+            if (
+                projection is None
+                or not projection.points
+                or projection.points <= 0
+                or game is None
+                or game.kickoff is None
+                or game.kickoff <= now
+            ):
+                return None
+            missed = _missed_last_game(player, schedule, season=season, week=period)
+            report = _final_report_out(game.kickoff, now=now)
+            reset = _reset_done(game.kickoff, now=now)
+            quarterback = player.default_position_id == QUARTERBACK_POSITION
+            chance = sit_chance(
+                player.injury_status,
+                missed_last_game=missed,
+                quarterback=quarterback,
+                final_report_out=report,
+                reset_done=reset,
+            )
+            if chance is None:
+                return None
+            designation = (player.injury_status or "ACTIVE").lower()
+            if designation == "out" and missed and not reset:
+                designation = "out carried over from last week"
+            elif designation in ("active", "normal"):
+                designation = "no designation"
+            basis = (
+                f"{designation}, {'missed' if missed else 'played'} his club's last "
+                f"game, {'after' if report else 'before'} the final report"
+                + (", quarterback" if quarterback else "")
+            )
+            return chance, basis
+
+        chances = {
+            player.player_id: worked
+            for player in players.values()
+            if (worked := chance_of(player)) is not None
+        }
+        found = find_week_targets(
+            reads.players,
+            [
+                _bench_candidate(
+                    schedule, player, season=season, scoring_period=period, now=now
+                )
+                for player in pool
+                if not player.on_team_id
+            ],
+            plays={
+                player_id: chance < SIT_THRESHOLD
+                for player_id, (chance, _) in chances.items()
+            },
+            starting_slots=reads.starting,
+            now=now,
+        )
+        named_players = {**_named_all(pool, schedule), **reads.named_players}
+
+        def held(player_id: int) -> HeldBy:
+            return _held_by(players[player_id], team_id=installation.team_id)
+
+        in_lineup = {seat.player_id for seat in found.lineup}
+        return WeekTargets(
+            scoring_period=period,
+            total_points=found.total_points,
+            roster_only_points=found.roster_only_points,
+            lineup=tuple(
+                TargetSeat(
+                    **vars(named_players[seat.player_id]),
+                    slot=reads.named(seat.slot),
+                    projection=seat.projection,
+                    held_by=held(seat.player_id),
+                )
+                for seat in found.lineup
+                if not seat.locked
+            ),
+            targets=tuple(
+                TargetPlayer(
+                    **vars(named_players[target.player_id]),
+                    held_by=held(target.player_id),
+                    clears_at=(
+                        players[target.player_id].waiver_clears_at
+                        if held(target.player_id) == "waivers"
+                        else None
+                    ),
+                    adds=target.adds,
+                    fallbacks=tuple(
+                        TargetFallback(
+                            **vars(named_players[fallback.player_id]),
+                            held_by=held(fallback.player_id),
+                            total_points=fallback.total_points,
+                        )
+                        for fallback in target.fallbacks
+                    ),
+                )
+                for target in found.targets
+            ),
+            doubts=tuple(
+                WeekDoubt(
+                    **vars(named_players[player_id]),
+                    held_by=held(player_id),
+                    chance=chances[player_id][0],
+                    basis=chances[player_id][1],
+                    in_lineup=player_id in in_lineup,
+                )
+                for player_id in sorted(
+                    (in_lineup & set(chances)) | set(found.would_start),
+                    key=lambda player_id: (-chances[player_id][0], player_id),
+                )
             ),
         )
 
