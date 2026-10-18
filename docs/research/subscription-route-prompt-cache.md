@@ -1,142 +1,160 @@
-# The subscription route's prompt cache, and why it stalls
+# The subscription route's prompt cache
 
-**Research date:** October 18, 2026, from a wire capture taken on September 1,
-2026
+**Research date:** October 18, 2026
 **Scope:** what the ChatGPT subscription route
 (`chatgpt.com/backend-api/codex/responses`) reads back from its prompt cache,
-and whether anything in the request explains the sessions where the cached
-prefix stops advancing. Captured through `openclaw proxy run` against
-`openclaw` 2026.7.1 on `gpt-5.6-sol` at `reasoning.effort: medium`, during a
-real Telegram conversation against a test league. Not a specification, and it
-authorizes no feature.
+what that means for a block that changes every turn, and where such a block
+can sit without discarding the conversation's cache. Measured with requests
+carrying the fields `openclaw` 2026.9.6 sends (at `reasoning.effort: low`,
+where an installation sends `medium`) on `gpt-6.1-sol` and `gpt-6-luna`, and
+against a development installation. The read-back tests ran over both the
+websocket and the HTTP SSE transport; the later tests over HTTP SSE only. Not a
+specification, and it authorizes no feature.
 
 ## Evidence state
 
-The request and response bodies are **Observed**: every model call in the
-capture was read back from the proxy's store and compared item by item. Token
-counts are the provider's own `usage` figures. The bounds on how much of a
-prompt had already been sent are **Derived** from those figures by arithmetic
-alone, with no tokenizer. The cause of the stall is **Untested**: nothing on
-this side of the wire can observe it.
+The read-back rule, the rejection of explicit breakpoints, and the behaviour
+of a block at the start of history are **Observed**: controlled requests with
+the provider's own `input_tokens` and `cached_tokens`. That the current
+reference placement discards the history at every turn start is **Observed**
+in a development installation, with only the reference toggled. The cost
+figures from a long-running installation are **Derived** from its recorded
+per-call usage. How the plan's usage meter weighs cached tokens is
+**Inferred** from that installation's figures against its usage page. Why the
+route behaved differently on September 1, 2026 is **Untested**.
 
-Two parts of the exchange could not be compared. The proxy redacts
-`authorization`, `session_id`, and `x-openclaw-session-id`, so whether any of
-them changed between calls is **Untested**. And the capture holds no response
-headers: every response event's header record is empty, so whether the
-provider signals anything about cache routing there is **Untested** too.
+## The read-back rule
 
-## How the cache is read
+A request reads cache only up to one of two points:
 
-The cached prefix covers `tools`, `instructions`, and `input` together, in that
-order according to the per-field `usage.attribution` some responses carry, and
-is read back in blocks: every non-zero `cached_tokens` in the capture is
-512 + 1,024k (7,680, 12,800, 14,848, 17,920, 29,184, 31,232, 48,640, 57,856,
-58,880). A healthy call reads the largest such figure at or below the part of
-its prompt the previous call had already sent.
+- the end of an earlier request, under the same `prompt_cache_key`, whose
+  entire input is a prefix of the new one, less a trailing segment of about
+  80 tokens and rounded down to a 128-token step (shortfalls of 79 to 205
+  tokens observed);
+- a fixed point at the end of `tools`, or one at the end of `instructions`.
+  The route renders `tools` first: with `tools` dropped, the same
+  `instructions` came to 3,646 input tokens against 9,385 with them.
 
-`cache_write_tokens` is 0 on all 26 completed responses, including a call that
-read nothing and whose prefix the next call read to the last block boundary.
-It says nothing about whether a write happened.
+A prefix the new request shares with an earlier one but that ends partway
+through it is not reused, however long. Reads come in 128-token steps.
 
-## What the request looks like from call to call
+Each test used its own key, fixed `instructions` and twelve tools, and filler
+items of about 4,000 tokens each (`B2` is `B` with its second half replaced).
+Requests were sent on October 18, 2026, 17:11 to 17:20 UTC.
 
-Every consecutive pair of calls within a session, healthy and stalled alike,
-differs in at most two ways, apart from the heartbeat call described below:
+| test | requests | cached on the last |
+| --- | --- | ---: |
+| shared start, different third item | [A,B,C] then [A,B,D] | 9,216 |
+| shared start, item half changed | [A,B,C] then [A,B2] | 9,216 |
+| longer earlier request | [A,B,C,D] then [A,B,X] | 9,216 |
+| block removed from an earlier message | [A, REF1+M1] then [A, M1, reply, REF2+M2] | 9,216 |
+| append only | [A,B] then [A,B,C] then [A,B,C,D] | 17,152 then 21,248 |
+| an older request still counts | [A,B], [A,X], then [A,B,C] | 17,152 |
 
-- **The runtime-context message rides at the tail.** OpenClaw sends a user
-  item headed `OpenClaw runtime context for the immediately preceding user
-  message` as the last input item. Within a turn it is byte-identical and moves
-  to follow each new tool result, and once the turn ends it is dropped from
-  history. The rest of the previous request, with that item removed, is a
-  strict prefix of the next.
-- **The current turn's reasoning items change shape once the turn ends.**
-  During their own turn they are replayed with the reasoning summary text and
-  `"content": []`; from the next turn on, with `"summary": []` and no
-  `content`. The `encrypted_content` is byte-identical throughout.
+Under longest-prefix matching the first and third would have read through `B`
+(about 17,300), the second through half of `B` (about 15,300), and the fourth
+through `A` (about 13,300). 9,216 is the end of `instructions`, after `tools`:
+lengthening the instructions by about 560 tokens moved it to 9,856. Every test
+ran on `gpt-6.1-sol` over both transports, and two were repeated on
+`gpt-6-luna`; the figures were the same throughout. Three of 36 reads that
+should have hit returned 0, on both transports.
 
-The cache reads past both. Call 2 read 17,920 tokens although its second input
-item had changed shape, and call 4 read 29,184 past a changed item 7; both
-changed items sit well inside what was read. The healthy calls 1 to 5 carry
-both differences and read to the last block boundary available, as do the
-within-turn calls of a cron job's session captured alongside it, which carry
-the first.
+This is not what the route did on September 1, 2026. A capture on
+`gpt-5.6-sol` then showed healthy reads advancing in 1,024-token blocks to the
+last block below the previous prompt, and one session whose read held at
+29,184 while its prompt grew to 59,196. Microsoft's Azure OpenAI documentation
+for GPT-5.6 and later describes a default mode with one cache point on the
+latest message and says the 128-token rounding of earlier models no longer
+applies. It does not mention a point at the end of `instructions` and `tools`,
+and the reads here still come in 128-token steps.
 
-Beyond those two, `instructions` (32,177 characters) and the 26 tool schemas
-are byte-identical across calls 0 to 12, every other top-level field is
-identical, and of the headers the proxy does not redact, only `traceparent`
-and the turn id differ, as they do between every pair. The response objects
-agree too: `prompt_cache_key` is the session id, `prompt_cache_retention` comes
-back as `24h`, and `service_tier` is `auto` when the response is created and
-`default` when it completes, on every call.
+## Explicit breakpoints are rejected
 
-## The stall, at the wire
+Every model the route lists returned HTTP 400 over HTTP SSE, and
+`gpt-6.1-sol` and `gpt-6-luna` also over the websocket, for a request carrying
+`"prompt_cache_breakpoint": {"mode": "explicit"}` on an `input_text` block:
+`gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-reserve`,
+`gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, and `codex-auto-review`.
 
-Agent session `fd44ab15-cdd2-40d4-bfdd-3d8e7b354eb4`, seven Telegram turns,
-seven distinct ESPN read tools. The prefix advanced to 29,184 on call 4 and
-read exactly that on every call through 12. "Already sent" is a lower bound on
-how much of the call's prompt the call before it had sent verbatim. Within a
-turn the runtime-context item is identical on both sides, so the rise in
-`input_tokens` is exactly the items appended; across a turn boundary the bound
-carries over unchanged, since history only grows and the reasoning reshape
-does not move what is read.
+```
+{"error":{"message":"prompt_cache_breakpoint is not supported on this model",
+ "type":"invalid_request_error","param":"prompt_cache_breakpoint",
+ "code":"invalid_parameter"}}
+```
 
-| call | gap | input | cached | already sent, at least |
-| ---: | ---: | ---: | ---: | ---: |
-| 4 | 15.7 s | 30,258 | 29,184 | |
-| 5 | 1.8 s | 32,642 | 29,184 | 29,184 |
-| 6 | 11.3 s | 34,272 | 29,184 | 31,568 |
-| 7 | 1.3 s | 34,551 | 29,184 | 31,568 |
-| 8 | 10.4 s | 34,782 | 29,184 | 31,847 |
-| 9 | 148.4 s | 35,097 | 29,184 | 31,847 |
-| 10 | 2.0 s | 46,569 | 29,184 | 31,847 |
-| 11 | 164.7 s | 47,447 | 29,184 | 43,319 |
-| 12 | 1.7 s | 59,196 | 29,184 | 43,319 |
+Adding `"prompt_cache_options": {"mode": "implicit"}` was rejected naming
+`prompt_cache_options` instead, on all nine; `"mode": "explicit"` was tried on
+`gpt-6.1-sol` only, with the same result. Each of those requests also carried a
+breakpoint. Neither field is available, and nothing else in the request marks
+a cache point, so the route offers no way to choose one.
 
-The derivation for the pair that straddles the freeze: call 5 read 29,184, so
-the part of call 4 it shared (everything but the runtime-context item) is at
-least 29,184 tokens. Call 5 appended a reasoning item, a tool call, and its
-result inside the same turn, and its `input_tokens` rose by 2,384, so the part
-of call 5 that call 6 shared is at least 31,568. Two more blocks, ending at
-30,208 and 31,232, were available to call 6 and were not read. By call 12 at
-least 14,135 tokens the previous call had sent were re-sent uncached.
+## What a per-turn block does to the cache
 
-Call 13 was a heartbeat in the same session, 98 minutes after call 12. The
-heartbeat channel rewrites the end of `instructions` (the inbound metadata
-names `heartbeat`, and a heartbeat section is added), but the tool schemas and
-the first 31,331 characters of `instructions` were unchanged, and call 13 still
-read nothing. The request does not explain that loss either. Call 14 then read
-57,856 of call 13's 58,852, and calls 15 to 18 kept within about a block of the
-previous prompt. So the pin ended at a full miss, and the same history that
-sat past 29,184 in calls 6 to 12 was read without trouble once it was cached
-afresh, which is evidence against a property of the prompt's content at that
-position.
+The current fantasy reference is prepended to the user message that starts a
+turn and is dropped from that message once the turn ends. Within the turn
+every call contains the one before it, so the cache reads nearly all of it. At
+the next turn the earlier message is sent without the block, no earlier
+request is a prefix of the new one, and the read falls to the end of
+`instructions`.
 
-The issue's earlier note that the largest uncached jumps follow large tool
-results is withdrawn. Under a pin, uncached input is the whole prompt minus a
-constant, so whatever is appended adds to it one for one, and large tool
-results make the largest jumps by construction. They are not a predictor: call
-4 read the history behind the 40,000-character result in call 3 to the last
-block boundary.
+In a development installation, with the same session and build:
 
-## What it means
+- with the reference, every turn start after the first (6 of 6) read 35,968
+  tokens, the end of `instructions` and `tools`;
+- without it, 40 of 44 turn starts read the whole history. The other four were
+  the first after switching it off, and three where tool-result pruning shrank
+  an earlier result; those read back to the end of `instructions` or to the
+  last request ending before the pruned result. Turn starts after each pruning
+  round and after a gateway restart read the whole history.
 
-Had something in the request body caused the stall, the pair that straddles it
-would differ in a way the healthy pairs do not. It does not: the stalled and
-healthy pairs carry the same two differences, and the cache demonstrably reads
-past both. Together with the controlled runs that eliminated thinking level,
-the gateway process, large tool results, prompt size, concurrent sessions, and
-the previous stream's stop reason, nothing in the request bodies or the
-unredacted headers distinguishes a stalled call. The stall is provider
-behaviour, with the redacted headers the one part of the request left
-unexamined.
+The capture showed the first difference at exactly the earlier turn's user
+message in every pair; in the last, its text was 10,247 characters with the
+reference and 68 without. Three of
+the six consecutive pairs of references were byte-identical, so the history is
+discarded whether or not the reference changed. The only differences in the
+other three were two minute-resolution timestamps.
 
-On the subscription route it has no measured consequence: every recorded call
-reports zero cost, nothing was rate limited, and the prompt sent is the same
-either way, so context occupancy and compaction are unaffected. It would be
-billed against a metered key, where uncached input costs the full rate.
+Over four weeks on a long-running installation (September 19 to October 18,
+1,577 model calls), calls within a turn read 94% of their prompt from cache
+and turn starts read 32%. Turn starts carried 56.5 million of the 64.5 million
+uncached input tokens. Some turn-start loss is the provider dropping the
+cache entirely, which rises with the idle gap: 4% of turn starts under two
+minutes after the last call read nothing, against 76% after more than an
+hour. Turn starts that also lost the history between October 4 and October 15,
+before that installation carried the reference, are not explained.
 
-The signal, when reuse looks poor, is `cached_tokens` against the part of the
-previous call's prompt it shares: a call that reads a block below what was
-already sent, as calls 6 to 12 did, is a stall. A healthy call falls short of
-the whole previous prompt by under 1,024 tokens of block granularity plus the
-runtime-context item at the tail, which moves on every call.
+## Where a per-turn block can sit
+
+The same block placed as the first input item, right after `tools` and
+`instructions`, either as a tool call with its result or as a developer
+message, and appended to the end of `instructions` (October 18, 2026, 18:02 to
+18:28 UTC). Each test sent [A, M1] and then [A, M1, reply, M2], with the block
+in its position in both:
+
+| block in the second request | tool result | developer message | end of `instructions` |
+| --- | ---: | ---: | ---: |
+| unchanged | 15,616 of 15,796 | 15,616 of 15,775 | 15,616 of 15,771 |
+| changed | 9,216 | 9,216 | 5,632 |
+
+The route accepted every form, and the model answered normally. An unchanged
+block keeps the whole conversation readable wherever it sits. A changed one
+loses everything after it: as a history item it keeps `tools` and
+`instructions`, and at the end of `instructions` it keeps only `tools` (5,632
+is the end of `tools`). The history-item results matched on two `gpt-6-luna`
+runs and on `gpt-6.1-sol`, apart from one full miss on `gpt-6.1-sol` that a
+repeat read as 9,216; the end-of-`instructions` results are two `gpt-6-luna`
+runs for the change and one for the unchanged case.
+
+## How the plan meter counts cached tokens
+
+On the installation's own five-hour windows between October 9 and 11, the
+usage page's percentage divided by that window's calls weighted at the credit
+rates (`gpt-5.6-sol`: 100 credits per million fresh input tokens, 10 cached,
+500 output) came to 0.277 to 0.281 in eight of nine windows. Weighting cached
+tokens at the fresh rate gives the same ratio a coefficient of variation of
+6.6% across those windows, against 0.4% at the credit rates. The meter appears
+to discount cached tokens as the credit rates do, so a cache miss costs plan
+allowance, not only credits. The cached share varied only from 57% to 66%
+across those windows, and in the installation's windows from October 11 at
+19:35 UTC the ratio fell to 0.06 to 0.14, so the meter's scale changed and
+this is an inference rather than a measurement.
