@@ -1,5 +1,6 @@
 """Shared canonical state for the source integrations."""
 
+from .activity_topics import SqliteActivityTopics
 from .availability import (
     AvailabilityAuthority,
     AvailabilityFact,
@@ -35,6 +36,7 @@ from .installation import (
     install_profile,
     is_bound,
     observations_path,
+    open_activity_topics,
     open_checkpoints,
     open_espn_cache,
     open_projections,
@@ -87,6 +89,7 @@ __all__ = [
     "ProjectionSnapshot",
     "SnapshotPlayer",
     "SourceAttribution",
+    "SqliteActivityTopics",
     "SqliteEventCheckpoints",
     "SqliteProjectionObservations",
     "SqliteProjectionSnapshots",
@@ -104,6 +107,7 @@ __all__ = [
     "install_profile",
     "is_bound",
     "observations_path",
+    "open_activity_topics",
     "open_checkpoints",
     "open_espn_cache",
     "open_event_checkpoints",

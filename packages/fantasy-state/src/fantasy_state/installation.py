@@ -23,6 +23,8 @@ from espn_fantasy import (
 from espn_fantasy import install_credentials as write_credentials
 from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
 
+from .activity_topics import SqliteActivityTopics
+from .activity_topics import open_activity_topics as _open_activity_topics
 from .event_checkpoints import SqliteEventCheckpoints, open_event_checkpoints
 from .logged_reads import LoggingReadCache
 from .observations import open_observations
@@ -171,6 +173,11 @@ def open_espn_cache() -> LoggingReadCache:
         open_read_cache(state_path(), source=CACHE_SOURCE),
         open_observations(observations_path(), source=CACHE_SOURCE),
     )
+
+
+def open_activity_topics() -> SqliteActivityTopics:
+    """The activity feed's topics this installation has already read."""
+    return _open_activity_topics(state_path())
 
 
 def open_projections() -> SqliteProjectionObservations:

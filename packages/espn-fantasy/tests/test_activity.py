@@ -1,13 +1,14 @@
 """What the activity feed asks ESPN for, and what its numbers mean."""
 
 import json
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
 import httpx
 import pytest
 from conftest import SWID, FakeClock, build_client
-from espn_fantasy import read_activity_since, read_recent_activity
+from espn_fantasy import HeldFeed, read_activity_since, read_recent_activity
 from espn_fantasy.activity import parse_activity
 
 pytestmark = pytest.mark.anyio
@@ -162,3 +163,90 @@ async def test_the_feed_is_paged_back_until_a_page_reaches_past_the_instant() ->
 
     assert offsets == [0, 25]
     assert len(read) == 50
+
+
+class _Held:
+    """A store that keeps what it is given, as the installation's does."""
+
+    def __init__(self) -> None:
+        self.topics: dict[str, Mapping[str, Any]] = {}
+        self.covered_from: datetime | None = None
+
+    def held(self, *, season: int, league_id: int) -> HeldFeed:
+        return HeldFeed(topics=dict(self.topics), covered_from=self.covered_from)
+
+    def hold(
+        self,
+        *,
+        season: int,
+        league_id: int,
+        topics: Iterable[Mapping[str, Any]],
+        covered_from: datetime,
+    ) -> None:
+        self.topics |= {topic["id"]: topic for topic in topics}
+        self.covered_from = covered_from
+
+
+DAY = 86_400_000
+
+
+def _days_back(days: int) -> datetime:
+    return datetime.fromtimestamp((HAPPENED_AT - days * DAY) / 1000, UTC)
+
+
+async def _read(
+    feed: list[dict[str, Any]], store: _Held, *, since: datetime
+) -> tuple[list[int], tuple[str, ...]]:
+    """The offsets asked for, and the topics read, newest first."""
+    offsets: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        page = json.loads(request.headers["X-Fantasy-Filter"])["topics"]
+        offsets.append(page["offset"])
+        start = page["offset"]
+        return httpx.Response(200, json={"topics": feed[start : start + page["limit"]]})
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        read = await read_activity_since(
+            http, season=2026, league_id=9998887, since=since, store=store
+        )
+    finally:
+        await http.aclose()
+    return offsets, tuple(topic.topic_id for topic in read)
+
+
+async def test_a_held_feed_is_asked_only_for_what_was_posted_since() -> None:
+    """Reading the whole window on every turn costs a request per page, which
+    is what kept a busy league's reference from arriving in time."""
+    older = [
+        topic_body(f"topic-{index}", messages=[]) | {"date": HAPPENED_AT - index * DAY}
+        for index in range(60)
+    ]
+    store = _Held()
+    first, _ = await _read(older, store, since=_days_back(30))
+    assert first == [0, 25]
+
+    newer = [
+        topic_body(f"new-{index}", messages=[]) | {"date": HAPPENED_AT + 1 + index}
+        for index in (2, 1, 0)
+    ]
+    offsets, read = await _read([*newer, *older], store, since=_days_back(30))
+
+    assert offsets == [0]
+    assert read[:4] == ("new-2", "new-1", "new-0", "topic-0")
+    assert read[-1] == "topic-30"
+
+
+async def test_a_window_reaching_past_what_is_held_is_read_back_to_its_start() -> None:
+    feed = [
+        topic_body(f"topic-{index}", messages=[]) | {"date": HAPPENED_AT - index * DAY}
+        for index in range(60)
+    ]
+    store = _Held()
+    await _read(feed, store, since=_days_back(10))
+
+    offsets, read = await _read(feed, store, since=_days_back(55))
+
+    assert offsets == [0, 25, 50]
+    assert len(read) == 56

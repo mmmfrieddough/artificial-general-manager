@@ -1,10 +1,10 @@
 """Semantic reads, and the ESPN addresses and views behind them."""
 
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Any
+from datetime import UTC, datetime
+from typing import Any, Protocol
 
 from .activity import ActivityTopic, activity_filter, parse_activity
 from .draft import (
@@ -449,6 +449,118 @@ async def read_recent_activity(
     return _parsed(ACTIVITY, answer.payload, parse_activity)
 
 
+FEED_START = datetime.fromtimestamp(0, UTC)
+"""Covering a feed from here is holding all of it."""
+
+
+@dataclass(frozen=True, slots=True)
+class HeldFeed:
+    """What a store already holds of one league's feed."""
+
+    topics: Mapping[str, Mapping[str, Any]]
+    """ESPN's topics by id, as it sent them."""
+
+    covered_from: datetime | None
+    """Every topic posted from then on is among `topics`."""
+
+
+class ActivityStore(Protocol):
+    """Topics already read from a league's feed.
+
+    ESPN does not edit a topic once it is posted: a trade's acceptance, veto or
+    decline is a topic of its own, and every topic carries its creation date as
+    its edit date.
+    """
+
+    def held(self, *, season: int, league_id: int) -> HeldFeed: ...
+
+    def hold(
+        self,
+        *,
+        season: int,
+        league_id: int,
+        topics: Iterable[Mapping[str, Any]],
+        covered_from: datetime,
+    ) -> None: ...
+
+
+def _raw_topics(payload: Any) -> list[Mapping[str, Any]]:
+    """The page's topics as ESPN sent them, once every one of them parses."""
+    parse_activity(payload)
+    return list(payload["topics"])
+
+
+def _posted(topic: Mapping[str, Any]) -> datetime:
+    date = topic.get("date")
+    return FEED_START if date is None else datetime.fromtimestamp(date / 1000, UTC)
+
+
+async def _held_activity_since(
+    http: EspnHttpClient,
+    store: ActivityStore,
+    *,
+    season: int,
+    league_id: int,
+    since: datetime | None,
+    max_age: float,
+) -> tuple[ActivityTopic, ...]:
+    """The feed back to `since`, asking ESPN only for what the store does not
+    already hold.
+
+    The feed runs newest first, so once a page ends on a topic held exactly as
+    ESPN sends it now, every topic after it is held too.
+    """
+    reach = since or FEED_START
+    known = store.held(season=season, league_id=league_id)
+    joins = (
+        known.covered_from
+        if known.covered_from is not None and known.covered_from <= reach
+        else None
+    )
+    read: dict[str, Mapping[str, Any]] = {}
+    while True:
+        answer = await http.get_json(
+            operation=ACTIVITY,
+            url=f"{_league_url(season, league_id)}/communication/",
+            params={"view": "kona_league_communication"},
+            fantasy_filter=json.dumps(
+                activity_filter(limit=DEFAULT_ACTIVITY_LIMIT, offset=len(read))
+            ),
+            max_age=max_age,
+        )
+        page = _parsed(ACTIVITY, answer.payload, _raw_topics)
+        before = len(read)
+        read |= {topic["id"]: topic for topic in page}
+        if len(page) < DEFAULT_ACTIVITY_LIMIT:
+            covered_from = FEED_START
+            break
+        oldest = page[-1]
+        if joins is not None and known.topics.get(oldest["id"]) == oldest:
+            covered_from = joins
+            break
+        # A topic filed while paging shifts the next page by one, repeating
+        # the last topic of this one.
+        if len(read) == before or _posted(oldest) < reach:
+            covered_from = min(_posted(topic) for topic in read.values())
+            break
+    store.hold(
+        season=season,
+        league_id=league_id,
+        topics=read.values(),
+        covered_from=covered_from,
+    )
+    held = {**known.topics, **read}
+    return parse_activity(
+        {
+            "topics": sorted(
+                (topic for topic in held.values() if _posted(topic) >= reach),
+                key=_posted,
+                reverse=True,
+            )
+        }
+    )
+
+
 async def read_activity_until(
     http: EspnHttpClient,
     *,
@@ -484,9 +596,22 @@ async def read_activity_since(
     league_id: int,
     since: datetime | None,
     max_age: float = DEFAULT_MAX_AGE,
+    store: ActivityStore | None = None,
 ) -> tuple[ActivityTopic, ...]:
-    """The feed back to `since`, or all of it where that is nothing. The last
-    page read can reach past `since`."""
+    """The feed back to `since`, or all of it where that is nothing.
+
+    With a store, only what it does not hold is read, and nothing posted before
+    `since` is returned. Without one the last page read can reach past `since`.
+    """
+    if store is not None:
+        return await _held_activity_since(
+            http,
+            store,
+            season=season,
+            league_id=league_id,
+            since=since,
+            max_age=max_age,
+        )
 
     def reached(page: Sequence[ActivityTopic]) -> bool:
         oldest = page[-1].occurred_at

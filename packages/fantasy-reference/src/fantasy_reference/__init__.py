@@ -15,8 +15,10 @@ from fantasy_data import open_shared_client
 from fantasy_state import (
     Installation,
     NotConfigured,
+    SqliteActivityTopics,
     SqliteProjectionObservations,
     UnknownSchema,
+    open_activity_topics,
     open_espn_cache,
     open_projections,
     read_credentials,
@@ -60,22 +62,37 @@ def _projections() -> SqliteProjectionObservations | None:
         return None
 
 
+def _activity() -> SqliteActivityTopics | None:
+    """None where the store cannot be opened: the feed is then read back over
+    the whole window, as it was before anything was kept."""
+    try:
+        return open_activity_topics()
+    except (OSError, UnknownSchema, sqlite3.Error) as failure:
+        _logger.warning("activity topics unavailable", extra={"detail": str(failure)})
+        return None
+
+
 async def _assemble(installation: Installation) -> Snapshot:
     # Composed the way every process in this installation composes it, or they
     # stop sharing documents and their combined traffic outgrows the policy the
     # transport is sized for.
     http = EspnHttpClient(credentials=read_credentials, cache=open_espn_cache())
     projections = _projections()
+    activity = _activity()
     football = open_shared_client()
     site = open_site_client()
     try:
-        return await assemble(http, installation, projections, football, site)
+        return await assemble(
+            http, installation, projections, football, site, activity=activity
+        )
     finally:
         await http.aclose()
         await football.aclose()
         await site.aclose()
         if projections is not None:
             projections.close()
+        if activity is not None:
+            activity.close()
 
 
 async def build() -> str:

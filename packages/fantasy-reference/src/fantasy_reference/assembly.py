@@ -15,6 +15,7 @@ from enum import Enum
 import httpx
 from espn_fantasy import (
     POSITION_NAMES,
+    ActivityStore,
     League,
     LeagueSchedule,
     MatchupSide,
@@ -569,6 +570,7 @@ async def assemble(
     projections: SqliteProjectionObservations | None = None,
     football: PageClient | None = None,
     site: httpx.AsyncClient | None = None,
+    activity: ActivityStore | None = None,
 ) -> Snapshot:
     """Read the league as it stands, without letting one refusal cost the rest."""
     # One clock for the turn, so the tape's window and the assembled time cannot
@@ -642,7 +644,12 @@ async def assemble(
         notes,
         "league activity feed",
         lambda age: read_activity_since(
-            http, **where, since=_feed_since(history or (), run_at), max_age=age
+            http,
+            season=installation.season,
+            league_id=installation.league_id,
+            since=_feed_since(history or (), run_at),
+            max_age=age,
+            store=activity,
         ),
         LIVE,
     )

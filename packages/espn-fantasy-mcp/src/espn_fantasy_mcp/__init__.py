@@ -7,6 +7,7 @@ import sys
 import unicodedata
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
+from contextlib import closing
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from importlib.metadata import version
@@ -102,6 +103,7 @@ from fantasy_state import (
     bound_league,
     install_credentials,
     is_bound,
+    open_activity_topics,
     open_espn_cache,
     open_snapshots,
     read_credentials,
@@ -2107,9 +2109,10 @@ def build_server(
             since = min(
                 (record.proposed_at for record in records.values()), default=None
             )
-            feed = await read_activity_since(
-                espn, season=season, league_id=league_id, since=since
-            )
+            with closing(open_activity_topics()) as held:
+                feed = await read_activity_since(
+                    espn, season=season, league_id=league_id, since=since, store=held
+                )
             found = [
                 activity
                 for activity in activities(records.values(), feed)

@@ -1962,6 +1962,20 @@ across repeated reads within this session. Ordering was requested through
 `sortMessageDate` rather than relied on, and long-run id stability is
 **untested**.
 
+**Observed October 17, 2026: a topic is not edited once posted.** The test
+league's feed back to October 4 held 125 topics, 97 `ACTIVITY_TRANSACTIONS` and
+28 `ACTIVITY_SETTINGS`, and each carries `isEdited`, `dateEdited`,
+`creationInfo.date` and `lastUpdateInfo.date` beside its `date`. On every one,
+all four dates were equal, `isEdited` was `true` regardless, and
+`totalMessageCount` matched the messages returned. A trade's acceptance, veto,
+decline and withdrawal each arrived as a topic of its own rather than as a
+message added to the offer's. Every page was in descending `date` order, which
+for these topics is also their newest message's.
+
+**Observed October 17, 2026: every answer carries `Polling-Interval: 10`.**
+Twenty-nine requests to this path from one installation, `200` and `304`
+alike, all returned it.
+
 ## 9. What was not observed
 
 Named so none of it is mistaken for established.
