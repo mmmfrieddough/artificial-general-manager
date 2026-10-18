@@ -12,8 +12,8 @@ bootstrap cap is injected short while the file on disk stays whole, so the
 source and the injected copy agree with each other and the agent quietly loses
 policy or memory. A workspace the runtime cannot find is replaced by a stock one
 it writes for itself, which is whole and coherent and none of this product. The
-plugin hooks that carry the mechanics core, the strategy, and the current
-fantasy reference fail open, leaving the turn to complete without them. And a
+plugin hooks that carry the mechanics core and the strategy fail open, leaving
+the turn to complete without them. And a
 credential that reaches a prompt is not repairable afterwards.
 
 ## What it reads
@@ -75,10 +75,11 @@ a file's own headings are indistinguishable from the one delimiting it.
   Gateway, so this also covers the Gateway declining to start the hook at all,
   which it does for a non-bundled plugin not granted conversation access.
 
-- **The current fantasy reference reached the trigger.** Its handler fails open
-  like the system context's, and is the only thing prepended to the trigger, so
-  the compiled trigger has to be longer than the owner's words the runtime
-  records apart from it. The recorder redacts text it takes for malformed JSON,
+- **The current fantasy reference reached the trigger.** Its handler is the
+  only thing prepended to the trigger, so the compiled trigger has to be longer
+  than the owner's words the runtime records apart from it. Where the reference
+  cannot be had the handler leaves a notice in its place, which this reading
+  cannot tell from the reference. The recorder redacts text it takes for malformed JSON,
   and a quoted name followed by a colon is enough, so most references leave a
   placeholder in place of the trigger. A placeholder where the owner's words
   alone were recorded whole is taken as the reference having arrived, with its

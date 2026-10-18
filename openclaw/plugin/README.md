@@ -26,8 +26,11 @@ keeps the reference one snapshot across tool calls; the next turn renders a new
 one.
 
 It is a handler of its own because the release times handlers out separately
-and drops only the one that overran. A slow ESPN costs the turn its reference
-and not its mechanics.
+and drops only the one that overran. The renderer gives its sources ten seconds
+and shows what has not answered from what was stored, and the handler stops a
+render a second short of the release's fifteen. A render that is stopped or
+fails leaves a notice in place of the reference, telling the agent to read
+league state with its tools, and a Gateway log line naming why.
 
 The block arrives inside a message attributed to the owner, so the fence the
 renderer writes around it is the only thing marking it as data. The release's
@@ -86,8 +89,10 @@ reading and what it cannot establish. That subtraction is one figure for every
 plugin contribution, so a second one belongs in what `index.mjs` prints rather
 than in a second number to compare against. The reference is not system
 context, and the probe holds it separately, against the owner's words the
-runtime records beside the trigger. A `fantasy-reference` missing from the
-Gateway's PATH is this failure, logged as `spawn fantasy-reference ENOENT`.
+runtime records beside the trigger. The reference handler does not fail open:
+a `fantasy-reference` missing from the Gateway's PATH leaves the notice instead,
+logged with `spawn fantasy-reference ENOENT`, and the probe sees that notice
+arrive as it would the reference.
 
 **The agent reaches a module only by name.** It cannot list a directory, so the
 list in the deployed operating contract is its whole route. Given a name that is
