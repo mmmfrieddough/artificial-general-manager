@@ -78,13 +78,9 @@ def _rows(text: str, heading: str) -> list[dict[str, str]]:
     ]
 
 
-def _row(text: str, heading: str, column: str, value: str) -> dict[str, str]:
-    (row,) = [one for one in _rows(text, heading) if one[column] == value]
-    return row
-
-
 def _player(text: str, name: str) -> dict[str, str]:
-    return _row(text, "YOUR ROSTER", "Player", f'"{name}"')
+    (row,) = [one for one in _rows(text, "YOUR ROSTER") if one["Player"] == f'"{name}"']
+    return row
 
 
 def _yours(text: str) -> dict[str, str]:
@@ -360,9 +356,7 @@ def test_a_player_espn_projects_nothing_for_gains_no_marking() -> None:
 
 
 def _inactive_block(snapshot: Snapshot) -> str:
-    body = render(snapshot)
-    start = body.index("OFFICIAL INACTIVES")
-    return body[start : body.index("\n\n", start)]
+    return _section(render(snapshot), "OFFICIAL INACTIVES")
 
 
 def test_nothing_published_reads_as_unknown_rather_than_as_nobody_out() -> None:
@@ -449,9 +443,7 @@ def _headline(
 
 
 def _block(turn: Snapshot, heading: str) -> str:
-    body = render(turn)
-    start = body.index(heading)
-    return body[start : body.index("\n\n", start)]
+    return _section(render(turn), heading)
 
 
 def _headlines_block(*items: Headline) -> str:
@@ -997,8 +989,10 @@ def test_a_player_this_turn_did_not_read_is_not_given_a_holder() -> None:
 def test_a_direction_with_nobody_in_it_says_so() -> None:
     quiet = replace(_surprising_turn(), surprises=replace(_surprises(), below=()))
 
-    assert "\nBelow projection: nobody\n" in _surprise_block(quiet)
-    assert "Above projection" not in _surprise_block(quiet)
+    block = _surprise_block(quiet)
+
+    assert "\nBelow projection: nobody\n" in block
+    assert "Above projection" not in block
 
 
 def test_no_finished_period_renders_no_surprise_block() -> None:
@@ -1107,7 +1101,6 @@ def test_a_season_with_no_settled_week_lists_none() -> None:
 def test_standings_without_the_schedule_carry_no_weeks() -> None:
     text = render(replace(snapshot(), schedule=None))
 
-    assert "Weekly scores" not in _yours(text)
     assert "Weekly scores" not in text
 
 
