@@ -170,9 +170,9 @@ def test_the_hook_reads_the_repository_from_a_copy_of_the_plugin(
         f"plugin.register({{ rootDir: {str(PLUGIN)!r}, "
         "on: (name, run) => { if (name === 'before_prompt_build') hooks.push(run); }, "
         "registerService: () => {}, registerTool: () => {} });\n"
+        f"const {{ approvalsContext }} = await import({str(copy / 'approvals.mjs')!r});\n"
         "const system = hooks[0]().prependSystemContext;\n"
-        f"const approvals = hooks[1]({{}}, {{ workspaceDir: {str(workspace)!r} }})"
-        ".appendSystemContext;\n"
+        f"const approvals = approvalsContext({str(workspace)!r});\n"
         "process.stdout.write(String(system.length + approvals.length));\n"
     )
     ran = subprocess.run(

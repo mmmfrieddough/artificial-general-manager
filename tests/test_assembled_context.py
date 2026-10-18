@@ -31,14 +31,26 @@ TOKEN = "0000000000:TESTTESTTESTTESTTESTTESTTESTTEST"
 PLATFORM = "You are an assistant.\n# Project Context\n"
 
 
-# Longer than the emitter's floor for a reference, as any league's is, and the
-# notice standing in for one that could not be had is shorter.
+# Longer than the emitter's floor for a reference, as any league's is.
 REFERENCE = "CURRENT FANTASY REFERENCE\n" + "Scoring period 6.\n" * 60
-NOTICE = (
-    "No current fantasy reference this turn: assembling it failed. Read the "
-    "league state this turn needs with the tools rather than from memory or "
-    "earlier turns."
-)
+
+# The longer of the notices the plugin leaves when it has no reference, taken
+# from the plugin so the floor is held against what a turn would carry.
+_NOTICE_SOURCE = EMIT.parent.parent.parent / "openclaw" / "plugin" / "reference.mjs"
+NOTICE = subprocess.run(
+    [
+        "node",
+        "--input-type=module",
+        "-e",
+        (
+            f"const {{ unavailable }} = await import({str(_NOTICE_SOURCE)!r});"
+            " process.stdout.write(unavailable('timed out'));"
+        ),
+    ],
+    check=True,
+    capture_output=True,
+    text=True,
+).stdout
 
 
 def _compiled(
@@ -163,7 +175,6 @@ def _state(
             "type": "model.completed",
             "data": {
                 "usage": {"input": measured - cached, "cacheRead": cached},
-                "finalPromptText": trigger,
             },
         },
     ]

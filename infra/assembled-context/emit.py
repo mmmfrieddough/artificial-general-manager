@@ -281,23 +281,17 @@ def _plugin_context_assertion(contributed: int, expected: int) -> Assertion:
     )
 
 
-def _reference_assertion(contributed: int, expected: int) -> Assertion:
+def _reference_assertion(beyond: int) -> Assertion:
     """Its handler fails open like the system context's, and it is the only
-    contribution the plugin's own count leaves out.
+    contribution the plugin's own count leaves out, so it is what the system
+    prompt carries beyond that count.
     """
-    beyond = contributed - expected
     passed = beyond >= REFERENCE_MIN_CHARS
+    detail = f"{beyond:,} chars beyond the plugin's own blocks"
     return Assertion(
         "the current fantasy reference reached the system prompt",
         passed,
-        []
-        if passed
-        else [
-            (
-                f"{beyond:,} chars beyond the plugin's own blocks, against at least "
-                f"{REFERENCE_MIN_CHARS:,}"
-            )
-        ],
+        [] if passed else [f"{detail}, against at least {REFERENCE_MIN_CHARS:,}"],
     )
 
 
@@ -319,8 +313,8 @@ def _components(
     compiled: dict[str, Any],
     report: dict[str, Any],
     files: list[InjectedFile],
-    contributed: int,
-    expected: int,
+    synchronous: int,
+    beyond: int,
     trigger_chars: int | None,
 ) -> list[Component]:
     system_prompt_chars = report["systemPrompt"]["chars"]
@@ -335,10 +329,8 @@ def _components(
         Component(
             "platform material and framing", system_prompt_chars - injected - skills
         ),
-        Component("plugin system context", min(contributed, expected)),
-        Component(
-            "current fantasy reference, with framing", max(contributed - expected, 0)
-        ),
+        Component("plugin system context", synchronous),
+        Component("current fantasy reference, with framing", beyond),
     ]
     for entry in files:
         if entry.reported["missing"]:
@@ -594,13 +586,14 @@ def main() -> int:
     # compiled record describes it after.
     compiled_chars = cut["originalChars"] if cut else len(compiled["systemPrompt"])
     contributed = compiled_chars - report["systemPrompt"]["chars"]
+    beyond = max(contributed - arguments.plugin_system_chars, 0)
     assertions = [
         _workspace_assertion(report["workspaceDir"], arguments.workspace),
         _installed_assertion(files, arguments.installed),
         _assembled_assertion(arguments.workspace, arguments.installed),
         _bootstrap_assertion(files),
         _plugin_context_assertion(contributed, arguments.plugin_system_chars),
-        _reference_assertion(contributed, arguments.plugin_system_chars),
+        _reference_assertion(beyond),
         _budget_assertion(measured, budget),
         _credential_assertion(assembled, secrets),
     ]
@@ -611,12 +604,7 @@ def main() -> int:
         trigger_recorded,
         budget,
         _components(
-            compiled,
-            report,
-            files,
-            contributed,
-            arguments.plugin_system_chars,
-            trigger_chars,
+            compiled, report, files, contributed - beyond, beyond, trigger_chars
         ),
         files,
         measured,
