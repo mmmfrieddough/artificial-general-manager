@@ -5,14 +5,15 @@ runs it with the test credentials loaded, and `CONTRIBUTING.md` ("Test
 leagues") says how the pool is used.
 
 ```bash
-python3 pool.py --checkout <dir> status
-python3 pool.py --checkout <dir> claim [number]
-python3 pool.py --checkout <dir> release
+python3 pool.py status
+python3 pool.py claim [number]
+python3 pool.py release
 python3 pool.py create [teams]
 ```
 
-Python standard library only. Claiming and releasing touch nothing but the pool
-directory; `create` needs all three test accounts' cookies in the environment.
+Python standard library only. A claim or release is for the checkout holding
+the working directory, and touches nothing but the pool directory; `create`
+needs all three test accounts' cookies in the environment.
 
 ## How `create` builds a league
 
@@ -36,7 +37,7 @@ in under four minutes.
 
 ## The claim files
 
-Every claim, release, and creation holds an exclusive lock on the pool
-directory's `.lock` file, so two checkouts never act on the same reading of the
-pool. A claim file naming a directory that no longer exists, or naming nothing,
-counts as free.
+Every claim and release, and the moment a creation reserves its number, holds
+an exclusive lock on the pool directory's `.lock` file, so two checkouts never
+act on the same reading of the pool. A claim is written aside and renamed into
+place, and one naming a directory that no longer exists counts as free.

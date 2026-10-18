@@ -163,7 +163,8 @@ checkout, so work that needs a league starts by making a worktree. The rest of
 the claim's lifecycle is `just league claim`, which prints the checkout's
 league and takes the lowest-numbered free one if it has none, `just league
 claim <number>` for a particular one, and `just league release` to give one
-back early.
+back early. A running agent keeps the league it started with, so stop it before
+changing the claim and start it again after.
 
 League 1 is the oldest and so carries the most history: settled weeks,
 standings, and transactions accumulate only as NFL weeks pass with the league

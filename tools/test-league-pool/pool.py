@@ -4,7 +4,8 @@
 The pool is a directory: a file per league, named by its number and holding its
 ESPN league id, and beside it, while a checkout holds that league, a `.claim`
 file naming the checkout. A claim lasts as long as its checkout's directory
-does, so removing a worktree releases its league.
+does, so removing a worktree releases its league. Run it from inside the
+checkout the claim is for.
 """
 
 import argparse
@@ -20,6 +21,7 @@ import urllib.request
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 GAME = "apis/v3/games/ffl"
 READS = f"https://lm-api-reads.fantasy.espn.com/{GAME}"
@@ -32,6 +34,8 @@ NAME = "AGM Test League {}"
 QUARTER_HOUR = 15 * 60
 SCHEDULE_LEAD = 15 * 60
 
+ATTEMPTS = 5
+
 
 def pool_dir() -> Path:
     config = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
@@ -39,14 +43,14 @@ def pool_dir() -> Path:
 
 
 def pool() -> dict[int, str]:
-    """Each league's number and ESPN id, in order."""
-    entries = pool_dir().glob("[0-9]*") if pool_dir().is_dir() else ()
+    """Each league's number and ESPN id, in order. A number reserved by a
+    creation still under way has no id yet and is left out."""
     leagues = {
         int(entry.name): entry.read_text().strip()
-        for entry in entries
+        for entry in pool_dir().glob("*")
         if entry.name.isdigit()
     }
-    return dict(sorted(leagues.items()))
+    return {number: league for number, league in sorted(leagues.items()) if league}
 
 
 @contextmanager
@@ -68,7 +72,7 @@ def holder(number: int) -> str | None:
         checkout = claim_path(number).read_text().strip()
     except FileNotFoundError:
         return None
-    return checkout if checkout and Path(checkout).is_dir() else None
+    return checkout if Path(checkout).is_dir() else None
 
 
 def held_by(checkout: str) -> int | None:
@@ -79,7 +83,9 @@ def take(number: int, checkout: str) -> bool:
     """Claim a league for `checkout` unless a checkout that still exists holds it."""
     if holder(number) is not None:
         return False
-    claim_path(number).write_text(checkout + "\n")
+    written = claim_path(number).with_suffix(".writing")
+    written.write_text(checkout + "\n")
+    written.replace(claim_path(number))
     return True
 
 
@@ -139,7 +145,7 @@ def status(checkout: str | None) -> None:
         print(f"{NAME.format(number)}  {league}  {note}")
 
 
-def request(role: str, method: str, url: str, body: object = None) -> object:
+def request(role: str, method: str, url: str, body: object = None) -> Any:
     swid = os.environ[f"AGM_TEST_{role}_SWID"]
     espn_s2 = os.environ[f"AGM_TEST_{role}_ESPN_S2"]
     headers = {
@@ -153,7 +159,8 @@ def request(role: str, method: str, url: str, body: object = None) -> object:
         data = json.dumps(body).encode()
         headers["Content-Type"] = "application/json"
     sent = urllib.request.Request(url, data=data, headers=headers, method=method)
-    for attempt in range(5):
+    attempt = 1
+    while True:
         try:
             with urllib.request.urlopen(sent, timeout=30) as response:
                 raw = response.read()
@@ -162,15 +169,15 @@ def request(role: str, method: str, url: str, body: object = None) -> object:
             refusal = error.read()
             # A settings write straight after the joins can meet the league
             # still taking them in, and is accepted once it has.
-            if b"SETTINGS_UPDATE_CONFLICT" not in refusal or attempt == 4:
+            if b"SETTINGS_UPDATE_CONFLICT" not in refusal or attempt == ATTEMPTS:
                 sys.exit(
                     f"{method} {url.split('?')[0]}: {error.code} {refusal[:500]!r}"
                 )
-            time.sleep(3)
-    raise AssertionError("unreachable")
+        attempt += 1
+        time.sleep(3)
 
 
-def fill_and_schedule(created: dict, reads: str, writes: str, size: int) -> int:
+def fill_and_schedule(created: Any, reads: str, writes: str, size: int) -> int:
     """Fill a new league's teams and schedule its autopick draft, returning when."""
     league = created["id"]
     invite = next(
@@ -196,7 +203,6 @@ def fill_and_schedule(created: dict, reads: str, writes: str, size: int) -> int:
         {"draftSettings": {"type": "AUTOPICK", "date": draft * 1000}},
     )
     read = request("COMMISSIONER", "GET", f"{reads}/{league}?view=mSettings")
-    assert isinstance(read, dict)
     settings = read["settings"]["draftSettings"]
     if not read["status"]["isFull"]:
         sys.exit("not every team in the new league filled")
@@ -212,46 +218,59 @@ def create(size: int) -> None:
     owner holds one; the third account holds the rest, which ESPN allows from a
     single invitation.
     """
-    number = max(pool(), default=0) + 1
-    game = request("COMMISSIONER", "GET", READS)
-    assert isinstance(game, dict)
-    leagues = f"seasons/{game['currentSeasonId']}/segments/0/leagues"
-    reads, writes = f"{READS}/{leagues}", f"{WRITES}/{leagues}"
-    created = request(
-        "COMMISSIONER",
-        "POST",
-        f"{writes}?createAsTypeId=1",
-        {
-            "members": [
-                {
-                    "id": os.environ["AGM_TEST_COMMISSIONER_SWID"],
-                    "isLeagueCreator": True,
-                }
-            ],
-            "settings": {
-                "isCustomizable": True,
-                "name": NAME.format(number),
-                "size": str(size),
-            },
-        },
-    )
-    assert isinstance(created, dict)
-    league = str(created["id"])
+    with locked():
+        number = (
+            max(
+                (
+                    int(entry.name)
+                    for entry in pool_dir().glob("*")
+                    if entry.name.isdigit()
+                ),
+                default=0,
+            )
+            + 1
+        )
+        entry = pool_dir() / str(number)
+        entry.touch()
+        claim_path(number).unlink(missing_ok=True)
+    league = None
     try:
+        game = request("COMMISSIONER", "GET", READS)
+        leagues = f"seasons/{game['currentSeasonId']}/segments/0/leagues"
+        reads, writes = f"{READS}/{leagues}", f"{WRITES}/{leagues}"
+        created = request(
+            "COMMISSIONER",
+            "POST",
+            f"{writes}?createAsTypeId=1",
+            {
+                "members": [
+                    {
+                        "id": os.environ["AGM_TEST_COMMISSIONER_SWID"],
+                        "isLeagueCreator": True,
+                    }
+                ],
+                "settings": {
+                    "isCustomizable": True,
+                    "name": NAME.format(number),
+                    "size": str(size),
+                },
+            },
+        )
+        league = str(created["id"])
         scheduled = fill_and_schedule(created, reads, writes, size)
     except BaseException:
-        # Left in place it would hold the next league's name outside the pool.
-        request("COMMISSIONER", "DELETE", f"{writes}/{league}")
+        entry.unlink()
+        if league is not None:
+            # Left in place it would hold the next league's name outside the pool.
+            request("COMMISSIONER", "DELETE", f"{writes}/{league}")
         raise
-    claim_path(number).unlink(missing_ok=True)
-    (pool_dir() / str(number)).write_text(league + "\n")
+    entry.write_text(league + "\n")
     at = time.strftime("%I:%M %p %Z", time.localtime(scheduled))
     print(f"added {NAME.format(number)}, {league}, which drafts itself at {at}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--checkout", default=os.getcwd())
     commands = parser.add_subparsers(dest="command")
     claiming = commands.add_parser(
         "claim", help="print this checkout's league id, claiming one if it holds none"
@@ -262,19 +281,20 @@ def main() -> None:
     creating = commands.add_parser("create", help="add a league to the pool")
     creating.add_argument("size", nargs="?", type=int, default=4, help="its team count")
     arguments = parser.parse_args()
-    checkout = checkout_of(arguments.checkout)
+    if arguments.command == "create":
+        create(arguments.size)
+        return
+    checkout = checkout_of(os.getcwd())
     if arguments.command in (None, "status"):
         status(checkout)
         return
-    if arguments.command != "create" and checkout is None:
+    if checkout is None:
         sys.exit(
-            f"{arguments.checkout} is in no git checkout; a test league is "
-            "claimed for a checkout and released when it is removed"
+            f"{os.getcwd()} is in no git checkout; a test league is claimed for "
+            "a checkout and released when it is removed"
         )
     with locked():
-        if arguments.command == "create":
-            create(arguments.size)
-        elif arguments.command == "claim":
+        if arguments.command == "claim":
             claim(checkout, arguments.number)
         else:
             release(checkout)

@@ -123,7 +123,7 @@ agent:
     # is given. Both the pair and the binding are rewritten on every start, so
     # refreshed cookies, a new season, or another claimed league arrive with a
     # restart.
-    league="$(python3 tools/test-league-pool/pool.py --checkout "{{ justfile_directory() }}" claim)"
+    league="$(python3 tools/test-league-pool/pool.py claim)"
     AGM_TEST_LEAGUE="$league" .venv/bin/python - <<'BIND'
     import asyncio
     import os
@@ -131,7 +131,12 @@ agent:
 
     from espn_fantasy import staged_credentials
     from espn_fantasy.transport import EspnHttpClient
-    from fantasy_state import bind_league, install_credentials, profile_path
+    from fantasy_state import (
+        NotConfigured,
+        bind_league,
+        install_credentials,
+        read_installation,
+    )
 
     credentials = staged_credentials(
         swid=os.environ["AGM_TEST_MANAGER_SWID"],
@@ -158,9 +163,14 @@ agent:
     except Exception as error:
         failure = str(error)
     if failure:
-        # A binding already in place is good enough to start on, which keeps a
-        # start working while ESPN is unreachable; the failure is still printed.
-        if not profile_path().exists():
+        # A binding to the league this checkout holds is good enough to start
+        # on, which keeps a start working while ESPN is unreachable; the
+        # failure is still printed.
+        try:
+            kept = read_installation().league_id == int(os.environ["AGM_TEST_LEAGUE"])
+        except NotConfigured:
+            kept = False
+        if not kept:
             raise SystemExit(f"could not bind the test league: {failure}")
         print(f"kept the existing test league binding: {failure}", file=sys.stderr)
     BIND
@@ -191,8 +201,13 @@ openclaw *args:
 league *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    {{ agm_load_test_credentials }}
-    exec python3 tools/test-league-pool/pool.py --checkout "{{ justfile_directory() }}" "$@"
+    # Only creating a league needs the accounts' cookies.
+    if [ -f "{{ agm_test_credentials }}" ]; then
+        set -a
+        . "{{ agm_test_credentials }}"
+        set +a
+    fi
+    exec python3 tools/test-league-pool/pool.py "$@"
 
 # Send one message to the agent this checkout is running, and print its reply.
 message text: (_gateway "message" text)

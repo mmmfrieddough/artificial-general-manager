@@ -30,7 +30,8 @@ def checkout(parent: Path, name: str) -> Path:
 
 def pool(config: Path, where: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(POOL), "--checkout", str(where), *args],
+        [sys.executable, str(POOL), *args],
+        cwd=where,
         env={"XDG_CONFIG_HOME": str(config), "PATH": "/usr/bin:/bin"},
         capture_output=True,
         text=True,
@@ -81,8 +82,3 @@ def test_a_claim_needs_a_checkout(config: Path, tmp_path: Path) -> None:
     refused = pool(config, loose, "claim")
     assert refused.returncode != 0
     assert "no git checkout" in refused.stderr
-
-
-def test_an_empty_claim_holds_nothing(config: Path, tmp_path: Path) -> None:
-    (config / "agm" / "test-leagues" / "1.claim").write_text("")
-    assert pool(config, checkout(tmp_path, "next"), "claim").stdout == "111\n"
