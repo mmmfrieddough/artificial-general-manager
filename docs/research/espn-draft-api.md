@@ -1,6 +1,6 @@
 # ESPN Draft API Research
 
-**Research date:** August 1–2, 2026
+**Research date:** August 1 and 2, 2026; §3.6 October 17 and 18, 2026
 **Method:** Playwright capture against a disposable ESPN account, private test
 leagues (`AGM Draft Test 01` league `118441700`, `AGM Draft Test 02` league
 `2078126874`, season 2026), and a mock draft (league `978930558`), plus direct
@@ -315,6 +315,9 @@ that has been grown cannot be shrunk back to match its membership. Relevant to
 single league — filling a 4-team test league is a people problem, not a
 technical one.
 
+**Retracted, October 17, 2026:** a full league does not need four owners. ESPN
+lets one member join for several teams, and the joins are API calls (§3.6).
+
 ### 3.5 Resetting a completed draft
 
 **Observed.** Once a draft has completed, the draft settings are frozen under a
@@ -405,6 +408,116 @@ Relevant to ADR 0022 and ADR 0023: the agent's capability surface should exclude
 this endpoint explicitly rather than relying on never having a reason to call
 it — the cost of an accidental call is total and irreversible, and the guard is
 free.
+
+### 3.6 Filling, scheduling, renaming, and removing a league
+
+**Observed**, October 17 and 18, 2026, season 2026, NFL week 6, from the three
+test accounts. Creation as §3.4 records it succeeded in week 6: ESPN still
+creates leagues mid-season.
+
+**A new league carries its invitations.** The creation response's `invited`
+holds one per channel, each usable by anyone with its id:
+
+```json
+"invited": [
+  {"id": "2b7d69d2-…", "inviteType": "LEAGUE_CREATION", "isDeleted": true, "teamId": 1},
+  {"id": "688c3aed-…", "inviteType": "EMAIL_NONTARGETED", "isDeleted": false, "teamId": -1},
+  {"id": "f1664e99-f97b-43c4-b028-68b0d5552007", "inviteType": "COPY_TO_CLIPBOARD", "isDeleted": false, "teamId": -1}
+]
+```
+
+`FACEBOOK`, `TWITTER`, and `TEXT_MESSAGE` invitations were present too.
+
+**Joining is one call by the joining member**, the first-party client's
+`joinLeague` (Kona bundle `449ae61ae2f5-1.520`):
+
+```
+POST https://lm-api-writes.fantasy.espn.com/apis/v3/games/ffl/seasons/2026
+     /segments/0/leagues/284568511/invites/f1664e99-f97b-43c4-b028-68b0d5552007
+     ?memberId=%7B{SWID}%7D&join=true
+{"id": "f1664e99-f97b-43c4-b028-68b0d5552007", "teamId": 2}
+→ 201 {"id": "f1664e99-f97b-43c4-b028-68b0d5552007", "isDeleted": false, "teamId": 4}
+```
+
+- `memberId` with its braces unencoded returns an empty Tomcat `400`.
+- The `teamId` asked for is not the one given: asking for 2 and then 3 gave 4
+  and then 2. The client's own default is `-1`, which `create` in
+  `tools/test-league-pool/` sends.
+- The client has a second form with no invitation id, `POST
+  …/invites?memberId=…&join=true` with `[{"teamId": n}]`. It was not tried.
+
+**One member can hold several teams.** The third account joined the same
+4-team league twice through the same invitation, both `201`, and held teams 2
+and 3. The commissioner's join after that returned `409 JOIN_LEAGUE_IS_FULL`,
+and the league read `isFull: true`, `teamsJoined: 4`. A 12-team league filled
+the same way, the third account holding ten teams, read `isFull: true` and
+`teamsJoined: 12`. Such a member:
+
+- can write every team it holds: a `WAIVER` claim filed for each of its two
+  teams returned `200 PENDING` for both;
+- appears in its fan profile once per team, each entry carrying the same
+  league and its own `entryId`.
+
+**An autopick draft in a full league runs on schedule.** Scheduled at 22:48
+Eastern for 23:00, the league read `inProgress: true` at 23:01 and
+`drafted: true` at 23:04, with 64 picks and 16 players on each of the four
+rosters. `currentMatchupPeriod` and `scoringPeriodId` then read 6, the
+schedule ran periods 1 to 14, and periods 1 to 5 read `UNDECIDED` with 0.0
+points on both sides: a league created mid-season starts in the current week.
+
+**A schedule write can return `200` and change nothing.** In each case below
+the write named a quarter hour, echoed success, and the league kept the date it
+already held:
+
+| League state | Asked at | For | Kept |
+|---|---|---|---|
+| No `date` | 22:48 | 23:00 | **23:00, the write took** |
+| `date` 00:00 | 23:43:58 | 23:45 | 00:00 |
+| `date` 00:00 | 23:44 | 00:30, then 00:45 | 00:00 |
+| `date` 01:00, created 00:24 | 00:24 | 00:45 | 01:00 |
+
+The third row's league is the one the placement probe below had also set to
+`OFFLINE` and given keepers. **Inferred:** a schedule already within the hour
+is not moved. Where the held `date` came from is **untested**: the first league
+read none before the write, and the others were first read after it, holding a
+date on the hour. Read the schedule back after writing it.
+
+**Rosters cannot be filled without a draft.** Before the draft, a commissioner
+transaction placing a player was refused in a league without keepers:
+
+```
+POST …/leagues/1264837643/transactions/
+{"isLeagueManager": true, "isActingAsTeamOwner": true, "teamId": 2,
+ "type": "FREEAGENT", "executionType": "EXECUTE", "scoringPeriodId": 6,
+ "items": [{"playerId": 4426515, "type": "ADD", "fromTeamId": 0, "toTeamId": 2,
+            "fromLineupSlotId": -1, "toLineupSlotId": 20}]}
+→ 409 TRAN_INVALID_PRE_DRAFT "Transaction type not allowed in non-keeper
+      leagues prior to the draft."
+```
+
+With `draftSettings.keeperCount` set to 16 the same body at
+`scoringPeriodId: 0` returned `200 EXECUTED` and the player was on team 2. At
+period 6 it was `409 TRAN_INVALID_SCORINGPERIOD_NOT_CURRENT`. `FREEAGENT`
+takes one `ADD` item per transaction, and `ROSTER` takes none
+(`TRAN_INVALID_MOVETYPE`). Marking the draft done then failed:
+
+```
+POST …/leagues/1264837643/draftDetail  {"drafted": true, "inProgress": false}
+→ 409 "League is in an incorrect scoring period to complete the draft"
+```
+
+So placement does not stand in for the draft, and the scheduled draft is the
+quickest way to rosters.
+
+**A league can be renamed after its draft, and deleted.**
+
+```
+POST …/leagues/284568511/settings  {"name": "AGM Test League 2"}
+→ 200, and settings.name read back "AGM Test League 2"
+
+DELETE …/leagues/1264837643
+→ 204, then a read of it 404
+```
 
 ## 4. Draft state reads
 

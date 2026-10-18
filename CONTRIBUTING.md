@@ -103,7 +103,7 @@ the two workflows that run them in anger.
 ### Test credentials
 
 Development runs against test credentials and nothing else: a test Telegram
-bot, and test ESPN accounts holding teams in a test league. They are throwaway
+bot, and test ESPN accounts holding teams in test leagues. They are throwaway
 by definition, and so is everything they reach. Any write, any league setting,
 and any message to the test bot is fair game at any time, however destructive
 it would be elsewhere, with nothing to confirm beforehand, restore afterwards,
@@ -115,7 +115,6 @@ They live in one file outside the repository, at
 `.envrc` sources by absolute path:
 
 ```console
-export AGM_TEST_LEAGUE_ID=...
 export AGM_TEST_MANAGER_SWID=...
 export AGM_TEST_MANAGER_ESPN_S2=...
 export AGM_TEST_COMMISSIONER_SWID=...
@@ -132,17 +131,60 @@ relative path resolves to a file that is not there, exporting empty strings
 rather than failing. `direnv` prints a status line when the file is missing;
 without `direnv`, source it in the shell that runs the work.
 
-Three test accounts hold teams in the league: an ordinary manager, the league
-commissioner, and a third manager, which is what reading a pending trade from a
-team not party to it takes. The development installation is the manager's, so
-it sees what an installation's owner sees; the commissioner is for arranging the
-league an experiment needs. `SWID` and `espn_s2` are browser cookies: sign in as
-the account, open a fantasy page for the league, and copy both from that
-session. No published lifetime exists for them, so work that suddenly fails to
+Three test accounts hold teams in each test league: an ordinary manager, the
+league commissioner, and a third manager, which is what reading a pending trade
+from a team not party to it takes. The development installation is the
+manager's, so it sees what an installation's owner sees; the commissioner is for
+arranging the league an experiment needs. `SWID` and `espn_s2` are browser
+cookies: sign in as the account, open any ESPN fantasy page, and copy both from
+that session. No published lifetime exists for them, so work that suddenly fails to
 authenticate usually needs them refreshed rather than debugged.
 
 The bot token comes from BotFather and the user id is the Telegram account that
 messages the test bot, found the way `README.md` describes for any bot.
+
+### Test leagues
+
+The test leagues are a pool, so that checkouts working at once each write to a
+league no other checkout is writing to. `just league` lists it and who holds
+each league:
+
+```console
+$ just league
+AGM Test League 1  1234567890  held by /path/to/worktrees/some-task
+AGM Test League 2  2345678901  free
+```
+
+**A league is claimed for a checkout, and the claim ends when that checkout's
+directory is removed.** `just agent` claims one the first time it starts in a
+checkout and binds the same one on every start after, so removing a finished
+worktree is what returns its league. Claiming refuses a directory outside a git
+checkout, so work that needs a league starts by making a worktree. The rest of
+the claim's lifecycle is `just league claim`, which prints the checkout's
+league and takes the lowest-numbered free one if it has none, `just league
+claim <number>` for a particular one, and `just league release` to give one
+back early. A running agent keeps the league it started with, so stop it before
+changing the claim and start it again after.
+
+League 1 is the oldest and so carries the most history: settled weeks,
+standings, and transactions accumulate only as NFL weeks pass with the league
+in existence. Work that depends on that history claims it by number. Everything
+else takes whichever league is free.
+
+`just league create [teams]` adds a league: it creates `AGM Test League <n>`
+with four teams unless told otherwise, gives the commissioner and the manager
+one team each and the third account the rest, schedules an autopick draft on
+the next quarter hour at least fifteen minutes out, and adds the league to the
+pool. The league is usable once that draft has run, a few minutes after it
+starts. A league created mid-season plays from the current week, and the weeks
+before it are on its schedule unscored.
+
+The pool lives outside the repository beside the credentials, at
+`${XDG_CONFIG_HOME:-$HOME/.config}/agm/test-leagues/`: a file per league named
+by its number and holding its ESPN league id, and a `<number>.claim` file naming
+the checkout that holds it. Claims are therefore per machine, and each machine
+working on the project needs a pool of its own. `tools/test-league-pool/README.md`
+covers how the tool creates a league.
 
 Absent variables mean the access is unavailable, not that it failed. Work
 needing it stops and says so.

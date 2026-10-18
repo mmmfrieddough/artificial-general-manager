@@ -91,7 +91,7 @@ built. Do not convert it into a standing harness.
 
 ### 2.4 Verification by use
 
-Model behavior is verified by running the development installation against the
+Model behavior is verified by running the development installation against a
 test league and watching what it does, writes included.
 
 This is a weaker guarantee than an exercise catalog claims to offer and a
@@ -196,23 +196,23 @@ identifier a reader cannot tell from a real one is one the scanner cannot tell
 either. §2.2's secret scanning is the backstop under all of this, not the
 control. ADR 0044 records why this replaced sanitizing a capture in place.
 
-### 3.2 Live data and the test league
+### 3.2 Live data and the test leagues
 
-A self-created test league is the environment for every ESPN question the
+Self-created test leagues are the environment for every ESPN question the
 project has: wire shapes, transaction behavior, draft protocol, and settings
-variations. It costs nothing and holds nothing: any write, any setting, and
+variations. They cost nothing and hold nothing: any write, any setting, and
 any reset is made whenever the work wants it, with nothing to confirm, undo, or
 report. Nothing in development or research connects to a real league, and no
 capability may depend on a particular league's configured values.
 
-Two test accounts hold teams in it, one league commissioner and one ordinary
-manager. That pair is what makes the ordinary-manager surface checkable, which
+Two test accounts hold a team each in every test league, one league
+commissioner and one ordinary manager. That pair is what makes the ordinary-manager surface checkable, which
 is the open question about the `draftStrategy` board write, and
 it makes the whole trade proposal path stageable rather than waited for: one
 team proposes, the other declines or lets the offer expire.
 
 The review vote is stageable too, and was once thought not to be. A third
-account holds a team, and ESPN accepts a veto from a team party to the trade as
+account holds the other teams, and ESPN accepts a veto from a team party to the trade as
 readily as from one that is not, so even two managed teams can exercise it. A
 capability depending on the vote is verified live rather than by fixture and
 reasoning.
@@ -230,9 +230,10 @@ establishing, because most are not.
 Where one does matter, read it from a league created for the purpose, since the
 interface does not distinguish a default from a value somebody set.
 
-`CONTRIBUTING.md` carries the credentials and how to use them.
+The leagues are a pool in which each checkout holds one of its own.
+`CONTRIBUTING.md` carries the credentials, the pool, and how to use them.
 
-A new write is exercised live in the test league as soon as it exists: submit
+A new write is exercised live in a test league as soon as it exists: submit
 it, read the state back, and repeat it as often as the work needs.
 
 Live credentials stay outside the repository and CI logs. Credential-bearing
@@ -246,7 +247,7 @@ How far a write gets in an installation is that installation's own setting:
 disabled, dry-run, or enabled, and disabled unless it says otherwise. The
 development installation enables every write.
 
-A write the default stance makes without asking is exercised in the test league
+A write the default stance makes without asking is exercised in a test league
 before it ships.
 
 ### Write-path safety is a product feature

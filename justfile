@@ -117,20 +117,26 @@ agent:
     #!/usr/bin/env bash
     set -euo pipefail
     {{ agm_load_test_credentials }}
-    : "${AGM_TEST_LEAGUE_ID:?not set in $credentials}"
     : "${AGM_TEST_MANAGER_SWID:?not set in $credentials}"
     : "${AGM_TEST_MANAGER_ESPN_S2:?not set in $credentials}"
-    # The test league is the only league this installation is given. Both the
-    # pair and the binding are rewritten on every start, so refreshed cookies, a
-    # new season, or another test league arrive with a restart.
-    .venv/bin/python - <<'BIND'
+    # The test league this checkout holds is the only league this installation
+    # is given. Both the pair and the binding are rewritten on every start, so
+    # refreshed cookies, a new season, or another claimed league arrive with a
+    # restart.
+    league="$(python3 tools/test-league-pool/pool.py claim)"
+    AGM_TEST_LEAGUE="$league" .venv/bin/python - <<'BIND'
     import asyncio
     import os
     import sys
 
     from espn_fantasy import staged_credentials
     from espn_fantasy.transport import EspnHttpClient
-    from fantasy_state import bind_league, install_credentials, profile_path
+    from fantasy_state import (
+        NotConfigured,
+        bind_league,
+        install_credentials,
+        read_installation,
+    )
 
     credentials = staged_credentials(
         swid=os.environ["AGM_TEST_MANAGER_SWID"],
@@ -145,7 +151,7 @@ agent:
             checked = await bind_league(
                 client,
                 swid=credentials.swid,
-                league_id=int(os.environ["AGM_TEST_LEAGUE_ID"]),
+                league_id=int(os.environ["AGM_TEST_LEAGUE"]),
             )
         finally:
             await client.aclose()
@@ -157,9 +163,14 @@ agent:
     except Exception as error:
         failure = str(error)
     if failure:
-        # A binding already in place is good enough to start on, which keeps a
-        # start working while ESPN is unreachable; the failure is still printed.
-        if not profile_path().exists():
+        # A binding to the league this checkout holds is good enough to start
+        # on, which keeps a start working while ESPN is unreachable; the
+        # failure is still printed.
+        try:
+            kept = read_installation().league_id == int(os.environ["AGM_TEST_LEAGUE"])
+        except NotConfigured:
+            kept = False
+        if not kept:
             raise SystemExit(f"could not bind the test league: {failure}")
         print(f"kept the existing test league binding: {failure}", file=sys.stderr)
     BIND
@@ -185,6 +196,19 @@ openclaw *args:
     {{ agm_load_test_credentials }}
     exec "${launch[@]}" openclaw "$@"
 
+# List the test leagues and who holds each, or `claim [number]`, `release`, or `create [teams]`.
+[positional-arguments]
+league *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Only creating a league needs the accounts' cookies.
+    if [ -f "{{ agm_test_credentials }}" ]; then
+        set -a
+        . "{{ agm_test_credentials }}"
+        set +a
+    fi
+    exec python3 tools/test-league-pool/pool.py "$@"
+
 # Send one message to the agent this checkout is running, and print its reply.
 message text: (_gateway "message" text)
 
@@ -197,7 +221,7 @@ reference:
 
 # The service keys a repeat on the moves it names, so the same ones again within
 # minutes answer with the earlier turn rather than starting another.
-# Deliver the test league's latest moves to the agent this checkout is running, as the events service would.
+# Deliver this checkout's test league's latest moves to the agent this checkout is running, as the events service would.
 event count="1": (_gateway "event" count)
 
 [private]
