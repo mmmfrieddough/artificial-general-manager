@@ -352,8 +352,8 @@ def evaluate_trade(
         coverage: tuple[CoverageChange, ...] = ()
         if check.legal:
             gone = team.sends | team.drops
-            # The platform seats arrivals in the order the offer lists them,
-            # which nothing has fixed while a trade is only being priced.
+            # The platform seats arrivals in the order the offer lists them.
+            # No offer exists while a trade is only priced, so id order stands in.
             arriving = sorted(other.sends)
             added = sorted(team.adds)
             lineup, gain = price_exchange(
@@ -443,7 +443,6 @@ def seat_arrivals(
     WR slot ahead of an open flex as ESPN does. Where the league fields a
     narrower shared slot, such as RB/WR or WR/TE, whose id sorts below the
     position's own, the platform has not been seen choosing between them.
-    Injured reserve is not a starting slot, so nobody arrives in it.
     """
     graph = build_slot_graph(
         {player.player_id: player.eligible_slots for player in arriving},

@@ -155,8 +155,7 @@ ARRIVALS = (
     candidate(FREE_RECEIVER, WR_SLOTS, BENCH, 10.0),
 )
 """Everyone the trade could move, on the bench whatever slot he holds where he
-is now, which is where each starts from before the roster receiving him seats
-him."""
+is now."""
 
 
 HORIZON = Horizon(
@@ -224,9 +223,6 @@ def test_both_sides_gain_from_a_package_the_names_say_one_of_them_loses() -> Non
 
 
 def test_an_arrival_takes_the_seat_the_player_leaving_emptied() -> None:
-    # Read as arriving on the bench, the receiver has a move to make once the
-    # trade lands, and the lineup as it lands is short a starter. The platform
-    # has already seated him.
     evaluated = evaluate(
         deep=deep_side(sends=frozenset({WR1_A})),
         thin=thin_side(sends=frozenset({WR1_B})),
@@ -239,9 +235,8 @@ def test_an_arrival_takes_the_seat_the_player_leaving_emptied() -> None:
 
 
 def test_an_arrival_takes_his_own_open_slot_before_an_open_flex() -> None:
-    # The receiver and the runner leaving empty the WR slot and the flex. Seated
-    # in the flex, the receiver would have a move to the WR slot ahead of him
-    # that the platform never leaves him.
+    # The receiver and the runner leaving empty the WR slot and the flex, so the
+    # bench has only the flex to fill.
     evaluated = evaluate(
         deep=deep_side(sends=frozenset({WR1_A, RB2_A})),
         thin=thin_side(sends=frozenset({WR1_B})),

@@ -847,9 +847,7 @@ def _bench_candidate(
     scoring_period: int,
     now: datetime,
 ) -> LineupCandidate:
-    """One player on the bench, whatever seat he holds where he is now: where
-    an addition lands, and where a player a trade brings starts from before the
-    trade seats him."""
+    """One player on the bench, whatever seat he holds where he is now."""
     return LineupCandidate(
         player_id=player.player_id,
         eligible_slots=frozenset(player.eligible_slots),
@@ -1292,8 +1290,7 @@ class TradeReads:
     named: tuple[TradedPlayer, ...]
     arrivals: tuple[LineupCandidate, ...]
     """Everyone the trade puts on a roster, on the bench, since the seat he
-    holds where he is now may already be held there. Pricing seats him from
-    there."""
+    holds where he is now may already be held there."""
 
     coverage: CoverageReads
     """The same rosters as the weeks ahead find them, built from the one read
