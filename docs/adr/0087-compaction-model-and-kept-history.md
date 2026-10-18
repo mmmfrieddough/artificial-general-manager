@@ -1,6 +1,6 @@
 # ADR 0087: A faster model writes the compaction summary, and more recent history is kept
 
-**Status:** Accepted
+**Status:** Accepted; summary model amended by ADR 0105
 **Date:** October 3, 2026
 
 ## Context

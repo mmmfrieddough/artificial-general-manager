@@ -6,7 +6,7 @@ utilization band.
 
 ```console
 $ node tools/check-compaction-threshold/check.mjs
-compaction threshold: openai/gpt-5.6-sol mode=safeguard, compacts after delivery, reserve 20000, fires at 252001 of 272000 tokens (92.6%).
+compaction threshold: openai/gpt-6.1-sol mode=safeguard, compacts after delivery, reserve 20000, fires at 252001 of 272000 tokens (92.6%).
 ```
 
 It imports the pinned release's own `resolveEffectiveCompactionMode`,
