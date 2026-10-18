@@ -160,7 +160,7 @@
       "model": "openai/gpt-6.1-sol",
       "utilityModel": "",
       "thinkingDefault": "medium",
-      "skills": ["audit_lineup", "draft_prep", "draft_recap", "owner_setup", "scheduled_jobs"],
+      "skills": ["audit_lineup", "draft_prep", "draft_recap", "owner_setup", "scheduled_jobs", "weekly_roster", "week_targets", "bench_review", "acquisition", "waiver_results"],
       "skipBootstrap": true,
       "bootstrapMaxChars": 20000,
       "bootstrapTotalMaxChars": 60000,
@@ -273,6 +273,26 @@
         {
           "command": "owner_setup",
           "description": "Connect me to your ESPN league, or hand me fresh cookies once the old ones stop working."
+        },
+        {
+          "command": "weekly_roster",
+          "description": "Go through the roster for the week: the lineup you need, the bench to hold, and the waiver claims that get there."
+        },
+        {
+          "command": "week_targets",
+          "description": "Who you need on the roster for this week's best lineup, who to fall back on for each one you cannot get, and the kicker and defense."
+        },
+        {
+          "command": "bench_review",
+          "description": "Review the bench against everyone you could get, and put injured reserve right."
+        },
+        {
+          "command": "acquisition",
+          "description": "Claim, add or drop players: build the waiver claims and file them once you approve."
+        },
+        {
+          "command": "waiver_results",
+          "description": "What the last waiver run did with your claims, and the follow-ups you approved for after it."
         }
       ]
     }

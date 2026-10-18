@@ -95,7 +95,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0079](0079-projection-change-log-for-the-owner.md) | A projection change log kept for the owner, out of the agent's reach | Superseded by ADR 0081 |
 | [0080](0080-jobs-and-wake-as-injections.md) | The agent's jobs and the wake arrive as injections, and the heartbeat is off | Accepted |
 | [0081](0081-projection-recorder-off-the-host.md) | The projection recorder runs off the host, from ESPN's league template | Accepted |
-| [0082](0082-jobs-timed-from-published-instants.md) | Every job is timed from an instant ESPN publishes, plus a fixed offset | Accepted; amended by ADR 0094 |
+| [0082](0082-jobs-timed-from-published-instants.md) | Every job is timed from an instant ESPN publishes, plus a fixed offset | Accepted; amended by ADR 0094 and ADR 0107 |
 | [0083](0083-every-installation-is-its-own.md) | The repository develops the agent, and every installation is its own | Accepted |
 | [0084](0084-tests-of-text-not-of-code.md) | Tests of code need no argument; checks over text do | Accepted |
 | [0085](0085-old-tool-results-pruned.md) | Old tool results are pruned from the prompt | Accepted |
@@ -114,12 +114,14 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0098](0098-agent-reads-rules-not-evidence.md) | The agent reads the handbook's rules, not how they were established | Accepted |
 | [0099](0099-value-against-the-weekly-starter-line.md) | Players are valued week by week against the league's starter line, over the league's own weeks | Accepted |
 | [0100](0100-roster-ranking-by-week-and-a-board-only-the-draft-saw.md) | Rosters are ranked by their best lineup in each remaining league week; the draft's board is refused once a game has kicked off since the draft | Accepted |
-| [0101](0101-owner-granted-approvals.md) | The owner grants deferred and standing authority in a record every turn sees, over a committed default stance | Accepted |
+| [0101](0101-owner-granted-approvals.md) | The owner grants deferred and standing authority in a record every turn sees, over a committed default stance | Accepted; amended by ADR 0108 |
 | [0102](0102-espn-cookies-outside-the-transcript.md) | The owner's ESPN cookies are installed before their message's turn and masked before any transcript write | Accepted |
 | [0103](0103-inactives-wake-nothing.md) | Game-day inactives wake nothing; the weekly report does | Accepted |
 | [0104](0104-polling-interval-paces-a-repeated-request.md) | ESPN's polling interval paces a repeated request, not the next page | Accepted |
 | [0105](0105-gpt-6-models.md) | The agent runs on GPT-6.1 Sol, and GPT-6 Luna writes the compaction summary | Accepted |
 | [0106](0106-estimates-of-espns-coming-figure.md) | Where ESPN's projection will land may be estimated for a change of role and for a branch ESPN has not priced; a competing forecast of the player stays prohibited | Accepted |
+| [0107](0107-weekly-roster-pass.md) | The weekly roster pass composes skills that also run alone, and its only state is the claims pending at ESPN | Accepted |
+| [0108](0108-reordering-approved-claims.md) | Reordering waiver claims the owner already approved needs no further approval | Accepted |
 | [0109](0109-the-http-librarys-own-user-agent.md) | Every ESPN and NFL.com read sends the HTTP library's own `User-Agent` | Accepted; amends ADR 0023 and ADR 0093 |
 | [0110](0110-reference-at-the-end-of-the-system-prompt.md) | The current fantasy reference sits at the end of the system prompt | Accepted; amends ADR 0012 and ADR 0075 |
 
