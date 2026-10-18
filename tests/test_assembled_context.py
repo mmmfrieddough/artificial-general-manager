@@ -31,7 +31,14 @@ TOKEN = "0000000000:TESTTESTTESTTESTTESTTESTTESTTEST"
 PLATFORM = "You are an assistant.\n# Project Context\n"
 
 
-REFERENCE = "CURRENT FANTASY REFERENCE\nScoring period 6."
+# Longer than the emitter's floor for a reference, as any league's is, and the
+# notice standing in for one that could not be had is shorter.
+REFERENCE = "CURRENT FANTASY REFERENCE\n" + "Scoring period 6.\n" * 60
+NOTICE = (
+    "No current fantasy reference this turn: assembling it failed. Read the "
+    "league state this turn needs with the tools rather than from memory or "
+    "earlier turns."
+)
 
 
 def _compiled(
@@ -94,8 +101,9 @@ def _state(
     agent.mkdir(parents=True)
     heading = f"## {workspace / 'AGENTS.md'}\n"
     if prompt is None:
-        prompt = f"{reference}\n\n{trigger}" if reference else trigger
+        prompt = trigger
     system_prompt = f"{PLATFORM}{heading}{injected}\n## Silent Replies\n"
+    appended = f"\n\n---\n\n{reference}\n\n---" if reference else ""
 
     report: dict[str, Any] = {
         "sessionKey": SESSION_KEY,
@@ -144,11 +152,11 @@ def _state(
             },
         },
         {
-            # The report describes the prompt before the plugin prepends to it,
-            # and this record after.
+            # The report describes the prompt before the plugin adds to it, and
+            # this record after.
             "type": "context.compiled",
             "data": _compiled(
-                f"{prepended}{system_prompt}", prompt, trigger, cut_field
+                f"{prepended}{system_prompt}{appended}", prompt, trigger, cut_field
             ),
         },
         {
@@ -486,43 +494,52 @@ def test_an_assembled_copy_that_differs_from_what_was_installed_fails(
     assert "assembled copy differs" in result.stdout
 
 
-def test_a_reference_the_hook_failed_to_prepend_fails(tmp_path: Path) -> None:
+@pytest.mark.parametrize("reference", ["", NOTICE])
+def test_a_reference_the_hook_failed_to_append_fails(
+    tmp_path: Path, reference: str
+) -> None:
     """Its handler fails open on its own budget, as the handbook's does, and a
-    turn without it completes normally on whatever the agent can look up.
+    turn without it completes normally on whatever the agent can look up. The
+    notice standing in for one that could not be had is no reference either.
     """
-    result = _emit(_state(tmp_path, reference=""), tmp_path / "artifact.md")
+    result = _emit(_state(tmp_path, reference=reference), tmp_path / "artifact.md")
 
     assert result.returncode == 1
-    assert "FAIL the current fantasy reference reached the trigger" in result.stdout
+    assert (
+        "FAIL the current fantasy reference reached the system prompt" in result.stdout
+    )
 
 
-def test_a_prepended_reference_passes_and_is_measured(tmp_path: Path) -> None:
+def test_an_appended_reference_passes_and_is_measured(tmp_path: Path) -> None:
     output = tmp_path / "artifact.md"
     result = _emit(_state(tmp_path), output)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "PASS the current fantasy reference reached the trigger" in result.stdout
+    assert (
+        "PASS the current fantasy reference reached the system prompt" in result.stdout
+    )
     assert REFERENCE in output.read_text(encoding="utf-8")
 
 
 def test_a_reference_past_the_record_limit_passes_on_its_count(
     tmp_path: Path,
 ) -> None:
-    """A large league's reference takes the trigger past the limit the system
-    prompt is already past, which is the record rather than a broken one.
+    """The handbook keeps this installation's prompt past the record limit, so
+    the reference is read from the marker's count like the handbook.
     """
     output = tmp_path / "artifact.md"
-    result = _emit(_state(tmp_path, cut_field="prompt"), output)
+    result = _emit(_state(tmp_path, cut_field="systemPrompt"), output)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "PASS the current fantasy reference reached the trigger" in result.stdout
-    assert "NOT ESTABLISHED no credential value or fragment" in result.stdout
+    assert (
+        "PASS the current fantasy reference reached the system prompt" in result.stdout
+    )
     assert REFERENCE not in output.read_text(encoding="utf-8")
 
 
-def test_a_redacted_reference_passes_without_a_length(tmp_path: Path) -> None:
+def test_a_redacted_trigger_leaves_the_reference_reading(tmp_path: Path) -> None:
     """The recorder takes a quoted name before a colon for malformed JSON and
-    keeps a placeholder, while the owner's words beside it survive.
+    keeps a placeholder in place of the owner's words.
     """
     result = _emit(
         _state(tmp_path, prompt="[Malformed diagnostic JSON redacted]"),
@@ -530,6 +547,8 @@ def test_a_redacted_reference_passes_without_a_length(tmp_path: Path) -> None:
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "PASS the current fantasy reference reached the trigger" in result.stdout
-    assert "current reference and trigger (not recorded)" in result.stdout
+    assert (
+        "PASS the current fantasy reference reached the system prompt" in result.stdout
+    )
+    assert "current trigger (not recorded)" in result.stdout
     assert "NOT ESTABLISHED no credential value or fragment" in result.stdout

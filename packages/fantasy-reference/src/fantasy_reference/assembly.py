@@ -78,7 +78,7 @@ from fantasy_state import (
     espn_participation,
 )
 
-from .tape import WINDOW, Tape, material
+from .tape import WINDOW, Tape, material, window_start
 
 PLAYER_FIGURES = "player figures"
 OFFICIAL_INACTIVES = "official inactives"
@@ -331,7 +331,7 @@ def _feed_since(history: Sequence[Transaction], run_at: datetime) -> datetime:
         for record in history
         if record.stage == TRADE_ACCEPTED and not record.items
     )
-    return min(unnamed, default=run_at - WINDOW)
+    return min(unnamed, default=window_start(run_at))
 
 
 async def _history(

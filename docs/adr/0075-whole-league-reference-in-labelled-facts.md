@@ -1,6 +1,6 @@
 # ADR 0075: The current fantasy reference covers the whole league, written as labelled facts
 
-**Status:** Accepted; amends ADR 0012
+**Status:** Accepted; amends ADR 0012; amended by ADR 0110, which corrects what its placement costs
 **Date:** September 26, 2026
 
 ## Context

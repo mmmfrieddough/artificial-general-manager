@@ -67,23 +67,23 @@ a file's own headings are indistinguishable from the one delimiting it.
   against. The prompt the release records observing itself send is not used:
   the transport strips boundary markers the other two count, which leaves it
   short of the block by a few dozen characters. That number comes from the
-  plugin itself, which is the only thing that knows what its hook returns. The
-  reading is one figure for every contribution rather than one per block, which
-  is what the runtime records; a second contribution therefore goes into the
-  number the plugin prints, not into a second argument here, or an absent block
-  would pass on the strength of the other one. The turn runs through the
-  Gateway, so this also covers the Gateway declining to start the hook at all,
-  which it does for a non-bundled plugin not granted conversation access.
+  plugin itself, which is the only thing that knows what its synchronous
+  handlers return: the mechanics core and strategy, and the approvals in force
+  in the workspace it is given. The reading is one figure for every
+  contribution rather than one per block, which is what the runtime records; a
+  further synchronous contribution therefore goes into the number the plugin
+  prints, not into a second argument here, or an absent block would pass on the
+  strength of the other one. The turn runs through the Gateway, so this also
+  covers the Gateway declining to start the hook at all, which it does for a
+  non-bundled plugin not granted conversation access.
 
-- **The current fantasy reference reached the trigger.** Its handler is the
-  only thing prepended to the trigger, so the compiled trigger has to be longer
-  than the owner's words the runtime records apart from it. Where the reference
-  cannot be had the handler leaves a notice in its place, which this reading
-  cannot tell from the reference. The recorder redacts text it takes for malformed JSON,
-  and a quoted name followed by a colon is enough, so most references leave a
-  placeholder in place of the trigger. A placeholder where the owner's words
-  alone were recorded whole is taken as the reference having arrived, with its
-  length unknown.
+- **The current fantasy reference reached the system prompt.** Its handler
+  appends it after the approvals and is the one contribution the plugin's own
+  count leaves out, so the contribution has to exceed that count by at least
+  1,000 characters: more than the release's framing of the plugin's two
+  sections, and less than any league's reference. Where the reference cannot be
+  had the handler leaves a notice in its place, shorter than that, so a turn
+  without a reference fails here whichever way it went without one.
 
 - **The measured total sits within the route's prompt budget**, which is the
   budget minus the reserve the runtime applies before compaction. The release
@@ -99,9 +99,8 @@ marker in its place, carrying the length it replaced. The compiled prompt is
 past that cap on every turn, because it carries the plugin's block, so the
 bootstrap reading holds on the runtime's counts alone, the credential search
 reports as not established rather than as passing, and the artifact carries no
-assembled text. A large league's reference takes the trigger past the same cap,
-and its marker's count is what the reference reading uses. Searching a prompt
-past the cap needs a capture of the request itself
+assembled text. Searching a prompt past the cap needs a capture of the request
+itself
 (`docs/archive/openclaw-assembled-context-and-route-budget.md` §2.1).
 
 There is no wake file to account for. The release stopped reading one, so
@@ -143,7 +142,7 @@ $ python3 /usr/local/lib/agm/emit.py \
     --workspace /var/lib/agm/workspace \
     --installed /opt/agm/openclaw/workspace \
     --secret-env TELEGRAM_BOT_TOKEN \
-    --plugin-system-chars "$(node /opt/agm/openclaw/plugin/index.mjs)" \
+    --plugin-system-chars "$(node /opt/agm/openclaw/plugin/index.mjs /var/lib/agm/workspace)" \
     --output /var/lib/agm/assembled-context/main.md
 ```
 

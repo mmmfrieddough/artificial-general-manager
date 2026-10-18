@@ -265,3 +265,15 @@ def test_a_tape_the_rules_emptied_says_how_many_records_it_read() -> None:
 
     assert tape.events == ()
     assert (tape.read, tape.omitted) == (1, {Omission.NO_MOVE: 1})
+
+
+def test_the_window_starts_at_a_midnight_and_holds_through_the_day() -> None:
+    """The reference names the window's start, and a start that moved with every
+    turn would make the reference differ between turns minutes apart."""
+    start = RUN_AT.replace(hour=0, minute=30) - WINDOW
+    history = [filed("added", move(CLAIMED), at=start)]
+    morning = material(history, now=RUN_AT.replace(hour=0, minute=1))
+    evening = material(history, now=RUN_AT.replace(hour=23, minute=59))
+
+    assert morning.since == evening.since == RUN_AT.replace(hour=0, minute=0) - WINDOW
+    assert [a.transaction_id for a in _activities(evening)] == ["added"]

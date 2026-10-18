@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Run it to print the length of the system context this contributes to a turn,
-// which is what the deploy's context probe holds the assembled prompt against.
+// Run it with the workspace to print the length of the system context its
+// synchronous handlers contribute to a turn, the approvals included, which is
+// what the deploy's context probe holds the assembled prompt against.
 
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -55,10 +56,15 @@ export default {
     // reference and not its mechanics. It runs as a turn is prepared rather than
     // before each model call, so every call after a tool result carries the same
     // snapshot. The command resolves from the Gateway's PATH.
+    //
+    // Appended to the system prompt after the approvals, rather than to the
+    // turn's message: the provider reads cache back only to the end of an
+    // earlier request sent whole, and a block that leaves its message once the
+    // turn ends makes every earlier request differ from the next turn's.
     api.on(
       "before_prompt_build",
       async () => ({
-        prependContext: await referenceContext(
+        appendSystemContext: await referenceContext(
           (timeout) => run("fantasy-reference", { timeout }),
           api.logger,
         ),
@@ -105,5 +111,6 @@ export default {
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.stdout.write(`${systemContext().length}\n`);
+  const synchronous = systemContext() + approvalsContext(process.argv[2]);
+  process.stdout.write(`${synchronous.length}\n`);
 }

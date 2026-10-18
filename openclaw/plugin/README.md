@@ -8,22 +8,27 @@ capability surface is otherwise kept as small as the product allows.
 It contributes one block of system context, which the release places at the
 very top of the system prompt under a header naming it plugin-injected rather
 than workspace content. Two things are in it: the ESPN mechanics core, and then
-the common strategy. It appends the owner's approvals in force to the end of the
-system prompt, prepends the current fantasy reference to the trigger of every
-turn, and carries the agent's scheduled jobs, which is the one model-visible
+the common strategy. It appends the owner's approvals in force and then the
+current fantasy reference to the end of the system prompt, and carries the
+agent's scheduled jobs, which is the one model-visible
 thing here: the `jobs` tool. It also installs the owner's ESPN cookies from
 the message carrying them and keeps them out of every stored copy of the
 conversation.
 
-## The reference it prepends
+## The reference it appends
 
-A second `before_prompt_build` handler runs `fantasy-reference` and returns what
-it prints as turn context. The runtime puts that ahead of the trigger text in
-the newest message, sends it with every model call of the turn, and writes the
-owner's words alone to the transcript, so neither later turns nor compaction see
-it. The handler runs once per turn rather than per model call, which is what
-keeps the reference one snapshot across tool calls; the next turn renders a new
-one.
+A `before_prompt_build` handler runs `fantasy-reference` and returns what it
+prints as system context, which the release appends after the approvals. It is
+never in a message, so neither the transcript nor compaction sees it. The
+handler runs once per turn rather than per model call, which is what keeps the
+reference one snapshot across tool calls; the next turn renders a new one.
+
+Its place is set by the provider's prompt cache, which is read back only to the
+end of an earlier request the new one begins with whole. A reference that left
+its message once the turn ended changed every earlier request, so each turn
+start re-sent the whole history. At the end of the system prompt an unchanged
+reference leaves every earlier request intact, which is why it names days
+rather than minutes.
 
 It is a handler of its own because the release times handlers out separately
 and drops only the one that overran. The renderer gives its sources ten seconds
@@ -32,9 +37,9 @@ render a second short of the release's fifteen. A render that is stopped or
 fails leaves a notice in place of the reference, telling the agent to read
 league state with its tools, and a Gateway log line naming why.
 
-The block arrives inside a message attributed to the owner, so the fence the
-renderer writes around it is the only thing marking it as data. The release's
-own runtime-context delimiters delete what they wrap rather than marking it.
+The block arrives with system-prompt authority, so the fence the renderer
+writes around it is the only thing marking it as data. The release's own
+runtime-context delimiters delete what they wrap rather than marking it.
 
 ## The strategy it carries
 
@@ -51,8 +56,8 @@ core-and-detail split here and no file to open.
 
 ```console
 $ node openclaw/plugin/mechanics.mjs                        # the core, as a turn gets it
-$ node openclaw/plugin/index.mjs                            # the block's length, which the deploy asserts
-41424
+$ node openclaw/plugin/index.mjs openclaw/workspace         # its synchronous blocks' length, which the deploy asserts
+48964
 $ just mechanics                                            # the modules the workspace installs
 15 modules written to openclaw/workspace/mechanics
 ```
