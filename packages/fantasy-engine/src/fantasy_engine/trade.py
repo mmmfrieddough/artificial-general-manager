@@ -12,11 +12,13 @@ has to. A package that wins the week it is made can be the one that empties a
 position in the next, and no projection says so.
 """
 
+from collections import Counter
 from collections.abc import Container, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum, auto
 
+from .eligibility import build_slot_graph
 from .locks import (
     BindingDeadline,
     LockState,
@@ -260,8 +262,9 @@ def evaluate_trade(
     """Price one trade on both rosters it changes.
 
     `teams` is the two sides, `named` the facts for every player either side
-    sends, drops or adds, and `arrivals` the figures for each of them as the
-    roster receiving him would find him, which is on the bench. `capacity` is
+    sends, drops or adds, and `arrivals` the figures for each of them on the
+    bench, which is where a player added beside the trade lands and where one
+    the trade brings starts from before he is seated. `capacity` is
     how many places a roster carries and `trades_close` the instant the league
     stops accepting trades, compared against `now` directly, so both are aware
     or both are naive.
@@ -349,12 +352,16 @@ def evaluate_trade(
         coverage: tuple[CoverageChange, ...] = ()
         if check.legal:
             gone = team.sends | team.drops
-            arriving = sorted(other.sends | team.adds)
+            # The platform seats arrivals in the order the offer lists them.
+            # No offer exists while a trade is only priced, so id order stands in.
+            arriving = sorted(other.sends)
+            added = sorted(team.adds)
             lineup, gain = price_exchange(
                 team.players,
                 current.total_points,
                 gone=gone,
                 arriving=[pool[player_id] for player_id in arriving],
+                added=[pool[player_id] for player_id in added],
                 starting_slots=starting_slots,
                 now=now,
             )
@@ -363,7 +370,7 @@ def evaluate_trade(
                 [player for player in team.coverage if player.player_id not in gone]
                 + [
                     covering[player_id]
-                    for player_id in arriving
+                    for player_id in arriving + added
                     if player_id in covering
                 ],
                 horizon,
@@ -390,19 +397,26 @@ def price_exchange(
     *,
     gone: Container[int],
     arriving: Sequence[LineupCandidate],
+    added: Sequence[LineupCandidate] = (),
     starting_slots: Mapping[int, int],
     now: datetime,
 ) -> tuple[OptimalLineup, float | None]:
     """The best lineup an exchange leaves this side, and what it gains by it.
 
-    `current` is what the best lineup this side can set now is projected for.
-    Both are read on `total_points`, the whole projected total, rather than on
-    the seat-level figures beside it, which cover what a decision can still
-    reach and so cover different seats on each roster. Nothing comes back for
-    the gain where either total is withheld.
+    `arriving` is who the trade brings, in the order they are seated, and
+    `added` who joins beside it from outside. `current` is what the best lineup
+    this side can set now is projected for. Both are read on `total_points`,
+    the whole projected total, rather than on the seat-level figures beside it,
+    which cover what a decision can still reach and so cover different seats on
+    each roster. Nothing comes back for the gain where either total is withheld.
     """
+    staying = [player for player in players if player.player_id not in gone]
     lineup = optimize_current_lineup(
-        [player for player in players if player.player_id not in gone] + list(arriving),
+        [
+            *staying,
+            *seat_arrivals(staying, arriving, starting_slots=starting_slots),
+            *added,
+        ],
         starting_slots=starting_slots,
         now=now,
     )
@@ -411,6 +425,46 @@ def price_exchange(
         if lineup.total_points is None or current is None
         else lineup.total_points - current
     )
+
+
+def seat_arrivals(
+    staying: Sequence[LineupCandidate],
+    arriving: Sequence[LineupCandidate],
+    *,
+    starting_slots: Mapping[int, int],
+) -> list[LineupCandidate]:
+    """Where the platform puts each player a trade brings in.
+
+    Each takes a starting slot the roster has left open and he is eligible for,
+    whether the trade emptied it or it was already empty, and keeps the slot
+    he arrived with, the bench, where none is. They are seated one at a time
+    in the order given, so a second arrival finds the slot the first one took.
+    Among open slots the lowest id is taken, which puts a receiver in an open
+    WR slot ahead of an open flex as ESPN does. Where the league fields a
+    narrower shared slot, such as RB/WR or WR/TE, whose id sorts below the
+    position's own, the platform has not been seen choosing between them.
+    """
+    graph = build_slot_graph(
+        {player.player_id: player.eligible_slots for player in arriving},
+        starting_slots=starting_slots,
+    )
+    held = Counter(player.slot for player in staying)
+    open_seats = {slot: count - held[slot] for slot, count in graph.seats.items()}
+    seated = []
+    for player in arriving:
+        slot = next(
+            (
+                slot
+                for slot in graph.slots_by_player[player.player_id]
+                if open_seats[slot] > 0
+            ),
+            None,
+        )
+        if slot is not None:
+            open_seats[slot] -= 1
+            player = replace(player, slot=slot)
+        seated.append(player)
+    return seated
 
 
 def _coverage_changes(

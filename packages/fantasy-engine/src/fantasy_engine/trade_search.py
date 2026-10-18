@@ -170,12 +170,12 @@ def enumerate_trade_packages(
 ) -> PackageSearch:
     """Shortlist the packages worth pricing exactly, and disclose what was cut.
 
-    `arrivals` carries every player a package could move, as the roster
-    receiving him would find him, which is on the bench, and `horizon.arriving`
-    the same players as the weeks ahead find them. `capacity` is how many places
-    a roster carries and `trades_close` the instant the league stops accepting
-    trades, compared against `now` directly, so both are aware or both are
-    naive.
+    `arrivals` carries every player a package could move, on the bench, where
+    each starts from before the roster receiving him seats him, and
+    `horizon.arriving` the same players as the weeks ahead find them.
+    `capacity` is how many places a roster carries and `trades_close` the
+    instant the league stops accepting trades, compared against `now`
+    directly, so both are aware or both are naive.
 
     Each side offers only players at a position the other is thin at, which is
     the survey's reading of where a roster is vulnerable rather than a guess
@@ -343,7 +343,8 @@ class _Asset:
     arrives with."""
 
     arrival: LineupCandidate
-    """Him as the roster receiving him finds him, which is on the bench."""
+    """Him on the bench, where he starts from before the roster receiving him
+    seats him."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -528,8 +529,8 @@ def _arriving_cells(
 ) -> frozenset[tuple[Position, int]]:
     """Which cells of the receiving grid he would fill.
 
-    He is read as the caller supplied him, which is on the bench whatever seat
-    he holds now. A bench seat is not one a lock leaves him covered in, so a
+    He is read as the caller supplied him, on the bench whatever seat he holds
+    now. A bench seat is not one a lock leaves him covered in, so a
     player already locked into this week's lineup brings nothing to it.
     """
     return frozenset(

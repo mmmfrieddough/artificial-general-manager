@@ -517,8 +517,7 @@ async def propose_trade(
                         "fromTeamId": item.from_team_id,
                         "toTeamId": item.to_team_id,
                         "fromLineupSlotId": item.from_lineup_slot_id,
-                        # Where the player lands is the receiving manager's to
-                        # set, and whether ESPN reads this at all is untested.
+                        # ESPN ignores this and seats the player itself.
                         "toLineupSlotId": BENCH_SLOT,
                     }
                     for item in items
