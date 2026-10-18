@@ -57,33 +57,18 @@ a file's own headings are indistinguishable from the one delimiting it.
   leaves the agent guessing filenames, failing, and answering from the summary
   it holds. This one reads both trees and compares contents.
 
-- **The plugin's system context reached the prompt.** The hook that carries the
-  mechanics core and the strategy fails open on a budget of its own, so an
-  absent block is the expected silent failure rather than a hypothetical one,
-  and the agent then answers fluently and wrongly about a rule it no longer
-  holds. The injection report describes the prompt before a plugin prepends to
-  it and the compiled record describes it after, so the difference between the
-  two is the contribution, and `--plugin-system-chars` is what that is held
-  against. The prompt the release records observing itself send is not used:
-  the transport strips boundary markers the other two count, which leaves it
-  short of the block by a few dozen characters. That number comes from the
-  plugin itself, which is the only thing that knows what its synchronous
-  handlers return: the mechanics core and strategy, and the approvals in force
-  in the workspace it is given. The reading is one figure for every
-  contribution rather than one per block, which is what the runtime records; a
-  further synchronous contribution therefore goes into the number the plugin
-  prints, not into a second argument here, or an absent block would pass on the
-  strength of the other one. The turn runs through the Gateway, so this also
-  covers the Gateway declining to start the hook at all, which it does for a
-  non-bundled plugin not granted conversation access.
-
-- **The current fantasy reference reached the system prompt.** Its handler
-  appends it after the approvals and is the one contribution the plugin's own
-  count leaves out, so the contribution has to exceed that count by at least
-  1,000 characters: more than the release's framing of the plugin's two
-  sections, and less than any league's reference. Where the reference cannot be
-  had the handler leaves a notice in its place, shorter than that, so a turn
-  without a reference fails here whichever way it went without one.
+- **The plugin added to the system prompt.** The Gateway declines to start a
+  non-bundled plugin's hooks when it is not granted conversation access, and
+  then reports the plugin enabled and logs nothing, while every turn runs
+  without the mechanics core, the strategy, the approvals, and the reference.
+  The injection report describes the prompt before a plugin adds to it and the
+  compiled record describes it after, so the difference between the two is
+  what the plugin added, and this holds only that it is not nothing. Which
+  blocks arrived is not read here: the record keeps the prompt's length and
+  not its text, and a length cannot say which of several blocks of varying
+  size is missing. A turn that loses one handler's block, or whose reference
+  could not be built, is logged by the gateway, and the health collector
+  alarms on those lines (`infra/health/README.md`).
 
 - **The measured total sits within the route's prompt budget**, which is the
   budget minus the reserve the runtime applies before compaction. The release
@@ -142,7 +127,6 @@ $ python3 /usr/local/lib/agm/emit.py \
     --workspace /var/lib/agm/workspace \
     --installed /opt/agm/openclaw/workspace \
     --secret-env TELEGRAM_BOT_TOKEN \
-    --plugin-system-chars "$(node /opt/agm/openclaw/plugin/index.mjs /var/lib/agm/workspace)" \
     --output /var/lib/agm/assembled-context/main.md
 ```
 

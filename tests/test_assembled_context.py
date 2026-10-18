@@ -31,26 +31,7 @@ TOKEN = "0000000000:TESTTESTTESTTESTTESTTESTTESTTEST"
 PLATFORM = "You are an assistant.\n# Project Context\n"
 
 
-# Longer than the emitter's floor for a reference, as any league's is.
-REFERENCE = "CURRENT FANTASY REFERENCE\n" + "Scoring period 6.\n" * 60
-
-# The longer of the notices the plugin leaves when it has no reference, taken
-# from the plugin so the floor is held against what a turn would carry.
-_NOTICE_SOURCE = EMIT.parent.parent.parent / "openclaw" / "plugin" / "reference.mjs"
-NOTICE = subprocess.run(
-    [
-        "node",
-        "--input-type=module",
-        "-e",
-        (
-            f"const {{ unavailable }} = await import({str(_NOTICE_SOURCE)!r});"
-            " process.stdout.write(unavailable('timed out'));"
-        ),
-    ],
-    check=True,
-    capture_output=True,
-    text=True,
-).stdout
+REFERENCE = "CURRENT FANTASY REFERENCE\nScoring period 6."
 
 
 def _compiled(
@@ -231,7 +212,6 @@ def _emit(
     output: Path,
     token: str = TOKEN,
     workspace: Path | None = None,
-    plugin_system: int = 0,
     installed: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     assembled = state.parent / WORKSPACE
@@ -254,8 +234,6 @@ def _emit(
             str(output),
             "--secret-env",
             "TELEGRAM_BOT_TOKEN",
-            "--plugin-system-chars",
-            str(plugin_system),
         ],
         check=False,
         capture_output=True,
@@ -436,19 +414,18 @@ def test_a_short_file_fails_even_where_the_prompt_was_not_recorded(
 
 
 @pytest.mark.parametrize("cut_field", [None, "systemPrompt"])
-def test_a_handbook_the_hook_failed_to_prepend_fails(
+def test_plugin_hooks_that_never_ran_fail(
     tmp_path: Path, cut_field: str | None
 ) -> None:
-    """`before_prompt_build` fails open on its own budget, so a turn that lost
-    the handbook completes normally and leaves one log line behind it.
+    """A Gateway that never starts the plugin's hooks reports the plugin enabled
+    and logs nothing, and every turn completes without what it adds.
     """
-    state = _state(tmp_path, cut_field=cut_field)
+    state = _state(tmp_path, reference="", cut_field=cut_field)
 
-    result = _emit(state, tmp_path / "artifact.md", plugin_system=71_406)
+    result = _emit(state, tmp_path / "artifact.md")
 
     assert result.returncode == 1
-    assert "FAIL the plugin's system context reached the prompt" in result.stdout
-    assert "against an expected 71,406" in result.stdout
+    assert "FAIL the plugin added to the system prompt" in result.stdout
 
 
 @pytest.mark.parametrize("cut_field", [None, "systemPrompt"])
@@ -463,12 +440,11 @@ def test_a_prepended_handbook_passes_and_is_measured(
         tmp_path, prepended=f"---\n\n{handbook}\n\n---\n\n", cut_field=cut_field
     )
 
-    result = _emit(state, tmp_path / "artifact.md", plugin_system=len(handbook))
+    result = _emit(state, tmp_path / "artifact.md")
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "PASS the plugin's system context reached the prompt" in result.stdout
+    assert "PASS the plugin added to the system prompt" in result.stdout
     assert "| plugin system context |" in result.stdout
-    assert "| current fantasy reference, with framing |" in result.stdout
 
 
 def test_a_file_the_deployment_installs_and_the_assembly_missed_fails(
@@ -506,49 +482,6 @@ def test_an_assembled_copy_that_differs_from_what_was_installed_fails(
     assert "assembled copy differs" in result.stdout
 
 
-@pytest.mark.parametrize("reference", ["", NOTICE])
-def test_a_reference_the_hook_failed_to_append_fails(
-    tmp_path: Path, reference: str
-) -> None:
-    """Its handler fails open on its own budget, as the handbook's does, and a
-    turn without it completes normally on whatever the agent can look up. The
-    notice standing in for one that could not be had is no reference either.
-    """
-    result = _emit(_state(tmp_path, reference=reference), tmp_path / "artifact.md")
-
-    assert result.returncode == 1
-    assert (
-        "FAIL the current fantasy reference reached the system prompt" in result.stdout
-    )
-
-
-def test_an_appended_reference_passes_and_is_measured(tmp_path: Path) -> None:
-    output = tmp_path / "artifact.md"
-    result = _emit(_state(tmp_path), output)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert (
-        "PASS the current fantasy reference reached the system prompt" in result.stdout
-    )
-    assert REFERENCE in output.read_text(encoding="utf-8")
-
-
-def test_a_reference_past_the_record_limit_passes_on_its_count(
-    tmp_path: Path,
-) -> None:
-    """The handbook keeps this installation's prompt past the record limit, so
-    the reference is read from the marker's count like the handbook.
-    """
-    output = tmp_path / "artifact.md"
-    result = _emit(_state(tmp_path, cut_field="systemPrompt"), output)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert (
-        "PASS the current fantasy reference reached the system prompt" in result.stdout
-    )
-    assert REFERENCE not in output.read_text(encoding="utf-8")
-
-
 def test_a_trigger_past_the_record_limit_is_measured_on_its_count(
     tmp_path: Path,
 ) -> None:
@@ -562,7 +495,7 @@ def test_a_trigger_past_the_record_limit_is_measured_on_its_count(
     assert "NOT ESTABLISHED no credential value or fragment" in result.stdout
 
 
-def test_a_redacted_trigger_leaves_the_reference_reading(tmp_path: Path) -> None:
+def test_a_redacted_trigger_is_not_measured(tmp_path: Path) -> None:
     """The recorder takes a quoted name before a colon for malformed JSON and
     keeps a placeholder in place of the owner's words.
     """
@@ -572,8 +505,5 @@ def test_a_redacted_trigger_leaves_the_reference_reading(tmp_path: Path) -> None
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert (
-        "PASS the current fantasy reference reached the system prompt" in result.stdout
-    )
     assert "current trigger (not recorded)" in result.stdout
     assert "NOT ESTABLISHED no credential value or fragment" in result.stdout

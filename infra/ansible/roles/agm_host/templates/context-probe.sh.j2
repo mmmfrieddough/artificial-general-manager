@@ -57,9 +57,6 @@ as_agent agent --agent main \
     --session-key "$session" \
     --message 'Deploy context probe. Reply with the single word: ok.' > /dev/null
 
-# The plugin itself, so the size asserted against is what its synchronous hooks return.
-contributed=$(node {{ agm_source_dir }}/openclaw/plugin/index.mjs {{ agm_workspace }})
-
 # Not exec'd, so the EXIT trap still runs once it finishes.
 python3 /usr/local/lib/agm/emit.py \
     --state-dir {{ agm_state_dir }} \
@@ -68,5 +65,4 @@ python3 /usr/local/lib/agm/emit.py \
     --workspace {{ agm_workspace }} \
     --installed {{ agm_source_dir }}/openclaw/workspace \
     --secret-env TELEGRAM_BOT_TOKEN \
-    --plugin-system-chars "$contributed" \
     --output {{ agm_artifacts }}/"${session#agent:main:}".md

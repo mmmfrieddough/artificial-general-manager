@@ -141,9 +141,9 @@ otherwise pass unnoticed:
   `bootstrapMaxChars` or `bootstrapTotalMaxChars` truncates the injected copy
   while leaving the file on disk intact, so the artifact and its source look
   identical and the agent quietly loses memory, policy, or mechanics;
-- **every component in the `docs/context-plan.md` §3 inventory is present**,
-  and the current fantasy reference appears at the end of the system prompt
-  rather than nowhere;
+- **the context plugin added to the system prompt at all.** Which of its
+  blocks arrived is not asserted from the recorded length; a turn that lost one
+  is alarmed on from the gateway's log instead;
 - **the measured total sits within the route's effective budget**, recorded
   against the estimate it replaces;
 - **no credential value or fragment appears anywhere in the assembled text.**

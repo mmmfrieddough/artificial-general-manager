@@ -1,8 +1,3 @@
-#!/usr/bin/env node
-// Run it with the workspace to print the length of the system context its
-// synchronous handlers contribute to a turn, which is what the deploy's context
-// probe holds the assembled prompt against.
-
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -108,8 +103,3 @@ export default {
     });
   },
 };
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const synchronous = systemContext() + approvalsContext(process.argv[2]);
-  process.stdout.write(`${synchronous.length}\n`);
-}

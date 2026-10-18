@@ -162,34 +162,31 @@ def test_the_hook_reads_the_repository_from_a_copy_of_the_plugin(
     """
     copy = tmp_path / "plugin"
     shutil.copytree(PLUGIN, copy)
-    workspace = tmp_path / "workspace"
-    workspace.mkdir()
     entry = (
         f"const plugin = (await import({str(copy / 'index.mjs')!r})).default;\n"
-        "const hooks = [];\n"
+        "let hook;\n"
         f"plugin.register({{ rootDir: {str(PLUGIN)!r}, "
-        "on: (name, run) => { if (name === 'before_prompt_build') hooks.push(run); }, "
+        "on: (name, run) => { if (name === 'before_prompt_build') hook ??= run; }, "
         "registerService: () => {}, registerTool: () => {} });\n"
-        f"const {{ approvalsContext }} = await import({str(copy / 'approvals.mjs')!r});\n"
-        "const system = hooks[0]().prependSystemContext;\n"
-        f"const approvals = approvalsContext({str(workspace)!r});\n"
-        "process.stdout.write(String(system.length + approvals.length));\n"
+        "process.stdout.write(String(hook().prependSystemContext.length));\n"
     )
-    ran = subprocess.run(
-        ["node", "--input-type=module", "-e", entry],
-        check=False,
-        capture_output=True,
-        text=True,
+    checkout = (
+        f"const {{ systemContext }} = await import({str(PLUGIN / 'index.mjs')!r});\n"
+        "process.stdout.write(String(systemContext().length));\n"
     )
-    expected = subprocess.run(
-        ["node", str(PLUGIN / "index.mjs"), str(workspace)],
-        check=True,
-        capture_output=True,
-        text=True,
+    ran, expected = (
+        subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        for script in (entry, checkout)
     )
 
     assert ran.returncode == 0, ran.stderr
-    assert ran.stdout == expected.stdout.strip()
+    assert expected.returncode == 0, expected.stderr
+    assert ran.stdout == expected.stdout
 
 
 def test_the_manifest_declares_the_capability_the_gateway_starts_hooks_for() -> None:

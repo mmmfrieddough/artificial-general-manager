@@ -8,6 +8,7 @@ import json
 import os
 import sqlite3
 import threading
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import ModuleType
@@ -631,3 +632,71 @@ def test_a_push_that_did_not_arrive_reports_why_and_never_the_url(
     with pytest.raises(collect.PingFailed) as malformed:
         collect.push(PING_URL.removeprefix("https://"), ok=True, body="status: ok\n")
     assert CHECK_PATH[1:] not in str(malformed.value)
+
+
+def _log(tmp_path: Path, *lines: tuple[float, str]) -> Path:
+    """Gateway output as the host's unit appends it: each line its own time."""
+    path = tmp_path / "gateway.log"
+    path.write_text(
+        "".join(
+            f"{datetime.fromtimestamp(at, UTC).isoformat()} {text}\n"
+            for at, text in lines
+        ),
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_plugin_failures_the_gateway_logged_this_hour_are_alarmed_on(
+    collect: ModuleType, tmp_path: Path
+) -> None:
+    """The release runs a turn without a handler that failed, and the plugin
+    hands the agent a notice in place of a reference it could not build. The
+    gateway's log is the only record of either."""
+    dropped = (
+        "[plugins] [hooks] before_prompt_build handler from agm-context failed:"
+        " EISDIR: illegal operation on a directory, read"
+    )
+    missing = (
+        "[plugins] agm-context: no current fantasy reference this turn, failed:"
+        " spawn fantasy-reference ENOENT"
+    )
+    log = _log(
+        tmp_path,
+        (NOW - 7200, "[plugins] agm-context: no current fantasy reference this turn"),
+        (NOW - 600, dropped),
+        (NOW - 300, missing),
+        (NOW - 200, "[gateway] ready"),
+    )
+    facts = _facts(collect, plugin=collect.read_plugin_log(log, NOW))
+
+    reasons = collect.failures(facts)
+    body = collect.render(facts, reasons)
+
+    remedy = f"read the gateway's log on the host at {log} for why"
+    assert reasons == [
+        (
+            "a context plugin handler failed on 1 turn(s) in the last hour, the"
+            f" latest 10m ago, and those turns ran without what it adds: {remedy}"
+        ),
+        (
+            "the fantasy reference could not be built for 1 turn(s) in the last"
+            f" hour, the latest 5m ago: {remedy}"
+        ),
+    ]
+    assert "plugin: 1 dropped handler(s), 1 missing reference(s)" in body
+    assert "ENOENT" not in body and "EISDIR" not in body
+
+
+def test_a_quiet_hour_and_an_unread_log_say_so(
+    collect: ModuleType, tmp_path: Path
+) -> None:
+    quiet = _log(tmp_path, (NOW - 60, "[gateway] ready"))
+    facts = _facts(collect, plugin=collect.read_plugin_log(quiet, NOW))
+    assert collect.failures(facts) == []
+    assert "plugin: no failure in the last hour" in collect.render(facts, [])
+
+    missing = collect.read_plugin_log(tmp_path / "absent.log", NOW)
+    reasons = collect.failures(_facts(collect, plugin=missing))
+    assert len(reasons) == 1
+    assert reasons[0].startswith("the collector could not read the gateway's log")

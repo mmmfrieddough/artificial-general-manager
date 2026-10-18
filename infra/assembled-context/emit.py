@@ -30,11 +30,6 @@ REDACTED = {
     "[Oversized diagnostic JSON redacted]",
 }
 
-# Past the plugin's synchronous blocks, the system prompt carries a couple of
-# hundred characters of the release's framing, then either the reference,
-# thousands for any league, or the shorter notice standing in for one.
-REFERENCE_MIN_CHARS = 1_000
-
 
 def _fail(message: str) -> NoReturn:
     """Exit 2, which is the emitter running nothing rather than 1 for a failure."""
@@ -265,31 +260,14 @@ def _assembled_assertion(workspace: Path, installed: Path) -> Assertion:
     )
 
 
-def _plugin_context_assertion(contributed: int, expected: int) -> Assertion:
-    """`before_prompt_build` fails open on its own budget, so a block that never
-    arrived is the expected silent failure rather than a hypothetical one.
-    """
-    passed = contributed >= expected
+def _plugin_context_assertion(contributed: int) -> Assertion:
+    """A Gateway that never starts the plugin's hooks reports the plugin enabled
+    and logs nothing, and every turn then runs without what it adds."""
+    passed = contributed > 0
     return Assertion(
-        "the plugin's system context reached the prompt",
+        "the plugin added to the system prompt",
         passed,
-        []
-        if passed
-        else [f"{contributed:,} chars prepended against an expected {expected:,}"],
-    )
-
-
-def _reference_assertion(beyond: int) -> Assertion:
-    """Its handler fails open like the system context's, and it is the only
-    contribution the plugin's own count leaves out, so it is what the system
-    prompt carries beyond that count.
-    """
-    passed = beyond >= REFERENCE_MIN_CHARS
-    detail = f"{beyond:,} chars beyond the plugin's own blocks"
-    return Assertion(
-        "the current fantasy reference reached the system prompt",
-        passed,
-        [] if passed else [f"{detail}, against at least {REFERENCE_MIN_CHARS:,}"],
+        [] if passed else ["the system prompt holds nothing beyond the runtime's own"],
     )
 
 
@@ -311,8 +289,7 @@ def _components(
     compiled: dict[str, Any],
     report: dict[str, Any],
     files: list[InjectedFile],
-    synchronous: int,
-    beyond: int,
+    contributed: int,
     trigger_chars: int | None,
 ) -> list[Component]:
     system_prompt_chars = report["systemPrompt"]["chars"]
@@ -327,8 +304,7 @@ def _components(
         Component(
             "platform material and framing", system_prompt_chars - injected - skills
         ),
-        Component("plugin system context", synchronous),
-        Component("current fantasy reference, with framing", beyond),
+        Component("plugin system context", contributed),
     ]
     for entry in files:
         if entry.reported["missing"]:
@@ -503,13 +479,6 @@ def main() -> int:
         required=True,
         help="directory of the files the deployment installs into the workspace",
     )
-    parser.add_argument(
-        "--plugin-system-chars",
-        type=int,
-        required=True,
-        metavar="CHARS",
-        help="length the plugin says it contributes, from the plugin itself",
-    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
         "--secret-env",
@@ -584,14 +553,12 @@ def main() -> int:
     # compiled record describes it after.
     compiled_chars = cut["originalChars"] if cut else len(compiled["systemPrompt"])
     contributed = compiled_chars - report["systemPrompt"]["chars"]
-    beyond = max(contributed - arguments.plugin_system_chars, 0)
     assertions = [
         _workspace_assertion(report["workspaceDir"], arguments.workspace),
         _installed_assertion(files, arguments.installed),
         _assembled_assertion(arguments.workspace, arguments.installed),
         _bootstrap_assertion(files),
-        _plugin_context_assertion(contributed, arguments.plugin_system_chars),
-        _reference_assertion(beyond),
+        _plugin_context_assertion(contributed),
         _budget_assertion(measured, budget),
         _credential_assertion(assembled, secrets),
     ]
@@ -601,9 +568,7 @@ def main() -> int:
         cut,
         trigger_recorded,
         budget,
-        _components(
-            compiled, report, files, contributed - beyond, beyond, trigger_chars
-        ),
+        _components(compiled, report, files, contributed, trigger_chars),
         files,
         measured,
         assertions,
