@@ -640,6 +640,29 @@ browser declaring automation, and any name outside that set. `Wget/1.21.4`,
 "an honest tool string" is **not** the criterion. `agm-research/1.0` is as honest
 as `curl/8.7.1` and is refused.
 
+**Observed, October 18, 2026, from a datacenter address.** `httpx`'s default
+`User-Agent`, `python-httpx/0.28.1`, read once from a deployed server and once
+from the residential address within minutes, with only the headers each row
+names added:
+
+| Request | Residential | Datacenter |
+|---|---|---|
+| `lm-api-reads` public, `seasons/2026?view=proTeamSchedules_wl` | `200` | `200` |
+| `lm-api-reads` league `mSettings`, `SWID` and `espn_s2` cookies | `200` | `200` |
+| `site.api.espn.com` `fantasy/v2/games/ffl/news/players` | `200` | `200` |
+| `site.api.espn.com` `fantasy/v2/games/ffl/games` | `200` | `200` |
+| `now.core.api.espn.com` `v1/sports/football/nfl/news?limit=50` | `200` | `200` |
+| `www.nfl.com/injuries/league/2026/REG6`, `Accept: text/html` | `200` | `200` |
+
+The two `lm-api-reads` rows also carried `Accept: application/json` and the
+`X-Fantasy-Source` and `X-Fantasy-Platform` application headers. From the
+residential address only, NFL.com also served the weekly report, the
+fast-changing sitemap, and `/inactives/` with `httpx`'s default `Accept: */*`,
+and `presence.fantasy.espn.com` and `fan.api.espn.com` served the credential
+heartbeat (`204`) and the fan profile (`200`), and
+`lm-api-writes.fantasy.espn.com` accepted a lineup `POST` (`200`), all with the
+application headers and cookies.
+
 **What this does not resolve.** The September 3 anomaly above stays unexplained.
 Nothing here distinguishes a rule that tightened from an edge cache hit.
 

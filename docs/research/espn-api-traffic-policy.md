@@ -13,9 +13,9 @@ that a specific request rate is safe. It does support a deliberately quiet,
 browser-compatible client that uses normal HTTP caching, respects server
 pacing signals, and stops escalating when ESPN resists.
 
-For this project, browser compatibility means a stable mainstream browser
-`User-Agent` plus the small set of application headers the current ESPN
-Fantasy web client meaningfully sends. It does not mean reproducing an entire
+For this project, browser compatibility means the small set of application
+headers the current ESPN Fantasy web client meaningfully sends, under the HTTP
+library's own `User-Agent` (amended October 18, 2026; see the last section). It does not mean reproducing an entire
 browser fingerprint, rotating identities or proxies, solving challenges, or
 trying to discover a blocking threshold.
 
@@ -123,9 +123,8 @@ errors.
 
 The adapter will:
 
-- use one centrally configurable, pinned mainstream browser `User-Agent`,
-  refreshed during ordinary release or season maintenance rather than rotated
-  per request;
+- send the HTTP library's own `User-Agent`, never a browser's string, and
+  never rotate it per request;
 - send the meaningful ESPN application headers above and no whole browser
   cookie jar;
 - use explicit connection and response timeouts;
@@ -223,6 +222,17 @@ narrower than it looks. A name of this project's own is refused, so what is
 served is one the edge already recognizes, and `httpx`'s own default is one of
 them (`docs/research/nfl-com-source-review.md` §4.7.1). Fabricating `sec-ch-ua`
 to pass as a browser is rejected under this policy's own rule against inventing browser-generated headers.
+
+## Amended October 18, 2026: the library's own User-Agent
+
+The approved policy above now sends `httpx`'s own `User-Agent` in place of the
+pinned browser string, for every ESPN host and for NFL.com, and ADR 0109
+records the decision. It was confirmed from a deployed server before the
+change: `python-httpx/0.28.1`, with nothing else altered, was served `200` by
+a public and a cookie-authenticated `lm-api-reads.fantasy.espn.com` read,
+`site.api.espn.com`, `now.core.api.espn.com`, and NFL.com's weekly injury
+report (`docs/research/nfl-com-source-review.md` §4.7.1). The application
+headers and cookies are unchanged.
 
 ## Sources
 

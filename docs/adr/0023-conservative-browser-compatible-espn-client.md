@@ -6,7 +6,8 @@
 cross-process cache/freshness coordination,
 [ADR 0093](0093-final-whistle-projection-snapshots.md) for ESPN's Site host, and
 [ADR 0104](0104-polling-interval-paces-a-repeated-request.md) for what a
-`Polling-Interval` holds back
+`Polling-Interval` holds back, and
+[ADR 0109](0109-the-http-librarys-own-user-agent.md) for the `User-Agent`
 
 ## Context
 

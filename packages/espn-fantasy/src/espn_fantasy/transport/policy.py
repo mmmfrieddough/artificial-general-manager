@@ -9,10 +9,10 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True, slots=True)
 class RequestProfile:
-    """One stable browser-compatible identity."""
+    """The application headers ESPN's own web client sends. The `User-Agent`
+    is the HTTP library's own, a client name ESPN's edge serves."""
 
     version: str
-    user_agent: str
     fantasy_source: str
     fantasy_platform: str
 
@@ -21,7 +21,6 @@ class RequestProfile:
     ) -> dict[str, str]:
         headers = {
             "Accept": "application/json",
-            "User-Agent": self.user_agent,
             "X-Fantasy-Source": self.fantasy_source,
             "X-Fantasy-Platform": self.fantasy_platform,
         }
@@ -34,11 +33,7 @@ class RequestProfile:
 
 CURRENT_PROFILE = RequestProfile(
     # Bump when any value below changes.
-    version="2026-08-16",
-    user_agent=(
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36"
-    ),
+    version="2026-10-18",
     fantasy_source="kona",
     fantasy_platform="espn-fantasy-web",
 )

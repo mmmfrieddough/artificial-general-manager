@@ -1689,12 +1689,12 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   endpoints nor copy MCP schemas one-for-one; MCP adapters translate between
   concise model-facing contracts and the shared application API.
 - The shared ESPN HTTP adapter must own one versioned,
-  centrally configurable browser-compatible request profile for ESPN Fantasy
-  MCP, Events, and reference preparation. The profile includes a stable
-  mainstream browser `User-Agent` and required ESPN application headers, but
-  no fabricated full-browser fingerprint or independently constructed caller
-  headers. ESPN's Site host, which refuses that profile, is read with the HTTP
-  library's own `User-Agent` and no credentials.
+  centrally configurable request profile for ESPN Fantasy MCP, Events, and
+  reference preparation. The profile holds the required ESPN application
+  headers and leaves the `User-Agent` to the HTTP library's own; it claims no
+  browser identity, fabricates no browser fingerprint, and admits no
+  independently constructed caller headers. ESPN's Site host is read with no
+  credentials.
 - The product must maintain three distinct agent-facing MCP
   domains: ESPN Fantasy league data/actions, non-ESPN-Fantasy current data,
   and pure deterministic Fantasy Tools. Only servers and tools required by a
@@ -2124,7 +2124,7 @@ The first useful end-to-end release is accepted when all of the following are de
     workspace writes only to `USER.md`, `MEMORY.md`, and `APPROVALS.md` with
     dated/session/dreaming memory absent and the heartbeat off. The first
     workflow remains correct when either memory file is empty or unavailable.
-20. The deployed ESPN adapter uses the reviewed browser-compatible request
+20. The deployed ESPN adapter uses the reviewed request
     profile, demonstrates ETag/`304` behavior on a supported read, applies
     bounded retry/cooldown without a request storm, and completes a low-volume
     read smoke test from the actual VPS egress IP.

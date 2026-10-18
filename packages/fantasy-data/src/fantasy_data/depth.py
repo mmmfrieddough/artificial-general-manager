@@ -93,7 +93,6 @@ async def read_depth_chart(
         dataset=DEPTH_CHARTS,
         url=f"{SITE}/teams/{club.lower()}/depthcharts",
         max_age=max_age,
-        as_browser=False,
     )
     return DepthChart(
         club=club.upper(), slots=parse_depth_chart(page.text), age=page.age

@@ -78,7 +78,7 @@ def test_an_entry_shaped_unexpectedly_is_dropped_rather_than_the_feed() -> None:
 
 @pytest.mark.parametrize("body", ["<html>Access Denied</html>", '{"status": "x"}'])
 def test_a_body_that_is_not_the_feed_is_a_source_failure(body: str) -> None:
-    """The browser identity is refused with an HTML page, which must not read
+    """A refusal from the host arrives as an HTML page, which must not read
     as a quiet week."""
     with pytest.raises(SourceUnavailableError):
         parse_nfl_transactions(body)

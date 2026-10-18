@@ -117,6 +117,5 @@ async def read_nfl_transactions(
         dataset=NFL_TRANSACTIONS,
         url=f"{SITE}/transactions?dates={first:%Y%m%d}-{last:%Y%m%d}&limit={_PAGE}",
         max_age=max_age,
-        as_browser=False,
     )
     return NflTransactions(items=parse_nfl_transactions(page.text), age=page.age)

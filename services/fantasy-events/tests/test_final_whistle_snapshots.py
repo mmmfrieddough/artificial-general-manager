@@ -213,7 +213,7 @@ async def test_the_feed_is_asked_by_date_without_credentials(tmp_path: Path) -> 
 
 
 async def test_the_site_client_sends_the_library_user_agent() -> None:
-    # The Site host refuses the browser one the league reads send.
+    # The Site host refuses a browser's string sent from this library.
     client = open_site_client()
 
     assert client.headers["User-Agent"].startswith("python-httpx/")
