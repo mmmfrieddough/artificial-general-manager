@@ -292,9 +292,10 @@ compacted before that message is answered instead, so that message waits.
 fits the result to a budget, and audits that its required sections survive,
 where `default` accumulates until a hard cut drops whatever comes last.
 
-The summary is written by `gpt-5.6-luna` rather than the conversation's own
-model: on the deployed host's history it compacted in 55 to 62 seconds against
-73 to 93. `keepRecentTokens` is 30,000 against the release's 20,000. It is the
+The summary is written by `gpt-6-luna` rather than the conversation's own
+model. On the deployed host's history `gpt-5.6-luna` compacted in 55 to 62
+seconds against `gpt-5.6-sol`'s 73 to 93, and on one test-league history
+`gpt-6-luna` took 4.4 seconds where `gpt-5.6-luna` took 4.9. `keepRecentTokens` is 30,000 against the release's 20,000. It is the
 recent history kept word for word, tool results included, and the cut falls on
 a turn boundary, so a turn larger than the budget keeps nothing: the host's
 old history, whose recent turns carried 60,000-character results, kept no
@@ -530,6 +531,14 @@ fires at 200,000 minus the reserve. `contextTokens` is what wins when both are
 present, so it is the one that sets the compaction threshold; `contextWindow` is
 recorded beside it because the native window and the effective budget are
 different facts and the plan tracks them separately.
+
+The pinned release does not know `gpt-6.1-sol`, so the entry carries the rest
+of the definition later releases ship for it: that the model reasons, which
+efforts it accepts and that it has no `off`, that it takes images and no
+temperature, its output limit, and its Code Mode preference. Without them the
+runtime treats it as a text-only model with no reasoning and runs every turn
+at thinking `off` whatever `thinkingDefault` says. A release whose catalog
+lists the model makes those fields restatements to remove.
 
 **272,000 is a documented figure, not a measured one.** It is what OpenClaw's
 ChatGPT/Codex catalog is documented to advertise. Nothing has read what this

@@ -1426,9 +1426,9 @@ stuck-indicator defects appear.
 
 ### 7.3 Model providers
 
-The initial provider is OpenAI, using its current flagship GPT available in the
-pinned release through the embedded OpenClaw agent runtime and the standard
-reasoning-effort setting. Prefer subscription-backed authentication. Routine
+The initial provider is OpenAI, using the GPT it recommends for agentic work,
+available in the pinned release, through the embedded OpenClaw agent runtime
+and the standard reasoning-effort setting. Prefer subscription-backed authentication. Routine
 API-key fallback is disabled initially; sustained overage prompts an explicit
 usage and product-value review.
 
@@ -2261,7 +2261,7 @@ no retroactive scrubbing is planned.
 21. Version control owns non-exhaustive schedule purposes and policy; concrete
     phase-aware jobs are installation state and may include additional
     agent-created work.
-22. OpenAI's current flagship GPT runs through the embedded OpenClaw runtime
+22. OpenAI's recommended agentic GPT runs through the embedded OpenClaw runtime
     with standard reasoning effort and preferred subscription-backed auth. The
     native Codex harness and automatic alternate-provider fallback are not part
     of the initial deployment.
