@@ -51,7 +51,6 @@ from .players import (
     StatSurface,
 )
 from .reads import (
-    FEED_START,
     LAST_PROJECTED_WEEK,
     NFL_SCHEDULE_MAX_AGE,
     ActivityStore,
@@ -126,7 +125,6 @@ __all__ = [
     "BENCH_SLOT",
     "DRAFT_PICK",
     "EXECUTED",
-    "FEED_START",
     "FREE_AGENCY",
     "INJURED_RESERVE_SLOT",
     "LAST_PROJECTED_WEEK",

@@ -450,7 +450,8 @@ class EspnHttpClient:
         if self._consecutive_resistance >= self._policy.cooldown_after_failures:
             self._cooldown_until = self._monotonic() + self._policy.cooldown_duration
 
-    async def _honour_server_pacing(self, operation: str, request: CacheKey) -> None:
+    async def _honour_server_pacing(self, request: CacheKey) -> None:
+        operation = request.dataset
         earliest = max(self._earliest_next.get(request, 0.0), self._earliest_any)
         wait = earliest - self._monotonic()
         if wait <= 0:
@@ -522,14 +523,18 @@ class EspnHttpClient:
         # A write retried after an unknown outcome can duplicate an ESPN
         # transaction, so only reads are retried.
         retry_safe = method == "GET"
-        request = _cache_key(operation, url, params, fantasy_filter)
+        request = (
+            cached.key
+            if cached is not None
+            else _cache_key(operation, url, params, fantasy_filter)
+        )
         attempt = 0
         while True:
             attempt += 1
             # A concurrent operation can cool the client down mid-retry, and
             # continuing would keep knocking after the decision to stop.
             self._raise_if_cooling_down(operation)
-            await self._honour_server_pacing(operation, request)
+            await self._honour_server_pacing(request)
             await self._budget.acquire()
 
             headers = self._headers(

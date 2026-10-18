@@ -71,5 +71,5 @@ class SqliteActivityTopics:
         self._connection.close()
 
 
-def open_activity_topics(path: Path, *, team_id: int) -> SqliteActivityTopics:
+def open_activity_topic_store(path: Path, *, team_id: int) -> SqliteActivityTopics:
     return SqliteActivityTopics(connect(path), team_id=team_id)

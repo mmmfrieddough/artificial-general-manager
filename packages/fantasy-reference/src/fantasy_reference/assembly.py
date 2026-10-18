@@ -704,8 +704,7 @@ async def assemble(
         "league activity feed",
         lambda age: read_activity_since(
             http,
-            season=installation.season,
-            league_id=installation.league_id,
+            **where,
             since=_feed_since(history or (), run_at),
             max_age=age,
             store=activity,

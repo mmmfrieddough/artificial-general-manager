@@ -22,7 +22,7 @@ export async function referenceContext(render, logger) {
     return (await render(REFERENCE_BUDGET_MS - NOTICE_MARGIN_MS)).stdout;
   } catch (error) {
     const reason = error.killed ? "timed out" : "failed";
-    logger?.warn(`agm-context: no current fantasy reference this turn, ${reason}: ${error.message}`);
+    logger.warn(`agm-context: no current fantasy reference this turn, ${reason}: ${error.message}`);
     return unavailable(reason);
   }
 }

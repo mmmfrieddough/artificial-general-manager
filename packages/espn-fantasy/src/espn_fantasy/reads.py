@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
-from .activity import ActivityTopic, activity_filter, parse_activity
+from .activity import ActivityTopic, _instant, activity_filter, parse_activity
 from .draft import (
     DraftRecord,
     DraftSchedule,
@@ -511,8 +511,7 @@ def _raw_topics(payload: Any) -> list[Mapping[str, Any]]:
 
 
 def _posted(topic: Mapping[str, Any]) -> datetime:
-    date = topic.get("date")
-    return FEED_START if date is None else datetime.fromtimestamp(date / 1000, UTC)
+    return _instant(topic.get("date")) or FEED_START
 
 
 async def _held_activity_since(
