@@ -129,7 +129,7 @@ Responsibilities:
   `SWID`/`espn_s2` bundle through injected configuration and credential
   providers rather than reading process environment directly;
 - stage, validate, and atomically initialize or replace the credential bundle;
-- one shared ESPN HTTP adapter owning the stable browser-compatible request
+- one shared ESPN HTTP adapter owning the stable versioned request
   profile, required cookies, timeouts, conservative request budgets, bounded
   concurrency, shared persistent cache/ETag revalidation, endpoint-local pacing,
   retry/backoff/cooldown, and credential-health classification;
@@ -153,14 +153,13 @@ do not prove expiration: classification can combine recognizable login or
 invalid-session behavior, a bounded retry, recent success, and a configured
 private-league probe.
 
-The HTTP adapter uses one pinned mainstream browser `User-Agent` and the
-meaningful current ESPN Fantasy application headers. It does not reproduce a
-whole browser header set or fingerprint. It sends only `SWID` and `espn_s2`,
-leaves transport headers to the HTTP library, and omits fabricated navigation,
-client-hint, fetch-metadata, and priority headers. ESPN Fantasy MCP, Events,
-and reference preparation never construct ESPN headers independently. ESPN's
-Site host refuses that `User-Agent` from this library, so its live games feed
-is read with the library's own and no credentials.
+The HTTP adapter sends the HTTP library's own `User-Agent` and the
+meaningful current ESPN Fantasy application headers. It does not claim to be a
+browser or reproduce a browser header set or fingerprint. It sends only `SWID`
+and `espn_s2`, leaves transport headers to the HTTP library, and omits
+fabricated navigation, client-hint, fetch-metadata, and priority headers. ESPN
+Fantasy MCP, Events, and reference preparation never construct ESPN headers
+independently. ESPN's Site host is read with no credentials.
 
 Eligible reads use a short-lived process-local hot cache plus shared
 persistent canonical/cache state and exact-request ETag revalidation.
@@ -611,9 +610,7 @@ Responsibilities:
   publication, retaining offensive, defensive, and special-teams source rows;
 - JSON clients for ESPN's general NFL listed depth, read on demand a club at a
   time, and its transaction feed, read for the week's moves at the positions
-  a fantasy lineup starts, both from the Site host under the HTTP
-  library's own identity, which that host serves and the browser one it
-  refuses;
+  a fantasy lineup starts, both from the Site host;
 - provider authentication and source-specific pacing where required;
 - normalized attributed records with provider, authority, effective time,
   observed time, freshness, coverage, and health;
@@ -2243,8 +2240,8 @@ no retroactive scrubbing is planned.
 11. Raw ESPN wire operations, cookies, and transaction payload construction are hidden from the model.
 12. Deterministic legality/calculation exists before the corresponding production write or recommendation claims that support.
 13. The architecture targets best-effort personal-project reliability, not lossless distributed delivery.
-14. ESPN access uses a stable browser-compatible request profile, not full
-    browser impersonation or bot-control evasion.
+14. ESPN access uses a stable request profile under the HTTP library's own
+    `User-Agent`, not browser impersonation or bot-control evasion.
 15. ESPN request budgets and cooldowns remain conservative per process, while
     eligible reads share persistent cache/freshness metadata and a short
     expiring per-key refresh lease. A network broker requires evidence that

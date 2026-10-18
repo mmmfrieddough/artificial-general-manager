@@ -4,6 +4,8 @@
 **Date:** October 14, 2026
 **Amends:** [ADR 0023](0023-conservative-browser-compatible-espn-client.md),
 for ESPN's Site host
+**Amended by:** [ADR 0109](0109-the-http-librarys-own-user-agent.md), which
+sends the library's own `User-Agent` to every ESPN host
 
 ## Context
 

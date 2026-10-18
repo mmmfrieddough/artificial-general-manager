@@ -36,7 +36,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0020](0020-minimize-model-visible-capability-surface.md) | Minimal positive-allowlisted model-visible tools, skills, and plugins | Accepted |
 | [0021](0021-single-league-stdio-mcp.md) | Two single-league stdio MCP adapters over shared semantic libraries | Superseded by ADR 0024 |
 | [0022](0022-telegram-espn-credential-rotation.md) | Owner-only Telegram ESPN setup and credential rotation | Accepted |
-| [0023](0023-conservative-browser-compatible-espn-client.md) | Conservative browser-compatible ESPN HTTP client | Accepted; amended by ADR 0093 and ADR 0104 |
+| [0023](0023-conservative-browser-compatible-espn-client.md) | Conservative browser-compatible ESPN HTTP client | Accepted; amended by ADR 0093, ADR 0104, and ADR 0109 |
 | [0024](0024-three-mcp-shared-source-state.md) | Three agent-facing stdio MCP domains over shared source state | Accepted |
 | [0025](0025-zero-cost-football-status-sources.md) | ESPN Fantasy plus NFL.com weekly reports and optional ESPN NFL enrichment | Accepted |
 | [0026](0026-official-game-day-inactives.md) | Current official game-day inactives; social reporting feeds deferred | Accepted |
@@ -106,7 +106,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0090](0090-veto-votes-from-the-pending-tally.md) | A veto vote short of the threshold is read from the pending tally | Accepted |
 | [0091](0091-projections-say-whether-their-game-is-in.md) | Projections say whether their player's last game is in them | Accepted |
 | [0092](0092-wake-liveness-from-the-scheduler.md) | The wake's liveness is read from the scheduler's own record | Accepted |
-| [0093](0093-final-whistle-projection-snapshots.md) | The events service snapshots projections at each final whistle | Accepted |
+| [0093](0093-final-whistle-projection-snapshots.md) | The events service snapshots projections at each final whistle | Accepted; amended by ADR 0109 |
 | [0094](0094-offers-withdrawn-for-a-reason.md) | A trade offer is withdrawn where there is a reason to, not at a fixed point | Accepted |
 | [0095](0095-strategy-has-one-source.md) | The strategy the agent reads is the only source of it | Accepted |
 | [0096](0096-depth-on-demand-and-moves-with-the-headlines.md) | Listed depth is read on demand, and NFL moves ride with the headlines | Accepted |
@@ -120,5 +120,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0104](0104-polling-interval-paces-a-repeated-request.md) | ESPN's polling interval paces a repeated request, not the next page | Accepted |
 | [0105](0105-gpt-6-models.md) | The agent runs on GPT-6.1 Sol, and GPT-6 Luna writes the compaction summary | Accepted |
 | [0106](0106-estimates-of-espns-coming-figure.md) | Where ESPN's projection will land may be estimated for a change of role and for a branch ESPN has not priced; a competing forecast of the player stays prohibited | Accepted |
+| [0109](0109-the-http-librarys-own-user-agent.md) | Every ESPN and NFL.com read sends the HTTP library's own `User-Agent` | Accepted; amends ADR 0023 and ADR 0093 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

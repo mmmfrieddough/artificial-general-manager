@@ -51,8 +51,7 @@ async def test_sends_the_profile_and_nothing_a_browser_would_have_added() -> Non
     assert headers["accept"] == "application/json"
     assert headers["x-fantasy-source"] == "kona"
     assert headers["x-fantasy-platform"] == "espn-fantasy-web"
-    assert headers["user-agent"].startswith("Mozilla/5.0 (")
-    assert "Chrome/" in headers["user-agent"]
+    assert headers["user-agent"].startswith("python-httpx/")
     assert headers["cookie"] == f"SWID={SWID}; espn_s2={ESPN_S2}"
 
     assert set(headers.keys()) - TRANSPORT_OWNED_HEADERS == {

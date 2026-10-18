@@ -21,9 +21,8 @@ type GameStage = Literal["pre", "in", "post"]
 
 
 def open_site_client() -> httpx.AsyncClient:
-    """A client for the Site host. It refuses the browser `User-Agent` the
-    league reads send through this library, and serves the library's own, so
-    this sends that, and no credentials, which the host does not need."""
+    """A client for the Site host, with no credentials, which the host does
+    not need."""
     return httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=5.0))
 
 
