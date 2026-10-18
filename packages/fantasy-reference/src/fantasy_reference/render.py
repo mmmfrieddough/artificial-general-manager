@@ -547,12 +547,10 @@ def _figures(
             "Recent": _NOT_READ,
         }
     current = player.weekly_result(season=season, scoring_period=scoring_period)
-    # ESPN fills the window from last season where this one has too few weeks,
-    # and those games describe a player who may since have changed team or role.
     scored = [
         f"p{line.surface.scoring_period} {_points(line.points)}"
         for line in player.recent_results(season=season, scoring_period=scoring_period)
-        if line.points is not None and line.surface.season == season
+        if line.points is not None
     ]
     return {
         "Pregame proj": _projection(

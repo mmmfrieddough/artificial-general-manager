@@ -240,26 +240,17 @@ def test_recent_results_reach_back_no_further_than_this_season() -> None:
         played,
         surface=replace(played.surface, season=sample_league.SEASON - 1),
     )
+
+    def reaching_back(one: Player) -> Player:
+        kept = (
+            one.stats
+            if one.name == "Starting Quarterback"
+            else tuple(line for line in one.stats if not line.surface.is_weekly_result)
+        )
+        return replace(one, stats=(*kept, last_season))
+
     reached_back = replace(
-        turn.figures,
-        players=tuple(
-            replace(
-                one,
-                stats=(
-                    (*one.stats, last_season)
-                    if one.name == "Starting Quarterback"
-                    else (
-                        *(
-                            line
-                            for line in one.stats
-                            if not line.surface.is_weekly_result
-                        ),
-                        last_season,
-                    )
-                ),
-            )
-            for one in turn.figures.players
-        ),
+        turn.figures, players=tuple(map(reaching_back, turn.figures.players))
     )
 
     text = render(replace(turn, figures=reached_back))
