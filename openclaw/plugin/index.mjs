@@ -57,10 +57,9 @@ export default {
     // before each model call, so every call after a tool result carries the same
     // snapshot. The command resolves from the Gateway's PATH.
     //
-    // Appended to the system prompt after the approvals, rather than to the
-    // turn's message: the provider reads cache back only to the end of an
-    // earlier request sent whole, and a block that leaves its message once the
-    // turn ends makes every earlier request differ from the next turn's.
+    // System context, after the approvals: the provider reads its cache back
+    // only to the end of an earlier request the new one begins with whole, so
+    // the reference sits where every earlier request also had it.
     api.on(
       "before_prompt_build",
       async () => ({

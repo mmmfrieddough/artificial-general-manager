@@ -142,8 +142,8 @@ otherwise pass unnoticed:
   while leaving the file on disk intact, so the artifact and its source look
   identical and the agent quietly loses memory, policy, or mechanics;
 - **every component in the `docs/context-plan.md` §3 inventory is present**,
-  and the current fantasy reference appears after completed history rather
-  than nowhere;
+  and the current fantasy reference appears at the end of the system prompt
+  rather than nowhere;
 - **the measured total sits within the route's effective budget**, recorded
   against the estimate it replaces;
 - **no credential value or fragment appears anywhere in the assembled text.**

@@ -31,10 +31,10 @@ REDACTED = {
 }
 
 # Past the plugin's synchronous blocks, the system prompt carries the release's
-# framing of two plugin sections, a few hundred characters, and then the
-# reference, which runs to thousands for any league. The notice that stands in
-# for a reference that could not be had is shorter than this, so it reads as
-# the reference not arriving.
+# framing of its sections, a couple of hundred characters, and the reference,
+# which runs to thousands for any league. The notice that stands in for a
+# reference that could not be had is shorter than this, so it reads as the
+# reference not arriving.
 REFERENCE_MIN_CHARS = 1_000
 
 
@@ -320,6 +320,7 @@ def _components(
     report: dict[str, Any],
     files: list[InjectedFile],
     contributed: int,
+    expected: int,
     trigger_chars: int | None,
 ) -> list[Component]:
     system_prompt_chars = report["systemPrompt"]["chars"]
@@ -334,7 +335,10 @@ def _components(
         Component(
             "platform material and framing", system_prompt_chars - injected - skills
         ),
-        Component("plugin system context", contributed),
+        Component("plugin system context", min(contributed, expected)),
+        Component(
+            "current fantasy reference, with framing", max(contributed - expected, 0)
+        ),
     ]
     for entry in files:
         if entry.reported["missing"]:
@@ -606,7 +610,14 @@ def main() -> int:
         cut,
         trigger_recorded,
         budget,
-        _components(compiled, report, files, contributed, trigger_chars),
+        _components(
+            compiled,
+            report,
+            files,
+            contributed,
+            arguments.plugin_system_chars,
+            trigger_chars,
+        ),
         files,
         measured,
         assertions,

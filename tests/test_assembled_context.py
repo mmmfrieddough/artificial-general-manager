@@ -457,6 +457,7 @@ def test_a_prepended_handbook_passes_and_is_measured(
     assert result.returncode == 0, result.stdout + result.stderr
     assert "PASS the plugin's system context reached the prompt" in result.stdout
     assert "| plugin system context |" in result.stdout
+    assert "| current fantasy reference, with framing |" in result.stdout
 
 
 def test_a_file_the_deployment_installs_and_the_assembly_missed_fails(
@@ -535,6 +536,19 @@ def test_a_reference_past_the_record_limit_passes_on_its_count(
         "PASS the current fantasy reference reached the system prompt" in result.stdout
     )
     assert REFERENCE not in output.read_text(encoding="utf-8")
+
+
+def test_a_trigger_past_the_record_limit_is_measured_on_its_count(
+    tmp_path: Path,
+) -> None:
+    """A long message from the owner takes the trigger past the same limit,
+    which is the record rather than a broken one.
+    """
+    result = _emit(_state(tmp_path, cut_field="prompt"), tmp_path / "artifact.md")
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "| current trigger |" in result.stdout
+    assert "NOT ESTABLISHED no credential value or fragment" in result.stdout
 
 
 def test_a_redacted_trigger_leaves_the_reference_reading(tmp_path: Path) -> None:

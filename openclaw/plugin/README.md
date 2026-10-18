@@ -91,13 +91,13 @@ behind it. The deploy's context probe is what notices: it asserts that the
 compiled system prompt exceeds the runtime's own accounting of it by at least
 what `index.mjs` reports. `infra/assembled-context/README.md` covers that
 reading and what it cannot establish. That subtraction is one figure for every
-plugin contribution, so a second one belongs in what `index.mjs` prints rather
-than in a second number to compare against. The reference is not system
-context, and the probe holds it separately, against the owner's words the
-runtime records beside the trigger. The reference handler does not fail open:
-a `fantasy-reference` missing from the Gateway's PATH leaves the notice instead,
-logged with `spawn fantasy-reference ENOENT`, and the probe sees that notice
-arrive as it would the reference.
+plugin contribution, so a further synchronous one belongs in what `index.mjs`
+prints rather than in a second number to compare against. The reference is the
+one contribution it leaves out, and the probe requires the subtraction to
+exceed what `index.mjs` prints by at least a thousand characters. The reference
+handler does not fail open: a `fantasy-reference` missing from the Gateway's
+PATH leaves the notice instead, logged with `spawn fantasy-reference ENOENT`,
+and the notice is short enough that the probe fails on it.
 
 **The agent reaches a module only by name.** It cannot list a directory, so the
 list in the deployed operating contract is its whole route. Given a name that is
@@ -161,6 +161,6 @@ nothing installs any here.
 The Gateway does not run the files it finds there. It copies the plugin's own
 directory aside and runs the copy, which holds nothing from `knowledge/`, so a
 path worked out from the module's own location reads nothing on a Gateway turn
-while `node index.mjs` from a checkout still reads everything. The hook finds
+while `node index.mjs <workspace>` from a checkout still reads everything. The hook finds
 the repository from the directory the Gateway says it loaded the plugin from
 instead.
