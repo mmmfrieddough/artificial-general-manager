@@ -650,9 +650,6 @@ def _log(tmp_path: Path, *lines: tuple[float, str]) -> Path:
 def test_plugin_failures_the_gateway_logged_this_hour_are_alarmed_on(
     collect: ModuleType, tmp_path: Path
 ) -> None:
-    """The release runs a turn without a handler that failed, and the plugin
-    hands the agent a notice in place of a reference it could not build. The
-    gateway's log is the only record of either."""
     dropped = (
         "[plugins] [hooks] before_prompt_build handler from agm-context failed:"
         " EISDIR: illegal operation on a directory, read"

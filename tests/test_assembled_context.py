@@ -417,9 +417,6 @@ def test_a_short_file_fails_even_where_the_prompt_was_not_recorded(
 def test_plugin_hooks_that_never_ran_fail(
     tmp_path: Path, cut_field: str | None
 ) -> None:
-    """A Gateway that never starts the plugin's hooks reports the plugin enabled
-    and logs nothing, and every turn completes without what it adds.
-    """
     state = _state(tmp_path, reference="", cut_field=cut_field)
 
     result = _emit(state, tmp_path / "artifact.md")

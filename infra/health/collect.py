@@ -61,17 +61,15 @@ looks like for a few seconds, and a deploy restarts the gateway."""
 DROPPED_HANDLER = "handler from agm-context failed"
 """What the gateway logs when one of the context plugin's handlers throws or
 overruns its time budget. The release carries on without that handler's
-result, which for a handler building the prompt is a turn without what it adds,
-and this line is the only record of it."""
+result and records nothing else."""
 
 MISSING_REFERENCE = "agm-context: no current fantasy reference this turn"
 """What the plugin logs when the reference could not be built and its notice
 went to the agent in its place."""
 
 PLUGIN_WINDOW = 3600.0
-"""Seconds one logged plugin failure keeps the check failing. Nothing else
-records it, so a single turn's failure pages, and the alarm clears itself an
-hour later."""
+"""Seconds one logged plugin failure keeps the check failing. Nothing marks a
+failure handled, so the alarm clears only by the failure aging out."""
 
 LOG_TAIL = 4 * 1024 * 1024
 """Bytes read from the end of the gateway's log, many hours of its normal
