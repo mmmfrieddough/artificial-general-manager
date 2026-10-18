@@ -60,8 +60,9 @@ looks like for a few seconds, and a deploy restarts the gateway."""
 
 DROPPED_HANDLER = "handler from agm-context failed"
 """What the gateway logs when one of the context plugin's handlers throws or
-overruns its time budget. The release then runs the turn without that
-handler's contribution, and this line is the only record of it."""
+overruns its time budget. The release carries on without that handler's
+result, which for a handler building the prompt is a turn without what it adds,
+and this line is the only record of it."""
 
 MISSING_REFERENCE = "agm-context: no current fantasy reference this turn"
 """What the plugin logs when the reference could not be built and its notice
@@ -607,9 +608,8 @@ def plugin_failures(facts: Facts) -> list[str]:
     if plugin.dropped:
         since = _duration(facts.collected_at - max(plugin.dropped))
         reasons.append(
-            f"a context plugin handler failed on {len(plugin.dropped)} turn(s) in"
-            f" the last hour, the latest {since} ago, and those turns ran without"
-            f" what it adds: {remedy}"
+            f"a context plugin handler failed {len(plugin.dropped)} time(s) in the"
+            f" last hour, the latest {since} ago: {remedy}"
         )
     if plugin.missing:
         since = _duration(facts.collected_at - max(plugin.missing))
@@ -746,7 +746,7 @@ def _plugin_line(plugin: PluginLog) -> str:
     if not plugin.dropped and not plugin.missing:
         return "plugin: no failure in the last hour"
     return (
-        f"plugin: {len(plugin.dropped)} dropped handler(s),"
+        f"plugin: {len(plugin.dropped)} failed handler(s),"
         f" {len(plugin.missing)} missing reference(s) in the last hour"
     )
 

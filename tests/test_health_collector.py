@@ -676,15 +676,15 @@ def test_plugin_failures_the_gateway_logged_this_hour_are_alarmed_on(
     remedy = f"read the gateway's log on the host at {log} for why"
     assert reasons == [
         (
-            "a context plugin handler failed on 1 turn(s) in the last hour, the"
-            f" latest 10m ago, and those turns ran without what it adds: {remedy}"
+            "a context plugin handler failed 1 time(s) in the last hour, the"
+            f" latest 10m ago: {remedy}"
         ),
         (
             "the fantasy reference could not be built for 1 turn(s) in the last"
             f" hour, the latest 5m ago: {remedy}"
         ),
     ]
-    assert "plugin: 1 dropped handler(s), 1 missing reference(s)" in body
+    assert "plugin: 1 failed handler(s), 1 missing reference(s)" in body
     assert "ENOENT" not in body and "EISDIR" not in body
 
 
@@ -700,3 +700,17 @@ def test_a_quiet_hour_and_an_unread_log_say_so(
     reasons = collect.failures(_facts(collect, plugin=missing))
     assert len(reasons) == 1
     assert reasons[0].startswith("the collector could not read the gateway's log")
+
+
+def test_the_gateway_log_named_on_the_command_line_is_the_one_read(
+    collect: ModuleType, home: None, tmp_path: Path
+) -> None:
+    """Without the log there is no plugin line and no plugin alarm, so an
+    argument that stopped reaching the facts would read as a quiet hour."""
+    log = _log(tmp_path, (NOW, "[gateway] ready"))
+
+    facts = collect.collect(
+        state_dir=tmp_path, units=[], config=None, gateway_unit=None, gateway_log=log
+    )
+
+    assert facts.plugin is not None and facts.plugin.path == log

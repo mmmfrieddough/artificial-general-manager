@@ -437,7 +437,10 @@ def test_a_prepended_handbook_passes_and_is_measured(
     """
     handbook = "# ESPN mechanics\n" + "Rules the agent needs.\n" * 200
     state = _state(
-        tmp_path, prepended=f"---\n\n{handbook}\n\n---\n\n", cut_field=cut_field
+        tmp_path,
+        prepended=f"---\n\n{handbook}\n\n---\n\n",
+        reference="",
+        cut_field=cut_field,
     )
 
     result = _emit(state, tmp_path / "artifact.md")

@@ -47,7 +47,7 @@ quiet: quiet is normal on a bye and in February.
 | the reconciliation wake is overdue | an hour past its configured cadence, measured from the later of its last run the scheduler recorded as `ok` and the gateway's own start | read the gateway's journal, then restart it or redeploy |
 | the collector cannot read the wake's run record | any error opening or querying it | read the collector's journal, then redeploy |
 | the agent holds no model credential | no profile for the configured provider, or no auth store, once a wake has been owed since the gateway started. The deploy adopts the seed while the gateway is stopped, and its probe turn is what reports a seed it could not adopt, so this waits rather than repeating that report | redeploy, which seeds one; if it stays absent, replace `CODEX_AUTH_JSON` and deploy again |
-| a context plugin handler failed | the gateway logged one in the last hour. The release then ran that turn without what the handler adds, and writes nothing else about it | read the gateway's log for why, then fix what it names |
+| a context plugin handler failed | the gateway logged one in the last hour. A handler building the prompt that fails leaves that turn without what it adds, and the release writes nothing else about it | read the gateway's log for which and why, then fix what it names |
 | the fantasy reference could not be built | the plugin logged its notice in the last hour, which the agent received in place of the reference | read the gateway's log for why |
 | the collector cannot read the gateway's log | any error opening it | check the path the timer passes and that the gateway's user can read it, then redeploy |
 | the collector cannot read the auth store | any error opening or querying it | read the collector's journal, then redeploy. Never the remedy above: the credential may be perfectly good |
@@ -161,4 +161,5 @@ With no `--unit` it asks systemd nothing, so that runs anywhere. With no
 `--config` no wake, no model, and no channel is configured as far as it knows,
 so all three go unreported and unalarmed rather than reading as missing. The
 credential alarm in particular would otherwise print a remedy that removes a
-working credential, for a flag that is optional.
+working credential, for a flag that is optional. With no `--gateway-log` it
+reads no log, and neither plugin alarm nor the `plugin:` line appears.
