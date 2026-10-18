@@ -462,16 +462,20 @@ def claim(
     status: str,
     filed: datetime = FILED,
     resolves: str | None = None,
+    drop: int | None = None,
+    order: int | None = None,
 ) -> dict[str, Any]:
     """One waiver claim, as ESPN carries it in either transaction view.
 
     `resolves` makes it the record a run or a cancellation writes instead: a
     fresh claim record naming the one it answers, since resolving a claim never
-    touches the claim itself.
+    touches the claim itself. `order` is the claim's place among its team's
+    own, which ESPN fills in only where the teams are read beside it.
     """
     return {
         "id": transaction_id,
         **({} if resolves is None else {"relatedTransactionId": resolves}),
+        **({} if order is None else {"subOrder": order}),
         "teamId": team_id,
         "memberId": SWID,
         "type": "WAIVER",
@@ -489,9 +493,28 @@ def claim(
                 "toTeamId": team_id,
                 "fromLineupSlotId": -1,
                 "toLineupSlotId": BENCH,
-            }
+            },
+            *(
+                []
+                if drop is None
+                else [
+                    {
+                        "playerId": drop,
+                        "type": "DROP",
+                        "fromTeamId": team_id,
+                        "toTeamId": 0,
+                        "fromLineupSlotId": BENCH,
+                        "toLineupSlotId": -1,
+                    }
+                ]
+            ),
         ],
     }
+
+
+def on_waivers(entry: dict[str, Any], *, clears_at: datetime) -> dict[str, Any]:
+    """A pool entry nobody holds, waiting on the run that clears him."""
+    return entry | {"status": "WAIVERS", "waiverProcessDate": _epoch_millis(clears_at)}
 
 
 PENDING: list[dict[str, Any]] = []
@@ -614,6 +637,10 @@ def handler(league: dict[str, Any] | None = None) -> Any:
             )
         if "mDraftDetail" in views:
             return httpx.Response(200, json=body | draft_body())
+        # A claim order is read with the teams view beside the pending one, so
+        # this has to match before the teams view below does.
+        if "mPendingTransactions" in views:
+            return httpx.Response(200, json={"pendingTransactions": PENDING})
         # The draft board is read with this same view against a team address,
         # so matching on the view alone would answer it with the league's teams
         # instead of letting the guard below report an unserved read.
@@ -621,8 +648,6 @@ def handler(league: dict[str, Any] | None = None) -> Any:
             return httpx.Response(200, json=teams_body())
         if "mTransactions2" in views:
             return httpx.Response(200, json={"transactions": HISTORY})
-        if "mPendingTransactions" in views:
-            return httpx.Response(200, json={"pendingTransactions": PENDING})
         if "mMatchupScore" in views:
             return httpx.Response(200, json=schedule_body())
         if "mSettings" in views:

@@ -65,6 +65,7 @@
             "fantasy_simulate_roster_change",
             "fantasy_validate_transaction",
             "fantasy_calculate_waiver_priority_context",
+            "fantasy_compile_claims",
             "fantasy_calculate_fab_context",
             "fantasy_calculate_roster_surplus",
             "fantasy_evaluate_trade",
