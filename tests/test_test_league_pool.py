@@ -81,3 +81,8 @@ def test_a_claim_needs_a_checkout(config: Path, tmp_path: Path) -> None:
     refused = pool(config, loose, "claim")
     assert refused.returncode != 0
     assert "no git checkout" in refused.stderr
+
+
+def test_an_empty_claim_holds_nothing(config: Path, tmp_path: Path) -> None:
+    (config / "agm" / "test-leagues" / "1.claim").write_text("")
+    assert pool(config, checkout(tmp_path, "next"), "claim").stdout == "111\n"

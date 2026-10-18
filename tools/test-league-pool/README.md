@@ -28,12 +28,15 @@ and §3.6 record it:
    fifteen minutes out. ESPN answers success even when it keeps a schedule the
    league already had, so the time printed is the one read back.
 
-An autopick draft needs every team owned: a league with an unowned team loses
-its schedule rather than drafting. Four teams drafted in under four minutes.
+If any step after creation fails, the league is deleted rather than left
+holding the next league's name outside the pool. An autopick draft needs every
+team owned: in a league with an unowned team, one lost its schedule at its start
+rather than drafting (`docs/research/espn-rule-probes.md` §4). Four teams drafted
+in under four minutes.
 
 ## The claim files
 
-A claim is created with `O_EXCL`, so of two checkouts claiming one league at
-once exactly one succeeds. A claim whose checkout directory is gone counts as
-free, and is cleared by renaming it aside first, so two claimers clearing the
-same stale claim cannot both go on to take it.
+Every claim, release, and creation holds an exclusive lock on the pool
+directory's `.lock` file, so two checkouts never act on the same reading of the
+pool. A claim file naming a directory that no longer exists, or naming nothing,
+counts as free.

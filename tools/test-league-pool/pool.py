@@ -8,6 +8,7 @@ does, so removing a worktree releases its league.
 """
 
 import argparse
+import fcntl
 import json
 import os
 import subprocess
@@ -16,6 +17,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 GAME = "apis/v3/games/ffl"
@@ -46,6 +49,15 @@ def pool() -> dict[int, str]:
     return dict(sorted(leagues.items()))
 
 
+@contextmanager
+def locked() -> Iterator[None]:
+    """Every change to the pool, so two checkouts never act on one reading of it."""
+    pool_dir().mkdir(parents=True, exist_ok=True)
+    with (pool_dir() / ".lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def claim_path(number: int) -> Path:
     return pool_dir() / f"{number}.claim"
 
@@ -56,7 +68,7 @@ def holder(number: int) -> str | None:
         checkout = claim_path(number).read_text().strip()
     except FileNotFoundError:
         return None
-    return checkout if Path(checkout).is_dir() else None
+    return checkout if checkout and Path(checkout).is_dir() else None
 
 
 def held_by(checkout: str) -> int | None:
@@ -65,25 +77,9 @@ def held_by(checkout: str) -> int | None:
 
 def take(number: int, checkout: str) -> bool:
     """Claim a league for `checkout` unless a checkout that still exists holds it."""
-    path = claim_path(number)
-    if path.exists():
-        if holder(number) is not None:
-            return False
-        # Its checkout is gone, so the claim lapsed with it. Only one of two
-        # checkouts racing to clear it wins the rename.
-        stale = path.with_name(f"{path.name}.{os.getpid()}.stale")
-        try:
-            path.rename(stale)
-        except FileNotFoundError:
-            pass
-        else:
-            stale.unlink()
-    try:
-        descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
-    except FileExistsError:
+    if holder(number) is not None:
         return False
-    with os.fdopen(descriptor, "w") as claim:
-        claim.write(checkout + "\n")
+    claim_path(number).write_text(checkout + "\n")
     return True
 
 
@@ -174,6 +170,41 @@ def request(role: str, method: str, url: str, body: object = None) -> object:
     raise AssertionError("unreachable")
 
 
+def fill_and_schedule(created: dict, reads: str, writes: str, size: int) -> int:
+    """Fill a new league's teams and schedule its autopick draft, returning when."""
+    league = created["id"]
+    invite = next(
+        invite["id"]
+        for invite in created["invited"]
+        if invite["inviteType"] == "COPY_TO_CLIPBOARD" and not invite["isDeleted"]
+    )
+    for role in ["MANAGER"] + ["THIRD"] * (size - 2):
+        # ESPN refuses the SWID's braces unencoded, with an empty 400.
+        member = urllib.parse.quote(os.environ[f"AGM_TEST_{role}_SWID"], safe="")
+        request(
+            role,
+            "POST",
+            f"{writes}/{league}/invites/{invite}?memberId={member}&join=true",
+            {"id": invite, "teamId": -1},
+        )
+    lead = int(time.time()) + SCHEDULE_LEAD
+    draft = (lead // QUARTER_HOUR + 1) * QUARTER_HOUR
+    request(
+        "COMMISSIONER",
+        "POST",
+        f"{writes}/{league}/settings",
+        {"draftSettings": {"type": "AUTOPICK", "date": draft * 1000}},
+    )
+    read = request("COMMISSIONER", "GET", f"{reads}/{league}?view=mSettings")
+    assert isinstance(read, dict)
+    settings = read["settings"]["draftSettings"]
+    if not read["status"]["isFull"]:
+        sys.exit("not every team in the new league filled")
+    if settings.get("type") != "AUTOPICK" or settings.get("date") is None:
+        sys.exit("ESPN holds no autopick draft schedule for the new league")
+    return int(settings["date"]) // 1000
+
+
 def create(size: int) -> None:
     """Create the next league in the pool, fill every team, and schedule its draft.
 
@@ -206,38 +237,15 @@ def create(size: int) -> None:
     )
     assert isinstance(created, dict)
     league = str(created["id"])
-    invite = next(
-        invite["id"]
-        for invite in created["invited"]
-        if invite["inviteType"] == "COPY_TO_CLIPBOARD" and not invite["isDeleted"]
-    )
-    for role in ["MANAGER"] + ["THIRD"] * (size - 2):
-        # ESPN refuses the SWID's braces unencoded, with an empty 400.
-        member = urllib.parse.quote(os.environ[f"AGM_TEST_{role}_SWID"], safe="")
-        request(
-            role,
-            "POST",
-            f"{writes}/{league}/invites/{invite}?memberId={member}&join=true",
-            {"id": invite, "teamId": -1},
-        )
-    lead = int(time.time()) + SCHEDULE_LEAD
-    draft = (lead // QUARTER_HOUR + 1) * QUARTER_HOUR
-    request(
-        "COMMISSIONER",
-        "POST",
-        f"{writes}/{league}/settings",
-        {"draftSettings": {"type": "AUTOPICK", "date": draft * 1000}},
-    )
-    read = request("COMMISSIONER", "GET", f"{reads}/{league}?view=mSettings")
-    assert isinstance(read, dict)
-    if not read["status"]["isFull"]:
-        sys.exit(f"created league {league}, but not every team filled")
-    scheduled = read["settings"]["draftSettings"].get("date")
-    if scheduled is None:
-        sys.exit(f"created league {league}, but ESPN holds no draft schedule for it")
-    pool_dir().mkdir(parents=True, exist_ok=True)
+    try:
+        scheduled = fill_and_schedule(created, reads, writes, size)
+    except BaseException:
+        # Left in place it would hold the next league's name outside the pool.
+        request("COMMISSIONER", "DELETE", f"{writes}/{league}")
+        raise
+    claim_path(number).unlink(missing_ok=True)
     (pool_dir() / str(number)).write_text(league + "\n")
-    at = time.strftime("%I:%M %p %Z", time.localtime(scheduled / 1000))
+    at = time.strftime("%I:%M %p %Z", time.localtime(scheduled))
     print(f"added {NAME.format(number)}, {league}, which drafts itself at {at}")
 
 
@@ -255,20 +263,21 @@ def main() -> None:
     creating.add_argument("size", nargs="?", type=int, default=4, help="its team count")
     arguments = parser.parse_args()
     checkout = checkout_of(arguments.checkout)
-    if arguments.command == "create":
-        create(arguments.size)
-    elif arguments.command in ("claim", "release"):
-        if checkout is None:
-            sys.exit(
-                f"{arguments.checkout} is in no git checkout; a test league is "
-                "claimed for a checkout and released when it is removed"
-            )
-        if arguments.command == "claim":
+    if arguments.command in (None, "status"):
+        status(checkout)
+        return
+    if arguments.command != "create" and checkout is None:
+        sys.exit(
+            f"{arguments.checkout} is in no git checkout; a test league is "
+            "claimed for a checkout and released when it is removed"
+        )
+    with locked():
+        if arguments.command == "create":
+            create(arguments.size)
+        elif arguments.command == "claim":
             claim(checkout, arguments.number)
         else:
             release(checkout)
-    else:
-        status(checkout)
 
 
 if __name__ == "__main__":
