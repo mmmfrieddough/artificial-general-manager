@@ -1970,8 +1970,8 @@ one item for MoveType: ADD."
 
 **Not observed:** the order among slots other than a position's own and the
 flex, such as RB/WR, WR/TE and OP; a trade executing at the overnight run that
-opens a period, which T5 will do after this record; and whether ESPN's own web
-client sends a destination slot at all.
+opens a period, where T5 was left in review; and whether ESPN's own web client
+sends a destination slot at all.
 
 ## 8. The activity feed
 

@@ -172,10 +172,10 @@ def enumerate_trade_packages(
 
     `arrivals` carries every player a package could move, on the bench, where
     each starts from before the roster receiving him seats him, and
-    `horizon.arriving` the same players as the weeks ahead find them. `capacity` is how many places
-    a roster carries and `trades_close` the instant the league stops accepting
-    trades, compared against `now` directly, so both are aware or both are
-    naive.
+    `horizon.arriving` the same players as the weeks ahead find them.
+    `capacity` is how many places a roster carries and `trades_close` the
+    instant the league stops accepting trades, compared against `now`
+    directly, so both are aware or both are naive.
 
     Each side offers only players at a position the other is thin at, which is
     the survey's reading of where a roster is vulnerable rather than a guess

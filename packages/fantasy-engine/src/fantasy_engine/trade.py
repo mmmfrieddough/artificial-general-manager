@@ -351,12 +351,14 @@ def evaluate_trade(
         coverage: tuple[CoverageChange, ...] = ()
         if check.legal:
             gone = team.sends | team.drops
-            arriving = sorted(other.sends | team.adds)
+            # The platform seats arrivals in the order the offer lists them,
+            # which nothing has fixed while a trade is only being priced.
+            arriving = sorted(other.sends)
             lineup, gain = price_exchange(
                 team.players,
                 current.total_points,
                 gone=gone,
-                arriving=[pool[player_id] for player_id in sorted(other.sends)],
+                arriving=[pool[player_id] for player_id in arriving],
                 added=[pool[player_id] for player_id in sorted(team.adds)],
                 starting_slots=starting_slots,
                 now=now,
@@ -366,7 +368,7 @@ def evaluate_trade(
                 [player for player in team.coverage if player.player_id not in gone]
                 + [
                     covering[player_id]
-                    for player_id in arriving
+                    for player_id in sorted(other.sends | team.adds)
                     if player_id in covering
                 ],
                 horizon,
@@ -399,7 +401,7 @@ def price_exchange(
 ) -> tuple[OptimalLineup, float | None]:
     """The best lineup an exchange leaves this side, and what it gains by it.
 
-    `arriving` is who the trade brings, in the order the offer lists them, and
+    `arriving` is who the trade brings, in the order they are seated, and
     `added` who joins beside it from outside. `current` is what the best lineup
     this side can set now is projected for. Both are read on `total_points`,
     the whole projected total, rather than on the seat-level figures beside it,
@@ -436,8 +438,9 @@ def seat_arrivals(
     he arrived with, the bench, where none is. They are seated one at a time
     in the order given, so a second arrival finds the slot the first one took.
     Among open slots the lowest id is taken, which puts a receiver in an open
-    WR slot ahead of an open flex as ESPN does. Injured reserve is not a
-    starting slot, so nobody arrives in it.
+    WR slot ahead of an open flex as ESPN does; between the narrower shared
+    slots, such as RB/WR or WR/TE, the platform has not been seen choosing.
+    Injured reserve is not a starting slot, so nobody arrives in it.
     """
     held = Counter(player.slot for player in staying)
     open_seats = {slot: count - held[slot] for slot, count in starting_slots.items()}
