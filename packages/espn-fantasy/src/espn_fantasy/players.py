@@ -214,19 +214,20 @@ class Player:
     def recent_results(
         self, *, season: int, scoring_period: int
     ) -> tuple[StatLine, ...]:
-        """Weekly results before the week named, most recent first, across
-        whatever seasons ESPN reached back into to fill the window."""
+        """This season's weekly results before the week named, most recent first.
+
+        ESPN fills its window from last season where this one has too few
+        weeks, and those games describe a player who may since have changed
+        team or role.
+        """
         weekly = [
             line
             for line in self.stats
             if line.surface.is_weekly_result
-            and (line.surface.season, line.surface.scoring_period or 0)
-            < (season, scoring_period)
+            and line.surface.season == season
+            and (line.surface.scoring_period or 0) < scoring_period
         ]
-        weekly.sort(
-            key=lambda line: (line.surface.season, line.surface.scoring_period or 0),
-            reverse=True,
-        )
+        weekly.sort(key=lambda line: line.surface.scoring_period or 0, reverse=True)
         return tuple(weekly)
 
 

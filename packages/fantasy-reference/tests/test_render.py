@@ -232,6 +232,34 @@ def test_a_week_with_no_figure_is_left_out_rather_than_scored_as_zero() -> None:
     assert "p1" not in text
 
 
+def test_recent_results_reach_back_no_further_than_this_season() -> None:
+    turn = snapshot()
+    assert turn.figures is not None
+    played = sample_league.weekly_line(StatKind.ACTUAL, 17, 20.9)
+    last_season = replace(
+        played,
+        surface=replace(played.surface, season=sample_league.SEASON - 1),
+    )
+
+    def reaching_back(one: Player) -> Player:
+        kept = (
+            one.stats
+            if one.name == "Starting Quarterback"
+            else tuple(line for line in one.stats if not line.surface.is_weekly_result)
+        )
+        return replace(one, stats=(*kept, last_season))
+
+    reached_back = replace(
+        turn.figures, players=tuple(map(reaching_back, turn.figures.players))
+    )
+
+    text = render(replace(turn, figures=reached_back))
+
+    assert _player(text, "Starting Quarterback")["Recent"] == "p2 21.0"
+    assert _player(text, "Benched Receiver")["Recent"] == "none"
+    assert "20.9" not in text
+
+
 def test_players_carry_their_game_their_bye_and_their_designation() -> None:
     text = render(snapshot())
     quarterback = _player(text, "Starting Quarterback")
