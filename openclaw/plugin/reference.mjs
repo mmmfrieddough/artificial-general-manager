@@ -16,7 +16,8 @@ export function unavailable(reason) {
 }
 
 // `render(timeoutMs)` resolves to the renderer's output, and rejects once it
-// has run past `timeoutMs` or failed.
+// fails or runs past `timeoutMs`, setting `killed` in the latter case as
+// `execFile` does.
 export async function referenceContext(render, logger) {
   try {
     return (await render(REFERENCE_BUDGET_MS - NOTICE_MARGIN_MS)).stdout;

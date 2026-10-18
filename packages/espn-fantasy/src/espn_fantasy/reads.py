@@ -550,6 +550,8 @@ async def _held_activity_since(
         # whatever the topics posted between them pushed past its offset.
         max_age = min(max_age, answer.age)
         page = _parsed(ACTIVITY, answer.payload, _raw_topics)
+        # A topic filed while paging shifts the next page by one, repeating
+        # the last topic of this one.
         before = len(read)
         read |= {topic["id"]: topic for topic in page}
         if len(page) < DEFAULT_ACTIVITY_LIMIT:
@@ -559,8 +561,6 @@ async def _held_activity_since(
         if joins is not None and known.topics.get(oldest["id"]) == oldest:
             covered_from = joins
             break
-        # A topic filed while paging shifts the next page by one, repeating
-        # the last topic of this one.
         if len(read) == before or _posted(oldest) < reach:
             covered_from = min(_posted(topic) for topic in read.values())
             break

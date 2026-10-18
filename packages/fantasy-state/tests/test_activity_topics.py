@@ -42,8 +42,6 @@ def test_topics_and_their_coverage_reach_another_process(tmp_path: Path) -> None
 
 
 def test_another_season_league_or_team_shares_nothing(tmp_path: Path) -> None:
-    """An offer reaches only its two teams, so what one team read is not
-    another's to be shown."""
     path = tmp_path / "state.sqlite3"
     store = open_activity_topic_store(path, team_id=4)
     store.hold(season=2026, league_id=1, topics=[_topic("a")], covered_from=COVERED)

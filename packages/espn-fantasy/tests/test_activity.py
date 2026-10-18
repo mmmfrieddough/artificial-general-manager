@@ -252,9 +252,6 @@ async def test_a_window_reaching_past_what_is_held_is_read_back_to_its_start() -
 
 
 async def test_a_later_page_is_never_older_than_the_page_before_it() -> None:
-    """A page stored earlier than the fresh one ahead of it misses the topics
-    that newer posts pushed past its offset, and the store would hold that gap
-    as read."""
     older = [
         topic_body(f"topic-{index}", messages=[]) | {"date": HAPPENED_AT - index * DAY}
         for index in range(60)

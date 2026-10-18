@@ -108,8 +108,8 @@ megabytes of it. Who holds each player is read with the turn's own figures."""
 
 BUDGET = 10.0
 """Seconds the sources are given before whatever has not answered is shown from
-what was stored, or left out. The hook waiting for the reference gives up at
-fifteen, and starting the process and rendering take part of the rest."""
+what was stored, or left out. The process running this is stopped at fourteen,
+and starting it and rendering take part of the rest."""
 
 STORED_GRACE = 1.0
 """Seconds past the budget allowed, across the whole turn, for answers already
