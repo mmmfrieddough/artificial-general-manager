@@ -107,7 +107,14 @@ def _text(value: str) -> str:
 
 
 def _when(moment: datetime) -> str:
-    return moment.astimezone(UTC).strftime("%a %Y-%m-%d %H:%M")
+    """A time still to come, with its weekday, which is how a football week is
+    planned around."""
+    return moment.astimezone(UTC).strftime("%a %m-%d %H:%M")
+
+
+def _at(moment: datetime) -> str:
+    """A time something happened."""
+    return moment.astimezone(UTC).strftime("%m-%d %H:%M")
 
 
 def _points(value: float) -> str:
@@ -134,9 +141,9 @@ def _table(rows: Sequence[Mapping[str, str | None]]) -> list[str]:
         return []
     shown = [column for column in rows[0] if any(row[column] for row in rows)]
     return [
-        " | ".join(shown),
+        "|".join(shown),
         *(
-            " | ".join((row[column] or _NONE).replace("|", "/") for column in shown)
+            "|".join((row[column] or _NONE).replace("|", "/") for column in shown)
             for row in rows
         ),
     ]
@@ -530,7 +537,7 @@ def _projection(
     figure = _points(line.points)
     if changed_at is None:
         return figure
-    return f"{figure}, first seen here {_when(changed_at)}"
+    return f"{figure}, first seen here {_at(changed_at)}"
 
 
 def _figures(
@@ -774,7 +781,7 @@ def _transaction_row(
     return {
         "Stage": transaction.stage,
         "Filed by": _team_name(teams, transaction.team_id),
-        "Filed": _when(transaction.proposed_at),
+        "Filed": _at(transaction.proposed_at),
         "Scoring period": str(transaction.scoring_period),
         # Zero is a bid a league with no minimum accepts, so what decides
         # whether to show one is the league's own budget setting rather than
@@ -975,7 +982,7 @@ def _trade_event(
         (vote.at, f"veto vote by {_team_name(teams, vote.team_id)}")
         for vote in activity.veto_votes
     )
-    earlier = ", ".join(f"{label} {_when(moment)}" for moment, label in steps)
+    earlier = ", ".join(f"{label} {_at(moment)}" for moment, label in steps)
     if activity.outcome == "pending" and proposer is not None:
         outcome = "offered"
     else:
@@ -1039,7 +1046,7 @@ def _event_row(
         said = ", ".join(
             _move(item, figures, teams) for item in _moved(happened.record)
         )
-    return {"Time": _when(event.at), "Team": team, "Event": said}
+    return {"Time": _at(event.at), "Team": team, "Event": said}
 
 
 def _tape_block(
@@ -1057,7 +1064,7 @@ def _tape_block(
         " OUTSTANDING TRANSACTIONS, and `espn_get_league_activity` has the rest"
         " and older events. Team is who acted; for a trade, who offered it."
     )
-    lines = [f"MATERIAL EVENTS, since {_when(tape.since)}", scope]
+    lines = [f"MATERIAL EVENTS, since {_at(tape.since)}", scope]
     over = tape.omitted.get(Omission.OVER_CAP, 0)
     if over:
         lines.append(f"Older events not shown, beyond the newest {CAP}: {over}")
@@ -1102,7 +1109,7 @@ def _headline_row(item: Headline) -> dict[str, str | None]:
         named.append(f"{len(item.athletes) - _TAGGED} more")
     return {
         "Published": (
-            "time not given" if item.published_at is None else _when(item.published_at)
+            "time not given" if item.published_at is None else _at(item.published_at)
         ),
         "Headline": _text(item.headline),
         "Clubs": ", ".join(_text(club) for club in item.clubs) or None,
@@ -1171,7 +1178,7 @@ def _moves_block(moves: Sequence[NflTransaction]) -> list[str]:
         if shown:
             rows.append(
                 {
-                    "Day": f"{move.day:%a %Y-%m-%d}",
+                    "Day": f"{move.day:%m-%d}",
                     "Club": _text(move.club),
                     "Moves": _text(" ".join(shown)),
                 }
@@ -1187,8 +1194,8 @@ def _now_block(snapshot: Snapshot) -> list[str]:
     league = snapshot.league
     lines = [
         "NOW",
-        "Time zone: UTC, for every time here",
-        f"Assembled: {_when(snapshot.run_at)}",
+        "Times are UTC, and a date without its year falls in this season.",
+        f"Assembled: {snapshot.run_at.astimezone(UTC):%a %Y-%m-%d %H:%M}",
     ]
     if snapshot.installation is not None:
         lines.extend(

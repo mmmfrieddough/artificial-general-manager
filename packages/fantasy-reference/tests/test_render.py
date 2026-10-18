@@ -71,10 +71,10 @@ def _rows(text: str, heading: str) -> list[dict[str, str]]:
     """The block's table rows, keyed by its header. A table ends its block, so
     every line after the header is a row."""
     lines = _section(text, heading).splitlines()
-    start = next(index for index, line in enumerate(lines) if " | " in line)
-    header = lines[start].split(" | ")
+    start = next(index for index, line in enumerate(lines) if "|" in line)
+    header = lines[start].split("|")
     return [
-        dict(zip(header, line.split(" | "), strict=True)) for line in lines[start + 1 :]
+        dict(zip(header, line.split("|"), strict=True)) for line in lines[start + 1 :]
     ]
 
 
@@ -239,7 +239,7 @@ def test_players_carry_their_game_their_bye_and_their_designation() -> None:
     defence = _player(text, "Bills D/ST")
 
     assert quarterback["NFL team"] == "BUF"
-    assert quarterback["Game"] == "at MIA Sun 2026-09-27 17:00"
+    assert quarterback["Game"] == "at MIA Sun 09-27 17:00"
     assert (receiver["NFL team"], receiver["Game"]) == ("DEN", "on bye")
     designations = [row["ESPN designation"] for row in _rows(text, "YOUR ROSTER")]
     assert "questionable" in designations
@@ -252,9 +252,7 @@ def test_players_carry_their_game_their_bye_and_their_designation() -> None:
 def test_a_refused_stat_read_costs_the_projections_and_not_the_games() -> None:
     text = render(replace(snapshot(), figures=None))
 
-    assert _player(text, "Starting Quarterback")["Game"] == (
-        "at MIA Sun 2026-09-27 17:00"
-    )
+    assert _player(text, "Starting Quarterback")["Game"] == ("at MIA Sun 09-27 17:00")
     assert _player(text, "Benched Receiver")["Game"] == "on bye"
     rows = _rows(text, "YOUR ROSTER")
     assert {row["Pregame proj"] for row in rows} == {"not read"}
@@ -297,7 +295,7 @@ def test_a_changed_projection_carries_when_this_system_first_saw_it() -> None:
     text = render(replace(snapshot(), projection_changes={11: first_seen}))
 
     assert _player(text, "Starting Quarterback")["Pregame proj"] == (
-        "18.8, first seen here Wed 2026-09-23 11:00"
+        "18.8, first seen here 09-23 11:00"
     )
     # Every other player's figure is unmarked, so the time is the player's
     # rather than the turn's.
@@ -314,7 +312,7 @@ def test_a_first_seen_time_is_never_offered_as_espn_s_own() -> None:
 
     assert "ESPN publishes no time of its own for a projection" in text
     assert text.index("first-seen time is when this reference first read") < text.index(
-        "first seen here Wed"
+        "first seen here 09-23"
     )
 
 
@@ -331,7 +329,7 @@ def test_a_cached_projection_that_has_moved_says_both() -> None:
 
     assert "are the last values retrieved" in _section(text, "YOUR ROSTER")
     assert _player(text, "Starting Quarterback")["Pregame proj"] == (
-        "18.8, first seen here Wed 2026-09-23 11:00"
+        "18.8, first seen here 09-23 11:00"
     )
 
 
@@ -505,7 +503,7 @@ def test_a_line_carries_only_its_moves_at_a_fantasy_position() -> None:
     )
 
     assert (
-        '"MIA" | "Waived WR Ryan Miller. Claimed WR Jared Wayne off waivers from'
+        '"MIA"|"Waived WR Ryan Miller. Claimed WR Jared Wayne off waivers from'
         ' Houston."' in block
     )
 
@@ -673,13 +671,13 @@ def test_a_trade_says_what_each_side_gets_and_when_each_earlier_step_was() -> No
 
     assert _event_rows(block) == [
         {
-            "Time": "Thu 2026-09-24 12:30",
+            "Time": "09-24 12:30",
             "Team": '"Away Team"',
             "Event": 'trade accepted and in review: "Home Team" gets "Spare Runner";'
             ' "Away Team" gets "Starting Quarterback";'
-            " offered Thu 2026-09-24 10:30,"
-            " accepted Thu 2026-09-24 11:30,"
-            ' veto vote by "Home Team" Thu 2026-09-24 12:30',
+            " offered 09-24 10:30,"
+            " accepted 09-24 11:30,"
+            ' veto vote by "Home Team" 09-24 12:30',
         }
     ]
 
@@ -731,7 +729,7 @@ def test_an_offer_still_open_names_who_made_it() -> None:
 
     assert _event_rows(_events_block(_with_tape(offer))) == [
         {
-            "Time": "Thu 2026-09-24 13:30",
+            "Time": "09-24 13:30",
             "Team": '"Home Team"',
             "Event": 'trade offered: "Home Team" gets "Spare Runner"',
         }
@@ -819,9 +817,9 @@ def test_a_pending_offer_and_claim_each_carry_their_own_clock() -> None:
 
     offer_row, claim_row = _outstanding(offer, claim)
 
-    assert offer_row["Offer lapses"] == "Sat 2026-09-26 13:30"
+    assert offer_row["Offer lapses"] == "Sat 09-26 13:30"
     assert offer_row["Processing scheduled"] == "none"
-    assert claim_row["Processing scheduled"] == "Fri 2026-09-25 07:00"
+    assert claim_row["Processing scheduled"] == "Fri 09-25 07:00"
     assert claim_row["Offer lapses"] == "none"
 
 
@@ -838,7 +836,7 @@ def test_an_accepted_trade_does_not_carry_the_offer_s_lapse() -> None:
     (row,) = _outstanding(accepted)
 
     assert "Offer lapses" not in row
-    assert row["Processing scheduled"] == "Tue 2026-09-29 07:00"
+    assert row["Processing scheduled"] == "Tue 09-29 07:00"
 
 
 def test_no_block_at_all_where_the_history_was_never_read() -> None:
