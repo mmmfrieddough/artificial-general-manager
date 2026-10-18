@@ -566,6 +566,24 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   and source-health facts may make a projection unusable. A missing projection
   is unknown, not zero, and must not be replaced with an agent-created
   forecast.
+- What the agent may estimate is where ESPN's own projection will land, never
+  what a player will score: after a played game ESPN has not yet worked into
+  later weeks (ADR 0097), and for a change of role ESPN has not yet priced,
+  such as a starter who may be ruled out. Each estimate comes from a
+  deterministic tool built on measured ESPN behaviour, is labelled as this
+  system's estimate, and gives way to ESPN's figure once it lands. For a
+  starter ESPN still projects but who may sit, the projections read gives
+  the figure ESPN can be expected to give his likely replacement if he is
+  ruled out: a central figure, a range, and a warning where the club's current
+  number two may not be the player ESPN promotes, with the club-mate who did
+  more of the last game's work as a fallback entry. It is worked from both
+  players' projections for their club's last game, or from the backup's
+  figure for it, moved by how the game went for him, where ESPN had already
+  promoted him
+  (`docs/research/espn-backup-promotion.md`). A backup never
+  inherits the starter's projection. The players list can be narrowed to
+  the players next in line behind a starter ESPN designates but still
+  projects, each with the same figure.
 - Pregame, live, season, and rest-of-season projection
   surfaces must be identified by horizon and game state and must not be
   conflated. Until ESPN formally defines the statistic, present its point
