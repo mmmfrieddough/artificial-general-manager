@@ -285,7 +285,7 @@ class EspnHttpClient:
         self._budget = _RequestBudget(policy, monotonic, sleep)
         self._consecutive_resistance = 0
         self._cooldown_until: float | None = None
-        self._earliest_next: dict[str, float] = {}
+        self._earliest_next: dict[CacheKey, float] = {}
         self._earliest_any = 0.0
         self._client = httpx.AsyncClient(
             transport=transport,
@@ -425,11 +425,15 @@ class EspnHttpClient:
             headers["If-None-Match"] = if_none_match
         return headers
 
-    def _note_pacing(self, operation: str, response: httpx.Response) -> float | None:
-        """A delay ESPN directed for this endpoint, held until the next call."""
+    def _note_pacing(self, request: CacheKey, response: httpx.Response) -> float | None:
+        """A delay ESPN directed before this exact request is polled again.
+
+        Another page of the same feed is a different request rather than a
+        repeat of this one, so it is not held back.
+        """
         interval = _parse_polling_interval(response.headers.get("Polling-Interval"))
         if interval is not None:
-            self._earliest_next[operation] = self._monotonic() + interval
+            self._earliest_next[request] = self._monotonic() + interval
         return interval
 
     def _raise_if_cooling_down(self, operation: str) -> None:
@@ -446,8 +450,8 @@ class EspnHttpClient:
         if self._consecutive_resistance >= self._policy.cooldown_after_failures:
             self._cooldown_until = self._monotonic() + self._policy.cooldown_duration
 
-    async def _honour_server_pacing(self, operation: str) -> None:
-        earliest = max(self._earliest_next.get(operation, 0.0), self._earliest_any)
+    async def _honour_server_pacing(self, operation: str, request: CacheKey) -> None:
+        earliest = max(self._earliest_next.get(request, 0.0), self._earliest_any)
         wait = earliest - self._monotonic()
         if wait <= 0:
             return
@@ -518,13 +522,14 @@ class EspnHttpClient:
         # A write retried after an unknown outcome can duplicate an ESPN
         # transaction, so only reads are retried.
         retry_safe = method == "GET"
+        request = _cache_key(operation, url, params, fantasy_filter)
         attempt = 0
         while True:
             attempt += 1
             # A concurrent operation can cool the client down mid-retry, and
             # continuing would keep knocking after the decision to stop.
             self._raise_if_cooling_down(operation)
-            await self._honour_server_pacing(operation)
+            await self._honour_server_pacing(operation, request)
             await self._budget.acquire()
 
             headers = self._headers(
@@ -573,12 +578,12 @@ class EspnHttpClient:
                     latency=latency,
                     status_code=status,
                     response_bytes=size,
-                    server_directed_delay=self._note_pacing(operation, response),
+                    server_directed_delay=self._note_pacing(request, response),
                 )
                 return _NOT_MODIFIED
 
             if response.is_success:
-                interval = self._note_pacing(operation, response)
+                interval = self._note_pacing(request, response)
                 try:
                     # A write that carries nothing back is still a write that
                     # happened; decoding an empty body would report it failed.
