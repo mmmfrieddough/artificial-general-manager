@@ -1,6 +1,7 @@
 # ADR 0105: The agent runs on GPT-6.1 Sol, and GPT-6 Luna writes the compaction summary
 
-**Status:** Accepted; amends ADR 0087 on which model writes the summary
+**Status:** Accepted; amends ADR 0017 on which GPT model runs and ADR 0087 on
+which model writes the summary
 **Date:** October 17, 2026
 **Evidence:** turns and compactions in the test league against `openclaw`
 2026.9.6 on the ChatGPT subscription route
@@ -25,9 +26,12 @@ The conversation runs on `gpt-6.1-sol` at the same `medium` thinking, and
 context budget is unchanged: the native window is the same 1,050,000 tokens
 and the long-context price tier still starts above 272,000.
 
-The pinned release's catalog stops at GPT-6 Sol, so the model entry states the
-reasoning, input, and output-limit facts the catalog would otherwise carry.
-Without them every turn ran at thinking `off`.
+The pinned release's catalog stops at GPT-6 Sol, so the model entry carries the
+definition later releases ship for GPT-6.1 Sol. Without it every turn ran at
+thinking `off`.
+
+This amends ADR 0017's choice of OpenAI's flagship: the model is the one OpenAI
+recommends for agentic work, not its largest.
 
 ## Consequences
 

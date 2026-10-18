@@ -77,8 +77,8 @@ The initial product does not target multiple end users, multiple owners, or a pu
   and presents results without generic web-search or browser access.
 - **ESPN Fantasy:** authoritative upstream for supported league state and actions, despite using undocumented interfaces.
 - **Telegram:** The owner's primary mobile conversation and notification surface.
-- **Model provider:** OpenAI initially, supplying its current flagship GPT
-  model through subscription-backed access where reliable.
+- **Model provider:** OpenAI initially, supplying the GPT model it recommends
+  for agentic work through subscription-backed access where reliable.
 - **NFL.com:** narrow official source for the latest published weekly injury
   report and the current game-day inactive publication, including practice
   participation, injury reason, game designation, and game-scoped official
@@ -542,8 +542,8 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
 
 ### 5.4 Reasoning and deterministic tools
 
-- The initial deployment must use OpenAI's current flagship
-  GPT model available through the pinned OpenClaw release.
+- The initial deployment must use the GPT model OpenAI recommends for
+  agentic work, available through the pinned OpenClaw release.
 - GPT must run through OpenClaw's embedded agent runtime,
   not the native Codex harness. Provider and model remain declarative OpenClaw
   configuration and must not change ESPN, engine, event, or semantic tool code.
@@ -2093,7 +2093,7 @@ The first useful end-to-end release is accepted when all of the following are de
     its handling of hard feasibility, soft-status fallback, missing projections,
     FLEX placement, and stale approval has been observed. Automated tests do not
     invoke an LLM and no exercise catalog is maintained; ADR 0040 governs.
-17. The deployed model is OpenAI's selected flagship GPT through OpenClaw's
+17. The deployed model is OpenAI's recommended agentic GPT through OpenClaw's
     embedded runtime using the standard reasoning effort. Subscription
     authentication survives the required unattended/restart smoke test, and
     the native Codex harness is not selected.

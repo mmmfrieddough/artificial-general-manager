@@ -30,7 +30,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0014](0014-portable-baseline-and-installation-state.md) | Portable repository baseline separated from mutable owner/league installation state | Accepted |
 | [0015](0015-disable-deployed-agent-web-access.md) | No generic web-search or browser capability for the deployed fantasy agent | Accepted |
 | [0016](0016-runtime-derived-phase-aware-scheduling.md) | Runtime-derived phase-aware OpenClaw scheduling with a non-exhaustive purpose catalog | Accepted |
-| [0017](0017-openai-gpt-openclaw-embedded-runtime.md) | OpenAI flagship GPT through the embedded OpenClaw runtime | Accepted |
+| [0017](0017-openai-gpt-openclaw-embedded-runtime.md) | OpenAI flagship GPT through the embedded OpenClaw runtime | Accepted; amended by ADR 0105 |
 | [0018](0018-early-boundary-compaction.md) | Completed-turn compaction with generous next-task headroom | Accepted |
 | [0019](0019-purpose-built-openclaw-workspace-and-curated-memory.md) | Purpose-built immutable OpenClaw workspace with one curated open-memory file | Accepted |
 | [0020](0020-minimize-model-visible-capability-surface.md) | Minimal positive-allowlisted model-visible tools, skills, and plugins | Accepted |
@@ -100,7 +100,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0084](0084-tests-of-text-not-of-code.md) | Tests of code need no argument; checks over text do | Accepted |
 | [0085](0085-old-tool-results-pruned.md) | Old tool results are pruned from the prompt | Accepted |
 | [0086](0086-reads-shaped-by-use.md) | Player and league-activity reads are shaped by how the agent uses them | Accepted |
-| [0087](0087-compaction-model-and-kept-history.md) | A faster model writes the compaction summary, and more recent history is kept | Accepted |
+| [0087](0087-compaction-model-and-kept-history.md) | A faster model writes the compaction summary, and more recent history is kept | Accepted; amended by ADR 0105 |
 | [0088](0088-surprise-ranked-by-usual-miss.md) | Recent-result surprises are ranked by the miss usual for the position and projection | Accepted |
 | [0089](0089-waiver-run-reviewed-not-woken.md) | A waiver run is reviewed by its scheduled check, not woken for | Accepted |
 | [0090](0090-veto-votes-from-the-pending-tally.md) | A veto vote short of the threshold is read from the pending tally | Accepted |

@@ -1,6 +1,6 @@
 # ADR 0017: Use OpenAI GPT through the embedded OpenClaw runtime
 
-**Status:** Accepted  
+**Status:** Accepted; model choice amended by ADR 0105  
 **Date:** July 26, 2026  
 **Supersedes:** ADR 0010
 
