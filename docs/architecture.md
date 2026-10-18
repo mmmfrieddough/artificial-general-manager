@@ -246,6 +246,11 @@ Responsibilities:
 - waiver order model resolution, waiver period including the "no waivers"
   setting, current league-wide order, post-claim position, and computable need
   signals for the teams ahead;
+- the backup estimate: the figure ESPN can be expected to give a starter's
+  likely replacement if he is ruled out, from both players' projections for
+  their club's last game, with a range, which the projections tool
+  reports beside the existing estimate of a pending update, and which the
+  players list gives for each backup behind a starter in doubt (ADR 0106);
 - recent-result surprise: per-player actual-versus-in-force-projection
   difference for one scoring period, two-tailed selection of the largest
   departures in each direction scaled by the miss usual for the position and
