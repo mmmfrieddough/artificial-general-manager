@@ -168,7 +168,7 @@ mode field beside it, so the menu of days is the interface rather than the
 field, and 48 hours does not bind beneath it [TRAD-C26 · observed]. See
 `evidence/contradictions.md` C-05 and `evidence/observations.md` O-07 and O-15.
 
-ESPN's trade-review article says traded players stay on the bench until their
+ESPN's veto article says traded players stay on the bench until their
 manager moves them. Every arrival in the trades staged to test it took an open
 starting slot he could fill instead, and went to the bench only where none was
 [TRAD-C09 · observed]. See `evidence/observations.md` O-19. Not observed for

@@ -488,17 +488,18 @@ none, all went straight to free agency (WAIV-C03).
 **Related claims:** `TRAD-C09`, `TRAD-C33` · **Source:**
 SRC-OBS-TRADESLOTS-20261018
 
-`docs/research/espn-read-capability-matrix.md` §7.11 carries the trades and
-the rosters around each. ESPN's veto article says traded players sit on the
-bench until their manager moves them. In a twelve-team test league in week 6,
-thirteen trades separated the cases instead, and every arrival took a starting
-slot his new roster had open and he was eligible for, whether the trade emptied
-it or an earlier one had, ahead of the flex where both were open, and went to
-the bench only where none was. Two arrivals for one open flex were seated in
-the order the offer listed them, each way round against player id. A slot the
-trade emptied that no arrival fitted stayed empty, an injured reserve player
-leaving the IR slot took an open WR slot rather than the IR slot on his new
-roster, and the destination slot the offer names was ignored (TRAD-C09). The
-commissioner's push-through of a trade naming a player locked by Thursday's
-game was refused as locked, and the trade went on waiting for the end of the
-week (TRAD-C33).
+`docs/research/espn-read-capability-matrix.md` §7.11 carries the trades and the
+rosters around each. ESPN's veto article says traded players sit on the bench
+until their manager moves them. In a twelve-team test league in week 6,
+thirteen trades separated the cases instead. In the twelve that executed, one
+of them by completing its review rather than by the commissioner's
+push-through, every arrival took a starting slot his new roster had open and he
+was eligible for, whether the trade emptied it or an earlier one had, ahead of
+the flex where both were open, and went to the bench only where none was. Two
+arrivals for one open flex were seated in the order the offer listed them, each
+way round against player id. A slot the trade emptied that no arrival fitted
+stayed empty, an injured reserve player leaving the IR slot took an open WR
+slot rather than the IR slot on his new roster, and the destination slot the
+offer names was ignored (TRAD-C09). The commissioner's push-through of a trade
+naming a player locked by Thursday's game was refused as locked, and the trade
+went on waiting for the end of the week (TRAD-C33).

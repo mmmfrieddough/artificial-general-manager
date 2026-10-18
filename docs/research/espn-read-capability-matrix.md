@@ -1966,7 +1966,11 @@ player. A drop alone is a `ROSTER` transaction carrying one `DROP` item: sent as
 `FREEAGENT` it was refused `409`, "TransactionType FREEAGENT may only contain
 one item for MoveType: ADD."
 
-**R1 completed its review.** RESULT PENDING
+**A trade completing its review seats players the same way.** R1, team 6's
+Dak Prescott for team 12's Lamar Jackson, each starting at QB, was accepted at
+1:05 AM EDT under the one-hour window with no game near, given a `processDate`
+of 2:05:07 AM, and left alone. The read at 2:07 AM had each in the QB slot the
+other had held, with no uphold sent.
 
 **Not observed:** the order among slots other than a position's own and the
 flex, such as RB/WR, WR/TE and OP; a trade executing at the overnight run that
