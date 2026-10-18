@@ -2,7 +2,8 @@
 
 **Status:** Accepted; multi-game conversion carved out by ADR 0033, whose factor
 source was then widened by ADR 0035; an estimate of ESPN's own pending update
-carved out by ADR 0097  
+carved out by ADR 0097, and extended by ADR 0106 to a change of role and a
+branch ESPN has not priced  
 **Date:** July 25, 2026  
 **Amended:** August 1, 2026 — recorded the counter-evidence on ensembling, the
 affirmative rationale for adherence, and the market boundary that separates a
