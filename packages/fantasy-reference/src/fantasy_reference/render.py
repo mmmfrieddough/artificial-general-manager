@@ -124,15 +124,21 @@ def _record(record: WinLoss | TeamRecord | AllPlayRecord) -> str:
 def _table(
     columns: Sequence[str], rows: Sequence[Mapping[str, str | None]]
 ) -> list[str]:
-    """A header line, then one line per row.
+    """A header line, then one line per row, or nothing for no rows.
 
     A column no row has a value for is left out, and a row without one where
-    another has it reads `none`.
+    another has it reads `none`. A separator inside a cell, which a member's
+    team name can carry, would shift every cell after it.
     """
+    if not rows:
+        return []
     shown = [column for column in columns if any(row.get(column) for row in rows)]
     return [
         " | ".join(shown),
-        *(" | ".join(row.get(column) or _NONE for column in shown) for row in rows),
+        *(
+            " | ".join((row.get(column) or _NONE).replace("|", "/") for column in shown)
+            for row in rows
+        ),
     ]
 
 
@@ -566,13 +572,6 @@ def _projection(
     return f"{figure}, first seen here {_when(changed_at)}"
 
 
-def _projected(player: Player | None, season: int, scoring_period: int | None) -> bool:
-    if player is None or scoring_period is None:
-        return False
-    line = player.pregame_projection(season=season, scoring_period=scoring_period)
-    return line is not None and line.points is not None
-
-
 def _figures(
     player: Player | None,
     season: int,
@@ -583,6 +582,7 @@ def _figures(
     if player is None or scoring_period is None:
         return {
             "Pregame proj": "not read",
+            "Scored so far": "not read",
             "Recent": "not read",
         }
     current = player.weekly_result(season=season, scoring_period=scoring_period)
@@ -670,18 +670,6 @@ def _roster_block(
             " is not a statement that he will play."
         ),
     ]
-    if snapshot.figures_stored and any(
-        _projected(
-            figures.get(entry.player.player_id), installation.season, scoring_period
-        )
-        for entry in roster.entries
-    ):
-        lines.append(
-            "Every pregame projection here is the last value retrieved, because"
-            " the latest read of player figures failed."
-        )
-    if any(entry.player.player_id in changes for entry in roster.entries):
-        lines.append(_FIRST_SEEN)
     any_locked = any(entry.player.lineup_locked for entry in roster.entries)
     rows = [
         _roster_row(
@@ -707,6 +695,15 @@ def _roster_block(
             ),
         )
     ]
+    if snapshot.figures_stored and any(
+        row["Pregame proj"] not in (_NONE, "not read") for row in rows
+    ):
+        lines.append(
+            "Every pregame projection here is the last value retrieved, because"
+            " the latest read of player figures failed."
+        )
+    if any(entry.player.player_id in changes for entry in roster.entries):
+        lines.append(_FIRST_SEEN)
     lines.extend(_table(_ROSTER_COLUMNS, rows))
     return lines
 
@@ -789,10 +786,11 @@ def _matchup_block(
         if _plays(matchup, installation.team_id)
     ]
     facts: list[str] = []
+    chances: list[str] = []
     for matchup in yours:
-        facts.extend(_matchup_lines(matchup, teams))
-        facts.extend(_chance_lines(matchup, installation.team_id, calculated))
-    if any(fact.startswith("Your win chance") for fact in facts):
+        chances = _chance_lines(matchup, installation.team_id, calculated)
+        facts.extend([*_matchup_lines(matchup, teams), *chances])
+    if chances:
         lines.append(_CALCULATED)
     lines.extend(facts)
     if not yours:
@@ -1003,7 +1001,6 @@ def _asked(item: TransactionItem, figures: Mapping[int, Player]) -> str:
 _TRADE_OUTCOMES = {
     "accepted": "accepted and in review",
     "canceled": "canceled by ESPN",
-    "pending": "offered",
 }
 """What a trade's outcome is written as, where it is not the outcome's own
 word."""
@@ -1057,8 +1054,12 @@ def _trade_row(
         for vote in activity.veto_votes
     )
     earlier = ", ".join(f"{label} {_when(moment)}" for moment, label in steps)
+    if activity.outcome == "pending" and proposer is not None:
+        outcome = "offered"
+    else:
+        outcome = _TRADE_OUTCOMES.get(activity.outcome, activity.outcome)
     return {
-        "Event": f"trade {_TRADE_OUTCOMES.get(activity.outcome, activity.outcome)}",
+        "Event": f"trade {outcome}",
         "Team": proposer or "not seen",
         "Detail": _legs(record, figures, teams) + (f"; {earlier}" if earlier else ""),
     }

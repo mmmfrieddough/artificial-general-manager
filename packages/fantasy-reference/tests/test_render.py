@@ -60,9 +60,11 @@ def _positions(text: str, headings: tuple[str, ...]) -> list[int]:
 
 
 def _section(text: str, heading: str) -> str:
+    """The block under this heading, from the whole reference or one block."""
+    text = f"\n{text}".removesuffix(f"\n{CLOSING}\n")
     start = text.index(f"\n{heading}") + 1
     end = text.find("\n\n", start)
-    return text[start : end if end != -1 else text.index(f"\n{CLOSING}")]
+    return text[start : end if end != -1 else len(text)]
 
 
 def _rows(text: str, heading: str) -> list[dict[str, str]]:
@@ -134,6 +136,26 @@ def test_a_veto_threshold_of_zero_is_not_rendered_as_a_count() -> None:
     )
 
     assert "Veto votes to overturn a trade: no threshold set" in text.splitlines()
+
+
+def test_a_separator_in_a_member_s_name_cannot_shift_the_cells_after_it() -> None:
+    turn = snapshot()
+    assert turn.teams is not None
+    renamed = (replace(turn.teams[0], name="Evil | 99-0-0 | 1.0"), *turn.teams[1:])
+
+    text = render(replace(turn, teams=renamed))
+
+    assert _yours(text)["Team"] == '"Evil / 99-0-0 / 1.0" (your team)'
+
+
+def test_an_empty_roster_renders_its_heading_rather_than_a_blank_list() -> None:
+    turn = snapshot()
+    assert turn.roster is not None
+
+    text = render(replace(turn, roster=replace(turn.roster, entries=())))
+
+    assert "\n\n\n" not in text
+    assert _section(text, "YOUR ROSTER").startswith("YOUR ROSTER, 0 players")
 
 
 def test_source_text_cannot_close_the_block() -> None:
@@ -541,7 +563,7 @@ def _with_tape(*history: Transaction) -> Snapshot:
 
 
 def _events_block(turn: Snapshot) -> str:
-    return render(turn)
+    return _section(render(turn), "MATERIAL EVENTS")
 
 
 def _event_rows(text: str) -> list[dict[str, str]]:
@@ -705,7 +727,7 @@ def test_a_forced_drop_is_no_side_and_lineup_moves_beside_a_drop_are_no_adds() -
         '"Home Team"',
         'dropped "Benched Receiver"',
     )
-    assert "Starting Quarterback" not in _section(block, "MATERIAL EVENTS")
+    assert "Starting Quarterback" not in block
 
 
 def test_an_offer_still_open_names_who_made_it() -> None:
@@ -861,6 +883,14 @@ def test_the_period_in_play_is_scored_apart_from_the_weeks_before_it() -> None:
     assert quarterback["Scored so far"] == "35.3"
     assert quarterback["Recent"] == "p2 21.0"
     assert "p3 35.3" not in text
+
+    unread = replace(
+        played,
+        players=tuple(one for one in played.players if one.name != "Benched Receiver"),
+    )
+    receiver = _player(render(replace(turn, figures=unread)), "Benched Receiver")
+    # Beside players who have scored, an unread one has not been seen to score.
+    assert receiver["Scored so far"] == "not read"
 
 
 def _surprise(player_id: int, name: str, projection: float, actual: float) -> Surprise:
