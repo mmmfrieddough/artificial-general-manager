@@ -22,7 +22,6 @@ from espn_fantasy import (
     Player,
     Roster,
     RosterEntry,
-    StatLine,
     Team,
     TeamRecord,
     TeamWeekKind,
@@ -518,12 +517,6 @@ def _designation(player: Player, observed_at: datetime) -> str:
     return str(availability.status.value)
 
 
-def _result_label(line: StatLine, season: int) -> str:
-    surface = line.surface
-    period = f"p{surface.scoring_period}"
-    return period if surface.season == season else f"{surface.season}{period}"
-
-
 def _projection(
     player: Player,
     season: int,
@@ -554,10 +547,12 @@ def _figures(
             "Recent": _NOT_READ,
         }
     current = player.weekly_result(season=season, scoring_period=scoring_period)
+    # ESPN fills the window from last season while this one is young, and
+    # those games describe a player who may since have changed team or role.
     scored = [
-        f"{_result_label(line, season)} {_points(line.points)}"
+        f"p{line.surface.scoring_period} {_points(line.points)}"
         for line in player.recent_results(season=season, scoring_period=scoring_period)
-        if line.points is not None
+        if line.points is not None and line.surface.season == season
     ]
     return {
         "Pregame proj": _projection(
