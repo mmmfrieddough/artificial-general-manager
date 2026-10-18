@@ -16,6 +16,7 @@ from fantasy_engine import (
     CoveragePlayer,
     Horizon,
     LineupCandidate,
+    Move,
     PlayerGame,
     Position,
     TradedPlayer,
@@ -153,8 +154,9 @@ ARRIVALS = (
     *(replace(player, slot=BENCH) for player in DEEP_ROSTER + THIN_ROSTER),
     candidate(FREE_RECEIVER, WR_SLOTS, BENCH, 10.0),
 )
-"""Everyone the trade could move, as the roster receiving him finds him: on the
-bench, whatever slot he holds where he is now."""
+"""Everyone the trade could move, on the bench whatever slot he holds where he
+is now, which is where each starts from before the roster receiving him seats
+him."""
 
 
 HORIZON = Horizon(
@@ -219,6 +221,35 @@ def test_both_sides_gain_from_a_package_the_names_say_one_of_them_loses() -> Non
     assert thin.lineup.total_points == pytest.approx(19.0 + 11.0 + 17.0 + 14.0)
     assert deep.gain == pytest.approx(4.0)
     assert thin.gain == pytest.approx(5.0)
+
+
+def test_an_arrival_takes_the_seat_the_player_leaving_emptied() -> None:
+    # Read as arriving on the bench, the receiver has a move to make once the
+    # trade lands, and the lineup as it lands is short a starter. The platform
+    # has already seated him.
+    evaluated = evaluate(
+        deep=deep_side(sends=frozenset({WR1_A})),
+        thin=thin_side(sends=frozenset({WR1_B})),
+    )
+    deep = evaluated.teams[0]
+
+    assert deep.lineup is not None
+    assert deep.lineup.changes == ()
+    assert deep.lineup.current_points == pytest.approx(20.0 + 15.0 + 17.0 + 13.0)
+
+
+def test_an_arrival_takes_his_own_open_slot_before_an_open_flex() -> None:
+    # The receiver and the runner leaving empty the WR slot and the flex. Seated
+    # in the flex, the receiver would have a move to the WR slot ahead of him
+    # that the platform never leaves him.
+    evaluated = evaluate(
+        deep=deep_side(sends=frozenset({WR1_A, RB2_A})),
+        thin=thin_side(sends=frozenset({WR1_B})),
+    )
+    deep = evaluated.teams[0]
+
+    assert deep.lineup is not None
+    assert deep.lineup.changes == (Move(RB3_A, from_slot=None, to_slot=FLEX),)
 
 
 def test_a_side_holds_the_places_it_frees_and_spends_what_arrives() -> None:

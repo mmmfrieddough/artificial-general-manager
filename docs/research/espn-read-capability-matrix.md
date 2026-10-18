@@ -98,6 +98,10 @@ the same league in week 4, with all three test accounts. It retracts nothing,
 and finds §7.5's review deadline deferred in season. The trades it executed
 stand, and the two it left in review executed at their deferred deadline.
 
+Where a traded player lands, §7.11, was staged on **October 18, 2026** against
+a twelve-team test league in week 6. It retracts the help text's account that
+traded players go to the bench.
+
 A second instrument was added on August 18: the first-party web bundle at
 `cdn1.espn.net/kona/{build}/_next/static/commons/main-*.js`, read as a public
 asset. What it yields is what ESPN's own client believes, which is **weaker than
@@ -1898,6 +1902,76 @@ cancelling the one at 1 left the other reading `subOrder: 1`.
 and on removing a claim the client renumbers only the claims sharing its bid,
 which suggests that in a league that bids, `subOrder` orders claims of equal
 bid rather than every claim.
+
+### 7.11 Where a traded player lands
+
+**Observed on October 18, 2026**, against `AGM Test League 4` (league
+`490040603`, twelve teams, its autopick draft run that night) at
+`scoringPeriodId` 6, between 1:05 and 1:20 AM EDT, with Thursday's game played
+and every other week 6 game still to start. The lineup is one QB, two RB, two
+WR, one TE, one flex (slot 23, RB/WR/TE), D/ST, K, seven bench and one injured
+reserve, and the roster holds 16. The commissioner holds team 1, the manager
+team 6 and the third account every other team. `revisionHours` was set from
+`24` to `1` and left there. Team 6 made every offer with the §7.3.2 payload,
+the other side accepted, and the commissioner upheld each as league manager,
+which executes it at once (§7.9.3), except R1, left to complete its review.
+Rosters were read through `mRoster` immediately before and after each trade.
+
+ESPN's help text says a traded player goes to the bench until his manager moves
+him into the lineup. It does not:
+
+| Trade | What moved | Where the arrivals landed |
+|---|---|---|
+| T1 | QB and TE starters for QB and TE starters | Each in the QB or TE slot the departing player held, on both teams |
+| T2a | A bench WR for a starting WR | The starter in the WR slot the other team's departing starter held; the bench WR on the bench, his new team's two WR slots held by players staying |
+| T2b | As T2a, with the starter's `toLineupSlotId` sent as `4`, the WR slot, rather than `20` | The same as T2a: the starter went to the bench |
+| T4 | A flex RB for a flex WR | Each in the flex the other had held |
+| T4b | A starting RB for a starting WR | Both on the bench, neither fitting the slot vacated, and each team's vacated slot left empty |
+| T6 | A bench RB for a starting RB, into team 6 with an RB slot T4b had left empty | The starter in that empty RB slot; the bench RB in the RB slot his new team's starter vacated |
+| T3 | A starting RB and a starting WR for a starting RB, after team 7 made room | Team 7: the RB in its vacated RB slot, the WR on the bench behind two WRs staying. Team 6: the RB in its vacated RB slot, its vacated WR slot left empty |
+| T8 | A bench WR for a WR designated injured reserve and held in the IR slot, each team having an empty WR slot | Both in the empty WR slot; the injured reserve player took a starting slot, not the IR slot left free on his new roster |
+| T9 | A bench RB for a starting WR, into team 6 with both a WR slot and the flex empty | The WR slot |
+| T10 | Two bench WRs for two bench WRs, into team 6 with only the flex empty | The first the offer listed in the flex, the second on the bench |
+| T11 | As T10, with the order the offer listed them reversed against player id | The first the offer listed in the flex again |
+
+**Derived:** each player a trade brings takes a starting slot his new roster has
+open and he is eligible for, whether the trade emptied it or it was already
+empty, and the bench where none is. His own position's slot is taken ahead of
+the flex. Players are seated one at a time in the order the offer lists them,
+so a later one finds a slot an earlier one took. A slot the trade empties that
+no arrival fits stays empty, and nothing arrives in the IR slot. Designations
+do not change it: T4's runner was `OUT` and took the flex, and T8's receiver
+was on injured reserve and took a WR slot. The offer's `toLineupSlotId` is
+ignored.
+
+**A locked player stops a trade executing.** T5 offered team 4's Jaylen Waddle,
+locked by Thursday's game in his WR slot, for team 6's Justin Jefferson,
+starting at WR and not locked. The acceptance was taken, and the commissioner's
+uphold refused:
+
+```
+POST {WRITES}/…/leagues/490040603/transactions/  {"type": "TRADE_UPHOLD", "isLeagueManager": true, …}
+→ 409 TRAN_TRADE_UPHOLD_ROSTER_LOCKED,
+  "Trade uphold can not be completed at this time, Jaylen Waddle is locked"
+```
+
+The trade stayed in review with a `processDate` of 03:00 EDT on Tuesday
+October 20, §7.9.4's deferral, so no player locked for the period arrives
+mid-period.
+
+**A two-for-one needs room first.** T3's first acceptance was refused
+`409 TRAN_ROSTER_LIMIT_EXCEEDED_ONE`, "Too many players on roster (maximum
+16).", for the team receiving two; it succeeded after that team dropped a bench
+player. A drop alone is a `ROSTER` transaction carrying one `DROP` item: sent as
+`FREEAGENT` it was refused `409`, "TransactionType FREEAGENT may only contain
+one item for MoveType: ADD."
+
+**R1 completed its review.** RESULT PENDING
+
+**Not observed:** the order among slots other than a position's own and the
+flex, such as RB/WR, WR/TE and OP; a trade executing at the overnight run that
+opens a period, which T5 will do after this record; and whether ESPN's own web
+client sends a destination slot at all.
 
 ## 8. The activity feed
 

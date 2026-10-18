@@ -4,7 +4,7 @@ title: Trades, review, veto, and deadlines
 topics: [trades, trade-review, veto, trade-deadline, trade-limit, pending-trades]
 applicability: ESPN Fantasy Football; review and veto settings are LM-configurable
 season: 2026
-last_verified: 2026-10-12
+last_verified: 2026-10-18
 evidence:
   - SRC-HC-115003850331
   - SRC-HC-115003850351
@@ -21,6 +21,7 @@ evidence:
   - SRC-HC-47191636761492
   - SRC-OBS-DEFAULTS-20260901
   - SRC-OBS-TRADES-20261004
+  - SRC-OBS-TRADESLOTS-20261018
 ---
 
 # Trades, review, veto, and deadlines
@@ -62,8 +63,10 @@ The **trade deadline** ends trading for the season. After it passes, offers can
 neither be sent nor accepted; adds and drops through waivers and free agency
 continue unaffected [TRAD-C08].
 
-Traded players arrive on the receiving team's **bench** and must be moved into
-the lineup manually [TRAD-C09].
+A traded player goes straight into a **starting slot** his new team has open
+and he can fill, his own position's slot before the flex, and to the bench only
+where none is open. A slot a departing player leaves that nobody arriving can
+fill stays empty until the manager fills it [TRAD-C09 · observed].
 
 ## Concepts and terminology
 
@@ -101,7 +104,10 @@ grandfathered to the settings in force when it was accepted [TRAD-C14].
    later [TRAD-C15]. In season, a review that would end after a traded
    player's kickoff runs instead to the end of the scoring period
    [TRAD-C31 · observed].
-6. Players land on the receiving benches.
+6. Each arriving player takes an open starting slot he can fill, whether the
+   trade opened it or it was already empty, or the bench where none is open.
+   Several arriving are seated one at a time in the order the offer lists them
+   [TRAD-C09 · observed].
 
 Around the deadline, trades must be **accepted**
 before the deadline, voting must be **finished** before it, and LM vetoes and
@@ -147,6 +153,9 @@ members are expected to veto them (`MECH-COND`) [TRAD-C19].
 - In an LM league the LM holds final authority over any trade, may veto or
   uphold irrespective of the vote, and can see the running vote tally before
   the trade resolves [TRAD-C25].
+- An LM cannot push a trade through while any player in it is locked for the
+  scoring period; it waits out its review like any other
+  [TRAD-C33 · observed].
 - With review set to No Trade Review, accepted trades process without a voting
   window [TRAD-C12].
 
@@ -158,6 +167,14 @@ review period after a trade is accepted". The setting is an hours count with no
 mode field beside it, so the menu of days is the interface rather than the
 field, and 48 hours does not bind beneath it [TRAD-C26 · observed]. See
 `evidence/contradictions.md` C-05 and `evidence/observations.md` O-07 and O-15.
+
+ESPN's trade-review article says traded players stay on the bench until their
+manager moves them. Every arrival in the trades staged to test it took an open
+starting slot he could fill instead, and went to the bench only where none was
+[TRAD-C09 · observed]. See `evidence/observations.md` O-19. Not observed for
+where a player lands: the order among slots shared by fewer positions than the
+flex, such as RB/WR or OP, and a trade executing in the overnight run that
+opens a period.
 
 Not observed for the in-season deferral: whether the trigger is the kickoff or
 the player's lock, a window ending exactly at a kickoff, a trade accepted after
@@ -174,7 +191,7 @@ Monday [TRAD-C31 · observed].
 | TRAD-C06 | observed | SRC-HC-115003850351, SRC-HC-47191636761492, SRC-OBS-DEFAULTS-20260901 | ESPN's articles give 50% of uninvolved teams; its format defaults set 4 for both ten and eighteen teams. See `evidence/observations.md` O-07. |
 | TRAD-C07 | documented | SRC-HC-47191636761492, SRC-HC-360012409752 | LM-adjustable veto threshold; never locks. |
 | TRAD-C08 | documented | SRC-HC-115003850331, SRC-HC-47090276933908 | Deadline ends trading; waivers and free agency continue. |
-| TRAD-C09 | documented | SRC-HC-115003850351 | Traded players arrive on the bench. |
+| TRAD-C09 | observed | SRC-HC-115003850351, SRC-OBS-TRADESLOTS-20261018 | ESPN's article says the bench; every arrival took an open starting slot he could fill, and the bench only where none was. |
 | TRAD-C10 | documented | SRC-HC-360000036731 | LM can push a trade through before review elapses. |
 | TRAD-C11 | documented | SRC-HC-47090276933908, SRC-HC-360012409752 | ESPN sets the Standard default; LM-adjustable; never locks. |
 | TRAD-C12 | documented | SRC-HC-360000036731 | Review-period options including No Trade Review. |
@@ -198,3 +215,4 @@ Monday [TRAD-C31 · observed].
 | TRAD-C30 | observed | SRC-OBS-TRADES-20261004 | An uphold vote is recorded, ends no review early and offsets no veto. |
 | TRAD-C31 | observed | SRC-OBS-TRADES-20261004 | In season, a review outlasting a traded player's kickoff runs to the period's end. |
 | TRAD-C32 | observed | SRC-OBS-TRADES-20261004 | Every attempt by either side to withdraw an accepted trade was refused; a veto ended it. |
+| TRAD-C33 | observed | SRC-OBS-TRADESLOTS-20261018 | A league manager's push-through of a trade naming a locked player was refused. |

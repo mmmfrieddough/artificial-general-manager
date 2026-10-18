@@ -847,8 +847,9 @@ def _bench_candidate(
     scoring_period: int,
     now: datetime,
 ) -> LineupCandidate:
-    """One player, as the roster taking him on finds him: on the bench,
-    whatever seat he holds where he is now."""
+    """One player on the bench, whatever seat he holds where he is now: where
+    an addition lands, and where a player a trade brings starts from before the
+    trade seats him."""
     return LineupCandidate(
         player_id=player.player_id,
         eligible_slots=frozenset(player.eligible_slots),
@@ -1290,9 +1291,9 @@ class TradeReads:
     trades_close: datetime
     named: tuple[TradedPlayer, ...]
     arrivals: tuple[LineupCandidate, ...]
-    """Everyone the trade puts on a roster, as the roster receiving him finds
-    him: on the bench, since the seat he holds where he is now may already be
-    held there."""
+    """Everyone the trade puts on a roster, on the bench, since the seat he
+    holds where he is now may already be held there. Pricing seats him from
+    there."""
 
     coverage: CoverageReads
     """The same rosters as the weeks ahead find them, built from the one read
@@ -2705,8 +2706,11 @@ def build_server(
         `recommended_points` inside them, which covers the seats a decision can
         still reach and so covers different seats on each roster. Every one of
         those totals is withheld where a seat it covers holds a player ESPN
-        publishes no figure for, and `gain` with them. Inside `lineup`, the
-        arrivals start on the bench, so its `current_points` and
+        publishes no figure for, and `gain` with them. Inside `lineup`, each
+        player the trade brings sits where ESPN puts him: in a starting slot
+        the roster has open that he can fill, whether the trade emptied it or
+        it was already empty, and on the bench where none is, as is anyone
+        added beside the trade. So its `current_points` and
         `recommended_gain` are about setting that lineup once the trade lands,
         never about what the trade is worth.
 

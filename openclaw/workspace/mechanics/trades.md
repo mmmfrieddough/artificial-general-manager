@@ -31,8 +31,10 @@ The **trade deadline** ends trading for the season. After it passes, offers can
 neither be sent nor accepted; adds and drops through waivers and free agency
 continue unaffected.
 
-Traded players arrive on the receiving team's **bench** and must be moved into
-the lineup manually.
+A traded player goes straight into a **starting slot** his new team has open
+and he can fill, his own position's slot before the flex, and to the bench only
+where none is open. A slot a departing player leaves that nobody arriving can
+fill stays empty until the manager fills it.
 
 ## Concepts and terminology
 
@@ -68,7 +70,9 @@ grandfathered to the settings in force when it was accepted.
    accepted at 8:30 p.m. under a two-day review processes at 8:30 p.m. two days
    later. In season, a review that would end after a traded
    player's kickoff runs instead to the end of the scoring period.
-6. Players land on the receiving benches.
+6. Each arriving player takes an open starting slot he can fill, whether the
+   trade opened it or it was already empty, or the bench where none is open.
+   Several arriving are seated one at a time in the order the offer lists them.
 
 Around the deadline, trades must be **accepted**
 before the deadline, voting must be **finished** before it, and LM vetoes and
@@ -113,5 +117,7 @@ members are expected to veto them (`MECH-COND`).
 - In an LM league the LM holds final authority over any trade, may veto or
   uphold irrespective of the vote, and can see the running vote tally before
   the trade resolves.
+- An LM cannot push a trade through while any player in it is locked for the
+  scoring period; it waits out its review like any other.
 - With review set to No Trade Review, accepted trades process without a voting
   window.
