@@ -18,6 +18,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum, auto
 
+from .eligibility import build_slot_graph
 from .locks import (
     BindingDeadline,
     LockState,
@@ -354,12 +355,13 @@ def evaluate_trade(
             # The platform seats arrivals in the order the offer lists them,
             # which nothing has fixed while a trade is only being priced.
             arriving = sorted(other.sends)
+            added = sorted(team.adds)
             lineup, gain = price_exchange(
                 team.players,
                 current.total_points,
                 gone=gone,
                 arriving=[pool[player_id] for player_id in arriving],
-                added=[pool[player_id] for player_id in sorted(team.adds)],
+                added=[pool[player_id] for player_id in added],
                 starting_slots=starting_slots,
                 now=now,
             )
@@ -368,7 +370,7 @@ def evaluate_trade(
                 [player for player in team.coverage if player.player_id not in gone]
                 + [
                     covering[player_id]
-                    for player_id in sorted(other.sends | team.adds)
+                    for player_id in arriving + added
                     if player_id in covering
                 ],
                 horizon,
@@ -438,23 +440,31 @@ def seat_arrivals(
     he arrived with, the bench, where none is. They are seated one at a time
     in the order given, so a second arrival finds the slot the first one took.
     Among open slots the lowest id is taken, which puts a receiver in an open
-    WR slot ahead of an open flex as ESPN does; between the narrower shared
-    slots, such as RB/WR or WR/TE, the platform has not been seen choosing.
+    WR slot ahead of an open flex as ESPN does. Where the league fields a
+    narrower shared slot, such as RB/WR or WR/TE, whose id sorts below the
+    position's own, the platform has not been seen choosing between them.
     Injured reserve is not a starting slot, so nobody arrives in it.
     """
+    graph = build_slot_graph(
+        {player.player_id: player.eligible_slots for player in arriving},
+        starting_slots=starting_slots,
+    )
     held = Counter(player.slot for player in staying)
-    open_seats = {slot: count - held[slot] for slot, count in starting_slots.items()}
+    open_seats = {slot: count - held[slot] for slot, count in graph.seats.items()}
     seated = []
     for player in arriving:
-        slot = min(
-            (slot for slot in player.eligible_slots if open_seats.get(slot, 0) > 0),
-            default=None,
+        slot = next(
+            (
+                slot
+                for slot in graph.slots_by_player[player.player_id]
+                if open_seats[slot] > 0
+            ),
+            None,
         )
-        if slot is None:
-            seated.append(player)
-        else:
+        if slot is not None:
             open_seats[slot] -= 1
-            seated.append(replace(player, slot=slot))
+            player = replace(player, slot=slot)
+        seated.append(player)
     return seated
 
 
