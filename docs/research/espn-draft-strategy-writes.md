@@ -365,7 +365,7 @@ Named so none of it is mistaken for established.
 
 | Not observed | Why | What it blocks |
 |---|---|---|
-| A `200` from an ordinary manager's own-team board write | The only league where one holds a team has a completed draft; the undrafted leagues have no ordinary manager in them. Every gate ahead of acceptance was observed cleared (§5) | The last clause of `AS-ESPN-04`. Closing it needs an ordinary manager account holding a team in an undrafted league, which is a league-join in ESPN's own interface rather than an API step |
+| A `200` from an ordinary manager's own-team board write | The only league where one holds a team has a completed draft; the undrafted leagues have no ordinary manager in them. Every gate ahead of acceptance was observed cleared (§5) | The last clause of `AS-ESPN-04`. Closing it needs an ordinary manager account holding a team in an undrafted league, which is a league-join in ESPN's own interface rather than an API step. **Retracted, October 17, 2026:** a join is an API call, `espn-draft-api.md` §3.6 |
 | Any write while `draftDetail.inProgress` is `true` | No draft was scheduled or run for this battery | Nothing here. `espn-draft-api.md` §5.3 records that refusal and this record does not revisit it |
 | Whether a board write is refused between `availableDate` and draft start | Same. ADR 0036 treats room-open as the wall by choice rather than by measurement, and that is unchanged | Nothing. The margin is deliberate |
 | A concurrent write from two sessions to one team | Ownership scoping means only one ordinary account can write a given team, and the commissioner-plus-owner pair was not raced | Whether last-write-wins resolves a true simultaneous pair the way it resolves a sequential one |

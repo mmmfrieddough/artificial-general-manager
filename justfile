@@ -117,13 +117,14 @@ agent:
     #!/usr/bin/env bash
     set -euo pipefail
     {{ agm_load_test_credentials }}
-    : "${AGM_TEST_LEAGUE_ID:?not set in $credentials}"
     : "${AGM_TEST_MANAGER_SWID:?not set in $credentials}"
     : "${AGM_TEST_MANAGER_ESPN_S2:?not set in $credentials}"
-    # The test league is the only league this installation is given. Both the
-    # pair and the binding are rewritten on every start, so refreshed cookies, a
-    # new season, or another test league arrive with a restart.
-    .venv/bin/python - <<'BIND'
+    # The test league this checkout holds is the only league this installation
+    # is given. Both the pair and the binding are rewritten on every start, so
+    # refreshed cookies, a new season, or another claimed league arrive with a
+    # restart.
+    league="$(python3 tools/test-league-pool/pool.py --checkout "{{ justfile_directory() }}" claim)"
+    AGM_TEST_LEAGUE="$league" .venv/bin/python - <<'BIND'
     import asyncio
     import os
     import sys
@@ -145,7 +146,7 @@ agent:
             checked = await bind_league(
                 client,
                 swid=credentials.swid,
-                league_id=int(os.environ["AGM_TEST_LEAGUE_ID"]),
+                league_id=int(os.environ["AGM_TEST_LEAGUE"]),
             )
         finally:
             await client.aclose()
@@ -185,6 +186,14 @@ openclaw *args:
     {{ agm_load_test_credentials }}
     exec "${launch[@]}" openclaw "$@"
 
+# List the test leagues and who holds each, or `claim [number]`, `release`, or `create [teams]`.
+[positional-arguments]
+league *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    {{ agm_load_test_credentials }}
+    exec python3 tools/test-league-pool/pool.py --checkout "{{ justfile_directory() }}" "$@"
+
 # Send one message to the agent this checkout is running, and print its reply.
 message text: (_gateway "message" text)
 
@@ -197,7 +206,7 @@ reference:
 
 # The service keys a repeat on the moves it names, so the same ones again within
 # minutes answer with the earlier turn rather than starting another.
-# Deliver the test league's latest moves to the agent this checkout is running, as the events service would.
+# Deliver this checkout's test league's latest moves to the agent this checkout is running, as the events service would.
 event count="1": (_gateway "event" count)
 
 [private]

@@ -1911,7 +1911,7 @@ and is configured only from test credentials: a test bot and test accounts in a
 test league, bound when it starts. Everything it reaches is throwaway, and it
 has no means of reaching a real league. It keeps its state, its ESPN binding,
 and its logs under the checkout, so checkouts share nothing but the test
-credentials and the Codex login.
+credentials, the pool of test leagues each claims one of, and the Codex login.
 
 Nothing in the runtime requires a host. Telegram transport is outbound long
 polling, so no inbound port, certificate, or public name is involved (§7.2);

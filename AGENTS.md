@@ -45,7 +45,7 @@ them as a set is not the intended entry point.
 | the change touches what the product does, or refuses to do | `docs/product-spec.md` (find by section; don't read whole) |
 | the change touches system structure, components, or constraints | `docs/architecture.md` (find by section; don't read whole) |
 | the change touches what reaches the agent's prompt | `docs/context-plan.md` |
-| the change touches verification or what an installation lets a write do | `docs/testing-strategy.md`: §1 is what decides whether a check over text is worth adding, §3.2 is the test league |
+| the change touches verification or what an installation lets a write do | `docs/testing-strategy.md`: §1 is what decides whether a check over text is worth adding, §3.2 is the test leagues |
 | the change touches fantasy strategy | `knowledge/strategy.md`, which reaches the agent exactly as written |
 | you need the rationale for an existing decision | `docs/adr/README.md` — the index; read the Status column before citing any ADR |
 | you are working in `tools/` | that tool's own README, and the research document it cites |
@@ -64,9 +64,11 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   someone working here runs, belongs to it or shares anything with
   development. `just agent` runs the development installation from test
   credentials alone (`CONTRIBUTING.md`, "Test credentials"): the test bot, the
-  test accounts, and the test league, all throwaway. Write, reconfigure, and
+  test accounts, and the test leagues, all throwaway. Write, reconfigure, and
   reset there whenever the work wants it, without asking, restoring, or
-  reporting what changed. A reason not to test that would hold on every run is
+  reporting what changed. Each checkout holds a test league of its own, claimed
+  for its directory and returned when that is removed (`CONTRIBUTING.md`, "Test
+  leagues"), so live work runs from the task's worktree. A reason not to test that would hold on every run is
   a misreading, not a constraint: find the connection it assumes in
   `README.md` before acting on it.
 
@@ -176,8 +178,8 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   | --- | --- | --- |
   | `area:` | `espn`, `engine`, `data`, `state`, `reference`, `agent`, `events`, `infra`, `tools`, `docs` | which area of `docs/architecture.md` §4.3 the work lands in |
   | `type:` | `task`, `research` | `research` produces dated evidence under `docs/research/`; everything else is a task |
-  | `execution:` | `live-espn`, `in-season` | needs the test league, or a particular season phase. Absent means fixtures suffice |
-  | `verification:` | `live-espn` | buildable and testable against fixtures, then exercised in the test league |
+  | `execution:` | `live-espn`, `in-season` | needs a test league, or a particular season phase. Absent means fixtures suffice |
+  | `verification:` | `live-espn` | buildable and testable against fixtures, then exercised in a test league |
 
 - **When choosing the next issue**, take a `type: task` or `type: research`
   issue in the active milestone that is attached to its tracker

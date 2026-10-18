@@ -84,22 +84,24 @@ just install
 **development installation**: the agent started from this checkout and
 configured only from the test credentials that
 [CONTRIBUTING.md](CONTRIBUTING.md#test-credentials) describes. Its bot is the
-test bot and its league is the test league, and both exist only to be tested
-against. Anything may be done to them at any time, with nothing to confirm,
-restore, or report afterwards. The development installation has no means of
-reaching a real league, and a real credential found in its configuration is a
-setup error to fix.
+test bot and its league is a test league claimed for the checkout, and both
+exist only to be tested against. Anything may be done to them at any time, with
+nothing to confirm, restore, or report afterwards. The development installation
+has no means of reaching a real league, and a real credential found in its
+configuration is a setup error to fix.
 
 ```console
 just agent
 ```
 
-That binds the test league with the test manager's cookies, then runs the same
-launcher an installation on a machine of its own runs, with `.run/` as its
-prefix and the checkout as its source: it assembles the workspace and the
-configuration and starts the Gateway and the events service, holding the
-terminal until it is stopped. ESPN writes are enabled. `AGM_GATEWAY_ONLY=1`
-leaves the events service out for a faster loop.
+That claims a test league for this checkout the first time, as
+[CONTRIBUTING.md](CONTRIBUTING.md#test-leagues) describes, and binds it with the
+test manager's cookies on every start, then runs the same launcher an
+installation on a machine of its own runs, with `.run/` as its prefix and the
+checkout as its source: it assembles the workspace and the configuration and
+starts the Gateway and the events service, holding the terminal until it is
+stopped. ESPN writes are enabled. `AGM_GATEWAY_ONLY=1` leaves the events service
+out for a faster loop.
 
 The Gateway needs a token to authenticate operator connections against, and a
 port to listen on. The launcher settles both: the token is minted into
@@ -119,7 +121,8 @@ from them joins, and prints the reply without sending it to Telegram. It talks
 only to the Gateway this checkout started, and refuses when there is none.
 
 An event reaches that conversation the way the events service delivers one,
-naming the test league's latest move, or the latest few given a count:
+naming the latest move in this checkout's test league, or the latest few given
+a count:
 
 ```console
 just event

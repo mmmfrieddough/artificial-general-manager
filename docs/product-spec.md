@@ -511,7 +511,7 @@ endpoint.
 - Where a write's payload carries ESPN state it does not intend to change, that state must come from a read taken for this submission. ADR 0045 established the reason as payload correctness on a whole-state surface rather than staleness detection, and ADR 0048 narrowed the requirement from a gate before every submission to a property of how the payload is built.
 - A write result must not claim success when the upstream result is rejected, invalid, or unknown. A verification read should confirm the intended state where practical.
 - ESPN wire-level endpoint and payload details must remain inside the shared ESPN integration package and out of model-visible tool inputs.
-- Each write capability must pass dry-run/fixture tests and be exercised live in the test league before an installation relies on it.
+- Each write capability must pass dry-run/fixture tests and be exercised live in a test league before an installation relies on it.
 - Where a transport supplies an explicit rejection channel, a write must distinguish *rejected* from *unacknowledged* and must not report the two identically. Silence is evidence of failure only when the transport was independently proved live at the time of the write; otherwise the result is unknown and must not be reported as success. Where a write is subject to delayed server-side reversion, verification must be delayed rather than immediate, and a failure response must not be read as state — a rejected write can return a body that omits the very fields a consumer would use to infer it was cleared.
 - A write against a deadline whose server-side boundary is not
   characterized must be guarded by a fresh read of the state that governs the
@@ -2064,7 +2064,7 @@ The first useful end-to-end release is accepted when all of the following are de
    classified: a refusal, a write ESPN never acknowledged, and one that was
    never sent are reported as three different things. An unacknowledged
    outcome is reconciled by a read rather than resent.
-9. A lineup change succeeds live in the test league, and a verification read shows the intended lineup. Invalid/rejected/unknown outcomes are not reported as success.
+9. A lineup change succeeds live in a test league, and a verification read shows the intended lineup. Invalid/rejected/unknown outcomes are not reported as success.
 10. ESPN secrets do not appear in model-visible output, committed fixtures, or normal logs under automated redaction checks.
 11. OpenClaw recovers after a normal host reboot and can spawn, discover, and
     invoke both first-slice stdio MCP adapters without separately supervised
@@ -2089,7 +2089,7 @@ The first useful end-to-end release is accepted when all of the following are de
     invocation-denied, with the single permitted exception: the
     workspace-scoped `edit` is present, and the gate is that the filesystem
     refuses it on every repository-controlled path.
-16. The assistant has been run against the test league, writes included, and
+16. The assistant has been run against a test league, writes included, and
     its handling of hard feasibility, soft-status fallback, missing projections,
     FLEX placement, and stale approval has been observed. Automated tests do not
     invoke an LLM and no exercise catalog is maintained; ADR 0040 governs.
@@ -2135,7 +2135,7 @@ Each capability is accepted only when:
 - its deterministic logic has tests, per `docs/testing-strategy.md` §2.1;
 - model-facing schemas are bounded and redact sensitive data;
 - writes have dry-run coverage, response classification, validation, and an
-  enable/disable gate, and have been exercised live in the test league;
+  enable/disable gate, and have been exercised live in a test league;
 - mechanics-dependent workflows use the selected handbook path, preserve
   uncertainty, and do not substitute live web research;
 - repository-controlled content is immutable to the deployed runtime; and
