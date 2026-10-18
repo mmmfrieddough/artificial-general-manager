@@ -28,9 +28,7 @@ READS = f"https://lm-api-reads.fantasy.espn.com/{GAME}"
 WRITES = f"https://lm-api-writes.fantasy.espn.com/{GAME}"
 NAME = "AGM Test League {}"
 
-# ESPN takes a draft time only on a quarter hour. It can also answer a time with
-# success while keeping a schedule it already had, so the time reported is the
-# one read back.
+# ESPN takes a draft time only on a quarter hour.
 QUARTER_HOUR = 15 * 60
 SCHEDULE_LEAD = 15 * 60
 
@@ -55,7 +53,8 @@ def pool() -> dict[int, str]:
 
 @contextmanager
 def locked() -> Iterator[None]:
-    """Every change to the pool, so two checkouts never act on one reading of it."""
+    """Held while a change to the pool is decided, so two checkouts never act on
+    one reading of it."""
     pool_dir().mkdir(parents=True, exist_ok=True)
     with (pool_dir() / ".lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -178,13 +177,17 @@ def request(role: str, method: str, url: str, body: object = None) -> Any:
 
 
 def fill_and_schedule(created: Any, reads: str, writes: str, size: int) -> int:
-    """Fill a new league's teams and schedule its autopick draft, returning when."""
+    """Fill a new league's teams and schedule its autopick draft, returning its
+    start in Unix seconds."""
     league = created["id"]
     invite = next(
         invite["id"]
         for invite in created["invited"]
         if invite["inviteType"] == "COPY_TO_CLIPBOARD" and not invite["isDeleted"]
     )
+    # The commissioner already holds a team and the manager takes one, as an
+    # installation's owner would; the third account takes the rest, which ESPN
+    # allows from a single invitation.
     for role in ["MANAGER"] + ["THIRD"] * (size - 2):
         # ESPN refuses the SWID's braces unencoded, with an empty 400.
         member = urllib.parse.quote(os.environ[f"AGM_TEST_{role}_SWID"], safe="")
@@ -202,6 +205,8 @@ def fill_and_schedule(created: Any, reads: str, writes: str, size: int) -> int:
         f"{writes}/{league}/settings",
         {"draftSettings": {"type": "AUTOPICK", "date": draft * 1000}},
     )
+    # ESPN can accept a time while keeping a schedule it already had, so the
+    # time returned is the one read back.
     read = request("COMMISSIONER", "GET", f"{reads}/{league}?view=mSettings")
     settings = read["settings"]["draftSettings"]
     if not read["status"]["isFull"]:
@@ -212,12 +217,7 @@ def fill_and_schedule(created: Any, reads: str, writes: str, size: int) -> int:
 
 
 def create(size: int) -> None:
-    """Create the next league in the pool, fill every team, and schedule its draft.
-
-    The commissioner holds one team and the manager one, as an installation's
-    owner holds one; the third account holds the rest, which ESPN allows from a
-    single invitation.
-    """
+    """Create the next league in the pool, fill every team, and schedule its draft."""
     with locked():
         number = (
             max(
