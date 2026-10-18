@@ -81,9 +81,9 @@ long the shared cache keeps a document at all."""
 _logger = logging.getLogger(__name__)
 
 _FIRST_SEEN = (
-    "A projection's first-seen time is when this reference read that figure,"
-    " and it is there because the figure replaced a different one. ESPN"
-    " publishes no time of its own for a projection, so this is not one."
+    "A first-seen time is when this reference first read a projection that"
+    " replaced a different one. ESPN publishes no time of its own for a"
+    " projection."
 )
 
 _NONE = "none"
@@ -107,7 +107,7 @@ def _text(value: str) -> str:
 
 
 def _when(moment: datetime) -> str:
-    return moment.astimezone(UTC).strftime("%a %Y-%m-%d %H:%M UTC")
+    return moment.astimezone(UTC).strftime("%a %Y-%m-%d %H:%M")
 
 
 def _points(value: float) -> str:
@@ -195,11 +195,10 @@ def _league_block(league: League) -> list[str]:
     return [
         "LEAGUE",
         (
-            "A claim on a player on waivers processes at the waiver run he"
-            " clears at, and `espn_get_league_overview` reports the next run."
+            "A claim processes at the waiver run after its player clears"
+            " waivers; `espn_get_league_overview` reports the next run."
         ),
         f"Name: {_text(league.name)}",
-        f"League id: {league.league_id}",
         f"Teams: up to {league.size}",
         f"Scoring type: {league.scoring_type}",
         f"Playoff teams: {league.playoff_team_count}",
@@ -366,22 +365,21 @@ def _standings_block(
     lines = ["STANDINGS"]
     if any(team.playoff_outlook is not None for team in teams):
         lines.append(
-            "ESPN clinch is ESPN's own status: UNKNOWN while nothing is settled,"
-            " ELIMINATED once the playoffs are out of reach, and otherwise what"
-            " the team has secured, PLAYOFFS a berth, DIVISION its division and"
-            " TOP_SEED the first seed, a _BYE suffix or BYE alone adding a"
-            " first-round bye. Playoff chance and most likely final are ESPN's"
-            " simulation of the rest of the regular season."
+            "ESPN clinch is ESPN's own status: UNKNOWN until something is"
+            " settled, ELIMINATED once out of the playoffs, otherwise what is"
+            " secured: PLAYOFFS a berth, DIVISION the division, TOP_SEED the"
+            " first seed, with _BYE or BYE adding a first-round bye. Playoff"
+            " chance and most likely final are ESPN's simulation of the rest of"
+            " the regular season."
         )
     bye_race: frozenset[int] | None = None
     byes = 0 if league is None else bye_count(league.playoff_team_count)
     if schedule is not None and league is not None and league.ranks_on_record and byes:
         bye_race = _out_of_bye_race(teams, schedule, byes)
         lines.append(
-            "A team out of the bye race cannot earn a first-round bye whatever"
-            " its remaining games bring: division winners seed first, then"
-            " winning percentage, and a tie on percentage is counted as one it"
-            " could win."
+            "Bye race out: no remaining result earns a first-round bye, with"
+            " division winners seeded first, then winning percentage, and a"
+            " percentage tie counted as winnable."
         )
     standings: Mapping[int, ScheduleStanding] = {}
     if schedule is not None:
@@ -390,11 +388,10 @@ def _standings_block(
             lines.append(
                 "All-play replays each settled regular-season week's score"
                 " against every other team's that week. Opponents met and still"
-                " to meet are schedule strength: the mean of those opponents'"
-                f" mean weekly scores over the {weeks} settled regular-season"
-                " weeks, an opponent counted once per meeting, still to meet"
-                " including this period, rank 1 the strongest, formula"
-                f" {SCHEDULE_FORMULA_VERSION}."
+                " to meet are the mean of those opponents' mean weekly scores"
+                f" over the {weeks} settled regular-season weeks, once per"
+                " meeting, still to meet including this period; rank 1 is the"
+                f" strongest; formula {SCHEDULE_FORMULA_VERSION}."
             )
     rows = [
         _standing_row(
@@ -407,10 +404,7 @@ def _standings_block(
         for team in sorted(teams, key=lambda team: (team.playoff_seed, team.team_id))
     ]
     if any(row["Weekly scores"] for row in rows):
-        lines.append(
-            "Weekly scores are each settled week's, leaving out a matchup period"
-            " that covers two weeks."
-        )
+        lines.append("Weekly scores leave out a matchup period covering two weeks.")
     lines.extend(_table(rows))
     return lines
 
@@ -453,11 +447,10 @@ def _surprise_block(
 ) -> list[str]:
     period = surprises.scoring_period
     ordered = (
-        "Each player's result in that period against ESPN's pregame projection"
-        " for it, those above it first and then those below, each furthest"
-        " first. Furthest is judged against how far a result usually lands from"
-        " a projection of that size at that position, so the order is not the"
-        " order of the differences. The holder is whoever holds him now."
+        "Results in that period against ESPN's pregame projection, above it"
+        " first and then below, each furthest first: judged against how far a"
+        " result usually lands from a projection of that size at that position,"
+        " not by the raw difference. Holder is who holds him now."
     )
     lines = [f"RECENT-RESULT SURPRISE, scoring period {period}", ordered]
     for direction, chosen in (("Above", surprises.above), ("Below", surprises.below)):
@@ -617,10 +610,7 @@ def _roster_block(
     changes = snapshot.projection_changes
     lines = [
         f"YOUR ROSTER, {len(roster.entries)} players{scoped}",
-        (
-            "ESPN designation none is a player ESPN published none for, which"
-            " is not a statement that he will play."
-        ),
+        ("ESPN designation none means ESPN published none, not that he will play."),
     ]
     any_locked = any(entry.player.lineup_locked for entry in roster.entries)
     rows = [
@@ -651,8 +641,8 @@ def _roster_block(
         row["Pregame proj"] not in (_NONE, _NOT_READ) for row in rows
     ):
         lines.append(
-            "Every pregame projection here is the last value retrieved, because"
-            " the latest read of player figures failed."
+            "Pregame projections are the last values retrieved: the latest read"
+            " of player figures failed."
         )
     if any(entry.player.player_id in changes for entry in roster.entries):
         lines.append(_FIRST_SEEN)
@@ -678,8 +668,8 @@ def _matchup_lines(matchup: Matchup, teams: Sequence[Team] | None) -> list[str]:
 
 _CALCULATED = (
     "The calculated win chance comes from how far results usually land from"
-    " ESPN's projections. It runs two or three points too confident for a heavy"
-    " favourite, and late in a week, with only the opponent still to play, it"
+    " ESPN's projections. It runs two or three points overconfident for a heavy"
+    " favourite, and late in a week, with only the opponent left to play, it"
     " underrates a narrow leader."
 )
 
@@ -965,9 +955,9 @@ def _legs(
     return "; ".join(legs)
 
 
-def _trade_row(
+def _trade_event(
     activity: Activity, figures: Mapping[int, Player], teams: Sequence[Team] | None
-) -> dict[str, str | None]:
+) -> tuple[str, str]:
     record = activity.record
     proposer = (
         _team_name(teams, record.team_id)
@@ -990,19 +980,16 @@ def _trade_row(
         outcome = "offered"
     else:
         outcome = _TRADE_OUTCOMES.get(activity.outcome, activity.outcome)
-    return {
-        "Event": f"trade {outcome}",
-        "Team": proposer or "not seen",
-        "Detail": _legs(record, figures, teams) + (f"; {earlier}" if earlier else ""),
-    }
+    legs = _legs(record, figures, teams) + (f"; {earlier}" if earlier else "")
+    return proposer or "not seen", f"trade {outcome}: {legs}"
 
 
-def _claim_row(
+def _claim_event(
     activity: Activity,
     figures: Mapping[int, Player],
     teams: Sequence[Team] | None,
     bids: bool,
-) -> dict[str, str | None]:
+) -> tuple[str, str]:
     record = activity.record
     team = _team_name(teams, record.team_id)
     # Zero is a bid a league with no minimum accepts, so what decides whether
@@ -1010,15 +997,11 @@ def _claim_row(
     if activity.outcome == "granted":
         bid = f", winning bid {record.bid_amount}" if bids else ""
         moves = ", ".join(_move(item, figures, teams) for item in _moved(record))
-        return {"Event": "claim granted", "Team": team, "Detail": f"{moves}{bid}"}
+        return team, f"claim granted: {moves}{bid}"
     bid = f", bid {record.bid_amount}" if bids else ""
     asked = ", ".join(_asked(item, figures) for item in _moved(record))
     reason = f", ESPN status {activity.detail}" if activity.detail else ""
-    return {
-        "Event": f"claim {activity.outcome}",
-        "Team": team,
-        "Detail": f"{asked}{bid}{reason}",
-    }
+    return team, f"claim {activity.outcome}: {asked}{bid}{reason}"
 
 
 def _author(topic: ActivityTopic, teams: Sequence[Team] | None) -> str:
@@ -1026,20 +1009,16 @@ def _author(topic: ActivityTopic, teams: Sequence[Team] | None) -> str:
     return "a member who holds no team" if holder is None else _text(holder.name)
 
 
-def _settings_row(
+def _settings_event(
     topic: ActivityTopic, teams: Sequence[Team] | None
-) -> dict[str, str | None]:
+) -> tuple[str, str]:
     changes = "; ".join(
         describe_setting(
             message, team=lambda team_id: _team_name(teams, team_id), quote=_text
         )
         for message in topic.messages
     )
-    return {
-        "Event": "settings changed",
-        "Team": _author(topic, teams),
-        "Detail": changes,
-    }
+    return _author(topic, teams), f"settings changed: {changes}"
 
 
 def _event_row(
@@ -1050,20 +1029,17 @@ def _event_row(
 ) -> dict[str, str | None]:
     happened = event.happened
     if isinstance(happened, ActivityTopic):
-        said = _settings_row(happened, teams)
+        team, said = _settings_event(happened, teams)
     elif happened.kind == "trade":
-        said = _trade_row(happened, figures, teams)
+        team, said = _trade_event(happened, figures, teams)
     elif happened.kind == "waiver_claim":
-        said = _claim_row(happened, figures, teams, bids)
+        team, said = _claim_event(happened, figures, teams, bids)
     else:
-        said = {
-            "Event": "roster move",
-            "Team": _team_name(teams, happened.record.team_id),
-            "Detail": ", ".join(
-                _move(item, figures, teams) for item in _moved(happened.record)
-            ),
-        }
-    return {"Time": _when(event.at), **said}
+        team = _team_name(teams, happened.record.team_id)
+        said = ", ".join(
+            _move(item, figures, teams) for item in _moved(happened.record)
+        )
+    return {"Time": _when(event.at), "Team": team, "Event": said}
 
 
 def _tape_block(
@@ -1074,16 +1050,12 @@ def _tape_block(
 ) -> list[str]:
     """The league's recent events, oldest first."""
     scope = (
-        "This tape carries what happened in the ESPN league: adds and drops,"
-        " each waiver claim a run granted or failed, trades with each step they"
-        " reached, and settings changes. Lineup changes, draft picks, claims"
-        " their filer withdrew or a run skipped because their drop had already"
-        " gone, and trades this account sees without their players are left"
-        " out. Claims still waiting on their run are under OUTSTANDING"
-        " TRANSACTIONS. `espn_get_league_activity` returns everything this tape"
-        " leaves out, older events included. It carries no injury, depth or"
-        " game-status events, so nothing here says none occurred. The team is"
-        " the one that acted, for a trade the one that offered it."
+        "Adds and drops, waiver claims a run decided, trades with each step, and"
+        " settings changes. Not here: lineup changes, draft picks, withdrawn or"
+        " skipped claims, trades seen without their players, and any injury,"
+        " depth or game-status news. Claims awaiting their run are under"
+        " OUTSTANDING TRANSACTIONS, and `espn_get_league_activity` has the rest"
+        " and older events. Team is who acted; for a trade, who offered it."
     )
     lines = [f"MATERIAL EVENTS, since {_when(tape.since)}", scope]
     over = tape.omitted.get(Omission.OVER_CAP, 0)
@@ -1140,10 +1112,9 @@ def _headline_row(item: Headline) -> dict[str, str | None]:
 
 
 _HEADLINE_STANDING = (
-    "ESPN ranks these for general NFL interest, not fantasy importance, and"
-    " tags the clubs and players each concerns. A headline is an attributed"
-    " external fact: where one conflicts with a designation, an inactive list"
-    " or a projection above, that field governs."
+    "Ranked by ESPN for general NFL interest, not fantasy importance. Where a"
+    " headline conflicts with a designation, an inactive list or a projection"
+    " above, that field governs."
 )
 
 
@@ -1176,11 +1147,10 @@ def _moves_worth_showing(moves: Sequence[str]) -> list[str]:
 
 
 _MOVES_STANDING = (
-    "Every move of the last seven days at QB, RB, FB, WR, TE or K, as ESPN files"
-    " them, leaving out practice-squad signings and releases. Moves at other"
-    " positions on the same line are cut, and it is not a complete ledger. Where"
-    " a move conflicts with a player's club, designation or projection above,"
-    " that field governs."
+    "Moves of the last seven days at QB, RB, FB, WR, TE or K as ESPN files them,"
+    " without practice-squad signings and releases or other positions on the"
+    " same line. Not a complete ledger. Where a move conflicts with a player's"
+    " club, designation or projection above, that field governs."
 )
 
 
@@ -1215,7 +1185,11 @@ def _moves_block(moves: Sequence[NflTransaction]) -> list[str]:
 
 def _now_block(snapshot: Snapshot) -> list[str]:
     league = snapshot.league
-    lines = ["NOW", f"Assembled: {_when(snapshot.run_at)}"]
+    lines = [
+        "NOW",
+        "Time zone: UTC, for every time here",
+        f"Assembled: {_when(snapshot.run_at)}",
+    ]
     if snapshot.installation is not None:
         lines.extend(
             [
