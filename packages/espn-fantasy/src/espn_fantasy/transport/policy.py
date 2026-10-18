@@ -53,7 +53,9 @@ class TransportPolicy:
 
     max_concurrency: int = 2
     sustained_requests_per_minute: float = 30.0
-    burst_requests: int = 5
+    # The sustained rate is what holds traffic down. The burst only decides how
+    # many reads made together go out without that rate spacing them.
+    burst_requests: int = 15
 
     max_attempts: int = 3
     backoff_initial: float = 0.5
