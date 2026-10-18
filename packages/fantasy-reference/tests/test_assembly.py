@@ -6,7 +6,9 @@ saying so. The optional projection record must cost the turn nothing when it
 is absent.
 """
 
+import asyncio
 import math
+import time
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import datetime
@@ -25,13 +27,15 @@ from espn_fantasy import (
 from espn_fantasy.transport import EspnUnavailableError
 from fantasy_data import PageClient
 from fantasy_engine import PeriodResult, Position, WinChance, typical_miss
-from fantasy_reference import DatasetState, SourceNote
+from fantasy_reference import DatasetState, SourceNote, assembly
 from fantasy_reference.assembly import (
     NFL_HEADLINES,
     NFL_MOVES,
     OFFICIAL_INACTIVES,
+    OUT_OF_TIME,
     RecentSurprises,
     Surprise,
+    _answered,
     _dataset,
     _headlines,
     _matchup_chance,
@@ -87,6 +91,16 @@ def anyio_backend() -> str:
     return "asyncio"
 
 
+def _in(seconds: float) -> float:
+    """A deadline that many seconds from now, on the loop's own clock."""
+    return asyncio.get_running_loop().time() + seconds
+
+
+async def _never(max_age: float) -> str:
+    await asyncio.sleep(3600)
+    return "too late"
+
+
 @pytest.mark.anyio
 async def test_an_answered_read_leaves_no_note() -> None:
     notes: list[SourceNote] = []
@@ -94,7 +108,7 @@ async def test_an_answered_read_leaves_no_note() -> None:
     async def read(max_age: float) -> str:
         return "current"
 
-    assert await _dataset(notes, "league settings", read, 60.0) == "current"
+    assert await _dataset(notes, _in(60), "league settings", read, 60.0) == "current"
     assert notes == []
 
 
@@ -103,7 +117,7 @@ async def test_a_refused_read_falls_back_to_what_was_stored() -> None:
     notes: list[SourceNote] = []
     reads = _Reads(stored=True)
 
-    assembled = await _dataset(notes, "league settings", reads, 60.0)
+    assembled = await _dataset(notes, _in(60), "league settings", reads, 60.0)
 
     assert assembled == "what was retrieved earlier"
     assert reads.ages == [60.0, CACHE_LIFETIME]
@@ -120,10 +134,50 @@ async def test_a_refused_read_falls_back_to_what_was_stored() -> None:
 async def test_a_dataset_with_nothing_stored_is_left_out_and_named() -> None:
     notes: list[SourceNote] = []
 
-    assembled = await _dataset(notes, "roster", _Reads(stored=False), 60.0)
+    assembled = await _dataset(notes, _in(60), "roster", _Reads(stored=False), 60.0)
 
     assert assembled is None
     assert [note.state for note in notes] == [DatasetState.UNAVAILABLE]
+
+
+@pytest.mark.anyio
+async def test_a_read_still_waiting_at_the_deadline_shows_what_was_stored() -> None:
+    """A slow source costs its own block its freshness, rather than the whole
+    reference arriving after the hook has stopped waiting for it."""
+    notes: list[SourceNote] = []
+
+    async def slow(max_age: float) -> str:
+        if max_age < CACHE_LIFETIME:
+            await asyncio.sleep(3600)
+        return "what was retrieved earlier"
+
+    assembled = await _dataset(notes, _in(0.01), "league activity feed", slow, 60.0)
+
+    assert assembled == "what was retrieved earlier"
+    assert notes == [
+        SourceNote("league activity feed", DatasetState.STORED, OUT_OF_TIME)
+    ]
+
+
+@pytest.mark.anyio
+async def test_past_the_deadline_nothing_waits_on_a_source_with_nothing_stored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(assembly, "STORED_GRACE", 0.01)
+    notes: list[SourceNote] = []
+    started = time.monotonic()
+
+    assembled = await _dataset(notes, _in(0.01), "roster", _never, 60.0)
+    unanswered = await _answered(
+        notes, _in(-1), "NFL headlines", _never(60.0), (OSError,)
+    )
+
+    assert (assembled, unanswered) == (None, None)
+    assert time.monotonic() - started < 1
+    assert notes == [
+        SourceNote("roster", DatasetState.UNAVAILABLE, OUT_OF_TIME),
+        SourceNote("NFL headlines", DatasetState.UNAVAILABLE, OUT_OF_TIME),
+    ]
 
 
 def _figures(points: float) -> PlayerRead:
@@ -185,7 +239,7 @@ async def test_a_refused_inactive_source_is_noted_rather_than_rendering_as_quiet
     client = PageClient(httpx.AsyncClient(transport=httpx.MockTransport(refuse)))
     notes: list[SourceNote] = []
     try:
-        found = await _official_inactives(notes, client, season=2026, week=1)
+        found = await _official_inactives(notes, _in(60), client, season=2026, week=1)
     finally:
         await client.aclose()
 
@@ -202,7 +256,7 @@ async def test_a_refused_transaction_feed_is_noted_rather_than_a_quiet_week() ->
     client = PageClient(httpx.AsyncClient(transport=httpx.MockTransport(refuse)))
     notes: list[SourceNote] = []
     try:
-        found = await _nfl_moves(notes, client, run_at=RUN_AT)
+        found = await _nfl_moves(notes, _in(60), client, run_at=RUN_AT)
     finally:
         await client.aclose()
 
@@ -222,7 +276,7 @@ async def test_a_refused_headline_feed_is_noted_rather_than_rendering_as_no_news
     client = PageClient(httpx.AsyncClient(transport=httpx.MockTransport(refuse)))
     notes: list[SourceNote] = []
     try:
-        found = await _headlines(notes, client)
+        found = await _headlines(notes, _in(60), client)
     finally:
         await client.aclose()
 

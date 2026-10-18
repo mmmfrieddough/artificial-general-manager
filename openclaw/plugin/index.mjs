@@ -12,16 +12,13 @@ import { approvalsContext } from "./approvals.mjs";
 import { cookieNote, installFromMessage, installPair, maskMessage } from "./cookies.mjs";
 import { TOOL, convergeWake, jobsTool } from "./jobs.mjs";
 import { assembleCore } from "./mechanics.mjs";
+import { REFERENCE_BUDGET_MS, referenceContext } from "./reference.mjs";
 
 const SCHEDULER = Symbol.for("agm-context.scheduler");
 
 const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 const run = promisify(execFile);
-
-// One figure for how long the hook waits and how long the render may run, so a
-// render the hook has stopped waiting for is not left calling ESPN.
-const REFERENCE_BUDGET_MS = 15_000;
 
 // The runtime prepends this under a header of its own, so it is bound by no
 // bootstrap file cap and keeps no filename. The mechanics lead because they are
@@ -54,14 +51,17 @@ export default {
       appendSystemContext: approvalsContext(ctx.workspaceDir),
     }));
     // A handler of its own, because the release times each one out separately
-    // and drops only its result: a slow ESPN costs a turn its reference and not
-    // its mechanics. It runs as a turn is prepared rather than before each model
-    // call, so every call after a tool result carries the same snapshot. The
-    // command resolves from the Gateway's PATH.
+    // and drops only its result: a reference that cannot be had costs a turn its
+    // reference and not its mechanics. It runs as a turn is prepared rather than
+    // before each model call, so every call after a tool result carries the same
+    // snapshot. The command resolves from the Gateway's PATH.
     api.on(
       "before_prompt_build",
       async () => ({
-        prependContext: (await run("fantasy-reference", { timeout: REFERENCE_BUDGET_MS })).stdout,
+        prependContext: await referenceContext(
+          (timeout) => run("fantasy-reference", { timeout }),
+          api.logger,
+        ),
       }),
       { timeoutMs: REFERENCE_BUDGET_MS },
     );

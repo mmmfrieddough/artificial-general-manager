@@ -3,8 +3,10 @@
 **Status:** Accepted  
 **Date:** July 29, 2026  
 **Amended by:** [ADR 0024](0024-three-mcp-shared-source-state.md) for shared
-cross-process cache/freshness coordination, and
-[ADR 0093](0093-final-whistle-projection-snapshots.md) for ESPN's Site host
+cross-process cache/freshness coordination,
+[ADR 0093](0093-final-whistle-projection-snapshots.md) for ESPN's Site host, and
+[ADR 0104](0104-polling-interval-paces-a-repeated-request.md) for what a
+`Polling-Interval` holds back
 
 ## Context
 

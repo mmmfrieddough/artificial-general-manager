@@ -15,6 +15,7 @@ from enum import Enum
 import httpx
 from espn_fantasy import (
     POSITION_NAMES,
+    ActivityStore,
     League,
     LeagueSchedule,
     MatchupSide,
@@ -104,6 +105,17 @@ FINISHED_PERIOD = 21600.0
 """Seconds a finished period's results are oriented from. Only a stat correction
 moves one, and the read behind them carries the whole player pool, several
 megabytes of it. Who holds each player is read with the turn's own figures."""
+
+BUDGET = 10.0
+"""Seconds the sources are given before whatever has not answered is shown from
+what was stored, or left out. The process running this is stopped at fourteen,
+and starting it and rendering take part of the rest."""
+
+STORED_GRACE = 1.0
+"""Seconds past the budget allowed, across the whole turn, for answers already
+stored to be read back."""
+
+OUT_OF_TIME = "not answered within this turn's budget"
 
 EVERY_PLAYER = ("FREEAGENT", "WAIVERS", "ONTEAM")
 
@@ -206,6 +218,7 @@ class Snapshot:
 
 async def _dataset[T](
     notes: list[SourceNote],
+    deadline: float,
     dataset: str,
     read: Callable[[float], Awaitable[T]],
     max_age: float,
@@ -215,7 +228,10 @@ async def _dataset[T](
     The note beside a stored one is what stops it reading as current.
     """
     try:
-        return await read(max_age)
+        async with asyncio.timeout_at(deadline):
+            return await read(max_age)
+    except TimeoutError:
+        detail = OUT_OF_TIME
     except EspnUnreadableError as unusable:
         # The body ESPN sent is what was stored, so reading it again parses the
         # same bytes into the same failure.
@@ -224,7 +240,8 @@ async def _dataset[T](
     except (EspnTransportError, OSError, sqlite3.Error) as refused:
         detail = str(refused)
     try:
-        stored = await read(CACHE_LIFETIME)
+        async with asyncio.timeout_at(deadline + STORED_GRACE):
+            stored = await read(CACHE_LIFETIME)
     except (EspnTransportError, OSError, sqlite3.Error):
         notes.append(SourceNote(dataset, DatasetState.UNAVAILABLE, detail))
         return None
@@ -232,8 +249,32 @@ async def _dataset[T](
     return stored
 
 
+async def _answered[T](
+    notes: list[SourceNote],
+    deadline: float,
+    dataset: str,
+    read: Awaitable[T],
+    refusals: tuple[type[Exception], ...],
+) -> T | None:
+    """What a source with no stored copy answers in time, or a note saying why
+    it did not."""
+    try:
+        async with asyncio.timeout_at(deadline):
+            return await read
+    except TimeoutError:
+        detail = OUT_OF_TIME
+    except refusals as refused:
+        detail = str(refused)
+    notes.append(SourceNote(dataset, DatasetState.UNAVAILABLE, detail))
+    return None
+
+
+_FOOTBALL_REFUSALS = (SourceError, OSError, sqlite3.Error)
+
+
 async def _official_inactives(
     notes: list[SourceNote],
+    deadline: float,
     client: PageClient,
     *,
     season: int,
@@ -245,12 +286,14 @@ async def _official_inactives(
     has been played stays in the provider's index for days, and its lists stay
     true about the games they were filed for and about no others.
     """
-    try:
-        reports = await read_current_inactives(client, observed_at=datetime.now(UTC))
-    except (SourceError, OSError, sqlite3.Error) as refused:
-        notes.append(
-            SourceNote(OFFICIAL_INACTIVES, DatasetState.UNAVAILABLE, str(refused))
-        )
+    reports = await _answered(
+        notes,
+        deadline,
+        OFFICIAL_INACTIVES,
+        read_current_inactives(client, observed_at=datetime.now(UTC)),
+        _FOOTBALL_REFUSALS,
+    )
+    if reports is None:
         return None
     return Inactives(
         state=current_state(reports),
@@ -259,23 +302,25 @@ async def _official_inactives(
 
 
 async def _headlines(
-    notes: list[SourceNote], client: PageClient
+    notes: list[SourceNote], deadline: float, client: PageClient
 ) -> tuple[Headline, ...] | None:
-    try:
-        return (await read_headlines(client)).items
-    except (SourceError, OSError, sqlite3.Error) as refused:
-        notes.append(SourceNote(NFL_HEADLINES, DatasetState.UNAVAILABLE, str(refused)))
-        return None
+    read = await _answered(
+        notes, deadline, NFL_HEADLINES, read_headlines(client), _FOOTBALL_REFUSALS
+    )
+    return None if read is None else read.items
 
 
 async def _nfl_moves(
-    notes: list[SourceNote], client: PageClient, *, run_at: datetime
+    notes: list[SourceNote], deadline: float, client: PageClient, *, run_at: datetime
 ) -> tuple[NflTransaction, ...] | None:
-    try:
-        return (await read_nfl_transactions(client, now=run_at)).items
-    except (SourceError, OSError, sqlite3.Error) as refused:
-        notes.append(SourceNote(NFL_MOVES, DatasetState.UNAVAILABLE, str(refused)))
-        return None
+    read = await _answered(
+        notes,
+        deadline,
+        NFL_MOVES,
+        read_nfl_transactions(client, now=run_at),
+        _FOOTBALL_REFUSALS,
+    )
+    return None if read is None else read.items
 
 
 def _feed_since(history: Sequence[Transaction], run_at: datetime) -> datetime:
@@ -509,6 +554,7 @@ def _matchup_chance(
 
 async def _your_win_chance(
     notes: list[SourceNote],
+    deadline: float,
     http: EspnHttpClient,
     site: httpx.AsyncClient,
     installation: Installation,
@@ -531,6 +577,7 @@ async def _your_win_chance(
     opponent_id = sides[1].team_id
     theirs = await _dataset(
         notes,
+        deadline,
         OPPONENT_ROSTER,
         lambda age: read_roster(
             http,
@@ -546,10 +593,14 @@ async def _your_win_chance(
         return None
     starting = league.roster.starting_slot_counts
     entries = [*_starting(yours, starting), *_starting(theirs, starting)]
-    try:
-        played = await read_games_played(site, _games(entries, nfl, week=week), now=now)
-    except (EspnTransportError, OSError) as refused:
-        notes.append(SourceNote(GAMES_PLAYED, DatasetState.UNAVAILABLE, str(refused)))
+    played = await _answered(
+        notes,
+        deadline,
+        GAMES_PLAYED,
+        read_games_played(site, _games(entries, nfl, week=week), now=now),
+        (EspnTransportError, OSError),
+    )
+    if played is None:
         return None
     return _matchup_chance(
         yours,
@@ -569,22 +620,26 @@ async def assemble(
     projections: SqliteProjectionObservations | None = None,
     football: PageClient | None = None,
     site: httpx.AsyncClient | None = None,
+    activity: ActivityStore | None = None,
 ) -> Snapshot:
     """Read the league as it stands, without letting one refusal cost the rest."""
     # One clock for the turn, so the tape's window and the assembled time cannot
     # disagree about when this snapshot is.
     run_at = datetime.now(UTC)
+    deadline = asyncio.get_running_loop().time() + BUDGET
     notes: list[SourceNote] = []
     where = {"season": installation.season, "league_id": installation.league_id}
 
     league = await _dataset(
         notes,
+        deadline,
         "league settings",
         lambda age: read_league(http, **where, max_age=age),
         LEAGUE_RULES,
     )
     nfl = await _dataset(
         notes,
+        deadline,
         "NFL schedule",
         lambda age: read_nfl_season_schedule(
             http, season=installation.season, max_age=age
@@ -593,12 +648,14 @@ async def assemble(
     )
     teams = await _dataset(
         notes,
+        deadline,
         "standings",
         lambda age: read_teams(http, **where, max_age=age),
         LEAGUE_RULES,
     )
     roster = await _dataset(
         notes,
+        deadline,
         "roster",
         lambda age: read_roster(
             http,
@@ -611,12 +668,14 @@ async def assemble(
     )
     schedule = await _dataset(
         notes,
+        deadline,
         "fantasy schedule",
         lambda age: read_league_schedule(http, **where, max_age=age),
         LIVE,
     )
     pending = await _dataset(
         notes,
+        deadline,
         "outstanding transactions",
         lambda age: read_pending_transactions(
             http,
@@ -628,6 +687,7 @@ async def assemble(
     )
     history = await _dataset(
         notes,
+        deadline,
         "transaction history",
         lambda age: _history(
             http,
@@ -640,9 +700,14 @@ async def assemble(
     )
     feed = await _dataset(
         notes,
+        deadline,
         "league activity feed",
         lambda age: read_activity_since(
-            http, **where, since=_feed_since(history or (), run_at), max_age=age
+            http,
+            **where,
+            since=_feed_since(history or (), run_at),
+            max_age=age,
+            store=activity,
         ),
         LIVE,
     )
@@ -652,14 +717,19 @@ async def assemble(
     if football is not None and league is not None:
         official = await _official_inactives(
             notes,
+            deadline,
             football,
             season=installation.season,
             week=league.current_scoring_period,
         )
 
-    headlines = None if football is None else await _headlines(notes, football)
+    headlines = (
+        None if football is None else await _headlines(notes, deadline, football)
+    )
     nfl_moves = (
-        None if football is None else await _nfl_moves(notes, football, run_at=run_at)
+        None
+        if football is None
+        else await _nfl_moves(notes, deadline, football, run_at=run_at)
     )
     surprises = None
     if league is not None and league.current_scoring_period > (
@@ -668,6 +738,7 @@ async def assemble(
         finished = league.current_scoring_period - 1
         pool = await _dataset(
             notes,
+            deadline,
             RECENT_RESULTS,
             lambda age: read_players(
                 http,
@@ -691,6 +762,7 @@ async def assemble(
     if site is not None and league and schedule and nfl and roster:
         chance = await _your_win_chance(
             notes,
+            deadline,
             http,
             site,
             installation,
@@ -708,6 +780,7 @@ async def assemble(
         scoring_period = league.current_scoring_period
         figures = await _dataset(
             notes,
+            deadline,
             PLAYER_FIGURES,
             lambda age: read_players(
                 http,

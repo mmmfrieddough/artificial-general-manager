@@ -51,6 +51,30 @@ _MIGRATIONS = (
         ) WITHOUT ROWID
         """,
     ),
+    (
+        # Beside the cached documents because, like them, it is only what ESPN
+        # already sent, and a file lost with it costs one longer read. Kept per
+        # reading team, because a trade offer reaches only its two teams.
+        """
+        CREATE TABLE activity_topics (
+            season    INTEGER NOT NULL,
+            league_id INTEGER NOT NULL,
+            team_id   INTEGER NOT NULL,
+            topic_id  TEXT NOT NULL,
+            document  TEXT NOT NULL,
+            PRIMARY KEY (season, league_id, team_id, topic_id)
+        ) WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE activity_coverage (
+            season       INTEGER NOT NULL,
+            league_id    INTEGER NOT NULL,
+            team_id      INTEGER NOT NULL,
+            covered_from REAL NOT NULL,
+            PRIMARY KEY (season, league_id, team_id)
+        ) WITHOUT ROWID
+        """,
+    ),
 )
 
 

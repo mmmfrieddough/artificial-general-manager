@@ -294,7 +294,7 @@ async def test_a_retry_after_beyond_the_cap_ends_the_call_rather_than_probing() 
     assert caught.value.retry_after == pytest.approx(600.0)
 
 
-async def test_a_polling_interval_paces_that_operation_and_is_never_invented() -> None:
+async def test_a_polling_interval_paces_that_request_and_is_never_invented() -> None:
     def paced(request: httpx.Request) -> httpx.Response:
         return json_ok(headers={"Polling-Interval": "30"})
 
@@ -311,6 +311,27 @@ async def test_a_polling_interval_paces_that_operation_and_is_never_invented() -
     await silent.get_json(operation="recent_activity", url=LEAGUE_URL)
     await silent.aclose()
     assert silent_clock.slept == []
+
+
+async def test_a_polling_interval_paces_a_repeat_and_not_the_next_page() -> None:
+    def paced(request: httpx.Request) -> httpx.Response:
+        return json_ok(headers={"Polling-Interval": "10"})
+
+    clock = FakeClock()
+    client = build_client(paced, clock=clock)
+    for offset in (0, 25, 50):
+        await client.get_json(
+            operation="activity",
+            url=LEAGUE_URL,
+            fantasy_filter=f'{{"offset": {offset}}}',
+        )
+    assert clock.slept == []
+
+    await client.get_json(
+        operation="activity", url=LEAGUE_URL, fantasy_filter='{"offset": 0}'
+    )
+    await client.aclose()
+    assert clock.slept == [10.0]
 
 
 async def test_a_polling_interval_past_the_cap_is_honoured_not_shortened() -> None:
