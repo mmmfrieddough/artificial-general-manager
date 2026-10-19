@@ -61,7 +61,6 @@ PUBLISHED = (
 PAGE_AFTER_ARTICLE = (
     PUBLISHED + "<ul><li>NEWS Week 18 injuries to monitor</li><li>NFL Shop</li></ul>"
 )
-"""The related news and site links every article is followed by."""
 
 ONE_ITEM_PER_CLUB = STRIP + game(
     ("TEN", "titans"),
@@ -70,7 +69,6 @@ ONE_ITEM_PER_CLUB = STRIP + game(
     18,
     club("titans", "S Amani Hooker<br/> LB Arden Key<br/>"),
 )
-"""A club's list filed as a single item with a line per player."""
 
 NOBODY_LISTED = STRIP + game(
     ("TEN", "titans"),
