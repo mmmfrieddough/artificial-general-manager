@@ -63,6 +63,15 @@ PAGE_AFTER_ARTICLE = (
 )
 """The related news and site links every article is followed by."""
 
+ONE_ITEM_PER_CLUB = STRIP + game(
+    ("TEN", "titans"),
+    ("JAX", "jaguars"),
+    2025,
+    18,
+    club("titans", "S Amani Hooker<br/> LB Arden Key<br/>"),
+)
+"""A club's list filed as a single item with a line per player."""
+
 NOBODY_LISTED = STRIP + game(
     ("TEN", "titans"),
     ("JAX", "jaguars"),
