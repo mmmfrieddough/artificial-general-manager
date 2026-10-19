@@ -200,6 +200,11 @@ class _ArticleParser(HTMLParser):
         elif tag == "li" and self._item is not None:
             self._add(_text(self._item))
             self._item = None
+        elif tag in ("ul", "ol"):
+            # The last club's list is followed by the page's related news and
+            # links, whose items open with a capitalised word just as a
+            # position does, so a club ends with its own list.
+            self._club = None
 
     def handle_data(self, data: str) -> None:
         if self._heading is not None:
