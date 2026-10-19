@@ -58,6 +58,18 @@ PUBLISHED = (
     )
 )
 
+PAGE_AFTER_ARTICLE = (
+    PUBLISHED + "<ul><li>NEWS Week 18 injuries to monitor</li><li>NFL Shop</li></ul>"
+)
+
+ONE_ITEM_PER_CLUB = STRIP + game(
+    ("TEN", "titans"),
+    ("JAX", "jaguars"),
+    2025,
+    18,
+    club("titans", "S Amani Hooker<br/> LB Arden Key<br/>"),
+)
+
 NOBODY_LISTED = STRIP + game(
     ("TEN", "titans"),
     ("JAX", "jaguars"),

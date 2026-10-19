@@ -192,6 +192,11 @@ class _ArticleParser(HTMLParser):
             self._heading = []
         elif tag == "li" and self._club is not None:
             self._item = []
+        elif tag == "br" and self._item is not None:
+            # An editor sometimes files a club's whole list as one item, a
+            # player per line.
+            self._add(_text(self._item))
+            self._item = []
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "h3" and self._heading is not None:
@@ -200,6 +205,10 @@ class _ArticleParser(HTMLParser):
         elif tag == "li" and self._item is not None:
             self._add(_text(self._item))
             self._item = None
+        elif tag in ("ul", "ol"):
+            # A club's players are the list under its heading. The page after
+            # the last club carries lists of its own: related news and links.
+            self._club = None
 
     def handle_data(self, data: str) -> None:
         if self._heading is not None:
