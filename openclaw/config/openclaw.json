@@ -57,6 +57,7 @@
             "fantasy_rank_rosters",
             "fantasy_optimize_current_lineup",
             "fantasy_compare_lineup_scenarios",
+            "fantasy_find_week_targets",
             "fantasy_validate_lineup_change",
             "fantasy_rank_available_players",
             "fantasy_survey_positional_market",
