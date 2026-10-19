@@ -55,11 +55,7 @@ def test_a_heading_naming_neither_club_ends_the_club_it_follows() -> None:
 
 
 def test_the_page_after_the_article_is_not_read_as_the_last_clubs_list() -> None:
-    report = read(fixtures.PAGE_AFTER_ARTICLE)
-    assert [player.player_name for player in report.games[-1].listed] == [
-        "Marvin Harrison Jr.",
-        "Stetson Bennett",
-    ]
+    assert read(fixtures.PAGE_AFTER_ARTICLE).players == read(fixtures.PUBLISHED).players
 
 
 def test_a_club_is_recorded_under_the_spelling_espn_uses() -> None:

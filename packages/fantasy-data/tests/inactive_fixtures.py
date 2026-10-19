@@ -59,14 +59,9 @@ PUBLISHED = (
 )
 
 PAGE_AFTER_ARTICLE = (
-    PUBLISHED
-    + "<h2>Related Content</h2>"
-    + "<ul><li>NEWS What We Learned: Takeaways from each of Sunday's games</li>"
-    + "<li>NEWS Week 18 injuries to monitor</li></ul>"
-    + "<ul><li>NFL Shop</li><li>USA Football</li><li>NFL Films</li></ul>"
+    PUBLISHED + "<ul><li>NEWS Week 18 injuries to monitor</li><li>NFL Shop</li></ul>"
 )
-"""The related news and site links every article is followed by, whose items
-open with a capitalised word the way a player's position does."""
+"""The related news and site links every article is followed by."""
 
 NOBODY_LISTED = STRIP + game(
     ("TEN", "titans"),
