@@ -24,7 +24,7 @@ from typing import Any, NoReturn
 FRAGMENT_CHARS = 12
 
 # What the recorder writes in place of text it takes for malformed JSON, which a
-# quoted name followed by a colon in the current reference is enough for.
+# quoted name followed by a colon is enough for.
 REDACTED = {
     "[Malformed diagnostic JSON redacted]",
     "[Oversized diagnostic JSON redacted]",
@@ -260,34 +260,14 @@ def _assembled_assertion(workspace: Path, installed: Path) -> Assertion:
     )
 
 
-def _plugin_context_assertion(contributed: int, expected: int) -> Assertion:
-    """`before_prompt_build` fails open on its own budget, so a block that never
-    arrived is the expected silent failure rather than a hypothetical one.
-    """
-    passed = contributed >= expected
+def _plugin_context_assertion(contributed: int) -> Assertion:
+    """A Gateway that never starts the plugin's hooks reports the plugin enabled
+    and logs nothing, and every turn then runs without what it adds."""
+    passed = contributed > 0
     return Assertion(
-        "the plugin's system context reached the prompt",
+        "the plugin added to the system prompt",
         passed,
-        []
-        if passed
-        else [f"{contributed:,} chars prepended against an expected {expected:,}"],
-    )
-
-
-def _reference_assertion(prepended: int | None, trigger: str) -> Assertion:
-    """Its handler fails open like the system context's, and the reference is
-    the only thing prepended to the trigger. `prepended` is `None` where the
-    recorder redacted the trigger; when the owner's words alone came through,
-    the reference is what it redacted.
-    """
-    name = "the current fantasy reference reached the trigger"
-    if trigger in REDACTED:
-        return Assertion(name, None, ["the recorder redacted the owner's words too"])
-    if prepended is None:
-        return Assertion(name, True, ["redacted in the record, so of unknown length"])
-    passed = prepended > 0
-    return Assertion(
-        name, passed, [] if passed else ["nothing was prepended to the trigger"]
+        [] if passed else ["the system prompt holds nothing beyond the runtime's own"],
     )
 
 
@@ -344,9 +324,9 @@ def _components(
     messages = sum(len(json.dumps(message)) for message in compiled["messages"])
     components.append(Component(f"messages ({len(compiled['messages'])})", messages))
     components.append(
-        Component("current reference and trigger", trigger_chars)
+        Component("current trigger", trigger_chars)
         if trigger_chars is not None
-        else Component("current reference and trigger (not recorded)", 0)
+        else Component("current trigger (not recorded)", 0)
     )
     return components
 
@@ -458,9 +438,8 @@ def _summary(
     if not trigger_recorded:
         lines += [
             (
-                "The runtime recorded no text for the current trigger, which "
-                "carries the current fantasy reference, so the assembled text is "
-                "neither searched nor written."
+                "The runtime recorded no text for the current trigger, so the "
+                "assembled text is neither searched nor written."
             ),
             "",
         ]
@@ -500,13 +479,6 @@ def main() -> int:
         required=True,
         help="directory of the files the deployment installs into the workspace",
     )
-    parser.add_argument(
-        "--plugin-system-chars",
-        type=int,
-        required=True,
-        metavar="CHARS",
-        help="length the plugin says it contributes, from the plugin itself",
-    )
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
         "--secret-env",
@@ -537,10 +509,6 @@ def main() -> int:
         budget = entry["contextBudgetStatus"]
         completed = _last(records, "model.completed")
         usage = completed.get("usage") or {}
-        # The owner's words alone, before anything was prepended to them. The
-        # recorder keeps a prefix of long ones and their length beside it.
-        trigger = completed["finalPromptText"]
-        trigger_length = completed.get("finalPromptTextOriginalLength", len(trigger))
         for field, kind in COMPILED_FIELDS.items():
             value = compiled[field]
             marker = _truncation(value)
@@ -552,9 +520,8 @@ def main() -> int:
             if marker and field == "systemPrompt":
                 cut = marker
                 continue
-            # The current reference is in the trigger, and a large league's
-            # takes it past the same limit. Every other field sits well under
-            # its own cap.
+            # A long trigger passes the same limit. Every other field sits well
+            # under its own cap.
             if marker and field == "prompt":
                 trigger_cut = marker
                 continue
@@ -581,9 +548,8 @@ def main() -> int:
         trigger_chars: int | None = trigger_cut["originalChars"]
     else:
         trigger_chars = len(compiled["prompt"]) if trigger_recorded else None
-    prepended = None if trigger_chars is None else trigger_chars - trigger_length
     assembled = None if cut or not trigger_recorded else _assembled_text(compiled)
-    # The report describes the prompt before a plugin prepends to it, and the
+    # The report describes the prompt before a plugin adds to it, and the
     # compiled record describes it after.
     compiled_chars = cut["originalChars"] if cut else len(compiled["systemPrompt"])
     contributed = compiled_chars - report["systemPrompt"]["chars"]
@@ -592,8 +558,7 @@ def main() -> int:
         _installed_assertion(files, arguments.installed),
         _assembled_assertion(arguments.workspace, arguments.installed),
         _bootstrap_assertion(files),
-        _plugin_context_assertion(contributed, arguments.plugin_system_chars),
-        _reference_assertion(prepended, trigger),
+        _plugin_context_assertion(contributed),
         _budget_assertion(measured, budget),
         _credential_assertion(assembled, secrets),
     ]

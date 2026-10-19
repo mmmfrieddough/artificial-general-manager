@@ -8,22 +8,27 @@ capability surface is otherwise kept as small as the product allows.
 It contributes one block of system context, which the release places at the
 very top of the system prompt under a header naming it plugin-injected rather
 than workspace content. Two things are in it: the ESPN mechanics core, and then
-the common strategy. It appends the owner's approvals in force to the end of the
-system prompt, prepends the current fantasy reference to the trigger of every
-turn, and carries the agent's scheduled jobs, which is the one model-visible
+the common strategy. It appends the owner's approvals in force and then the
+current fantasy reference to the end of the system prompt, and carries the
+agent's scheduled jobs, which is the one model-visible
 thing here: the `jobs` tool. It also installs the owner's ESPN cookies from
 the message carrying them and keeps them out of every stored copy of the
 conversation.
 
-## The reference it prepends
+## The reference it appends
 
-A second `before_prompt_build` handler runs `fantasy-reference` and returns what
-it prints as turn context. The runtime puts that ahead of the trigger text in
-the newest message, sends it with every model call of the turn, and writes the
-owner's words alone to the transcript, so neither later turns nor compaction see
-it. The handler runs once per turn rather than per model call, which is what
-keeps the reference one snapshot across tool calls; the next turn renders a new
-one.
+A `before_prompt_build` handler runs `fantasy-reference` and returns what it
+prints as system context, which the release appends after the approvals. It is
+never in a message, so neither the transcript nor compaction sees it. The
+handler runs once per turn rather than per model call, which is what keeps the
+reference one snapshot across tool calls; the next turn renders a new one.
+
+Its place is set by the provider's prompt cache, which is read back only to the
+end of an earlier request the new one begins with whole. A reference that left
+its message once the turn ended changed every earlier request, so each turn
+start re-sent the whole history. At the end of the system prompt an unchanged
+reference leaves every earlier request intact, which is why it names days
+rather than minutes.
 
 It is a handler of its own because the release times handlers out separately
 and drops only the one that overran. The renderer gives its sources ten seconds
@@ -32,9 +37,9 @@ render a second short of the release's fifteen. A render that is stopped or
 fails leaves a notice in place of the reference, telling the agent to read
 league state with its tools, and a Gateway log line naming why.
 
-The block arrives inside a message attributed to the owner, so the fence the
-renderer writes around it is the only thing marking it as data. The release's
-own runtime-context delimiters delete what they wrap rather than marking it.
+The block arrives with system-prompt authority, so the fence the renderer
+writes around it is the only thing marking it as data. The release's own
+runtime-context delimiters delete what they wrap rather than marking it.
 
 ## The strategy it carries
 
@@ -51,8 +56,6 @@ core-and-detail split here and no file to open.
 
 ```console
 $ node openclaw/plugin/mechanics.mjs                        # the core, as a turn gets it
-$ node openclaw/plugin/index.mjs                            # the block's length, which the deploy asserts
-41424
 $ just mechanics                                            # the modules the workspace installs
 15 modules written to openclaw/workspace/mechanics
 ```
@@ -82,17 +85,13 @@ holds the declaration instead.
 
 **The hook fails open.** A contribution that throws or overruns the release's
 default budget leaves the turn completing normally with one Gateway log line
-behind it. The deploy's context probe is what notices: it asserts that the
-compiled system prompt exceeds the runtime's own accounting of it by at least
-what `index.mjs` reports. `infra/assembled-context/README.md` covers that
-reading and what it cannot establish. That subtraction is one figure for every
-plugin contribution, so a second one belongs in what `index.mjs` prints rather
-than in a second number to compare against. The reference is not system
-context, and the probe holds it separately, against the owner's words the
-runtime records beside the trigger. The reference handler does not fail open:
-a `fantasy-reference` missing from the Gateway's PATH leaves the notice instead,
-logged with `spawn fantasy-reference ENOENT`, and the probe sees that notice
-arrive as it would the reference.
+behind it, `[hooks] before_prompt_build handler from agm-context failed`. The
+reference handler does not fail open: a `fantasy-reference` that fails or is
+missing from the Gateway's PATH leaves the notice instead, logged as
+`agm-context: no current fantasy reference this turn`. The health collector
+alarms on both lines (`infra/health/README.md`). The deploy's context probe
+checks only that the plugin added to the system prompt at all, which is what a
+Gateway that never starts the hooks fails (`infra/assembled-context/README.md`).
 
 **The agent reaches a module only by name.** It cannot list a directory, so the
 list in the deployed operating contract is its whole route. Given a name that is
@@ -156,6 +155,6 @@ nothing installs any here.
 The Gateway does not run the files it finds there. It copies the plugin's own
 directory aside and runs the copy, which holds nothing from `knowledge/`, so a
 path worked out from the module's own location reads nothing on a Gateway turn
-while `node index.mjs` from a checkout still reads everything. The hook finds
+while a checkout still reads everything. The hook finds
 the repository from the directory the Gateway says it loaded the plugin from
 instead.

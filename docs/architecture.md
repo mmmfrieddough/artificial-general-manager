@@ -878,7 +878,7 @@ outer-turn preparation
   -> approved deterministic summaries
   -> slow-to-volatile labelled-fact blocks
   -> final freshness and exceptional-health ledger
-  -> insertion after completed history and before the latest trigger
+  -> insertion at the end of the system prompt, ahead of the history
 ```
 
 The reference is rendered on demand during preparation for each outer agent

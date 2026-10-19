@@ -1,7 +1,3 @@
-#!/usr/bin/env node
-// Run it to print the length of the system context this contributes to a turn,
-// which is what the deploy's context probe holds the assembled prompt against.
-
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -55,10 +51,14 @@ export default {
     // reference and not its mechanics. It runs as a turn is prepared rather than
     // before each model call, so every call after a tool result carries the same
     // snapshot. The command resolves from the Gateway's PATH.
+    //
+    // Last in the system context: the provider reads its cache back only to the
+    // end of an earlier request the new one begins with whole, so a reference
+    // unchanged from the last turn keeps the whole conversation cached.
     api.on(
       "before_prompt_build",
       async () => ({
-        prependContext: await referenceContext(
+        appendSystemContext: await referenceContext(
           (timeout) => run("fantasy-reference", { timeout }),
           api.logger,
         ),
@@ -103,7 +103,3 @@ export default {
     });
   },
 };
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.stdout.write(`${systemContext().length}\n`);
-}

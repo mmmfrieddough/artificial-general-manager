@@ -8,7 +8,7 @@ dropped it.
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from enum import Enum
 
 from espn_fantasy import ActivityTopic, Transaction
@@ -19,6 +19,16 @@ WINDOW = timedelta(days=14)
 """How far back the tape reaches. Two scoring periods covers this week's
 nightly waiver runs and last week's, which is as far back as a claim, a drop, or
 a rival's trade still bears on what to do this week."""
+
+
+def window_start(now: datetime) -> datetime:
+    """The first midnight UTC within `WINDOW` of `now`. Rounding to a day keeps
+    the reference that names it the same from turn to turn, and rounding forward
+    keeps it inside the periods read for the window."""
+    earliest = now - WINDOW
+    midnight = datetime.combine(earliest.astimezone(UTC).date(), time(), UTC)
+    return midnight if midnight >= earliest else midnight + timedelta(days=1)
+
 
 CAP = 40
 """The most events the tape carries, newest kept: about 5,000 characters, which
@@ -107,7 +117,7 @@ def material(
 ) -> Tape:
     """Apply the rules to one league's transaction history and activity feed."""
     feed = tuple(feed)
-    since = now - WINDOW
+    since = window_start(now)
     omitted: Counter[Omission] = Counter()
     kept: list[tuple[datetime, str, Activity | ActivityTopic]] = []
     for activity in activities(history, feed):

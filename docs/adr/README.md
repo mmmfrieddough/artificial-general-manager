@@ -25,7 +25,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0009](0009-openclaw-scheduling.md) | OpenClaw cron for assistant work; long-running service for monitoring | Superseded by ADR 0016 |
 | [0010](0010-configurable-flagship-model.md) | Configurable flagship model through OpenClaw | Superseded by ADR 0017 |
 | [0011](0011-espn-projection-authority.md) | ESPN league-applied pregame projection as the sole numerical player forecast | Accepted; amended by ADR 0097 and ADR 0106 |
-| [0012](0012-replaceable-current-fantasy-reference.md) | Replaceable lower-trust current fantasy reference on every outer turn | Accepted; amended by ADR 0075 |
+| [0012](0012-replaceable-current-fantasy-reference.md) | Replaceable lower-trust current fantasy reference on every outer turn | Accepted; amended by ADR 0075 and ADR 0110 |
 | [0013](0013-curated-mechanics-context.md) | Curated modular mechanics handbook with full-first context inclusion and bounded file fallback | Accepted |
 | [0014](0014-portable-baseline-and-installation-state.md) | Portable repository baseline separated from mutable owner/league installation state | Accepted |
 | [0015](0015-disable-deployed-agent-web-access.md) | No generic web-search or browser capability for the deployed fantasy agent | Accepted |
@@ -88,7 +88,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0072](0072-openclaw-2026-9-3-pin.md) | The pinned release moves to 2026.9.3, and its moved defaults are taken rather than worked around | Accepted |
 | [0073](0073-living-documents-without-identifiers.md) | The documents are living again, and the identifier system is retired | Accepted; amended by ADR 0095 |
 | [0074](0074-opinion-and-ownership-as-counterparty-evidence.md) | Analyst opinion and ESPN's ownership figures are admitted as evidence about managers, never about players | Accepted |
-| [0075](0075-whole-league-reference-in-labelled-facts.md) | The current fantasy reference covers the whole league, written as labelled facts | Accepted |
+| [0075](0075-whole-league-reference-in-labelled-facts.md) | The current fantasy reference covers the whole league, written as labelled facts | Accepted; amended by ADR 0110 |
 | [0076](0076-what-wakes-the-agent.md) | What wakes the agent, from which source, and in what words | Accepted; amended by ADR 0089, ADR 0090 and ADR 0103 |
 | [0077](0077-compact-after-delivery.md) | Compaction runs after the reply is delivered, in safeguard mode | Accepted |
 | [0078](0078-one-session-final-reply-only.md) | Every input reaches one session, and the final reply is the only voice | Accepted |
@@ -121,5 +121,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0105](0105-gpt-6-models.md) | The agent runs on GPT-6.1 Sol, and GPT-6 Luna writes the compaction summary | Accepted |
 | [0106](0106-estimates-of-espns-coming-figure.md) | Where ESPN's projection will land may be estimated for a change of role and for a branch ESPN has not priced; a competing forecast of the player stays prohibited | Accepted |
 | [0109](0109-the-http-librarys-own-user-agent.md) | Every ESPN and NFL.com read sends the HTTP library's own `User-Agent` | Accepted; amends ADR 0023 and ADR 0093 |
+| [0110](0110-reference-at-the-end-of-the-system-prompt.md) | The current fantasy reference sits at the end of the system prompt | Accepted; amends ADR 0012 and ADR 0075 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

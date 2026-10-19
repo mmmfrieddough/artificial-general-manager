@@ -94,8 +94,9 @@ def _state(
     agent.mkdir(parents=True)
     heading = f"## {workspace / 'AGENTS.md'}\n"
     if prompt is None:
-        prompt = f"{reference}\n\n{trigger}" if reference else trigger
+        prompt = trigger
     system_prompt = f"{PLATFORM}{heading}{injected}\n## Silent Replies\n"
+    appended = f"\n\n---\n\n{reference}\n\n---" if reference else ""
 
     report: dict[str, Any] = {
         "sessionKey": SESSION_KEY,
@@ -144,18 +145,17 @@ def _state(
             },
         },
         {
-            # The report describes the prompt before the plugin prepends to it,
-            # and this record after.
+            # The report describes the prompt before the plugin adds to it, and
+            # this record after.
             "type": "context.compiled",
             "data": _compiled(
-                f"{prepended}{system_prompt}", prompt, trigger, cut_field
+                f"{prepended}{system_prompt}{appended}", prompt, trigger, cut_field
             ),
         },
         {
             "type": "model.completed",
             "data": {
                 "usage": {"input": measured - cached, "cacheRead": cached},
-                "finalPromptText": trigger,
             },
         },
     ]
@@ -212,7 +212,6 @@ def _emit(
     output: Path,
     token: str = TOKEN,
     workspace: Path | None = None,
-    plugin_system: int = 0,
     installed: Path | None = None,
 ) -> subprocess.CompletedProcess[str]:
     assembled = state.parent / WORKSPACE
@@ -235,8 +234,6 @@ def _emit(
             str(output),
             "--secret-env",
             "TELEGRAM_BOT_TOKEN",
-            "--plugin-system-chars",
-            str(plugin_system),
         ],
         check=False,
         capture_output=True,
@@ -417,19 +414,15 @@ def test_a_short_file_fails_even_where_the_prompt_was_not_recorded(
 
 
 @pytest.mark.parametrize("cut_field", [None, "systemPrompt"])
-def test_a_handbook_the_hook_failed_to_prepend_fails(
+def test_plugin_hooks_that_never_ran_fail(
     tmp_path: Path, cut_field: str | None
 ) -> None:
-    """`before_prompt_build` fails open on its own budget, so a turn that lost
-    the handbook completes normally and leaves one log line behind it.
-    """
-    state = _state(tmp_path, cut_field=cut_field)
+    state = _state(tmp_path, reference="", cut_field=cut_field)
 
-    result = _emit(state, tmp_path / "artifact.md", plugin_system=71_406)
+    result = _emit(state, tmp_path / "artifact.md")
 
     assert result.returncode == 1
-    assert "FAIL the plugin's system context reached the prompt" in result.stdout
-    assert "against an expected 71,406" in result.stdout
+    assert "FAIL the plugin added to the system prompt" in result.stdout
 
 
 @pytest.mark.parametrize("cut_field", [None, "systemPrompt"])
@@ -441,13 +434,16 @@ def test_a_prepended_handbook_passes_and_is_measured(
     """
     handbook = "# ESPN mechanics\n" + "Rules the agent needs.\n" * 200
     state = _state(
-        tmp_path, prepended=f"---\n\n{handbook}\n\n---\n\n", cut_field=cut_field
+        tmp_path,
+        prepended=f"---\n\n{handbook}\n\n---\n\n",
+        reference="",
+        cut_field=cut_field,
     )
 
-    result = _emit(state, tmp_path / "artifact.md", plugin_system=len(handbook))
+    result = _emit(state, tmp_path / "artifact.md")
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "PASS the plugin's system context reached the prompt" in result.stdout
+    assert "PASS the plugin added to the system prompt" in result.stdout
     assert "| plugin system context |" in result.stdout
 
 
@@ -486,43 +482,22 @@ def test_an_assembled_copy_that_differs_from_what_was_installed_fails(
     assert "assembled copy differs" in result.stdout
 
 
-def test_a_reference_the_hook_failed_to_prepend_fails(tmp_path: Path) -> None:
-    """Its handler fails open on its own budget, as the handbook's does, and a
-    turn without it completes normally on whatever the agent can look up.
-    """
-    result = _emit(_state(tmp_path, reference=""), tmp_path / "artifact.md")
-
-    assert result.returncode == 1
-    assert "FAIL the current fantasy reference reached the trigger" in result.stdout
-
-
-def test_a_prepended_reference_passes_and_is_measured(tmp_path: Path) -> None:
-    output = tmp_path / "artifact.md"
-    result = _emit(_state(tmp_path), output)
-
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "PASS the current fantasy reference reached the trigger" in result.stdout
-    assert REFERENCE in output.read_text(encoding="utf-8")
-
-
-def test_a_reference_past_the_record_limit_passes_on_its_count(
+def test_a_trigger_past_the_record_limit_is_measured_on_its_count(
     tmp_path: Path,
 ) -> None:
-    """A large league's reference takes the trigger past the limit the system
-    prompt is already past, which is the record rather than a broken one.
+    """A long message from the owner takes the trigger past the same limit,
+    which is the record rather than a broken one.
     """
-    output = tmp_path / "artifact.md"
-    result = _emit(_state(tmp_path, cut_field="prompt"), output)
+    result = _emit(_state(tmp_path, cut_field="prompt"), tmp_path / "artifact.md")
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "PASS the current fantasy reference reached the trigger" in result.stdout
+    assert "| current trigger |" in result.stdout
     assert "NOT ESTABLISHED no credential value or fragment" in result.stdout
-    assert REFERENCE not in output.read_text(encoding="utf-8")
 
 
-def test_a_redacted_reference_passes_without_a_length(tmp_path: Path) -> None:
+def test_a_redacted_trigger_is_not_measured(tmp_path: Path) -> None:
     """The recorder takes a quoted name before a colon for malformed JSON and
-    keeps a placeholder, while the owner's words beside it survive.
+    keeps a placeholder in place of the owner's words.
     """
     result = _emit(
         _state(tmp_path, prompt="[Malformed diagnostic JSON redacted]"),
@@ -530,6 +505,5 @@ def test_a_redacted_reference_passes_without_a_length(tmp_path: Path) -> None:
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "PASS the current fantasy reference reached the trigger" in result.stdout
-    assert "current reference and trigger (not recorded)" in result.stdout
+    assert "current trigger (not recorded)" in result.stdout
     assert "NOT ESTABLISHED no credential value or fragment" in result.stdout

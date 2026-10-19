@@ -1057,7 +1057,7 @@ def _tape_block(
         " OUTSTANDING TRANSACTIONS, and `espn_get_league_activity` has the rest"
         " and older events. Team is who acted; for a trade, who offered it."
     )
-    lines = [f"MATERIAL EVENTS, since {_at(tape.since)}", scope]
+    lines = [f"MATERIAL EVENTS, since {tape.since:%m-%d}", scope]
     over = tape.omitted.get(Omission.OVER_CAP, 0)
     if over:
         lines.append(f"Older events not shown, beyond the newest {CAP}: {over}")
@@ -1188,7 +1188,7 @@ def _now_block(snapshot: Snapshot) -> list[str]:
     lines = [
         "NOW",
         "Times are UTC, and a date without its year falls in this season.",
-        f"Assembled: {snapshot.run_at.astimezone(UTC):%a %Y-%m-%d %H:%M}",
+        f"Assembled: {snapshot.run_at.astimezone(UTC):%a %Y-%m-%d}",
     ]
     if snapshot.installation is not None:
         lines.extend(

@@ -1307,3 +1307,13 @@ def test_a_playoff_chance_short_of_certain_never_reads_as_certain(
     )
 
     assert _yours(text)["Playoff chance"] == shown
+
+
+def test_the_reference_names_days_rather_than_the_minute_it_was_built() -> None:
+    """A reference built minutes after another, with nothing in the league
+    changed, renders the same."""
+    built = render(snapshot())
+    later = replace(snapshot(), run_at=RUN_AT + timedelta(minutes=7))
+
+    assert "Assembled: Thu 2026-09-24\n" in _section(built, "NOW") + "\n"
+    assert render(later) == built

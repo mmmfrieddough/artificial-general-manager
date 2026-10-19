@@ -170,18 +170,23 @@ def test_the_hook_reads_the_repository_from_a_copy_of_the_plugin(
         "registerService: () => {}, registerTool: () => {} });\n"
         "process.stdout.write(String(hook().prependSystemContext.length));\n"
     )
-    ran = subprocess.run(
-        ["node", "--input-type=module", "-e", entry],
-        check=False,
-        capture_output=True,
-        text=True,
+    checkout = (
+        f"const {{ systemContext }} = await import({str(PLUGIN / 'index.mjs')!r});\n"
+        "process.stdout.write(String(systemContext().length));\n"
     )
-    expected = subprocess.run(
-        ["node", str(PLUGIN / "index.mjs")], check=True, capture_output=True, text=True
+    ran, expected = (
+        subprocess.run(
+            ["node", "--input-type=module", "-e", script],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        for script in (entry, checkout)
     )
 
     assert ran.returncode == 0, ran.stderr
-    assert ran.stdout == expected.stdout.strip()
+    assert expected.returncode == 0, expected.stderr
+    assert ran.stdout == expected.stdout
 
 
 def test_the_manifest_declares_the_capability_the_gateway_starts_hooks_for() -> None:

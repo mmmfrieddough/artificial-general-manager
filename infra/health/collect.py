@@ -58,6 +58,23 @@ RUNNING = frozenset({"active", "activating", "reloading", "deactivating"})
 """Unit states that are not a failure. The two transitions are what a restart
 looks like for a few seconds, and a deploy restarts the gateway."""
 
+DROPPED_HANDLER = "handler from agm-context failed"
+"""What the gateway logs when one of the context plugin's handlers throws or
+overruns its time budget. The release carries on without that handler's
+result and records nothing else."""
+
+MISSING_REFERENCE = "agm-context: no current fantasy reference this turn"
+"""What the plugin logs when the reference could not be built and its notice
+went to the agent in its place."""
+
+PLUGIN_WINDOW = 3600.0
+"""Seconds one logged plugin failure keeps the check failing. Nothing marks a
+failure handled, so the alarm clears only by the failure aging out."""
+
+LOG_TAIL = 4 * 1024 * 1024
+"""Bytes read from the end of the gateway's log, many hours of its normal
+output, so the window above always falls inside them."""
+
 PING_URL_VARIABLE = "HEALTHCHECKS_PING_URL"
 PING_TIMEOUT = 10.0
 
@@ -127,6 +144,18 @@ class Tick:
 
 
 @dataclass(frozen=True)
+class PluginLog:
+    """When each logged plugin failure inside the window happened, from the
+    gateway's log at `path`. `unreadable` is the collector's own failure to
+    read the log."""
+
+    path: Path
+    dropped: tuple[float, ...] = ()
+    missing: tuple[float, ...] = ()
+    unreadable: str | None = None
+
+
+@dataclass(frozen=True)
 class Facts:
     collected_at: float
     uptime: float
@@ -138,6 +167,7 @@ class Facts:
     last_activity: float | None
     tick: Tick
     gateway_unit: str | None
+    plugin: PluginLog | None = None
 
 
 class PingFailed(Exception):
@@ -418,6 +448,34 @@ def read_tick_interval(config: Path | None) -> float | None:
     return float(hours) * 3600 if isinstance(hours, int | float) else None
 
 
+def read_plugin_log(path: Path, now: float) -> PluginLog:
+    """The context plugin's failures the gateway logged inside the window. Each
+    line starts with its own ISO 8601 time."""
+    try:
+        with path.open("rb") as log:
+            log.seek(max(0, log.seek(0, os.SEEK_END) - LOG_TAIL))
+            text = log.read().decode("utf-8", errors="replace")
+    except OSError as error:
+        return PluginLog(path, unreadable=error.strerror or type(error).__name__)
+    dropped: list[float] = []
+    missing: list[float] = []
+    for line in text.splitlines():
+        found = (
+            dropped
+            if DROPPED_HANDLER in line
+            else (missing if MISSING_REFERENCE in line else None)
+        )
+        if found is None:
+            continue
+        try:
+            at = datetime.fromisoformat(line.split(" ", 1)[0]).timestamp()
+        except ValueError:
+            continue
+        if now - at <= PLUGIN_WINDOW:
+            found.append(at)
+    return PluginLog(path, tuple(dropped), tuple(missing))
+
+
 def _agent_default(config: Path | None, key: str) -> Any:
     defaults = _configured(config).get("agents", {})
     defaults = defaults.get("defaults") if isinstance(defaults, dict) else None
@@ -430,9 +488,11 @@ def collect(
     units: Sequence[str],
     config: Path | None,
     gateway_unit: str | None,
+    gateway_log: Path | None = None,
 ) -> Facts:
+    now = time.time()
     return Facts(
-        collected_at=time.time(),
+        collected_at=now,
         uptime=time.clock_gettime(
             getattr(time, "CLOCK_BOOTTIME", time.CLOCK_MONOTONIC)
         ),
@@ -444,6 +504,7 @@ def collect(
         last_activity=read_last_activity(state_dir, config),
         tick=read_tick(state_dir, config),
         gateway_unit=gateway_unit,
+        plugin=None if gateway_log is None else read_plugin_log(gateway_log, now),
     )
 
 
@@ -475,6 +536,7 @@ def failures(facts: Facts) -> list[str]:
         )
     reasons.extend(tick_failures(facts))
     reasons.extend(credential_failures(facts))
+    reasons.extend(plugin_failures(facts))
     espn = facts.espn
     if espn.unreadable is not None:
         reasons.append(
@@ -523,6 +585,37 @@ def tick_failures(facts: Facts) -> list[str]:
             )
         ]
     return [f"no reconciliation wake has run in {_duration(overdue)}: {remedy}"]
+
+
+def plugin_failures(facts: Facts) -> list[str]:
+    """Turns the context plugin's content did not fully reach. What the log
+    says is not repeated: an error can carry what the body must not."""
+    plugin = facts.plugin
+    if plugin is None:
+        return []
+    remedy = f"read the gateway's log on the host at {plugin.path} for why"
+    if plugin.unreadable is not None:
+        return [
+            (
+                f"the collector could not read the gateway's log"
+                f" ({plugin.unreadable}): check that {plugin.path} exists and the"
+                " gateway's user can read it, then redeploy"
+            )
+        ]
+    reasons = []
+    if plugin.dropped:
+        since = _duration(facts.collected_at - max(plugin.dropped))
+        reasons.append(
+            f"a context plugin handler failed {len(plugin.dropped)} time(s) in the"
+            f" last hour, the latest {since} ago: {remedy}"
+        )
+    if plugin.missing:
+        since = _duration(facts.collected_at - max(plugin.missing))
+        reasons.append(
+            f"the fantasy reference could not be built for {len(plugin.missing)}"
+            f" turn(s) in the last hour, the latest {since} ago: {remedy}"
+        )
+    return reasons
 
 
 def _overdue_since(facts: Facts, *stamps: float | None) -> float | None:
@@ -619,6 +712,8 @@ def render(facts: Facts, reasons: Sequence[str]) -> str:
     lines.append(_espn_line(facts))
     lines.append(_credential_line(facts))
     lines.append(_tick_line(facts))
+    if facts.plugin is not None:
+        lines.append(_plugin_line(facts.plugin))
     if facts.last_activity is None:
         lines.append("agent: nothing the owner has not seen")
     else:
@@ -641,6 +736,17 @@ def _tick_line(facts: Facts) -> str:
     since = _duration(facts.collected_at - tick.last_run)
     status = tick.status or "unknown"
     return f"tick: last run {since} ago, {status}, cadence {cadence}"
+
+
+def _plugin_line(plugin: PluginLog) -> str:
+    if plugin.unreadable is not None:
+        return "plugin: gateway log unreadable"
+    if not plugin.dropped and not plugin.missing:
+        return "plugin: no failure in the last hour"
+    return (
+        f"plugin: {len(plugin.dropped)} failed handler(s),"
+        f" {len(plugin.missing)} missing reference(s) in the last hour"
+    )
 
 
 def _credential_line(facts: Facts) -> str:
@@ -758,6 +864,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="the unit whose start the wake is given an interval from",
     )
     parser.add_argument(
+        "--gateway-log",
+        type=Path,
+        help="the gateway's own output, which the context plugin's failures are"
+        " read from",
+    )
+    parser.add_argument(
         "--no-ping", action="store_true", help="print the status and push nothing"
     )
     args = parser.parse_args(argv)
@@ -767,6 +879,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         units=args.unit,
         config=args.config,
         gateway_unit=args.gateway_unit,
+        gateway_log=args.gateway_log,
     )
     reasons = failures(facts)
     body = render(facts, reasons)
