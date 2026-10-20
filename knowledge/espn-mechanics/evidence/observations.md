@@ -1,7 +1,7 @@
 # Recorded observations
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16 and October 18, 2026 ·
+**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18 and October 20, 2026 ·
 **Applicability:** 2026 NFL season
 
 How the handbook's claims were reached. O-01 to O-06 describe the published
@@ -503,3 +503,18 @@ slot rather than the IR slot on his new roster, and the destination slot the
 offer names was ignored (TRAD-C09). The commissioner's push-through of a trade
 naming a player locked by Thursday's game was refused as locked, and the trade
 went on waiting for the end of the week (TRAD-C33).
+
+---
+
+## O-20: Offers made and accepted after kickoff
+
+**Related claims:** `TRAD-C31`, `TRAD-C34` · **Source:** SRC-OBS-TRADEKICKOFF-20261020
+
+`docs/research/espn-read-capability-matrix.md` §7.9.4 carries the trades. In week
+6 an offer holding a player whose Thursday game had finished, an offer accepted
+while both players' 1:00 p.m. games were in progress, and an offer made while
+one player's game was in progress were all accepted without error, the players
+in progress reading roster-locked and not trade-locked. Each was given 03:00 ET
+on the Tuesday that ended the period as its deadline, the first although its
+plain review sum fell before its other player's kickoff, and all three executed
+in ESPN's trade task at 03:04 that morning (TRAD-C31, TRAD-C34).

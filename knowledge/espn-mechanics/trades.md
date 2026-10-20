@@ -4,7 +4,7 @@ title: Trades, review, veto, and deadlines
 topics: [trades, trade-review, veto, trade-deadline, trade-limit, pending-trades]
 applicability: ESPN Fantasy Football; review and veto settings are LM-configurable
 season: 2026
-last_verified: 2026-10-18
+last_verified: 2026-10-20
 evidence:
   - SRC-HC-115003850331
   - SRC-HC-115003850351
@@ -20,6 +20,7 @@ evidence:
   - SRC-HC-47186990340372
   - SRC-HC-47191636761492
   - SRC-OBS-DEFAULTS-20260901
+  - SRC-OBS-TRADEKICKOFF-20261020
   - SRC-OBS-TRADES-20261004
   - SRC-OBS-TRADESLOTS-20261018
 ---
@@ -51,7 +52,10 @@ neither ends the review early nor offsets a veto [TRAD-C30 · observed].
 off waits for the scoring period to end.** The trade then processes in ESPN's
 overnight run that opens the next period, so every player in it stays with his
 team for the rest of the week, and ESPN publishes that time on the pending
-trade [TRAD-C31 · observed].
+trade [TRAD-C31 · observed]. An offer can still be made and accepted after a
+player in it has kicked off, his game in progress or finished, so the other
+manager can accept knowing how that game went; the trade then waits for the
+period's end the same way [TRAD-C34 · observed].
 
 The veto threshold is a league setting; read it from the league
 [TRAD-C06 · observed]. Any team may vote, including the
@@ -177,9 +181,9 @@ flex, such as RB/WR or OP, and a trade executing in the overnight run that
 opens a period.
 
 Not observed for the in-season deferral: whether the trigger is the kickoff or
-the player's lock, a window ending exactly at a kickoff, a trade accepted after
-one of its players' games has started, and a period whose last game is not on a
-Monday [TRAD-C31 · observed].
+the player's lock, a window ending exactly at a kickoff, and a period whose last
+game is not on a Monday [TRAD-C31 · observed]. See `evidence/observations.md`
+O-20 for offers made and accepted after kickoff [TRAD-C34 · observed].
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
@@ -216,3 +220,4 @@ Monday [TRAD-C31 · observed].
 | TRAD-C31 | observed | SRC-OBS-TRADES-20261004 | In season, a review outlasting a traded player's kickoff runs to the period's end. |
 | TRAD-C32 | observed | SRC-OBS-TRADES-20261004 | Every attempt by either side to withdraw an accepted trade was refused; a veto ended it. |
 | TRAD-C33 | observed | SRC-OBS-TRADESLOTS-20261018 | A league manager's push-through of a trade naming a locked player was refused. |
+| TRAD-C34 | observed | SRC-OBS-TRADEKICKOFF-20261020 | An offer made or accepted after a traded player's kickoff, game in progress or finished, is accepted and waits for the period's end. |

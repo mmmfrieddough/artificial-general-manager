@@ -691,6 +691,23 @@ sources:
       Slots shared by fewer positions than the flex, such as RB/WR or OP, were
       not fielded, and no trade executed at the run that opens a period.
 
+  - id: SRC-OBS-TRADEKICKOFF-20261020
+    title: "Trade offers made and accepted after kickoff in the project's private ESPN test league"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-10-20
+    revalidate: RM-01
+    retrieval: >-
+      Three offers between test accounts in week 6 of 2026, each accepted at
+      once: one holding a player whose game had finished, one accepted while
+      both players' games were in progress, and one made while a player's game
+      was in progress. Read back through `mPendingTransactions`,
+      `mTransactions2`, `kona_player_info` and `mRoster` until they executed.
+      `docs/research/espn-read-capability-matrix.md` §7.9.4 holds the trades.
+    limitations: >-
+      One four-team league under a 24-hour review and a one-vote veto
+      threshold, with no vote cast, in a week whose last game was on Monday.
+
   - id: SRC-OBS-PROJMOVE-20261014
     title: "How far a played game moves ESPN's projections for the weeks after it"
     type: espn-api-observation
