@@ -66,7 +66,7 @@ A move violating a slot rule raises an error naming the problem, and the
 transaction does not occur.
 
 A player already locked cannot be moved by the manager at all, and his team
-cannot drop him until the week ends. The LM has one
+cannot drop him for the rest of the week. The LM has one
 workaround: to activate a locked player out of an IR slot, the LM drops him and
 immediately re-adds him through LM Tools, web only. That workaround
 exposes the player to acquisition in the interval between the two steps.

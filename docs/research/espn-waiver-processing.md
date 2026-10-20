@@ -231,8 +231,9 @@ the Tuesday that opened week 7.
 Chase Brown's drop came after 03:00 but before the run had executed, and was
 given the run 48 hours on, so the full waiver period is measured to a run's
 scheduled 03:00. Pickens joins §3's four in clearing the night after the run
-that dropped him. Mevis shows the week-opening run holding a drop made before it
-until Wednesday, and Aubrey that the ordinary rule applies straight after it.
+that dropped him. Mevis's Wednesday date fits both the week-opening hold of §3
+and the ordinary rule, so it separates neither, and Aubrey shows the ordinary
+rule applying straight after the week opens.
 
 ## 6. Once a game starts, its players stay put
 
@@ -285,7 +286,9 @@ recorder read, at 03:00:13 on Tuesday October 20:
 
 `latestScoringPeriod` read 7 and `standingsUpdateDate` 03:00:10, while the
 waiver run itself executed at 04:08:11. So the rebuild comes with the period's
-turnover at the scheduled 03:00, an hour before the run that settles claims.
+turnover at the scheduled 03:00, an hour before the run that settles claims. A
+week earlier, §2's October 13 turnover stamped both within a second at 03:36,
+so how far apart the two land varies.
 
 **Untested: whether anything is rebuilt at 03:00 on Monday**, the time ESPN's
 help text gives. The order going into Monday's run already matched the reverse

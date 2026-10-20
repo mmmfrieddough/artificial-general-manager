@@ -54,12 +54,12 @@ processing time both show that scheduled time. The run itself processes by
 about 4:15 a.m. ET and decides every claim at the same moment
 [WAIV-C30 · observed]. A player on waivers clears at the first run whose
 scheduled 3:00 a.m. is at least a full waiver period after he was dropped, and
-every claim on him is settled at that run; a player dropped by a run clears the
-next night [WAIV-C06 · observed].
+every claim on him is settled at that run. A player dropped by a run counts
+from that run's scheduled 3:00 a.m. [WAIV-C06 · observed].
 
-**Once a player's game has started, he stays where he is until the week ends.**
-His team cannot drop him, and if he is unrostered he stays on waivers until the
-Wednesday run after the next week opens, free agents included
+**A game that has started freezes its players.** A rostered player's team
+cannot drop him for the rest of the week, and an unrostered one, free agents
+included, is held on waivers until the Wednesday run after the next week opens
 [WAIV-C37 · observed].
 
 **How one run settles claims.** The team highest in the order that still has a
@@ -244,15 +244,17 @@ ESPN publishes the run time three ways and nothing on how one run sequences
 several teams' claims. A run staged in the test league on October 14, 2026
 settled both, along with what a win does to the order under the reset setting
 [WAIV-C10 · observed] [WAIV-C29 · observed] [WAIV-C12 · observed]; see
-`evidence/contradictions.md` C-01 and `evidence/observations.md` O-17. The
-instant of the weekly reset is not observed, and neither is a run under the
-move-to-last setting.
+`evidence/contradictions.md` C-01 and `evidence/observations.md` O-17. The rest
+of that week timed the reset, ran a night under the move-to-last setting, and
+found the game lock [WAIV-C33 · observed] [WAIV-C12 · observed]
+[WAIV-C37 · observed]; see O-21. Whether anything is also rebuilt at 3:00 a.m.
+on Monday, the time ESPN's help gives, is not observed.
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | WAIV-C01 | documented | SRC-HC-360000041152, SRC-HC-360012409752 | Four systems. ESPN also states the setting locks at draft start, which WAIV-C32 found it does not. |
 | WAIV-C02 | documented | SRC-HC-360012531592 | A quick add and drop stays a free agent; waiver-processing drops excepted. |
-| WAIV-C03 | observed | SRC-HC-360012531592, SRC-HC-360000036711, SRC-OBS-RULES-20261016 | Under 24 hours rostered, whatever day boundary passes. Resolves C-02. |
+| WAIV-C03 | observed | SRC-HC-360012531592, SRC-HC-360000036711, SRC-OBS-RULES-20261016, SRC-OBS-WAIVERWEEK-20261020 | Under 24 hours rostered, whatever day boundary passes. Resolves C-02. |
 | WAIV-C04 | documented | SRC-HC-360012531592 | Waiver period is time on waivers before claims process. |
 | WAIV-C05 | documented | SRC-HC-360012531592, SRC-HC-360012409752 | Options and mid-season change; pending claims grandfathered. |
 | WAIV-C06 | observed | SRC-HC-360012531592, SRC-OBS-WAIVERS-20261014, SRC-OBS-WAIVERWEEK-20261020 | Clears at the first run a full period after the drop, measured to its scheduled 3:00 a.m.; a run's own drops clear the next night. |
@@ -261,7 +263,7 @@ move-to-last setting.
 | WAIV-C09 | documented | SRC-HC-360000041152 | No Waivers makes every unrostered player a free agent immediately. |
 | WAIV-C10 | observed | SRC-HC-360012531592, SRC-HC-360000041152, SRC-HC-360000036711, SRC-OBS-WAIVERS-20261014 | A run every night, scheduled for 3:00 a.m. ET. Resolves C-01. |
 | WAIV-C11 | documented | SRC-HC-4407164936980 | Initial order from draft type; salary-cap tie by roster completion. |
-| WAIV-C12 | observed | SRC-HC-4407164936980, SRC-OBS-WAIVERS-20261014, SRC-OBS-WAIVERWEEK-20261020 | Demotion applies under both settings and stands after the run; seen under the reset setting. |
+| WAIV-C12 | observed | SRC-HC-4407164936980, SRC-OBS-WAIVERS-20261014, SRC-OBS-WAIVERWEEK-20261020 | Demotion applies under both settings and stands for the rest of the week. |
 | WAIV-C13 | documented | SRC-HC-4407164936980, SRC-HC-360000036711 | Free-agent adds do not affect waiver order. |
 | WAIV-C14 | documented | SRC-HC-4407164936980 | LM may reverse a claim; no tiebreaker reordering in salary-cap leagues. |
 | WAIV-C15 | documented | SRC-HC-360000036711 | Pending claims reorderable; cancellation immediate and irreversible. |
@@ -279,7 +281,7 @@ move-to-last setting.
 | WAIV-C27 | inferred | SRC-HC-360012409752, SRC-OBS-RULES-20261016 | ESPN says eliminating waivers leaves already-waived players until the following day without naming the setting. Placed on the Waiver Period because a zero-hour period left them on waivers, while the acquisition system frees them (WAIV-C36). |
 | WAIV-C28 | documented | SRC-HC-115003863672 | Watch list is a private marker only. |
 | WAIV-C29 | observed | SRC-OBS-WAIVERS-20261014 | Front of the order takes its best available claim; a win demotes before the next claim; a claim on a taken player costs nothing. |
-| WAIV-C30 | observed | SRC-OBS-WAIVERS-20261014, SRC-OBS-WAIVERWEEK-20261020 | A run processes before 4:00 a.m. ET and decides every claim at once. |
+| WAIV-C30 | observed | SRC-OBS-WAIVERS-20261014, SRC-OBS-WAIVERWEEK-20261020 | A run processes by about 4:15 a.m. ET and decides every claim at once. |
 | WAIV-C31 | unresolved | — | Bid visibility before FAB processing is unaddressed by any source. |
 | WAIV-C32 | observed | SRC-HC-360000041152, SRC-HC-360012531592, SRC-HC-360012409752, SRC-OBS-RULES-20261016 | The acquisition system and the Waiver Period are separate settings and both change in season. Resolves C-10. |
 | WAIV-C33 | observed | SRC-HC-4407164936980, SRC-OBS-WAIVERS-20261014, SRC-OBS-WAIVERWEEK-20261020 | The weekly reset is the playoff seeding reversed. |

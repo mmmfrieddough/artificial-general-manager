@@ -360,7 +360,8 @@ back with that run's `processDate`.
 **Retracted, October 14, 2026:** that every claim processes at the Wednesday run.
 Players dropped on Wednesday October 14 carried Thursday and Friday clearing
 dates, a player clears at the first run a full waiver period after his drop, and
-why Walker did not is unexplained: `docs/research/espn-waiver-processing.md` §3.
+Walker did not because his game started first:
+`docs/research/espn-waiver-processing.md` §3 and §6.
 
 **Observed: the nightly run finishes later than §3's band.** The `typeId: 8`
 completions from September 18 to 29 fell between 03:08:22 and 03:47:25 Eastern,

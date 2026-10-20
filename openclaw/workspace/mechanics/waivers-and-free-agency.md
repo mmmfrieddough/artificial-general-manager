@@ -27,12 +27,12 @@ decision in this domain:
 processing time both show that scheduled time. The run itself processes by
 about 4:15 a.m. ET and decides every claim at the same moment. A player on waivers clears at the first run whose
 scheduled 3:00 a.m. is at least a full waiver period after he was dropped, and
-every claim on him is settled at that run; a player dropped by a run clears the
-next night.
+every claim on him is settled at that run. A player dropped by a run counts
+from that run's scheduled 3:00 a.m..
 
-**Once a player's game has started, he stays where he is until the week ends.**
-His team cannot drop him, and if he is unrostered he stays on waivers until the
-Wednesday run after the next week opens, free agents included.
+**A game that has started freezes its players.** A rostered player's team
+cannot drop him for the rest of the week, and an unrostered one, free agents
+included, is held on waivers until the Wednesday run after the next week opens.
 
 **How one run settles claims.** The team highest in the order that still has a
 claim on an available player gets its highest-priority one. If that claim

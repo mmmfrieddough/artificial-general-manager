@@ -524,7 +524,8 @@ in ESPN's trade task at 03:04 that morning (TRAD-C31, TRAD-C34).
 ## O-21: A week of waiver runs and the reset that ends it
 
 **Related claims:** `WAIV-C06`, `WAIV-C12`, `WAIV-C30`, `WAIV-C33`, `WAIV-C34`,
-`WAIV-C37`, `WAIV-C38`, `CORR-C09`, `CORR-C15`, `SCHD-C07` · **Source:** SRC-OBS-WAIVERWEEK-20261020
+`WAIV-C37`, `WAIV-C38`, `LINE-C12`, `CORR-C09`, `CORR-C15`, `SCHD-C07` ·
+**Source:** SRC-OBS-WAIVERWEEK-20261020
 
 `docs/research/espn-waiver-processing.md` §4 to §8 carry the week. Thursday's
 run kept Wednesday's demotions and took claims from the front again, a lost
