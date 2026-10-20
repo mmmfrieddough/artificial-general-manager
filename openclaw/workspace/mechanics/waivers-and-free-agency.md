@@ -24,10 +24,15 @@ decision in this domain:
 | On-screen control | Yellow "Claim" | Green "Add" |
 
 **A waiver run happens every night**, scheduled for 3:00 a.m. ET. A waiting player's clearing time and a pending claim's
-processing time both show that scheduled time. The run itself processes before
-4:00 a.m. ET and decides every claim at the same moment. A player on waivers clears at the first run at least a
-full waiver period after he was dropped, and every claim on him is settled at
-that run.
+processing time both show that scheduled time. The run itself processes by
+about 4:15 a.m. ET and decides every claim at the same moment. A player on waivers clears at the first run whose
+scheduled 3:00 a.m. is at least a full waiver period after he was dropped, and
+every claim on him is settled at that run; a player dropped by a run clears the
+next night.
+
+**Once a player's game has started, he stays where he is until the week ends.**
+His team cannot drop him, and if he is unrostered he stays on waivers until the
+Wednesday run after the next week opens, free agents included.
 
 **How one run settles claims.** The team highest in the order that still has a
 claim on an available player gets its highest-priority one. If that claim
@@ -36,9 +41,9 @@ the step repeats until no claim is left. Rank 1 claims first. So a team that
 wins its first claim competes for its second from last place, behind every
 team still waiting. A claim on a player another team already took fails and
 costs its team nothing, and a team's place changes only when it wins. This holds under both waiver-order settings, and the
-demotion stands after the run. The weekly-reset setting
-rebuilds the order as each new fantasy week opens, so a win costs position only
-for the rest of that week's runs; under move-to-last nothing rebuilds it.
+demotion stands after the run and into the rest of the week. The weekly-reset setting rebuilds the order at 3:00 a.m.
+ET as each new fantasy week opens, so a win costs position only for the rest of
+that week's runs; under move-to-last nothing rebuilds it.
 
 Once a run completes, everyone unclaimed becomes a free agent on a
 first-come, first-served basis **under Standard Waivers and FAB**. In season the run that opens a new week is the exception: it puts
@@ -98,10 +103,11 @@ the draft order — last drafting team holds first priority. After a salary-cap
 draft the team with the most unspent budget holds first priority, and a tie
 goes to whichever team completed its roster first.
 
-**Weekly reset**, where the league uses it, rebuilds the order as each new
-fantasy week opens. The order is the playoff seeding reversed, tiebreaks
-included, so the team seeded last claims first. Wins
-earlier in the week stop counting against a team at that point.
+**Weekly reset**, where the league uses it, rebuilds the order at 3:00 a.m. ET
+as each new fantasy week opens, which in a normal NFL week is Tuesday, from
+standings that include the week's last game. The order is the playoff seeding
+reversed, tiebreaks included, so the team seeded last claims first. Wins earlier in the week stop counting against a team at
+that point.
 
 **The week's first night.** In season, the run that opens a new week puts
 every unrostered player on waivers until the next night's run, free agents
@@ -175,5 +181,7 @@ Recent Activity is not a reliable timeline.
   the clearing time he had.
 - The LM can reverse a processed claim, but in salary-cap leagues cannot
   reorder the tiebreaker list afterwards.
+- Under the weekly-reset setting, an LM settings change that makes ESPN
+  recompute the standings also rebuilds the waiver order at once, mid-week.
 - A watch list exists and is purely a private marker; flagging a player has no
   effect on availability or priority.

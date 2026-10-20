@@ -4,7 +4,7 @@ title: Stat corrections, unusual games, and platform availability
 topics: [stat-corrections, suspended-games, maintenance, live-scoring, retroactivity]
 applicability: ESPN Fantasy Football, all league types
 season: 2026
-last_verified: 2026-10-14
+last_verified: 2026-10-20
 evidence:
   - SRC-HC-360000095931
   - SRC-HC-360000099732
@@ -13,6 +13,7 @@ evidence:
   - SRC-HC-360047750711
   - SRC-HC-47160137571988
   - SRC-OBS-WAIVERS-20261014
+  - SRC-OBS-WAIVERWEEK-20261020
 ---
 
 # Stat corrections, unusual games, and platform availability
@@ -69,7 +70,7 @@ the LM's manual score adjustment, available in LM H2H points leagues
 4. Treat the week's scores as subject to change until seven days after its last
    game [CORR-C13 · contradictory].
 5. Standings, seeding, and waiver order update at the nightly run, between
-   3 a.m. and 4 a.m. ET (`MECH-SCHD`) [CORR-C09 · observed].
+   3 a.m. and about 4:15 a.m. ET (`MECH-SCHD`) [CORR-C09 · observed].
 
 Statistics from a resumed suspended game may not appear immediately and land
 overnight after the game concludes [CORR-C10].
@@ -96,8 +97,8 @@ remedy is for the LM to reverse the manual adjustment [CORR-C11].
 
 **Platform unavailability is scheduled, not exceptional.** Fantasy Football may
 be inaccessible daily from 4 a.m. to 7 a.m. ET, and on Wednesdays from 4 a.m.
-to 10 a.m. ET [CORR-C12]. Both windows open at 4 a.m. ET, once the nightly run
-has processed [CORR-C15 · observed].
+to 10 a.m. ET [CORR-C12]. Both windows open at 4 a.m. ET, and the nightly run
+that opens a week can still be processing then [CORR-C15 · observed].
 
 ## Edge cases
 
@@ -132,10 +133,10 @@ Nothing here should be extended to those cases by analogy.
 | CORR-C06 | documented | SRC-HC-360000099732 | Only official NFL corrections appear on the corrections page. |
 | CORR-C07 | documented | SRC-HC-47160137571988 | LM adjustment is limited to LM H2H points leagues. |
 | CORR-C08 | documented | SRC-HC-360000099732 | Live statistics are provisional until final. |
-| CORR-C09 | observed | SRC-HC-360000095931, SRC-OBS-WAIVERS-20261014 | Update at the nightly run, between 3 a.m. and 4 a.m. ET. |
+| CORR-C09 | observed | SRC-HC-360000095931, SRC-OBS-WAIVERS-20261014, SRC-OBS-WAIVERWEEK-20261020 | Update at the nightly run, between 3 a.m. and about 4:15 a.m. ET. |
 | CORR-C10 | documented | SRC-HC-360047750711 | Resumed-game statistics appear overnight. |
 | CORR-C11 | documented | SRC-HC-360000099732 | Double-credit hazard and its remedy. |
 | CORR-C12 | documented | SRC-HC-360012762891 | Daily and Wednesday maintenance windows. |
 | CORR-C13 | contradictory | SRC-HC-360000099732 | Seven-day window versus the Saturday deadline. |
 | CORR-C14 | unresolved | — | Cancelled, relocated, and never-resumed games are unaddressed. |
-| CORR-C15 | observed | SRC-HC-360012762891, SRC-HC-360012531592, SRC-OBS-WAIVERS-20261014 | The maintenance windows open at 4 a.m. ET, after the nightly run has processed. |
+| CORR-C15 | observed | SRC-HC-360012762891, SRC-HC-360012531592, SRC-OBS-WAIVERS-20261014, SRC-OBS-WAIVERWEEK-20261020 | The maintenance windows open at 4 a.m. ET; the run opening week 7 processed at 4:08. |

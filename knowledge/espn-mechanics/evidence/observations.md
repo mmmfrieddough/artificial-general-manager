@@ -518,3 +518,23 @@ in progress reading roster-locked and not trade-locked. Each was given 03:00 ET
 on the Tuesday that ended the period as its deadline, the first although its
 plain review sum fell before its other player's kickoff, and all three executed
 in ESPN's trade task at 03:04 that morning (TRAD-C31, TRAD-C34).
+
+---
+
+## O-21: A week of waiver runs and the reset that ends it
+
+**Related claims:** `WAIV-C06`, `WAIV-C12`, `WAIV-C30`, `WAIV-C33`, `WAIV-C34`,
+`WAIV-C37`, `WAIV-C38`, `CORR-C09`, `CORR-C15`, `SCHD-C07` · **Source:** SRC-OBS-WAIVERWEEK-20261020
+
+`docs/research/espn-waiver-processing.md` §4 to §8 carry the week. Thursday's
+run kept Wednesday's demotions and took claims from the front again, a lost
+claim moving nobody and a claim whose drop had gone failing at no cost, and
+Friday's run under the move-to-last setting did the same (WAIV-C12). A drop
+after 3:00 a.m. but before that night's run executed was given the run 48 hours
+on, so the waiver period is measured to the scheduled time (WAIV-C06). Once a
+game started, its players could not be dropped and its unrostered players sat
+on waivers until the Wednesday after the next week opened (WAIV-C37). At 3:00
+a.m. on the Tuesday that opened week 7 the order was rebuilt from the final
+standings, an hour before that night's run processed at 4:08 (WAIV-C33,
+WAIV-C30, CORR-C15). On the Saturday, an LM settings change that recomputed the
+standings rebuilt the order mid-week (WAIV-C38).
