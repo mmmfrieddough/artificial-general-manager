@@ -1824,19 +1824,22 @@ one early and one late game, so one player is enough.
 
 **Untested:** whether the trigger is the kickoff or the player's lock, which
 were the same instant here; the boundary case of a window ending at a kickoff;
-and a period whose last game is not on a Monday.
+a period whose last game is not on a Monday; an acceptance after the period's
+last game but before the run that ends it; and an offer made after every one of
+its players has kicked off.
 
-**Observed, October 16 to 20, 2026: an offer can be made and accepted after its
-players' games have started, and it waits for the period's end like any other
-deferred trade.** Three offers in week 6, each accepted by the receiving test
-account at once, under `revisionHours: 24` and `vetoVotesRequired: 1`, with no
-vote cast. Times are EDT:
+**Observed, October 16 to 20, 2026: an offer holding a player whose game has
+started can be made and accepted, and it waits for the period's end like any
+other deferred trade.** Three offers in `2078126874` at `scoringPeriodId` 6,
+each made by one test account and accepted by the receiving one, under
+`revisionHours: 24` and `vetoVotesRequired: 1`, with no vote cast. Times are
+EDT:
 
 | Trade | Offered | Accepted | State of the players' games at acceptance | `processDate` |
 |---|---|---|---|---|
-| `cd00d13d`, Skattebo (NYG, Sun 1:00) for Smith-Njigba (SEA) | Fri Oct 16 10:57:45 | 10:57:45 | Smith-Njigba's had finished on Thursday night | Tue Oct 20 03:00:00 |
-| `8a43ad7b`, Hall (NYJ) for Judkins (CLE) | Sun Oct 18 12:45:01 | 1:20:00 PM | both 1:00 PM games in progress | Tue Oct 20 03:00:00 |
-| `4e1a492e`, Jacobs (GB, Sun 8:20) for Taylor (IND) | Sun Oct 18 1:22:01 PM | 1:22:01 PM | Taylor's in progress when the offer was made | Tue Oct 20 03:00:00 |
+| `cd00d13d`, team 4's Skattebo (NYG, Sun 1:00 PM) for team 1's Smith-Njigba (SEA) | Fri Oct 16 10:57:45 AM | 10:57:45 AM | Smith-Njigba's had finished on Thursday night | Tue Oct 20 3:00:00 AM |
+| `8a43ad7b`, team 3's Hall (NYJ) for team 4's Judkins (CLE) | Sun Oct 18 12:45:01 PM, before kickoff | 1:20:00 PM | both 1:00 PM games in progress | Tue Oct 20 3:00:00 AM |
+| `4e1a492e`, team 1's Jacobs (GB, Sun 8:20 PM) for team 4's Taylor (IND) | Sun Oct 18 1:22:01 PM | 1:22:01 PM | Taylor's in progress when the offer was made | Tue Oct 20 3:00:00 AM |
 
 Every offer and acceptance returned `200`. At the second and third, the players
 in progress read `rosterLocked: true` and `tradeLocked: false`. The first is

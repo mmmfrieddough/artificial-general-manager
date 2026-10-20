@@ -698,10 +698,10 @@ sources:
     accessed: 2026-10-20
     revalidate: RM-01
     retrieval: >-
-      Three offers between test accounts in week 6 of 2026, each accepted at
-      once: one holding a player whose game had finished, one accepted while
-      both players' games were in progress, and one made while a player's game
-      was in progress. Read back through `mPendingTransactions`,
+      Three offers between test accounts in week 6 of 2026, each accepted by
+      the receiving account: one holding a player whose game had finished, one
+      accepted while both players' games were in progress, and one made while a
+      player's game was in progress. Read back through `mPendingTransactions`,
       `mTransactions2`, `kona_player_info` and `mRoster` until they executed.
       `docs/research/espn-read-capability-matrix.md` §7.9.4 holds the trades.
     limitations: >-
