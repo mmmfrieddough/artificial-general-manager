@@ -4,13 +4,14 @@ title: Lineups, lock times, and roster moves
 topics: [lineups, locks, kickoff, roster-moves, game-start-limits]
 applicability: ESPN Fantasy Football; the lock setting is LM-configurable
 season: 2026
-last_verified: 2026-10-16
+last_verified: 2026-10-20
 evidence:
   - SRC-HC-115003847311
   - SRC-HC-115003938712
   - SRC-HC-360012409752
   - SRC-HC-4409019593108
   - SRC-OBS-RULES-20261016
+  - SRC-OBS-WAIVERWEEK-20261020
 ---
 
 # Lineups, lock times, and roster moves
@@ -83,7 +84,8 @@ is removed — and the manager must repair it; see `MECH-IRIL`.
 A move violating a slot rule raises an error naming the problem, and the
 transaction does not occur [LINE-C03].
 
-A player already locked cannot be moved by the manager at all. The LM has one
+A player already locked cannot be moved by the manager at all, and his team
+cannot drop him for the rest of the week [LINE-C12 · observed]. The LM has one
 workaround: to activate a locked player out of an IR slot, the LM drops him and
 immediately re-adds him through LM Tools, web only [LINE-C07]. That workaround
 exposes the player to acquisition in the interval between the two steps.
@@ -128,3 +130,4 @@ scoring rather than about locking.
 | LINE-C09 | documented | SRC-HC-115003847311 | Empty-slot moves vacate rather than swap; changes save automatically. |
 | LINE-C10 | unresolved | — | Lock behavior for delayed or rescheduled kickoffs is not published. |
 | LINE-C11 | unresolved | SRC-HC-360012409752 | The settings table names Game Start Limits; no article says what it caps. |
+| LINE-C12 | observed | SRC-OBS-WAIVERWEEK-20261020 | A drop of a player whose game has started, in progress or over, is refused as locked. |

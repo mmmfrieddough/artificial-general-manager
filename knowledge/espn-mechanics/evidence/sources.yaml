@@ -708,6 +708,24 @@ sources:
       One four-team league under a 24-hour review and a one-vote veto
       threshold, with no vote cast, in a week whose last game was on Monday.
 
+  - id: SRC-OBS-WAIVERWEEK-20261020
+    title: "A week of waiver runs, drops and the weekly reset in the project's private ESPN test league"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-10-20
+    revalidate: RM-01
+    retrieval: >-
+      Claims, timed drops and an add POSTed from three test accounts from
+      October 14 to 20, 2026, with `waiverOrderReset` set false for one night,
+      and every team's `waiverRank`, the league status, each account's claims
+      and the clearing times of the players dropped read back by a recorder
+      across each run and the week's turnover.
+      `docs/research/espn-waiver-processing.md` §4 to §8 hold the results.
+    limitations: >-
+      One four-team league in one week whose last game was on Monday, with
+      other sessions writing to it; one of their settings changes rebuilt the
+      order on the Saturday, which left a Monday rebuild undetectable.
+
   - id: SRC-OBS-PROJMOVE-20261014
     title: "How far a played game moves ESPN's projections for the weeks after it"
     type: espn-api-observation

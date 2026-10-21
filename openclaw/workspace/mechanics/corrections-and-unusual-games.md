@@ -51,7 +51,7 @@ the LM's manual score adjustment, available in LM H2H points leagues
 4. Treat the week's scores as subject to change until seven days after its last
    game.
 5. Standings, seeding, and waiver order update at the nightly run, between
-   3 a.m. and 4 a.m. ET (`MECH-SCHD`).
+   3 a.m. and about 4:15 a.m. ET (`MECH-SCHD`).
 
 Statistics from a resumed suspended game may not appear immediately and land
 overnight after the game concludes.
@@ -78,8 +78,8 @@ remedy is for the LM to reverse the manual adjustment.
 
 **Platform unavailability is scheduled, not exceptional.** Fantasy Football may
 be inaccessible daily from 4 a.m. to 7 a.m. ET, and on Wednesdays from 4 a.m.
-to 10 a.m. ET. Both windows open at 4 a.m. ET, once the nightly run
-has processed.
+to 10 a.m. ET. Both windows open at 4 a.m. ET, and the nightly run
+that opens a week can still be processing then.
 
 ## Edge cases
 

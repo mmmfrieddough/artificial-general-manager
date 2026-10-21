@@ -34,7 +34,7 @@ Points Against is used deliberately as a proxy for strength of schedule: more
 points allowed implies a harder schedule and **wins** the tie.
 
 Standings, playoff seeding, and waiver order are all updated by the nightly
-run, which processes between 3 a.m. and 4 a.m. ET.
+run, which processes between 3 a.m. and about 4:15 a.m. ET.
 
 ## Concepts and terminology
 
