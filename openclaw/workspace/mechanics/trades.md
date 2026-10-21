@@ -21,7 +21,9 @@ neither ends the review early nor offsets a veto.
 off waits for the scoring period to end.** The trade then processes in ESPN's
 overnight run that opens the next period, so every player in it stays with his
 team for the rest of the week, and ESPN publishes that time on the pending
-trade.
+trade. An offer can still be made and accepted after a
+player in it has kicked off, his game in progress or finished, so the other
+manager can accept knowing how that game went.
 
 The veto threshold is a league setting; read it from the league. Any team may vote, including the
 two in the trade, and a veto from one of them counts toward the threshold. A team with several co-managers still gets one vote. An LM

@@ -1824,8 +1824,38 @@ one early and one late game, so one player is enough.
 
 **Untested:** whether the trigger is the kickoff or the player's lock, which
 were the same instant here; the boundary case of a window ending at a kickoff;
-a trade accepted after one of its players' games has already started; and a
-period whose last game is not on a Monday.
+a period whose last game is not on a Monday; an acceptance after the period's
+last game but before the run that ends it; and an offer made after every one of
+its players has kicked off.
+
+**Observed, October 16 to 20, 2026: an offer holding a player whose game has
+started can be made and accepted, and it waits for the period's end like any
+other deferred trade.** Three offers in `2078126874` at `scoringPeriodId` 6,
+each made by one test account and accepted by the receiving one, under
+`revisionHours: 24` and `vetoVotesRequired: 1`, with no vote cast. Times are
+EDT:
+
+| Trade | Offered | Accepted | State of the players' games at acceptance | `processDate` |
+|---|---|---|---|---|
+| `cd00d13d`, team 4's Skattebo (NYG, Sun 1:00 PM) for team 1's Smith-Njigba (SEA) | Fri Oct 16 10:57:45 AM | 10:57:45 AM | Smith-Njigba's had finished on Thursday night | Tue Oct 20 3:00:00 AM |
+| `8a43ad7b`, team 3's Hall (NYJ) for team 4's Judkins (CLE) | Sun Oct 18 12:45:01 PM, before kickoff | 1:20:00 PM | both 1:00 PM games in progress | Tue Oct 20 3:00:00 AM |
+| `4e1a492e`, team 1's Jacobs (GB, Sun 8:20 PM) for team 4's Taylor (IND) | Sun Oct 18 1:22:01 PM | 1:22:01 PM | Taylor's in progress when the offer was made | Tue Oct 20 3:00:00 AM |
+
+Every offer and acceptance returned `200`. At the second and third, the players
+in progress read `rosterLocked: true` and `tradeLocked: false`. The first is
+deferred although the plain sum, Saturday 10:57 AM, falls before Skattebo's
+kickoff, so a game that has already been played counts as the derived rule
+above says. All three executed in one pass of ESPN's trade task:
+
+```
+105016f2  TRADE_ACCEPT  EXECUTED  PROCESS  TradeTaskProcessor  related 8a43ad7b  period 7  proposed Tue Oct 20 03:04:06  processDate Tue Oct 20 03:00:00
+7d71fe18  TRADE_ACCEPT  EXECUTED  PROCESS  TradeTaskProcessor  related cd00d13d  period 7  proposed Tue Oct 20 03:04:06  processDate Tue Oct 20 03:00:00
+a11bd14b  TRADE_ACCEPT  EXECUTED  PROCESS  TradeTaskProcessor  related 4e1a492e  period 7  proposed Tue Oct 20 03:04:06  processDate Tue Oct 20 03:00:00
+```
+
+The players had moved by 04:30. So a manager who sees how a player's game went
+can still accept an offer holding him, and the trade then executes when the
+week's games are over.
 
 **A deferred trade executes at its deferred `processDate`.** C and F were left
 in review, and read again on October 12 both had executed. Each gained a mirror
