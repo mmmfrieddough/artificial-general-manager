@@ -159,10 +159,10 @@ def test_the_lineup_need_comes_from_the_solve_and_pickups_roll_behind_it() -> No
         "drop gone",
         "drop gone",
     ]
-    assert nobody["added"] == [named(RUNNER, "RB"), named(RECEIVER, "WR")]
+    assert nobody["added"] == ["Player 302", "Player 304"]
     # Every pickup is its own first choice, so with each taken only the
     # fallback runner comes in.
-    assert first_choices["added"] == [named(FALLBACK_RUNNER, "RB")]
+    assert first_choices["added"] == ["Player 303"]
     assert (plan["waiver_rank"], plan["teams"], plan["open_spots"]) == (1, 2, 0)
     assert (plan["cut"], plan["outright"], plan["problems"]) == ([], [], [])
 
@@ -194,10 +194,17 @@ def test_past_the_cap_lower_drops_go_before_the_deepest_fallback(
 
     plan = call(drop_order=DROPS, bench_pickups=[RECEIVER, LATE_RECEIVER])
 
-    assert pairs(plan["cut"]) == [
-        (LATE_RECEIVER, BENCH_RUNNER),
-        (RECEIVER, BENCH_RUNNER),
-        (FALLBACK_RUNNER, BENCH_RUNNER),
+    assert [
+        (
+            row["chain"],
+            row["add"]["player_id"],
+            [drop["player_id"] for drop in row["drops"]],
+        )
+        for row in plan["cut"]
+    ] == [
+        ("bench Player 305", LATE_RECEIVER, [BENCH_RUNNER]),
+        ("bench Player 304", RECEIVER, [BENCH_RUNNER]),
+        (NEED, FALLBACK_RUNNER, [BENCH_RUNNER]),
     ]
     assert pairs(plan["lines"]) == [
         (RUNNER, BENCH_RUNNER),

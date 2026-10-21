@@ -634,16 +634,16 @@ class ClaimLineRow:
 class CutRow:
     chain: str
     add: NamedPlayer
-    drop: NamedPlayer | None
+    drops: tuple[NamedPlayer | None, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class ClaimOutcome:
     name: str
-    taken: tuple[NamedPlayer, ...]
+    taken: tuple[str | None, ...]
     outcomes: tuple[LineOutcome, ...]
-    added: tuple[NamedPlayer, ...]
-    dropped: tuple[NamedPlayer, ...]
+    added: tuple[str | None, ...]
+    dropped: tuple[str | None, ...]
     open_spots: int
     empty_chains: tuple[EmptyChain, ...]
 
@@ -4119,6 +4119,12 @@ def build_server(
                 wins_in=tuple(wins.get(line.position, ())),
             )
 
+        cut_drops: dict[tuple[str, int], list[NamedPlayer | None]] = {}
+        for line in planned.cut:
+            cut_drops.setdefault((line.chain, line.add), []).append(
+                named_or_none(line.drop)
+            )
+
         if len(lines) > CLAIM_CAP:
             problems.append(
                 f"the list runs to {len(lines)} claims, past the {CLAIM_CAP} "
@@ -4138,21 +4144,17 @@ def build_server(
             outright=tuple(outright_rows),
             lines=tuple(line_row(line) for line in lines),
             cut=tuple(
-                CutRow(
-                    chain=line.chain,
-                    add=named[line.add],
-                    drop=named_or_none(line.drop),
-                )
-                for line in planned.cut
+                CutRow(chain=chain, add=named[add], drops=tuple(drops))
+                for (chain, add), drops in cut_drops.items()
             ),
             locked_drops=tuple(named[player_id] for player_id in locked),
             scenarios=tuple(
                 ClaimOutcome(
                     name=case.name,
-                    taken=tuple(named[player_id] for player_id in case.taken),
+                    taken=tuple(named[player_id].name for player_id in case.taken),
                     outcomes=tuple(result.outcome for result in case.results),
-                    added=tuple(named[player_id] for player_id in case.added),
-                    dropped=tuple(named[player_id] for player_id in case.dropped),
+                    added=tuple(named[player_id].name for player_id in case.added),
+                    dropped=tuple(named[player_id].name for player_id in case.dropped),
                     open_spots=case.open_spots,
                     empty_chains=case.empty_chains,
                 )
