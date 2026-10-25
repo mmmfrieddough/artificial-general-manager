@@ -2,8 +2,7 @@
 
 **Status:** Durable verification source of truth  
 **Related:** ADR 0040, ADR 0044, ADR 0084, `docs/product-spec.md`, `docs/architecture.md`,
-`docs/context-plan.md`, `knowledge/strategy.md`, and
-`docs/open-questions.md`
+`docs/context-plan.md`, and `knowledge/strategy.md`
 
 ## 1. The governing rule
 

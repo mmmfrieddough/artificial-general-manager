@@ -1914,7 +1914,7 @@ This specification does not authorize:
   canonical state; or
 - scheduler mutation outside installation ownership.
 
-The following remain open in `docs/open-questions.md`:
+The following remain open in [docs/open-questions.md](https://github.com/mmmfrieddough/artificial-general-manager/blob/5cce37ea3886821e264c7babafd9f9f3e0551f34/docs/open-questions.md):
 
 - the exact ESPN fields exposing the waiver order model and current
   league-wide order, tracked under `OQ-ESPN-01`;

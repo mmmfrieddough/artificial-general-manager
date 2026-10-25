@@ -157,7 +157,7 @@ The credential was not OpenClaw's own. The state directory was created fresh for
 this run and its auth store held no profile before it or after it, so what
 authenticated came from outside the state directory entirely. Which store that
 is, and whether it travels, is an `AS-OPENCLAW-04` question rather than a
-runtime-selection one; `docs/open-questions.md` carries it.
+runtime-selection one; [docs/open-questions.md](https://github.com/mmmfrieddough/artificial-general-manager/blob/5cce37ea3886821e264c7babafd9f9f3e0551f34/docs/open-questions.md) carries it.
 
 ## 6. The type comment disagrees with the code
 

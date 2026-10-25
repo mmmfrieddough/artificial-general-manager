@@ -1690,7 +1690,7 @@ are assigned in discovery order and are stable, so they do not run sequentially
 down the page — that is intentional, not an error.
 
 **These numeric `OQ-DRAFT-NN` identifiers are local to this document.** The
-register in `docs/open-questions.md` carries the entries that outlive this
+register in [docs/open-questions.md](https://github.com/mmmfrieddough/artificial-general-manager/blob/5cce37ea3886821e264c7babafd9f9f3e0551f34/docs/open-questions.md) carries the entries that outlive this
 research under **lettered** ids — `OQ-DRAFT-B` and `-C` — which are different
 questions, plus `AS-ESPN-04`. The two sets do not correspond.
 

@@ -10,7 +10,7 @@
 beneficial tactics are permitted even when aggressive, pure sabotage is
 prohibited, and anything reasonably identifiable as dirty requires the owner's
 confirmation. `OQ-CONDUCT-01` deferred the tactic-by-tactic treatment, and
-`docs/roadmap.md` listed "detailed tactic-by-tactic conduct policy" as deferred
+[docs/roadmap.md](https://github.com/mmmfrieddough/artificial-general-manager/blob/5cce37ea3886821e264c7babafd9f9f3e0551f34/docs/roadmap.md) listed "detailed tactic-by-tactic conduct policy" as deferred
 from the first slice.
 
 Two problems made the deferral untenable once the tactics were actually

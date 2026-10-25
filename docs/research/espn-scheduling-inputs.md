@@ -6,7 +6,7 @@ feature. Every league-settings write below was made as the test league's
 commissioner, and `FR-WRITE-016` excludes that whole class from the product
 permanently.
 **Related:** `OQ-SCHED-01`, which this record answers and which is retired from
-`docs/open-questions.md` in the same change.
+[docs/open-questions.md](https://github.com/mmmfrieddough/artificial-general-manager/blob/5cce37ea3886821e264c7babafd9f9f3e0551f34/docs/open-questions.md) in the same change.
 **Method:** Direct authenticated reads through the project's own transport
 adapter against two test leagues in season 2026, `AGM Draft Test 02` (league
 `2078126874`, four teams, drafted, preseason at `scoringPeriodId` 1) and
