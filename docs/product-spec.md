@@ -147,9 +147,10 @@ weekly roster pass (WF-07) and also runs on its own, for an owner request.
    claims ahead could have spent the drops before; a drop locked before the
    run skipped. Past 20 claims the lower bench drops go first, which change
    only who leaves, then the deepest fallbacks. The claims are for the next
-   run alone: a player clearing at a later run is left for that night's
-   pass, and a free agent among the targets is added before any claim is
-   built.
+   run alone: a player clearing at a later run, or whose game kicks off
+   before it, is left for a later pass. A free agent among the targets and
+   bench pickups is added rather than claimed, asked for with the claims and
+   made before they are filed.
 5. The tool's order tries the needs, most valuable first, then the bench
    pickups. The agent changes it only for a reason it states, such as a
    contested player tried first or a need split so its fallbacks wait behind
