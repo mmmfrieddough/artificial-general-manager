@@ -2219,4 +2219,4 @@ The following remain assumptions until versioned evidence or tests are attached:
 - the selected VPS size is sufficient;
 - the configured reasoning model reliably follows the policy and tool-use instructions.
 
-Unresolved decisions and their blocking scope are authoritative in `docs/open-questions.md`.
+Unresolved decisions are open GitHub issues.

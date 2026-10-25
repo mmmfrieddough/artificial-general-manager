@@ -17,7 +17,7 @@ against the project's scope. By August 2026 it consisted of a 1255-line
 `docs/strategy-spec.md` §11, a separate 108-bullet manual exercise list in
 `docs/testing-strategy.md` §2.5 with no shared identifiers and no
 cross-reference to the first, 21 numbered first-release acceptance criteria in
-`docs/product-spec.md` §8.1, five further gate sets in `docs/roadmap.md` §3,
+`docs/product-spec.md` §8.1, five further gate sets in [docs/roadmap.md](https://github.com/mmmfrieddough/artificial-general-manager/blob/5cce37ea3886821e264c7babafd9f9f3e0551f34/docs/roadmap.md) §3,
 and a resolution-evidence obligation attached to each of roughly forty `OQ-`
 and `AS-` entries.
 

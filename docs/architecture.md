@@ -2361,4 +2361,4 @@ The following are not silently resolved here:
   permissions;
 - database table/migration details.
 
-`docs/open-questions.md` is authoritative for status and blocking scope.
+Unresolved decisions are open GitHub issues.

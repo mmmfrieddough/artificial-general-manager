@@ -236,6 +236,6 @@ declined.
 - **Tier 1.** It is the unenumerated complement of §4 and §5. The generating
   rule is §1 and the worked exceptions are §2.
 - **Capability decisions.** Whether a tactic is reachable is settled in
-  `docs/roadmap.md` and `docs/product-spec.md`.
+  `docs/product-spec.md`.
 - **Execution strategy** beyond the guidance column. Mechanics belong in the
   handbook and decision policy in the strategy.

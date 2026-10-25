@@ -84,9 +84,9 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
   and what is planned, and tense is what separates them: "the engine ranks"
   is a claim about now, "the engine will rank" is not. Where one conflicts
   with the code, the shipped workspace, or a later ADR, those win.
-  `docs/roadmap.md` and `docs/open-questions.md` are archived and not
-  maintained; read one when a decision record cites it. `docs/strategy-spec.md`
-  is archived too, and is also where to start a workflow no skill carries yet.
+  `docs/strategy-spec.md` is archived and not maintained; read it when a
+  decision record cites it, and start there for a workflow no skill carries
+  yet.
 
 - **`docs/archive/` is history and is not extended.** It holds what was
   observed about the OpenClaw release the project runs on. Read a record there

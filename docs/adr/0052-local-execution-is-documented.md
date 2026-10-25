@@ -3,7 +3,7 @@
 **Status:** Accepted; amended by ADR 0083, which withdraws the ranking of the
 deployed host as the real installation; amends ADR 0042; rewrites `NFR-OPS-011`,
 `docs/architecture.md` §9.5 and its §12 item 30, and the local-run text in
-`docs/roadmap.md` §2 and `README.md`; removes a `docs/product-spec.md` §7
+[docs/roadmap.md](https://github.com/mmmfrieddough/artificial-general-manager/blob/5cce37ea3886821e264c7babafd9f9f3e0551f34/docs/roadmap.md) §2 and `README.md`; removes a `docs/product-spec.md` §7
 non-goal and the same claim from `docs/testing-strategy.md` §1 and
 `OQ-PUBLISH-01`  
 **Date:** August 29, 2026  
@@ -77,7 +77,7 @@ it to be applied to a case it was never about.
 - `docs/product-spec.md` §7 loses the bullet declining support for other
   installations. The changelog non-goal beside it keeps its own reason, which
   is that `main` is deployed by a manual workflow.
-- The priority moves to `docs/roadmap.md`, where a statement about where effort
+- The priority moves to [docs/roadmap.md](https://github.com/mmmfrieddough/artificial-general-manager/blob/5cce37ea3886821e264c7babafd9f9f3e0551f34/docs/roadmap.md), where a statement about where effort
   goes belongs, and stops being restated elsewhere. `docs/architecture.md`
   §9.5 and §12 item 30 and the `README.md` section describe the local run as
   what it is rather than as a path with a caveat attached.

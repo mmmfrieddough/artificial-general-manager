@@ -5,7 +5,7 @@
 **Scope:** the pre-release review `FR-DATA-012` requires for NFL.com, the
 identity evidence its weekly injury report carries, and what its inactive
 publication exposes. Answers `OQ-DATA-02` on the NFL.com side and the NFL.com
-half of `OQ-DATA-04`, which is retired from `docs/open-questions.md` in the same
+half of `OQ-DATA-04`, which is retired from [docs/open-questions.md](https://github.com/mmmfrieddough/artificial-general-manager/blob/5cce37ea3886821e264c7babafd9f9f3e0551f34/docs/open-questions.md) in the same
 change and narrowed there to its remaining ESPN half. `OQ-DATA-05` stays open;
 §5 says why it cannot be closed yet.
 

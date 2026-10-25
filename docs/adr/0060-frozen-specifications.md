@@ -22,7 +22,7 @@ obligation: its Status column recorded every requirement id, document section,
 and sibling record a decision rewrote, so one decision became a change to
 seven files. One row named fifteen such items.
 
-Two further mechanisms produced the same effect. `docs/open-questions.md` held
+Two further mechanisms produced the same effect. [docs/open-questions.md](https://github.com/mmmfrieddough/artificial-general-manager/blob/5cce37ea3886821e264c7babafd9f9f3e0551f34/docs/open-questions.md) held
 67 question ids while the issue tracker held fourteen open decision and
 research issues doing the same job, and it carried its own resolution
 procedure. A repository-maintenance checklist held two seasonal audits with
