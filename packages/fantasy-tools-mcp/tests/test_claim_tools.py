@@ -1,9 +1,8 @@
-"""A claim list built on the wrong league facts reads like an ordinary list.
-
-What the engine's suite cannot see is which facts reached it: the lineup's
-needs the week's solve finds, which players clear at the next run, whether a
-target waits on waivers at all, a drop locked by a game already played, and a
-player in injured reserve whose designation fails every claim the team files.
+"""A claim list built on the wrong league facts reads like an ordinary list, so
+these check which facts reach the planner: the lineup's needs the week's solve
+finds, which players clear at the next run, whether a target waits on waivers
+at all, a drop locked by a game already played, and a player in injured reserve
+whose designation fails every claim the team files.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -254,8 +253,6 @@ def test_a_list_still_past_the_cap_is_a_problem(
 def test_an_ineligible_player_in_injured_reserve_is_a_problem(
     monkeypatch: pytest.MonkeyPatch, token: str
 ) -> None:
-    # Nothing in the list is wrong, so the list alone cannot say why every
-    # claim in it would fail at the run.
     designate(monkeypatch, RESERVE_RUNNER, token)
 
     plan = call(drop_order=DROPS)

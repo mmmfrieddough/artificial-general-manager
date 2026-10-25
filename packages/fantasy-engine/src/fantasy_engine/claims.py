@@ -14,8 +14,6 @@ from dataclasses import dataclass, replace
 
 @dataclass(frozen=True, slots=True)
 class ClaimLine:
-    """One claim to file."""
-
     position: int
     """1 is tried first."""
 
@@ -73,10 +71,10 @@ def plan_claims(
 
     `drops` are the players to give up, least valuable first, and `order`
     defaults to every need in turn, then every pickup. Each need or pickup
-    starting with `n` already started ahead of it can find at most `n` drops
-    gone, since each of those succeeds once and spends one of the first `n`:
-    a need takes drop `n`, which is certain to be there, and a pickup rolls
-    through the first `n + 1`. A need naming its own drop gives up him
+    with `n` drop-spending needs and pickups ahead of it can find at most `n`
+    drops gone, since each of those succeeds once and spends one of the first
+    `n`: a need takes drop `n`, which is certain to be there, and a pickup
+    rolls through the first `n + 1`. A need naming its own drop gives up him
     instead and spends none of `drops`. Past the drops, a claim needs a free
     place. A need split by the order keeps its drop, so its later targets stay
     fallbacks of its first.

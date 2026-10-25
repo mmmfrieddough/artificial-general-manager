@@ -1064,8 +1064,7 @@ CLAIM_CAP = 20
 are cut."""
 
 RUN_HOUR = 3
-"""ESPN's nightly run, Eastern, which also moves the league to the next
-scoring period on the Tuesday after a week's games."""
+"""The hour of ESPN's nightly run, Eastern."""
 
 
 def _turnover(schedule: NflSeasonSchedule, period: int) -> datetime | None:
@@ -2700,7 +2699,8 @@ def build_server(
 
     async def week_solve(installation: Installation) -> _WeekSolve:
         """This week's best lineup from the roster and the pool, with each
-        player in doubt held out or counted at an even chance."""
+        player in doubt held out at a chance of sitting of `SIT_THRESHOLD` or
+        more."""
         season = installation.season
         league, roster, schedule = await roster_reads(installation)
         reads = lineup_reads(league, roster, schedule)
@@ -3696,14 +3696,13 @@ def build_server(
         players clearing at the next run whose game has not kicked off by then
         are claimed, so anyone else is passed over and his need goes on to
         whoever follows him. A kicker or defense need whose own player has
-        played by the run is left out. A
-        target who is a free agent is added directly rather than claimed, so
-        add him first; one still available is named in `problems`.
+        played by the run is left out. A target who is a free agent is added
+        directly rather than claimed, so add him first; one still available is
+        named in `problems`.
 
         `drop_order` is the players you would give up, least valuable first,
         and `bench_pickups` the players on waivers for the bench, best first,
-        each claimable at the next run:
-        both from the bench review. A kicker or defense need replaces the one
+        each claimable at the next run: both from the bench review. A kicker or defense need replaces the one
         you carry at that position, who is never spent on any other claim. A
         drop whose game this week has started before the run stays on the
         roster until ESPN turns the week over at its Tuesday run, so he is
@@ -3737,8 +3736,7 @@ def build_server(
         Only a league settling claims on waiver order is answered: one pricing
         them in budget or running no waivers is refused. So is a drop not on
         your roster or named twice, a bench pickup not claimable at the next
-        run, a player
-        ESPN does not know, and an order naming no need or pickup or asking a
+        run, a player ESPN does not know, and an order naming no need or pickup or asking a
         need for more targets than it has.
         """
         installation = read_installation()
@@ -3782,7 +3780,7 @@ def build_server(
             )
 
         # A player whose game kicks off before the run clears a week later, so
-        # a claim on him tonight would not land this week.
+        # a claim on him at this run would not land this week.
         def claimable(player_id: int) -> bool:
             return (
                 on_waivers(player_id)
@@ -3843,7 +3841,7 @@ def build_server(
                     claims.append(player_id)
             drop = own_drop(claims[0]) if claims else None
             # A kicker or defense who has played by the run stays until the
-            # week turns over, so nothing can replace him tonight.
+            # week turns over, so nothing can replace him at this run.
             if claims and not (drop is not None and locked(drop)):
                 first = named[claims[0]]
                 needs.append(
