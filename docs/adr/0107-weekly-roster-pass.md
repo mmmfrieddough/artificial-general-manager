@@ -56,10 +56,12 @@ otherwise speaks only when the outcome differs from the plan.
 
 **Two deterministic tools carry the math:** the best lineup from the roster and
 the available pool this week, which also gives each target's fallbacks, and
-claim compilation and
-simulation. The second reopens what #489 dropped: its premise that a run takes
-two or three claims no longer holds, since the owner's lists ran 8 to 15, and how
-one run settles several claims is now observed (`MECH-WAIV`).
+claim compilation for the next waiver run. The second reopens what #489
+dropped: its premise that a run takes two or three claims no longer holds, since
+the owner's lists ran 8 to 15, and how one run settles several claims is now
+observed (`MECH-WAIV`). Its rules cannot produce the holes the owner's questions
+found, so no simulation checks the list. Filing stays with the agent, which
+reads what is pending, questions what it did not plan, and edits it to match.
 
 ## Consequences
 

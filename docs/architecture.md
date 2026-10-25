@@ -253,9 +253,9 @@ Responsibilities:
   their club's last game, with a range, which the projections tool
   reports beside the existing estimate of a pending update, and which the
   players list gives for each backup behind a starter in doubt (ADR 0106);
-- claim building and simulation for `acquisition`: the ordered claim list for
-  the week's lineup needs and the bench pickups, drops assigned least valuable
-  first, and its outcome under named scenarios;
+- claim building for `acquisition`: the ordered claim list for the next
+  waiver run, from the week's lineup needs and the bench pickups, drops
+  assigned least valuable first;
 - recent-result surprise: per-player actual-versus-in-force-projection
   difference for one scoring period, two-tailed selection of the largest
   departures in each direction scaled by the miss usual for the position and

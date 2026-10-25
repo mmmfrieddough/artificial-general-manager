@@ -144,10 +144,12 @@ weekly roster pass (WF-07) and also runs on its own, for an owner request.
    from the roster-and-pool solve, its target then his fallbacks, all giving
    up the same player so one lands at most; each bench pickup giving up
    whoever is least valuable when his turn comes, filed only as far as the
-   claims ahead could have spent the drops before; a free agent added
-   outright; a drop locked before the run skipped. Past 20 claims the lower
-   bench drops go first, which change only who leaves, then the deepest
-   fallbacks.
+   claims ahead could have spent the drops before; a drop locked before the
+   run skipped. Past 20 claims the lower bench drops go first, which change
+   only who leaves, then the deepest fallbacks. The claims are for the next
+   run alone: a player clearing at a later run is left for that night's
+   pass, and a free agent among the targets is added before any claim is
+   built.
 5. The tool's order tries the needs, most valuable first, then the bench
    pickups. The agent changes it only for a reason it states, such as a
    contested player tried first or a need split so its fallbacks wait behind
@@ -156,14 +158,13 @@ weekly roster pass (WF-07) and also runs on its own, for an owner request.
    win earlier in the same run, because a win sends a team to last at once.
    Once anything is worth claiming, claim everything wanted: a win costs
    position only for what is left of the period the order covers.
-6. Compile and simulate the list with the deterministic claim tool (§5.4)
-   before asking: the outcome under each named scenario, from nobody else
-   claiming to every contested target taken. Keep the list to claims that can
-   change an outcome, since every processed claim, failures included, is
-   visible to the league afterwards.
+6. Settle what the claim tool reports as a problem before asking, such as an
+   ineligible player in injured reserve, which fails every claim.
 7. Submit only under the autonomy/approval policy and after current-state
    validation. Claim submission carries no race, so submit on decision rather
-   than near the processing window. Reordering claims the owner already
+   than near the processing window. The agent compares the claims pending at
+   ESPN with the list, asks about any it did not plan, and edits them to
+   match or cancels them all and files the list afresh, then reads them back. Reordering claims the owner already
    approved needs no approval (§5.6); a different player is a new claim and
    does.
 8. The claims pending at ESPN are the plan's only persisted state. Every run
@@ -801,9 +802,9 @@ The deterministic engine must support, progressively:
   after a successful claim, and computable need signals for the teams that
   can take a player before a claim executes: those below in the order and
   those that win earlier in the same run;
-- claim compilation and simulation: from a target order and a drop order, an
-  ordered claim list with fallbacks chained through shared drops, and its
-  outcome under named scenarios;
+- claim compilation: from the week's lineup needs, a drop order and the bench
+  pickups, the ordered claim list for the next waiver run, with fallbacks
+  chained through shared drops and cut to 20 claims;
 - FAB budget/history context and model-selected ceiling enforcement;
 - roster-surplus and trade analysis;
 - bounded trade-package generation;

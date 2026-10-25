@@ -22,12 +22,12 @@ The claims pending at ESPN are the only plan that persists. Every run works from
 
 4. Combine them into one target roster. This week's lineup comes first, then the bench in its order. A player wanted only for this week displaces a bench player only where what he adds this week beats what giving up the bench player costs. Write the result as three lists: the players to acquire, in order; the players to drop, the most expendable first; and the runners-up behind each acquisition.
 
-5. Read the `acquisition` skill the same way and work through it with those lists. It returns the claims or adds, compiled and simulated, how the claims compare with what is pending, and the plan for after the next run.
+5. Read the `acquisition` skill the same way and work through it with those lists. It returns the claims or adds, any problem the claim tool reported, and the plan for after the next run.
 
-6. Act on the comparison with what is pending:
+6. Compare the claims with what is pending, claim by claim on who each adds and drops, and act on it:
 
    - The same claims in the same order, or in an order that differs only among near-equal claims: change nothing and say nothing.
-   - The same claims in a better order: set it with `espn_reorder_waiver_claims` from the compiled `order`, which is yours to do, and say once that you did.
+   - The same claims in a better order: set it with `espn_reorder_waiver_claims`, which is yours to do, and say once that you did.
    - A change the owner's approval covers, given in this conversation or recorded in `APPROVALS.md`, goes ahead, and you say what you changed.
    - Anything else is asked, with the run's time as the deadline. Where no answer comes before the run, nothing changes.
    - Where the owner has not answered what you last asked, reaching the same conclusion says nothing, and reaching a different one says what changed.
@@ -40,9 +40,9 @@ The claims pending at ESPN are the only plan that persists. Every run works from
 
 ## What is yours
 
-The projections, the target lineup, what each target adds and his fallbacks, the bench measure, the compiled claims and their simulation, and the comparison with what is pending are deterministic. Take them as they come.
+The projections, the target lineup, what each target adds and his fallbacks, the bench measure, and the compiled claims are deterministic. Take them as they come.
 
-Yours is where the news says more than a designation, the close calls at the cutoff, where a one-week need beats a bench hold, the order of the claims and what contention means for it, whether to claim at all, and what the message says.
+Yours is how the claims compare with what is pending, where the news says more than a designation, the close calls at the cutoff, where a one-week need beats a bench hold, the order of the claims and what contention means for it, whether to claim at all, and what the message says.
 
 ## Reporting
 
