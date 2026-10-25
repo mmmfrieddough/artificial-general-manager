@@ -22,7 +22,6 @@ from espn_fantasy import (
     BENCH_SLOT,
     INJURED_RESERVE_SLOT,
     POSITION_NAMES,
-    WAIVER_CLAIM,
     League,
     NflGame,
     NflSeasonSchedule,
@@ -48,7 +47,6 @@ from espn_fantasy import (
     waiver_claims,
 )
 from espn_fantasy.games_feed import open_site_client, read_games_played
-from espn_fantasy.transactions import DROPPED, PENDING
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from fantasy_engine import (
     FORMULA_VERSION,
@@ -119,21 +117,7 @@ from fantasy_engine import (
     waiver_order,
     win_chance,
 )
-from fantasy_engine.claims import (
-    BenchPickup,
-    ClaimLine,
-    EmptyChain,
-    LineOutcome,
-    LineupNeed,
-    PendingClaim,
-    PendingState,
-    Step,
-    TakenSet,
-    claim_scenarios,
-    compare_pending,
-    plan_claims,
-    simulate_claims,
-)
+from fantasy_engine.claims import BenchPickup, LineupNeed, Step, plan_claims
 from fantasy_engine.sit_chance import sit_chance
 from fantasy_engine.week_targets import WeekTargets as WeekSolution
 from fantasy_engine.week_targets import find_week_targets
@@ -621,70 +605,19 @@ class WaiverPriorityContext:
 
 
 @dataclass(frozen=True, slots=True)
-class ClaimLineRow:
-    position: int
+class ClaimRow:
     chain: str
-    add: NamedPlayer
-    drop: NamedPlayer | None
-    processes_at: datetime | None
-    wins_in: tuple[str, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class CutRow:
-    chain: str
-    add: NamedPlayer
-    drops: tuple[NamedPlayer | None, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class ClaimOutcome:
-    name: str
-    taken: tuple[str | None, ...]
-    outcomes: tuple[LineOutcome, ...]
-    added: tuple[str | None, ...]
-    dropped: tuple[str | None, ...]
-    open_spots: int
-    empty_chains: tuple[EmptyChain, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class PendingClaimRow:
-    transaction_id: str
-    add: NamedPlayer
-    drop: NamedPlayer | None
-
-
-@dataclass(frozen=True, slots=True)
-class ClaimNeedRow:
-    name: str
-    targets: tuple[NamedPlayer, ...]
-    after_run: NamedPlayer | None
-
-
-@dataclass(frozen=True, slots=True)
-class OutrightRow:
-    add: NamedPlayer
-    drop: NamedPlayer | None
+    add: str | None
+    add_id: int
+    drop: str | None
+    drop_id: int | None
 
 
 @dataclass(frozen=True)
 class ClaimPlan:
-    needs: tuple[ClaimNeedRow, ...]
-    pickups: tuple[str, ...]
-    outright: tuple[OutrightRow, ...]
-    lines: tuple[ClaimLineRow, ...]
-    cut: tuple[CutRow, ...]
-    locked_drops: tuple[NamedPlayer, ...]
-    scenarios: tuple[ClaimOutcome, ...]
+    claims: tuple[ClaimRow, ...]
+    cut: int
     problems: tuple[str, ...]
-    waiver_rank: int
-    teams: int
-    open_spots: int
-    pending: PendingState
-    to_file: tuple[int, ...]
-    to_cancel: tuple[PendingClaimRow, ...]
-    order: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -1682,41 +1615,6 @@ def _refuse_other_allocation(league: League, wanted: ClaimAllocation) -> None:
     )
 
 
-def _refuse_unclaimable(
-    found: Mapping[int, Player],
-    *,
-    targets: Sequence[int],
-    drops: Sequence[int],
-    roster: Roster,
-    team_id: int,
-) -> None:
-    """Refuse a target no claim can be filed on, and a drop this roster cannot
-    make. Who holds a player is read off `on_team_id`, the pool token beside it
-    saying only whether an unrostered one is still on waivers."""
-    mine = [
-        player_id for player_id in targets if found[player_id].on_team_id == team_id
-    ]
-    if mine:
-        raise ValueError(f"targets already yours, so there is no claim to file: {mine}")
-    held = [player_id for player_id in targets if found[player_id].on_team_id]
-    if held:
-        raise ValueError(
-            f"targets another team holds, which is a trade rather than a claim: {held}"
-        )
-    free = [
-        player_id for player_id in targets if found[player_id].pool_status != ON_WAIVERS
-    ]
-    if free:
-        raise ValueError(
-            "targets who are free agents rather than on waivers, and a free agent "
-            f"is added outright rather than claimed: {free}"
-        )
-    rostered = {entry.player.player_id for entry in roster.entries}
-    stray = [player_id for player_id in drops if player_id not in rostered]
-    if stray:
-        raise ValueError(f"drops not on your roster: {stray}")
-
-
 def _order_model(league: League) -> WaiverOrderModel:
     return (
         WaiverOrderModel.RESET
@@ -1789,39 +1687,6 @@ def _bids(
             claims, key=lambda record: record.proposed_at, reverse=True
         )[:BID_CAP]
     )
-
-
-def _pending_claims(
-    pending: Sequence[Transaction], *, team_id: int
-) -> tuple[PendingClaim, ...]:
-    """This team's claims still waiting on a run, in the order they will be
-    tried.
-
-    Selected as `check_claim_order` selects them, so an order taken from here
-    is one it accepts. A claim moves one player each way at most, which is
-    what makes the actions a key.
-    """
-    waiting = sorted(
-        (
-            record
-            for record in pending
-            if record.stage == WAIVER_CLAIM
-            and record.team_id == team_id
-            and record.status == PENDING
-        ),
-        key=lambda record: (record.claim_order is None, record.claim_order or 0),
-    )
-    claims = []
-    for record in waiting:
-        moved = {item.action: item.player_id for item in record.items}
-        claims.append(
-            PendingClaim(
-                transaction_id=record.transaction_id,
-                add=moved[ADDED],
-                drop=moved.get(DROPPED),
-            )
-        )
-    return tuple(claims)
 
 
 def build_server(
@@ -3821,111 +3686,58 @@ def build_server(
         drop_order: Sequence[int],
         bench_pickups: Sequence[int] = (),
         order: Sequence[Step] = (),
-        scenarios: Sequence[TakenSet] = (),
-        contested: Sequence[int] = (),
     ) -> ClaimPlan:
-        """The waiver claims to file for this week's lineup and your bench, and
-        what a run would do with them.
+        """The waiver claims to file at the next waiver run, for this week's
+        lineup and your bench.
 
         The lineup's needs are read here, from the same solve
         `fantasy_find_week_targets` answers: each target you do not hold, then
-        his fallbacks on waivers, stopping before one of yours or a free
-        agent. A need's `after_run` is that free agent, added once the run is
-        over if every claim ahead of him fails. A target who is himself a free
-        agent is added outright rather than claimed, and so is a bench pickup
-        who is one; `outright` lists them with the drop each spends, before any
-        claim.
+        his fallbacks, stopping before one of yours or a free agent. Only
+        players clearing at the next run are claimed, so one clearing at a
+        later run is passed over and his need goes on to whoever follows him. A
+        target who is a free agent is added directly rather than claimed, so
+        add him first; one still available is named in `problems`.
 
         `drop_order` is the players you would give up, least valuable first,
-        and `bench_pickups` the available players for the bench, best first:
+        and `bench_pickups` the players on waivers for the bench, best first:
         both from the bench review. A kicker or defense need replaces the one
-        you carry at that position, who is never spent on any other claim. A drop locked when the claims run, whose
-        game this week has started before then, stays on the roster until ESPN
-        turns the week over at its Tuesday run, so he is skipped and listed in
-        `locked_drops`.
+        you carry at that position, who is never spent on any other claim. A
+        drop whose game this week has started before the run stays on the
+        roster until ESPN turns the week over at its Tuesday run, so he is
+        skipped.
 
         `order` sets the order the claims are tried in, each step naming a
-        need or a pickup by its name in `needs` or `pickups` and, for a need,
-        how many of its next targets to `take`, all the rest where none is
-        given. It defaults to every need, most valuable first, then every
-        pickup. A need or pickup left out is not claimed, and a need asked for
-        fewer targets than it has keeps only those. Each need gives up the
-        least valuable drop the claims ahead of it cannot have spent, so its
-        targets all give up the same player and one lands at most; a need
-        split by the order keeps that drop for its later targets. Each pickup
-        gives up whoever is least valuable when his turn comes, one claim per
-        drop he could still find there. Past the drops, a claim needs a free
-        place.
+        need or a pickup by the `chain` its claims carry and, for a need, how
+        many of its next targets to `take`, all the rest where none is given.
+        It defaults to every need, most valuable first, then every pickup. A
+        need or pickup left out is not claimed. Each need gives up the least
+        valuable drop the claims ahead of it cannot have spent, so its targets
+        all give up the same player and one lands at most; a need split by the
+        order keeps that drop for its later targets. Each pickup gives up
+        whoever is least valuable when his turn comes, one claim per drop he
+        could still find there. Past the drops, a claim needs a free place.
 
-        Past 20 claims the list is cut, and `cut` lists what went: a pickup's
+        Past 20 claims the list is cut, and `cut` counts what went: a pickup's
         lower drops first, the least valuable first and the latest pickup first
         among them, then the deepest fallbacks of the latest needs. A pickup
         keeps his highest drop, which is always there when he is tried, so the
         cut changes who leaves rather than who arrives; a need keeps its first
-        choice. A list still past 20 is named in `problems`.
+        choice.
 
-        `lines` is the list to file, `position` 1 tried first. A line claims
-        `add` and gives up `drop`, null where it needs a free place, and
-        `chain` names its need or pickup. `processes_at` is the run that
-        settles it, null where ESPN publishes none, and `wins_in` names the
-        scenarios in which it is the line that succeeds. A line winning in none
-        is not useless: it covers a case none of them ran.
-
-        A run is simulated on ESPN's rule. Your claims are tried in your order
-        whenever your turn comes. A claim on a player another team has taken
-        fails as `player gone`, at no cost and with your place unchanged. One
-        whose drop has already left your roster fails as `drop gone`, and one
-        with no place free once its drop has left fails as `no free place`; a
-        drop from injured reserve frees no place. A claim on a player you have
-        already won fails as `already yours`, and an ineligible player in
-        injured reserve fails every claim as `roster invalid`. Anything else is
-        `won`: the player is added, the drop removed, and you go to the back of
-        the order at once. Lines whose players clear at different runs are
-        tried run by run, earliest first, your roster carrying over between
-        them, and a line whose run ESPN does not publish goes after the rest.
-        Position limits are not checked.
-
-        `contested` names the targets you judge likely to be taken before your
-        claim on them is tried, and each scenario you pass names a further set
-        of targets gone by then. The answer's `scenarios` runs the list once
-        per case, in this order: `nobody else claims`; `first choices taken`,
-        the first target of each need and every pickup; `contested taken`,
-        everybody in `contested`, where it names anybody; then each scenario
-        you passed. Each carries its `name`, the players it has `taken`, and
-        `outcomes`, one per line in order; your place when a line is tried is
-        `waiver_rank` until your first win, then last. `added` and `dropped` are what the run did to your
-        roster and `open_spots` the places it leaves free. `empty_chains`
-        names each need or pickup that came away with nothing, with the
-        `reason`: `every target gone`, `no free place`, `roster invalid`, or
-        `drop gone`, where a target was still there but other wins had already
-        spent every drop it could use.
-
-        `problems` is what the list cannot fix by itself, such as an
-        ineligible player in injured reserve. `waiver_rank` is your place in
-        the order now, `teams` how many teams the league fields, and
-        `open_spots` the roster places free now, injured reserve out of both
-        the places and the players in them.
-
-        `pending` compares your pending claims, in their order, with `lines`,
-        claim by claim on who each adds and drops: `none` when nothing is
-        pending, `same` for the same claims in the same order, `reordered` for
-        the same claims in another order, and `different` otherwise. `to_file`
-        is the positions of the lines not already pending, in order, and
-        `to_cancel` the pending
-        claims the list does not contain, each with its `transaction_id` and
-        the `add` and `drop` it names. With `same` or `reordered`, `order` is
-        the pending claims' ids in the compiled order, ready for
-        `espn_reorder_waiver_claims`, and otherwise it is empty.
+        `claims` is the list to file, the first tried first. Each claims `add`
+        and gives up `drop`, null where it needs a free place, with the ids
+        `espn_submit_waiver_claim` takes. `problems` is what the list cannot
+        fix by itself: an ineligible player in injured reserve, which makes
+        every claim fail until he leaves it, a target who is a free agent, or a
+        list still past 20.
 
         Only a league settling claims on waiver order is answered: one pricing
         them in budget or running no waivers is refused. So is a drop not on
-        your roster, a bench pickup another team holds or already yours, a
-        player ESPN does not know, an order naming no need or pickup or asking
-        a need for more targets than it has, and a scenario or `contested`
-        naming a player no line claims.
+        your roster, a bench pickup not on waivers for the next run, a player
+        ESPN does not know, and an order naming no need or pickup or asking a
+        need for more targets than it has.
         """
         installation = read_installation()
-        season, league_id = installation.season, installation.league_id
         solve = await week_solve(installation)
         league, roster, schedule = solve.league, solve.roster, solve.schedule
         _refuse_other_allocation(league, ClaimAllocation.PRIORITY)
@@ -3939,16 +3751,34 @@ def build_server(
         rostered = {entry.player.player_id for entry in roster.entries}
         if stray := [player for player in drop_order if player not in rostered]:
             raise ValueError(f"drops not on your roster: {stray}")
-        if held := [player for player in bench_pickups if players[player].on_team_id]:
-            raise ValueError(
-                f"bench pickups already on a roster, yours or another team's: {held}"
-            )
 
-        def named_or_none_now(player_id: int | None) -> NamedPlayer | None:
-            return None if player_id is None else named[player_id]
+        now = datetime.now(UTC)
 
         def on_waivers(player_id: int) -> bool:
             return players[player_id].pool_status == ON_WAIVERS
+
+        run = min(
+            (
+                when
+                for player in solve.pool
+                if player.pool_status == ON_WAIVERS
+                and (when := player.waiver_clears_at) is not None
+                and when > now
+            ),
+            default=None,
+        )
+
+        def claimable(player_id: int) -> bool:
+            return on_waivers(player_id) and players[player_id].waiver_clears_at == run
+
+        if unclaimable := [
+            player_id
+            for player_id in bench_pickups
+            if players[player_id].on_team_id or not claimable(player_id)
+        ]:
+            raise ValueError(
+                f"bench pickups not on waivers for the next run: {unclaimable}"
+            )
 
         # A kicker or defense is streamed: the one coming in replaces the one
         # the roster carries, which no other claim may spend.
@@ -3966,215 +3796,82 @@ def build_server(
             held = streamed.get(players[player_id].default_position_id, [])
             return held[0] if held else None
 
-        drop_order = [
+        problems = []
+        needs: list[LineupNeed] = []
+        for target in solve.found.targets:
+            if not on_waivers(target.player_id):
+                problems.append(
+                    f"{named[target.player_id].name} is a free agent: add him "
+                    "before filing claims"
+                )
+                continue
+            seat = [target.player_id, *(f.player_id for f in target.fallbacks)]
+            claims = []
+            for player_id in seat:
+                if players[player_id].on_team_id or not on_waivers(player_id):
+                    break
+                if claimable(player_id):
+                    claims.append(player_id)
+            if claims:
+                first = named[claims[0]]
+                needs.append(
+                    LineupNeed(
+                        name=f"{first.position} {first.name}",
+                        targets=tuple(claims),
+                        drop=own_drop(claims[0]),
+                    )
+                )
+        pickups = [
+            BenchPickup(name=f"bench {named[player_id].name}", target=player_id)
+            for player_id in bench_pickups
+        ]
+
+        turnover = _turnover(schedule, solve.period)
+        drops = [
             player_id
             for player_id in drop_order
             if not any(player_id in held for held in streamed.values())
-        ]
-        needs: list[LineupNeed] = []
-        after_run: dict[str, int] = {}
-        outright: list[int] = []
-        for target in solve.found.targets:
-            if not on_waivers(target.player_id):
-                outright.append(target.player_id)
-                continue
-            name = f"{named[target.player_id].position} {named[target.player_id].name}"
-            claimable = [target.player_id]
-            for fallback in target.fallbacks:
-                if players[fallback.player_id].on_team_id:
-                    break
-                if not on_waivers(fallback.player_id):
-                    after_run[name] = fallback.player_id
-                    break
-                claimable.append(fallback.player_id)
-            needs.append(
-                LineupNeed(
-                    name=name,
-                    targets=tuple(claimable),
-                    drop=own_drop(target.player_id),
+            and not (
+                run is not None
+                and _locked(
+                    players[player_id],
+                    at=run,
+                    schedule=schedule,
+                    period=solve.period,
+                    turnover=turnover,
                 )
             )
-        pickups: list[BenchPickup] = []
-        for player_id in bench_pickups:
-            if on_waivers(player_id):
-                pickups.append(
-                    BenchPickup(name=f"bench {named[player_id].name}", target=player_id)
-                )
-            else:
-                outright.append(player_id)
+        ]
+        planned = plan_claims(needs, pickups, drops=drops, order=order, cap=CLAIM_CAP)
 
-        now = datetime.now(UTC)
-        claimed = [
-            *(player_id for need in needs for player_id in need.targets),
-            *(pickup.target for pickup in pickups),
-        ]
-        runs_at = [
-            when
-            for player_id in claimed
-            if (when := players[player_id].waiver_clears_at) is not None
-        ]
-        run = max(runs_at, default=now)
-        turnover = _turnover(schedule, solve.period)
-        locked = [
-            player_id
-            for player_id in drop_order
-            if _locked(
-                players[player_id],
-                at=run,
-                schedule=schedule,
-                period=solve.period,
-                turnover=turnover,
-            )
-        ]
-        usable = [player_id for player_id in drop_order if player_id not in locked]
-        outright_rows = []
-        spent = 0
-        for player_id in outright:
-            drop = own_drop(player_id)
-            if drop is None and spent < len(usable):
-                drop = usable[spent]
-                spent += 1
-            outright_rows.append(
-                OutrightRow(add=named[player_id], drop=named_or_none_now(drop))
-            )
-        planned = plan_claims(
-            needs,
-            pickups,
-            drops=usable[spent:],
-            order=order,
-            cap=CLAIM_CAP,
-        )
-        lines = planned.lines
-        cases = claim_scenarios(lines, contested=contested, named=scenarios)
-
-        problems = []
-        placed: set[int] = set()
-        reserve: set[int] = set()
         for entry in roster.entries:
             if entry.lineup_slot_id != INJURED_RESERVE_SLOT:
-                placed.add(entry.player.player_id)
                 continue
-            reserve.add(entry.player.player_id)
             unfit = RESERVE_UNFIT.get(_designation(entry.player, now=now))
             if unfit is not None:
                 problems.append(
                     f"{entry.player.name} is in injured reserve {unfit}, which "
                     "makes every claim fail until he leaves it"
                 )
-        teams = await read_teams(espn, season=season, league_id=league_id)
-        position = waiver_order(
-            {team.team_id: team.waiver_rank for team in teams},
-            team_id=installation.team_id,
-            model=_order_model(league),
-        )
-        capacity = league.roster.roster_capacity
-        simulated = simulate_claims(
-            lines,
-            cases,
-            placed=frozenset(placed),
-            reserve=frozenset(reserve),
-            capacity=capacity,
-            roster_valid=not problems,
-            clears_at={line.add: players[line.add].waiver_clears_at for line in lines},
-            rank=position.rank,
-            last=position.rank_after_claim,
-        )
-        compared = compare_pending(
-            lines,
-            _pending_claims(
-                await read_pending_transactions(
-                    espn, season=season, league_id=league_id, claim_order=True
-                ),
-                team_id=installation.team_id,
-            ),
-        )
-        unnamed = {
-            player_id
-            for claim in compared.to_cancel
-            for player_id in (claim.add, claim.drop)
-            if player_id is not None and player_id not in named
-        }
-        named |= await named_as_read(installation, sorted(unnamed))
-
-        def named_or_none(player_id: int | None) -> NamedPlayer | None:
-            return (
-                None
-                if player_id is None
-                else NamedPlayer(**_named_fields(named, player_id))
-            )
-
-        wins: dict[int, list[str]] = {line.position: [] for line in lines}
-        for case in simulated:
-            for result in case.results:
-                if result.outcome == "won":
-                    wins[result.position].append(case.name)
-
-        def line_row(line: ClaimLine) -> ClaimLineRow:
-            return ClaimLineRow(
-                position=line.position,
-                chain=line.chain,
-                add=named[line.add],
-                drop=named_or_none(line.drop),
-                processes_at=players[line.add].waiver_clears_at,
-                wins_in=tuple(wins.get(line.position, ())),
-            )
-
-        cut_drops: dict[tuple[str, int], list[NamedPlayer | None]] = {}
-        for line in planned.cut:
-            cut_drops.setdefault((line.chain, line.add), []).append(
-                named_or_none(line.drop)
-            )
-
-        if len(lines) > CLAIM_CAP:
+        if len(planned.lines) > CLAIM_CAP:
             problems.append(
-                f"the list runs to {len(lines)} claims, past the {CLAIM_CAP} "
-                "filed at most even with every lower drop and fallback cut: "
-                "leave needs or pickups out of the order"
+                f"the list runs to {len(planned.lines)} claims, past the "
+                f"{CLAIM_CAP} filed at most even with every lower drop and "
+                "fallback cut: leave needs or pickups out of the order"
             )
         return ClaimPlan(
-            needs=tuple(
-                ClaimNeedRow(
-                    name=need.name,
-                    targets=tuple(named[player_id] for player_id in need.targets),
-                    after_run=named_or_none(after_run.get(need.name)),
+            claims=tuple(
+                ClaimRow(
+                    chain=line.chain,
+                    add=named[line.add].name,
+                    add_id=line.add,
+                    drop=None if line.drop is None else named[line.drop].name,
+                    drop_id=line.drop,
                 )
-                for need in needs
+                for line in planned.lines
             ),
-            pickups=tuple(pickup.name for pickup in pickups),
-            outright=tuple(outright_rows),
-            lines=tuple(line_row(line) for line in lines),
-            cut=tuple(
-                CutRow(chain=chain, add=named[add], drops=tuple(drops))
-                for (chain, add), drops in cut_drops.items()
-            ),
-            locked_drops=tuple(named[player_id] for player_id in locked),
-            scenarios=tuple(
-                ClaimOutcome(
-                    name=case.name,
-                    taken=tuple(named[player_id].name for player_id in case.taken),
-                    outcomes=tuple(result.outcome for result in case.results),
-                    added=tuple(named[player_id].name for player_id in case.added),
-                    dropped=tuple(named[player_id].name for player_id in case.dropped),
-                    open_spots=case.open_spots,
-                    empty_chains=case.empty_chains,
-                )
-                for case in simulated
-            ),
+            cut=len(planned.cut),
             problems=tuple(problems),
-            waiver_rank=position.rank,
-            teams=len(teams),
-            open_spots=_open_spots(roster, capacity=capacity),
-            pending=compared.state,
-            to_file=tuple(line.position for line in compared.to_file),
-            to_cancel=tuple(
-                PendingClaimRow(
-                    transaction_id=claim.transaction_id,
-                    add=NamedPlayer(**_named_fields(named, claim.add)),
-                    drop=named_or_none(claim.drop),
-                )
-                for claim in compared.to_cancel
-            ),
-            order=compared.order,
         )
 
     @server.tool()

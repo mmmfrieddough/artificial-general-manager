@@ -1,10 +1,9 @@
-"""A claim plan built on the wrong league facts reads like an ordinary plan.
+"""A claim list built on the wrong league facts reads like an ordinary list.
 
 What the engine's suite cannot see is which facts reached it: the lineup's
-needs the week's solve finds, the run each target clears at, whether a target
-waits on waivers at all, a drop locked by a game already played, the claims
-already filed in the order ESPN holds them, and a player in injured reserve
-whose designation fails every claim the team files.
+needs the week's solve finds, which players clear at the next run, whether a
+target waits on waivers at all, a drop locked by a game already played, and a
+player in injured reserve whose designation fails every claim the team files.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -17,9 +16,7 @@ import pytest
 from fantasy_tools_mcp import build_server
 from league_fixture import (
     LATE_TEAM,
-    OTHER_TEAM_ID,
     TEAM_ID,
-    claim,
     connection,
     install,
     league_body,
@@ -52,16 +49,16 @@ the flex only once he is gone."""
 CLEARING = {
     RUNNER: TONIGHT,
     FALLBACK_RUNNER: TONIGHT,
-    RECEIVER: TOMORROW,
+    RECEIVER: TONIGHT,
     LATE_RECEIVER: TOMORROW,
 }
 
 NEED = "RB Player 302"
-FIRST_PICKUP, SECOND_PICKUP = "bench Player 304", "bench Player 305"
+PICKUP = "bench Player 304"
 DROPS = [BENCH_RUNNER, BENCH_RECEIVER]
 
 
-def listed(entry: dict[str, Any]) -> dict[str, Any]:
+def listed(entry: dict[str, Any], clearing: dict[int, datetime]) -> dict[str, Any]:
     if entry["id"] in UPGRADES:
         entry = player(
             entry["id"],
@@ -70,27 +67,26 @@ def listed(entry: dict[str, Any]) -> dict[str, Any]:
             pro_team_id=LATE_TEAM,
             season_points=UPGRADES[entry["id"]],
         )
-    if entry["id"] in CLEARING:
-        return on_waivers(entry, clears_at=CLEARING[entry["id"]])
+    if entry["id"] in clearing:
+        return on_waivers(entry, clears_at=clearing[entry["id"]])
     return entry
+
+
+def clear(
+    monkeypatch: pytest.MonkeyPatch, changes: dict[int, datetime] | None = None
+) -> None:
+    clearing = CLEARING | (changes or {})
+    monkeypatch.setattr(
+        league_fixture,
+        "EVERY_ENTRY",
+        [listed(entry, clearing) for entry in league_fixture.EVERY_ENTRY],
+    )
 
 
 @pytest.fixture
 def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The owner claiming first, so a win visibly costs him his place."""
     install(tmp_path, monkeypatch)
-    monkeypatch.setattr(
-        league_fixture,
-        "EVERY_ENTRY",
-        [listed(entry) for entry in league_fixture.EVERY_ENTRY],
-    )
-    monkeypatch.setattr(league_fixture, "WAIVER_RANKS", {TEAM_ID: 1, OTHER_TEAM_ID: 2})
-
-
-def offer(monkeypatch: pytest.MonkeyPatch, *entries: dict[str, Any]) -> None:
-    monkeypatch.setattr(
-        league_fixture, "EVERY_ENTRY", [*league_fixture.EVERY_ENTRY, *entries]
-    )
+    clear(monkeypatch)
 
 
 def call(league: dict[str, Any] | None = None, **arguments: Any) -> Any:
@@ -100,19 +96,8 @@ def call(league: dict[str, Any] | None = None, **arguments: Any) -> Any:
     return result.structured_content
 
 
-def pairs(rows: list[dict[str, Any]]) -> list[tuple[int, int | None]]:
-    return [
-        (row["add"]["player_id"], (row["drop"] or {}).get("player_id")) for row in rows
-    ]
-
-
-def named(player_id: int, position: str) -> dict[str, Any]:
-    return {
-        "player_id": player_id,
-        "name": f"Player {player_id}",
-        "position": position,
-        "pro_team": "DET",
-    }
+def pairs(plan: dict[str, Any]) -> list[tuple[int, int | None]]:
+    return [(row["add_id"], row["drop_id"]) for row in plan["claims"]]
 
 
 def designate(monkeypatch: pytest.MonkeyPatch, player_id: int, token: str) -> None:
@@ -122,62 +107,36 @@ def designate(monkeypatch: pytest.MonkeyPatch, player_id: int, token: str) -> No
 
 
 @pytest.mark.usefixtures("configured")
-def test_the_lineup_need_comes_from_the_solve_and_pickups_roll_behind_it() -> None:
-    plan = call(drop_order=DROPS, bench_pickups=[RECEIVER, LATE_RECEIVER])
+def test_the_lineup_need_comes_from_the_solve_and_the_pickup_rolls_behind_it() -> None:
+    plan = call(drop_order=DROPS, bench_pickups=[RECEIVER])
 
-    (need,) = plan["needs"]
-    assert need["name"] == NEED
     # Without the first runner the flex goes to the runner on waivers, and
     # without either to the one the roster holds, which ends the need.
-    assert [target["player_id"] for target in need["targets"]] == [
-        RUNNER,
-        FALLBACK_RUNNER,
-    ]
-    assert plan["pickups"] == [FIRST_PICKUP, SECOND_PICKUP]
-    assert pairs(plan["lines"]) == [
+    assert plan["claims"][0] == {
+        "chain": NEED,
+        "add": "Player 302",
+        "add_id": RUNNER,
+        "drop": "Player 104",
+        "drop_id": BENCH_RUNNER,
+    }
+    assert pairs(plan) == [
         (RUNNER, BENCH_RUNNER),
         (FALLBACK_RUNNER, BENCH_RUNNER),
         (RECEIVER, BENCH_RUNNER),
         (RECEIVER, BENCH_RECEIVER),
-        (LATE_RECEIVER, BENCH_RUNNER),
-        (LATE_RECEIVER, BENCH_RECEIVER),
     ]
-    assert [datetime.fromisoformat(line["processes_at"]) for line in plan["lines"]] == [
-        TONIGHT,
-        TONIGHT,
-        TOMORROW,
-        TOMORROW,
-        TOMORROW,
-        TOMORROW,
-    ]
-    nobody, first_choices = plan["scenarios"][:2]
-    assert nobody["outcomes"] == [
-        "won",
-        "drop gone",
-        "drop gone",
-        "won",
-        "drop gone",
-        "drop gone",
-    ]
-    assert nobody["added"] == ["Player 302", "Player 304"]
-    # Every pickup is its own first choice, so with each taken only the
-    # fallback runner comes in.
-    assert first_choices["added"] == ["Player 303"]
-    assert (plan["waiver_rank"], plan["teams"], plan["open_spots"]) == (1, 2, 0)
-    assert (plan["cut"], plan["outright"], plan["problems"]) == ([], [], [])
+    assert (plan["cut"], plan["problems"]) == (0, [])
 
 
 @pytest.mark.usefixtures("configured")
 def test_the_order_moves_a_pickup_first_and_the_need_takes_the_next_drop() -> None:
     plan = call(
         drop_order=DROPS,
-        bench_pickups=[RECEIVER, LATE_RECEIVER],
-        order=[{"unit": FIRST_PICKUP}, {"unit": NEED}],
+        bench_pickups=[RECEIVER],
+        order=[{"unit": PICKUP}, {"unit": NEED}],
     )
 
-    # Nothing ahead of the pickup can have spent a drop, and the second pickup
-    # is left out.
-    assert pairs(plan["lines"]) == [
+    assert pairs(plan) == [
         (RECEIVER, BENCH_RUNNER),
         (RUNNER, BENCH_RECEIVER),
         (FALLBACK_RUNNER, BENCH_RECEIVER),
@@ -185,159 +144,78 @@ def test_the_order_moves_a_pickup_first_and_the_need_takes_the_next_drop() -> No
 
 
 @pytest.mark.usefixtures("configured")
-def test_past_the_cap_lower_drops_go_before_the_deepest_fallback(
+def test_past_the_cap_the_pickups_lower_drop_goes_first(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import fantasy_tools_mcp
 
     monkeypatch.setattr(fantasy_tools_mcp, "CLAIM_CAP", 3)
 
-    plan = call(drop_order=DROPS, bench_pickups=[RECEIVER, LATE_RECEIVER])
+    plan = call(drop_order=DROPS, bench_pickups=[RECEIVER])
 
-    assert [
-        (
-            row["chain"],
-            row["add"]["player_id"],
-            [drop["player_id"] for drop in row["drops"]],
-        )
-        for row in plan["cut"]
-    ] == [
-        ("bench Player 305", LATE_RECEIVER, [BENCH_RUNNER]),
-        ("bench Player 304", RECEIVER, [BENCH_RUNNER]),
-        (NEED, FALLBACK_RUNNER, [BENCH_RUNNER]),
-    ]
-    assert pairs(plan["lines"]) == [
+    assert pairs(plan) == [
         (RUNNER, BENCH_RUNNER),
+        (FALLBACK_RUNNER, BENCH_RUNNER),
         (RECEIVER, BENCH_RECEIVER),
-        (LATE_RECEIVER, BENCH_RECEIVER),
     ]
-    assert plan["problems"] == []
+    assert (plan["cut"], plan["problems"]) == (1, [])
 
 
-@pytest.mark.usefixtures("configured")
-def test_a_free_agent_target_is_added_outright_on_the_first_drop(
-    monkeypatch: pytest.MonkeyPatch,
+def test_a_target_clearing_at_a_later_run_is_passed_over(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    offer(
-        monkeypatch,
-        player(
-            FREE_RUNNER, "RB", team_id=0, pro_team_id=LATE_TEAM, season_points=450.0
-        ),
-    )
+    install(tmp_path, monkeypatch)
+    clear(monkeypatch, {RUNNER: TOMORROW})
 
     plan = call(drop_order=DROPS)
 
-    assert plan["outright"] == [
-        {"add": named(FREE_RUNNER, "RB"), "drop": named(BENCH_RUNNER, "RB")}
-    ]
-    assert pairs(plan["lines"]) == [(RUNNER, BENCH_RECEIVER)]
+    assert [row["chain"] for row in plan["claims"]] == ["RB Player 303"]
+    assert pairs(plan) == [(FALLBACK_RUNNER, BENCH_RUNNER)]
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_drop_whose_game_has_started_before_the_run_is_skipped(
+def test_a_free_agent_target_is_named_to_add_first(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # His game kicked off an hour ago, and the claims run in an hour, long
-    # before the week turns over.
-    soon = datetime.now(UTC) + timedelta(hours=1)
     monkeypatch.setattr(
         league_fixture,
         "EVERY_ENTRY",
         [
-            on_waivers(entry, clears_at=soon) if entry["id"] in UPGRADES else entry
-            for entry in league_fixture.EVERY_ENTRY
+            *league_fixture.EVERY_ENTRY,
+            player(
+                FREE_RUNNER, "RB", team_id=0, pro_team_id=LATE_TEAM, season_points=450.0
+            ),
         ],
     )
 
+    plan = call(drop_order=DROPS)
+
+    assert plan["problems"] == [
+        f"Player {FREE_RUNNER} is a free agent: add him before filing claims"
+    ]
+    assert pairs(plan) == [(RUNNER, BENCH_RUNNER)]
+
+
+def test_a_drop_whose_game_has_started_before_the_run_is_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # His game kicked off an hour ago, and the claims run in an hour, long
+    # before the week turns over.
+    soon = datetime.now(UTC) + timedelta(hours=1)
+    install(tmp_path, monkeypatch)
+    clear(monkeypatch, {RUNNER: soon, FALLBACK_RUNNER: soon})
+
     plan = call(drop_order=[LOCKED_QUARTERBACK, *DROPS])
 
-    assert plan["locked_drops"] == [
-        named(LOCKED_QUARTERBACK, "QB") | {"pro_team": "KC"}
-    ]
-    assert pairs(plan["lines"]) == [
+    assert pairs(plan) == [
         (RUNNER, BENCH_RUNNER),
         (FALLBACK_RUNNER, BENCH_RUNNER),
     ]
 
 
-def filed(*places: int) -> list[dict[str, Any]]:
-    """The compiled list's claims from the first, already filed, one for each
-    place given among the owner's claims."""
-    filing = [
-        ("first", RUNNER, BENCH_RUNNER),
-        ("second", FALLBACK_RUNNER, BENCH_RUNNER),
-    ]
-    return [
-        claim(
-            transaction_id,
-            team_id=TEAM_ID,
-            bid=0,
-            add=add,
-            drop=drop,
-            status="PENDING",
-            order=place,
-        )
-        for (transaction_id, add, drop), place in zip(filing, places, strict=False)
-    ]
-
-
-@pytest.mark.usefixtures("configured")
-@pytest.mark.parametrize(
-    ("pending", "state", "to_file", "to_cancel", "order"),
-    [
-        ([], "none", [1, 2], [], []),
-        (filed(1, 2), "same", [], [], ["first", "second"]),
-        # ESPN's claim order is carried beside each claim rather than by where
-        # it sits in the body, which here still reads first then second.
-        (filed(2, 1), "reordered", [], [], ["first", "second"]),
-        (
-            [
-                *filed(1),
-                claim(
-                    "stale",
-                    team_id=TEAM_ID,
-                    bid=0,
-                    add=LATE_RECEIVER,
-                    drop=BENCH_RECEIVER,
-                    status="PENDING",
-                    order=2,
-                ),
-            ],
-            "different",
-            [2],
-            [
-                {
-                    "transaction_id": "stale",
-                    "add": named(LATE_RECEIVER, "WR"),
-                    "drop": named(BENCH_RECEIVER, "WR"),
-                }
-            ],
-            [],
-        ),
-    ],
-    ids=["none", "same", "reordered", "different"],
-)
-def test_pending_claims_are_compared_with_the_list_claim_by_claim(
-    monkeypatch: pytest.MonkeyPatch,
-    pending: list[dict[str, Any]],
-    state: str,
-    to_file: list[int],
-    to_cancel: list[dict[str, Any]],
-    order: list[str],
-) -> None:
-    monkeypatch.setattr(league_fixture, "PENDING", pending)
-
-    plan = call(drop_order=DROPS)
-
-    assert plan["pending"] == state
-    assert plan["to_file"] == to_file
-    assert plan["to_cancel"] == to_cancel
-    assert plan["order"] == order
-
-
 @pytest.mark.usefixtures("configured")
 @pytest.mark.parametrize("token", ["ACTIVE", "SUSPENSION"])
-def test_an_ineligible_player_in_injured_reserve_fails_every_claim(
+def test_an_ineligible_player_in_injured_reserve_is_a_problem(
     monkeypatch: pytest.MonkeyPatch, token: str
 ) -> None:
     # Nothing in the list is wrong, so the list alone cannot say why every
@@ -348,10 +226,6 @@ def test_an_ineligible_player_in_injured_reserve_fails_every_claim(
 
     (problem,) = plan["problems"]
     assert f"Player {RESERVE_RUNNER}" in problem
-    assert {
-        outcome for scenario in plan["scenarios"] for outcome in scenario["outcomes"]
-    } == {"roster invalid"}
-    assert [line["wins_in"] for line in plan["lines"]] == [[], []]
 
 
 @pytest.mark.usefixtures("configured")
@@ -361,10 +235,7 @@ def test_a_player_who_may_stay_in_injured_reserve_blocks_nothing(
 ) -> None:
     designate(monkeypatch, RESERVE_RUNNER, token)
 
-    plan = call(drop_order=DROPS)
-
-    assert plan["problems"] == []
-    assert plan["lines"][0]["wins_in"] == ["nobody else claims"]
+    assert call(drop_order=DROPS)["problems"] == []
 
 
 @pytest.mark.usefixtures("configured")
@@ -395,14 +266,20 @@ def test_a_player_who_may_stay_in_injured_reserve_blocks_nothing(
         pytest.param(
             {"drop_order": DROPS, "bench_pickups": [RIVAL_RECEIVER]},
             None,
-            "already on a roster",
+            "not on waivers for the next run",
             id="pickup another team holds",
         ),
         pytest.param(
             {"drop_order": DROPS, "bench_pickups": [STARTING_RUNNER]},
             None,
-            "already on a roster",
+            "not on waivers for the next run",
             id="pickup already yours",
+        ),
+        pytest.param(
+            {"drop_order": DROPS, "bench_pickups": [LATE_RECEIVER]},
+            None,
+            "not on waivers for the next run",
+            id="pickup clearing at a later run",
         ),
         pytest.param(
             {"drop_order": DROPS, "order": [{"unit": "QB nobody"}]},
@@ -415,21 +292,6 @@ def test_a_player_who_may_stay_in_injured_reserve_blocks_nothing(
             None,
             "more targets than it has",
             id="order past a need's targets",
-        ),
-        pytest.param(
-            {
-                "drop_order": DROPS,
-                "scenarios": [{"name": "late", "taken": [LATE_RECEIVER]}],
-            },
-            None,
-            "takes players no chain claims",
-            id="scenario taking an unclaimed player",
-        ),
-        pytest.param(
-            {"drop_order": DROPS, "contested": [LATE_RECEIVER]},
-            None,
-            "contested names players no chain claims",
-            id="contested unclaimed player",
         ),
     ],
 )
