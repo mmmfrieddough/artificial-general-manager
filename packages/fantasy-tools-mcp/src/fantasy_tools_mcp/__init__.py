@@ -2827,8 +2827,8 @@ def build_server(
         `basis` it was worked from, and `in_lineup`: whether he counts in the
         lineup, or is held out although he would start if he played.
         """
-        solve = await week_solve(read_installation())
         installation = read_installation()
+        solve = await week_solve(installation)
         found, players, chances = solve.found, solve.players, solve.chances
         reads, named_players = solve.reads, solve.named_players
 
@@ -3693,13 +3693,16 @@ def build_server(
         The lineup's needs are read here, from the same solve
         `fantasy_find_week_targets` answers: each target you do not hold, then
         his fallbacks, stopping before one of yours or a free agent. Only
-        players clearing at the next run are claimed, so one clearing at a
-        later run is passed over and his need goes on to whoever follows him. A
+        players clearing at the next run whose game has not kicked off by then
+        are claimed, so anyone else is passed over and his need goes on to
+        whoever follows him. A kicker or defense need whose own player has
+        played by the run is left out. A
         target who is a free agent is added directly rather than claimed, so
         add him first; one still available is named in `problems`.
 
         `drop_order` is the players you would give up, least valuable first,
-        and `bench_pickups` the players on waivers for the bench, best first:
+        and `bench_pickups` the players on waivers for the bench, best first,
+        each claimable at the next run:
         both from the bench review. A kicker or defense need replaces the one
         you carry at that position, who is never spent on any other claim. A
         drop whose game this week has started before the run stays on the
@@ -3733,7 +3736,8 @@ def build_server(
 
         Only a league settling claims on waiver order is answered: one pricing
         them in budget or running no waivers is refused. So is a drop not on
-        your roster, a bench pickup not on waivers for the next run, a player
+        your roster or named twice, a bench pickup not claimable at the next
+        run, a player
         ESPN does not know, and an order naming no need or pickup or asking a
         need for more targets than it has.
         """
@@ -3741,16 +3745,14 @@ def build_server(
         solve = await week_solve(installation)
         league, roster, schedule = solve.league, solve.roster, solve.schedule
         _refuse_other_allocation(league, ClaimAllocation.PRIORITY)
-        players = solve.players
-        named = {
-            **_named_all(players.values(), schedule),
-            **solve.named_players,
-        }
+        players, named = solve.players, solve.named_players
         if unknown := sorted({*drop_order, *bench_pickups} - set(players)):
             raise ValueError(f"ESPN knows no player with id {unknown}")
         rostered = {entry.player.player_id for entry in roster.entries}
         if stray := [player for player in drop_order if player not in rostered]:
             raise ValueError(f"drops not on your roster: {stray}")
+        if len(set(drop_order)) < len(drop_order):
+            raise ValueError("the drop order names a player twice")
 
         now = datetime.now(UTC)
 
@@ -3768,8 +3770,25 @@ def build_server(
             default=None,
         )
 
+        turnover = _turnover(schedule, solve.period)
+
+        def locked(player_id: int) -> bool:
+            return run is not None and _locked(
+                players[player_id],
+                at=run,
+                schedule=schedule,
+                period=solve.period,
+                turnover=turnover,
+            )
+
+        # A player whose game kicks off before the run clears a week later, so
+        # a claim on him tonight would not land this week.
         def claimable(player_id: int) -> bool:
-            return on_waivers(player_id) and players[player_id].waiver_clears_at == run
+            return (
+                on_waivers(player_id)
+                and players[player_id].waiver_clears_at == run
+                and not locked(player_id)
+            )
 
         if unclaimable := [
             player_id
@@ -3777,7 +3796,7 @@ def build_server(
             if players[player_id].on_team_id or not claimable(player_id)
         ]:
             raise ValueError(
-                f"bench pickups not on waivers for the next run: {unclaimable}"
+                f"bench pickups not claimable at the next run: {unclaimable}"
             )
 
         # A kicker or defense is streamed: the one coming in replaces the one
@@ -3796,6 +3815,16 @@ def build_server(
             held = streamed.get(players[player_id].default_position_id, [])
             return held[0] if held else None
 
+        taken_names: set[str] = set()
+
+        def chain_name(name: str) -> str:
+            unique, count = name, 1
+            while unique in taken_names:
+                count += 1
+                unique = f"{name} ({count})"
+            taken_names.add(unique)
+            return unique
+
         problems = []
         needs: list[LineupNeed] = []
         for target in solve.found.targets:
@@ -3812,35 +3841,30 @@ def build_server(
                     break
                 if claimable(player_id):
                     claims.append(player_id)
-            if claims:
+            drop = own_drop(claims[0]) if claims else None
+            # A kicker or defense who has played by the run stays until the
+            # week turns over, so nothing can replace him tonight.
+            if claims and not (drop is not None and locked(drop)):
                 first = named[claims[0]]
                 needs.append(
                     LineupNeed(
-                        name=f"{first.position} {first.name}",
+                        name=chain_name(f"{first.position} {first.name}"),
                         targets=tuple(claims),
-                        drop=own_drop(claims[0]),
+                        drop=drop,
                     )
                 )
         pickups = [
-            BenchPickup(name=f"bench {named[player_id].name}", target=player_id)
+            BenchPickup(
+                name=chain_name(f"bench {named[player_id].name}"), target=player_id
+            )
             for player_id in bench_pickups
         ]
 
-        turnover = _turnover(schedule, solve.period)
         drops = [
             player_id
             for player_id in drop_order
             if not any(player_id in held for held in streamed.values())
-            and not (
-                run is not None
-                and _locked(
-                    players[player_id],
-                    at=run,
-                    schedule=schedule,
-                    period=solve.period,
-                    turnover=turnover,
-                )
-            )
+            and not locked(player_id)
         ]
         planned = plan_claims(needs, pickups, drops=drops, order=order, cap=CLAIM_CAP)
 

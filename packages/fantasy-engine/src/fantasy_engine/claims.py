@@ -118,7 +118,8 @@ def plan_claims(
                 raise ValueError(f"the order names pickup '{unit.name}' twice")
             started.append(unit.name)
             spending += 1
-            for drop in drops[: ahead + 1] or (None,):
+            reach = drops[: ahead + 1]
+            for drop in (*reach, None) if len(reach) <= ahead else reach:
                 add(unit.name, unit.target, drop)
             continue
         if unit.name not in drop_of:
@@ -130,7 +131,7 @@ def plan_claims(
                 drop_of[unit.name] = drops[ahead] if ahead < len(drops) else None
         rest = unit.targets[taken.get(unit.name, 0) :]
         count = len(rest) if step.take is None else step.take
-        if not rest or not 1 <= count <= len(rest):
+        if not 1 <= count <= len(rest):
             raise ValueError(
                 f"the order asks need '{unit.name}' for more targets than it has"
             )

@@ -15,6 +15,7 @@ import league_fixture
 import pytest
 from fantasy_tools_mcp import build_server
 from league_fixture import (
+    EARLY_TEAM,
     LATE_TEAM,
     TEAM_ID,
     connection,
@@ -214,6 +215,41 @@ def test_a_drop_whose_game_has_started_before_the_run_is_skipped(
 
 
 @pytest.mark.usefixtures("configured")
+def test_a_pickup_whose_game_has_started_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Claimed now, he would clear a week later, against another roster.
+    started = on_waivers(
+        player(
+            FREE_RUNNER, "RB", team_id=0, pro_team_id=EARLY_TEAM, season_points=50.0
+        ),
+        clears_at=TONIGHT,
+    )
+    monkeypatch.setattr(
+        league_fixture, "EVERY_ENTRY", [*league_fixture.EVERY_ENTRY, started]
+    )
+
+    with pytest.raises(ToolError, match="not claimable at the next run"):
+        call(drop_order=DROPS, bench_pickups=[FREE_RUNNER])
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_list_still_past_the_cap_is_a_problem(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import fantasy_tools_mcp
+
+    monkeypatch.setattr(fantasy_tools_mcp, "CLAIM_CAP", 1)
+
+    plan = call(drop_order=DROPS, bench_pickups=[RECEIVER])
+
+    # Each first choice and each pickup's highest drop stays whatever the cap.
+    assert pairs(plan) == [(RUNNER, BENCH_RUNNER), (RECEIVER, BENCH_RECEIVER)]
+    (problem,) = plan["problems"]
+    assert "past the 1" in problem
+
+
+@pytest.mark.usefixtures("configured")
 @pytest.mark.parametrize("token", ["ACTIVE", "SUSPENSION"])
 def test_an_ineligible_player_in_injured_reserve_is_a_problem(
     monkeypatch: pytest.MonkeyPatch, token: str
@@ -266,20 +302,26 @@ def test_a_player_who_may_stay_in_injured_reserve_blocks_nothing(
         pytest.param(
             {"drop_order": DROPS, "bench_pickups": [RIVAL_RECEIVER]},
             None,
-            "not on waivers for the next run",
+            "not claimable at the next run",
             id="pickup another team holds",
         ),
         pytest.param(
             {"drop_order": DROPS, "bench_pickups": [STARTING_RUNNER]},
             None,
-            "not on waivers for the next run",
+            "not claimable at the next run",
             id="pickup already yours",
         ),
         pytest.param(
             {"drop_order": DROPS, "bench_pickups": [LATE_RECEIVER]},
             None,
-            "not on waivers for the next run",
+            "not claimable at the next run",
             id="pickup clearing at a later run",
+        ),
+        pytest.param(
+            {"drop_order": [BENCH_RUNNER, BENCH_RUNNER]},
+            None,
+            "names a player twice",
+            id="drop named twice",
         ),
         pytest.param(
             {"drop_order": DROPS, "order": [{"unit": "QB nobody"}]},

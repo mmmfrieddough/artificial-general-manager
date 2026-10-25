@@ -143,3 +143,11 @@ def test_a_need_giving_up_its_own_player_spends_none_of_the_drops() -> None:
         (WIDE, KEEPER),
         (WIDE, SPARE),
     ]
+
+
+def test_a_pickup_past_the_drops_also_claims_into_a_free_place() -> None:
+    planned = plan_claims([TE, RB], [BENCH_WIDE], drops=(KEEPER,), cap=20)
+
+    # Where the tight end lands and the runner does not, the runner's free
+    # place is still there for the pickup.
+    assert pairs(planned.lines)[-2:] == [(WIDE, KEEPER), (WIDE, None)]
