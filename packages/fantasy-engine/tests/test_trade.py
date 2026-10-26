@@ -418,9 +418,7 @@ def test_a_trade_reads_its_own_lock_rather_than_the_lineup_one() -> None:
 
 
 def test_a_player_whose_game_has_kicked_off_moves_once_the_period_is_over() -> None:
-    # His Thursday game is over and ESPN reports his trade open: the offer is
-    # taken and held until the period's games are done, so this week's points
-    # are already spent whoever holds him.
+    # His Thursday game is over and ESPN reports his trade open.
     played = tuple(
         replace(fact, game=PlayerGame(kickoff=THURSDAY))
         if fact.player_id == RB3_A
@@ -454,8 +452,7 @@ def test_a_review_outlasting_a_kickoff_holds_the_trade_to_the_period_end() -> No
 
 def test_a_trade_is_priced_over_every_week_left_each_one_solved_on_its_own() -> None:
     # The deep team's lead runner is on a bye next week, so the runner it sends
-    # starts in the flex then and sits behind him the week after. Priced on the
-    # season figures summed, the two weeks would read as one.
+    # starts in the flex then and sits behind him the week after.
     season = evaluate().teams[0].season
 
     assert season is not None

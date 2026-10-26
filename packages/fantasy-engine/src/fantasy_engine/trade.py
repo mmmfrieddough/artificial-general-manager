@@ -222,8 +222,7 @@ class TradeCheck:
     deadline: BindingDeadline
     """Read over the players the trade moves, both sides together, since one
     side's lock ends the whole exchange. A player the sides exchange counts at
-    his kickoff less the league's review window, the last moment an acceptance
-    lands the trade this period."""
+    his kickoff less the league's review window."""
 
     held_by_kickoff: tuple[int, ...]
     """Players the sides exchange whose game this period has kicked off, or
@@ -505,8 +504,7 @@ def landing_games(
 ) -> dict[int, PlayerGame | None]:
     """Each exchanged player's game with its kickoff moved earlier by the
     league's review window, which is the last moment a trade carrying him can
-    be accepted and still land this period. ESPN holds a trade accepted after
-    it until the period's games are over rather than refusing it."""
+    be accepted and still land this period."""
     return {
         player_id: (
             game

@@ -118,9 +118,8 @@ class Counterparty:
 
     locked_out: int
     """Its players no package carries: ESPN has locked their trade, or their
-    game kicks off before the league's review of a trade accepted now would
-    end, which leaves a package carrying them waiting for the period's end and
-    so nothing to gain in the period priced here."""
+    game kicks off before a trade accepted now would clear the league's review,
+    so a package carrying them gains nothing in the period priced here."""
 
 
 @dataclass(frozen=True, slots=True)

@@ -491,8 +491,7 @@ def test_a_package_is_priced_over_every_week_left_in_the_season() -> None:
 
 @pytest.mark.usefixtures("configured")
 def test_a_player_whose_game_has_kicked_off_is_traded_once_the_week_is_over() -> None:
-    # His game has started and ESPN reports his trade open, so the offer is
-    # taken and held until the week's games are done.
+    # His game has started and ESPN reports his trade open.
     report = call(
         "fantasy_evaluate_trade",
         sides=[

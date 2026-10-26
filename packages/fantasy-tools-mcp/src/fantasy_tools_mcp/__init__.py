@@ -3026,8 +3026,8 @@ def build_server(
         Each side is answered on the roster it would be left holding.
         `current` is the best lineup it can set now, `lineup` the best lineup
         the resulting roster could be set to this period, and `gain` the second
-        against the first. The two are compared on `total_points` rather than on the
-        `recommended_points` inside them, which covers the seats a decision can
+        against the first. The two are compared on `total_points` rather than on
+        the `recommended_points` inside them, which covers the seats a decision can
         still reach and so covers different seats on each roster. Every one of
         those totals is withheld where a seat it covers holds a player ESPN
         publishes no figure for, and `gain` with them. Inside `lineup`, each
@@ -3056,13 +3056,14 @@ def build_server(
         `open_spots` is the places a side holds nobody in now and
         `open_spots_after` the same count once the trade lands. A negative one
         is what `over_roster_limit` names, and its size is the drops that side
-        is still missing. Injured reserve is out of both. `deadline` is read
-        over the players it moves on both sides, since one side's lock ends the
-        whole thing: a player the sides exchange counts at his kickoff less the
-        league's review window, the last moment an acceptance lands the trade
-        this period, and one dropped or added at his kickoff. A trade locks on ESPN's own trade flag, separately from a roster
-        move and from a lineup change, so a player this reports as movable may
-        still be locked out of a lineup.
+        is still missing. Injured reserve is out of both. `deadline` is the last
+        moment an acceptance lands the exchange this period, read over the
+        players it moves on both sides, since one side's lock ends the whole
+        thing: a player the sides exchange counts at his kickoff less the
+        league's review window, and one dropped or added at his kickoff. A trade
+        locks on ESPN's own trade flag, separately from a roster move and from a
+        lineup change, so a player this reports as movable may still be locked
+        out of a lineup.
 
         A kickoff does not lock a trade. `held_by_kickoff` names the players
         the sides exchange whose game this period has started or finished, or
@@ -3083,9 +3084,9 @@ def build_server(
         near even. Each figure is centred on the lineup's points so far plus
         its projection for what is left of its games, and is null where a
         starter's figures or how far his game has gone cannot be read, or a
-        fault leaves no roster to price. `win_chance` itself is null where the side has no
-        opponent this period, the period covers more than one week, or the
-        league's schedule cannot be read.
+        fault leaves no roster to price. `win_chance` itself is null where the
+        side has no opponent this period, the period covers more than one week,
+        or the league's schedule cannot be read.
 
         `season` carries the points into every week after this one to the
         league's last: each week's best lineup on the roster the trade leaves
@@ -3303,8 +3304,9 @@ def build_server(
         figure for the same package rather than an estimate of it, so what this
         adds is the whole resulting roster: the seats, the moves to reach them,
         the legality of the exchange, the points over the rest of the season,
-        and the coverage week by week rather than one number for it. A side with a negative `gain` is one the package
-        leaves worse off this week and deeper across the weeks ahead, and
+        and the coverage week by week rather than one number for it. A side
+        with a negative `gain` is one the package leaves worse off this week
+        and deeper across the weeks ahead, and
         nothing here weighs those against each other. `drops_required` is what
         a side must drop to fit what arrives, priced nowhere here: name the
         drops to that tool and the package is priced with them in.
@@ -3316,15 +3318,16 @@ def build_server(
         each counterparty's in its row: ESPN has locked their trade, or their
         game kicks off before the league's review of a trade accepted now would
         end, so a package carrying them would wait for the period's end, which
-        the period this search prices cannot show. While
-        games are in progress that is most of a roster, and an empty answer
-        then means search again once they finish rather than that no trade
-        exists; `fantasy_evaluate_trade` prices a package naming them now. A
-        counterparty whose `unpriced` covers every asset is one the search could not read, ESPN
-        publishing no projection for a player in a lineup it would be read
-        across, rather than one with nothing to trade. `offered` and `wanted`
-        are the shortlists each side was built from, and an exact package
-        outside what came back can still be evaluated by naming those players.
+        the period this search prices cannot show. While games are in progress
+        that is most of a roster, and an empty answer then means search again
+        once they finish rather than that no trade exists;
+        `fantasy_evaluate_trade` prices a package naming them now. A
+        counterparty whose `unpriced` covers every asset is one the search
+        could not read, ESPN publishing no projection for a player in a lineup
+        it would be read across, rather than one with nothing to trade.
+        `offered` and `wanted` are the shortlists each side was built from, and
+        an exact package outside what came back can still be evaluated by
+        naming those players.
         """
         installation = read_installation()
         _refuse_unsupported_horizon(weeks)
