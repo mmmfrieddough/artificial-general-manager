@@ -446,6 +446,7 @@ def test_a_review_outlasting_a_kickoff_holds_the_trade_to_the_period_end() -> No
     held = evaluate(review=timedelta(days=3))
 
     assert cleared.check.held_by_kickoff == ()
+    assert cleared.check.deadline.at == SUNDAY - timedelta(days=2)
     assert cleared.teams[0].gain == pytest.approx(4.0)
     assert held.check.held_by_kickoff == (RB3_A, WR3_B)
     assert held.teams[0].gain == 0.0

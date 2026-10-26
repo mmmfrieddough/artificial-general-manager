@@ -1378,6 +1378,7 @@ class SearchReads:
 
     starting: Mapping[int, int]
     capacity: int
+    review: timedelta
     trades_close: datetime
     arrivals: tuple[LineupCandidate, ...]
     """Every rostered player as the roster receiving him would find him."""
@@ -1411,8 +1412,8 @@ class TradeReads:
     """Both sides' rosters, injured reserve included, week by week over
     `season_periods`, by team id."""
 
-    season: Mapping[int, RosterPlayer]
-    """The same for every player on them and every player the trade adds."""
+    season_arrivals: tuple[RosterPlayer, ...]
+    """Everyone the trade puts on a roster, the same way."""
 
     season_periods: tuple[int, ...]
     """The weeks after this one to the league's last."""
@@ -1976,7 +1977,7 @@ def build_server(
         priced = [player for players in trading.values() for player in players] + list(
             found.values()
         )
-        season_periods = tuple(range(period + 1, league.final_scoring_period + 1))
+        season_periods = coverage.periods[1:]
         season_weeks = await weekly_projections(
             installation,
             season_periods,
@@ -2022,7 +2023,9 @@ def build_server(
                 team_id: tuple(season[player.player_id] for player in players)
                 for team_id, players in trading.items()
             },
-            season=season,
+            season_arrivals=tuple(
+                season[player_id] for player_id in received if player_id in season
+            ),
             season_periods=season_periods,
             named=tuple(fact(player_id) for player_id in wanted),
             arrivals=tuple(
@@ -2201,6 +2204,7 @@ def build_server(
             },
             starting=league.roster.starting_slot_counts,
             capacity=league.roster.roster_capacity,
+            review=timedelta(hours=league.trade.review_window_hours),
             trades_close=league.trade.deadline,
             arrivals=tuple(
                 replace(player, slot=BENCH_SLOT)
@@ -3052,9 +3056,11 @@ def build_server(
         `open_spots` is the places a side holds nobody in now and
         `open_spots_after` the same count once the trade lands. A negative one
         is what `over_roster_limit` names, and its size is the drops that side
-        is still missing. Injured reserve is out of both. `deadline` is when
-        the exchange has to be filed by, read over the players it moves on both
-        sides, since one side's lock ends the whole thing. A trade locks on ESPN's own trade flag, separately from a roster
+        is still missing. Injured reserve is out of both. `deadline` is read
+        over the players it moves on both sides, since one side's lock ends the
+        whole thing: a player the sides exchange counts at his kickoff less the
+        league's review window, the last moment an acceptance lands the trade
+        this period, and one dropped or added at his kickoff. A trade locks on ESPN's own trade flag, separately from a roster
         move and from a lineup change, so a player this reports as movable may
         still be locked out of a lineup.
 
@@ -3120,12 +3126,7 @@ def build_server(
             ],
             named=reads.named,
             arrivals=reads.arrivals,
-            season_arrivals=tuple(
-                reads.season[player_id]
-                for side in sides
-                for player_id in (*side.sends, *side.adds)
-                if player_id in reads.season
-            ),
+            season_arrivals=reads.season_arrivals,
             season_periods=reads.season_periods,
             horizon=reads.horizon,
             starting_slots=reads.starting,
@@ -3313,8 +3314,9 @@ def build_server(
         found; a nonzero one says there was more, not that it was better.
         `locked_out` counts players the search leaves out, yours at the top and
         each counterparty's in its row: ESPN has locked their trade, or their
-        game has kicked off and a package carrying them would wait for the
-        period's end, which the period this search prices cannot show. While
+        game kicks off before the league's review of a trade accepted now would
+        end, so a package carrying them would wait for the period's end, which
+        the period this search prices cannot show. While
         games are in progress that is most of a roster, and an empty answer
         then means search again once they finish rather than that no trade
         exists; `fantasy_evaluate_trade` prices a package naming them now. A
@@ -3336,6 +3338,7 @@ def build_server(
             horizon=reads.horizon,
             starting_slots=reads.starting,
             capacity=reads.capacity,
+            review=reads.review,
             now=reads.coverage.now,
             trades_close=reads.trades_close,
         )

@@ -221,7 +221,9 @@ class TradeCheck:
     problems: tuple[TradeProblem, ...]
     deadline: BindingDeadline
     """Read over the players the trade moves, both sides together, since one
-    side's lock ends the whole exchange."""
+    side's lock ends the whole exchange. A player the sides exchange counts at
+    his kickoff less the league's review window, the last moment an acceptance
+    lands the trade this period."""
 
     held_by_kickoff: tuple[int, ...]
     """Players the sides exchange whose game this period has kicked off, or
@@ -381,21 +383,26 @@ def evaluate_trade(
             )
 
     exchanged = first.sends | second.sends
+    games = {player_id: facts[player_id].game for player_id in moved} | landing_games(
+        {player_id: facts[player_id].game for player_id in exchanged}, review=review
+    )
     held_by_kickoff = tuple(
         sorted(
             player_id
             for player_id in exchanged
-            if _kicks_off_by(facts[player_id].game, now + review)
+            if (game := games[player_id]) is not None
+            and not game.reported_locked
+            and game.kickoff is not None
+            and game.kickoff <= now
         )
     )
-    games = {player_id: facts[player_id].game for player_id in moved}
     if held_by_kickoff:
         # A trade already waiting for the period's end has no kickoff left to
         # beat, so only ESPN's own flag locks a player it exchanges.
         games |= {
             player_id: None
             for player_id in exchanged
-            if (game := games[player_id]) is None or not game.reported_locked
+            if (game := games[player_id]) is not None and not game.reported_locked
         }
     locks = player_locks(games, now=now)
     sides = ((first, second), (second, first))
@@ -493,13 +500,21 @@ def evaluate_trade(
     return TradeEvaluation(check=check, teams=tuple(outcomes))
 
 
-def _kicks_off_by(game: PlayerGame | None, moment: datetime) -> bool:
-    return (
-        game is not None
-        and not game.reported_locked
-        and game.kickoff is not None
-        and game.kickoff <= moment
-    )
+def landing_games(
+    games: Mapping[int, PlayerGame | None], *, review: timedelta
+) -> dict[int, PlayerGame | None]:
+    """Each exchanged player's game with its kickoff moved earlier by the
+    league's review window, which is the last moment a trade carrying him can
+    be accepted and still land this period. ESPN holds a trade accepted after
+    it until the period's games are over rather than refusing it."""
+    return {
+        player_id: (
+            game
+            if game is None or game.kickoff is None
+            else replace(game, kickoff=game.kickoff - review)
+        )
+        for player_id, game in games.items()
+    }
 
 
 def _season_gain(
