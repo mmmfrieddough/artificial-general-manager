@@ -251,6 +251,30 @@ def _solve_week(
     return {player_id: scores[player_id] for player_id in starters}, bench
 
 
+def weekly_lineup_points(
+    players: Sequence[RosterPlayer],
+    *,
+    starting_slots: Mapping[int, int],
+    weeks: Sequence[int],
+    points: Callable[[RosterPlayer], Mapping[int, float]],
+) -> dict[int, float]:
+    """What the roster's best lineup in each week is worth, the bench behind it
+    included, by scoring period, in the currency `points` reads."""
+    graph = build_slot_graph(
+        {player.player_id: player.eligible_slots for player in players},
+        starting_slots=starting_slots,
+    )
+    worth = {}
+    for week in weeks:
+        starters, bench = _solve_week(
+            players,
+            graph,
+            {player.player_id: points(player).get(week, 0.0) for player in players},
+        )
+        worth[week] = sum(starters.values()) + bench
+    return worth
+
+
 def _solve_lineup(
     players: Sequence[RosterPlayer],
     starting_slots: Mapping[int, int],

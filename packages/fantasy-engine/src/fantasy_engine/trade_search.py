@@ -117,7 +117,9 @@ class Counterparty:
     a player ESPN publishes no figure for."""
 
     locked_out: int
-    """Its players no package could carry, their trade having locked."""
+    """Its players no package carries: ESPN has locked their trade, or their
+    game has kicked off, which leaves a package carrying them waiting for the
+    period's end and so nothing to gain in the period priced here."""
 
 
 @dataclass(frozen=True, slots=True)

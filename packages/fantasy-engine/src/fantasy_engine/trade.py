@@ -3,13 +3,13 @@ both sides holding.
 
 Only the lineup scores, so what a player is worth to the team holding him is
 what its best lineup loses without him, and what an exchange is worth to a side
-is the lineup it leaves that side against the one that side has now. Both are
-priced over the period in play, on the projections published for it.
+is the lineup it leaves that side against the one that side has now. A player
+is priced over the period in play, and a trade over it and over every week left
+in the league's season, each week's lineup solved on its own.
 
-A trade is answered over the weeks after it as well, in players rather than in
-points: whether each side can still field a legal lineup at every position it
-has to. A package that wins the week it is made can be the one that empties a
-position in the next, and no projection says so.
+A trade is answered over the weeks after it in players as well: whether each
+side can still field a legal lineup at every position it has to. A package that
+wins the week it is made can be the one that empties a position in the next.
 """
 
 from collections import Counter
@@ -17,7 +17,9 @@ from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum, auto
+from operator import attrgetter
 
+from .draft_recap import RosterPlayer, weekly_lineup_points
 from .eligibility import build_slot_graph
 from .locks import (
     BindingDeadline,
@@ -155,6 +157,10 @@ class TradeTeam:
     coverage: tuple[CoveragePlayer, ...]
     """The same roster as the weeks ahead find it."""
 
+    season: tuple[RosterPlayer, ...]
+    """The same roster week by week over the rest of the season, injured
+    reserve included, since a player there can return to start in it."""
+
     sends: frozenset[int] = frozenset()
     drops: frozenset[int] = frozenset()
     """Given up to make room rather than to the other side."""
@@ -201,6 +207,14 @@ class TradeProblem:
     """Nothing where the fault is a roster's rather than a player's."""
 
 
+UNPRICEABLE = frozenset(
+    {TradeFault.NOT_HELD, TradeFault.NOT_AVAILABLE, TradeFault.NAMED_TWICE}
+)
+"""Faults that leave no roster to price: each names a move no transaction can
+make. Every other fault stops the offer being made as it stands, and the
+rosters it would leave are still worth reading."""
+
+
 @dataclass(frozen=True, slots=True)
 class TradeCheck:
     legal: bool
@@ -208,6 +222,34 @@ class TradeCheck:
     deadline: BindingDeadline
     """Read over the players the trade moves, both sides together, since one
     side's lock ends the whole exchange."""
+
+    kicked_off: tuple[int, ...]
+    """Players the sides exchange whose game this period has kicked off. ESPN
+    still takes the offer and holds it until the period's games are over, so a
+    trade naming any of them changes nothing this period and no kickoff binds
+    the players it exchanges."""
+
+
+@dataclass(frozen=True, slots=True)
+class WeekGain:
+    scoring_period: int
+    adjusted: float
+    """On each player's projection discounted by his position's measured rate
+    of games missed."""
+
+    raw: float
+    """On ESPN's projections as published."""
+
+
+@dataclass(frozen=True, slots=True)
+class SeasonGain:
+    """What a trade is worth to one side in the weeks after this one: the best
+    lineup in each, the bench behind it included, on the roster the trade
+    leaves against the roster it has."""
+
+    adjusted: float
+    raw: float
+    weeks: tuple[WeekGain, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -228,16 +270,22 @@ class TeamOutcome:
     priced against."""
 
     lineup: OptimalLineup | None
-    """The best lineup the resulting roster could be set to, and nothing where
-    the trade is not legal to begin with."""
+    """The best lineup the resulting roster could be set to this period,
+    `current` where the trade lands after it, and nothing where a fault leaves
+    no roster to price."""
 
     gain: float | None
-    """What the trade is worth to this side, and nothing where either lineup
-    holds a seat ESPN publishes no figure for."""
+    """What the trade is worth to this side this period, zero where it lands
+    after it, and nothing where either lineup holds a seat ESPN publishes no
+    figure for."""
+
+    season: SeasonGain | None
+    """What it is worth in the weeks after this one, and nothing where none is
+    left or a fault leaves no roster to price."""
 
     coverage: tuple[CoverageChange, ...]
     """Only the positions and weeks the trade changes what this side can
-    start in, and empty where the trade is not legal to begin with. Everywhere
+    start in, and empty where a fault leaves no roster to price. Everywhere
     else it leaves the side exactly as it was."""
 
 
@@ -253,6 +301,8 @@ def evaluate_trade(
     *,
     named: Sequence[TradedPlayer],
     arrivals: Sequence[LineupCandidate],
+    season_arrivals: Sequence[RosterPlayer],
+    season_periods: Sequence[int],
     horizon: Horizon,
     starting_slots: Mapping[int, int],
     capacity: int,
@@ -264,7 +314,9 @@ def evaluate_trade(
     `teams` is the two sides, `named` the facts for every player either side
     sends, drops or adds, and `arrivals` the figures for each of them on the
     bench, which is where a player added beside the trade lands and where one
-    the trade brings starts from before he is seated. `capacity` is
+    the trade brings starts from before he is seated. `season_arrivals` is the
+    same players week by week over `season_periods`, the weeks after this one
+    to the league's last. `capacity` is
     how many places a roster carries and `trades_close` the instant the league
     stops accepting trades, compared against `now` directly, so both are aware
     or both are naive.
@@ -276,14 +328,20 @@ def evaluate_trade(
     figures beside them, which cover what a decision can still reach and so
     cover different seats on each roster.
 
-    The points are one week and the coverage is several, which is what stops a
-    package that wins this week from quietly emptying a position in the next
-    one. `horizon` says which weeks and what a lineup demands across them, and
-    each side reports only the cells the trade moves.
+    The weeks after this one are priced the same way, each week's best lineup
+    solved on its own so a bye or an absence is filled by whoever would start
+    in its place. Coverage counts players rather than points over `horizon`,
+    which says which weeks and what a lineup demands across them, and each side
+    reports only the cells the trade moves.
 
-    A trade is one transaction, so a problem on either side leaves both sides
-    without a lineup. Nothing here weighs one side's gain against the other's:
-    a trade improving both is ordinary.
+    A trade naming a player whose game has kicked off waits for the period's
+    end, so it is priced as changing nothing this period and its coverage
+    starts the week after.
+
+    A trade is one transaction, so a fault leaving no roster to price on either
+    side leaves both sides unpriced. Every other fault is reported beside the
+    figures. Nothing here weighs one side's gain against the other's: a trade
+    improving both is ordinary.
 
     A trade naming a player `named` carries no facts for is refused, and so is
     one naming a player a side holds outside the roster it brought, injured
@@ -320,50 +378,91 @@ def evaluate_trade(
                 "a reserve place becomes on the other roster is not read here"
             )
 
-    locks = player_locks(
-        {player_id: facts[player_id].game for player_id in moved}, now=now
+    exchanged = first.sends | second.sends
+    kicked_off = tuple(
+        sorted(
+            player_id
+            for player_id in exchanged
+            if _kicked_off(facts[player_id].game, now=now)
+        )
     )
+    games = {player_id: facts[player_id].game for player_id in moved}
+    if kicked_off:
+        # A trade already waiting for the period's end has no kickoff left to
+        # beat, so only ESPN's own flag locks a player it exchanges.
+        games |= {
+            player_id: None
+            for player_id in exchanged
+            if (game := games[player_id]) is None or not game.reported_locked
+        }
+    locks = player_locks(games, now=now)
     sides = ((first, second), (second, first))
     left = {
         team.team_id: _places_left(team, other, facts, capacity=capacity)
         for team, other in sides
     }
-    check = _check(teams, facts, left, locks, now=now, trades_close=trades_close)
+    check = _check(
+        teams,
+        facts,
+        left,
+        locks,
+        kicked_off=kicked_off,
+        now=now,
+        trades_close=trades_close,
+    )
+    priced = not any(problem.fault in UNPRICEABLE for problem in check.problems)
 
     pool = {player.player_id: player for player in arrivals}
+    seasons = {player.player_id: player for player in season_arrivals}
     covering = {player.player_id: player for player in horizon.arriving}
     # Both sides are checked before either is priced, so a call short of a
     # figure is refused without the lineup search behind the rest being spent.
-    if check.legal:
+    if priced:
         for team, other in sides:
-            short = (other.sends | team.adds) - pool.keys()
+            short = (other.sends | team.adds) - (pool.keys() & seasons.keys())
             if short:
                 raise ValueError(
                     f"the trade supplies no figures for players team "
                     f"{team.team_id} receives: {sorted(short)}"
                 )
+    coverage_periods = horizon.periods
+    if kicked_off:
+        coverage_periods = tuple(
+            period for period in horizon.periods if period > horizon.current_period
+        )
 
     outcomes = []
     for team, other in sides:
         current = optimize_current_lineup(
             team.players, starting_slots=starting_slots, now=now
         )
-        lineup, gain = None, None
+        lineup, gain, season = None, None, None
         coverage: tuple[CoverageChange, ...] = ()
-        if check.legal:
+        if priced:
             gone = team.sends | team.drops
             # The platform seats arrivals in the order the offer lists them.
             # No offer exists while a trade is only priced, so id order stands in.
             arriving = sorted(other.sends)
             added = sorted(team.adds)
-            lineup, gain = price_exchange(
-                team.players,
-                current.total_points,
-                gone=gone,
-                arriving=[pool[player_id] for player_id in arriving],
-                added=[pool[player_id] for player_id in added],
+            if kicked_off:
+                lineup = current
+                gain = None if current.total_points is None else 0.0
+            else:
+                lineup, gain = price_exchange(
+                    team.players,
+                    current.total_points,
+                    gone=gone,
+                    arriving=[pool[player_id] for player_id in arriving],
+                    added=[pool[player_id] for player_id in added],
+                    starting_slots=starting_slots,
+                    now=now,
+                )
+            season = _season_gain(
+                team.season,
+                [player for player in team.season if player.player_id not in gone]
+                + [seasons[player_id] for player_id in arriving + added],
+                periods=season_periods,
                 starting_slots=starting_slots,
-                now=now,
             )
             coverage = _coverage_changes(
                 team,
@@ -373,7 +472,7 @@ def evaluate_trade(
                     for player_id in arriving + added
                     if player_id in covering
                 ],
-                horizon,
+                replace(horizon, periods=coverage_periods),
                 starting_slots=starting_slots,
                 now=now,
             )
@@ -385,10 +484,56 @@ def evaluate_trade(
                 current=current,
                 lineup=lineup,
                 gain=gain,
+                season=season,
                 coverage=coverage,
             )
         )
     return TradeEvaluation(check=check, teams=tuple(outcomes))
+
+
+def _kicked_off(game: PlayerGame | None, *, now: datetime) -> bool:
+    return (
+        game is not None
+        and not game.reported_locked
+        and game.kickoff is not None
+        and game.kickoff <= now
+    )
+
+
+def _season_gain(
+    before: Sequence[RosterPlayer],
+    after: Sequence[RosterPlayer],
+    *,
+    periods: Sequence[int],
+    starting_slots: Mapping[int, int],
+) -> SeasonGain | None:
+    if not periods:
+        return None
+
+    def worth(players: Sequence[RosterPlayer], currency: str) -> dict[int, float]:
+        return weekly_lineup_points(
+            players,
+            starting_slots=starting_slots,
+            weeks=periods,
+            points=attrgetter(currency),
+        )
+
+    adjusted_before = worth(before, "adjusted_points")
+    adjusted_after = worth(after, "adjusted_points")
+    raw_before, raw_after = worth(before, "raw_points"), worth(after, "raw_points")
+    weeks = tuple(
+        WeekGain(
+            scoring_period=period,
+            adjusted=adjusted_after[period] - adjusted_before[period],
+            raw=raw_after[period] - raw_before[period],
+        )
+        for period in periods
+    )
+    return SeasonGain(
+        adjusted=sum(week.adjusted for week in weeks),
+        raw=sum(week.raw for week in weeks),
+        weeks=weeks,
+    )
 
 
 def price_exchange(
@@ -540,6 +685,7 @@ def _check(
     left: Mapping[int, int],
     locks: Mapping[int, PlayerLock],
     *,
+    kicked_off: tuple[int, ...],
     now: datetime,
     trades_close: datetime,
 ) -> TradeCheck:
@@ -578,4 +724,5 @@ def _check(
         legal=not problems,
         problems=tuple(problems),
         deadline=binding_deadline(locks.values()),
+        kicked_off=kicked_off,
     )

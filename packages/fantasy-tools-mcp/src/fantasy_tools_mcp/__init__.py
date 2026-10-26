@@ -79,6 +79,7 @@ from fantasy_engine import (
     RosterPlayer,
     Scenario,
     SearchSide,
+    SeasonGain,
     Standing,
     Starter,
     TeamOutcome,
@@ -427,6 +428,7 @@ class TradeCheckRow:
     legal: bool
     problems: tuple[TradeProblemRow, ...]
     deadline: DeadlineRow
+    kicked_off: tuple[NamedPlayer, ...]
 
 
 @dataclass(frozen=True)
@@ -454,6 +456,7 @@ class TeamOutcomeRow:
     current: LineupOptimum
     lineup: LineupOptimum | None
     gain: float | None
+    season: SeasonGain | None
     win_chance: TradeWinChanceRow | None
     coverage: tuple[CoverageChangeRow, ...]
 
@@ -943,6 +946,7 @@ def _trade_check_row(
             for problem in check.problems
         ),
         deadline=_deadline_row(named_players, check.deadline),
+        kicked_off=tuple(named_players[player_id] for player_id in check.kicked_off),
     )
 
 
@@ -1320,7 +1324,7 @@ def _coverage_of(
     rosters: Sequence[Roster],
     schedule: NflSeasonSchedule,
     *,
-    weeks: int,
+    weeks: int | None,
     now: datetime,
 ) -> CoverageReads:
     """Every roster as the weeks ahead find it, from rosters already read."""
@@ -1400,6 +1404,16 @@ class TradeReads:
     the lineups came from, so both halves answer about the same moment."""
 
     horizon: Horizon
+    season_rosters: Mapping[int, tuple[RosterPlayer, ...]]
+    """Both sides' rosters, injured reserve included, week by week over
+    `season_periods`, by team id."""
+
+    season: Mapping[int, RosterPlayer]
+    """The same for every player on them and every player the trade adds."""
+
+    season_periods: tuple[int, ...]
+    """The weeks after this one to the league's last."""
+
     named_players: Mapping[int, NamedPlayer]
     """Every rostered player and every player the trade names."""
 
@@ -1419,10 +1433,12 @@ def _refuse_unsupported_horizon(weeks: int) -> None:
         )
 
 
-def _horizon(league: League, weeks: int) -> tuple[int, ...]:
-    """The periods a bounded horizon covers, cut at the season's last."""
+def _horizon(league: League, weeks: int | None) -> tuple[int, ...]:
+    """The periods a horizon covers, cut at the season's last, and running to
+    it where no bound is given."""
     start = _period(league)
-    return tuple(range(start, min(start + weeks, league.final_scoring_period + 1)))
+    end = league.final_scoring_period + 1
+    return tuple(range(start, end if weeks is None else min(start + weeks, end)))
 
 
 def _coverage_grid(
@@ -1859,7 +1875,7 @@ def build_server(
         )
 
     async def trade_of(
-        installation: Installation, sides: Sequence[ProposedSide], *, weeks: int
+        installation: Installation, sides: Sequence[ProposedSide]
     ) -> TradeReads:
         """Both rosters a trade changes, and where each player it names is now.
 
@@ -1873,7 +1889,7 @@ def build_server(
         so the flag carried for each player here is the one for the move this
         trade makes of him.
         """
-        read = await league_reads(installation, weeks=weeks)
+        read = await league_reads(installation, weeks=None)
         league, schedule, period = read.league, read.schedule, read.period
         rosters, teams, coverage = read.rosters, read.teams, read.coverage
         for side in sides:
@@ -1932,6 +1948,34 @@ def build_server(
             for players in coverage.teams.values()
             for player in players
         }
+        trading = {
+            roster.team_id: [entry.player for entry in roster.entries]
+            for roster in rosters
+            if roster.team_id in {side.team_id for side in sides}
+        }
+        priced = [player for players in trading.values() for player in players] + list(
+            found.values()
+        )
+        season_periods = tuple(range(period + 1, league.final_scoring_period + 1))
+        # A read carries one scoring period's projections.
+        season_weeks = await asyncio.gather(
+            *(
+                read_players(
+                    espn,
+                    season=installation.season,
+                    league_id=installation.league_id,
+                    scoring_period=week,
+                    player_ids=sorted({player.player_id for player in priced}),
+                )
+                for week in season_periods
+            )
+        )
+        season = {
+            player.player_id: player
+            for player in _scored_players(
+                priced, season_weeks, schedule, season=installation.season
+            )
+        }
         return TradeReads(
             teams=teams,
             starting=league.roster.starting_slot_counts,
@@ -1961,6 +2005,12 @@ def build_server(
                     if arriving is not None
                 ),
             ),
+            season_rosters={
+                team_id: tuple(season[player.player_id] for player in players)
+                for team_id, players in trading.items()
+            },
+            season=season,
+            season_periods=season_periods,
             named=tuple(fact(player_id) for player_id in wanted),
             arrivals=tuple(
                 replace(rostered[player_id], slot=BENCH_SLOT)
@@ -2086,7 +2136,9 @@ def build_server(
             )
         return rows
 
-    async def league_reads(installation: Installation, *, weeks: int) -> LeagueReads:
+    async def league_reads(
+        installation: Installation, *, weeks: int | None
+    ) -> LeagueReads:
         league = await league_of(installation)
         period = _period(league)
         rosters = await read_rosters(
@@ -2956,9 +3008,7 @@ def build_server(
         )
 
     @server.tool()
-    async def fantasy_evaluate_trade(
-        sides: Sequence[ProposedSide], weeks: int = DEFAULT_HORIZON_WEEKS
-    ) -> TradeReport:
+    async def fantasy_evaluate_trade(sides: Sequence[ProposedSide]) -> TradeReport:
         """What one trade would leave both rosters holding.
 
         `sides` is exactly two, each naming a team and what it gives up:
@@ -2970,8 +3020,8 @@ def build_server(
 
         Each side is answered on the roster it would be left holding.
         `current` is the best lineup it can set now, `lineup` the best lineup
-        the resulting roster could be set to, and `gain` the second against the
-        first. The two are compared on `total_points` rather than on the
+        the resulting roster could be set to this period, and `gain` the second
+        against the first. The two are compared on `total_points` rather than on the
         `recommended_points` inside them, which covers the seats a decision can
         still reach and so covers different seats on each roster. Every one of
         those totals is withheld where a seat it covers holds a player ESPN
@@ -2988,23 +3038,33 @@ def build_server(
         player leaving may have filled none. Both sides gaining from one
         exchange is ordinary rather than a sign of an error.
 
-        `check` covers the whole trade, a trade being one transaction, so a
-        problem on either side leaves both sides without a lineup. `legal` is
-        false where any problem is named: a player sent or dropped by a side
+        `check` covers the whole trade, a trade being one transaction. `legal`
+        is false where any problem is named: a player sent or dropped by a side
         that does not hold him, an addition somebody holds, a player in two of
-        one side's moves at once, a player whose trade has already locked, more
+        one side's moves at once, a player whose trade ESPN has locked, more
         arriving on one side than it has places for, or a league that has
-        stopped accepting trades.
+        stopped accepting trades. The first three leave no roster to answer
+        about, so they leave both sides without `lineup`, `gain`, `season` and
+        `coverage`. Under the rest every figure is still answered, so a package
+        can be weighed before the drop that would make room for it is chosen.
 
         `open_spots` is the places a side holds nobody in now and
         `open_spots_after` the same count once the trade lands. A negative one
         is what `over_roster_limit` names, and its size is the drops that side
         is still missing. Injured reserve is out of both. `deadline` is when
-        the exchange has to be filed by, read over the players it moves on both
-        sides, since one side's lock ends the whole thing. A trade locks on
-        ESPN's own trade flag, separately from a roster move and from a lineup
-        change, so a player this reports as movable may still be locked out of
-        a lineup.
+        the exchange has to be filed by to land this period, read over the
+        players it moves on both sides, since one side's lock ends the whole
+        thing. A trade locks on ESPN's own trade flag, separately from a roster
+        move and from a lineup change, so a player this reports as movable may
+        still be locked out of a lineup.
+
+        A kickoff does not lock a trade. `kicked_off` names the players the
+        sides exchange whose game this period has started or finished, and
+        ESPN takes an offer carrying any of them and holds it until the
+        period's games are over, so the other manager can accept knowing how
+        those games went. Such a trade changes nothing this period: its
+        `lineup` is `current`, its `gain` zero, and its `coverage` starts the
+        week after.
 
         `win_chance` is what the trade does to the chance of winning this
         week's matchup, calculated from how far results usually land from
@@ -3015,20 +3075,27 @@ def build_server(
         costs little when `before` is already near 0 or 1 and a lot when it is
         near even. Each figure is centred on the lineup's points so far plus
         its projection for what is left of its games, and is null where a
-        starter's figures or how far his game has gone cannot be read, or the
-        trade is not legal. `win_chance` itself is null where the side has no
+        starter's figures or how far his game has gone cannot be read, or a
+        fault leaves no roster to price. `win_chance` itself is null where the side has no
         opponent this period, the period covers more than one week, or the
         league's schedule cannot be read.
 
-        The points are the period in play and nothing here carries them into
-        the weeks after. `coverage` is what covers those: for each side, the
-        positions and weeks over the next `weeks` of them where the trade
+        `season` carries the points into every week after this one to the
+        league's last: each week's best lineup on the roster the trade leaves
+        against the one the side has, the bench behind it counted at the share
+        of a season a starting slot spends empty. Each week is solved on its
+        own, so a bye, a week ESPN expects a player to miss, or a player back
+        from injured reserve is met by whoever would start then. `weeks` has
+        each one, and `raw` and `adjusted` their sums on ESPN's projections as
+        published and discounted by each position's measured rate of games
+        missed. It is null in the league's last week.
+
+        `coverage` counts players rather than points: for each side, the
+        positions and weeks over the same rest of the season where the trade
         changes how many players it could legally start, and nothing for the
         weeks it leaves alone. An `after` below `required` is a lineup that
-        side cannot fill at that position that week, which no points can say,
-        so a package that wins this week can be the one that empties a position
-        in the next. A player at a position the league fields no start at is
-        counted nowhere here.
+        side cannot fill at that position that week. A player at a position the
+        league fields no start at is counted nowhere here.
 
         A trade naming a player ESPN does not know is refused, and so is one
         naming a player a side holds outside the roster it fields, injured
@@ -3036,14 +3103,14 @@ def build_server(
         other roster is not read here.
         """
         installation = read_installation()
-        _refuse_unsupported_horizon(weeks)
-        reads = await trade_of(installation, sides, weeks=weeks)
+        reads = await trade_of(installation, sides)
         evaluated = evaluate_trade(
             [
                 TradeTeam(
                     team_id=side.team_id,
                     players=reads.teams[side.team_id].players,
                     coverage=reads.coverage.teams[side.team_id],
+                    season=reads.season_rosters[side.team_id],
                     sends=frozenset(side.sends),
                     drops=frozenset(side.drops),
                     adds=frozenset(side.adds),
@@ -3052,6 +3119,13 @@ def build_server(
             ],
             named=reads.named,
             arrivals=reads.arrivals,
+            season_arrivals=tuple(
+                reads.season[player_id]
+                for side in sides
+                for player_id in (*side.sends, *side.adds)
+                if player_id in reads.season
+            ),
+            season_periods=reads.season_periods,
             horizon=reads.horizon,
             starting_slots=reads.starting,
             capacity=reads.capacity,
@@ -3077,6 +3151,7 @@ def build_server(
                         )
                     ),
                     gain=outcome.gain,
+                    season=outcome.season,
                     win_chance=chances[outcome.team_id],
                     coverage=tuple(
                         CoverageChangeRow(
@@ -3224,8 +3299,8 @@ def build_server(
         which is what `fantasy_evaluate_trade` answers with. It is that tool's
         figure for the same package rather than an estimate of it, so what this
         adds is the whole resulting roster: the seats, the moves to reach them,
-        the legality of the exchange, and the coverage week by week rather than
-        one number for it. A side with a negative `gain` is one the package
+        the legality of the exchange, the points over the rest of the season,
+        and the coverage week by week rather than one number for it. A side with a negative `gain` is one the package
         leaves worse off this week and deeper across the weeks ahead, and
         nothing here weighs those against each other. `drops_required` is what
         a side must drop to fit what arrives, priced nowhere here: name the
@@ -3234,11 +3309,14 @@ def build_server(
         `truncated` counts packages the bounds left out, unsolved or cut from a
         full answer. Zero means `packages` is the whole of what the search
         found; a nonzero one says there was more, not that it was better.
-        `locked_out` counts players whose trade has locked, yours at the top and
-        each counterparty's in its row. While games are in progress that is
-        most of a roster, and an empty answer then means search again once they
-        finish rather than that no trade exists. A counterparty whose
-        `unpriced` covers every asset is one the search could not read, ESPN
+        `locked_out` counts players the search leaves out, yours at the top and
+        each counterparty's in its row: ESPN has locked their trade, or their
+        game has kicked off and a package carrying them would wait for the
+        period's end, which the period this search prices cannot show. While
+        games are in progress that is most of a roster, and an empty answer
+        then means search again once they finish rather than that no trade
+        exists; `fantasy_evaluate_trade` prices a package naming them now. A
+        counterparty whose `unpriced` covers every asset is one the search could not read, ESPN
         publishing no projection for a player in a lineup it would be read
         across, rather than one with nothing to trade. `offered` and `wanted`
         are the shortlists each side was built from, and an exact package

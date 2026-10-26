@@ -14,6 +14,7 @@ from typing import Any
 import anyio
 import league_fixture
 import pytest
+from fantasy_engine.availability import VACANT_SLOT_SHARE
 from fantasy_tools_mcp import build_server
 from league_fixture import (
     OTHER_TEAM_ID,
@@ -32,6 +33,11 @@ BENCH_RUNNER, BENCH_RECEIVER, RESERVE_RUNNER = 104, 105, 106
 RIVAL_FLEX_RECEIVER, RIVAL_BENCH_RECEIVER, RIVAL_LAST_RECEIVER = 203, 204, 205
 WEEKS = 17
 """Every season projection in the fixture is this week's, seventeen times."""
+
+RIVAL_QUARTERBACK = 201
+FINAL_PERIOD = 17
+LATE_BYE = 8
+"""The bye of the club every player but the locked quarterback plays for."""
 
 
 @pytest.fixture
@@ -152,15 +158,17 @@ def test_an_arriving_player_lands_on_the_bench_rather_than_in_the_slot_he_held()
 @pytest.mark.usefixtures("configured")
 def test_a_package_reports_the_weeks_it_changes_what_a_side_can_start() -> None:
     # A runner for a receiver leaves this roster one runner thinner and the
-    # other one deeper, every week of the horizon. The quarterback is the cell
-    # that says why only changed ones are carried: this league starts one, the
-    # only one here is on a bye inside the horizon, and the trade does not
-    # touch him, so a deficit that is real belongs to the coverage tool rather
-    # than to an answer about this package.
+    # other one deeper, every week left but the bye both players share. The
+    # quarterback is the cell that says why only changed ones are carried: this
+    # league starts one, the only one here has a bye of his own, and the trade
+    # does not touch him, so a deficit that is real belongs to the coverage
+    # tool rather than to an answer about this package.
     report = swap()
     mine, theirs = report["teams"]
 
-    assert {row["scoring_period"] for row in mine["coverage"]} == {4, 5, 6, 7}
+    assert {row["scoring_period"] for row in mine["coverage"]} == (
+        set(range(PERIOD, FINAL_PERIOD + 1)) - {LATE_BYE}
+    )
     assert {row["position"] for row in mine["coverage"]} == {"RB", "WR"}
     assert [row for row in mine["coverage"] if row["scoring_period"] == PERIOD] == [
         {
@@ -196,12 +204,6 @@ def test_a_package_reports_the_weeks_it_changes_what_a_side_can_start() -> None:
     ]
 
 
-@pytest.mark.usefixtures("configured")
-def test_a_horizon_the_answer_does_not_run_to_is_refused() -> None:
-    with pytest.raises(ToolError, match="outside the 1 to"):
-        swap(weeks=99)
-
-
 @pytest.mark.usefixtures("configured", "trade_locked_receiver")
 def test_the_trade_lock_is_read_rather_than_the_lineup_one_beside_it() -> None:
     # His game is ahead and his lineup flag is clear, so every other read here
@@ -221,7 +223,7 @@ def test_the_trade_lock_is_read_rather_than_the_lineup_one_beside_it() -> None:
     assert [
         player["player_id"] for player in report["check"]["deadline"]["locked"]
     ] == [RIVAL_FLEX_RECEIVER]
-    assert report["teams"][0]["lineup"] is None
+    assert report["teams"][0]["gain"] == pytest.approx((185 - 150) / WEEKS)
 
 
 @pytest.mark.usefixtures("configured")
@@ -278,7 +280,7 @@ def test_two_players_for_one_leaves_a_full_roster_short_of_a_place() -> None:
         }
     ]
     assert (mine["open_spots"], mine["open_spots_after"]) == (0, -1)
-    assert mine["lineup"] is None and theirs["lineup"] is None
+    assert mine["lineup"] is not None and theirs["lineup"] is not None
 
 
 @pytest.mark.usefixtures("configured")
@@ -310,7 +312,7 @@ def test_nothing_is_legal_once_the_league_has_stopped_accepting_trades() -> None
             "pro_team": None,
         }
     ]
-    assert report["teams"][0]["lineup"] is None
+    assert report["teams"][0]["gain"] == pytest.approx((185 - 150) / WEEKS)
 
 
 @pytest.mark.usefixtures("configured")
@@ -457,12 +459,11 @@ def test_a_trade_between_opponents_moves_both_sides_chance_of_winning_this_week(
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_trade_that_is_not_legal_has_no_chance_after_it() -> None:
+def test_a_trade_leaving_no_roster_has_no_chance_after_it() -> None:
     report = call(
         "fantasy_evaluate_trade",
-        closed_league(),
         sides=[
-            {"team_id": TEAM_ID, "sends": [BENCH_RUNNER]},
+            {"team_id": TEAM_ID, "sends": [BENCH_RUNNER, RIVAL_BENCH_RECEIVER]},
             {"team_id": OTHER_TEAM_ID, "sends": [RIVAL_FLEX_RECEIVER]},
         ],
     )
@@ -470,3 +471,42 @@ def test_a_trade_that_is_not_legal_has_no_chance_after_it() -> None:
     mine, _ = report["teams"]
     assert mine["win_chance"]["after"] is None
     assert mine["win_chance"]["before"] is not None
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_package_is_priced_over_every_week_left_in_the_season() -> None:
+    # The receiver arriving takes the flex from the runner who held it, and the
+    # runner falls to the bench in place of the one leaving. Every player but
+    # the quarterback shares a bye, which leaves no lineup to change that week.
+    season = swap()["teams"][0]["season"]
+    weeks = {week["scoring_period"]: week["raw"] for week in season["weeks"]}
+
+    assert sorted(weeks) == list(range(PERIOD + 1, FINAL_PERIOD + 1))
+    assert weeks[PERIOD + 1] == pytest.approx(
+        (185 - 150 + VACANT_SLOT_SHARE * (150 - 100)) / WEEKS
+    )
+    assert weeks[LATE_BYE] == 0.0
+    assert season["raw"] == pytest.approx(sum(weeks.values()))
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_player_whose_game_has_kicked_off_is_traded_once_the_week_is_over() -> None:
+    # His game has started and ESPN reports his trade open, so the offer is
+    # taken and held until the week's games are done. Read off the kickoff, it
+    # is refused and every figure with it.
+    report = call(
+        "fantasy_evaluate_trade",
+        sides=[
+            {"team_id": TEAM_ID, "sends": [LOCKED_QUARTERBACK]},
+            {"team_id": OTHER_TEAM_ID, "sends": [RIVAL_QUARTERBACK]},
+        ],
+    )
+    mine, _ = report["teams"]
+
+    assert report["check"]["legal"]
+    assert [player["player_id"] for player in report["check"]["kicked_off"]] == [
+        LOCKED_QUARTERBACK
+    ]
+    assert mine["gain"] == 0.0
+    assert mine["season"]["raw"] < 0
+    assert all(row["scoring_period"] > PERIOD for row in mine["coverage"])
