@@ -15,7 +15,7 @@ wins the week it is made can be the one that empties a position in the next.
 from collections import Counter
 from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum, auto
 from operator import attrgetter
 
@@ -223,11 +223,12 @@ class TradeCheck:
     """Read over the players the trade moves, both sides together, since one
     side's lock ends the whole exchange."""
 
-    kicked_off: tuple[int, ...]
-    """Players the sides exchange whose game this period has kicked off. ESPN
-    still takes the offer and holds it until the period's games are over, so a
-    trade naming any of them changes nothing this period and no kickoff binds
-    the players it exchanges."""
+    held_by_kickoff: tuple[int, ...]
+    """Players the sides exchange whose game this period has kicked off, or
+    kicks off before the league's review of a trade accepted now would end.
+    ESPN still takes the offer and holds it until the period's games are over,
+    so a trade naming any of them changes nothing this period and no kickoff
+    binds the players it exchanges."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -306,6 +307,7 @@ def evaluate_trade(
     horizon: Horizon,
     starting_slots: Mapping[int, int],
     capacity: int,
+    review: timedelta,
     now: datetime,
     trades_close: datetime,
 ) -> TradeEvaluation:
@@ -316,10 +318,10 @@ def evaluate_trade(
     bench, which is where a player added beside the trade lands and where one
     the trade brings starts from before he is seated. `season_arrivals` is the
     same players week by week over `season_periods`, the weeks after this one
-    to the league's last. `capacity` is
-    how many places a roster carries and `trades_close` the instant the league
-    stops accepting trades, compared against `now` directly, so both are aware
-    or both are naive.
+    to the league's last. `capacity` is how many places a roster carries,
+    `review` how long the league reviews an accepted trade, and `trades_close`
+    the instant the league stops accepting trades, compared against `now`
+    directly, so both are aware or both are naive.
 
     Each side is answered on the roster it would be left holding: the best
     lineup that roster can be set to, and what that lineup is projected for
@@ -334,9 +336,9 @@ def evaluate_trade(
     which says which weeks and what a lineup demands across them, and each side
     reports only the cells the trade moves.
 
-    A trade naming a player whose game has kicked off waits for the period's
-    end, so it is priced as changing nothing this period and its coverage
-    starts the week after.
+    A trade naming a player whose game kicks off before a review starting now
+    would end, or has already, waits for the period's end, so it is priced as
+    changing nothing this period and its coverage starts the week after.
 
     A trade is one transaction, so a fault leaving no roster to price on either
     side leaves both sides unpriced. Every other fault is reported beside the
@@ -379,15 +381,15 @@ def evaluate_trade(
             )
 
     exchanged = first.sends | second.sends
-    kicked_off = tuple(
+    held_by_kickoff = tuple(
         sorted(
             player_id
             for player_id in exchanged
-            if _kicked_off(facts[player_id].game, now=now)
+            if _kicks_off_by(facts[player_id].game, now + review)
         )
     )
     games = {player_id: facts[player_id].game for player_id in moved}
-    if kicked_off:
+    if held_by_kickoff:
         # A trade already waiting for the period's end has no kickoff left to
         # beat, so only ESPN's own flag locks a player it exchanges.
         games |= {
@@ -406,7 +408,7 @@ def evaluate_trade(
         facts,
         left,
         locks,
-        kicked_off=kicked_off,
+        held_by_kickoff=held_by_kickoff,
         now=now,
         trades_close=trades_close,
     )
@@ -426,7 +428,7 @@ def evaluate_trade(
                     f"{team.team_id} receives: {sorted(short)}"
                 )
     coverage_periods = horizon.periods
-    if kicked_off:
+    if held_by_kickoff:
         coverage_periods = tuple(
             period for period in horizon.periods if period > horizon.current_period
         )
@@ -444,7 +446,7 @@ def evaluate_trade(
             # No offer exists while a trade is only priced, so id order stands in.
             arriving = sorted(other.sends)
             added = sorted(team.adds)
-            if kicked_off:
+            if held_by_kickoff:
                 lineup = current
                 gain = None if current.total_points is None else 0.0
             else:
@@ -491,12 +493,12 @@ def evaluate_trade(
     return TradeEvaluation(check=check, teams=tuple(outcomes))
 
 
-def _kicked_off(game: PlayerGame | None, *, now: datetime) -> bool:
+def _kicks_off_by(game: PlayerGame | None, moment: datetime) -> bool:
     return (
         game is not None
         and not game.reported_locked
         and game.kickoff is not None
-        and game.kickoff <= now
+        and game.kickoff <= moment
     )
 
 
@@ -685,7 +687,7 @@ def _check(
     left: Mapping[int, int],
     locks: Mapping[int, PlayerLock],
     *,
-    kicked_off: tuple[int, ...],
+    held_by_kickoff: tuple[int, ...],
     now: datetime,
     trades_close: datetime,
 ) -> TradeCheck:
@@ -724,5 +726,5 @@ def _check(
         legal=not problems,
         problems=tuple(problems),
         deadline=binding_deadline(locks.values()),
-        kicked_off=kicked_off,
+        held_by_kickoff=held_by_kickoff,
     )

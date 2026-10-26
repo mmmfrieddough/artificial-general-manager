@@ -428,7 +428,7 @@ class TradeCheckRow:
     legal: bool
     problems: tuple[TradeProblemRow, ...]
     deadline: DeadlineRow
-    kicked_off: tuple[NamedPlayer, ...]
+    held_by_kickoff: tuple[NamedPlayer, ...]
 
 
 @dataclass(frozen=True)
@@ -946,7 +946,9 @@ def _trade_check_row(
             for problem in check.problems
         ),
         deadline=_deadline_row(named_players, check.deadline),
-        kicked_off=tuple(named_players[player_id] for player_id in check.kicked_off),
+        held_by_kickoff=tuple(
+            named_players[player_id] for player_id in check.held_by_kickoff
+        ),
     )
 
 
@@ -1393,6 +1395,7 @@ class TradeReads:
 
     starting: Mapping[int, int]
     capacity: int
+    review: timedelta
     trades_close: datetime
     named: tuple[TradedPlayer, ...]
     arrivals: tuple[LineupCandidate, ...]
@@ -1874,6 +1877,23 @@ def build_server(
             },
         )
 
+    async def weekly_projections(
+        installation: Installation, periods: Iterable[int], player_ids: Sequence[int]
+    ) -> list[PlayerRead]:
+        # A read carries one scoring period's projections.
+        return await asyncio.gather(
+            *(
+                read_players(
+                    espn,
+                    season=installation.season,
+                    league_id=installation.league_id,
+                    scoring_period=period,
+                    player_ids=player_ids,
+                )
+                for period in periods
+            )
+        )
+
     async def trade_of(
         installation: Installation, sides: Sequence[ProposedSide]
     ) -> TradeReads:
@@ -1957,18 +1977,10 @@ def build_server(
             found.values()
         )
         season_periods = tuple(range(period + 1, league.final_scoring_period + 1))
-        # A read carries one scoring period's projections.
-        season_weeks = await asyncio.gather(
-            *(
-                read_players(
-                    espn,
-                    season=installation.season,
-                    league_id=installation.league_id,
-                    scoring_period=week,
-                    player_ids=sorted({player.player_id for player in priced}),
-                )
-                for week in season_periods
-            )
+        season_weeks = await weekly_projections(
+            installation,
+            season_periods,
+            sorted({player.player_id for player in priced}),
         )
         season = {
             player.player_id: player
@@ -1980,6 +1992,7 @@ def build_server(
             teams=teams,
             starting=league.roster.starting_slot_counts,
             capacity=league.roster.roster_capacity,
+            review=timedelta(hours=league.trade.review_window_hours),
             trades_close=league.trade.deadline,
             coverage=coverage,
             horizon=Horizon(
@@ -2383,19 +2396,7 @@ def build_server(
             {entry.player.player_id for roster in rosters for entry in roster.entries}
         )
         schedule = await read_nfl_season_schedule(espn, season=installation.season)
-        # A read carries one scoring period's projections.
-        weeks = await asyncio.gather(
-            *(
-                read_players(
-                    espn,
-                    season=installation.season,
-                    league_id=installation.league_id,
-                    scoring_period=period,
-                    player_ids=held,
-                )
-                for period in periods
-            )
-        )
+        weeks = await weekly_projections(installation, periods, held)
         by_id = {player.player_id: player for player in weeks[0].players}
         named_players = _named_all(weeks[0].players, schedule)
 
@@ -3052,14 +3053,14 @@ def build_server(
         `open_spots_after` the same count once the trade lands. A negative one
         is what `over_roster_limit` names, and its size is the drops that side
         is still missing. Injured reserve is out of both. `deadline` is when
-        the exchange has to be filed by to land this period, read over the
-        players it moves on both sides, since one side's lock ends the whole
-        thing. A trade locks on ESPN's own trade flag, separately from a roster
+        the exchange has to be filed by, read over the players it moves on both
+        sides, since one side's lock ends the whole thing. A trade locks on ESPN's own trade flag, separately from a roster
         move and from a lineup change, so a player this reports as movable may
         still be locked out of a lineup.
 
-        A kickoff does not lock a trade. `kicked_off` names the players the
-        sides exchange whose game this period has started or finished, and
+        A kickoff does not lock a trade. `held_by_kickoff` names the players
+        the sides exchange whose game this period has started or finished, or
+        starts before the league's review of a trade accepted now would end.
         ESPN takes an offer carrying any of them and holds it until the
         period's games are over, so the other manager can accept knowing how
         those games went. Such a trade changes nothing this period: its
@@ -3091,7 +3092,7 @@ def build_server(
         missed. It is null in the league's last week.
 
         `coverage` counts players rather than points: for each side, the
-        positions and weeks over the same rest of the season where the trade
+        positions and weeks, this one and every one after it, where the trade
         changes how many players it could legally start, and nothing for the
         weeks it leaves alone. An `after` below `required` is a lineup that
         side cannot fill at that position that week. A player at a position the
@@ -3129,6 +3130,7 @@ def build_server(
             horizon=reads.horizon,
             starting_slots=reads.starting,
             capacity=reads.capacity,
+            review=reads.review,
             now=reads.coverage.now,
             trades_close=reads.trades_close,
         )

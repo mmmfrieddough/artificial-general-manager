@@ -7,7 +7,7 @@ figure that reads as measured.
 """
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -209,6 +209,7 @@ def evaluate(
     *,
     now: datetime = FRIDAY,
     trades_close: datetime = NOVEMBER,
+    review: timedelta = timedelta(hours=24),
     facts: tuple[TradedPlayer, ...] = FACTS,
 ) -> TradeEvaluation:
     return evaluate_trade(
@@ -223,6 +224,7 @@ def evaluate(
         horizon=HORIZON,
         starting_slots=STARTING,
         capacity=CAPACITY,
+        review=review,
         now=now,
         trades_close=trades_close,
     )
@@ -417,9 +419,8 @@ def test_a_trade_reads_its_own_lock_rather_than_the_lineup_one() -> None:
 
 def test_a_player_whose_game_has_kicked_off_moves_once_the_period_is_over() -> None:
     # His Thursday game is over and ESPN reports his trade open: the offer is
-    # taken and held until the period's games are done. Refused as locked,
-    # every trade naming him reads as impossible from Thursday night to
-    # Tuesday; priced as landing now, it moves points the week has spent.
+    # taken and held until the period's games are done, so this week's points
+    # are already spent whoever holds him.
     played = tuple(
         replace(fact, game=PlayerGame(kickoff=THURSDAY))
         if fact.player_id == RB3_A
@@ -430,12 +431,24 @@ def test_a_player_whose_game_has_kicked_off_moves_once_the_period_is_over() -> N
     deep = evaluated.teams[0]
 
     assert evaluated.check.legal
-    assert evaluated.check.kicked_off == (RB3_A,)
+    assert evaluated.check.held_by_kickoff == (RB3_A,)
     assert evaluated.check.deadline.at is None
     assert deep.lineup == deep.current
     assert deep.gain == 0.0
     assert deep.season is not None and deep.season.raw > 0
     assert {change.scoring_period for change in deep.coverage} == {NEXT_WEEK}
+
+
+def test_a_review_outlasting_a_kickoff_holds_the_trade_to_the_period_end() -> None:
+    # Friday noon to the Sunday kickoffs is 49 hours. A two-day review clears
+    # it; three days do not, and the trade lands after the week is played.
+    cleared = evaluate(review=timedelta(days=2))
+    held = evaluate(review=timedelta(days=3))
+
+    assert cleared.check.held_by_kickoff == ()
+    assert cleared.teams[0].gain == pytest.approx(4.0)
+    assert held.check.held_by_kickoff == (RB3_A, WR3_B)
+    assert held.teams[0].gain == 0.0
 
 
 def test_a_trade_is_priced_over_every_week_left_each_one_solved_on_its_own() -> None:
