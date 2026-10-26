@@ -7,7 +7,7 @@ level the board assumed, and the picks in order are the sole record of where
 the owner departed from it.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 
@@ -251,6 +251,43 @@ def _solve_week(
     return {player_id: scores[player_id] for player_id in starters}, bench
 
 
+def _solve_weeks(
+    players: Sequence[RosterPlayer],
+    starting_slots: Mapping[int, int],
+    weeks: Sequence[int],
+    points: Callable[[RosterPlayer], Mapping[int, float]],
+) -> Iterator[tuple[int, dict[int, float], float]]:
+    """Each week's starters and bench, solved on its own."""
+    graph = build_slot_graph(
+        {player.player_id: player.eligible_slots for player in players},
+        starting_slots=starting_slots,
+    )
+    for week in weeks:
+        starters, bench = _solve_week(
+            players,
+            graph,
+            {player.player_id: points(player).get(week, 0.0) for player in players},
+        )
+        yield week, starters, bench
+
+
+def weekly_lineup_points(
+    players: Sequence[RosterPlayer],
+    *,
+    starting_slots: Mapping[int, int],
+    weeks: Sequence[int],
+    points: Callable[[RosterPlayer], Mapping[int, float]],
+) -> dict[int, float]:
+    """What the roster's best lineup in each week is worth, the bench behind it
+    included, by scoring period, in the currency `points` reads."""
+    return {
+        week: sum(starters.values()) + bench
+        for week, starters, bench in _solve_weeks(
+            players, starting_slots, weeks, points
+        )
+    }
+
+
 def _solve_lineup(
     players: Sequence[RosterPlayer],
     starting_slots: Mapping[int, int],
@@ -259,18 +296,9 @@ def _solve_lineup(
 ) -> Lineup:
     """The roster's best lineup in each week, added up over the weeks, so a
     starter's bye or absence is filled by whoever would start in his place."""
-    graph = build_slot_graph(
-        {player.player_id: player.eligible_slots for player in players},
-        starting_slots=starting_slots,
-    )
     starts: dict[int, list[float]] = {}
     bench_points = 0.0
-    for week in weeks:
-        starters, bench = _solve_week(
-            players,
-            graph,
-            {player.player_id: points(player).get(week, 0.0) for player in players},
-        )
+    for _, starters, bench in _solve_weeks(players, starting_slots, weeks, points):
         for player_id, score in starters.items():
             starts.setdefault(player_id, []).append(score)
         bench_points += bench

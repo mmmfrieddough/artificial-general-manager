@@ -8,7 +8,7 @@ other.
 """
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -142,6 +142,7 @@ def search(
     bounds: SearchBounds = WORKING_BOUNDS,
     locked: frozenset[int] = frozenset(),
     now: datetime = FRIDAY,
+    review: timedelta = timedelta(hours=24),
     trades_close: datetime = NOVEMBER,
 ) -> PackageSearch:
     rosters = mine + theirs
@@ -158,6 +159,7 @@ def search(
         ),
         starting_slots=STARTING,
         capacity=CAPACITY,
+        review=review,
         now=now,
         trades_close=trades_close,
         bounds=bounds,
@@ -241,6 +243,15 @@ def test_a_player_whose_trade_has_locked_is_never_offered() -> None:
     assert (found.locked_out, found.counterparties[0].locked_out) == (1, 0)
     assert RB3_A not in found.counterparties[0].offered
     assert all(RB3_A not in package.owner.sends for package in found.packages)
+
+
+def test_a_review_outlasting_the_kickoffs_leaves_nothing_to_offer_this_week() -> None:
+    # Friday noon to the Sunday kickoffs is 49 hours, so a three-day review
+    # holds any package to the period's end, where this week's points are gone.
+    found = search(review=timedelta(days=3))
+
+    assert found.packages == ()
+    assert found.locked_out == len(DEEP_ROSTER)
 
 
 def test_a_league_past_its_deadline_searches_nothing() -> None:

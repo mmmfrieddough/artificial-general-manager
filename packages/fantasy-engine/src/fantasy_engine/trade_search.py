@@ -9,14 +9,14 @@ exactly like one that found nothing.
 
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from itertools import combinations
 
 from .locks import LockState, PlayerGame, player_locks
 from .optimizer import LineupCandidate, optimize_current_lineup
 from .position import Position
 from .scarcity import NEAR_MISS, CoveragePlayer, team_coverage
-from .trade import Horizon, calculate_roster_surplus, price_exchange
+from .trade import Horizon, calculate_roster_surplus, landing_games, price_exchange
 
 SHAPES = ((1, 1), (2, 1), (1, 2), (2, 2))
 """Assets the owner sends against assets it receives."""
@@ -117,7 +117,9 @@ class Counterparty:
     a player ESPN publishes no figure for."""
 
     locked_out: int
-    """Its players no package could carry, their trade having locked."""
+    """Its players no package carries: ESPN has locked their trade, or their
+    game kicks off before a trade accepted now would clear the league's review,
+    so a package carrying them gains nothing in the period priced here."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,6 +166,7 @@ def enumerate_trade_packages(
     horizon: Horizon,
     starting_slots: Mapping[int, int],
     capacity: int,
+    review: timedelta,
     now: datetime,
     trades_close: datetime,
     bounds: SearchBounds = WORKING_BOUNDS,
@@ -173,9 +176,10 @@ def enumerate_trade_packages(
     `arrivals` carries every player a package could move, on the bench, where
     each starts from before the roster receiving him seats him, and
     `horizon.arriving` the same players as the weeks ahead find them.
-    `capacity` is how many places a roster carries and `trades_close` the
-    instant the league stops accepting trades, compared against `now`
-    directly, so both are aware or both are naive.
+    `capacity` is how many places a roster carries, `review` how long the
+    league reviews an accepted trade, and `trades_close` the instant the league
+    stops accepting trades, compared against `now` directly, so both are aware
+    or both are naive.
 
     Each side offers only players at a position the other is thin at, which is
     the survey's reading of where a roster is vulnerable rather than a guess
@@ -218,6 +222,7 @@ def enumerate_trade_packages(
             horizon=horizon,
             starting_slots=starting_slots,
             capacity=capacity,
+            review=review,
             now=now,
         )
         for side in sides
@@ -369,6 +374,7 @@ def _read(
     horizon: Horizon,
     starting_slots: Mapping[int, int],
     capacity: int,
+    review: timedelta,
     now: datetime,
 ) -> _Read:
     if len(side.players) < 2:
@@ -405,7 +411,7 @@ def _read(
             continue
         for player_id in cell.players:
             cells.setdefault(player_id, set()).add((cell.position, cell.scoring_period))
-    locks = player_locks(dict(side.games), now=now)
+    locks = player_locks(landing_games(side.games, review=review), now=now)
     return _Read(
         side=side,
         points=surplus.lineup.total_points,
