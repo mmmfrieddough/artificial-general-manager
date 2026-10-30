@@ -18,9 +18,6 @@ offers no conditional request, so a poll always transfers the whole page. Seven
 days is past any club's first filing for its next game, and until NFL.com moves
 on to a week its address costs only a redirect.
 
-The NFL.com terms permit no redistribution, so the database stays on the
-machine that recorded it, as `nfl-injury-page` keeps its pages.
-
 ## What it records
 
 - `polls`: a row for every page read. `served` is the week the page carries,

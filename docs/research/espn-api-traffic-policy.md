@@ -23,10 +23,6 @@ trying to discover a blocking threshold.
 
 ### ESPN policy and enforcement signals
 
-- Disney's current U.S. terms cover ESPN-branded products and prohibit
-  automated access or extraction without permission. Personal,
-  noncommercial use is not an explicit exception. This is a product-policy
-  risk, not proof of how aggressively the Fantasy endpoints are enforced.
 - ESPN's identity flow uses reCAPTCHA. Stronger anti-automation therefore
   exists around login even though the observed data API does not present a
   login challenge.
@@ -38,10 +34,6 @@ trying to discover a blocking threshold.
   community-wide Fantasy `403` was resolved by changing the read endpoint to
   `lm-api-reads.fantasy.espn.com`, demonstrating that `403` is not sufficient
   evidence of bad credentials, a rate limit, or bot detection.
-
-The project accepts the terms/unsupported-interface risk for a low-volume
-personal game project. It will not turn that acceptance into permission for
-aggressive extraction or evasion.
 
 ### Direct endpoint observations
 
@@ -236,7 +228,6 @@ headers and cookies are unchanged.
 
 ## Sources
 
-- [Disney U.S. Terms of Use](https://disneytermsofuse.com/)
 - [AWS: Enable WAF and optional Bot Control for CloudFront](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/WAF-one-click.html)
 - [AWS: WAF Bot Control](https://docs.aws.amazon.com/waf/latest/developerguide/waf-bot-control.html)
 - [AWS: CloudFront/WAF rate limiting](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/WAF-one-click-rate-limiting.html)
