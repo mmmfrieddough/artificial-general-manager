@@ -42,9 +42,6 @@ The probe was performed in the NFL offseason against 2025 historical/currently
 available data. It can prove field presence, shapes, identity compatibility,
 payload size, and HTTP behavior. It cannot establish in-season update latency,
 private-league-only fields, or every rare schedule/status case.
-It also does not constitute legal advice or prove permission to retain or
-redistribute provider content; that requires a dated pre-release terms,
-robots, attribution, and fixture-use review.
 
 ## 2. ESPN Fantasy findings
 

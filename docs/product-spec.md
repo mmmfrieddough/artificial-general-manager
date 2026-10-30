@@ -453,11 +453,6 @@ returns submitted values.
   when they become available and otherwise use normalized team, name, and
   position evidence. Ambiguous or unmatched rows remain explicit rather than
   being guessed.
-- Before release, each source must have a recorded public-access,
-  terms/robots, fixture-retention, attribution, and operational-use review
-  proportionate to this personal project. Technical accessibility alone is not
-  permission; an incompatible term reopens that source choice rather than
-  prompting a bypass.
 - Current inactive ingestion must parse and retain the complete
   source publication, including offensive, defensive, and special-teams rows.
   Provider-native rows outside the ESPN fantasy player universe remain

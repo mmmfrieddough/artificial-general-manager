@@ -99,10 +99,7 @@ turn already. The occasion that genuinely needs state newer than the cache is
 the pregame inactive window, so the refresh is decided with the inactive read
 rather than in advance of it.
 
-### The source's own terms bound retrieval and retention
-
-Releasing a source inherits the conditions its access review was accepted
-under, and two of them constrain code rather than judgement.
+### Retrieval and retention stay bounded
 
 Retrieval stays inside the schedule the monitoring decision sets, so a read
 the agent can call at will carries a default reuse window wide enough to hold
