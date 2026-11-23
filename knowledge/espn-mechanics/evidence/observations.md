@@ -1,7 +1,7 @@
 # Recorded observations
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18 and October 20, 2026 ·
+**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18, October 20, November 1 and November 23, 2026 ·
 **Applicability:** 2026 NFL season
 
 How the handbook's claims were reached. O-01 to O-06 describe the published
@@ -539,3 +539,38 @@ a.m. on the Tuesday that opened week 7 the order was rebuilt from the final
 standings, an hour before that night's run processed at 4:08 (WAIV-C33,
 WAIV-C30, CORR-C15). On the Saturday, an LM settings change that recomputed the
 standings rebuilt the order mid-week (WAIV-C38).
+
+---
+
+## O-22: A locked player and a full IR slot
+
+**Related claims:** `IRIL-C20`, `IRIL-C22`, `LINE-C13` · **Source:**
+SRC-OBS-IRLOCK-20261101
+
+`docs/research/espn-rule-probes.md` §6 carries the moves. On the Sunday of week
+8, two bench players designated injured reserve whose Thursday game was over
+were refused an empty IR slot as locked, while a teammate of one whose game had
+not started went in (IRIL-C22, LINE-C13). On a team with 16 players outside its
+one IR slot and an `OUT` player in it, the occupant's move to the bench was
+refused on the roster limit, another `OUT` player's move into the slot was
+refused on the slot's limit, and the two together in one transaction executed
+(IRIL-C20).
+
+---
+
+## O-23: What a healthy player in the IR slot blocks
+
+**Related claims:** `IRIL-C18`, `IRIL-C19`, `IRIL-C23`, `TRAD-C35`, `TRAD-C36`,
+`WAIV-C39` · **Source:** SRC-OBS-IRHEALTHY-20261123
+
+`docs/research/espn-rule-probes.md` §7 carries every attempt. In week 11 the
+player swapped into the slot in O-22 read `ACTIVE`, still in it, with nothing in
+the team read marking the roster (IRIL-C19). His team's free agent adds and
+waiver claims were refused, with and without a drop and with and without an
+open roster spot, as were its trade offers that kept him and its acceptance of
+another team's offer (IRIL-C18, WAIV-C39, TRAD-C35). Its lineup moves, drops
+and offers sending him away went through, offers needing room for the arrival
+since his slot frees none, and so did the league manager's add to his own
+team. Accepting one of those offers cancelled the other pending offers sharing
+players with it, and the IR player could not be offered again until the league
+manager's veto ended it (TRAD-C36). He was locked by his game throughout.

@@ -11,7 +11,9 @@ The proposing manager selects players to receive and must give up at least one
 player in return. An unanswered offer is cancelled automatically, 48 hours after it was sent; leagues cannot change this.
 
 Acceptance does not complete a trade, and neither side can withdraw it once
-given; only a veto stops it. The whole league is notified
+given; only a veto stops it. Acceptance also cancels the
+other pending offers that share players with it, and the proposing team cannot
+put its players from it into another offer until the trade ends. The whole league is notified
 and a **review period** begins during which the league's managers may vote
 against it. It lasts the league's configured number of hours. If the veto threshold is not reached — including when
 nobody votes at all — the trade proceeds. A vote to uphold is recorded, but it
@@ -91,6 +93,11 @@ primary position requires dropping a player of that position first.
 
 A pending trade reserves roster space, and an imbalanced pending trade can
 therefore cause a waiver claim to be rejected for exceeding maximum roster size.
+
+A team with an ineligible player in an IR/IL slot can neither offer nor accept a
+trade, except an offer that sends that player away. That offer still needs
+roster room for whoever arrives, because the IR/IL slot was never counted
+against the roster limit (`MECH-IRIL`).
 
 Severely unbalanced trades are a conduct matter, not merely a competitive one;
 one-sided trades are an example of collusion, and Standard-league

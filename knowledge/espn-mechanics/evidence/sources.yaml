@@ -781,6 +781,39 @@ sources:
       autopick draft never ran, because the unfilled league lost its schedule
       at the start time.
 
+  - id: SRC-OBS-IRLOCK-20261101
+    title: "Moves into a full or locked IR slot in the project's private ESPN test leagues"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-11-01
+    revalidate: RM-01
+    retrieval: >-
+      Roster transactions POSTed from two test accounts on November 1, 2026,
+      in week 8: players designated injured reserve moved into an empty IR
+      slot with their game over and not yet started, and, on a team with a full
+      roster and an occupied slot, each half of a swap and then both together.
+      `docs/research/espn-rule-probes.md` §6 holds the payloads.
+    limitations: >-
+      Two leagues with one IR slot each. The player leaving the slot in the
+      swap was still eligible for it.
+
+  - id: SRC-OBS-IRHEALTHY-20261123
+    title: "What a healthy player left in the IR slot blocks, in the project's private ESPN test league"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-11-23
+    revalidate: RM-01
+    retrieval: >-
+      Lineup moves, drops, free agent adds, waiver claims, trade offers,
+      acceptances, a league manager's add, uphold and vetoes POSTed from two
+      test accounts on November 23, 2026, in week 11, against a team whose IR
+      slot held a player whose designation had cleared.
+      `docs/research/espn-rule-probes.md` §7 holds every attempt and its
+      answer.
+    limitations: >-
+      One four-team league. The IR player was locked by his game throughout,
+      and no trade sending him away executed: each accepted one was vetoed.
+
   - id: SRC-OBS-DEFAULTS-20260901
     title: "ESPN league format defaults, read for every format served"
     type: espn-api-observation

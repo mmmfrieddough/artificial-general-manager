@@ -1,7 +1,7 @@
 # Recorded contradictions
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, October 12, October 14, October 16 and October 17, 2026 ·
+**Extended:** September 1, September 6, October 12, October 14, October 16, October 17 and November 23, 2026 ·
 **Applicability:** 2026 NFL season
 
 Places where ESPN's own current documentation disagrees with itself. Each is
@@ -381,3 +381,26 @@ In the drafted test league in week 6 it was accepted too, and with Thursday
 night's game under way the first-game lock it set refused a swap of two
 players who had not played, while the default let the same swap through. The
 setting stays editable through the draft and the season. See O-18.
+
+---
+
+## C-13: Whether a claim survives its IR occupant turning healthy
+
+**Claim:** `IRIL-C23` · **Sources:** SRC-HC-360029528571, SRC-HC-360035123032
+
+- Reasons Why a Waiver Pickup May Not Process: "Teams are not allowed to make
+  claims if they have an ineligible player in the IR slot. If you have a
+  healthy player in IR, the claim will not process."
+- How does the IR/IL impact Waivers: "If you have a player on your IR/IL who
+  becomes healthy between when you made the waiver claim and when the claim
+  processes, the claim will go through as normal."
+
+**Consequence:** a claim filed while the occupant was eligible either survives
+his designation clearing or is lost at the run, and a manager cannot tell which
+from either article.
+
+**Partly observed, November 23, 2026.** The first sentence of the first
+article holds: with a healthy player in the slot, a new claim was refused when
+filed. That leaves a claim filed before the designation cleared, which needs a
+designation to clear between a claim and its run. See O-23.
+
