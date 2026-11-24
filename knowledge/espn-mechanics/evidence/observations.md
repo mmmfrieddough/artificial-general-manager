@@ -1,7 +1,7 @@
 # Recorded observations
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18, October 20, November 1 and November 23, 2026 ·
+**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18, October 20, November 1, November 23 and November 24, 2026 ·
 **Applicability:** 2026 NFL season
 
 How the handbook's claims were reached. O-01 to O-06 describe the published
@@ -574,3 +574,21 @@ since his slot frees none, and so did the league manager's add to his own
 team. Accepting one of those offers cancelled the other pending offers sharing
 players with it, and the IR player could not be offered again until the league
 manager's veto ended it (TRAD-C36). He was locked by his game throughout.
+
+---
+
+## O-24: The healthy IR occupant unlocked, then swapped out
+
+**Related claims:** `IRIL-C18`, `IRIL-C20`, `TRAD-C35`, `TRAD-C36`,
+`WAIV-C39` · **Source:** SRC-OBS-IRSWAP-20261124
+
+`docs/research/espn-rule-probes.md` §8 carries every attempt. In week 12 the
+player of O-23 read unlocked, still healthy in the slot, and his team's add,
+claim, offer and acceptance were refused as they had been while he was locked
+(IRIL-C18, WAIV-C39, TRAD-C35). With 16 players outside the slot, activating
+him alone was refused on the roster limit, moving an `INJURY_RESERVE` player
+into the occupied slot alone was refused on the slot's limit, and the two in
+one transaction executed (IRIL-C20). Seconds later the team's claim and offer
+were accepted, and so was its acceptance of an offer made to it while the
+roster was invalid; after that acceptance the players on both sides read
+trade-locked (TRAD-C36).

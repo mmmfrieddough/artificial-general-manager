@@ -13,7 +13,8 @@ player in return. An unanswered offer is cancelled automatically, 48 hours after
 Acceptance does not complete a trade, and neither side can withdraw it once
 given; only a veto stops it. Acceptance also cancels the
 other pending offers that share players with it, and the proposing team cannot
-put its players from it into another offer until the trade ends. The whole league is notified
+put its players from it into another offer until the trade ends; the accepting
+team's players read as trade-locked too. The whole league is notified
 and a **review period** begins during which the league's managers may vote
 against it. It lasts the league's configured number of hours. If the veto threshold is not reached — including when
 nobody votes at all — the trade proceeds. A vote to uphold is recorded, but it

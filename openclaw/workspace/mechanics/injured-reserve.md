@@ -16,7 +16,8 @@ refused with or without a drop and with or without an open roster spot, and
 waiver claims are refused when filed. Trades are
 blocked too: the team can neither offer nor accept one, except an offer that
 sends that player away. Lineup moves and drops still
-work, and ESPN never clears the slot on its own. The way out is to activate him into an open roster spot.
+work, and ESPN never clears the slot on its own. The way out is to activate him into an open roster spot or, with no spot open, to move an eligible player into the slot in
+the same move.
 
 Eligibility for the slot is by designation, not by injury severity or by time
 elapsed:
@@ -101,8 +102,9 @@ still fail at processing.
   activated by the manager. The LM can use a drop-and-re-add path to activate
   one in private leagues on the web, which exposes the player to acquisition in
   between.
-- With the slot full and no open roster spot, moving its occupant out and an
-  eligible player in are each refused alone, and accepted as one move.
+- With the slot full and no open roster spot, moving its occupant out, eligible
+  or not, and an eligible player in are each refused alone, and accepted as one
+  move.
 - A trade sending an ineligible occupant away still needs roster room for
   whoever arrives, since his slot was never counted against the roster limit.
 - An add the league manager makes to his own team, acting as league manager,
