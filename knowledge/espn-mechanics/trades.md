@@ -4,7 +4,7 @@ title: Trades, review, veto, and deadlines
 topics: [trades, trade-review, veto, trade-deadline, trade-limit, pending-trades]
 applicability: ESPN Fantasy Football; review and veto settings are LM-configurable
 season: 2026
-last_verified: 2026-11-23
+last_verified: 2026-11-24
 evidence:
   - SRC-HC-115003850331
   - SRC-HC-115003850351
@@ -21,6 +21,7 @@ evidence:
   - SRC-HC-47191636761492
   - SRC-OBS-DEFAULTS-20260901
   - SRC-OBS-IRHEALTHY-20261123
+  - SRC-OBS-IRSWAP-20261124
   - SRC-OBS-TRADEKICKOFF-20261020
   - SRC-OBS-TRADES-20261004
   - SRC-OBS-TRADESLOTS-20261018
@@ -44,8 +45,8 @@ player in return [TRAD-C02]. An unanswered offer is cancelled automatically
 Acceptance does not complete a trade, and neither side can withdraw it once
 given; only a veto stops it [TRAD-C32 · observed]. Acceptance also cancels the
 other pending offers that share players with it, and the proposing team cannot
-put its players from it into another offer until the trade ends
-[TRAD-C36 · observed]. The whole league is notified
+put its players from it into another offer until the trade ends; the accepting
+team's players read as trade-locked too [TRAD-C36 · observed]. The whole league is notified
 and a **review period** begins during which the league's managers may vote
 against it [TRAD-C04]. It lasts the league's configured number of hours
 [TRAD-C26 · observed]. If the veto threshold is not reached — including when
@@ -231,5 +232,5 @@ O-20 for offers made and accepted after kickoff [TRAD-C34 · observed].
 | TRAD-C32 | observed | SRC-OBS-TRADES-20261004 | Every attempt by either side to withdraw an accepted trade was refused; a veto ended it. |
 | TRAD-C33 | observed | SRC-OBS-TRADESLOTS-20261018 | A league manager's push-through of a trade naming a locked player was refused. |
 | TRAD-C34 | observed | SRC-OBS-TRADEKICKOFF-20261020 | An offer made or accepted after a traded player's kickoff, game in progress or finished, is accepted and waits for the period's end. |
-| TRAD-C35 | observed | SRC-OBS-IRHEALTHY-20261123 | A team with an ineligible IR occupant was refused every offer and acceptance but offers sending him away. |
-| TRAD-C36 | observed | SRC-OBS-IRHEALTHY-20261123 | Acceptance cancelled the two other pending offers sharing players with it, and the proposer's player in it was refused another offer until a veto ended it; the other side's players were not tried. |
+| TRAD-C35 | observed | SRC-OBS-IRHEALTHY-20261123, SRC-OBS-IRSWAP-20261124 | A team with an ineligible IR occupant was refused every offer and acceptance but offers sending him away; with him unlocked, an offer and an acceptance were refused the same way. |
+| TRAD-C36 | observed | SRC-OBS-IRHEALTHY-20261123, SRC-OBS-IRSWAP-20261124 | Acceptance cancelled the other pending offers sharing players with it, and the proposer's player in it was refused another offer until a veto ended it; the accepting team's player read `tradeLocked` but was not offered. |

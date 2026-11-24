@@ -4,7 +4,7 @@ title: Waivers and free agency
 topics: [acquisitions, waivers, free-agency, faab, waiver-order, claims, drops]
 applicability: ESPN Fantasy Football, all league types
 season: 2026
-last_verified: 2026-11-23
+last_verified: 2026-11-24
 evidence:
   - SRC-HC-115003862932
   - SRC-HC-115003863672
@@ -19,6 +19,7 @@ evidence:
   - SRC-HC-4407164936980
   - SRC-HC-47186990340372
   - SRC-OBS-IRHEALTHY-20261123
+  - SRC-OBS-IRSWAP-20261124
   - SRC-OBS-RULES-20261016
   - SRC-OBS-WAIVERS-20261014
   - SRC-OBS-WAIVERWEEK-20261020
@@ -294,4 +295,4 @@ on Monday, the time ESPN's help gives, is not observed.
 | WAIV-C36 | observed | SRC-OBS-RULES-20261016 | Switching the acquisition system to No Waivers frees every waiting player at once; switching back restores their clearing times. |
 | WAIV-C37 | observed | SRC-OBS-WAIVERWEEK-20261020 | A player whose game has started cannot be dropped, and an unrostered one stays on waivers until the Wednesday run after the next week opens. |
 | WAIV-C38 | observed | SRC-OBS-WAIVERWEEK-20261020 | An LM settings change that recomputes the standings rebuilds the waiver order at once under the reset setting. |
-| WAIV-C39 | observed | SRC-HC-360029528571, SRC-OBS-IRHEALTHY-20261123 | With an ineligible player in the IR slot, a claim is refused when filed, with or without a drop or an open spot. |
+| WAIV-C39 | observed | SRC-HC-360029528571, SRC-OBS-IRHEALTHY-20261123, SRC-OBS-IRSWAP-20261124 | With an ineligible player in the IR slot, a claim is refused when filed, with or without a drop or an open spot; one with no drop was refused the same way with him unlocked. |

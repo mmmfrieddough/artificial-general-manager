@@ -1,7 +1,7 @@
 # ESPN Rules the Help Center Contradicts, Probed
 
-**Research date:** October 15 and 16, 2026, extended to November 1 and
-November 23, 2026 (§6 and §7)
+**Research date:** October 15 and 16, 2026, extended to November 1, 23 and
+24, 2026 (§6 to §8)
 **Status:** Dated observation. Not a specification, and it authorizes no
 feature.
 **Related:** #485, which this answers for C-02, C-03, C-08, C-10 and C-12 of
@@ -10,7 +10,7 @@ feature.
 acquisition type changes in an undrafted league and in preseason §1 carries
 into week 6; `docs/research/espn-draft-api.md` §5.3,
 whose draft list measurement §4 builds on, and OQ-DRAFT-05, which §4 answers;
-#525, the IR write that §6 and §7 inform.
+#525, the IR write that §6 to §8 inform.
 **Method:** Settings, roster moves and transactions POSTed to the ESPN Fantasy
 write host from the three test accounts, then read back through `mSettings`,
 `mRoster`, `mDraftDetail` and `kona_player_info`. Most of it ran against
@@ -19,7 +19,7 @@ write host from the three test accounts, then read back through `mSettings`,
 commissioner account; §4 ran against `AGM Capability Test 03` (league
 `1612301858`, four teams with one joined, undrafted). Teams 1, 3 and 4 of the
 first league are the commissioner, third and manager accounts. Every setting
-changed was set back and read back. §6 and §7 ran against `AGM Test League 6`
+changed was set back and read back. §6 to §8 ran against `AGM Test League 6`
 (league `2074324012`) and `AGM Test League 5` (league `1861307530`, four teams,
 drafted, one IR slot, a 16-player limit, `INDIVIDUAL_GAME` locks,
 `allowHealthyIRPlayer: false`, a 24-hour trade review), whose teams 1, 2, 3 and
@@ -28,9 +28,9 @@ drafted, one IR slot, a 16-player limit, `INDIVIDUAL_GAME` locks,
 **Scope:** whether the settings ESPN locks at the draft can change in season,
 which designations the IR slot admits, when a draft list stops being editable,
 and when a player dropped soon after his add returns to waivers; then what a
-lock and a full IR slot do to a move into it, and what a player left in the slot
-after his designation clears stops his team doing. §8 names what this leaves
-open.
+lock and a full IR slot do to a move into it, what a player left in the slot
+after his designation clears stops his team doing, and whether a swap repairs
+it. §9 names what this leaves open.
 
 ## 1. The acquisition system changes in season, and so does the waiver period
 
@@ -260,8 +260,8 @@ POST {WRITES}/…/leagues/1861307530/transactions/
 So each half is judged against the roster the other half leaves. ESPN's help
 article on moving players on and off the slot puts this case on its IR/IL
 screen, where a full slot means activating a player to make the change. The
-player leaving the slot here was `OUT`, still eligible. **Untested:** a swap
-whose departing player is healthy, which is the case that repairs a roster.
+player leaving the slot here was `OUT`, still eligible; §8 swaps out a healthy
+one.
 
 **Observed, of no effect that could be seen: the healthy-player setting.** At
 11:46, in league `1861307530` before Smith went in, the commissioner wrote
@@ -367,12 +367,90 @@ The accepted trade was then vetoed by the commissioner the same way, at 13:57.
   it. Whether the other side's players are locked the same way was not tried.
   A league manager's veto ended the trade at once, and the lock with it.
 
-**Untested here:** whether Hall's own lock played a part, since every refusal
-named the IR slot rather than a lock; a claim filed before the IR player turned
-healthy, which ESPN's waiver article says goes through; and a trade sending
-him away executing.
+**Untested here:** whether Hall's own lock played a part, which §8 settles; a
+claim filed before the IR player turned healthy, which ESPN's waiver article
+says goes through; and a trade sending him away executing.
 
-## 8. What this did not settle
+## 8. The slot repaired, with its occupant unlocked
+
+**Observed: the refusals do not depend on the occupant's lock.** Just before
+9:18 Eastern on Tuesday November 24, with week 12 open, Hall read `rosterLocked`,
+`lineupLocked` and `tradeLocked` all `false`, still `ACTIVE` in team 1's IR
+slot, with 14 players outside it and no trade pending. Every unrostered player
+sat on waivers until Wednesday's run, so the add below names a player on
+waivers, beside the same add from a team whose roster is valid. "IR" is §7's
+`TRAN_ROSTER_ADD_IR_VIOLATION`.
+
+| Outside IR | Attempt | Result |
+|---|---|---|
+| 14 | Add Christian Watson, on waivers | IR |
+| | Team 3 adds Watson | `409 TRAN_PLAYER_NOT_FREEAGENT`, "Christian Watson is not a free agent" |
+| 14 | Claim George Kittle, no drop | IR |
+| 14 | Offer Jayden Daniels for team 2's Jason Myers | IR |
+| 14 | Team 2 offers Myers for Daniels | `200`, pending |
+| 14 | Accept that offer | IR |
+
+Each answer is the one §7 drew with Hall locked. Team 1's add also shows the IR
+check coming before the check that the player is a free agent.
+
+**Observed: a swap with a healthy player leaving repairs the roster.** The
+commissioner, as league manager, then added Kittle and Chuba Hubbard to team 1,
+both on waivers, and both executed at once, leaving 16 outside the slot. Then,
+with Puka Nacua, designated `INJURY_RESERVE` and unlocked, in a WR slot:
+
+| Items in one transaction | Result |
+|---|---|
+| Hall, IR to bench | `409 TRAN_ROSTER_LIMIT_EXCEEDED_ONE`, "Too many players on roster (maximum 16)." |
+| Nacua, WR slot to IR | `409 TRAN_ROSTER_SLOT_LIMIT_EXCEEDED`, "Too many players in the IR slot (maximum 1)" |
+| Hall, IR to bench, and Nacua, WR slot to IR | `200 EXECUTED` |
+
+```
+POST {WRITES}/…/leagues/1861307530/transactions/
+{"isLeagueManager":false,"teamId":1,"memberId":"{SWID}","type":"ROSTER",
+ "executionType":"EXECUTE","scoringPeriodId":12,"items":[
+  {"playerId":4427366,"type":"LINEUP","fromLineupSlotId":21,"toLineupSlotId":20},
+  {"playerId":4426515,"type":"LINEUP","fromLineupSlotId":4,"toLineupSlotId":21}]}
+→ 200, {"status": "EXECUTED", "type": "ROSTER", …}
+```
+
+Read back, Nacua was in the slot and Hall on the bench.
+
+**Observed: the repaired team acquires and trades at once.** Seconds after the
+swap, with Nacua in the slot and 16 outside it:
+
+| Outside IR | Attempt | Result |
+|---|---|---|
+| 16 | Add Watson, dropping Will Reichard | `409 TRAN_PLAYER_NOT_FREEAGENT`, team 3's answer above |
+| 16 | Claim Watson, dropping Reichard | `200`, pending |
+| 16 | Offer Daniels for Myers | `200`, pending |
+| 16 | Accept team 2's offer of Myers for Daniels, made while the roster was invalid | `200`, `TRADE_ACCEPT` |
+
+The acceptance put the trade under review, due to process at 9:18 the next
+morning, gained a `CANCEL` record against team 1's own pending offer of Daniels
+for Myers, and left both Daniels and Myers reading `tradeLocked: true`. The
+commissioner vetoed the trade as league manager, and team 1 withdrew the claim
+with a `WAIVER` transaction of `executionType: CANCEL` naming it in
+`relatedTransactionId`, which left nothing pending.
+
+**Derived.**
+
+- **The block follows the occupant's designation, not his lock.** Unlocked, he
+  drew §7's refusal for each kind of move tried: an add, a claim, an offer and
+  an acceptance, at 14 outside the slot.
+- **A swap is how a full roster is repaired.** Activation alone is refused at
+  16, and moving a healthy occupant out and an eligible player in, in one
+  transaction, executes, each half judged on the roster the other leaves, as in
+  §6.
+- **Repair restores the team at once.** The claim, the offer and the acceptance
+  went through seconds later.
+- **An offer made to the team while it was invalid survives the repair** and
+  can be accepted after it.
+- **Both sides' players read trade-locked once a trade is accepted.** Offering
+  the accepting team's player again was not tried.
+- **A league manager's add takes a player off waivers at once**, where an
+  owner's add of a player on waivers is refused as not a free agent.
+
+## 9. What this did not settle
 
 - **The tiebreaker order after the first criterion (C-06).** It needs teams
   tied on record and on the first criterion, which a season produces.
@@ -380,11 +458,6 @@ him away executing.
   weeks recorded over the days after them, which nothing here records.
 - **The sizes a Standard league is offered at (C-11).** Joining a public league
   is a flow in ESPN's interface, not a settings read.
-- **A swap that repairs a roster.** §6's swap moved an eligible player out of
-  the slot; one moving a healthy player out needs §7's state with the IR player
-  unlocked.
-- **Whether the IR refusals in §7 depend on the IR player's lock.** Every one
-  named the slot, but he was locked throughout.
 - **A claim filed before the IR player turned healthy.** ESPN says it goes
   through; it needs a designation to clear between a claim and its run.
 - **`allowHealthyIRPlayer`.** §6 wrote it without reading it back.

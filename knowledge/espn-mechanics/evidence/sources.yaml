@@ -814,6 +814,25 @@ sources:
       One four-team league. The IR player was locked by his game throughout,
       and no trade sending him away executed: each accepted one was vetoed.
 
+  - id: SRC-OBS-IRSWAP-20261124
+    title: "A healthy IR occupant unlocked and swapped out, in the project's private ESPN test league"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-11-24
+    revalidate: RM-01
+    retrieval: >-
+      Free agent adds, waiver claims, trade offers and acceptances, league
+      manager adds, roster moves, a veto and a claim withdrawal POSTed from
+      three test accounts on November 24, 2026, in week 12, against the team
+      of SRC-OBS-IRHEALTHY-20261123 with its healthy IR player unlocked, then
+      after a swap put an eligible player in his place.
+      `docs/research/espn-rule-probes.md` §8 holds every attempt and its
+      answer.
+    limitations: >-
+      One four-team league, on a Tuesday when every unrostered player was on
+      waivers, so no add could execute for an owner and the adds show only
+      which check refused them. The accepted trade was vetoed.
+
   - id: SRC-OBS-DEFAULTS-20260901
     title: "ESPN league format defaults, read for every format served"
     type: espn-api-observation
