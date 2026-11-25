@@ -662,7 +662,7 @@ def test_a_fix_leaves_a_seat_that_has_kicked_off() -> None:
     assert Placement(slot=FLEX, player_id=WR3) in fixed.placements
 
 
-QB2 = 1011
+QB2, LATE_K = 1011, 1012
 POSITIONS = {
     QB: Position.QB,
     QB2: Position.QB,
@@ -674,6 +674,7 @@ POSITIONS = {
     WR3: Position.WR,
     TE: Position.TE,
     K: Position.K,
+    LATE_K: Position.K,
     DST: Position.DST,
 }
 CLUBS = {QB: 1, WR1: 1, QB2: 3}
@@ -789,3 +790,24 @@ def test_a_lineup_missing_a_starter_has_no_chance_to_compare() -> None:
         )
         is None
     )
+
+
+def test_a_tie_on_chance_keeps_the_points_answer_and_its_swappable_seat() -> None:
+    # Two kickers projected alike, one playing Monday night. Neither shares a
+    # game with anybody, so the chance cannot tell them apart, and the points
+    # answer starts the one whose seat stays open longer.
+    players = (*with_backup(10.0), candidate(LATE_K, K_SLOTS, BENCH, 7.0, MONDAY))
+
+    best = best_chance_lineup(
+        players,
+        as_starters(players),
+        opponent(84.0),
+        starting_slots=STARTING,
+        now=BEFORE_KICKOFF,
+    )
+    points = optimize_current_lineup(
+        players, starting_slots=STARTING, now=BEFORE_KICKOFF
+    )
+
+    assert LATE_K in started(points)
+    assert best == points

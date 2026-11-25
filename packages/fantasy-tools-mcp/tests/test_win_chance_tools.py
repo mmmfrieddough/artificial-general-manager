@@ -130,8 +130,8 @@ def test_a_team_with_no_opponent_this_week_is_refused() -> None:
 def test_a_lineup_named_for_a_side_is_the_one_calculated() -> None:
     # The bench receiver takes the starter's place beside the same
     # quarterback, so the spread and the pull between them both shrink, and
-    # the side is centred on its own sum rather than on ESPN's projection of
-    # the lineup it has set.
+    # both sides are centred on their own sums rather than on ESPN's
+    # projections of the lineups as set.
     set_lineup = call()
     named = call(opponent_starters=[201, 202, 204])
 
@@ -146,7 +146,7 @@ def test_a_lineup_named_for_a_side_is_the_one_calculated() -> None:
         + 2 * 0.38 * math.sqrt(quarterback * bench)
     )
     assert named["opponent_projected_points"] == pytest.approx((290 + 195 + 20) / WEEKS)
-    assert named["projected_points"] == set_lineup["projected_points"]
+    assert named["projected_points"] == pytest.approx((300 / 2 + 200 + 150) / WEEKS)
     assert named["espn_win_probability"] == set_lineup["espn_win_probability"]
 
 

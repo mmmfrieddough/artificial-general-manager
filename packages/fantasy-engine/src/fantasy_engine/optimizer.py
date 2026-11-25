@@ -231,7 +231,8 @@ def fix_obvious_faults(
 
     A seat is plainly wrong where it is empty or its holder is ruled out, has
     no game in the period, is projected at zero, or has no projection at all,
-    and it is filled with the best player who can take it. Everybody else who
+    and it is filled with the best player who can take it, staying empty where
+    the only ones who can have no projection. Everybody else who
     is started stays started, though one may change slots to make room. A seat
     whose holder has kicked off cannot be put right and is left alone.
     """
@@ -296,16 +297,23 @@ def best_chance_lineup(
     )
     fixed = [starters[player_id] for player_id in held]
     against = projected_points(opponent)
-    best: tuple[tuple[float, float], frozenset[int]] | None = None
+    unchanged = frozenset(
+        placement.player_id
+        for placement in points_best.placements
+        if _points(space.roster[placement.player_id]) > 0.0
+    ) - set(held)
+    best: tuple[tuple[float, float, bool], frozenset[int]] | None = None
     for chosen in _substitutions(pool, points_best, space):
         side = fixed + [starters[player_id] for player_id in chosen]
         chance = win_chance(
             side, opponent, side_points=projected_points(side), opponent_points=against
         )
-        key = (chance.chance, chance.margin)
+        # A tie keeps the points answer, whose placements already weigh how
+        # long each seat stays swappable.
+        key = (chance.chance, chance.margin, chosen == unchanged)
         if best is None or key > best[0]:
             best = key, chosen
-    if best is None:
+    if best is None or best[1] == unchanged:
         return points_best
     return _solve(
         players,

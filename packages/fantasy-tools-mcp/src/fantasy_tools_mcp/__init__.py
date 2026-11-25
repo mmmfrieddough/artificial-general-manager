@@ -1929,7 +1929,8 @@ def build_server(
         now: datetime,
     ) -> _Matchup | None:
         """Nothing where the team has no opponent in a single-week matchup this
-        period, or the league's schedule cannot be read."""
+        period, or the league's schedule or the opponent's roster cannot be
+        read."""
         week = _period(league)
         where = {"season": installation.season, "league_id": installation.league_id}
         try:
@@ -1940,7 +1941,12 @@ def build_server(
         if meeting is None:
             return None
         opponent = meeting[1].team_id
-        theirs = await read_roster(espn, **where, team_id=opponent, scoring_period=week)
+        try:
+            theirs = await read_roster(
+                espn, **where, team_id=opponent, scoring_period=week
+            )
+        except EspnTransportError:
+            return None
         figures = _roster_figures([roster, theirs])
         try:
             played = await read_games_played(
@@ -2756,7 +2762,7 @@ def build_server(
         starter's figures or how far his game has gone cannot be read.
         `win_chance` itself is null where the team has no opponent this week,
         the matchup period covers more than one week, or the league's schedule
-        cannot be read.
+        or the opponent's roster cannot be read.
         """
         installation = read_installation()
         league, roster, nfl = await roster_reads(installation)
@@ -3375,9 +3381,9 @@ def build_server(
         `win_chance` is this calculation, from 0 to 1. The margin is centred on
         each side's projected points, `projected_points` and
         `opponent_projected_points`: points so far plus the pregame projection
-        for what is left to play. That is ESPN's live projection for a lineup as
-        it is set, and the same sum over the players named for one that is
-        not. Its `spread`, one standard deviation of the
+        for what is left to play. That is ESPN's live projection for each side
+        where neither lineup is named, and the same sum over each side's
+        starters where one is. Its `spread`, one standard deviation of the
         final margin, adds up how far each starter's result usually lands from
         his projection over what is left of his game, with the pull between
         players in the same NFL game, such as a quarterback and his own
@@ -3446,17 +3452,18 @@ def build_server(
         opponent, unread_theirs = _starters(
             theirs, figures, nfl, played, week=week, now=now
         )
+        set_lineups = starters is None and opponent_starters is None
         # A sum missing a starter who could not be read would pass for a total.
         side_points = (
             side.projected_points
-            if starters is None
+            if set_lineups
             else None
             if unread
             else projected_points(ours)
         )
         opponent_points = (
             other.projected_points
-            if opponent_starters is None
+            if set_lineups
             else None
             if unread_theirs
             else projected_points(opponent)
