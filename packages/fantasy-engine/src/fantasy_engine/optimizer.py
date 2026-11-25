@@ -237,13 +237,11 @@ def fix_obvious_faults(
     whose holder has kicked off cannot be put right and is left alone.
     """
     players = _scheduled(players)
-    graph = placeable_slots(players, starting_slots=starting_slots)
-    locks = player_locks({player.player_id: player.game for player in players}, now=now)
+    space = _space(players, _UNCONSTRAINED, starting_slots=starting_slots, now=now)
     started = [
         player
         for player in players
-        if player.slot in graph.seats
-        and locks[player.player_id].state is not LockState.LOCKED
+        if player.slot in space.graph.seats and not space.locked(player.player_id)
     ]
     return _solve(
         players,
@@ -295,29 +293,28 @@ def best_chance_lineup(
     points_best = _solve(
         players, _UNCONSTRAINED, starting_slots=starting_slots, now=now
     )
+    started = {placement.player_id for placement in points_best.placements}
+    unchanged = frozenset(
+        player.player_id for player in pool if player.player_id in started
+    )
     fixed = [starters[player_id] for player_id in held]
     against = projected_points(opponent)
-    unchanged = frozenset(
-        placement.player_id
-        for placement in points_best.placements
-        if _points(space.roster[placement.player_id]) > 0.0
-    ) - set(held)
-    best: tuple[tuple[float, float, bool], frozenset[int]] | None = None
-    for chosen in _substitutions(pool, points_best, space):
+
+    def score(chosen: frozenset[int]) -> tuple[float, float, bool]:
         side = fixed + [starters[player_id] for player_id in chosen]
         chance = win_chance(
             side, opponent, side_points=projected_points(side), opponent_points=against
         )
         # A tie keeps the points answer, whose placements already weigh how
         # long each seat stays swappable.
-        key = (chance.chance, chance.margin, chosen == unchanged)
-        if best is None or key > best[0]:
-            best = key, chosen
-    if best is None or best[1] == unchanged:
+        return chance.chance, chance.margin, chosen == unchanged
+
+    best = max(_substitutions(pool, unchanged, space), key=score)
+    if best == unchanged:
         return points_best
     return _solve(
         players,
-        Scenario(name="", require=best[1]),
+        Scenario(name="", require=best),
         starting_slots=starting_slots,
         now=now,
     )
@@ -394,6 +391,9 @@ class _Space:
     frozen: tuple[Placement, ...]
     open_seats: Mapping[int, int]
     pool: tuple[LineupCandidate, ...]
+
+    def locked(self, player_id: int) -> bool:
+        return self.locks[player_id].state is LockState.LOCKED
 
 
 def _space(
@@ -492,10 +492,8 @@ def _solve(
         space.open_seats,
         space.pool,
     )
+    locked = space.locked
     frozen_ids = {placement.player_id for placement in frozen}
-
-    def locked(player_id: int) -> bool:
-        return locks[player_id].state is LockState.LOCKED
 
     required = scenario.require - frozen_ids
     if not required <= {player.player_id for player in pool}:
@@ -621,9 +619,9 @@ def _solve(
 
 
 def _substitutions(
-    pool: Sequence[LineupCandidate], lineup: OptimalLineup, space: _Space
+    pool: Sequence[LineupCandidate], kept: frozenset[int], space: _Space
 ) -> set[frozenset[int]]:
-    """Every set of `pool` within two substitutions of `lineup` that fills as
+    """Every set of `pool` within two substitutions of `kept` that fills as
     many of the open seats as `pool` can.
 
     Seats and the players eligible for them make a transversal matroid, so a
@@ -648,14 +646,12 @@ def _substitutions(
 
     everyone = [player.player_id for player in pool]
     size = seated(everyone)
-    started = {placement.player_id for placement in lineup.placements}
-    kept = [player_id for player_id in everyone if player_id in started]
-    benched = [player_id for player_id in everyone if player_id not in started]
+    benched = [player_id for player_id in everyone if player_id not in kept]
     found: set[frozenset[int]] = set()
     for out in range(3):
-        for dropped in combinations(kept, out):
+        for dropped in combinations(sorted(kept), out):
             for added in combinations(benched, size - len(kept) + out):
-                chosen = frozenset(kept).difference(dropped).union(added)
+                chosen = kept.difference(dropped).union(added)
                 if seated(chosen) == size:
                     found.add(chosen)
     return found

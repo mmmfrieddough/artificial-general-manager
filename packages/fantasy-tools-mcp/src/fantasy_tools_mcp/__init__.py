@@ -921,7 +921,6 @@ class _Matchup:
 
     opponent_team_id: int
     theirs: LineupReads
-    their_set: tuple[int, ...]
     starters: Mapping[int, Starter]
     """Everyone on either roster who can be read as a starter, by player id."""
 
@@ -934,6 +933,17 @@ def _lineup_starters(
     return None if None in lineup else [s for s in lineup if s is not None]
 
 
+def _summed_chance(side: Sequence[Starter], opponent: Sequence[Starter]) -> float:
+    """The chance with each side centred on its own starters' points so far
+    and projection for the rest, since ESPN projects only lineups as set."""
+    return win_chance(
+        side,
+        opponent,
+        side_points=projected_points(side),
+        opponent_points=projected_points(opponent),
+    ).chance
+
+
 def _lineup_chances(
     reads: LineupReads, points: OptimalLineup, matchup: _Matchup, *, now: datetime
 ) -> LineupWinChances:
@@ -941,34 +951,28 @@ def _lineup_chances(
 
     def chance(ours: OptimalLineup, opponent: Sequence[Starter]) -> float | None:
         side = _lineup_starters(_started(ours, starting), matchup.starters)
-        if side is None:
-            return None
-        return win_chance(
-            side,
-            opponent,
-            side_points=projected_points(side),
-            opponent_points=projected_points(opponent),
-        ).chance
+        return None if side is None else _summed_chance(side, opponent)
 
-    versions: tuple[tuple[OpponentLineup, OptimalLineup | None], ...] = (
-        ("as set", None),
+    fixed = fix_obvious_faults(theirs.players, starting_slots=theirs.starting, now=now)
+    best_by_points = optimize_current_lineup(
+        theirs.players, starting_slots=theirs.starting, now=now
+    )
+    versions: tuple[tuple[OpponentLineup, Iterable[int], Sequence[Move]], ...] = (
         (
-            "obvious fixes",
-            fix_obvious_faults(theirs.players, starting_slots=theirs.starting, now=now),
+            "as set",
+            tuple(p.player_id for p in theirs.players if p.slot in theirs.starting),
+            (),
         ),
+        ("obvious fixes", _started(fixed, theirs.starting), fixed.changes),
         (
             "best by points",
-            optimize_current_lineup(
-                theirs.players, starting_slots=theirs.starting, now=now
-            ),
+            _started(best_by_points, theirs.starting),
+            best_by_points.changes,
         ),
     )
     against: list[OpponentLineupChance] = []
-    for name, lineup in versions:
-        opponent = _lineup_starters(
-            matchup.their_set if lineup is None else _started(lineup, theirs.starting),
-            matchup.starters,
-        )
+    for name, their_starters, changes in versions:
+        opponent = _lineup_starters(their_starters, matchup.starters)
         best = (
             None
             if opponent is None
@@ -983,9 +987,7 @@ def _lineup_chances(
         against.append(
             OpponentLineupChance(
                 opponent_lineup=name,
-                opponent_changes=()
-                if lineup is None
-                else _move_rows(theirs, theirs.named_players, lineup.changes),
+                opponent_changes=_move_rows(theirs, theirs.named_players, changes),
                 points_lineup_chance=None
                 if opponent is None
                 else chance(points, opponent),
@@ -1957,7 +1959,6 @@ def build_server(
         return _Matchup(
             opponent_team_id=opponent,
             theirs=lineup_reads(league, theirs, nfl),
-            their_set=_set_lineup(theirs, league.roster.starting_slot_counts),
             starters={
                 player_id: starter
                 for player_id, player in figures.items()
@@ -2223,11 +2224,7 @@ def build_server(
         outcomes: Sequence[TeamOutcome],
     ) -> dict[int, TradeWinChanceRow | None]:
         """Each side's chance of winning this week's matchup before the trade
-        and after it.
-
-        Every lineup is centred on its own points so far and projection for
-        the rest, since ESPN projects only the lineups that are set.
-        """
+        and after it."""
         traded = {outcome.team_id: outcome for outcome in outcomes}
         try:
             schedule = await read_league_schedule(
@@ -2245,13 +2242,7 @@ def build_server(
         def lineups(team_id: int) -> tuple[tuple[int, ...], tuple[int, ...] | None]:
             outcome = traded.get(team_id)
             if outcome is None:
-                fixed = _started(
-                    fix_obvious_faults(
-                        reads.teams[team_id].players, starting_slots=starting, now=now
-                    ),
-                    starting,
-                )
-                return fixed, fixed
+                return fixed[team_id], fixed[team_id]
             after = (
                 None if outcome.lineup is None else _started(outcome.lineup, starting)
             )
@@ -2261,6 +2252,16 @@ def build_server(
             team_id: meeting[1].team_id
             for team_id in traded
             if (meeting := schedule.meeting(team_id, scoring_period=week)) is not None
+        }
+        fixed = {
+            team_id: _started(
+                fix_obvious_faults(
+                    reads.teams[team_id].players, starting_slots=starting, now=now
+                ),
+                starting,
+            )
+            for team_id in meetings.values()
+            if team_id not in traded
         }
         fielded = {
             player_id
@@ -2288,12 +2289,7 @@ def build_server(
             )
             if unread or unread_theirs:
                 return None
-            return win_chance(
-                ours,
-                theirs,
-                side_points=projected_points(ours),
-                opponent_points=projected_points(theirs),
-            ).chance
+            return _summed_chance(ours, theirs)
 
         rows: dict[int, TradeWinChanceRow | None] = {}
         for team_id in traded:
@@ -3452,22 +3448,13 @@ def build_server(
         opponent, unread_theirs = _starters(
             theirs, figures, nfl, played, week=week, now=now
         )
-        set_lineups = starters is None and opponent_starters is None
-        # A sum missing a starter who could not be read would pass for a total.
-        side_points = (
-            side.projected_points
-            if set_lineups
-            else None
-            if unread
-            else projected_points(ours)
-        )
-        opponent_points = (
-            other.projected_points
-            if set_lineups
-            else None
-            if unread_theirs
-            else projected_points(opponent)
-        )
+        if starters is None and opponent_starters is None:
+            side_points, opponent_points = side.projected_points, other.projected_points
+        else:
+            # A sum missing a starter who could not be read would pass for a
+            # total.
+            side_points = None if unread else projected_points(ours)
+            opponent_points = None if unread_theirs else projected_points(opponent)
         chance = None
         if (
             not unread
