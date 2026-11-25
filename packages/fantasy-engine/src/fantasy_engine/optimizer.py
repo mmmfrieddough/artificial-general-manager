@@ -232,9 +232,9 @@ def fix_obvious_faults(
     A seat is plainly wrong where it is empty or its holder is ruled out, has
     no game in the period, is projected at zero, or has no projection at all,
     and it is filled with the best player who can take it, staying empty where
-    the only ones who can have no projection. Everybody else who
-    is started stays started, though one may change slots to make room. A seat
-    whose holder has kicked off cannot be put right and is left alone.
+    the only ones who can have no projection. Everybody else who is started
+    stays started, though one may change slots to make room. A seat whose
+    holder has kicked off cannot be put right and is left alone.
     """
     players = _scheduled(players)
     space = _space(players, _UNCONSTRAINED, starting_slots=starting_slots, now=now)

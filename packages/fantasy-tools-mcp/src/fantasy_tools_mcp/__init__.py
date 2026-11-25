@@ -916,13 +916,13 @@ def _starters(
 
 @dataclass(frozen=True)
 class _Matchup:
-    """This week's opponent, and both rosters as their players would count in
-    a starting seat."""
+    """This week's opponent and its roster."""
 
     opponent_team_id: int
     theirs: LineupReads
     starters: Mapping[int, Starter]
-    """Everyone on either roster who can be read as a starter, by player id."""
+    """Everyone on either roster who can be read, as he would count in a
+    starting seat, by player id."""
 
 
 def _lineup_starters(
@@ -2742,8 +2742,9 @@ def build_server(
         its lineup exactly as it stands. `obvious fixes` is that lineup with
         every seat put right that is empty or holds a player ruled out, without
         a game, projected at zero, or with no projection: each is filled by the
-        best player who can take it, everybody else started stays started, and
-        a seat whose holder has kicked off is left alone. `best by points` is
+        best player who can take it, or left empty where nobody who can has a
+        projection, everybody else started stays started, and a seat whose
+        holder has kicked off is left alone. `best by points` is
         the highest-projected lineup its roster can still be set to.
         `opponent_changes` is what each does to the lineup as set.
 
@@ -3266,9 +3267,9 @@ def build_server(
         `after` with the best lineup on the roster the trade leaves it. The
         opponent fields the lineup it has set with its obvious faults put
         right, as `fantasy_optimize_current_lineup` describes them, or its own
-        best lineup where it is the other side of this trade. A trade costing points this week
-        costs little when `before` is already near 0 or 1 and a lot when it is
-        near even. Each figure is centred on the lineup's points so far plus
+        best lineup where it is the other side of this trade. A trade costing
+        points this week costs little when `before` is already near 0 or 1 and
+        a lot when it is near even. Each figure is centred on the lineup's points so far plus
         its projection for what is left of its games, and is null where a
         starter's figures or how far his game has gone cannot be read, or a
         fault leaves no roster to price. `win_chance` itself is null where the
@@ -3386,8 +3387,8 @@ def build_server(
         receiver. A starter ruled out during his game adds nothing more.
 
         `espn_win_probability` is ESPN's own figure for the same side, always
-        for the lineups as they are set. ESPN builds it as though every starter has his best week at once, so it sits
-        too close to even. They are different figures: say which one is meant.
+        for the lineups as they are set. ESPN builds it as though every starter
+        has his best week at once, so it sits too close to even. They are different figures: say which one is meant.
 
         The calculation runs two or three points too confident for a heavy
         favourite, and late in a week, with only the opponent still to play, it
