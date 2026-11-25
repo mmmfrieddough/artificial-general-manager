@@ -153,9 +153,9 @@ settled it, putting an `O` player into the slot and having a `Q`, a `D` and a
 designation-free player refused, each "not injured" [IRIL-C15 · observed]
 [IRIL-C17 · observed]. That league does not allow healthy players in the slot,
 a setting ESPN carries but no article describes, and a league allowing them
-was not tried. Writing that setting on in the test league was accepted, and a
-healthy player was still refused the slot straight after; the setting was not
-read back. See `evidence/contradictions.md` C-03.
+was not tried. Writing that setting on in the test league was accepted but not
+stored: it read back unchanged, and a healthy player was still refused the slot.
+See `evidence/contradictions.md` C-03.
 
 What an ineligible occupant blocks was staged in the test league in week 11 of
 2026, with a player left in the slot after his designation cleared

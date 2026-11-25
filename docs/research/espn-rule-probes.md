@@ -263,14 +263,16 @@ screen, where a full slot means activating a player to make the change. The
 player leaving the slot here was `OUT`, still eligible; §8 swaps out a healthy
 one.
 
-**Observed, of no effect that could be seen: the healthy-player setting.** At
+**Observed: the healthy-player setting is accepted and not stored.** At
 11:46, in league `1861307530` before Smith went in, the commissioner wrote
 `{"rosterSettings": {"allowHealthyIRPlayer": true}}` to the league's settings
 and drew `200`, and a move of Javonte Williams, `ACTIVE`, from team 1's bench
 into its empty slot straight after was refused `409
 TRAN_ROSTER_INELIGIBLE_IR_NOT_INJURED`, as in §3. The setting was written back
-to `false`. It was never read back through `allon`, the only view carrying it,
-so whether the write stored anything is **untested**.
+to `false`. It was not read back then. At 10:47 p.m. on November 24, in the
+same league, `allon`, the only view carrying it, read `false`; a move of Justin
+Jefferson, `ACTIVE`, into team 2's empty slot was refused the same way; the same
+write drew `200`; `allon` still read `false`; the move was refused again.
 
 ## 7. A healthy player left in the IR slot
 
@@ -460,4 +462,3 @@ with a `WAIVER` transaction of `executionType: CANCEL` naming it in
   is a flow in ESPN's interface, not a settings read.
 - **A claim filed before the IR player turned healthy.** ESPN says it goes
   through; it needs a designation to clear between a claim and its run.
-- **`allowHealthyIRPlayer`.** §6 wrote it without reading it back.
