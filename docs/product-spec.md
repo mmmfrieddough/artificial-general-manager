@@ -560,7 +560,9 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
 - Hard eligibility, availability, roster, schedule, lock,
   and source-health facts may make a projection unusable. A missing projection
   is unknown, not zero, and must not be replaced with an agent-created
-  forecast.
+  forecast. The season odds are the exception: they count a player ESPN
+  projects nothing for as scoring nothing, since ESPN removes a projection for
+  a bye, an exclusion, or a week it expects the player to miss.
 - What the agent may estimate is where ESPN's own projection will land, never
   what a player will score: after a played game ESPN has not yet worked into
   later weeks (ADR 0097), and for a change of role ESPN has not yet priced,
@@ -798,6 +800,9 @@ The target current fantasy reference includes:
 - every matchup of the current period: each side's live score and live
   projection, how many starters are in play and still to play, ESPN's win
   chance, and the calculated win chance beside it with its formula version;
+- every team's calculated chance of the playoffs, a first-round bye where the
+  bracket gives one, and the title, from playing the rest of the season out,
+  with its formula version, run count and seed;
 - every rostered player exactly once, under his team: lineup slot, name and
   ESPN player id, position and eligibility, ESPN-reported NFL team, his club's
   bye week and next week's opponent, ESPN's injury/availability designation,

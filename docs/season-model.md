@@ -1,0 +1,121 @@
+# Season Outcome Model
+
+**Status:** Working notes for a model being built from scratch. Records what has
+settled and what is open; not a specification.
+
+## Purpose
+
+- Evaluates a league position: every team's chance of each outcome (title,
+  playoffs, seed). No team is treated specially.
+- Used like a chess engine's evaluation. A move (lineup, pickup, drop, trade) is
+  worth the change in odds it produces.
+
+## Decided
+
+- Simulate seasons rather than enumerate them exactly. Exact joint standings
+  explode because teams share games, while tiebreakers and team-strength
+  uncertainty are plain rules in a simulation. The run count is the dial between
+  accuracy and time. An exact team-by-team tally exists and could check the
+  simulation late in the season.
+- Deterministic: a fixed seed, so the same inputs give the same outputs.
+- Moves are compared on shared draws, so the difference between two outputs is
+  the move and not luck.
+- Matchup chances are an input kept separate from the standings logic.
+- No simulated trades for other teams; proposals between other teams are not
+  visible anyway. Whether our offers are accepted is judged by the agent, not
+  modeled. An offer made to us is an open choice like any other, since we can
+  accept it at any time: the position value already includes accepting it if
+  that helps, and the odds drop only if it is withdrawn first.
+- Generic over league settings: playoff teams, byes, tiebreakers, divisions and
+  the rest come from each league's settings, and nothing is sized for one
+  league. An option that takes real work and would probably go unused is
+  decided case by case; bidding waivers are out of scope.
+
+## Missing projections and availability
+
+- No projection means 0. ESPN removes the projection for byes, for players out,
+  on IR or suspended, and for future weeks it expects a player to miss.
+- A defense keeps a positive projection in its bye week, so byes are zeroed from
+  the NFL schedule rather than read from the projection.
+- A player whose availability is still uncertain is two branches, plays or sits,
+  whether ESPN projects him or has withdrawn the figure (it does so for some
+  doubtful players). The plays branch uses ESPN's projection, or where ESPN
+  withdrew it, an estimate of ESPN's figure. The chance he plays comes from his
+  designation and the injury report.
+- The output lists every player valued at 0 for lack of a projection and every
+  player being branched.
+- `docs/product-spec.md` carries this as the model's exception to the rule that
+  a missing projection is unknown rather than zero. The rule still governs the
+  agent's own reasoning and the lineup tools, and the mechanics handbook's
+  statement that an absent projection is not a zero one describes ESPN, so it
+  stands.
+
+## Behavior
+
+Behavior is a setting on one engine, and both outputs are shown and compared.
+Our own team is always optimal.
+
+- **Optimal:** every team plays by our projections. Best projected legal lineup,
+  injured and bye-week starters replaced from the bench, waivers claimed under
+  the league's priority rules with a greedy rest-of-season roster rule.
+- **Realistic:** each manager follows measured habits, shrunk toward a league
+  baseline while their own record is thin. Candidates: projected points left out
+  of the lineup, out players started, response to a lost starter, willingness to
+  claim a free agent who projects above a starter. Managers who do not follow
+  projections are choosing differently, not failing to optimize, so a better
+  move being available does not mean they take it.
+
+## Win chance versus points
+
+Maximum expected points is not maximum chance to win a matchup: an underdog
+wants variance. Verify the earlier correlation work, identify higher-variance
+options, optimize a matchup's win chance, then weigh that against total points
+where points break ties.
+
+## During games
+
+Results stay accurate while games are being played. A player in a game
+contributes his stats so far plus what remains, which gives his final line for
+that week's matchup. The same projected final line also gives the estimate of
+how ESPN will move his later weeks once it takes the game in. One player's
+remaining score is lopsided, usually under his projection and occasionally far
+over, so a normal curve misjudges a matchup late in the week
+(`docs/research/espn-projection-accuracy.md`).
+
+## History
+
+- Inputs are recorded when they change, stamped with the time, and the model can
+  run as of any past time. A question about the past is an as-of time plus
+  overrides.
+- Every run stores its headline outputs with the as-of time and the model
+  version. Recomputing answers what today's model says about a past moment; only
+  a stored output answers what the model said then. Everything finer is
+  recomputed on demand.
+- Player data and league data are recorded directly, not rebuilt from
+  transactions. Player data (every future week's projected stat lines, season
+  and rest-of-season projections, injury status, NFL team, and the NFL's
+  official injury report with practice participation) needs no credentials.
+  League data (rosters, each player's availability in the league, lineups,
+  waiver order, offers to us, transactions, standings, schedule, settings, and
+  ESPN's own season simulation) does. The injury report is the evidence for
+  whether a questionable player plays; ESPN's simulation is an independent
+  check on our odds.
+- The player recording keeps the projection recorder's existing format and
+  carries its record from September 27, 2026 forward, so the analysis of how
+  projections move runs over one continuous record.
+- Each player-week projection carries its source: ESPN, an estimate of ESPN's
+  pending update, an estimate of a promotion, or an override. Estimates are a
+  setting, on by default, and the output lists which players are estimated.
+
+## Open
+
+- **Trade review period.** An accepted trade takes effect when ESPN processes
+  it: the acceptance time plus the league's review hours, pushed to the end of
+  the scoring period when that would outlast a traded player's kickoff. Until
+  then the old rosters play. Whether to count a chance of a veto is undecided.
+
+- **New information.** Real pickups happen because the world changes, such as an
+  injury making a backup valuable. With fixed projections, simulated waivers go
+  inert after the first week.
+- **Team-strength uncertainty.** A projection can be off for a team all season.
+  Without modeling that, odds come out overconfident.

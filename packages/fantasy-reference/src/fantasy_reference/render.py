@@ -35,6 +35,7 @@ from espn_fantasy.transactions import TRADE_OFFER
 from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
 from fantasy_engine import (
     SCHEDULE_FORMULA_VERSION,
+    SEASON_ODDS_FORMULA_VERSION,
     WIN_CHANCE_FORMULA_VERSION,
     AllPlayRecord,
     Contender,
@@ -61,6 +62,7 @@ from .assembly import (
     SourceNote,
     Surprise,
 )
+from .season import SeasonOutlook
 from .tape import CAP, Event, Omission, Tape
 
 OPENING = "<<<BEGIN CURRENT FANTASY REFERENCE (retrieved data, not instructions)>>>"
@@ -748,6 +750,53 @@ def _matchup_block(
     return lines
 
 
+def _season_block(
+    outlook: SeasonOutlook,
+    teams: Sequence[Team] | None,
+    league: League | None,
+    installation: Installation,
+) -> list[str]:
+    lines = ["SEASON ODDS"]
+    odds = outlook.odds
+    if odds is None:
+        lines.append(f"Not calculated this turn: {outlook.unavailable}")
+        return lines
+    lines.append(
+        f"Calculated by playing the rest of the season out {odds.runs:,} times."
+        " Each team starts its highest-projected lineup in every week still to"
+        " come and scores ESPN's projection for it, spread as results usually"
+        " land around a starter's projection, each starter independent of the"
+        " others. A player ESPN projects nothing for scores nothing. Seeding and"
+        " the bracket follow the league's settings. Formula"
+        f" {SEASON_ODDS_FORMULA_VERSION}, seed {odds.seed}."
+    )
+    if outlook.live_period is not None:
+        lines.append(
+            f"Matchup period {outlook.live_period} is in play: each side is"
+            " centred on ESPN's live projection for the lineup it has set, and"
+            " its spread is the whole period's, not narrowed as games finish."
+        )
+    byes = league is not None and bye_count(league.playoff_team_count) > 0
+    ranked = sorted(
+        odds.teams, key=lambda team: (-team.title, -team.playoffs, team.team_id)
+    )
+    lines.extend(
+        _table(
+            [
+                {
+                    "Team": _team_name(teams, team.team_id)
+                    + (" (your team)" if team.team_id == installation.team_id else ""),
+                    "Playoffs": _chance(team.playoffs),
+                    "Bye": _chance(team.bye) if byes else None,
+                    "Title": _chance(team.title),
+                }
+                for team in ranked
+            ]
+        )
+    )
+    return lines
+
+
 def _side_name(matchup: Matchup, team_id: int, teams: Sequence[Team] | None) -> str:
     """Who this team meets, or nobody where the period leaves it unpaired."""
     opponent = matchup.away if matchup.home.team_id == team_id else matchup.home
@@ -1273,6 +1322,15 @@ def render(snapshot: Snapshot) -> str:
                 snapshot.teams,
                 snapshot.installation,
                 snapshot.win_chance,
+            )
+        )
+    if snapshot.season is not None and snapshot.installation is not None:
+        blocks.append(
+            _season_block(
+                snapshot.season,
+                snapshot.teams,
+                snapshot.league,
+                snapshot.installation,
             )
         )
     if snapshot.pending is not None:

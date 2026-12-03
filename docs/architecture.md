@@ -262,6 +262,9 @@ Responsibilities:
 - FAB context and bid-bound validation;
 - roster-surplus and trade/waiver analysis;
 - bounded trade-package generation;
+- season odds: every team's chance of the playoffs, a first-round bye and the
+  title, from playing the rest of the season out under the league's seeding
+  and bracket rules, deterministic for a given seed;
 - conservative bye-elimination calculation beside ESPN's own clinch status,
   which together are the league's competitive state rather than the platform
   phase the agent reads from the calendar;

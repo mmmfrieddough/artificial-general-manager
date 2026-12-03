@@ -14,7 +14,6 @@ from enum import Enum
 
 import httpx
 from espn_fantasy import (
-    POSITION_NAMES,
     ActivityStore,
     League,
     LeagueSchedule,
@@ -36,6 +35,7 @@ from espn_fantasy import (
     read_pending_transactions,
     read_players,
     read_roster,
+    read_rosters,
     read_teams,
     read_transactions,
 )
@@ -61,11 +61,11 @@ from fantasy_data import (
 )
 from fantasy_engine import (
     PeriodResult,
-    Position,
     Starter,
     WeekGame,
     WinChance,
     largest_surprises,
+    season_odds,
     starter_in_week,
     win_chance,
 )
@@ -78,6 +78,14 @@ from fantasy_state import (
     espn_participation,
 )
 
+from .season import (
+    POSITIONS,
+    SEASON_RUNS,
+    SEASON_SEED,
+    SeasonOutlook,
+    build_season,
+    season_weeks,
+)
 from .tape import WINDOW, Tape, material, window_start
 
 PLAYER_FIGURES = "player figures"
@@ -87,6 +95,8 @@ NFL_MOVES = "NFL transactions"
 RECENT_RESULTS = "recent results"
 OPPONENT_ROSTER = "opponent's roster"
 GAMES_PLAYED = "games played"
+EVERY_ROSTER = "every team's roster"
+SEASON_PROJECTIONS = "season projections"
 
 SEASON_STRUCTURE = 21600.0
 """Seconds a season-long structure is oriented from before it is asked for
@@ -118,11 +128,6 @@ stored to be read back."""
 OUT_OF_TIME = "not answered within this turn's budget"
 
 EVERY_PLAYER = ("FREEAGENT", "WAIVERS", "ONTEAM")
-
-POSITIONS = {
-    position_id: Position(name.replace("/", ""))
-    for position_id, name in POSITION_NAMES.items()
-}
 
 
 class DatasetState(Enum):
@@ -203,6 +208,10 @@ class Snapshot:
     win_chance: WinChance | None = None
     """That this installation's team wins the period in progress, calculated
     from the spread around ESPN's projections."""
+
+    season: SeasonOutlook | None = None
+    """Every team's season odds, or why there are none this turn. Nothing where
+    the league itself was not read."""
 
     notes: tuple[SourceNote, ...] = ()
     projection_changes: Mapping[int, datetime] = field(default_factory=dict)
@@ -614,6 +623,78 @@ async def _your_win_chance(
     )
 
 
+async def _season(
+    notes: list[SourceNote],
+    deadline: float,
+    http: EspnHttpClient,
+    installation: Installation,
+    *,
+    league: League,
+    schedule: LeagueSchedule,
+    teams: Sequence[Team],
+    nfl: NflSeasonSchedule,
+    now: datetime,
+) -> SeasonOutlook:
+    """Played out from every roster and every remaining week's projections.
+
+    A week still to come is read at the age the league's rules are, since ESPN
+    moves those projections in batches rather than minute by minute.
+    """
+    where = {"season": installation.season, "league_id": installation.league_id}
+    rosters = await _dataset(
+        notes,
+        deadline,
+        EVERY_ROSTER,
+        lambda age: read_rosters(http, **where, max_age=age),
+        LIVE,
+    )
+    if rosters is None:
+        return SeasonOutlook(None, f"{EVERY_ROSTER} was not read")
+    player_ids = sorted(
+        {entry.player.player_id for roster in rosters for entry in roster.entries}
+    )
+
+    def week_read(week: int) -> Awaitable[PlayerRead | None]:
+        return _dataset(
+            notes,
+            deadline,
+            f"{SEASON_PROJECTIONS}, scoring period {week}",
+            lambda age: read_players(
+                http,
+                season=installation.season,
+                league_id=installation.league_id,
+                scoring_period=week,
+                player_ids=player_ids,
+                max_age=age,
+            ),
+            LIVE if week == league.current_scoring_period else LEAGUE_RULES,
+        )
+
+    weeks = season_weeks(schedule)
+    reads = await asyncio.gather(*(week_read(week) for week in weeks))
+    figures: dict[int, PlayerRead] = {}
+    for week, read in zip(weeks, reads, strict=True):
+        if read is None:
+            return SeasonOutlook(
+                None, f"projections for scoring period {week} were not read"
+            )
+        figures[week] = read
+    try:
+        season, live = build_season(
+            league=league,
+            schedule=schedule,
+            teams=teams,
+            rosters=rosters,
+            figures=figures,
+            nfl=nfl,
+            now=now,
+        )
+        odds = season_odds(season, runs=SEASON_RUNS, seed=SEASON_SEED)
+    except ValueError as refused:
+        return SeasonOutlook(None, str(refused))
+    return SeasonOutlook(odds, None, live_period=live)
+
+
 async def assemble(
     http: EspnHttpClient,
     installation: Installation,
@@ -801,6 +882,20 @@ async def assemble(
                 retrieved=not _stored(notes, PLAYER_FIGURES),
             )
 
+    season = None
+    if league and schedule and teams and nfl:
+        season = await _season(
+            notes,
+            deadline,
+            http,
+            installation,
+            league=league,
+            schedule=schedule,
+            teams=teams,
+            nfl=nfl,
+            now=run_at,
+        )
+
     return Snapshot(
         run_at=run_at,
         installation=installation,
@@ -817,6 +912,7 @@ async def assemble(
         nfl_moves=nfl_moves,
         surprises=surprises,
         win_chance=chance,
+        season=season,
         notes=tuple(notes),
         projection_changes=changes,
     )
