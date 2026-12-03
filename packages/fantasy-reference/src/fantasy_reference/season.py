@@ -16,6 +16,7 @@ from espn_fantasy import (
     League,
     LeagueSchedule,
     Matchup,
+    NflGame,
     NflSeasonSchedule,
     Player,
     PlayerRead,
@@ -35,6 +36,7 @@ from fantasy_engine import (
     Winner,
     lineup_score,
     optimize_current_lineup,
+    typical_miss,
 )
 from fantasy_state import Participation, espn_availability, espn_participation
 
@@ -61,6 +63,14 @@ class SeasonOutlook:
     projection for each side rather than on the best lineup."""
 
 
+def unsupported(league: League) -> str | None:
+    """Why the odds cannot be played out for this league at all, before
+    anything is read for them."""
+    if not league.ranks_on_record:
+        return f"the {league.scoring_type} format ranks on no record"
+    return None
+
+
 def season_weeks(schedule: LeagueSchedule) -> tuple[int, ...]:
     """The weeks still to be played, the one in progress included, that the
     odds need projections for."""
@@ -74,16 +84,21 @@ def season_weeks(schedule: LeagueSchedule) -> tuple[int, ...]:
     )
 
 
-def period_in_play(
+def started_games(
     schedule: LeagueSchedule, nfl: NflSeasonSchedule, *, now: datetime
-) -> bool:
-    """Whether a game of the current matchup period has kicked off."""
+) -> tuple[NflGame, ...]:
+    """The NFL games of the current matchup period that have kicked off, while
+    a matchup in it is still undecided. Nothing once ESPN has settled the
+    period, since a settled matchup is not played out again."""
+    if all(matchup.settled for matchup in schedule.current()):
+        return ()
     weeks = set(schedule.scoring_periods.get(schedule.current_matchup_period, ()))
-    return any(
-        game.kickoff is not None and game.kickoff <= now
+    games = {
+        game.game_id: game
         for (_, week), game in nfl.games.items()
-        if week in weeks
-    )
+        if week in weeks and game.kickoff is not None and game.kickoff <= now
+    }
+    return tuple(games[game_id] for game_id in sorted(games))
 
 
 def _winner(matchup: Matchup) -> Winner:
@@ -193,15 +208,21 @@ def _live_scores(
     rosters: Mapping[int, Roster],
     projections: Mapping[int, Mapping[int, float]],
     nfl: NflSeasonSchedule,
+    played: Mapping[int, float],
     *,
     league: League,
 ) -> dict[tuple[int, int], TeamScore]:
-    """Each side of the period in play, centred on ESPN's live projection for
-    it, with the spread of the lineup it has set."""
+    """Each side still undecided in the period in play, centred on ESPN's live
+    projection for it, with the spread of what is left of its starters' games.
+
+    A game the feed does not list counts as unplayed.
+    """
     period = schedule.current_matchup_period
     starting = league.roster.starting_slot_counts
     scores: dict[tuple[int, int], TeamScore] = {}
     for matchup in schedule.current():
+        if matchup.settled:
+            continue
         for side in (matchup.home, matchup.away):
             if side is None:
                 continue
@@ -212,26 +233,20 @@ def _live_scores(
             roster = rosters.get(side.team_id)
             if roster is None:
                 raise ValueError(f"no roster was read for team {side.team_id}")
-            starters = [
-                entry for entry in roster.entries if entry.lineup_slot_id in starting
-            ]
-            spread = _combined(
-                [
-                    lineup_score(
-                        (
-                            _position(entry.player),
-                            0.0
-                            if _game(nfl, entry.player, week) is None
-                            else projections.get(week, {}).get(
-                                entry.player.player_id, 0.0
-                            ),
-                        )
-                        for entry in starters
-                    )
-                    for week in schedule.scoring_periods[period]
-                ]
-            ).spread
-            scores[(period, side.team_id)] = TeamScore(side.projected_points, spread)
+            variance = 0.0
+            for week in schedule.scoring_periods[period]:
+                for entry in roster.entries:
+                    game = nfl.team_week(entry.player.pro_team_id, week).game
+                    points = projections.get(week, {}).get(entry.player.player_id, 0.0)
+                    if entry.lineup_slot_id not in starting or game is None:
+                        continue
+                    if points > 0:
+                        variance += typical_miss(
+                            _position(entry.player), points
+                        ) ** 2 * (1.0 - played.get(game.game_id, 0.0))
+            scores[(period, side.team_id)] = TeamScore(
+                side.projected_points, sqrt(variance)
+            )
     return scores
 
 
@@ -243,16 +258,16 @@ def build_season(
     rosters: Sequence[Roster],
     figures: Mapping[int, PlayerRead],
     nfl: NflSeasonSchedule,
+    games_played: Mapping[int, float],
     now: datetime,
 ) -> tuple[Season, int | None]:
     """The season as the engine plays it out, and the period centred on ESPN's
     live projection, if one is in play.
 
-    `figures` holds one read per week in `season_weeks`. A league the odds
-    cannot play out is refused rather than answered.
+    `figures` holds one read per week in `season_weeks`, and `games_played` how much
+    of each of `started_games` has been played, from 0 to 1, by game id. A
+    league the odds cannot play out is refused rather than answered.
     """
-    if not league.ranks_on_record:
-        raise ValueError(f"the {league.scoring_type} format ranks on no record")
     current = schedule.current_matchup_period
     regular = schedule.regular_season_matchup_periods
     by_team = {roster.team_id: roster for roster in rosters}
@@ -281,11 +296,13 @@ def build_season(
                 )
             )
 
-    live = current if period_in_play(schedule, nfl, now=now) else None
+    live = current if started_games(schedule, nfl, now=now) else None
     scores = (
         {}
         if live is None
-        else _live_scores(schedule, by_team, projections, nfl, league=league)
+        else _live_scores(
+            schedule, by_team, projections, nfl, games_played, league=league
+        )
     )
     for period in schedule.matchup_periods():
         if period < current or period == live:
@@ -308,8 +325,14 @@ def build_season(
                 ]
             )
 
+    # ESPN seeds the playoffs in the same nightly run that settles the last
+    # regular-season matchup, so its seeds are final once every one is settled.
     seeds = None
-    if not to_play and current > regular:
+    if all(
+        matchup.settled
+        for matchup in schedule.regular_season().matchups
+        if matchup.away is not None
+    ):
         seeds = [
             team.team_id
             for team in sorted(

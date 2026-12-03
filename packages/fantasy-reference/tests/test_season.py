@@ -18,7 +18,7 @@ from espn_fantasy import (
 )
 from fantasy_engine import Position as EnginePosition
 from fantasy_engine import Season, TeamScore, Winner, typical_miss
-from fantasy_reference.season import build_season, season_weeks
+from fantasy_reference.season import build_season, season_weeks, unsupported
 from sample_league import (
     BENCH,
     DEFENCE,
@@ -34,6 +34,7 @@ from sample_league import (
 )
 
 FINAL = 5
+GAME = 401
 
 
 def side(team_id: int, points: float, projected: float | None = None) -> MatchupSide:
@@ -136,16 +137,17 @@ def build(
     *,
     on: LeagueSchedule | None = None,
     reads: dict[int, PlayerRead] | None = None,
-    scoring_type: str = "H2H_POINTS",
+    played: dict[int, float] | None = None,
     now: datetime = RUN_AT,
 ) -> tuple[Season, int | None]:
     return build_season(
-        league=replace(league(), scoring_type=scoring_type),
+        league=league(),
         schedule=schedule() if on is None else on,
         teams=teams("One", "Two"),
         rosters=rosters(),
         figures=figures() if reads is None else reads,
         nfl=nfl(),
+        games_played={} if played is None else played,
         now=now,
     )
 
@@ -202,11 +204,31 @@ def test_a_period_in_play_is_centred_on_espn_s_live_projection() -> None:
     assert season.scores[(3, 1)].spread == typical_miss(EnginePosition.QB, 12.0)
 
 
+def test_a_matchup_whose_games_are_over_is_decided_by_its_live_score() -> None:
+    in_play = schedule(meeting(3, projected=111.0), meeting(4))
+
+    season, _ = build(on=in_play, played={GAME: 1.0}, now=KICKOFF + timedelta(hours=4))
+
+    assert season.scores[(3, 1)] == TeamScore(111.0, 0.0)
+
+
+def test_a_settled_period_is_not_played_out_again() -> None:
+    settled = schedule(meeting(3, home=90.0, away=80.0, winner="HOME"), meeting(4))
+
+    season, live = build(on=settled, now=KICKOFF + timedelta(days=2))
+
+    assert live is None
+    assert [fixture.period for fixture in season.to_play] == [4]
+    assert season.played[-1].winner is Winner.HOME
+
+
 def test_a_period_in_play_with_no_live_projection_is_refused() -> None:
     with pytest.raises(ValueError, match="no live projection"):
         build(now=KICKOFF + timedelta(hours=1))
 
 
-def test_an_all_play_league_is_refused() -> None:
-    with pytest.raises(ValueError, match="ranks on no record"):
-        build(scoring_type="TOTAL_POINTS")
+def test_an_all_play_league_is_refused_before_anything_is_read() -> None:
+    assert unsupported(replace(league(), scoring_type="TOTAL_POINTS")) == (
+        "the TOTAL_POINTS format ranks on no record"
+    )
+    assert unsupported(league()) is None

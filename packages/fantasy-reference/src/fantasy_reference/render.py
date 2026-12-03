@@ -772,9 +772,9 @@ def _season_block(
     )
     if outlook.live_period is not None:
         lines.append(
-            f"Matchup period {outlook.live_period} is in play: each side is"
-            " centred on ESPN's live projection for the lineup it has set, and"
-            " its spread is the whole period's, not narrowed as games finish."
+            f"Matchup period {outlook.live_period} is in play: each side still"
+            " undecided is centred on ESPN's live projection for the lineup it"
+            " has set, spread over what is left of its starters' games."
         )
     byes = league is not None and bye_count(league.playoff_team_count) > 0
     ranked = sorted(

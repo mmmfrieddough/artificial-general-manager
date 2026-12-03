@@ -85,6 +85,8 @@ from .season import (
     SeasonOutlook,
     build_season,
     season_weeks,
+    started_games,
+    unsupported,
 )
 from .tape import WINDOW, Tape, material, window_start
 
@@ -627,6 +629,7 @@ async def _season(
     notes: list[SourceNote],
     deadline: float,
     http: EspnHttpClient,
+    site: httpx.AsyncClient | None,
     installation: Installation,
     *,
     league: League,
@@ -640,6 +643,9 @@ async def _season(
     A week still to come is read at the age the league's rules are, since ESPN
     moves those projections in batches rather than minute by minute.
     """
+    refused = unsupported(league)
+    if refused is not None:
+        return SeasonOutlook(None, refused)
     where = {"season": installation.season, "league_id": installation.league_id}
     rosters = await _dataset(
         notes,
@@ -679,6 +685,26 @@ async def _season(
                 None, f"projections for scoring period {week} were not read"
             )
         figures[week] = read
+    played: Mapping[int, float] | None = {}
+    started = started_games(schedule, nfl, now=now)
+    if started:
+        played = (
+            None
+            if site is None
+            else await _answered(
+                notes,
+                deadline,
+                GAMES_PLAYED,
+                read_games_played(site, started, now=now),
+                (EspnTransportError, OSError),
+            )
+        )
+    if played is None:
+        return SeasonOutlook(None, "how far this period's games have gone was not read")
+    # The calculation is a second or two of work nothing can interrupt, so it
+    # starts only while the turn still has the time it was budgeted.
+    if asyncio.get_running_loop().time() > deadline:
+        return SeasonOutlook(None, OUT_OF_TIME)
     try:
         season, live = build_season(
             league=league,
@@ -687,11 +713,12 @@ async def _season(
             rosters=rosters,
             figures=figures,
             nfl=nfl,
+            games_played=played,
             now=now,
         )
         odds = season_odds(season, runs=SEASON_RUNS, seed=SEASON_SEED)
-    except ValueError as refused:
-        return SeasonOutlook(None, str(refused))
+    except ValueError as failure:
+        return SeasonOutlook(None, str(failure))
     return SeasonOutlook(odds, None, live_period=live)
 
 
@@ -883,18 +910,31 @@ async def assemble(
             )
 
     season = None
-    if league and schedule and teams and nfl:
-        season = await _season(
-            notes,
-            deadline,
-            http,
-            installation,
-            league=league,
-            schedule=schedule,
-            teams=teams,
-            nfl=nfl,
-            now=run_at,
-        )
+    if league is not None:
+        if teams is None or schedule is None or nfl is None:
+            missing = next(
+                dataset
+                for dataset, read in (
+                    ("standings", teams),
+                    ("fantasy schedule", schedule),
+                    ("NFL schedule", nfl),
+                )
+                if read is None
+            )
+            season = SeasonOutlook(None, f"the {missing} was not read")
+        else:
+            season = await _season(
+                notes,
+                deadline,
+                http,
+                site,
+                installation,
+                league=league,
+                schedule=schedule,
+                teams=teams,
+                nfl=nfl,
+                now=run_at,
+            )
 
     return Snapshot(
         run_at=run_at,

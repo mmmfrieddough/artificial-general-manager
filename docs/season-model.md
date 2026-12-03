@@ -1,7 +1,8 @@
 # Season Outcome Model
 
 **Status:** Working notes for a model being built from scratch. Records what has
-settled and what is open; not a specification.
+been decided and what is open; not a specification. Most of it is not built
+yet, so a statement here says what the model is to do, not what it does now.
 
 ## Purpose
 
@@ -44,11 +45,9 @@ settled and what is open; not a specification.
   designation and the injury report.
 - The output lists every player valued at 0 for lack of a projection and every
   player being branched.
-- `docs/product-spec.md` carries this as the model's exception to the rule that
-  a missing projection is unknown rather than zero. The rule still governs the
-  agent's own reasoning and the lineup tools, and the mechanics handbook's
-  statement that an absent projection is not a zero one describes ESPN, so it
-  stands.
+- ADR 0111 records this as the model's exception to the rule that a missing
+  projection is unknown rather than zero, which still governs the agent's own
+  reasoning and the lineup tools.
 
 ## Behavior
 
