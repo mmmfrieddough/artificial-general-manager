@@ -47,7 +47,11 @@ def starter(
     *,
     week: int,
     now: datetime,
+    unprojected: float | None = None,
 ) -> Starter | None:
+    """One starter as his game stands, or nothing where he cannot be read.
+    `unprojected` stands in for a projection ESPN publishes none for, and
+    without it such a starter cannot be read."""
     player = entry.player
     position = POSITIONS.get(player.default_position_id)
     team_week = nfl.team_week(player.pro_team_id, week)
@@ -56,7 +60,11 @@ def starter(
     game = team_week.game
     return starter_in_week(
         position,
-        projection=_points(entry.projection),
+        projection=(
+            unprojected
+            if (projected := _points(entry.projection)) is None
+            else projected
+        ),
         points=_points(entry.result),
         ruled_out=espn_participation(espn_availability(player, observed_at=now).status)
         is Participation.EXCLUDED,
@@ -78,12 +86,13 @@ def lineup(
     *,
     week: int,
     now: datetime,
+    unprojected: float | None = None,
 ) -> list[Starter] | None:
     """The starters as the roster has them set in `week`, the week its entries
     carry figures for, or nothing where one of them cannot be read."""
     starters = []
     for entry in starting(roster, slots):
-        one = starter(entry, nfl, played, week=week, now=now)
+        one = starter(entry, nfl, played, week=week, now=now, unprojected=unprojected)
         if one is None:
             return None
         starters.append(one)

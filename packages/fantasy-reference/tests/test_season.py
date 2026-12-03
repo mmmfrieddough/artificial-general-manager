@@ -202,6 +202,27 @@ def test_a_period_in_play_is_centred_on_espn_s_live_projection() -> None:
     assert season.scores[(3, 1)].spread == typical_miss(EnginePosition.QB, 12.0)
 
 
+def test_a_starter_espn_projects_nothing_for_leaves_the_period_in_play_scored() -> None:
+    in_play = schedule(meeting(3, projected=111.0), meeting(4))
+    unprojected = (
+        Roster(team_id=1, entries=(roster_entry(QB, BACKUP),)),
+        rosters()[1],
+    )
+
+    season = build_season(
+        league=league(),
+        schedule=in_play,
+        teams=teams("One", "Two"),
+        rosters=unprojected,
+        figures=figures(),
+        nfl=nfl(),
+        live_games={GAME: 0.0},
+        now=KICKOFF + timedelta(hours=1),
+    )
+
+    assert season.scores[(3, 1)] == TeamScore(111.0, 0.0)
+
+
 def test_a_matchup_whose_games_are_over_is_decided_by_its_live_score() -> None:
     in_play = schedule(meeting(3, projected=111.0), meeting(4))
 

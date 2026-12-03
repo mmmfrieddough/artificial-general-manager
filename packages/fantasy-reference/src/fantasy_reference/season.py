@@ -198,7 +198,9 @@ def _live_spread(
     stand, and every later week of the period whole."""
     slots = league.roster.starting_slot_counts
     current = league.current_scoring_period
-    starters = lineup(roster, slots, nfl, played, week=current, now=now)
+    starters = lineup(
+        roster, slots, nfl, played, week=current, now=now, unprojected=0.0
+    )
     if starters is None:
         raise ValueError(
             f"a starter of team {roster.team_id} in the period in play"
@@ -213,7 +215,9 @@ def _live_spread(
             if _game(nfl, entry.player, week) is not None
             and (points := projections[week].get(entry.player.player_id, 0.0)) > 0
         )
-    return lineup_spread(starters)
+    # As in a week still to come, a starter projected for nothing adds no
+    # spread.
+    return lineup_spread(starter for starter in starters if starter.projection > 0)
 
 
 def build_season(
