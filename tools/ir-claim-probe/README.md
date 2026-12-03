@@ -6,6 +6,9 @@ the run? (`knowledge/espn-mechanics/evidence/contradictions.md` C-13.) A
 designation clearing inside that window cannot be arranged, so the probe keeps
 many claims standing over many occupants and waits for it to happen.
 
+It ran from November 24 to December 2, 2026 and caught two such claims, both
+executed. `docs/research/espn-rule-probes.md` §9 has them.
+
 ```bash
 python3 probe.py ir-claim-probe.sqlite3 --league <id> --once --act-now   # set up now, one poll
 python3 probe.py ir-claim-probe.sqlite3 --league <id>                    # poll every five minutes
@@ -72,11 +75,10 @@ WHERE c.process_date IS NOT NULL
 
 ## The league
 
-It runs in `AGM Test League 4`, whose 12 teams it rearranges daily. Its IR
-slot count was raised to three for the probe, and ESPN's article says it
-cannot be lowered in season. The league is held in the pool by a checkout kept for the purpose,
-`agm-worktrees/ir-claim-probe-league`, so no other checkout claims it while the
-probe runs; removing that checkout gives it back.
+It ran in `AGM Test League 4`, whose 12 teams it rearranged daily. Its IR slot
+count was raised to three for the probe, and ESPN's article says it cannot be
+lowered in season. While it ran, the league was held in the pool by a checkout
+kept for the purpose, so no other checkout claimed it.
 
 ## Running it as a service
 

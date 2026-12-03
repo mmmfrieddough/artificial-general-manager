@@ -1,7 +1,7 @@
 # ESPN Rules the Help Center Contradicts, Probed
 
 **Research date:** October 15 and 16, 2026, extended to November 1, 23 and
-24, 2026 (§6 to §8)
+24, 2026 (§6 to §8) and November 24 to December 2, 2026 (§9)
 **Status:** Dated observation. Not a specification, and it authorizes no
 feature.
 **Related:** #485, which this answers for C-02, C-03, C-08, C-10 and C-12 of
@@ -10,7 +10,7 @@ feature.
 acquisition type changes in an undrafted league and in preseason §1 carries
 into week 6; `docs/research/espn-draft-api.md` §5.3,
 whose draft list measurement §4 builds on, and OQ-DRAFT-05, which §4 answers;
-#525, the IR write that §6 to §8 inform.
+#525, the IR write that §6 to §8 inform; #577, which §9 answers.
 **Method:** Settings, roster moves and transactions POSTed to the ESPN Fantasy
 write host from the three test accounts, then read back through `mSettings`,
 `mRoster`, `mDraftDetail` and `kona_player_info`. Most of it ran against
@@ -23,14 +23,17 @@ changed was set back and read back. §6 to §8 ran against `AGM Test League 6`
 (league `2074324012`) and `AGM Test League 5` (league `1861307530`, four teams,
 drafted, one IR slot, a 16-player limit, `INDIVIDUAL_GAME` locks,
 `allowHealthyIRPlayer: false`, a 24-hour trade review), whose teams 1, 2, 3 and
-4 are the commissioner, manager, third and third accounts.
+4 are the commissioner, manager, third and third accounts. §9 ran in
+`AGM Test League 4` (league `490040603`, 12 teams, its IR slots raised to three
+for it), where `tools/ir-claim-probe` kept a claim standing on every team.
 
 **Scope:** whether the settings ESPN locks at the draft can change in season,
 which designations the IR slot admits, when a draft list stops being editable,
 and when a player dropped soon after his add returns to waivers; then what a
 lock and a full IR slot do to a move into it, what a player left in the slot
-after his designation clears stops his team doing, and whether a swap repairs
-it. §9 names what this leaves open.
+after his designation clears stops his team doing, whether a swap repairs it,
+and whether a claim outlasts its team's IR player turning healthy. §10 names
+what this leaves open.
 
 ## 1. The acquisition system changes in season, and so does the waiver period
 
@@ -452,7 +455,56 @@ with a `WAIVER` transaction of `executionType: CANCEL` naming it in
 - **A league manager's add takes a player off waivers at once**, where an
   owner's add of a player on waivers is refused as not a free agent.
 
-## 9. What this did not settle
+## 9. A claim outlasts its team's IR player turning healthy
+
+ESPN's two waiver articles disagree on a claim filed while the IR player was
+eligible, when he turns healthy before the run (C-13). The timing cannot be
+arranged, so from November 24 `tools/ir-claim-probe` kept every team in a
+12-team league holding three IR players designated `OUT` or `INJURY_RESERVE`,
+one open roster spot, and one waiver claim with no drop, filing a new claim each
+morning for every team with none pending and touching no team whose claim was
+still waiting. It read the rosters every five minutes, so each change to an IR
+player's designation is timed to that.
+
+**Observed: 41 claims, all executed, at five runs:** 12 at 03:30:33 on Wednesday
+November 25, 10 at 03:51:57 on Thursday, 6 at 03:11:37 on Friday, 1 at 03:56:05
+on Saturday, and 12 at 03:48:47 on Wednesday December 2. Each outcome is the
+`PROCESS` record ESPN's nightly task wrote naming the claim in
+`relatedTransactionId`. The last 12 had been filed on Thursday, Friday and
+Saturday for players whose games had started, who stay on waivers until the
+Wednesday after the week turns.
+
+**Observed: two of those 12 were decided with a healthy player in the team's IR
+slot.** All times Eastern:
+
+| Team | Claim filed | IR players then | What changed before the run | Outcome |
+|---|---|---|---|---|
+| 10 | Thu Nov 26, 06:02, for Tyler Higbee | Raheim Sanders, Andrei Iosivas and Jake Tonges, all `INJURY_RESERVE` | Sanders read `ACTIVE` from Sat Nov 28, 14:12. Iosivas read `QUESTIONABLE` from Sat 16:07 and `ACTIVE` from Sun Nov 29, 11:41 | `EXECUTED`, Wed Dec 2, 03:48:47 |
+| 11 | Fri Nov 27, 06:04, for Dameon Pierce | Elijah Arroyo and Jeremy McNichols, `INJURY_RESERVE`, and Tyler Badie, `QUESTIONABLE` | Badie read `ACTIVE` from Fri Nov 27, 13:41 | `EXECUTED`, Wed Dec 2, 03:48:47 |
+
+```json
+{"type": "WAIVER", "status": "EXECUTED", "executionType": "PROCESS",
+ "memberId": "NightlyLeagueUpdateTaskProcessor", "teamId": 10,
+ "scoringPeriodId": 13, "relatedTransactionId": "7202dac6-…",
+ "items": [{"playerId": 2573401, "type": "ADD", "toLineupSlotId": 20, …}]}
+```
+
+Sanders, Iosivas and Badie were still in their slots, still `ACTIVE`, at the
+last read before the run and at the first after it, and stayed there until the
+probe dropped them at 06:04 that morning. So the three had been healthy in an
+IR slot for between two and five days when the run reached their teams' claims,
+and both claims went through.
+
+**Derived.** The IR slot is checked when a claim is filed (§7, where a claim
+filed with a healthy player in the slot was refused at once) and not when it is
+processed. Of ESPN's two articles, "the claim will go through as normal" is the
+one that holds for a claim filed in time.
+
+**Untested:** a claim with a drop, a budget bid, and a league whose IR slots
+were not raised in season. Every claim here was a plain claim into an open
+roster spot under traditional waivers.
+
+## 10. What this did not settle
 
 - **The tiebreaker order after the first criterion (C-06).** It needs teams
   tied on record and on the first criterion, which a season produces.
@@ -460,5 +512,3 @@ with a `WAIVER` transaction of `executionType: CANCEL` naming it in
   weeks recorded over the days after them, which nothing here records.
 - **The sizes a Standard league is offered at (C-11).** Joining a public league
   is a flow in ESPN's interface, not a settings read.
-- **A claim filed before the IR player turned healthy.** ESPN says it goes
-  through; it needs a designation to clear between a claim and its run.
