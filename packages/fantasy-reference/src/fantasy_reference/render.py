@@ -753,7 +753,6 @@ def _matchup_block(
 def _season_block(
     outlook: SeasonOutlook,
     teams: Sequence[Team] | None,
-    league: League | None,
     installation: Installation,
 ) -> list[str]:
     lines = ["SEASON ODDS"]
@@ -776,7 +775,8 @@ def _season_block(
             " undecided is centred on ESPN's live projection for the lineup it"
             " has set, spread over what is left of its starters' games."
         )
-    byes = league is not None and bye_count(league.playoff_team_count) > 0
+    # Every simulated season hands out every bye the bracket has.
+    byes = any(team.bye for team in odds.teams)
     ranked = sorted(
         odds.teams, key=lambda team: (-team.title, -team.playoffs, team.team_id)
     )
@@ -1326,12 +1326,7 @@ def render(snapshot: Snapshot) -> str:
         )
     if snapshot.season is not None and snapshot.installation is not None:
         blocks.append(
-            _season_block(
-                snapshot.season,
-                snapshot.teams,
-                snapshot.league,
-                snapshot.installation,
-            )
+            _season_block(snapshot.season, snapshot.teams, snapshot.installation)
         )
     if snapshot.pending is not None:
         blocks.append(

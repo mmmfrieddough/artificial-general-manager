@@ -311,7 +311,7 @@ def pending(player_id: int) -> tuple[Transaction, ...]:
     )
 
 
-def _entry(slot: int, one: Player) -> RosterEntry:
+def roster_entry(slot: int, one: Player) -> RosterEntry:
     return RosterEntry(
         lineup_slot_id=slot,
         status="NORMAL",
@@ -344,10 +344,10 @@ def snapshot() -> Snapshot:
         roster=Roster(
             team_id=1,
             entries=(
-                _entry(BENCH, benched),
-                _entry(QB, starter),
-                _entry(DEFENCE, defence),
-                _entry(BENCH, spare),
+                roster_entry(BENCH, benched),
+                roster_entry(QB, starter),
+                roster_entry(DEFENCE, defence),
+                roster_entry(BENCH, spare),
             ),
         ),
         figures=figures(starter, benched, defence, spare),

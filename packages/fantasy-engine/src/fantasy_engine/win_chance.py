@@ -151,6 +151,12 @@ def _spread_left(starter: Starter) -> float:
     )
 
 
+def lineup_spread(starters: Iterable[Starter]) -> float:
+    """One lineup's spread over what is left of its starters' games, each
+    starter's miss taken as independent of the others'."""
+    return math.sqrt(fsum(_spread_left(starter) ** 2 for starter in starters))
+
+
 def _correlation(one: Starter, other: Starter) -> float:
     if one.club is None or other.club is None:
         return 0.0

@@ -7,7 +7,6 @@ period and team, so two seasons that differ in one input still share their luck
 everywhere else.
 """
 
-import math
 import random
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -16,7 +15,7 @@ from math import fsum
 
 from .byes import bye_count
 from .position import Position
-from .surprise import typical_miss
+from .win_chance import Starter, lineup_spread
 
 SEASON_ODDS_FORMULA_VERSION = "season-odds/1"
 
@@ -46,15 +45,11 @@ def lineup_score(starters: Iterable[tuple[Position, float]]) -> TeamScore:
     A starter projected for nothing adds no spread: ESPN projects nothing for a
     player with no game or one it does not expect to play.
     """
-    projections = [(position, points) for position, points in starters]
+    projected = list(starters)
     return TeamScore(
-        mean=fsum(points for _, points in projections),
-        spread=math.sqrt(
-            fsum(
-                typical_miss(position, points) ** 2
-                for position, points in projections
-                if points > 0
-            )
+        mean=fsum(points for _, points in projected),
+        spread=lineup_spread(
+            Starter(position, points) for position, points in projected if points > 0
         ),
     )
 
@@ -302,17 +297,17 @@ class _Simulation:
     def __init__(self, season: Season, *, seed: int) -> None:
         self._season = season
         self._seed = seed
-        self._teams = sorted(season.divisions)
-        self._index = {team: position for position, team in enumerate(self._teams)}
-        team_count = len(self._teams)
+        self.teams = sorted(season.divisions)
+        self._index = {team: position for position, team in enumerate(self.teams)}
+        team_count = len(self.teams)
         if not 1 <= season.playoff_teams <= team_count:
             raise ValueError(
                 f"a playoff field of {season.playoff_teams} from {team_count} teams"
             )
         if season.tiebreaker not in TIEBREAKERS:
             raise ValueError(f"'{season.tiebreaker}' is not a seeding tiebreaker")
-        self._byes = bye_count(season.playoff_teams)
-        size = season.playoff_teams + self._byes
+        self.byes = bye_count(season.playoff_teams)
+        size = season.playoff_teams + self.byes
         rounds = size.bit_length() - 1
         if len(season.playoff_periods) != rounds:
             raise ValueError(
@@ -323,9 +318,9 @@ class _Simulation:
         self._periods = sorted(
             {fixture.period for fixture in season.to_play} | set(season.playoff_periods)
         )
-        if season.seeds is not None and sorted(season.seeds) != self._teams:
+        if season.seeds is not None and sorted(season.seeds) != self.teams:
             raise ValueError("the seeds name a different set of teams")
-        self._divisions = [season.divisions[team] for team in self._teams]
+        self._divisions = [season.divisions[team] for team in self.teams]
         self._base = self._decided()
         self._decided_playoffs = {
             (result.period, frozenset((result.home, result.away))): result
@@ -333,7 +328,7 @@ class _Simulation:
         }
 
     def _decided(self) -> _Table:
-        count = len(self._teams)
+        count = len(self.teams)
         table = _Table(
             wins=[0.0] * count,
             games=[0] * count,
@@ -363,9 +358,9 @@ class _Simulation:
         luck = {
             (period, team): generator.gauss()
             for period in self._periods
-            for team in self._teams
+            for team in self.teams
         }
-        coins = [generator.random() for _ in self._teams]
+        coins = [generator.random() for _ in self.teams]
         return luck, coins
 
     def _score(
@@ -402,7 +397,7 @@ class _Simulation:
                     self._divisions[home] == self._divisions[away],
                 )
             order = _Seeding(table, self._divisions, self._season.tiebreaker, coins)
-            seeds = [self._teams[team] for team in order.order()]
+            seeds = [self.teams[team] for team in order.order()]
         return list(seeds), self._playoffs(seeds, luck)
 
     def _playoffs(
@@ -428,8 +423,9 @@ class _Simulation:
                 self._advance(period, one, other, rank, luck) for one, other in pairs
             ]
         (champion,) = alive
-        if champion is None:
-            raise ValueError("the bracket produced no champion")
+        # Every empty bracket slot is drawn against a seed, so a round never
+        # pairs two of them.
+        assert champion is not None
         return champion
 
     def _advance(
@@ -466,16 +462,15 @@ def season_odds(season: Season, *, runs: int, seed: int) -> SeasonOdds:
     if runs < 1:
         raise ValueError("at least one run")
     simulation = _Simulation(season, seed=seed)
-    teams = sorted(season.divisions)
+    teams = simulation.teams
     playoffs = dict.fromkeys(teams, 0)
     byes = dict.fromkeys(teams, 0)
     titles = dict.fromkeys(teams, 0)
-    bye_places = bye_count(season.playoff_teams)
     for run in range(runs):
         seeds, champion = simulation.run(run)
         for team in seeds[: season.playoff_teams]:
             playoffs[team] += 1
-        for team in seeds[:bye_places]:
+        for team in seeds[: simulation.byes]:
             byes[team] += 1
         titles[champion] += 1
     return SeasonOdds(
