@@ -1,9 +1,7 @@
 """Every team's chance of the playoffs, a bye and the title, from the league as
 this turn reads it.
 
-Each team starts its highest-projected lineup in every week still to come. A
-player ESPN projects nothing for scores nothing, which is what ESPN means by a
-bye, an exclusion, or a week it expects him to miss.
+Each team starts its highest-projected lineup in every week still to come.
 """
 
 from collections.abc import Mapping, Sequence
@@ -97,7 +95,8 @@ def started_games(
 
 
 def _result(matchup: Matchup, away: MatchupSide) -> Result:
-    """ESPN's verdict once it has settled a matchup, and the points before."""
+    """ESPN's winner once it has settled the matchup, and until then whoever
+    has more points."""
     home = matchup.home
     if matchup.settled and matchup.winner in _WINNERS:
         winner = _WINNERS[matchup.winner]

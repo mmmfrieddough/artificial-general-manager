@@ -2,9 +2,7 @@
 playing the rest of the season out many times.
 
 Each team's score for a matchup period is normal around what it is projected
-for. Every random number is fixed by what it is for, one simulated season,
-period and team, so two seasons that differ in one input still share their luck
-everywhere else.
+for.
 """
 
 import random
@@ -39,8 +37,7 @@ class TeamScore:
 
 
 def lineup_score(starters: Iterable[tuple[Position, float]]) -> TeamScore:
-    """A lineup's score from each starter's position and projection, the
-    starters' misses taken as independent.
+    """A lineup's score from each starter's position and projection.
 
     A starter projected for nothing adds no spread: ESPN projects nothing for a
     player with no game or one it does not expect to play.
@@ -352,8 +349,9 @@ class _Simulation:
         return table
 
     def _draws(self, run: int) -> tuple[dict[tuple[int, int], float], list[float]]:
-        """Every number one simulated season uses, drawn in the same order
-        whatever the inputs say, so each stays tied to its period and team."""
+        """Every number one simulated season uses, in an order set by the
+        periods and teams alone, so changing one team's score leaves every
+        other draw where it was."""
         generator = random.Random(f"{self._seed}/{run}")
         luck = {
             (period, team): generator.gauss()
@@ -447,7 +445,6 @@ class _Simulation:
         one_points = self._score(luck, period, one)
         other_points = self._score(luck, period, other)
         if one_points == other_points:
-            # A level playoff matchup goes to the higher seed.
             return higher
         return one if one_points > other_points else other
 
