@@ -3204,8 +3204,9 @@ def build_server(
         already passed, and a package this league does not permit are ESPN's
         to refuse, and that refusal is the only legality check on this path.
 
-        The offer stands until the other team answers it or ESPN expires it
-        48 hours after it is made.
+        The offer stands until the other team answers it or ESPN expires it:
+        48 hours after it is made, or at the league's trade deadline if that
+        comes first. A deadline moved later afterwards does not extend it.
         `espn_get_pending_transactions` carries the offer once it is filed,
         with the moment it lapses as `expires_at`.
 

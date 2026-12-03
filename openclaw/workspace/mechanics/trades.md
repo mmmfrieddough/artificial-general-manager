@@ -8,7 +8,9 @@ A trade moves players between two teams and passes through four states:
 expiry, or veto ending it at various points.
 
 The proposing manager selects players to receive and must give up at least one
-player in return. An unanswered offer is cancelled automatically, 48 hours after it was sent; leagues cannot change this.
+player in return. An unanswered offer is cancelled automatically, 48 hours after it was sent or at the trade deadline if that comes
+first. The expiry is fixed when the offer is made, so a deadline moved later
+afterwards does not extend it, and leagues cannot change the 48 hours.
 
 Acceptance does not complete a trade, and neither side can withdraw it once
 given; only a veto stops it. Acceptance also cancels the
@@ -32,9 +34,13 @@ The veto threshold is a league setting; read it from the league. Any team may vo
 two in the trade, and a veto from one of them counts toward the threshold. A team with several co-managers still gets one vote. An LM
 may raise or lower the threshold.
 
-The **trade deadline** ends trading for the season. After it passes, offers can
-neither be sent nor accepted; adds and drops through waivers and free agency
-continue unaffected.
+The **trade deadline** ends trading to the second. From then every trade write
+is refused with `TRAN_TRADE_DEADLINE_PASSED`: offers, acceptances, declines,
+withdrawals, votes, and the LM's vetoes, approvals and own trades. Adds, drops
+and filing waiver claims go on, and an LM can still add a player another team
+has dropped straight onto a team. Nothing in the
+league's reads marks trading as closed; only the deadline itself, against the
+clock, says so.
 
 A traded player goes straight into a **starting slot** his new team has open
 and he can fill, his own position's slot before the flex, and to the bench only
@@ -58,8 +64,13 @@ period elapses.
 | Trade Limit | No Trades, No Limit (default), or a specific number | Never locks |
 
 **No Trades** in an LM league leaves only the LM able to move players between
-teams. A team reaching a numeric trade limit may no longer propose
-or accept trades, but its waiver and free-agent activity is unaffected.
+teams; a limit of 0 refused an owner's offer. A team
+reaching a numeric trade limit may no longer propose or accept trades, but its
+waiver and free-agent activity is unaffected. A trade counts toward
+both teams' limits from the moment it is accepted, and a veto gives the count
+back. A team at its limit can neither send an offer nor have one of its own
+accepted, and is refused with `TRAN_TRADE_TRADE_LIMIT_EXCEEDED`; another team
+can still send it one.
 
 A settings change while a trade is pending does not apply to that trade: it is
 grandfathered to the settings in force when it was accepted.
@@ -79,13 +90,13 @@ grandfathered to the settings in force when it was accepted.
    trade opened it or it was already empty, or the bench where none is open.
    Several arriving are seated one at a time in the order the offer lists them.
 
-Around the deadline, trades must be **accepted**
-before the deadline, voting must be **finished** before it, and LM vetoes and
-upholds must be **executed** before it — while a trade accepted in time still
-**processes** normally afterwards. Where the review period would run
-past the deadline, the deadline is what ends the voting. For example, a trade
-accepted under a two-day review the day before the deadline has its voting
-closed at the deadline and processes on schedule the day after.
+Around the deadline, a trade must be **accepted** before it, and votes and the
+LM's vetoes and approvals must be cast before it. A trade accepted in time
+still **executes** around the end of its review, and once the deadline has
+passed nobody can stop it. Where the review period would
+run past the deadline, the deadline is what ends the voting. For example, a
+trade accepted under a two-day review the day before the deadline has its
+voting closed at the deadline and processes on schedule the day after.
 
 ## Legality and enforcement
 
@@ -119,8 +130,10 @@ members are expected to veto them (`MECH-COND`).
 - A trade reaching the veto threshold is cancelled immediately.
 - A declined trade notifies the proposer by email.
 - If an LM wants to act on a trade after the deadline has passed, the only
-  route is extending the deadline, which **cannot be reverted** to its
-  original value afterwards.
+  route is moving the deadline to a later time, which reopens trading for
+  everyone. A deadline can be set to any future moment, earlier or later than
+  the current one, but never to one already past, so a passed deadline
+  **cannot be restored**.
 
 ## Edge cases
 

@@ -833,6 +833,43 @@ sources:
       waivers, so no add could execute for an owner and the adds show only
       which check refused them. The accepted trade was vetoed.
 
+  - id: SRC-OBS-DEADLINE-20261202
+    title: "The trade deadline, offer expiry and a trade limit, in the project's private ESPN test leagues"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-02
+    revalidate: RM-01
+    retrieval: >-
+      Trade offers, acceptances, declines, withdrawals, votes, league manager
+      actions and settings writes POSTed from the three test accounts on
+      December 2, 2026 by scripts running unattended, across ESPN's default
+      deadline of 12:00 PM Eastern in three leagues and across two deadlines a
+      league manager set that evening in one, each answer timed and each
+      account's history read every five minutes; then a numeric trade limit.
+      `docs/research/espn-league-settings-probes.md` §1 to §4 hold them.
+    limitations: >-
+      Four- and ten-team leagues with 1- and 24-hour reviews. A 24-hour trade
+      accepted before the deadline and a waiver claim filed after it were due
+      the next morning, after this was written. A team at its trade limit
+      accepting an offer sent to it, and an LM dropping another team's player
+      after the deadline, were not tried.
+
+  - id: SRC-OBS-SLOTS-20261202
+    title: "Lineup slot ceilings and game start limits, in the project's private ESPN test leagues"
+    type: espn-api-observation
+    authority: tier-3-empirical-observation
+    accessed: 2026-12-02
+    revalidate: RM-01
+    retrieval: >-
+      Roster settings POSTed and read back on December 2, 2026: slot counts in
+      a drafted test league and in two undrafted leagues the commissioner
+      created and deleted, and per-slot game start limits in the drafted
+      league, with lineup moves made under them.
+      `docs/research/espn-league-settings-probes.md` §5 holds them.
+    limitations: >-
+      Slot counts were taken to 16 kickers and no further. What a game start
+      limit does to scoring needs a played week and was not seen.
+
   - id: SRC-OBS-DEFAULTS-20260901
     title: "ESPN league format defaults, read for every format served"
     type: espn-api-observation
