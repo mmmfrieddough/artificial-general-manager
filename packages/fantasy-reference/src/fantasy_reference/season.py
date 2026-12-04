@@ -40,7 +40,10 @@ from fantasy_state import Participation, espn_availability, espn_participation
 
 from .starters import POSITIONS, lineup, period_games, starting
 
-SEASON_RUNS = 10_000
+SEASON_RUNS = 2_000
+"""Sized so the calculation adds about half a second to a turn on a small
+two-core host while it runs inside the turn."""
+
 SEASON_SEED = 0
 """Fixed, so a turn and the next give the same odds when nothing changed."""
 
