@@ -4,7 +4,7 @@ title: Trades, review, veto, and deadlines
 topics: [trades, trade-review, veto, trade-deadline, trade-limit, pending-trades]
 applicability: ESPN Fantasy Football; review and veto settings are LM-configurable
 season: 2026
-last_verified: 2026-11-24
+last_verified: 2026-12-02
 evidence:
   - SRC-HC-115003850331
   - SRC-HC-115003850351
@@ -19,6 +19,7 @@ evidence:
   - SRC-HC-47090276933908
   - SRC-HC-47186990340372
   - SRC-HC-47191636761492
+  - SRC-OBS-DEADLINE-20261202
   - SRC-OBS-DEFAULTS-20260901
   - SRC-OBS-IRHEALTHY-20261123
   - SRC-OBS-IRSWAP-20261124
@@ -39,7 +40,9 @@ expiry, or veto ending it at various points.
 
 The proposing manager selects players to receive and must give up at least one
 player in return [TRAD-C02]. An unanswered offer is cancelled automatically
-[TRAD-C03], 48 hours after it was sent; leagues cannot change this
+[TRAD-C03], 48 hours after it was sent or at the trade deadline if that comes
+first. The expiry is fixed when the offer is made, so a deadline moved later
+afterwards does not extend it, and leagues cannot change the 48 hours
 [TRAD-C28 · observed].
 
 Acceptance does not complete a trade, and neither side can withdraw it once
@@ -67,9 +70,13 @@ two in the trade, and a veto from one of them counts toward the threshold
 [TRAD-C29 · observed]. A team with several co-managers still gets one vote. An LM
 may raise or lower the threshold [TRAD-C07].
 
-The **trade deadline** ends trading for the season. After it passes, offers can
-neither be sent nor accepted; adds and drops through waivers and free agency
-continue unaffected [TRAD-C08].
+The **trade deadline** ends trading to the second. From then every trade write
+is refused with `TRAN_TRADE_DEADLINE_PASSED`: offers, acceptances, declines,
+withdrawals, votes, and the LM's vetoes, approvals and own trades. Adds, drops
+and filing waiver claims go on, and an LM can still add a player another team
+has dropped straight onto a team [TRAD-C08 · observed]. Nothing in the
+league's reads marks trading as closed; only the deadline itself, against the
+clock, says so [TRAD-C37 · observed].
 
 A traded player goes straight into a **starting slot** his new team has open
 and he can fill, his own position's slot before the flex, and to the bench only
@@ -93,9 +100,13 @@ period elapses [TRAD-C10].
 | Trade Limit | No Trades, No Limit (default), or a specific number | Never locks [TRAD-C13] |
 
 **No Trades** in an LM league leaves only the LM able to move players between
-teams [TRAD-C13]. A team reaching a numeric trade limit may no longer propose
-or accept trades, but its waiver and free-agent activity is unaffected
-[TRAD-C13].
+teams [TRAD-C13]; a limit of 0 refused an owner's offer [TRAD-C38 · observed]. A team
+reaching a numeric trade limit may no longer propose or accept trades, but its
+waiver and free-agent activity is unaffected [TRAD-C13]. A trade counts toward
+both teams' limits from the moment it is accepted, and a veto gives the count
+back. A team at its limit can neither send an offer nor have one of its own
+accepted, and is refused with `TRAN_TRADE_TRADE_LIMIT_EXCEEDED`; another team
+can still send it one [TRAD-C38 · observed].
 
 A settings change while a trade is pending does not apply to that trade: it is
 grandfathered to the settings in force when it was accepted [TRAD-C14].
@@ -117,13 +128,14 @@ grandfathered to the settings in force when it was accepted [TRAD-C14].
    Several arriving are seated one at a time in the order the offer lists them
    [TRAD-C09 · observed].
 
-Around the deadline, trades must be **accepted**
-before the deadline, voting must be **finished** before it, and LM vetoes and
-upholds must be **executed** before it — while a trade accepted in time still
-**processes** normally afterwards [TRAD-C16]. Where the review period would run
-past the deadline, the deadline is what ends the voting. For example, a trade
-accepted under a two-day review the day before the deadline has its voting
-closed at the deadline and processes on schedule the day after [TRAD-C27].
+Around the deadline, a trade must be **accepted** before it, and votes and the
+LM's vetoes and approvals must be cast before it. A trade accepted in time
+still **executes** around the end of its review, and once the deadline has
+passed nobody can stop it [TRAD-C16 · observed]. Where the review period would
+run past the deadline, the deadline is what ends the voting. For example, a
+trade accepted under a two-day review the day before the deadline has its
+voting closed at the deadline and processes on schedule the day after
+[TRAD-C27 · observed].
 
 ## Legality and enforcement
 
@@ -158,8 +170,10 @@ members are expected to veto them (`MECH-COND`) [TRAD-C19].
 - A trade reaching the veto threshold is cancelled immediately [TRAD-C22].
 - A declined trade notifies the proposer by email [TRAD-C23].
 - If an LM wants to act on a trade after the deadline has passed, the only
-  route is extending the deadline, which **cannot be reverted** to its
-  original value afterwards [TRAD-C24].
+  route is moving the deadline to a later time, which reopens trading for
+  everyone. A deadline can be set to any future moment, earlier or later than
+  the current one, but never to one already past, so a passed deadline
+  **cannot be restored** [TRAD-C24 · observed].
 
 ## Edge cases
 
@@ -196,6 +210,16 @@ the run that ends it, and an offer made after every one of its players has
 kicked off [TRAD-C31 · observed]. See `evidence/observations.md`
 O-20 for offers made and accepted after kickoff [TRAD-C34 · observed].
 
+The deadline was staged in three test leagues at ESPN's default and in one at
+times its LM set, and a trade limit in one [TRAD-C08 · observed]
+[TRAD-C38 · observed]. Not observed: a 24-hour trade accepted before the
+deadline executing and a waiver claim filed after it processing, both due the
+next morning; whether a team at its trade limit can accept an offer another
+team sent it; and an LM dropping another team's player after the deadline.
+ESPN's trade task wrote the execution of 1-hour trades up to three minutes
+before their reviews ended, so whether a trade can take effect early is open. See
+`evidence/observations.md` O-26 and O-27.
+
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | TRAD-C01 | documented | SRC-HC-360000036731, SRC-HC-115003850391 | Trade states from proposal to processing. |
@@ -205,7 +229,7 @@ O-20 for offers made and accepted after kickoff [TRAD-C34 · observed].
 | TRAD-C05 | documented | SRC-HC-47191636761492 | Below-threshold or zero votes means the trade proceeds. |
 | TRAD-C06 | observed | SRC-HC-115003850351, SRC-HC-47191636761492, SRC-OBS-DEFAULTS-20260901 | ESPN's articles give 50% of uninvolved teams; its format defaults set 4 for both ten and eighteen teams. See `evidence/observations.md` O-07. |
 | TRAD-C07 | documented | SRC-HC-47191636761492, SRC-HC-360012409752 | LM-adjustable veto threshold; never locks. |
-| TRAD-C08 | documented | SRC-HC-115003850331, SRC-HC-47090276933908 | Deadline ends trading; waivers and free agency continue. |
+| TRAD-C08 | observed | SRC-HC-115003850331, SRC-HC-47090276933908, SRC-OBS-DEADLINE-20261202 | Every trade write was refused from the deadline's second, the LM's included; an owner's add and drop, a claim filed and an LM's add went through. |
 | TRAD-C09 | observed | SRC-HC-115003850351, SRC-OBS-TRADESLOTS-20261018 | ESPN's article says the bench; every arrival took an open starting slot he could fill, and the bench only where none was. |
 | TRAD-C10 | documented | SRC-HC-360000036731 | LM can push a trade through before review elapses. |
 | TRAD-C11 | documented | SRC-HC-47090276933908, SRC-HC-360012409752 | ESPN sets the Standard default; LM-adjustable; never locks. |
@@ -213,7 +237,7 @@ O-20 for offers made and accepted after kickoff [TRAD-C34 · observed].
 | TRAD-C13 | documented | SRC-HC-360000036751 | Trade-limit options and their effects. |
 | TRAD-C14 | documented | SRC-HC-115003850351 | Pending trades are grandfathered to the settings at acceptance. |
 | TRAD-C15 | documented | SRC-HC-115003850331 | Processing time is acceptance plus the review period. |
-| TRAD-C16 | documented | SRC-HC-115003850331, SRC-HC-47090276933908 | Deadline applies to acceptance, voting, and LM action; processing may follow. |
+| TRAD-C16 | observed | SRC-HC-115003850331, SRC-HC-47090276933908, SRC-OBS-DEADLINE-20261202 | Trades accepted before the deadline executed around their reviews' ends after it; votes and LM vetoes and approvals were refused after it. |
 | TRAD-C17 | documented | SRC-HC-115003850391 | Position limits apply to trades. |
 | TRAD-C18 | documented | SRC-HC-360029528571 | Pending imbalanced trades can block a waiver claim. |
 | TRAD-C19 | documented | SRC-HC-115003850391, SRC-HC-115003903111, SRC-HC-115003850351 | Severely unbalanced trades treated as collusion; Standard members expected to veto. |
@@ -221,11 +245,11 @@ O-20 for offers made and accepted after kickoff [TRAD-C34 · observed].
 | TRAD-C21 | documented | SRC-HC-47186990340372 | Trade counter increments for both teams; LM-adjustable. |
 | TRAD-C22 | documented | SRC-HC-115003850351 | Reaching the threshold cancels immediately. |
 | TRAD-C23 | documented | SRC-HC-360000036731 | Rejection emails the proposer. |
-| TRAD-C24 | documented | SRC-HC-115003850331 | Extending the deadline is irreversible. |
+| TRAD-C24 | observed | SRC-HC-115003850331, SRC-OBS-DEADLINE-20261202 | A passed deadline moved later reopened trading; any future moment was accepted, a past one refused. |
 | TRAD-C25 | documented | SRC-HC-115003850351, SRC-HC-360012530592 | LM final authority and visibility of the tally. |
 | TRAD-C26 | observed | SRC-HC-360000036731, SRC-OBS-DEFAULTS-20260901, SRC-OBS-TRADES-20261004 | The setting is an hours count and governs; a one-hour window processed after one hour. |
-| TRAD-C27 | documented | SRC-HC-115003850331 | A review window outrunning the deadline is cut short by it; processing still follows on schedule. |
-| TRAD-C28 | observed | SRC-OBS-TRADES-20261004 | Offers lapse 48 hours after they are sent; no setting carries the span. |
+| TRAD-C27 | observed | SRC-HC-115003850331, SRC-OBS-DEADLINE-20261202 | Voting closed at the deadline; 1-hour trades straddling it executed with `processDate` at their reviews' ends. |
+| TRAD-C28 | observed | SRC-OBS-TRADES-20261004, SRC-OBS-DEADLINE-20261202 | Offers lapse 48 hours after they are sent, or at the deadline in force then if sooner; no setting carries the span, and moving the deadline does not move it. |
 | TRAD-C29 | observed | SRC-HC-115003850351, SRC-HC-47191636761492, SRC-OBS-TRADES-20261004 | ESPN excludes the trade's own teams from voting; a party's veto was accepted and counted, in an LM league with a veto threshold of 1 or 2. |
 | TRAD-C30 | observed | SRC-OBS-TRADES-20261004 | An uphold vote is recorded, ends no review early and offsets no veto. |
 | TRAD-C31 | observed | SRC-OBS-TRADES-20261004, SRC-OBS-TRADEKICKOFF-20261020 | In season, a review outlasting a traded player's kickoff runs to the period's end. |
@@ -234,3 +258,5 @@ O-20 for offers made and accepted after kickoff [TRAD-C34 · observed].
 | TRAD-C34 | observed | SRC-OBS-TRADEKICKOFF-20261020 | An offer made or accepted after a traded player's kickoff, game in progress or finished, is accepted and waits for the period's end. |
 | TRAD-C35 | observed | SRC-OBS-IRHEALTHY-20261123, SRC-OBS-IRSWAP-20261124 | A team with an ineligible IR occupant was refused every offer and acceptance but offers sending him away; with him unlocked, an offer and an acceptance were refused the same way. |
 | TRAD-C36 | observed | SRC-OBS-IRHEALTHY-20261123, SRC-OBS-IRSWAP-20261124 | Acceptance cancelled the other pending offers sharing players with it, and the proposer's player in it was refused another offer until a veto ended it; the accepting team's player read `tradeLocked` but was not offered. |
+| TRAD-C37 | observed | SRC-OBS-DEADLINE-20261202 | No settings, status, team or player field changed at the deadline but the pending lists; players were not marked trade-locked. |
+| TRAD-C38 | observed | SRC-OBS-DEADLINE-20261202 | A trade counted from acceptance and a veto returned it; at the limit a team's offers and acceptances of its offers were refused, others' offers to it were not; a limit of 0 refused the one offer tried. |

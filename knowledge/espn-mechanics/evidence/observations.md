@@ -606,3 +606,48 @@ decided at five runs and every one executed. Two of the 12 decided on December
 2 belonged to teams whose IR players had lost their designations after the
 claim was filed, one of them five days before the run, and those two executed
 like the rest (IRIL-C23).
+
+---
+
+## O-26: The trade deadline, at ESPN's default and moved
+
+**Related claims:** `TRAD-C08`, `TRAD-C16`, `TRAD-C24`, `TRAD-C27`, `TRAD-C28`,
+`TRAD-C37` · **Source:** SRC-OBS-DEADLINE-20261202
+
+`docs/research/espn-league-settings-probes.md` §1 to §3 carry the writes. At
+ESPN's default deadline an acceptance at 11:59:55.8 went through and an offer
+and an acceptance at 12:00:00.0 and .4 were refused, and every kind of trade
+write after it drew the same refusal, the LM's included; an owner's add and
+drop, a claim filed and an LM's add did not (TRAD-C08). Trades accepted before
+it executed around the ends of their 1-hour reviews, written up to three
+minutes early (TRAD-C16, TRAD-C27). Offers made that morning
+expired at the deadline and were cancelled seven minutes after it; offers made
+under a deadline the LM later moved kept their first expiry (TRAD-C28). A
+passed deadline moved later reopened trading, any future moment was accepted
+and a past one refused (TRAD-C24), and nothing in the reads changed at the
+deadline (TRAD-C37).
+
+---
+
+## O-27: A trade limit
+
+**Related claims:** `TRAD-C13`, `TRAD-C38` · **Source:** SRC-OBS-DEADLINE-20261202
+
+`docs/research/espn-league-settings-probes.md` §4 carries the writes. A trade
+added to both teams' counters when it was accepted and a veto took it off.
+With a limit of five, a team holding five could not offer or have its own offer
+accepted, while another team's offer to it was accepted as pending; a limit of
+0 refused the one offer tried (TRAD-C38).
+
+---
+
+## O-28: Lineup slot ceilings and game start limits
+
+**Related claims:** `ROST-C20`, `LINE-C11` · **Source:** SRC-OBS-SLOTS-20261202
+
+`docs/research/espn-league-settings-probes.md` §5 carries the writes. In
+a league not yet drafted the kicker, D/ST, tight end and quarterback slots
+stopped at their positions' limits, and a raised kicker limit allowed 16 kicker
+slots; a drafted league refused added kicker and tight end slots (ROST-C20). A
+game start limit was stored as a stat and a value per slot, and refused no
+lineup move with nothing yet counted against it (LINE-C11).

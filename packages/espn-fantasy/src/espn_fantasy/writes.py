@@ -358,6 +358,11 @@ class TradeWriteRefusal(StrEnum):
     """ESPN's type for this names no part of the address, so the offer being
     named, the team and the league are all still candidates."""
 
+    DEADLINE_PASSED = auto()
+    """ESPN answers every trade write this way once the league's trade
+    deadline passes, a withdrawal, a decline and a league manager's veto
+    included."""
+
     UNCLASSIFIED = auto()
     """The type space for these writes is uncharacterized, so most refusals
     land here and ESPN's own message is what says why."""
@@ -367,6 +372,7 @@ _TRADE_REFUSAL_BY_TYPE = {
     "TRAN_ROSTER_POSITION_LIMIT_EXCEEDED": TradeWriteRefusal.ROSTER_LIMIT,
     "AUTH_UNAUTHORIZED_FOR_TEAM": TradeWriteRefusal.NOT_TEAM_OWNER,
     "GENERAL_NOT_FOUND": TradeWriteRefusal.NOT_FOUND,
+    "TRAN_TRADE_DEADLINE_PASSED": TradeWriteRefusal.DEADLINE_PASSED,
 }
 
 
