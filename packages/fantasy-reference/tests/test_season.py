@@ -129,13 +129,14 @@ def build(
     *,
     on: LeagueSchedule | None = None,
     reads: dict[int, PlayerRead] | None = None,
+    held: tuple[Roster, ...] | None = None,
     now: datetime = RUN_AT,
 ) -> Season:
     return build_season(
         league=league(),
         schedule=schedule() if on is None else on,
         teams=teams("One", "Two"),
-        rosters=rosters(),
+        rosters=rosters() if held is None else held,
         figures=figures() if reads is None else reads,
         nfl=nfl(),
         now=now,
@@ -193,6 +194,24 @@ def test_a_matchup_in_play_is_played_from_pregame_projections() -> None:
     assert [fixture.period for fixture in season.to_play] == [3, 4]
     # The backup's game has kicked off, locking him in the QB seat.
     assert season.scores[(3, 1)] == qb(12.0)
+
+
+def test_a_starter_espn_reports_locked_keeps_his_seat_before_kickoff() -> None:
+    first, second = rosters()
+    locked = Roster(
+        team_id=1,
+        entries=tuple(
+            replace(entry, player=replace(entry.player, lineup_locked=True))
+            if entry.player == BACKUP
+            else entry
+            for entry in first.entries
+        ),
+    )
+
+    season = build(held=(locked, second))
+
+    assert season.scores[(3, 1)] == qb(12.0)
+    assert season.scores[(4, 1)] == qb(20.0)
 
 
 def test_a_settled_period_is_not_played_out_again() -> None:

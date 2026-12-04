@@ -671,6 +671,9 @@ Responsibilities:
 - repository interfaces injected into `espn-fantasy` and `fantasy-data`;
 - read paths for Events, reference preparation, and the data MCP composition
   roots.
+- ESPN's records in the engine's terms, such as a player's position and the
+  game his lock is read from, so the reference and Fantasy Tools decide lineups
+  from the same reading.
 
 It does not fetch providers, expose model-facing schemas, choose prompt
 content, or perform fantasy calculations. SQLite is the initial deployment
@@ -724,6 +727,7 @@ espn-fantasy-mcp ──imports──> espn-fantasy + fantasy-state composition
 fantasy-data-mcp ───imports──> fantasy-data + fantasy-state composition
 fantasy-tools-mcp ─imports──> fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
+fantasy-state ────imports──> espn-fantasy + fantasy-engine (its types)
 fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
                               + fantasy-engine
 every service ─────imports──> fantasy-telemetry

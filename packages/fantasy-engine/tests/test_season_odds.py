@@ -13,6 +13,7 @@ from fantasy_engine import (
     Position,
     Result,
     Season,
+    Starter,
     TeamScore,
     Winner,
     lineup_score,
@@ -283,8 +284,30 @@ def test_a_bracket_the_playoff_periods_do_not_fit_is_refused() -> None:
 
 
 def test_a_lineup_s_spread_leaves_out_a_starter_projected_for_nothing() -> None:
-    with_zero = lineup_score([(Position.QB, 20.0), (Position.WR, 0.0)])
-    without = lineup_score([(Position.QB, 20.0)])
+    with_zero = lineup_score([[Starter(Position.QB, 20.0), Starter(Position.WR, 0.0)]])
+    without = lineup_score([[Starter(Position.QB, 20.0)]])
 
     assert with_zero == without
     assert with_zero.mean == 20.0
+
+
+QUARTERBACK = Starter(Position.QB, 20.0, club=1, facing=2)
+RECEIVER = Starter(Position.WR, 15.0, club=1, facing=2)
+
+
+def test_teammates_in_one_game_widen_a_lineup_s_spread() -> None:
+    stacked = lineup_score([[QUARTERBACK, RECEIVER]])
+    apart = lineup_score([[QUARTERBACK, replace(RECEIVER, club=3, facing=4)]])
+
+    assert stacked.mean == apart.mean == 35.0
+    assert stacked.spread > apart.spread
+
+
+def test_the_same_clubs_in_two_weeks_are_two_games() -> None:
+    two_weeks = lineup_score([[QUARTERBACK], [RECEIVER]])
+
+    assert two_weeks.spread == pytest.approx(
+        math.hypot(
+            lineup_score([[QUARTERBACK]]).spread, lineup_score([[RECEIVER]]).spread
+        )
+    )

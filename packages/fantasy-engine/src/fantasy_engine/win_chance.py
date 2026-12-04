@@ -151,12 +151,6 @@ def _spread_left(starter: Starter) -> float:
     )
 
 
-def lineup_spread(starters: Iterable[Starter]) -> float:
-    """One lineup's spread over what is left of its starters' games, each
-    starter's miss taken as independent of the others'."""
-    return math.sqrt(fsum(_spread_left(starter) ** 2 for starter in starters))
-
-
 def _correlation(one: Starter, other: Starter) -> float:
     if one.club is None or other.club is None:
         return 0.0
@@ -168,6 +162,31 @@ def _correlation(one: Starter, other: Starter) -> float:
         return 0.0
     key = (frozenset({one.position, other.position}), relation)
     return SAME_GAME_CORRELATION.get(key, 0.0)
+
+
+def _spread(signed: Sequence[tuple[float, Starter]]) -> float:
+    """The spread of a sum of starters' scores, each added or taken away by its
+    sign, from their own spreads and the covariance of those in one NFL game."""
+    spreads = [_spread_left(starter) for _, starter in signed]
+    variance = fsum(spread * spread for spread in spreads)
+    for i, (sign, one) in enumerate(signed):
+        for j in range(i + 1, len(signed)):
+            other_sign, other = signed[j]
+            variance += (
+                2.0
+                * sign
+                * other_sign
+                * _correlation(one, other)
+                * spreads[i]
+                * spreads[j]
+            )
+    return math.sqrt(max(variance, 0.0))
+
+
+def lineup_spread(starters: Iterable[Starter]) -> float:
+    """One lineup's spread over what is left of its starters' games, which must
+    all fall in one period: the same clubs in two weeks are two games."""
+    return _spread([(1.0, starter) for starter in starters])
 
 
 def win_chance(
@@ -184,24 +203,10 @@ def win_chance(
     `projected_points` over the lineup where it does not. The starters are
     what the spread is read from.
     """
-    signed = [(1.0, starter) for starter in side] + [
-        (-1.0, starter) for starter in opponent
-    ]
-    spreads = [_spread_left(starter) for _, starter in signed]
-    variance = fsum(spread * spread for spread in spreads)
-    for i, (sign, one) in enumerate(signed):
-        for j in range(i + 1, len(signed)):
-            other_sign, other = signed[j]
-            variance += (
-                2.0
-                * sign
-                * other_sign
-                * _correlation(one, other)
-                * spreads[i]
-                * spreads[j]
-            )
     margin = side_points - opponent_points
-    spread = math.sqrt(max(variance, 0.0))
+    spread = _spread(
+        [(1.0, starter) for starter in side] + [(-1.0, starter) for starter in opponent]
+    )
     if spread == 0.0:
         chance = 1.0 if margin > 0.0 else 0.0
     else:

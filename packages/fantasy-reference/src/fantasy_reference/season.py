@@ -20,24 +20,27 @@ from espn_fantasy import (
     PlayerRead,
     Roster,
     Team,
-    TeamWeekKind,
 )
 from fantasy_engine import (
     Fixture,
     LineupCandidate,
-    PlayerGame,
     Position,
     Result,
     Season,
     SeasonOdds,
+    Starter,
     TeamScore,
     Winner,
     lineup_score,
     optimize_current_lineup,
 )
-from fantasy_state import Participation, espn_availability, espn_participation
-
-from .positions import POSITIONS
+from fantasy_state import (
+    POSITIONS,
+    Participation,
+    espn_availability,
+    espn_participation,
+    player_game,
+)
 
 SEASON_RUNS = 2_000
 """Sized so the calculation adds about half a second to a turn on a small
@@ -129,15 +132,6 @@ def _roster_projections(rosters: Sequence[Roster]) -> dict[int, float]:
     }
 
 
-def _game(nfl: NflSeasonSchedule, player: Player, week: int) -> PlayerGame | None:
-    team_week = nfl.team_week(player.pro_team_id, week)
-    if team_week.kind in (TeamWeekKind.BYE, TeamWeekKind.NO_CLUB):
-        return None
-    return PlayerGame(
-        kickoff=None if team_week.game is None else team_week.game.kickoff
-    )
-
-
 def _best_lineup(
     roster: Roster,
     projections: Mapping[int, float],
@@ -146,18 +140,23 @@ def _best_lineup(
     league: League,
     week: int,
     now: datetime,
-) -> list[tuple[Position, float]]:
-    """Each starter of the highest-projected lineup and his projection."""
+) -> list[Starter]:
+    """The starters of the highest-projected lineup, before kickoff."""
     players = {entry.player.player_id: entry.player for entry in roster.entries}
-    # A designation speaks to this week's game, and a later week ESPN expects
-    # him to miss already carries no projection.
+    # A designation and ESPN's lock flag speak to this week, and a later week
+    # ESPN expects him to miss already carries no projection.
     current = week == league.current_scoring_period
-    candidates = [
-        LineupCandidate(
+    candidates = {
+        entry.player.player_id: LineupCandidate(
             player_id=entry.player.player_id,
             eligible_slots=frozenset(entry.player.eligible_slots),
             slot=entry.lineup_slot_id,
-            game=_game(nfl, entry.player, week),
+            game=player_game(
+                nfl,
+                entry.player,
+                scoring_period=week,
+                locked=current and entry.player.lineup_locked,
+            ),
             projection=projections.get(entry.player.player_id, 0.0),
             ruled_out=current
             and espn_participation(
@@ -166,17 +165,28 @@ def _best_lineup(
             is Participation.EXCLUDED,
         )
         for entry in roster.entries
-    ]
+    }
     best = optimize_current_lineup(
-        candidates, starting_slots=league.roster.starting_slot_counts, now=now
+        list(candidates.values()),
+        starting_slots=league.roster.starting_slot_counts,
+        now=now,
     )
-    return [
-        (
-            _position(players[placement.player_id]),
-            projections.get(placement.player_id, 0.0),
+    starters = []
+    for placement in best.placements:
+        player = players[placement.player_id]
+        candidate = candidates[placement.player_id]
+        game = nfl.team_week(player.pro_team_id, week).game
+        # As the optimizer scores him: nothing without a game or once ruled out.
+        plays = candidate.game is not None and not candidate.ruled_out
+        starters.append(
+            Starter(
+                _position(player),
+                projections.get(player.player_id, 0.0) if plays else 0.0,
+                club=None if game is None else player.pro_team_id,
+                facing=None if game is None else game.opponent_of(player.pro_team_id),
+            )
         )
-        for placement in best.placements
-    ]
+    return starters
 
 
 def build_season(
@@ -230,9 +240,7 @@ def build_season(
             continue
         for team in teams:
             scores[(period, team.team_id)] = lineup_score(
-                starter
-                for week in schedule.scoring_periods[period]
-                for starter in _best_lineup(
+                _best_lineup(
                     by_team[team.team_id],
                     projections.get(week, {}),
                     nfl,
@@ -240,6 +248,7 @@ def build_season(
                     week=week,
                     now=now,
                 )
+                for week in schedule.scoring_periods[period]
             )
 
     # ESPN updates the seeding in the nightly run that settles matchups, so

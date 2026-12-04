@@ -122,12 +122,14 @@ from fantasy_engine.sit_chance import sit_chance
 from fantasy_engine.week_targets import find_week_targets
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
+    POSITIONS,
     EspnPlayerStatus,
     Installation,
     Participation,
     espn_availability,
     espn_participation,
     open_espn_cache,
+    player_game,
     read_credentials,
     read_installation,
 )
@@ -137,17 +139,6 @@ from mcp.server.mcpserver import MCPServer
 SERVICE = "fantasy-tools-mcp"
 
 _logger = logging.getLogger(__name__)
-
-BOARD_POSITIONS = {
-    1: Position.QB,
-    2: Position.RB,
-    3: Position.WR,
-    4: Position.TE,
-    5: Position.K,
-    16: Position.DST,
-}
-"""ESPN's `defaultPositionId`, which is a different space from the lineup slot
-ids beside it. A position outside this is one the board does not rank."""
 
 QUARTERBACK_SLOT = 0
 QUARTERBACK_POSITION = 1
@@ -846,7 +837,7 @@ def _starter(
     now: datetime,
 ) -> Starter | None:
     player = figures.player
-    position = BOARD_POSITIONS.get(player.default_position_id)
+    position = POSITIONS.get(player.default_position_id)
     team_week = nfl.team_week(player.pro_team_id, week)
     if position is None or team_week.kind is TeamWeekKind.UNKNOWN:
         return None
@@ -901,7 +892,7 @@ def _bench_candidate(
         player_id=player.player_id,
         eligible_slots=frozenset(player.eligible_slots),
         slot=BENCH_SLOT,
-        game=_game_for(
+        game=player_game(
             schedule,
             player,
             scoring_period=scoring_period,
@@ -1086,31 +1077,6 @@ def _refuse_unsupported(league: League) -> None:
     )
 
 
-def _game_for(
-    schedule: NflSeasonSchedule,
-    player: Player,
-    *,
-    scoring_period: int,
-    locked: bool,
-) -> PlayerGame | None:
-    """The game this player's lock is read from, or nothing on a bye.
-
-    A week the schedule has not published is not a bye: it carries no kickoff,
-    which reads as movable now at an hour nobody can state yet. `locked` is the
-    platform's own flag for the action being taken, which ESPN reports
-    separately for a lineup change and for a roster move.
-
-    A player ESPN lists under no NFL club has no kickoff either.
-    """
-    week = schedule.team_week(player.pro_team_id, scoring_period)
-    if week.kind in (TeamWeekKind.BYE, TeamWeekKind.NO_CLUB):
-        return None
-    return PlayerGame(
-        kickoff=None if week.game is None else week.game.kickoff,
-        reported_locked=locked,
-    )
-
-
 def _horizon_games(
     schedule: NflSeasonSchedule,
     player: Player,
@@ -1128,7 +1094,7 @@ def _horizon_games(
     for period in periods:
         if schedule.team_week(player.pro_team_id, period).kind is TeamWeekKind.UNKNOWN:
             continue
-        games[period] = _game_for(
+        games[period] = player_game(
             schedule,
             player,
             scoring_period=period,
@@ -1173,7 +1139,7 @@ def _coverage_player(
 ) -> CoveragePlayer | None:
     """One player as the weeks ahead find him, and nothing where the league
     fields no position he plays: the grid counts nobody there either."""
-    position = BOARD_POSITIONS.get(player.default_position_id)
+    position = POSITIONS.get(player.default_position_id)
     if position is None:
         return None
     return CoveragePlayer(
@@ -1238,7 +1204,7 @@ def _available_pool(
     """
     available = []
     for player in pool:
-        position = BOARD_POSITIONS.get(player.default_position_id)
+        position = POSITIONS.get(player.default_position_id)
         line = player.pregame_projection(season=season, scoring_period=scoring_period)
         if (
             position is None
@@ -1287,7 +1253,7 @@ def _scored_players(
             projected.setdefault(player.player_id, {})[period] = line.points
     scored = []
     for player in players:
-        position = BOARD_POSITIONS.get(player.default_position_id)
+        position = POSITIONS.get(player.default_position_id)
         raw = {} if position is None else projected.get(player.player_id, {})
         rate = 0.0 if position is None else availability_rate(position)
         scored.append(
@@ -1637,7 +1603,7 @@ def build_server(
     def board_of(league: League, pool: Sequence[Player], rounds: int) -> ValueBoard:
         candidates = []
         for player in pool:
-            position = BOARD_POSITIONS.get(player.default_position_id)
+            position = POSITIONS.get(player.default_position_id)
             projection = player.season_projection(season=league.season)
             if position is None or projection is None or projection.points is None:
                 continue
@@ -1788,7 +1754,7 @@ def build_server(
                     player_id=entry.player.player_id,
                     eligible_slots=frozenset(entry.player.eligible_slots),
                     slot=entry.lineup_slot_id,
-                    game=_game_for(
+                    game=player_game(
                         schedule,
                         entry.player,
                         scoring_period=period,
@@ -1852,7 +1818,7 @@ def build_server(
                 TransactionPlayer(
                     player_id=player_id,
                     holding=holding(found[player_id]),
-                    game=_game_for(
+                    game=player_game(
                         schedule,
                         found[player_id],
                         scoring_period=period,
@@ -1952,7 +1918,7 @@ def build_server(
             return TradedPlayer(
                 player_id=player_id,
                 held_by=team_id,
-                game=_game_for(
+                game=player_game(
                     schedule,
                     player,
                     scoring_period=period,
@@ -2191,7 +2157,7 @@ def build_server(
             teams=teams,
             games={
                 roster.team_id: {
-                    entry.player.player_id: _game_for(
+                    entry.player.player_id: player_game(
                         schedule,
                         entry.player,
                         scoring_period=period,

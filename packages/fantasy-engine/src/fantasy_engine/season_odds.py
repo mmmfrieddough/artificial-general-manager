@@ -10,12 +10,11 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 from itertools import groupby
-from math import fsum
+from math import fsum, sqrt
 from statistics import NormalDist
 
 from .byes import bye_count
-from .position import Position
-from .win_chance import Starter, lineup_spread
+from .win_chance import Starter, lineup_spread, projected_points
 
 SEASON_ODDS_FORMULA_VERSION = "season-odds/1"
 
@@ -40,19 +39,23 @@ class TeamScore:
     """One standard deviation around `mean`."""
 
 
-def lineup_score(starters: Iterable[tuple[Position, float]]) -> TeamScore:
-    """A lineup's score from each starter's position and projection.
+def lineup_score(weeks: Iterable[Iterable[Starter]]) -> TeamScore:
+    """A team's score over a matchup period, from its starters in each week of
+    it. Weeks miss independently of one another.
 
     A starter projected for nothing adds no spread: ESPN projects nothing for a
     player with no game or one it does not expect to play.
     """
-    projected = list(starters)
-    return TeamScore(
-        mean=fsum(points for _, points in projected),
-        spread=lineup_spread(
-            Starter(position, points) for position, points in projected if points > 0
-        ),
-    )
+    means: list[float] = []
+    variances: list[float] = []
+    for week in weeks:
+        starters = list(week)
+        means.append(projected_points(starters))
+        spread = lineup_spread(
+            starter for starter in starters if starter.projection > 0
+        )
+        variances.append(spread * spread)
+    return TeamScore(mean=fsum(means), spread=sqrt(fsum(variances)))
 
 
 class Winner(Enum):

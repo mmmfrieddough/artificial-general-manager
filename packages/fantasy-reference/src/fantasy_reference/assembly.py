@@ -71,6 +71,7 @@ from fantasy_engine import (
 )
 from fantasy_state import (
     CACHE_LIFETIME,
+    POSITIONS,
     Installation,
     Participation,
     SqliteProjectionObservations,
@@ -78,7 +79,6 @@ from fantasy_state import (
     espn_participation,
 )
 
-from .positions import POSITIONS
 from .season import (
     SEASON_RUNS,
     SEASON_SEED,
