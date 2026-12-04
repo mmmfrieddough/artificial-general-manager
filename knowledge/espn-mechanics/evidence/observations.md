@@ -1,7 +1,7 @@
 # Recorded observations
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18, October 20, November 1, November 23 and November 24, 2026 ·
+**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18, October 20, November 1, November 23, November 24 and December 2, 2026 ·
 **Applicability:** 2026 NFL season
 
 How the handbook's claims were reached. O-01 to O-06 describe the published
@@ -592,3 +592,17 @@ one transaction executed (IRIL-C20). Seconds later the team's claim and offer
 were accepted, and so was its acceptance of an offer made to it while the
 roster was invalid; after that acceptance the players on both sides read
 trade-locked (TRAD-C36).
+
+---
+
+## O-25: Claims decided with a healthy player in the IR slot
+
+**Related claims:** `IRIL-C23` · **Source:** SRC-OBS-IRCLAIM-20261202
+
+`docs/research/espn-rule-probes.md` §9 carries the claims. A probe kept all 12
+teams of a test league holding three IR players designated out or injured
+reserve and one claim with no drop, from November 24. Forty-one claims were
+decided at five runs and every one executed. Two of the 12 decided on December
+2 belonged to teams whose IR players had lost their designations after the
+claim was filed, one of them five days before the run, and those two executed
+like the rest (IRIL-C23).
