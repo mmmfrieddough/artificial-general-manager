@@ -3347,7 +3347,6 @@ def build_server(
             capacity=reads.capacity,
             review=reads.review,
             now=reads.coverage.now,
-            trades_close=reads.trades_close,
         )
         _logger.info(
             "trade packages searched",
@@ -3380,7 +3379,7 @@ def build_server(
             weeks=reads.coverage.periods,
             locked_out=found.locked_out,
             truncated=found.truncated,
-            past_deadline=found.past_deadline,
+            past_deadline=reads.trades_close <= reads.coverage.now,
         )
 
     @server.tool()

@@ -30,9 +30,6 @@ EASTERN = ZoneInfo("America/New_York")
 SUNDAY = datetime(2026, 9, 13, 13, 0, tzinfo=EASTERN)
 NEXT_SUNDAY = datetime(2026, 9, 20, 13, 0, tzinfo=EASTERN)
 FRIDAY = datetime(2026, 9, 11, 12, 0, tzinfo=EASTERN)
-NOVEMBER = datetime(2026, 11, 24, 12, 0, tzinfo=EASTERN)
-"""The league's trade deadline."""
-
 QB_SLOT, RB_SLOT, WR_SLOT, FLEX, BENCH = 0, 2, 4, 23, 20
 STARTING = {QB_SLOT: 1, RB_SLOT: 1, WR_SLOT: 1, FLEX: 1}
 CAPACITY = 6
@@ -143,7 +140,6 @@ def search(
     locked: frozenset[int] = frozenset(),
     now: datetime = FRIDAY,
     review: timedelta = timedelta(hours=24),
-    trades_close: datetime = NOVEMBER,
 ) -> PackageSearch:
     rosters = mine + theirs
     coverage = tuple(covering(player) for player in rosters)
@@ -161,7 +157,6 @@ def search(
         capacity=CAPACITY,
         review=review,
         now=now,
-        trades_close=trades_close,
         bounds=bounds,
     )
 
@@ -252,16 +247,6 @@ def test_a_review_outlasting_the_kickoffs_leaves_nothing_to_offer_this_week() ->
 
     assert found.packages == ()
     assert found.locked_out == len(DEEP_ROSTER)
-
-
-def test_a_league_past_its_deadline_is_still_searched_and_says_so() -> None:
-    found = search(trades_close=FRIDAY)
-    open_league = search()
-
-    assert found.past_deadline
-    assert not open_league.past_deadline
-    assert found.packages
-    assert found.packages == open_league.packages
 
 
 def test_the_bounds_that_bit_are_reported_rather_than_left_out() -> None:

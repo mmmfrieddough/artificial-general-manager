@@ -10,13 +10,12 @@ can stand its full 48 hours and still clear review before the main kickoff. It
 names the trade deadline among the instants a job may be timed from, but the
 procedure timed nothing from it.
 
-The 2026 deadline showed what that leaves. ESPN refuses every trade write from
+ESPN refuses every trade write from
 the deadline to the second, and an offer made before it expires at the deadline
 when that comes first (`docs/research/espn-league-settings-probes.md`). In 2026
 ESPN's default deadline fell at noon Eastern on the Wednesday of week 13, so
 that week's own search, timed back from Sunday's kickoff, landed after it under
-any review window shorter than two days. Nothing
-aimed at the last window, and the searches carried on weekly to the end of the
+any review window of two days or shorter. Nothing aimed at the last window, and the searches carried on weekly to the end of the
 season. One installation's search the day after the deadline read the settings,
 saw the deadline had passed, and ended quietly: harmless, but a turn spent on an
 occasion that no longer existed.

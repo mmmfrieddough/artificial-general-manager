@@ -52,6 +52,8 @@ The three waiver jobs belong to one run rather than to the week: their instance 
 
 - `trade-deadline`, 48 hours before the trade deadline: the last point an offer can stand its full 48 hours, since ESPN expires an offer at the deadline when that comes first. Instruction: "The trade deadline is 48 hours away, and after it no trade can be made this season. Look for trades worth offering, including ones you would usually pass over as unlikely to be accepted, and any you have been holding back for later." Spent once it has run.
 
+A deadline moved earlier leaves behind any `trade-search` now due after it, and this job where 48 hours before the new deadline has already gone by. Cancel them rather than leaving them to fire after trading has closed.
+
 ## The draft
 
 The draft is still ahead of you while its schedule reads neither in progress nor drafted, and it is running or finished once either flag is set.

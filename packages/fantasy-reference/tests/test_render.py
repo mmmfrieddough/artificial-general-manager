@@ -1181,12 +1181,9 @@ def test_a_trade_deadline_still_ahead_names_its_day() -> None:
 
 
 def test_a_trade_deadline_behind_the_turn_says_it_has_passed() -> None:
-    closed = league()
-    closed = replace(
-        closed,
-        trade=replace(closed.trade, deadline=sample_league.RUN_AT - timedelta(hours=1)),
-    )
-    text = render(replace(snapshot(), league=closed))
+    reviewed = league()
+    closed = replace(reviewed.trade, deadline=RUN_AT - timedelta(hours=1))
+    text = render(replace(snapshot(), league=replace(reviewed, trade=closed)))
 
     assert "Trade deadline: passed 09-24 12:30" in _section(text, "LEAGUE").splitlines()
 
