@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from enum import Enum
 from itertools import groupby
 from math import fsum
+from statistics import NormalDist
 
 from .byes import bye_count
 from .position import Position
@@ -22,6 +23,8 @@ HEAD_TO_HEAD = "H2H_RECORD"
 POINTS_FOR = "TOTAL_POINTS_SCORED"
 DIVISION_RECORD = "INTRA_DIVISION_RECORD"
 POINTS_AGAINST = "TOTAL_POINTS_AGAINST"
+
+_NORMAL = NormalDist()
 
 TIEBREAKERS = (HEAD_TO_HEAD, POINTS_FOR, DIVISION_RECORD, POINTS_AGAINST)
 """ESPN's tokens for the seeding tiebreakers a league can pick first, in the
@@ -394,8 +397,8 @@ class _Simulation:
         periods and teams alone, so changing one team's score leaves every
         other draw where it was."""
         generator = random.Random(f"{self._seed}/{run}")
-        gauss = generator.gauss
-        luck = [gauss() for _ in range(self._draw_count)]
+        uniform, normal = generator.random, _NORMAL.inv_cdf
+        luck = [normal(uniform()) for _ in range(self._draw_count)]
         coins = [generator.random() for _ in self.teams]
         return luck, coins
 
