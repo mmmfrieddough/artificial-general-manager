@@ -31,6 +31,11 @@ yet, so a statement here says what the model is to do, not what it does now.
   the rest come from each league's settings, and nothing is sized for one
   league. An option that takes real work and would probably go unused is
   decided case by case; bidding waivers are out of scope.
+- Whatever the model takes on unchecked gets an issue in the milestone when it
+  is introduced: a figure from earlier research, a placeholder, or a
+  simplification. Earlier research often came from quick sessions whose results
+  nothing depended on, so each figure is verified before the model's answers
+  rest on it.
 
 ## Missing projections and availability
 

@@ -2,10 +2,13 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import Any, Literal, cast, get_args
 
 from .players import StatLine, weekly_projection, weekly_result
 from .teams import WinLoss
+
+Decision = Literal["HOME", "AWAY", "TIE"]
+_DECISIONS = frozenset(get_args(Decision))
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +48,12 @@ class Matchup:
     @property
     def settled(self) -> bool:
         return self.winner != "UNDECIDED"
+
+    @property
+    def decision(self) -> Decision | None:
+        """Which side ESPN gave the matchup to, or a tie; nothing while it is
+        undecided or where ESPN's token is none of those."""
+        return cast(Decision, self.winner) if self.winner in _DECISIONS else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,7 +142,8 @@ class LeagueSchedule:
         """
         records: dict[int, WinLoss] = {}
         for matchup in self.regular_season().matchups:
-            if matchup.away is None or matchup.winner not in ("HOME", "AWAY", "TIE"):
+            decision = matchup.decision
+            if matchup.away is None or decision is None:
                 continue
             if matchup.home.team_id == team_id:
                 side, opponent = "HOME", matchup.away.team_id
@@ -142,9 +152,9 @@ class LeagueSchedule:
             else:
                 continue
             record = records.get(opponent, WinLoss())
-            if matchup.winner == "TIE":
+            if decision == "TIE":
                 record = replace(record, ties=record.ties + 1)
-            elif matchup.winner == side:
+            elif decision == side:
                 record = replace(record, wins=record.wins + 1)
             else:
                 record = replace(record, losses=record.losses + 1)

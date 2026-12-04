@@ -1,7 +1,9 @@
 """Every team's chance of the playoffs, a bye and the title, from the league as
 this turn reads it.
 
-Each team starts its highest-projected lineup in every week still to come.
+Each team starts its highest-projected lineup in every week still to come. A
+matchup counts once ESPN settles it, and until then is played out from pregame
+projections, whatever has been scored in it so far.
 """
 
 from collections.abc import Mapping, Sequence
@@ -13,7 +15,6 @@ from espn_fantasy import (
     LeagueSchedule,
     Matchup,
     MatchupSide,
-    NflGame,
     NflSeasonSchedule,
     Player,
     PlayerRead,
@@ -29,16 +30,14 @@ from fantasy_engine import (
     Result,
     Season,
     SeasonOdds,
-    Starter,
     TeamScore,
     Winner,
     lineup_score,
-    lineup_spread,
     optimize_current_lineup,
 )
 from fantasy_state import Participation, espn_availability, espn_participation
 
-from .starters import POSITIONS, lineup, period_games, starting
+from .positions import POSITIONS
 
 SEASON_RUNS = 2_000
 """Sized so the calculation adds about half a second to a turn on a small
@@ -56,10 +55,6 @@ class SeasonOutlook:
     unavailable: str | None
     """Why there are no odds this turn, and nothing where there are."""
 
-    live_period: int | None = None
-    """The matchup period in play, whose matchups are centred on ESPN's live
-    projection for each side rather than on the best lineup."""
-
 
 def unsupported(league: League) -> str | None:
     """Why the odds cannot be played out for this league at all, before
@@ -69,40 +64,27 @@ def unsupported(league: League) -> str | None:
     return None
 
 
-def season_weeks(schedule: LeagueSchedule) -> tuple[int, ...]:
-    """The weeks still to be played, the one in progress included, that the
-    odds need projections for."""
+def season_weeks(schedule: LeagueSchedule, *, current_week: int) -> tuple[int, ...]:
+    """The weeks still to be played whose projections the odds read: every week
+    of the current matchup period and the ones after it, except the current
+    week, whose projections come with the rosters."""
     return tuple(
         sorted(
             week
             for period, weeks in schedule.scoring_periods.items()
             if period >= schedule.current_matchup_period
             for week in weeks
+            if week != current_week
         )
     )
 
 
-def started_games(
-    schedule: LeagueSchedule, nfl: NflSeasonSchedule, *, now: datetime
-) -> list[NflGame]:
-    """The NFL games of the current matchup period that have kicked off, while
-    a matchup in it is still undecided. Nothing once ESPN has settled the
-    period, since a settled matchup is not played out again."""
-    if all(matchup.settled for matchup in schedule.current()):
-        return []
-    return [
-        game
-        for game in period_games(schedule, nfl)
-        if game.kickoff is not None and game.kickoff <= now
-    ]
-
-
 def _result(matchup: Matchup, away: MatchupSide) -> Result:
-    """ESPN's winner once it has settled the matchup, and until then whoever
+    """ESPN's winner once it has decided the matchup, and until then whoever
     has more points."""
     home = matchup.home
-    if matchup.settled and matchup.winner in _WINNERS:
-        winner = _WINNERS[matchup.winner]
+    if matchup.decision is not None:
+        winner = _WINNERS[matchup.decision]
     elif home.points == away.points:
         winner = Winner.TIE
     else:
@@ -135,6 +117,16 @@ def week_projections(read: PlayerRead, *, season: int) -> dict[int, float]:
         if line is not None and line.points is not None:
             projections[player.player_id] = line.points
     return projections
+
+
+def _roster_projections(rosters: Sequence[Roster]) -> dict[int, float]:
+    """The current week's projections, which the rosters carry."""
+    return {
+        entry.player.player_id: entry.projection.points
+        for roster in rosters
+        for entry in roster.entries
+        if entry.projection is not None and entry.projection.points is not None
+    }
 
 
 def _game(nfl: NflSeasonSchedule, player: Player, week: int) -> PlayerGame | None:
@@ -187,42 +179,6 @@ def _best_lineup(
     ]
 
 
-def _live_spread(
-    roster: Roster,
-    projections: Mapping[int, Mapping[int, float]],
-    nfl: NflSeasonSchedule,
-    played: Mapping[int, float],
-    *,
-    league: League,
-    weeks: Sequence[int],
-    now: datetime,
-) -> float:
-    """The spread of what is left of a set lineup's games: this week's as they
-    stand, and every later week of the period whole."""
-    slots = league.roster.starting_slot_counts
-    current = league.current_scoring_period
-    starters = lineup(
-        roster, slots, nfl, played, week=current, now=now, unprojected=0.0
-    )
-    if starters is None:
-        raise ValueError(
-            f"a starter of team {roster.team_id} in the period in play"
-            " has no figure to spread"
-        )
-    for week in weeks:
-        if week <= current:
-            continue
-        starters.extend(
-            Starter(_position(entry.player), points)
-            for entry in starting(roster, slots)
-            if _game(nfl, entry.player, week) is not None
-            and (points := projections[week].get(entry.player.player_id, 0.0)) > 0
-        )
-    # As in a week still to come, a starter projected for nothing adds no
-    # spread.
-    return lineup_spread(starter for starter in starters if starter.projection > 0)
-
-
 def build_season(
     *,
     league: League,
@@ -231,16 +187,13 @@ def build_season(
     rosters: Sequence[Roster],
     figures: Mapping[int, PlayerRead],
     nfl: NflSeasonSchedule,
-    live_games: Mapping[int, float] | None,
     now: datetime,
 ) -> Season:
     """The season as the engine plays it out.
 
     `figures` holds one read per week in `season_weeks`, and the rosters carry
-    each player's figures for the current week. `live_games` is how much of
-    each game of the current period has been played, from 0 to 1, by game id,
-    while the period is in play, and nothing before it starts. A league the
-    odds cannot play out is refused rather than answered.
+    each player's projection for the current week. A league the odds cannot
+    play out is refused rather than answered.
     """
     current = schedule.current_matchup_period
     regular = schedule.regular_season_matchup_periods
@@ -252,6 +205,7 @@ def build_season(
         week: week_projections(read, season=league.season)
         for week, read in figures.items()
     }
+    projections[league.current_scoring_period] = _roster_projections(rosters)
     played: list[Result] = []
     playoff_results: list[Result] = []
     to_play: list[Fixture] = []
@@ -271,31 +225,8 @@ def build_season(
             )
 
     scores: dict[tuple[int, int], TeamScore] = {}
-    if live_games is not None:
-        for matchup in schedule.current():
-            if matchup.settled:
-                continue
-            for side in (matchup.home, matchup.away):
-                if side is None:
-                    continue
-                if side.projected_points is None:
-                    raise ValueError(
-                        f"ESPN served no live projection for team {side.team_id}"
-                    )
-                scores[(current, side.team_id)] = TeamScore(
-                    side.projected_points,
-                    _live_spread(
-                        by_team[side.team_id],
-                        projections,
-                        nfl,
-                        live_games,
-                        league=league,
-                        weeks=schedule.scoring_periods[current],
-                        now=now,
-                    ),
-                )
     for period in schedule.matchup_periods():
-        if period < current or (live_games is not None and period == current):
+        if period < current:
             continue
         for team in teams:
             scores[(period, team.team_id)] = lineup_score(

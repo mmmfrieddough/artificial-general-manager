@@ -5,7 +5,6 @@ decided."""
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-import pytest
 from espn_fantasy import (
     LeagueSchedule,
     Matchup,
@@ -17,12 +16,7 @@ from espn_fantasy import (
 )
 from fantasy_engine import Position as EnginePosition
 from fantasy_engine import Season, TeamScore, Winner, typical_miss
-from fantasy_reference.season import (
-    build_season,
-    season_weeks,
-    started_games,
-    unsupported,
-)
+from fantasy_reference.season import build_season, season_weeks, unsupported
 from sample_league import (
     BENCH,
     DEFENCE,
@@ -30,6 +24,7 @@ from sample_league import (
     KICKOFF,
     QB,
     RUN_AT,
+    SCORING_PERIOD,
     league,
     nfl,
     player,
@@ -39,14 +34,13 @@ from sample_league import (
 )
 
 FINAL = 5
-GAME = 401
 
 
-def side(team_id: int, points: float, projected: float | None = None) -> MatchupSide:
+def side(team_id: int, points: float) -> MatchupSide:
     return MatchupSide(
         team_id=team_id,
         points=points,
-        projected_points=projected,
+        projected_points=None,
         pregame_projected_points=None,
         win_probability=None,
     )
@@ -57,13 +51,12 @@ def meeting(
     home: float = 0.0,
     away: float = 0.0,
     winner: str = "UNDECIDED",
-    projected: float | None = None,
 ) -> Matchup:
     return Matchup(
         matchup_id=period,
         matchup_period=period,
-        home=side(1, home, projected),
-        away=side(2, away, projected),
+        home=side(1, home),
+        away=side(2, away),
         winner=winner,
     )
 
@@ -90,10 +83,13 @@ OTHER = player(21, "Other Quarterback")
 def figured(entry: RosterEntry, points: float) -> RosterEntry:
     """A roster entry carrying his projection for the current week, as a
     roster read for that week attaches it."""
-    return replace(entry, projection=weekly_line(StatKind.PROJECTION, 3, points))
+    return replace(
+        entry, projection=weekly_line(StatKind.PROJECTION, SCORING_PERIOD, points)
+    )
 
 
 def rosters() -> tuple[Roster, ...]:
+    """The defence on bye carries a projection, as ESPN can give one there."""
     return (
         Roster(
             team_id=1,
@@ -123,21 +119,16 @@ def projected(week: int, **points: float) -> PlayerRead:
 
 
 def figures() -> dict[int, PlayerRead]:
-    """The defence carries a projection only in its bye week, as ESPN gives
-    one there."""
-    reads = {
+    return {
         week: projected(week, starter=20.0, backup=12.0, other=15.0)
-        for week in season_weeks(schedule())
+        for week in season_weeks(schedule(), current_week=SCORING_PERIOD)
     }
-    reads[3] = projected(3, starter=20.0, backup=12.0, defence=7.0, other=15.0)
-    return reads
 
 
 def build(
     *,
     on: LeagueSchedule | None = None,
     reads: dict[int, PlayerRead] | None = None,
-    live_games: dict[int, float] | None = None,
     now: datetime = RUN_AT,
 ) -> Season:
     return build_season(
@@ -147,7 +138,6 @@ def build(
         rosters=rosters(),
         figures=figures() if reads is None else reads,
         nfl=nfl(),
-        live_games=live_games,
         now=now,
     )
 
@@ -191,58 +181,26 @@ def test_a_settled_matchup_keeps_espn_s_verdict_and_a_past_one_its_points() -> N
     assert [fixture.period for fixture in season.to_play] == [3, 4]
 
 
-def test_a_period_in_play_is_centred_on_espn_s_live_projection() -> None:
-    in_play = schedule(meeting(3, projected=111.0), meeting(4))
-
-    season = build(on=in_play, live_games={GAME: 0.0}, now=KICKOFF + timedelta(hours=1))
-
-    assert season.scores[(3, 2)].mean == 111.0
-    # The lineup as set, not the best one: the backup is in the QB seat, and
-    # the defence on bye adds nothing.
-    assert season.scores[(3, 1)].spread == typical_miss(EnginePosition.QB, 12.0)
+def test_the_current_week_is_read_from_the_rosters_alone() -> None:
+    assert season_weeks(schedule(), current_week=SCORING_PERIOD) == (4, 5)
 
 
-def test_a_starter_espn_projects_nothing_for_leaves_the_period_in_play_scored() -> None:
-    in_play = schedule(meeting(3, projected=111.0), meeting(4))
-    unprojected = (
-        Roster(team_id=1, entries=(roster_entry(QB, BACKUP),)),
-        rosters()[1],
-    )
+def test_a_matchup_in_play_is_played_from_pregame_projections() -> None:
+    in_play = schedule(meeting(3, home=60.0, away=5.0), meeting(4))
 
-    season = build_season(
-        league=league(),
-        schedule=in_play,
-        teams=teams("One", "Two"),
-        rosters=unprojected,
-        figures=figures(),
-        nfl=nfl(),
-        live_games={GAME: 0.0},
-        now=KICKOFF + timedelta(hours=1),
-    )
+    season = build(on=in_play, now=KICKOFF + timedelta(hours=4))
 
-    assert season.scores[(3, 1)] == TeamScore(111.0, 0.0)
-
-
-def test_a_matchup_whose_games_are_over_is_decided_by_its_live_score() -> None:
-    in_play = schedule(meeting(3, projected=111.0), meeting(4))
-
-    season = build(on=in_play, live_games={GAME: 1.0}, now=KICKOFF + timedelta(hours=4))
-
-    assert season.scores[(3, 1)] == TeamScore(111.0, 0.0)
+    assert [fixture.period for fixture in season.to_play] == [3, 4]
+    # The backup's game has kicked off, locking him in the QB seat.
+    assert season.scores[(3, 1)] == qb(12.0)
 
 
 def test_a_settled_period_is_not_played_out_again() -> None:
     settled = schedule(meeting(3, home=90.0, away=80.0, winner="HOME"), meeting(4))
 
-    assert started_games(settled, nfl(), now=KICKOFF + timedelta(days=2)) == []
     season = build(on=settled, now=KICKOFF + timedelta(days=2))
     assert [fixture.period for fixture in season.to_play] == [4]
     assert season.played[-1].winner is Winner.HOME
-
-
-def test_a_period_in_play_with_no_live_projection_is_refused() -> None:
-    with pytest.raises(ValueError, match="no live projection"):
-        build(live_games={GAME: 0.5}, now=KICKOFF + timedelta(hours=1))
 
 
 def test_an_all_play_league_is_refused_before_anything_is_read() -> None:

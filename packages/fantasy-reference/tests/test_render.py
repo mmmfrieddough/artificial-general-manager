@@ -1334,11 +1334,9 @@ def test_the_reference_names_days_rather_than_the_minute_it_was_built() -> None:
     assert render(later) == built
 
 
-def _odds(*teams: TeamOdds, live: int | None = None) -> SeasonOutlook:
+def _odds(*teams: TeamOdds) -> SeasonOutlook:
     return SeasonOutlook(
-        odds=SeasonOdds(runs=10_000, seed=0, teams=teams),
-        unavailable=None,
-        live_period=live,
+        odds=SeasonOdds(runs=10_000, seed=0, teams=teams), unavailable=None
     )
 
 
@@ -1366,24 +1364,15 @@ def test_season_odds_show_a_bye_only_where_the_bracket_gives_one() -> None:
     assert [row["Bye"] for row in _rows(render(turn), "SEASON ODDS")] == ["60%", "40%"]
 
 
-def test_season_odds_sit_after_the_matchup_period_they_depend_on() -> None:
+def test_season_odds_sit_beside_espn_s_playoff_chance_and_say_they_are_not_it() -> None:
     turn = replace(
         snapshot(), season=_odds(TeamOdds(1, 1.0, 0.0, 1.0), TeamOdds(2, 0.0, 0.0, 0.0))
     )
+    text = render(turn)
 
-    positions = _positions(
-        render(turn), ("MATCHUP PERIOD", "SEASON ODDS", "OUTSTANDING TRANSACTIONS")
-    )
+    positions = _positions(text, ("STANDINGS", "SEASON ODDS", "MATCHUP PERIOD"))
     assert positions == sorted(positions)
-
-
-def test_season_odds_in_play_say_what_the_live_period_is_centred_on() -> None:
-    turn = replace(
-        snapshot(),
-        season=_odds(TeamOdds(1, 1.0, 0.0, 1.0), TeamOdds(2, 0.0, 0.0, 0.0), live=3),
-    )
-
-    assert "Matchup period 3 is in play" in _section(render(turn), "SEASON ODDS")
+    assert "independently of ESPN" in _section(text, "SEASON ODDS")
 
 
 def test_season_odds_not_calculated_say_why() -> None:

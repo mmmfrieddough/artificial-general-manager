@@ -761,20 +761,16 @@ def _season_block(
         lines.append(f"Not calculated this turn: {outlook.unavailable}")
         return lines
     lines.append(
-        f"Calculated by playing the rest of the season out {odds.runs:,} times."
-        " Each team starts its highest-projected lineup in every week still to"
-        " come and scores ESPN's projection for it, spread as results usually"
-        " land around a starter's projection, each starter independent of the"
-        " others. A player ESPN projects nothing for scores nothing. Seeding and"
-        " the bracket follow the league's settings. Formula"
+        "Simulated here, independently of ESPN: the rest of the season, playoffs"
+        f" included, played out {odds.runs:,} times. ESPN's playoff chance in"
+        " STANDINGS is ESPN's own simulation, of the regular season only. Rosters"
+        " stay as they are, with no trades, pickups or injuries, and every team"
+        " starts its highest-projected lineup each week and scores around ESPN's"
+        " projection for it; a player ESPN projects nothing for scores nothing. A"
+        " matchup counts once ESPN settles it, and until then is played from"
+        " pregame projections, whatever has been scored in it so far. Formula"
         f" {SEASON_ODDS_FORMULA_VERSION}, seed {odds.seed}."
     )
-    if outlook.live_period is not None:
-        lines.append(
-            f"Matchup period {outlook.live_period} is in play: each side still"
-            " undecided is centred on ESPN's live projection for the lineup it"
-            " has set, spread over what is left of its starters' games."
-        )
     # Every simulated season hands out every bye the bracket has.
     byes = any(team.bye for team in odds.teams)
     ranked = sorted(
@@ -1305,6 +1301,10 @@ def render(snapshot: Snapshot) -> str:
                 snapshot.installation,
             )
         )
+    if snapshot.season is not None and snapshot.installation is not None:
+        blocks.append(
+            _season_block(snapshot.season, snapshot.teams, snapshot.installation)
+        )
     if snapshot.surprises is not None and snapshot.installation is not None:
         blocks.append(
             _surprise_block(
@@ -1323,10 +1323,6 @@ def render(snapshot: Snapshot) -> str:
                 snapshot.installation,
                 snapshot.win_chance,
             )
-        )
-    if snapshot.season is not None and snapshot.installation is not None:
-        blocks.append(
-            _season_block(snapshot.season, snapshot.teams, snapshot.installation)
         )
     if snapshot.pending is not None:
         blocks.append(
