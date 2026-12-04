@@ -1174,6 +1174,20 @@ def test_the_league_s_tiebreakers_sit_in_its_block() -> None:
     } <= set(_section(text, "LEAGUE").splitlines())
 
 
+def test_a_trade_deadline_still_ahead_names_its_day() -> None:
+    lines = _section(render(snapshot()), "LEAGUE").splitlines()
+
+    assert "Trade deadline: Wed 11-25 05:00" in lines
+
+
+def test_a_trade_deadline_behind_the_turn_says_it_has_passed() -> None:
+    reviewed = league()
+    closed = replace(reviewed.trade, deadline=RUN_AT - timedelta(hours=1))
+    text = render(replace(snapshot(), league=replace(reviewed, trade=closed)))
+
+    assert "Trade deadline: passed 09-24 12:30" in _section(text, "LEAGUE").splitlines()
+
+
 def test_a_divided_league_shows_each_team_s_division_record() -> None:
     turn = snapshot()
     assert turn.schedule is not None and turn.teams is not None

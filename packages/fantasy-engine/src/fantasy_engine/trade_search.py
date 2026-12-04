@@ -154,8 +154,6 @@ class PackageSearch:
     answer."""
 
     tally: SearchTally
-    past_deadline: bool
-    """The league has stopped accepting trades, so nothing was searched."""
 
 
 def enumerate_trade_packages(
@@ -168,7 +166,6 @@ def enumerate_trade_packages(
     capacity: int,
     review: timedelta,
     now: datetime,
-    trades_close: datetime,
     bounds: SearchBounds = WORKING_BOUNDS,
 ) -> PackageSearch:
     """Shortlist the packages worth pricing exactly, and disclose what was cut.
@@ -176,10 +173,8 @@ def enumerate_trade_packages(
     `arrivals` carries every player a package could move, on the bench, where
     each starts from before the roster receiving him seats him, and
     `horizon.arriving` the same players as the weeks ahead find them.
-    `capacity` is how many places a roster carries, `review` how long the
-    league reviews an accepted trade, and `trades_close` the instant the league
-    stops accepting trades, compared against `now` directly, so both are aware
-    or both are naive.
+    `capacity` is how many places a roster carries, and `review` how long the
+    league reviews an accepted trade.
 
     Each side offers only players at a position the other is thin at, which is
     the survey's reading of where a roster is vulnerable rather than a guess
@@ -205,16 +200,6 @@ def enumerate_trade_packages(
                 f"the search supplies no figures for players team "
                 f"{side.team_id} could send: {short}"
             )
-    if trades_close <= now:
-        return PackageSearch(
-            packages=(),
-            counterparties=(),
-            owner_thin=(),
-            locked_out=0,
-            truncated=0,
-            tally=SearchTally(0, 0, 0, 0),
-            past_deadline=True,
-        )
 
     reads = {
         side.team_id: _read(
@@ -328,7 +313,6 @@ def enumerate_trade_packages(
         locked_out=len(mine.side.players) - len(mine.movable),
         truncated=truncated + len(screened) - len(packages),
         tally=SearchTally(generated, refused_owner, refused_counterparty, dominated),
-        past_deadline=False,
     )
 
 
