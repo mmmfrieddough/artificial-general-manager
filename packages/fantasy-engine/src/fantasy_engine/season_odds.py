@@ -9,6 +9,7 @@ import random
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
+from itertools import groupby
 from math import fsum
 
 from .byes import bye_count
@@ -132,7 +133,9 @@ class SeasonOdds:
 
 @dataclass
 class _Table:
-    """The regular season's tallies, indexed by team position."""
+    """The regular season's tallies, indexed by team position. Games and
+    meetings count the whole regular season, played or not, so they are the
+    same in every run and shared between copies."""
 
     wins: list[float]
     games: list[int]
@@ -146,13 +149,13 @@ class _Table:
     def copy(self) -> "_Table":
         return _Table(
             wins=self.wins.copy(),
-            games=self.games.copy(),
+            games=self.games,
             points_for=self.points_for.copy(),
             points_against=self.points_against.copy(),
             division_wins=self.division_wins.copy(),
-            division_games=self.division_games.copy(),
+            division_games=self.division_games,
             head_to_head=[row.copy() for row in self.head_to_head],
-            meetings=[row.copy() for row in self.meetings],
+            meetings=self.meetings,
         )
 
     def record(
@@ -169,21 +172,15 @@ class _Table:
         away_share = 1.0 - home_share
         self.wins[home] += home_share
         self.wins[away] += away_share
-        self.games[home] += 1
-        self.games[away] += 1
         self.points_for[home] += home_points
         self.points_for[away] += away_points
         self.points_against[home] += away_points
         self.points_against[away] += home_points
         self.head_to_head[home][away] += home_share
         self.head_to_head[away][home] += away_share
-        self.meetings[home][away] += 1
-        self.meetings[away][home] += 1
         if same_division:
             self.division_wins[home] += home_share
             self.division_wins[away] += away_share
-            self.division_games[home] += 1
-            self.division_games[away] += 1
 
 
 _SHARE = {Winner.HOME: 1.0, Winner.AWAY: 0.0, Winner.TIE: 0.5}
@@ -209,6 +206,10 @@ class _Seeding:
         self._divisions = divisions
         self._sequence = (tiebreaker, *TIEBREAKERS)
         self._coins = coins
+        self._percentages = [
+            _percentage(wins, games)
+            for wins, games in zip(table.wins, table.games, strict=True)
+        ]
 
     def order(self) -> list[int]:
         teams = range(len(self._divisions))
@@ -222,19 +223,24 @@ class _Seeding:
         return self._ordered(winners) + self._ordered(rest)
 
     def _ordered(self, group: list[int]) -> list[int]:
-        left = list(group)
+        """Restarting the tiebreakers after each seed only matters among teams
+        level on percentage, so the rest is one sort."""
+        percentages = self._percentages
         order: list[int] = []
-        while left:
-            chosen = self._pick(left)
-            order.append(chosen)
-            left.remove(chosen)
+        for _, level in groupby(
+            sorted(group, key=lambda team: -percentages[team]),
+            key=percentages.__getitem__,
+        ):
+            left = list(level)
+            while len(left) > 1:
+                chosen = self._pick(left)
+                order.append(chosen)
+                left.remove(chosen)
+            order.extend(left)
         return order
 
     def _pick(self, group: Sequence[int]) -> int:
-        table = self._table
-        level = self._best(
-            group, [_percentage(table.wins[team], table.games[team]) for team in group]
-        )
+        level = self._best(group, [self._percentages[team] for team in group])
         for criterion in self._sequence:
             if len(level) == 1:
                 break
@@ -312,13 +318,28 @@ class _Simulation:
                 f" and the league has {len(season.playoff_periods)} playoff periods"
             )
         self._order = _bracket_order(size)
-        self._periods = sorted(
+        periods = sorted(
             {fixture.period for fixture in season.to_play} | set(season.playoff_periods)
         )
+        self._period_index = {period: index for index, period in enumerate(periods)}
+        self._draw_count = len(periods) * team_count
         if season.seeds is not None and sorted(season.seeds) != self.teams:
             raise ValueError("the seeds name a different set of teams")
         self._divisions = [season.divisions[team] for team in self.teams]
         self._base = self._decided()
+        self._fixtures = [
+            (
+                home,
+                away,
+                self._draw(fixture.period, fixture.home),
+                self._draw(fixture.period, fixture.away),
+                self._team_score(fixture.period, fixture.home),
+                self._team_score(fixture.period, fixture.away),
+                self._divisions[home] == self._divisions[away],
+            )
+            for fixture in season.to_play
+            for home, away in [(self._index[fixture.home], self._index[fixture.away])]
+        ]
         self._decided_playoffs = {
             (result.period, frozenset((result.home, result.away))): result
             for result in season.playoff_results
@@ -326,15 +347,31 @@ class _Simulation:
 
     def _decided(self) -> _Table:
         count = len(self.teams)
+        games = [0] * count
+        division_games = [0] * count
+        meetings = [[0] * count for _ in range(count)]
+        schedule: list[Result | Fixture] = [
+            *self._season.played,
+            *self._season.to_play,
+        ]
+        for meeting in schedule:
+            home, away = self._index[meeting.home], self._index[meeting.away]
+            games[home] += 1
+            games[away] += 1
+            meetings[home][away] += 1
+            meetings[away][home] += 1
+            if self._divisions[home] == self._divisions[away]:
+                division_games[home] += 1
+                division_games[away] += 1
         table = _Table(
             wins=[0.0] * count,
-            games=[0] * count,
+            games=games,
             points_for=[0.0] * count,
             points_against=[0.0] * count,
             division_wins=[0.0] * count,
-            division_games=[0] * count,
+            division_games=division_games,
             head_to_head=[[0.0] * count for _ in range(count)],
-            meetings=[[0] * count for _ in range(count)],
+            meetings=meetings,
         )
         for result in self._season.played:
             home, away = self._index[result.home], self._index[result.away]
@@ -348,26 +385,29 @@ class _Simulation:
             )
         return table
 
-    def _draws(self, run: int) -> tuple[dict[tuple[int, int], float], list[float]]:
+    def _draw(self, period: int, team: int) -> int:
+        """Where one team's luck in one period sits among a run's draws."""
+        return self._period_index[period] * len(self.teams) + self._index[team]
+
+    def _draws(self, run: int) -> tuple[list[float], list[float]]:
         """Every number one simulated season uses, in an order set by the
         periods and teams alone, so changing one team's score leaves every
         other draw where it was."""
         generator = random.Random(f"{self._seed}/{run}")
-        luck = {
-            (period, team): generator.gauss()
-            for period in self._periods
-            for team in self.teams
-        }
+        gauss = generator.gauss
+        luck = [gauss() for _ in range(self._draw_count)]
         coins = [generator.random() for _ in self.teams]
         return luck, coins
 
-    def _score(
-        self, luck: Mapping[tuple[int, int], float], period: int, team: int
-    ) -> float:
+    def _team_score(self, period: int, team: int) -> TeamScore:
         score = self._season.scores.get((period, team))
         if score is None:
             raise ValueError(f"no score for team {team} in period {period}")
-        return score.mean + score.spread * luck[(period, team)]
+        return score
+
+    def _score(self, luck: Sequence[float], period: int, team: int) -> float:
+        score = self._team_score(period, team)
+        return score.mean + score.spread * luck[self._draw(period, team)]
 
     def run(self, run: int) -> tuple[list[int], int]:
         """The seeds, as team ids from the first down, and the champion."""
@@ -375,10 +415,17 @@ class _Simulation:
         seeds = self._season.seeds
         if seeds is None:
             table = self._base.copy()
-            for fixture in self._season.to_play:
-                home, away = self._index[fixture.home], self._index[fixture.away]
-                home_points = self._score(luck, fixture.period, fixture.home)
-                away_points = self._score(luck, fixture.period, fixture.away)
+            for (
+                home,
+                away,
+                home_draw,
+                away_draw,
+                home_score,
+                away_score,
+                same,
+            ) in self._fixtures:
+                home_points = home_score.mean + home_score.spread * luck[home_draw]
+                away_points = away_score.mean + away_score.spread * luck[away_draw]
                 share = (
                     1.0
                     if home_points > away_points
@@ -386,21 +433,12 @@ class _Simulation:
                     if home_points < away_points
                     else 0.5
                 )
-                table.record(
-                    home,
-                    away,
-                    home_points,
-                    away_points,
-                    share,
-                    self._divisions[home] == self._divisions[away],
-                )
+                table.record(home, away, home_points, away_points, share, same)
             order = _Seeding(table, self._divisions, self._season.tiebreaker, coins)
             seeds = [self.teams[team] for team in order.order()]
         return list(seeds), self._playoffs(seeds, luck)
 
-    def _playoffs(
-        self, seeds: Sequence[int], luck: Mapping[tuple[int, int], float]
-    ) -> int:
+    def _playoffs(self, seeds: Sequence[int], luck: Sequence[float]) -> int:
         field = self._season.playoff_teams
         rank = {team: position for position, team in enumerate(seeds[:field])}
         alive: list[int | None] = [
@@ -432,7 +470,7 @@ class _Simulation:
         one: int | None,
         other: int | None,
         rank: Mapping[int, int],
-        luck: Mapping[tuple[int, int], float],
+        luck: Sequence[float],
     ) -> int | None:
         if one is None or other is None:
             return other if one is None else one
