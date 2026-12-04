@@ -3328,6 +3328,10 @@ def build_server(
         `offered` and `wanted` are the shortlists each side was built from, and
         an exact package outside what came back can still be evaluated by
         naming those players.
+
+        `past_deadline` is true once the league has stopped accepting trades.
+        The search runs the same either way, but no package it returns can be
+        offered unless the league manager moves the deadline.
         """
         installation = read_installation()
         _refuse_unsupported_horizon(weeks)

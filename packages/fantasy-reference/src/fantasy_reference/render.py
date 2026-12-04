@@ -168,7 +168,7 @@ def _slot_name(league: League | None, slot_id: int) -> str:
     return league.roster.lineup_slot_names.get(slot_id, f"slot {slot_id}")
 
 
-def _league_block(league: League) -> list[str]:
+def _league_block(league: League, now: datetime) -> list[str]:
     roster = league.roster
     acquisition = league.acquisition
     trade = league.trade
@@ -224,7 +224,11 @@ def _league_block(league: League) -> list[str]:
         ),
         f"Waiver period: {acquisition.waiver_hours} hours",
         f"Waiver order: {order}",
-        f"Trade deadline: {_when(trade.deadline)}",
+        (
+            f"Trade deadline: passed {_at(trade.deadline)}"
+            if trade.deadline <= now
+            else f"Trade deadline: {_when(trade.deadline)}"
+        ),
         f"Trades per team: {_limit(trade.max_trades)}",
         f"Trade review window: {trade.review_window_hours} hours",
         f"Veto votes to overturn a trade: {veto}",
@@ -1242,7 +1246,7 @@ def render(snapshot: Snapshot) -> str:
         and snapshot.league.acquisition.uses_acquisition_budget
     )
     if snapshot.league is not None:
-        blocks.append(_league_block(snapshot.league))
+        blocks.append(_league_block(snapshot.league, snapshot.run_at))
     if snapshot.teams is not None and snapshot.installation is not None:
         blocks.append(
             _standings_block(

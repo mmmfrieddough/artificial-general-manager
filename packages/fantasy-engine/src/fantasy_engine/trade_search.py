@@ -155,7 +155,8 @@ class PackageSearch:
 
     tally: SearchTally
     past_deadline: bool
-    """The league has stopped accepting trades, so nothing was searched."""
+    """The league has stopped accepting trades, so no package here can be
+    offered as things stand."""
 
 
 def enumerate_trade_packages(
@@ -205,16 +206,6 @@ def enumerate_trade_packages(
                 f"the search supplies no figures for players team "
                 f"{side.team_id} could send: {short}"
             )
-    if trades_close <= now:
-        return PackageSearch(
-            packages=(),
-            counterparties=(),
-            owner_thin=(),
-            locked_out=0,
-            truncated=0,
-            tally=SearchTally(0, 0, 0, 0),
-            past_deadline=True,
-        )
 
     reads = {
         side.team_id: _read(
@@ -328,7 +319,7 @@ def enumerate_trade_packages(
         locked_out=len(mine.side.players) - len(mine.movable),
         truncated=truncated + len(screened) - len(packages),
         tally=SearchTally(generated, refused_owner, refused_counterparty, dominated),
-        past_deadline=False,
+        past_deadline=trades_close <= now,
     )
 
 

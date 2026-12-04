@@ -254,11 +254,14 @@ def test_a_review_outlasting_the_kickoffs_leaves_nothing_to_offer_this_week() ->
     assert found.locked_out == len(DEEP_ROSTER)
 
 
-def test_a_league_past_its_deadline_searches_nothing() -> None:
-    found = search(now=NOVEMBER, trades_close=NOVEMBER)
+def test_a_league_past_its_deadline_is_still_searched_and_says_so() -> None:
+    found = search(trades_close=FRIDAY)
+    open_league = search()
 
     assert found.past_deadline
-    assert (found.packages, found.counterparties) == ((), ())
+    assert not open_league.past_deadline
+    assert found.packages
+    assert found.packages == open_league.packages
 
 
 def test_the_bounds_that_bit_are_reported_rather_than_left_out() -> None:

@@ -2,7 +2,8 @@
 
 **Status:** Accepted; amends ADR 0080 on what the scheduling tool takes, and
 ADR 0037 on which run re-times the draft's jobs; ADR 0094 replaces its
-withdrawal of every trade offer with a withdrawal for a reason  
+withdrawal of every trade offer with a withdrawal for a reason, and ADR 0112
+bounds its trade search by the trade deadline  
 **Date:** September 28, 2026
 
 ## Context
