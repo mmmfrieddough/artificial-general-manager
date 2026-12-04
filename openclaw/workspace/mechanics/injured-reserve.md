@@ -72,7 +72,7 @@ govern a claim submitted while an IR/IL slot is in play:
 | Situation at claim time | Situation at processing | Outcome |
 | --- | --- | --- |
 | Healthy player in the IR/IL slot | — | Blocked at submission, with a prompt to clear the slot |
-| Eligible player in the slot, open bench spot | Player became healthy in the interval | Uncertain: the claim may process or fail |
+| Eligible player in the slot, open bench spot | Player became healthy in the interval | Claim **processes** |
 | Eligible player in the slot, open bench spot | Manager activated the IR/IL player first | Claim **fails** |
 
 The third row is the trap: activating a returning player before a pending claim
@@ -93,8 +93,9 @@ processes consumes the roster space the claim needed, and the claim is lost.
 A healthy player left in an IR/IL slot silently disables the team's
 acquisitions, and every trade it could make except one sending him away. Nothing prompts the manager until one is attempted, and
 the refusal says only that no adds are allowed until the ineligible player in
-the slot is moved. A claim filed before the occupant lost his designation may
-still fail at processing.
+the slot is moved. A claim already filed when the occupant lost his designation
+is not affected: the slot is checked when a claim is filed, not when it is
+processed.
 
 ## Edge cases
 
