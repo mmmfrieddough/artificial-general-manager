@@ -110,7 +110,7 @@ The initial product does not target multiple end users, multiple owners, or a pu
    adjustment. Preserve a legal fallback and settle it at the lineup check
    ahead of the latest useful deadline, which may be the earlier fallback
    player's lock.
-5. Count a projection ESPN does not publish as zero (ADR 0111).
+5. Count a projection ESPN does not publish as zero (ADR 0113).
 6. Optimize only still-actionable slots after locks and recommend only
    meaningful changes.
 7. If no standing authority covers the action, describe the exact move and
@@ -557,7 +557,7 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   double-counting information ESPN already incorporated.
 - Hard eligibility, availability, roster, schedule, lock,
   and source-health facts may make a projection unusable. A projection ESPN
-  does not publish is zero (ADR 0111), and must not be replaced with an
+  does not publish is zero (ADR 0113), and must not be replaced with an
   agent-created forecast.
 - What the agent may estimate is where ESPN's own projection will land, never
   what a player will score: after a played game ESPN has not yet worked into

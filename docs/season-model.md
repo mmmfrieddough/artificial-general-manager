@@ -24,6 +24,9 @@ yet, so a statement here says what the model is to do, not what it does now.
 - Moves are compared on shared draws, so the difference between two outputs is
   the move and not luck.
 - Matchup chances are an input kept separate from the standings logic.
+- The matchup win chance the agent reads comes from the model's matchup step,
+  with the lineups as set fed in, so a refinement to how matchups are played
+  reaches both.
 - No simulated trades for other teams; proposals between other teams are not
   visible anyway. Whether our offers are accepted is judged by the agent, not
   modeled. An offer made to us is an open choice like any other, since we can
@@ -52,7 +55,7 @@ yet, so a statement here says what the model is to do, not what it does now.
   designation and the injury report.
 - The output lists every player valued at 0 for lack of a projection and every
   player being branched.
-- ADR 0111 records that a projection ESPN does not publish is zero, here and
+- ADR 0113 records that a projection ESPN does not publish is zero, here and
   everywhere else.
 
 ## Behavior
@@ -75,9 +78,14 @@ Our own team is always optimal.
 ## Win chance versus points
 
 Maximum expected points is not maximum chance to win a matchup: an underdog
-wants variance. Verify the earlier correlation work, identify higher-variance
-options, optimize a matchup's win chance, then weigh that against total points
-where points break ties.
+wants variance, yet points still count through the points-for tiebreaker and
+seeding. Neither is weighed by hand. Our lineup is chosen by its title odds: a
+few candidates (the points lineup, the lineup with the best chance in the
+matchup, and some between) are each fixed for the week and compared on shared
+draws, while every lineup inside the simulation comes from the fast points
+rule, so nothing recurses. A candidate beating the points lineup is evidence
+for improving the fast rule. Telling safer and riskier lineups apart needs the
+correlation and spread work first.
 
 ## During games
 

@@ -127,7 +127,7 @@ repeat them. Where a request is broad, choose a scoped first slice and say which
 
 - **ESPN's league-applied pregame projection is the sole numerical forecast**
   (ADR 0011). Do not invent, substitute, blend, or import a replacement. A
-  projection ESPN does not publish is zero (ADR 0111).
+  projection ESPN does not publish is zero (ADR 0113).
 
 - **The agent's capability surface is deliberately minimal.** No
   generic web search or browser (ADR 0015), and absence from the model-visible
