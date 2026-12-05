@@ -56,6 +56,11 @@ class NotDue(Exception):
     bound."""
 
 
+class Refused(Exception):
+    """ESPN refused the installation's credentials. Only a read made with them
+    can be, so a refusal of a read made without them is not this."""
+
+
 @dataclass(frozen=True, slots=True)
 class Reading:
     season: int
@@ -118,69 +123,52 @@ async def _attempt(
 ) -> None:
     """Read one source and keep the attempt, whatever came of it."""
     started_at = time.time()
+    reading: Reading | None = None
+    outcome: dict[str, Any]
     try:
         reading = await read()
     except NotDue:
-        _keep(
-            history,
-            source=source,
-            started_at=started_at,
-            finished_at=time.time(),
-            outcome="not_due",
-        )
-        return
+        outcome = {"outcome": "not_due"}
     except Exception as failure:
         # A source's own failure, whatever it is, so it never stops another.
         _logger.warning(
             "read failed",
-            exc_info=not isinstance(failure, EspnTransportError),
+            exc_info=not isinstance(failure, EspnTransportError | Refused),
             extra={"source": source, "detail": repr(failure)},
         )
-        _keep(
-            history,
-            source=source,
-            started_at=started_at,
-            finished_at=time.time(),
-            outcome="failed",
-            failure=_failure(failure),
-        )
-        return
-    changed = _keep(
-        history,
-        source=source,
-        started_at=started_at,
-        finished_at=time.time(),
-        outcome="read",
-        season=reading.season,
-        scope=reading.scope,
-        entries=reading.entries,
-        facts=reading.facts,
-    )
-    _logger.info(
-        "read",
-        extra={
-            "source": source,
+        outcome = {"outcome": "failed", "failure": _failure(failure)}
+    else:
+        outcome = {
+            "outcome": "read",
             "season": reading.season,
+            "scope": reading.scope,
             "entries": reading.entries,
-            "changed": changed,
-        },
-    )
-
-
-def _keep(history: SqliteHistory, **attempt: Any) -> int | None:
+            "facts": reading.facts,
+        }
+    changed = None
     try:
-        return history.record_attempt(**attempt)
-    except (OSError, sqlite3.Error) as failure:
-        _logger.warning(
-            "attempt unkept",
-            extra={"source": attempt["source"], "detail": repr(failure)},
+        changed = history.record_attempt(
+            source=source, started_at=started_at, finished_at=time.time(), **outcome
         )
-        return None
+    except sqlite3.Error as failure:
+        _logger.warning(
+            "attempt unkept", extra={"source": source, "detail": repr(failure)}
+        )
+    if reading is not None:
+        _logger.info(
+            "read",
+            extra={
+                "source": source,
+                "season": reading.season,
+                "entries": reading.entries,
+                "changed": changed,
+            },
+        )
 
 
 def _failure(failure: Exception) -> str:
     """What the health check tells the owner to do turns on this."""
-    if isinstance(failure, EspnStatusError) and failure.status_code in (401, 403):
+    if isinstance(failure, Refused):
         return "refused"
     if isinstance(failure, EspnUnreadableError):
         return "unreadable"
@@ -217,12 +205,12 @@ async def _read_template(reads: EspnHttpClient) -> Reading:
             *(
                 Fact(
                     "players",
-                    (player_id,),
+                    (season, player_id),
                     (
                         player.name,
                         player.pro_team_id,
                         player.position_id,
-                        _spelled(list(player.eligible_slots)),
+                        _spelled(player.eligible_slots),
                         player.injury_status,
                         player.last_news_at,
                     ),
@@ -230,7 +218,7 @@ async def _read_template(reads: EspnHttpClient) -> Reading:
                 for player_id, player in template.players.items()
             ),
             *(
-                Fact("ownership", (player_id,), (_spelled(player.ownership),))
+                Fact("ownership", (season, player_id), (_spelled(player.ownership),))
                 for player_id, player in template.players.items()
             ),
         ),
@@ -248,12 +236,17 @@ async def _read_ratings(reads: EspnHttpClient, member_reads: EspnHttpClient) -> 
     except NotConfigured as unconfigured:
         raise NotDue from unconfigured
     state = await read_season_state(reads)
-    ratings = await read_positional_ratings(
-        member_reads,
-        season=state.season,
-        league_id=league.league_id,
-        scoring_period=state.scoring_period,
-    )
+    try:
+        ratings = await read_positional_ratings(
+            member_reads,
+            season=state.season,
+            league_id=league.league_id,
+            scoring_period=state.scoring_period,
+        )
+    except EspnStatusError as refusal:
+        if refusal.status_code in (401, 403):
+            raise Refused from refusal
+        raise
     return Reading(
         season=state.season,
         scope={"week": state.scoring_period},

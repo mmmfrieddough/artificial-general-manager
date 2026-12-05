@@ -22,16 +22,12 @@ from fantasy_state import (
 from fantasy_state.store import UnknownSchema
 
 
-def opened(path: Path) -> SqliteHistory:
-    return open_history_store(path)
-
-
 def week(player: int, n: int, stats: str | None) -> Fact:
     return Fact("projections", (2026, player, WEEK, n), (stats,))
 
 
-def details(player: int, status: str | None, team: int = 3) -> Fact:
-    return Fact("players", (player,), ("Name", team, 2, "[2,23]", status, None))
+def details(player: int, status: str | None, team: int = 3, season: int = 2026) -> Fact:
+    return Fact("players", (season, player), ("Name", team, 2, "[2,23]", status, None))
 
 
 def read(log: SqliteHistory, at: float, *facts: Fact, source: str = TEMPLATE) -> int:
@@ -54,13 +50,16 @@ def rows(path: Path, sql: str) -> list[tuple[Any, ...]]:
 
 def test_keeps_a_row_only_where_a_value_changed(tmp_path: Path) -> None:
     path = tmp_path / "history.sqlite3"
-    log = opened(path)
+    log = open_history_store(path)
     assert read(log, 1.0, week(10, 4, '{"53":5}'), week(11, 4, None)) == 1
     assert read(log, 2.0, week(10, 4, '{"53":5}'), week(11, 4, None)) == 0
     assert read(log, 3.0, week(10, 4, '{"53":6}'), week(11, 4, '{"53":1}')) == 2
     assert read(log, 4.0, week(10, 4, None), week(11, 4, '{"53":1}')) == 1
     assert read(log, 4.0, details(10, "ACTIVE"), details(11, None)) == 2
     assert read(log, 5.0, details(10, "ACTIVE", team=4), details(11, None)) == 1
+    # A season's first read keeps everything afresh, so what stands at its
+    # start is in that season's own rows.
+    assert read(log, 6.0, details(10, "ACTIVE", team=4, season=2027)) == 1
     log.close()
 
     assert rows(path, "SELECT attempt_id, player_id, stats FROM projections") == [
@@ -69,16 +68,19 @@ def test_keeps_a_row_only_where_a_value_changed(tmp_path: Path) -> None:
         (3, 11, '{"53":1}'),
         (4, 10, None),
     ]
-    assert rows(path, "SELECT attempt_id, player_id, pro_team_id FROM players") == [
-        (5, 10, 3),
-        (5, 11, 3),
-        (6, 10, 4),
+    assert rows(
+        path, "SELECT attempt_id, season, player_id, pro_team_id FROM players"
+    ) == [
+        (5, 2026, 10, 3),
+        (5, 2026, 11, 3),
+        (6, 2026, 10, 4),
+        (7, 2027, 10, 4),
     ]
 
 
 def test_every_attempt_is_kept_whatever_came_of_it(tmp_path: Path) -> None:
     path = tmp_path / "history.sqlite3"
-    log = opened(path)
+    log = open_history_store(path)
     read(log, 1.0, week(10, 4, '{"53":5}'))
     log.record_attempt(
         source=RATINGS, started_at=1.0, finished_at=1.2, outcome="not_due"
@@ -105,12 +107,12 @@ def test_every_attempt_is_kept_whatever_came_of_it(tmp_path: Path) -> None:
 
 def test_a_restart_compares_against_what_was_kept(tmp_path: Path) -> None:
     path = tmp_path / "history.sqlite3"
-    first = opened(path)
+    first = open_history_store(path)
     read(first, 1.0, week(10, 4, '{"53":5}'), details(10, "OUT"))
     read(first, 1.0, Fact("ratings", (77, 2026), ("r",)), source=RATINGS)
     first.close()
 
-    second = opened(path)
+    second = open_history_store(path)
     assert read(second, 2.0, week(10, 4, '{"53":5}'), details(10, "OUT")) == 0
     assert read(second, 2.0, Fact("ratings", (77, 2026), ("r",)), source=RATINGS) == 0
     # Another league's ratings are a key of their own.
@@ -119,7 +121,7 @@ def test_a_restart_compares_against_what_was_kept(tmp_path: Path) -> None:
 
 
 def test_reads_each_players_changes_in_the_order_they_came(tmp_path: Path) -> None:
-    log = opened(tmp_path / "history.sqlite3")
+    log = open_history_store(tmp_path / "history.sqlite3")
     read(
         log,
         1.0,
@@ -135,7 +137,10 @@ def test_reads_each_players_changes_in_the_order_they_came(tmp_path: Path) -> No
         finished_at=0.5,
         outcome="read",
         season=2025,
-        facts=[Fact("projections", (2025, 10, REST_OF_SEASON, None), ('{"53":3}',))],
+        facts=[
+            Fact("projections", (2025, 10, REST_OF_SEASON, None), ('{"53":3}',)),
+            details(10, "OUT", season=2025),
+        ],
     )
 
     assert log.projection_changes(season=2026, player_ids=[10]) == (
@@ -143,9 +148,9 @@ def test_reads_each_players_changes_in_the_order_they_came(tmp_path: Path) -> No
         ProjectionChange(10, SEASON, None, 1, 1.0, {53: 75}),
         ProjectionChange(10, WEEK, 4, 2, 2.0, None),
     )
-    assert log.player_changes(player_ids=[10]) == (
-        PlayerChange(10, 1, 1.0, 2026, "Name", 3, 2, (2, 23), None, None),
-        PlayerChange(10, 2, 2.0, 2026, "Name", 3, 2, (2, 23), "OUT", None),
+    assert log.player_changes(season=2026, player_ids=[10]) == (
+        PlayerChange(10, 1, 1.0, 2, None),
+        PlayerChange(10, 2, 2.0, 2, "OUT"),
     )
     assert log.read_between(source=TEMPLATE, season=2026) == (1.0, 2.0)
     assert log.read_between(source=TEMPLATE, season=2024) is None
@@ -161,7 +166,7 @@ def test_reads_each_players_changes_in_the_order_they_came(tmp_path: Path) -> No
 def test_each_source_says_when_it_was_last_read_and_since_when_it_was_due(
     tmp_path: Path,
 ) -> None:
-    log = opened(tmp_path / "history.sqlite3")
+    log = open_history_store(tmp_path / "history.sqlite3")
     assert log.sources() == ()
     for at in (1.0, 2.0):
         log.record_attempt(
@@ -191,7 +196,7 @@ def test_each_source_says_when_it_was_last_read_and_since_when_it_was_due(
 
 def test_a_reader_opens_the_file_without_changing_it(tmp_path: Path) -> None:
     path = tmp_path / "history.sqlite3"
-    opened(path).close()
+    open_history_store(path).close()
     reader = open_history_store(path, readonly=True)
     assert reader.sources() == ()
     with pytest.raises(sqlite3.OperationalError):
@@ -205,4 +210,4 @@ def test_a_file_from_a_newer_version_is_refused(tmp_path: Path) -> None:
         connection.execute("PRAGMA user_version = 99")
     connection.close()
     with pytest.raises(UnknownSchema):
-        opened(path)
+        open_history_store(path)

@@ -28,27 +28,15 @@ from fantasy_state import SEASON as SEASON_PROJECTION
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
-from synthetic import (
-    DETROIT,
-    KANSAS_CITY,
-    SEASON,
-    install,
-    league_body,
-)
+from synthetic import SEASON, install, league_body
 
 GIBBS = 4429795
 NACUA = 4426515
 MAHOMES = 3139477
 DETROIT_DEFENCE = -16008
 NEVER_PROJECTED = 4036378
-LOS_ANGELES = 14
 
-PLAYERS = {
-    GIBBS: ("Jahmyr Gibbs", 2, DETROIT),
-    NACUA: ("Puka Nacua", 3, LOS_ANGELES),
-    MAHOMES: ("Patrick Mahomes", 1, KANSAS_CITY),
-    DETROIT_DEFENCE: ("Lions D/ST", 16, DETROIT),
-}
+POSITIONS = {GIBBS: 2, NACUA: 3, MAHOMES: 1, DETROIT_DEFENCE: 16}
 
 HALF_PPR = [
     {"statId": 3, "points": 0.04, "isReverseItem": False, "pointsOverrides": {}},
@@ -82,9 +70,14 @@ def projected(
     )
 
 
-def details(player: int, status: str | None = None) -> Fact:
-    name, position, team = PLAYERS[player]
-    return Fact("players", (player,), (name, team, position, "[]", status, None))
+def details(
+    player: int, status: str | None = None, *, position: int | None = None
+) -> Fact:
+    return Fact(
+        "players",
+        (SEASON, player),
+        (None, None, position or POSITIONS[player], "[]", status, None),
+    )
 
 
 def keep(log: SqliteHistory, n: int, *facts: Fact, season: int = SEASON) -> None:
@@ -256,6 +249,21 @@ def test_each_figure_is_the_stat_line_scored_by_this_leagues_rules() -> None:
 
     assert weeks(nacua) == {8: [(poll(0), 12.0)]}
     assert weeks(defence) == {8: [(poll(0), 3.0)]}
+
+
+@pytest.mark.usefixtures("history_path")
+def test_each_figure_takes_the_position_recorded_when_it_was_seen() -> None:
+    # A defence's sack scores more than anyone else's, so moving a player to
+    # another position after a change must not rescore it.
+    log = open_history()
+    keep(log, 0, projected(GIBBS, '{"99":3}', week=8), details(GIBBS, position=16))
+    keep(log, 1, details(GIBBS))
+    keep(log, 2, projected(GIBBS, '{"99":4}', week=8))
+    log.close()
+
+    (gibbs,) = history({"player_ids": [GIBBS]})["players"]
+
+    assert weeks(gibbs) == {8: [(poll(0), 3.0), (poll(2), 2.0)]}
 
 
 @pytest.mark.usefixtures("recorded")

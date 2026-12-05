@@ -102,7 +102,7 @@ if [ ! -f "$credentials" ]; then
     exit 1
 fi
 # Values another installation's shell may carry would otherwise steer this one.
-unset AGM_ESPN_PROFILE AGM_ESPN_CREDENTIALS AGM_STATE_DB AGM_OBSERVATIONS_DB TELEGRAM_BOT_TOKEN
+unset AGM_ESPN_PROFILE AGM_ESPN_CREDENTIALS AGM_STATE_DB AGM_OBSERVATIONS_DB AGM_HISTORY_DB TELEGRAM_BOT_TOKEN
 set -a
 . "$credentials"
 set +a

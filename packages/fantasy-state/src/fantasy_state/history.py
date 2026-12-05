@@ -72,6 +72,7 @@ MIGRATIONS = (
         """
         CREATE TABLE players (
             attempt_id     INTEGER NOT NULL,
+            season         INTEGER NOT NULL,
             player_id      INTEGER NOT NULL,
             name           TEXT,
             pro_team_id    INTEGER,
@@ -81,15 +82,16 @@ MIGRATIONS = (
             last_news_at   REAL
         )
         """,
-        "CREATE INDEX players_player ON players (player_id, attempt_id)",
+        "CREATE INDEX players_player ON players (season, player_id, attempt_id)",
         """
         CREATE TABLE ownership (
             attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
             player_id  INTEGER NOT NULL,
             ownership  TEXT
         )
         """,
-        "CREATE INDEX ownership_player ON ownership (player_id, attempt_id)",
+        "CREATE INDEX ownership_player ON ownership (season, player_id, attempt_id)",
         """
         CREATE TABLE ratings (
             attempt_id INTEGER NOT NULL,
@@ -104,7 +106,7 @@ MIGRATIONS = (
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "projections": (("season", "player_id", "split", "week"), ("stats",)),
     "players": (
-        ("player_id",),
+        ("season", "player_id"),
         (
             "name",
             "pro_team_id",
@@ -114,10 +116,11 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "last_news_at",
         ),
     ),
-    "ownership": (("player_id",), ("ownership",)),
+    "ownership": (("season", "player_id"), ("ownership",)),
     "ratings": (("league_id", "season"), ("ratings",)),
 }
-"""Each table's key, and the values kept for it."""
+"""Each table's key, and the values kept for it. Every key holds the season,
+so a season's first read keeps everything it sees afresh."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,15 +154,8 @@ class PlayerChange:
     player_id: int
     attempt_id: int
     seen_at: float
-    season: int
-    """The season of the read that saw it."""
-
-    name: str | None
-    pro_team_id: int | None
     position_id: int | None
-    eligible_slots: tuple[int, ...]
     injury_status: str | None
-    last_news_at: float | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,14 +185,16 @@ class SqliteHistory:
         against. Loaded on the first write, so a reader never pays for it."""
         if self._latest:
             return
+        latest = {}
         for table, (key, values) in TABLES.items():
             columns = ", ".join((*key, *values))
-            self._latest[table] = {
+            latest[table] = {
                 row[: len(key)]: row[len(key) :]
                 for row in self._connection.execute(
                     f"SELECT {columns} FROM {table} ORDER BY attempt_id, rowid"
                 )
             }
+        self._latest = latest
 
     def record_attempt(
         self,
@@ -281,43 +279,22 @@ class SqliteHistory:
             )
         )
 
-    def player_changes(self, *, player_ids: Iterable[int]) -> tuple[PlayerChange, ...]:
-        """Each change kept for these players' details, of every season, oldest
-        first, since a detail kept in one season stands until it changes."""
+    def player_changes(
+        self, *, season: int, player_ids: Iterable[int]
+    ) -> tuple[PlayerChange, ...]:
+        """Each change kept for these players' details this season, oldest
+        first."""
         wanted = sorted(set(player_ids))
         marks = ", ".join("?" * len(wanted))
         return tuple(
-            PlayerChange(
-                player_id,
-                attempt_id,
-                seen_at,
-                season,
-                name,
-                pro_team_id,
-                position_id,
-                tuple(json.loads(eligible_slots or "[]")),
-                injury_status,
-                last_news_at,
-            )
-            for (
-                player_id,
-                attempt_id,
-                seen_at,
-                season,
-                name,
-                pro_team_id,
-                position_id,
-                eligible_slots,
-                injury_status,
-                last_news_at,
-            ) in self._connection.execute(
-                "SELECT p.player_id, p.attempt_id, a.finished_at, a.season, p.name,"
-                " p.pro_team_id, p.position_id, p.eligible_slots, p.injury_status,"
-                " p.last_news_at"
+            PlayerChange(*row)
+            for row in self._connection.execute(
+                "SELECT p.player_id, p.attempt_id, a.finished_at, p.position_id,"
+                " p.injury_status"
                 " FROM players p JOIN attempts a ON a.id = p.attempt_id"
-                f" WHERE p.player_id IN ({marks})"
+                f" WHERE p.season = ? AND p.player_id IN ({marks})"
                 " ORDER BY p.attempt_id, p.rowid",
-                wanted,
+                (season, *wanted),
             )
         )
 

@@ -69,8 +69,8 @@ def bind() -> None:
     install_credentials(PAIR)
 
 
-def stat(stat_id: str, points: float, stats: dict[str, float]) -> dict[str, Any]:
-    return {"id": stat_id, "appliedTotal": points, "stats": stats}
+def stat(stat_id: str, stats: dict[str, float]) -> dict[str, Any]:
+    return {"id": stat_id, "stats": stats}
 
 
 def player(
@@ -215,12 +215,12 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
                 "players": [
                     player(
                         10,
-                        stat(f"11{YEAR}17", 12.5, {"58": 6.0, "23": 1.5, "53": 4.5}),
-                        stat(f"11{YEAR}18", 11.0, {"53": 4.0}),
-                        stat(f"10{YEAR}", 210.0, {"53": 70.0}),
-                        stat(f"12{YEAR}", 23.5, {"53": 8.5}),
+                        stat(f"11{YEAR}17", {"58": 6.0, "23": 1.5, "53": 4.5}),
+                        stat(f"11{YEAR}18", {"53": 4.0}),
+                        stat(f"10{YEAR}", {"53": 70.0}),
+                        stat(f"12{YEAR}", {"53": 8.5}),
                         # The week's result, which is no projection.
-                        stat(f"01{YEAR}17", 30.0, {"53": 9.0}),
+                        stat(f"01{YEAR}17", {"53": 9.0}),
                         status="QUESTIONABLE",
                         owned=OWNED,
                     ),
@@ -239,14 +239,14 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
     ]
     assert rows(
         "players",
-        "player_id, name, pro_team_id, position_id, eligible_slots, injury_status,"
-        " last_news_at",
+        "season, player_id, name, pro_team_id, position_id, eligible_slots,"
+        " injury_status, last_news_at",
     ) == [
-        (10, "Player 10", 3, 2, "[2,23]", "QUESTIONABLE", 1796477428.0),
-        (11, "Player 11", 3, 2, "[2,23]", None, 1796477428.0),
+        (YEAR, 10, "Player 10", 3, 2, "[2,23]", "QUESTIONABLE", 1796477428.0),
+        (YEAR, 11, "Player 11", 3, 2, "[2,23]", None, 1796477428.0),
     ]
-    assert rows("ownership", "player_id, ownership") == [
-        (10, '{"percentChange":0.02,"percentOwned":99.6,"percentStarted":97.1}')
+    assert rows("ownership", "season, player_id, ownership") == [
+        (YEAR, 10, '{"percentChange":0.02,"percentOwned":99.6,"percentStarted":97.1}')
     ]
     assert attempts(TEMPLATE) == [("read", None, YEAR, '{"first_week": 17}', 2, 7)]
     assert attempts(RATINGS) == [("not_due", None, None, None, None, 0)]
@@ -277,8 +277,8 @@ async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -
 
 
 async def test_only_what_changed_is_kept_again() -> None:
-    projected = stat(f"11{YEAR}18", 9.5, {"53": 4.0})
-    empty = stat(f"11{YEAR}18", 0.0, {})
+    projected = stat(f"11{YEAR}18", {"53": 4.0})
+    empty = stat(f"11{YEAR}18", {})
     espn = Espn(
         week=18,
         templates=[
@@ -347,7 +347,7 @@ async def test_refused_ratings_fail_alone(caplog: pytest.LogCaptureFixture) -> N
     bind()
     espn = Espn(
         week=18,
-        templates=[{"players": [player(10, stat(f"11{YEAR}18", 9.5, {"53": 4.0}))]}],
+        templates=[{"players": [player(10, stat(f"11{YEAR}18", {"53": 4.0}))]}],
         ratings=401,
     )
     await run(espn)
@@ -356,6 +356,16 @@ async def test_refused_ratings_fail_alone(caplog: pytest.LogCaptureFixture) -> N
     assert rows("ratings", "*") == []
     assert attempts(RATINGS) == [("failed", "refused", None, None, None, 0)]
     assert warnings(caplog) == [("read failed", RATINGS)]
+
+
+async def test_a_refused_template_read_is_not_a_refused_credential() -> None:
+    # The template is read with no login, so no fresh cookies would help.
+    bind()
+    espn = Espn(week=18, templates=[403])
+    await run(espn)
+
+    assert attempts(TEMPLATE) == [("failed", "transport", None, None, None, 0)]
+    assert [outcome for outcome, *_ in attempts(RATINGS)] == ["read"]
 
 
 async def test_a_failed_template_read_fails_alone_and_the_loop_goes_on(
@@ -367,7 +377,7 @@ async def test_a_failed_template_read_fails_alone_and_the_loop_goes_on(
         templates=[
             503,
             {"players": None},
-            {"players": [player(10, stat(f"11{YEAR}18", 9.5, {"53": 4.0}))]},
+            {"players": [player(10, stat(f"11{YEAR}18", {"53": 4.0}))]},
         ],
     )
     waited = await run(espn, polls=3)
@@ -388,7 +398,7 @@ async def test_a_stop_closes_the_history_and_leaves_no_log_beside_it(
 ) -> None:
     espn = Espn(
         week=18,
-        templates=[{"players": [player(10, stat(f"11{YEAR}18", 9.5, {"53": 4.0}))]}],
+        templates=[{"players": [player(10, stat(f"11{YEAR}18", {"53": 4.0}))]}],
     )
     polled = asyncio.Event()
 

@@ -442,7 +442,6 @@ def _player_history(
     details: Iterable[PlayerChange],
     weeks: Sequence[int] | None,
     rules: Mapping[int, Rule],
-    season: int,
 ) -> PlayerHistory:
     mine = [detail for detail in details if detail.player_id == player_id]
 
@@ -480,8 +479,7 @@ def _player_history(
     last: str | None = None
     for detail in mine:
         if detail.injury_status != last:
-            if detail.season == season:
-                statuses[_polled(detail.seen_at)] = detail.injury_status
+            statuses[_polled(detail.seen_at)] = detail.injury_status
             last = detail.injury_status
     return PlayerHistory(
         player_id=player_id,
@@ -3204,13 +3202,13 @@ def build_server(
                 polled = history.read_between(source=TEMPLATE, season=season)
                 gaps = history.gaps(source=TEMPLATE, season=season, longer_than=GAP)
                 changes = history.projection_changes(season=season, player_ids=ids)
-                details = history.player_changes(player_ids=ids)
+                details = history.player_changes(season=season, player_ids=ids)
         league = await read_league(
             espn, season=season, league_id=installation.league_id
         )
         rules = scoring(league.scoring_rules)
         players = tuple(
-            _player_history(player_id, changes, details, weeks, rules, season)
+            _player_history(player_id, changes, details, weeks, rules)
             for player_id in ids
         )
         unnarrowed = sum(
