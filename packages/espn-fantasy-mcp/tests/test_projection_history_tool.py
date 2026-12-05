@@ -1,7 +1,7 @@
 """Projection history the agent would report as what happened: a change put
-under the wrong player, week or moment, another season's record read as this
-one's, a missing record read as a broken one, and an answer the runtime would
-cut from the middle.
+under the wrong player, week or moment, another league's points read as this
+one's, another season's record read as this one's, a missing record read as a
+broken one, and an answer the runtime would cut from the middle.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -23,13 +23,39 @@ from fantasy_state import SEASON as SEASON_PROJECTION
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult
-from synthetic import DETROIT, KANSAS_CITY, SEASON, install
+from synthetic import (
+    DETROIT,
+    KANSAS_CITY,
+    SEASON,
+    install,
+    league_body,
+    named_players_body,
+)
 
 GIBBS = 4429795
 NACUA = 4426515
 MAHOMES = 3139477
+DETROIT_DEFENCE = -16008
 NEVER_PROJECTED = 4036378
 LOS_ANGELES = 14
+
+PLAYERS = {
+    GIBBS: ("Jahmyr Gibbs", 2, DETROIT),
+    NACUA: ("Puka Nacua", 3, LOS_ANGELES),
+    MAHOMES: ("Patrick Mahomes", 1, KANSAS_CITY),
+    DETROIT_DEFENCE: ("Lions D/ST", 16, DETROIT),
+}
+
+HALF_PPR = [
+    {"statId": 3, "points": 0.04, "isReverseItem": False, "pointsOverrides": {}},
+    {"statId": 24, "points": 0.1, "isReverseItem": False, "pointsOverrides": {}},
+    {"statId": 42, "points": 0.1, "isReverseItem": False, "pointsOverrides": {}},
+    {"statId": 53, "points": 0.5, "isReverseItem": False, "pointsOverrides": {}},
+    # A defence's sack is worth more than anyone else's.
+    {"statId": 99, "points": 0.5, "isReverseItem": False, "pointsOverrides": {"16": 1}},
+]
+"""The league's scoring, which differs from the PPR template's points the
+recorder keeps beside each stat line."""
 
 FIRST_POLL = datetime(2026, 10, 3, 16, 15, 7, tzinfo=UTC)
 
@@ -127,7 +153,21 @@ def recorded(history_path: Path) -> None:
     log.close()
 
 
-def no_espn(request: httpx.Request) -> httpx.Response:
+def league(request: httpx.Request) -> httpx.Response:
+    """The league's scoring and the players' positions, and nothing else: the
+    history itself is the installation's own."""
+    view = request.url.params["view"]
+    if view == "mSettings":
+        return httpx.Response(
+            200,
+            json=league_body(
+                scoring_period=13,
+                lineup_slot_counts={"0": 1, "2": 2, "4": 2, "16": 1, "20": 6},
+                scoring_items=HALF_PPR,
+            ),
+        )
+    if view == "kona_player_info":
+        return httpx.Response(200, json=named_players_body(PLAYERS))
     raise AssertionError(f"the history asked ESPN for {request.url}")
 
 
@@ -135,7 +175,7 @@ def server() -> MCPServer:
     def connect_espn() -> EspnHttpClient:
         return EspnHttpClient(
             credentials=read_credentials,
-            transport=httpx.MockTransport(no_espn),
+            transport=httpx.MockTransport(league),
             telemetry=lambda record: None,
         )
 
@@ -182,19 +222,19 @@ def test_each_players_changes_come_back_under_his_weeks_in_the_order_named() -> 
 
     nacua, mahomes, gibbs = read["players"]
     assert nacua["player_id"] == NACUA
-    assert weeks(nacua) == {6: [(poll(0), 15.25), (poll(2), None)]}
-    assert times(nacua["season"]) == [(poll(0), 190.5), (poll(2), 175.25)]
+    assert weeks(nacua) == {6: [(poll(0), 3.5), (poll(2), None)]}
+    assert times(nacua["season"]) == [(poll(0), 40.0), (poll(2), 36.5)]
     assert times(nacua["rest_of_season"]) == []
     assert times(nacua["statuses"]) == [(poll(0), "QUESTIONABLE"), (poll(2), "OUT")]
     assert mahomes["player_id"] == MAHOMES
-    assert weeks(mahomes) == {6: [(poll(0), 21.0)]}
+    assert weeks(mahomes) == {6: [(poll(0), 10.4)]}
     assert gibbs["player_id"] == GIBBS
     assert weeks(gibbs) == {
-        6: [(poll(0), 18.5), (poll(1), 19.1)],
-        7: [(poll(0), 17.0)],
+        6: [(poll(0), 8.0), (poll(1), 8.4)],
+        7: [(poll(0), 7.5)],
     }
-    assert times(gibbs["season"]) == [(poll(0), 210.0)]
-    assert times(gibbs["rest_of_season"]) == [(poll(0), 230.0)]
+    assert times(gibbs["season"]) == [(poll(0), 90.0)]
+    assert times(gibbs["rest_of_season"]) == [(poll(0), 98.0)]
     assert times(gibbs["statuses"]) == [(poll(0), "ACTIVE")]
     assert datetime.fromisoformat(read["recorded_since"]) == poll(0)
     assert datetime.fromisoformat(read["last_polled"]) == poll(2)
@@ -205,10 +245,30 @@ def test_weeks_named_narrow_the_weekly_histories_to_those_weeks() -> None:
     read = history({"player_ids": [GIBBS], "weeks": [9, 7]})
 
     (gibbs,) = read["players"]
-    assert weeks(gibbs) == {7: [(poll(0), 17.0)], 9: []}
-    assert times(gibbs["season"]) == [(poll(0), 210.0)]
-    assert times(gibbs["rest_of_season"]) == [(poll(0), 230.0)]
+    assert weeks(gibbs) == {7: [(poll(0), 7.5)], 9: []}
+    assert times(gibbs["season"]) == [(poll(0), 90.0)]
+    assert times(gibbs["rest_of_season"]) == [(poll(0), 98.0)]
     assert times(gibbs["statuses"]) == [(poll(0), "ACTIVE")]
+
+
+@pytest.mark.usefixtures("history_path")
+def test_each_figure_is_the_stat_line_scored_by_this_leagues_rules() -> None:
+    log = open_projection_history()
+    log.record(
+        season=SEASON,
+        scoring_period=8,
+        lines={
+            NACUA: (LOS_ANGELES, 17.0, '{"42":70,"53":10}'),
+            DETROIT_DEFENCE: (DETROIT, 1.5, '{"99":3}'),
+        },
+        at=at(0),
+    )
+    log.close()
+
+    nacua, defence = history({"player_ids": [NACUA, DETROIT_DEFENCE]})["players"]
+
+    assert weeks(nacua) == {8: [(poll(0), 12.0)]}
+    assert weeks(defence) == {8: [(poll(0), 3.0)]}
 
 
 @pytest.mark.usefixtures("recorded")
@@ -247,7 +307,10 @@ def test_more_changes_than_one_reply_carries_are_refused_rather_than_cut() -> No
         log.record(
             season=SEASON,
             scoring_period=8,
-            lines={player: (DETROIT, n + player / 100, None) for player in players},
+            lines={
+                player: (DETROIT, n + player / 10, f'{{"24":{10 * n + player}}}')
+                for player in players
+            },
             at=at(n),
         )
     log.close()
@@ -260,15 +323,24 @@ def test_more_changes_than_one_reply_carries_are_refused_rather_than_cut() -> No
 
 
 @pytest.mark.usefixtures("history_path")
-def test_a_revision_too_small_to_move_the_figure_shown_is_left_out() -> None:
+def test_a_revision_that_does_not_move_the_figure_shown_is_left_out() -> None:
     # A history of every stat revision would bury the moves the owner asks
-    # about.
+    # about. The fourth revises targets, which this league does not score.
     log = open_projection_history()
-    for n, points in enumerate([14.8312, 14.8349, 14.8351, 14.8351, None, 15.0]):
+    for n, (points, stats) in enumerate(
+        [
+            (14.8312, '{"42":148.312}'),
+            (14.8349, '{"42":148.349}'),
+            (14.8351, '{"42":148.351}'),
+            (14.8351, '{"42":148.351,"58":9}'),
+            (None, None),
+            (15.0, '{"42":150}'),
+        ]
+    ):
         log.record(
             season=SEASON,
             scoring_period=8,
-            lines={GIBBS: (DETROIT, points, None if points is None else f"{n}")},
+            lines={GIBBS: (DETROIT, points, stats)},
             at=at(n),
         )
     log.close()
@@ -289,7 +361,7 @@ def test_a_stretch_without_polls_is_listed_so_a_change_after_it_is_not_overdated
         log.record(
             season=SEASON,
             scoring_period=8,
-            lines={GIBBS: (DETROIT, 10.0 + n, f"{n}")},
+            lines={GIBBS: (DETROIT, 10.0 + n, f'{{"24":{100 + 10 * n}}}')},
             at=at(n),
         )
     log.close()
@@ -309,7 +381,7 @@ def test_a_stretch_no_entry_follows_is_left_out() -> None:
         log.record(
             season=SEASON,
             scoring_period=8,
-            lines={GIBBS: (DETROIT, 10.0, "same")},
+            lines={GIBBS: (DETROIT, 10.0, '{"24":100}')},
             at=at(n),
         )
     log.close()

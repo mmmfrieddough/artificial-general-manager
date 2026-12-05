@@ -5,6 +5,7 @@ The tables are the standalone recorder's, unchanged, so a record it kept opens
 here as it is.
 """
 
+import json
 import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -86,8 +87,9 @@ class ProjectionChange:
     seen_at: float
     """The poll that first saw it, so it changed after the poll before."""
 
-    points: float | None
-    """Nothing where ESPN withdrew the projection."""
+    stats: Mapping[int, float] | None
+    """The projected stat line by ESPN stat id, the same in every league, and
+    nothing where ESPN withdrew the projection."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,10 +218,20 @@ class SqliteProjectionHistory:
         wanted = sorted(set(player_ids))
         marks = ", ".join("?" * len(wanted))
         return tuple(
-            ProjectionChange(player_id, period, seen_at, points)
-            for player_id, period, seen_at, points in self._connection.execute(
-                "SELECT player_id, scoring_period, seen_at, points FROM projections"
+            ProjectionChange(
+                player_id,
+                period,
+                seen_at,
+                None
+                if stats is None
+                else {int(stat): value for stat, value in json.loads(stats).items()},
+            )
+            for player_id, period, seen_at, stats in self._connection.execute(
+                "SELECT player_id, scoring_period, seen_at, stats FROM projections"
                 f" WHERE season = ? AND player_id IN ({marks})"
+                # The standalone recorder's first polls kept points without the
+                # stat line behind them, which no league's rules can score.
+                " AND (points IS NULL) = (stats IS NULL)"
                 " ORDER BY seen_at, rowid",
                 (season, *wanted),
             )

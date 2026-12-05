@@ -25,7 +25,7 @@ The agent may read the recorded history when it asks for it: for a player it nam
 
 - Each installation's own address makes the template reads, and its own account the ratings reads, which ADR 0081 had kept apart from the agent. Whatever ESPN did about the polling would reach the agent too.
 - The record grows all season, about 200 megabytes over the first 67 days, and is kept whole rather than capped, since a cap would lose the record it exists to keep.
-- The recorded points are the PPR template's, which equal a league's only where it scores PPR. The stat lines, and the moments they change, are every league's.
+- The template's points are PPR's, but its stat lines are every league's, so the history the agent reads is scored by its own league's rules, which reproduces ESPN's projection for that league.
 - An installation records only while it runs. A machine that sleeps leaves gaps the polls show, and a dedicated host's record goes with it at teardown unless copied off.
 - The standalone recorder is retired, and the analysis of how projections move reads an installation's record.
 

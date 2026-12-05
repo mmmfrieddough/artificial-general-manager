@@ -459,9 +459,9 @@ Applicable only where the configured review mode is a league vote.
 - Read how and when a player's projections and injury status changed this
   season, from the record every installation keeps of ESPN's changes, since
   ESPN keeps only the latest (ADR 0114). Each change is dated by the poll that
-  first saw it, every five minutes. The points are the PPR template's, which
-  equal a league's own only where it scores PPR; the stat lines and when they
-  change are every league's.
+  first saw it, every five minutes. The record keeps ESPN's projected stat
+  lines, which are every league's, and each is scored by the league's own
+  rules, as ESPN scores the league's projection.
 - One installation is bound to one ESPN fantasy-football
   league. Ordinary read and write tools must not accept a caller-selected
   league ID; they use the confirmed mutable installation profile.

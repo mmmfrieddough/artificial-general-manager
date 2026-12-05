@@ -119,37 +119,52 @@ def test_a_record_the_standalone_recorder_kept_carries_on_unbroken(
 ) -> None:
     # The file it wrote has no schema version, and its last values are what
     # the first poll here compares against, so nothing it already holds is
-    # kept a second time.
+    # kept a second time. Its first polls kept points without a stat line,
+    # which a reader leaves out.
     path = tmp_path / "projections.sqlite3"
     with sqlite3.connect(path) as connection:
         connection.executescript(STANDALONE_SCHEMA)
         connection.execute(
-            "INSERT INTO projections VALUES (1.0, 2026, 4, 10, 12.5, 1, 'a')"
+            "INSERT INTO projections VALUES (0.5, 2026, 4, 10, 12.0, 1, NULL)"
+        )
+        connection.execute(
+            """INSERT INTO projections VALUES (1.0, 2026, 4, 10, 12.5, 1, '{"53":5}')"""
         )
         connection.execute("INSERT INTO polls VALUES (1.0, 2026, 4, 1)")
         connection.execute("INSERT INTO statuses VALUES (1.0, 2026, 10, 'ACTIVE')")
     connection.close()
 
     log = opened(path)
-    assert log.record(**WEEK, lines={10: (1, 12.5, "a")}, at=2.0) == 0
+    assert log.record(**WEEK, lines={10: (1, 12.5, '{"53":5}')}, at=2.0) == 0
     assert log.record_statuses(season=2026, statuses={10: "ACTIVE"}, at=2.0) == 0
-    assert log.record(**WEEK, lines={10: (1, 13.0, "b")}, at=3.0) == 1
+    assert log.record(**WEEK, lines={10: (1, 13.0, '{"53":6}')}, at=3.0) == 1
+    assert log.projection_changes(season=2026, player_ids=[10]) == (
+        ProjectionChange(10, 4, 1.0, {53: 5}),
+        ProjectionChange(10, 4, 3.0, {53: 6}),
+    )
     log.close()
 
-    assert rows(path) == [(1.0, 10, 12.5, "a"), (3.0, 10, 13.0, "b")]
+    assert rows(path) == [
+        (0.5, 10, 12.0, None),
+        (1.0, 10, 12.5, '{"53":5}'),
+        (3.0, 10, 13.0, '{"53":6}'),
+    ]
 
 
 def test_reads_each_players_changes_in_the_order_they_came(tmp_path: Path) -> None:
     log = opened(tmp_path / "history.sqlite3")
-    log.record(**WEEK, lines={10: (1, 12.5, "a"), 11: (1, 4.0, "c")}, at=1.0)
-    log.record(season=2026, scoring_period=-1, lines={10: (1, 150.0, "s")}, at=1.0)
-    log.record(**WEEK, lines={10: NONE, 11: (1, 4.0, "c")}, at=2.0)
-    log.record(season=2025, scoring_period=4, lines={10: (1, 9.0, "x")}, at=0.5)
+    four = (1, 4.0, '{"53":4}')
+    log.record(**WEEK, lines={10: (1, 12.5, '{"42":65,"53":6}'), 11: four}, at=1.0)
+    log.record(
+        season=2026, scoring_period=-1, lines={10: (1, 150.0, '{"53":75}')}, at=1.0
+    )
+    log.record(**WEEK, lines={10: NONE, 11: four}, at=2.0)
+    log.record(season=2025, scoring_period=4, lines={10: (1, 9.0, '{"53":3}')}, at=0.5)
     log.record_statuses(season=2026, statuses={10: "OUT", 11: None}, at=2.0)
 
     assert log.projection_changes(season=2026, player_ids=[10]) == (
-        ProjectionChange(10, 4, 1.0, 12.5),
-        ProjectionChange(10, -1, 1.0, 150.0),
+        ProjectionChange(10, 4, 1.0, {42: 65, 53: 6}),
+        ProjectionChange(10, -1, 1.0, {53: 75}),
         ProjectionChange(10, 4, 2.0, None),
     )
     assert log.status_changes(season=2026, player_ids=[10, 11]) == (
