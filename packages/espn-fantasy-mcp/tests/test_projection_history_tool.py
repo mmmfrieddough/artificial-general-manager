@@ -14,9 +14,14 @@ import pytest
 from espn_fantasy.transport import EspnHttpClient
 from espn_fantasy_mcp import MAX_HISTORY_CHANGES, build_server
 from fantasy_state import (
-    PROJECTION_HISTORY_PATH_VARIABLE,
+    HISTORY_PATH_VARIABLE,
     REST_OF_SEASON,
-    open_projection_history,
+    TEMPLATE,
+    WEEK,
+    Fact,
+    Split,
+    SqliteHistory,
+    open_history,
     read_credentials,
 )
 from fantasy_state import SEASON as SEASON_PROJECTION
@@ -29,7 +34,6 @@ from synthetic import (
     SEASON,
     install,
     league_body,
-    named_players_body,
 )
 
 GIBBS = 4429795
@@ -54,8 +58,6 @@ HALF_PPR = [
     # A defence's sack is worth more than anyone else's.
     {"statId": 99, "points": 0.5, "isReverseItem": False, "pointsOverrides": {"16": 1}},
 ]
-"""The league's scoring, which differs from the PPR template's points the
-recorder keeps beside each stat line."""
 
 FIRST_POLL = datetime(2026, 10, 3, 16, 15, 7, tzinfo=UTC)
 
@@ -70,92 +72,81 @@ def at(n: int) -> float:
     return poll(n).timestamp() + 0.4
 
 
+def projected(
+    player: int, stats: str | None, *, week: int | None = 6, split: Split = WEEK
+) -> Fact:
+    return Fact(
+        "projections",
+        (SEASON, player, split, week if split == WEEK else None),
+        (stats,),
+    )
+
+
+def details(player: int, status: str | None = None) -> Fact:
+    name, position, team = PLAYERS[player]
+    return Fact("players", (player,), (name, team, position, "[]", status, None))
+
+
+def keep(log: SqliteHistory, n: int, *facts: Fact, season: int = SEASON) -> None:
+    log.record_attempt(
+        source=TEMPLATE,
+        started_at=at(n) - 1,
+        finished_at=at(n),
+        outcome="read",
+        season=season,
+        facts=facts,
+    )
+
+
 @pytest.fixture
 def history_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     install(tmp_path, monkeypatch)
-    path = tmp_path / "projection-history.sqlite3"
-    monkeypatch.setenv(PROJECTION_HISTORY_PATH_VARIABLE, str(path))
+    path = tmp_path / "history.sqlite3"
+    monkeypatch.setenv(HISTORY_PATH_VARIABLE, str(path))
     return path
 
 
 @pytest.fixture
 def recorded(history_path: Path) -> None:
-    log = open_projection_history()
+    log = open_history()
     # Last season's, earlier than anything this season, which neither the
     # players nor the coverage may take in.
-    log.record(
+    keep(
+        log,
+        -100_000,
+        Fact("projections", (SEASON - 1, GIBBS, WEEK, 6), ('{"24":40}',)),
         season=SEASON - 1,
-        scoring_period=6,
-        lines={GIBBS: (DETROIT, 9.0, '{"24":40}')},
-        at=at(-100_000),
     )
-    log.record(
-        season=SEASON,
-        scoring_period=6,
-        lines={
-            MAHOMES: (KANSAS_CITY, 21.0, '{"3":260}'),
-            GIBBS: (DETROIT, 18.5, '{"24":80}'),
-            NACUA: (LOS_ANGELES, 15.25, '{"53":7}'),
-        },
-        at=at(0),
+    keep(
+        log,
+        0,
+        projected(MAHOMES, '{"3":260}'),
+        projected(GIBBS, '{"24":80}'),
+        projected(NACUA, '{"53":7}'),
+        projected(GIBBS, '{"24":75}', week=7),
+        projected(GIBBS, '{"24":900}', split=SEASON_PROJECTION),
+        projected(NACUA, '{"53":80}', split=SEASON_PROJECTION),
+        projected(GIBBS, '{"24":980}', split=REST_OF_SEASON),
+        details(MAHOMES),
+        details(GIBBS, "ACTIVE"),
+        details(NACUA, "QUESTIONABLE"),
     )
-    log.record(
-        season=SEASON,
-        scoring_period=7,
-        lines={GIBBS: (DETROIT, 17.0, '{"24":75}')},
-        at=at(0),
-    )
-    log.record(
-        season=SEASON,
-        scoring_period=SEASON_PROJECTION,
-        lines={
-            GIBBS: (DETROIT, 210.0, '{"24":900}'),
-            NACUA: (LOS_ANGELES, 190.5, '{"53":80}'),
-        },
-        at=at(0),
-    )
-    log.record(
-        season=SEASON,
-        scoring_period=REST_OF_SEASON,
-        lines={GIBBS: (DETROIT, 230.0, '{"24":980}')},
-        at=at(0),
-    )
-    log.record_statuses(
-        season=SEASON, statuses={GIBBS: "ACTIVE", NACUA: "QUESTIONABLE"}, at=at(0)
-    )
-    log.record(
-        season=SEASON,
-        scoring_period=6,
-        lines={
-            GIBBS: (DETROIT, 19.1, '{"24":84}'),
-            NACUA: (LOS_ANGELES, 15.25, '{"53":7}'),
-        },
-        at=at(1),
-    )
-    log.record(
-        season=SEASON,
-        scoring_period=6,
-        lines={GIBBS: (DETROIT, 19.1, '{"24":84}'), NACUA: (LOS_ANGELES, None, None)},
-        at=at(2),
-    )
-    log.record(
-        season=SEASON,
-        scoring_period=SEASON_PROJECTION,
-        lines={
-            GIBBS: (DETROIT, 210.0, '{"24":900}'),
-            NACUA: (LOS_ANGELES, 175.25, '{"53":73}'),
-        },
-        at=at(2),
-    )
-    log.record_statuses(
-        season=SEASON, statuses={GIBBS: "ACTIVE", NACUA: "OUT"}, at=at(2)
+    keep(log, 1, projected(GIBBS, '{"24":84}'), projected(NACUA, '{"53":7}'))
+    keep(
+        log,
+        2,
+        projected(GIBBS, '{"24":84}'),
+        projected(NACUA, None),
+        projected(GIBBS, '{"24":900}', split=SEASON_PROJECTION),
+        projected(NACUA, '{"53":73}', split=SEASON_PROJECTION),
+        details(GIBBS, "ACTIVE"),
+        details(NACUA, "OUT"),
     )
     log.close()
 
 
 def league(request: httpx.Request) -> httpx.Response:
-    view = request.url.params["view"]
-    if view == "mSettings":
+    if request.url.params["view"] == "mSettings":
         return httpx.Response(
             200,
             json=league_body(
@@ -164,8 +155,6 @@ def league(request: httpx.Request) -> httpx.Response:
                 scoring_items=HALF_PPR,
             ),
         )
-    if view == "kona_player_info":
-        return httpx.Response(200, json=named_players_body(PLAYERS))
     raise AssertionError(f"the history asked ESPN for {request.url}")
 
 
@@ -226,6 +215,7 @@ def test_each_players_changes_come_back_under_his_weeks_in_the_order_named() -> 
     assert times(nacua["statuses"]) == [(poll(0), "QUESTIONABLE"), (poll(2), "OUT")]
     assert mahomes["player_id"] == MAHOMES
     assert weeks(mahomes) == {6: [(poll(0), 10.4)]}
+    assert times(mahomes["statuses"]) == []
     assert gibbs["player_id"] == GIBBS
     assert weeks(gibbs) == {
         6: [(poll(0), 8.0), (poll(1), 8.4)],
@@ -251,15 +241,14 @@ def test_weeks_named_narrow_the_weekly_histories_to_those_weeks() -> None:
 
 @pytest.mark.usefixtures("history_path")
 def test_each_figure_is_the_stat_line_scored_by_this_leagues_rules() -> None:
-    log = open_projection_history()
-    log.record(
-        season=SEASON,
-        scoring_period=8,
-        lines={
-            NACUA: (LOS_ANGELES, 17.0, '{"42":70,"53":10}'),
-            DETROIT_DEFENCE: (DETROIT, 1.5, '{"99":3}'),
-        },
-        at=at(0),
+    log = open_history()
+    keep(
+        log,
+        0,
+        projected(NACUA, '{"42":70,"53":10}', week=8),
+        projected(DETROIT_DEFENCE, '{"99":3}', week=8),
+        details(NACUA),
+        details(DETROIT_DEFENCE),
     )
     log.close()
 
@@ -300,16 +289,15 @@ def test_more_changes_than_one_reply_carries_are_refused_rather_than_cut() -> No
     # The runtime keeps only the head and a short tail of an oversized reply,
     # so whole players' or weeks' histories would drop out of the middle.
     players = list(range(1, 11))
-    log = open_projection_history()
+    log = open_history()
     for n in range(MAX_HISTORY_CHANGES // len(players) + 1):
-        log.record(
-            season=SEASON,
-            scoring_period=8,
-            lines={
-                player: (DETROIT, n + player / 10, f'{{"24":{10 * n + player}}}')
+        keep(
+            log,
+            n,
+            *(
+                projected(player, f'{{"24":{10 * n + player}}}', week=8)
                 for player in players
-            },
-            at=at(n),
+            ),
         )
     log.close()
 
@@ -324,23 +312,18 @@ def test_more_changes_than_one_reply_carries_are_refused_rather_than_cut() -> No
 def test_a_revision_that_does_not_move_the_figure_shown_is_left_out() -> None:
     # A history of every stat revision would bury the moves the owner asks
     # about. The fourth revises targets, which this league does not score.
-    log = open_projection_history()
-    for n, (points, stats) in enumerate(
+    log = open_history()
+    for n, stats in enumerate(
         [
-            (14.8312, '{"42":148.312}'),
-            (14.8349, '{"42":148.349}'),
-            (14.8351, '{"42":148.351}'),
-            (14.8351, '{"42":148.351,"58":9}'),
-            (None, None),
-            (15.0, '{"42":150}'),
+            '{"42":148.312}',
+            '{"42":148.349}',
+            '{"42":148.351}',
+            '{"42":148.351,"58":9}',
+            None,
+            '{"42":150}',
         ]
     ):
-        log.record(
-            season=SEASON,
-            scoring_period=8,
-            lines={GIBBS: (DETROIT, points, stats)},
-            at=at(n),
-        )
+        keep(log, n, projected(GIBBS, stats, week=8))
     log.close()
 
     (gibbs,) = history({"player_ids": [GIBBS]})["players"]
@@ -354,14 +337,9 @@ def test_a_revision_that_does_not_move_the_figure_shown_is_left_out() -> None:
 def test_a_stretch_without_polls_is_listed_so_a_change_after_it_is_not_overdated() -> (
     None
 ):
-    log = open_projection_history()
+    log = open_history()
     for n in (0, 1, 2, 9, 10):
-        log.record(
-            season=SEASON,
-            scoring_period=8,
-            lines={GIBBS: (DETROIT, 10.0 + n, f'{{"24":{100 + 10 * n}}}')},
-            at=at(n),
-        )
+        keep(log, n, projected(GIBBS, f'{{"24":{100 + 10 * n}}}', week=8))
     log.close()
 
     read = history({"player_ids": [GIBBS]})
@@ -374,14 +352,9 @@ def test_a_stretch_without_polls_is_listed_so_a_change_after_it_is_not_overdated
 
 @pytest.mark.usefixtures("history_path")
 def test_a_stretch_no_entry_follows_is_left_out() -> None:
-    log = open_projection_history()
+    log = open_history()
     for n in (0, 1, 2, 9):
-        log.record(
-            season=SEASON,
-            scoring_period=8,
-            lines={GIBBS: (DETROIT, 10.0, '{"24":100}')},
-            at=at(n),
-        )
+        keep(log, n, projected(GIBBS, '{"24":100}', week=8))
     log.close()
 
     assert history({"player_ids": [GIBBS]})["gaps"] == []

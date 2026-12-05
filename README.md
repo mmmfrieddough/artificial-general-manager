@@ -59,7 +59,7 @@ release, and a launcher. Write the bot token and the user id into
 
 The launcher refuses to start without both values, since Telegram is the only
 way anyone reaches the installation. It runs the Gateway, the events service,
-and the projection recorder in the foreground and stops them together. `<prefix>/bin/agm openclaw ...` runs an `openclaw` command
+and the recorder in the foreground and stops them together. `<prefix>/bin/agm openclaw ...` runs an `openclaw` command
 against the installation. The checkout it was installed from plays no part in
 running it; running the installer again replaces the source and keeps the
 secrets, the state, and the memory files. Nothing keeps it running past the
@@ -99,7 +99,7 @@ That claims a test league for this checkout the first time, as
 test manager's cookies on every start, then runs the same launcher an
 installation on a machine of its own runs, with `.run/` as its prefix and the
 checkout as its source: it assembles the workspace and the configuration and
-starts the Gateway, the events service, and the projection recorder, holding the
+starts the Gateway, the events service, and the recorder, holding the
 terminal until it is stopped. ESPN writes are enabled. `AGM_GATEWAY_ONLY=1`
 leaves both services out for a faster loop.
 
@@ -157,7 +157,7 @@ agent's own files are left alone once they exist.
 git: its `secrets.env`, written from the test credentials on every start, its
 configuration, its workspace, and under `state/` the test league
 binding and cookies, the Gateway's sessions, trajectories, and scheduled jobs,
-the ESPN read cache, the record of what ESPN returned, the projection history,
+the ESPN read cache, the record of what ESPN returned, the recorder's history,
 the services' logs, and the Gateway's own log in `openclaw.log`. None of it carries into another
 checkout, and removing the directory resets the installation to a first run.
 

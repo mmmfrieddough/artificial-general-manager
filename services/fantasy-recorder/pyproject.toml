@@ -1,7 +1,7 @@
 [project]
 name = "fantasy-recorder"
 version = "0.1.0"
-description = "Recorder of each change ESPN makes to a player's projections."
+description = "The installation's recorder of what ESPN and its other sources say."
 requires-python = ">=3.14"
 license = "MIT"
 dependencies = [

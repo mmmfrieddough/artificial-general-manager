@@ -1,53 +1,30 @@
 # Projection recorder
 
-Every installation records when ESPN changes each player's weekly projections,
-for the current scoring period and every one after it, their season and
-rest-of-season projections, and their injury status, every five minutes, in one
-read. The recorder is `services/fantasy-recorder`, started and supervised with
-the rest of the installation, the development installation `just agent` runs
-included; ADR 0114 is why. The scripts here read its record.
+Records when ESPN changes each player's weekly projections, for the current
+scoring period and every one after it, their season and rest-of-season
+projections, and their injury status, every five minutes, in one read. It reads
+without credentials.
 
-It reads ESPN's PPR league template, which serves the same projections as a
-league scored the same way, and the current season and week from the game
-endpoint; neither needs a login. Opponent ratings come only from a league, read
-as one of its members, so they are recorded once the installation is bound to
-a league, with its credentials. Any league serves for when the ratings change,
-whatever its scoring. `docs/research/espn-read-capability-matrix.md` §4.4 and
-§11.10 have the observations.
-
-## Reading the record
-
-The recorder writes `projection-history.sqlite3` in the installation's state
-directory: `~/.local/state/agm` of the user a dedicated host runs it as,
-`<prefix>/state` for an installation the launcher runs on a machine of its
-own, and `.run/state` in a checkout that runs `just agent`. `AGM_STATE_DIR`
-moves the directory and `AGM_PROJECTION_HISTORY_DB` names another file.
-
-The scripts are Python standard library only, take that file as their first
-argument, and open it read-only, so they can read a running installation's file
-in place. From another machine, take a copy with SQLite's backup, which stays
-consistent while the recorder writes:
+Every installation now records into a history of its own, in a format of its
+own (`services/fantasy-recorder`, ADR 0114). This standalone recorder keeps
+polling until a one-time conversion carries its record into that history, and
+the scripts here read its record until then.
 
 ```bash
-ssh <host> 'sqlite3 <state dir>/projection-history.sqlite3 ".backup /tmp/projection-history.sqlite3"'
-scp <host>:/tmp/projection-history.sqlite3 .
-ssh <host> rm /tmp/projection-history.sqlite3
+python3 recorder.py projections.sqlite3 --once   # one poll
+python3 recorder.py projections.sqlite3          # poll every five minutes
+PING_URL=https://hc-ping.com/<uuid> python3 recorder.py projections.sqlite3
+python3 recorder.py projections.sqlite3 --league <id> --cookies cookies.json
 ```
 
-A `projections.sqlite3` the standalone recorder kept before the recorder moved
-into the installation has the same tables and reads the same way. An
-installation adopts one with its recorder stopped, restoring it into the
-history through SQLite as the installation's user rather than copying the file
-over it, then starting the recorder again, which continues the record (ADR
-0114):
-
-```bash
-sqlite3 <state dir>/projection-history.sqlite3 ".restore <record>"
-```
-
-A copied file would be read together with whatever write-ahead log the
-previous file left beside it. Compare the record's row counts after the first
-poll before stopping whatever kept it.
+Python standard library only. It reads ESPN's PPR league template, which
+serves the same projections as a league scored the same way, and the current
+season and week from the game endpoint; neither needs a login. Opponent
+ratings come only from a league, read as one of its members: `--league` names
+it and `--cookies` is a JSON file holding that member's `swid` and `espn_s2`.
+Any league serves for when the ratings change, whatever its scoring.
+`docs/research/espn-read-capability-matrix.md` §4.4 and §11.10 have the
+observations.
 
 ## What it records
 
@@ -65,12 +42,9 @@ poll before stopping whatever kept it.
   for weeks at a time.
 - `statuses`: a row only where a player's `injuryStatus` differs from the last
   one kept, such as `QUESTIONABLE` or `OUT`; null where ESPN carries none.
-- `ratings`: once the installation is bound to a league, that league's
-  `positionAgainstOpponent` block as JSON, for the current week, kept wherever
-  it differs from the last one kept for that week. ESPN answers the same block
-  whichever week is asked for.
-- `ratings_polls`: a row for every ratings read that succeeded, so unchanged
-  ratings are told apart from ratings that were not read.
+- `ratings`: with `--league`, the league's `positionAgainstOpponent` block as
+  JSON, for the current week and the three after it, kept wherever it differs
+  from the last one kept for that week.
 
 A change row stamped `seen_at` happened after the latest poll of the same week
 before it:
@@ -97,7 +71,7 @@ one cut between kickoffs that best explains every game's evidence at once,
 whichever source each game's evidence came from.
 
 `backtest.py` loads that module from its place in the repository and replays its
-verdicts every half hour over one played week of the recorder's log, beside the
+verdicts every half hour over one played week of this recorder's log, beside the
 first pass in which each game's players visibly moved with their own results and
 the first by which its kickers had moved. The log's first poll after each final
 whistle stands in for the game's snapshot, and `--drop-snapshots` judges a share
@@ -107,8 +81,8 @@ schedule, each game's final whistle and the week's results from ESPN, so it
 needs the network but no login:
 
 ```bash
-python3 backtest.py projection-history.sqlite3 5
-python3 backtest.py projection-history.sqlite3 5 --drop-snapshots 0.5
+python3 backtest.py projections.sqlite3 5
+python3 backtest.py projections.sqlite3 5 --drop-snapshots 0.5
 ```
 
 ## How far a game moves the weeks after it
@@ -119,5 +93,37 @@ prints them as the engine's `RATES` in `projection_update` takes them, with
 each week's error held out of the fit. It reads what `backtest.py` reads:
 
 ```bash
-python3 fit_update_rates.py projection-history.sqlite3 3 4 5
+python3 fit_update_rates.py projections.sqlite3 3 4 5
 ```
+
+## Running it as a service
+
+On a Linux machine whose user has lingering enabled, a user unit starts at
+boot and restarts after a failure:
+
+```ini
+# ~/.config/systemd/user/projection-recorder.service
+[Unit]
+Description=ESPN projection recorder
+After=network-online.target
+
+[Service]
+EnvironmentFile=%h/projection-recorder/env
+ExecStart=/usr/bin/python3 %h/projection-recorder/recorder.py %h/projection-recorder/projections.sqlite3 --league <id> --cookies %h/projection-recorder/espn-cookies.json
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target
+```
+
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now projection-recorder.service
+journalctl --user -u projection-recorder -f
+```
+
+`env` holds `PING_URL=`, the ping URL of a Healthchecks check with a
+five-minute period and a fifteen-minute grace. The recorder pings it after
+every poll that read every week and their ratings, so the check alerts
+once polls stop succeeding, including when ESPN stops accepting the cookies.

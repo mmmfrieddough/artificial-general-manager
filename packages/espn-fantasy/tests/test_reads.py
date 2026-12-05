@@ -7,6 +7,7 @@ import pytest
 from conftest import FakeClock, build_client
 from espn_fantasy import (
     SeasonState,
+    TemplatePlayer,
     read_league_schedule,
     read_positional_ratings,
     read_season_state,
@@ -61,13 +62,19 @@ async def test_a_body_the_parser_cannot_use_is_reported_as_an_espn_failure() -> 
 
 async def test_the_template_read_names_every_week_and_both_season_records() -> None:
     seen: list[httpx.Request] = []
+    ownership = {"percentOwned": 99.6, "percentStarted": 97.1, "percentChange": 0.02}
     payload = {
         "players": [
             {
                 "player": {
                     "id": 1,
-                    "proTeamId": 7,
+                    "fullName": "Puka Nacua",
+                    "proTeamId": 14,
+                    "defaultPositionId": 3,
+                    "eligibleSlots": [3, 4, 5, 23, 7, 20, 21],
                     "injuryStatus": "QUESTIONABLE",
+                    "lastNewsDate": 1796477428294,
+                    "ownership": ownership,
                     "stats": [
                         {"id": "11202617", "appliedTotal": 9.5, "stats": {"53": 4.0}},
                         {"id": "102026", "appliedTotal": 150.0, "stats": {"53": 70}},
@@ -99,16 +106,31 @@ async def test_the_template_read_names_every_week_and_both_season_records() -> N
         "value": 1,
         "additionalValue": ["11202617", "11202618", "102026", "122026"],
     }
-    assert read.weeks == {
-        17: {1: (7, 9.5, {"53": 4.0}), 2: (None, None, None)},
-        18: {1: (7, None, None), 2: (None, None, None)},
-    }
+    assert read.weeks == {17: {1: {"53": 4.0}, 2: None}, 18: {1: None, 2: None}}
     # The stat components arrive as ESPN sent them, an integer staying one, so
     # a record kept from them spells them as ESPN did.
-    assert read.season[1] == (7, 150.0, {"53": 70})
-    assert json.dumps(read.season[1][2]) == '{"53": 70}'
-    assert read.rest_of_season[1] == (7, None, None)
-    assert read.statuses == {1: "QUESTIONABLE", 2: None}
+    assert json.dumps(read.season[1]) == '{"53": 70}'
+    assert read.rest_of_season == {1: None, 2: None}
+    assert read.players == {
+        1: TemplatePlayer(
+            name="Puka Nacua",
+            pro_team_id=14,
+            position_id=3,
+            eligible_slots=(3, 4, 5, 23, 7, 20, 21),
+            injury_status="QUESTIONABLE",
+            last_news_at=1796477428.294,
+            ownership=ownership,
+        ),
+        2: TemplatePlayer(
+            name=None,
+            pro_team_id=None,
+            position_id=None,
+            eligible_slots=(),
+            injury_status=None,
+            last_news_at=None,
+            ownership=None,
+        ),
+    }
 
 
 async def test_the_season_state_and_the_ratings_come_back_as_espn_sent_them() -> None:

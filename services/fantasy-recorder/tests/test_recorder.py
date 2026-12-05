@@ -1,5 +1,6 @@
-"""The recorder missing a change, keeping one ESPN never made, or stopping, none
-of which anything would notice until the history was read."""
+"""The recorder missing a change, keeping one ESPN never made, letting one
+source stop another, or stopping, none of which anything would notice until the
+history was read."""
 
 import asyncio
 import json
@@ -20,16 +21,19 @@ from espn_fantasy.transport import EspnHttpClient, TransportPolicy
 from fantasy_recorder import serve
 from fantasy_state import (
     CREDENTIALS_PATH_VARIABLE,
+    HISTORY_PATH_VARIABLE,
     POLL_INTERVAL,
     PROFILE_PATH_VARIABLE,
-    PROJECTION_HISTORY_PATH_VARIABLE,
+    RATINGS,
     REST_OF_SEASON,
     SEASON,
     STATE_DIR_VARIABLE,
+    TEMPLATE,
+    WEEK,
     Installation,
+    history_path,
     install_credentials,
     install_profile,
-    projection_history_path,
     read_credentials,
 )
 
@@ -41,6 +45,7 @@ PAIR = EspnCredentials(swid="{SWID}", espn_s2="S2")
 GAME_PATH = "/apis/v3/games/ffl"
 TEMPLATE_PATH = f"{GAME_PATH}/seasons/{YEAR}/segments/0/leaguedefaults/3"
 LEAGUE_PATH = f"{GAME_PATH}/seasons/{YEAR}/segments/0/leagues/{LEAGUE_ID}"
+OWNED = {"percentOwned": 99.6, "percentStarted": 97.1, "percentChange": 0.02}
 
 
 @pytest.fixture
@@ -54,7 +59,7 @@ def state_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for variable in (
         PROFILE_PATH_VARIABLE,
         CREDENTIALS_PATH_VARIABLE,
-        PROJECTION_HISTORY_PATH_VARIABLE,
+        HISTORY_PATH_VARIABLE,
     ):
         monkeypatch.delenv(variable, raising=False)
 
@@ -69,11 +74,24 @@ def stat(stat_id: str, points: float, stats: dict[str, float]) -> dict[str, Any]
 
 
 def player(
-    player_id: int, *stats: dict[str, Any], status: str | None = "ACTIVE"
+    player_id: int,
+    *stats: dict[str, Any],
+    status: str | None = "ACTIVE",
+    owned: dict[str, float] | None = None,
 ) -> dict[str, Any]:
-    fields: dict[str, Any] = {"id": player_id, "proTeamId": 3, "stats": list(stats)}
+    fields: dict[str, Any] = {
+        "id": player_id,
+        "fullName": f"Player {player_id}",
+        "proTeamId": 3,
+        "defaultPositionId": 2,
+        "eligibleSlots": [2, 23],
+        "lastNewsDate": 1796477428000,
+        "stats": list(stats),
+    }
     if status is not None:
         fields["injuryStatus"] = status
+    if owned is not None:
+        fields["ownership"] = owned
     return {"player": fields}
 
 
@@ -153,22 +171,43 @@ async def run(espn: Espn, *, polls: int = 1) -> list[float]:
     return waited
 
 
-def warnings(caplog: pytest.LogCaptureFixture) -> list[str]:
+def warnings(caplog: pytest.LogCaptureFixture) -> list[tuple[str, str | None]]:
     return [
-        record.getMessage()
+        (record.getMessage(), getattr(record, "source", None))
         for record in caplog.records
         if record.name == "fantasy_recorder" and record.levelno >= logging.WARNING
     ]
 
 
 def rows(table: str, columns: str) -> list[tuple[Any, ...]]:
-    with closing(sqlite3.connect(projection_history_path())) as connection:
+    with closing(sqlite3.connect(history_path())) as connection:
         return connection.execute(
             f"SELECT {columns} FROM {table} ORDER BY rowid"
         ).fetchall()
 
 
-async def test_a_poll_keeps_each_week_the_season_and_the_rest_of_season() -> None:
+def kept(table: str, columns: str) -> list[tuple[Any, ...]]:
+    """Each row with which of its source's reads kept it, counting from one.
+    The sources read side by side, so their attempts interleave."""
+    with closing(sqlite3.connect(history_path())) as connection:
+        return connection.execute(
+            "SELECT (SELECT COUNT(*) FROM attempts b"
+            f" WHERE b.source = a.source AND b.id <= a.id), {columns}"
+            f" FROM {table} JOIN attempts a ON a.id = {table}.attempt_id"
+            f" ORDER BY {table}.rowid"
+        ).fetchall()
+
+
+def attempts(source: str) -> list[tuple[Any, ...]]:
+    with closing(sqlite3.connect(history_path())) as connection:
+        return connection.execute(
+            "SELECT outcome, failure, season, scope, entries, changed FROM attempts"
+            " WHERE source = ? ORDER BY id",
+            (source,),
+        ).fetchall()
+
+
+async def test_a_read_keeps_every_projection_the_players_and_their_ownership() -> None:
     espn = Espn(
         week=17,
         templates=[
@@ -183,6 +222,7 @@ async def test_a_poll_keeps_each_week_the_season_and_the_rest_of_season() -> Non
                         # The week's result, which is no projection.
                         stat(f"01{YEAR}17", 30.0, {"53": 9.0}),
                         status="QUESTIONABLE",
+                        owned=OWNED,
                     ),
                     player(11, status=None),
                 ]
@@ -191,23 +231,31 @@ async def test_a_poll_keeps_each_week_the_season_and_the_rest_of_season() -> Non
     )
     await run(espn)
 
+    assert rows("projections", "season, player_id, split, week, stats") == [
+        (YEAR, 10, WEEK, 17, '{"23":1.5,"53":4.5,"58":6.0}'),
+        (YEAR, 10, WEEK, 18, '{"53":4.0}'),
+        (YEAR, 10, SEASON, None, '{"53":70.0}'),
+        (YEAR, 10, REST_OF_SEASON, None, '{"53":8.5}'),
+    ]
     assert rows(
-        "projections", "season, scoring_period, player_id, points, pro_team_id, stats"
+        "players",
+        "player_id, name, pro_team_id, position_id, eligible_slots, injury_status,"
+        " last_news_at",
     ) == [
-        (YEAR, 17, 10, 12.5, 3, '{"23":1.5,"53":4.5,"58":6.0}'),
-        (YEAR, 18, 10, 11.0, 3, '{"53":4.0}'),
-        (YEAR, SEASON, 10, 210.0, 3, '{"53":70.0}'),
-        (YEAR, REST_OF_SEASON, 10, 23.5, 3, '{"53":8.5}'),
+        (10, "Player 10", 3, 2, "[2,23]", "QUESTIONABLE", 1796477428.0),
+        (11, "Player 11", 3, 2, "[2,23]", None, 1796477428.0),
     ]
-    assert rows("polls", "season, scoring_period, players") == [
-        (YEAR, 17, 2),
-        (YEAR, 18, 2),
-        (YEAR, SEASON, 2),
-        (YEAR, REST_OF_SEASON, 2),
+    assert rows("ownership", "player_id, ownership") == [
+        (10, '{"percentChange":0.02,"percentOwned":99.6,"percentStarted":97.1}')
     ]
-    assert rows("statuses", "season, player_id, injury_status") == [
-        (YEAR, 10, "QUESTIONABLE")
-    ]
+    assert attempts(TEMPLATE) == [("read", None, YEAR, '{"first_week": 17}', 2, 7)]
+    assert attempts(RATINGS) == [("not_due", None, None, None, None, 0)]
+    # Every row from one read shares its attempt, which dates them all.
+    assert {
+        (source, read)
+        for table in ("projections", "players", "ownership")
+        for read, source in kept(table, "a.source")
+    } == {(TEMPLATE, 1)}
     [template] = espn.to(TEMPLATE_PATH)
     assert dict(template.url.params) == {
         "view": "kona_player_info",
@@ -226,32 +274,38 @@ async def test_a_poll_keeps_each_week_the_season_and_the_rest_of_season() -> Non
             }
         }
     }
-    # One time for the whole poll, which is what dates a change after a gap.
-    stamps = {stamp for (stamp,) in rows("polls", "polled_at")}
-    assert stamps == {stamp for (stamp,) in rows("projections", "seen_at")}
-    assert len(stamps) == 1
 
 
-async def test_a_record_without_stat_components_is_no_projection() -> None:
+async def test_only_what_changed_is_kept_again() -> None:
     projected = stat(f"11{YEAR}18", 9.5, {"53": 4.0})
     empty = stat(f"11{YEAR}18", 0.0, {})
     espn = Espn(
         week=18,
         templates=[
-            {"players": [player(10, projected), player(11, empty)]},
-            {"players": [player(10, empty), player(11, empty)]},
+            {"players": [player(10, projected, owned=OWNED), player(11, empty)]},
+            {"players": [player(10, projected, owned=OWNED), player(11, empty)]},
+            {"players": [player(10, empty, status="OUT"), player(11, empty)]},
         ],
     )
-    await run(espn, polls=2)
+    await run(espn, polls=3)
 
-    assert rows("projections", "scoring_period, player_id, points, stats") == [
-        (18, 10, 9.5, '{"53":4.0}'),
-        (18, 10, None, None),
+    # A record with no stat components is no projection, so it keeps no row
+    # until it follows one.
+    assert kept("projections", "player_id, week, stats") == [
+        (1, 10, 18, '{"53":4.0}'),
+        (3, 10, 18, None),
     ]
+    assert kept("players", "player_id, injury_status") == [
+        (1, 10, "ACTIVE"),
+        (1, 11, "ACTIVE"),
+        (3, 10, "OUT"),
+    ]
+    assert kept("ownership", "player_id") == [(1, 10), (3, 10)]
+    assert [changed for *_, changed in attempts(TEMPLATE)] == [4, 0, 3]
 
 
 @pytest.mark.parametrize(("profile", "credentials"), [(False, True), (True, False)])
-async def test_ratings_need_a_league_and_its_credentials(
+async def test_the_ratings_are_not_due_without_a_league_and_its_credentials(
     profile: bool, credentials: bool, caplog: pytest.LogCaptureFixture
 ) -> None:
     if profile:
@@ -263,7 +317,7 @@ async def test_ratings_need_a_league_and_its_credentials(
 
     assert espn.to(LEAGUE_PATH) == []
     assert rows("ratings", "*") == []
-    assert rows("statuses", "player_id, injury_status") == [(10, "ACTIVE")]
+    assert attempts(RATINGS) == [("not_due", None, None, None, None, 0)]
     assert warnings(caplog) == []
 
 
@@ -280,47 +334,34 @@ async def test_a_bound_installation_keeps_its_league_ratings() -> None:
     anonymous = espn.to(GAME_PATH) + espn.to(TEMPLATE_PATH)
     assert anonymous
     assert all("cookie" not in read.headers for read in anonymous)
-    assert rows("ratings", "season, scoring_period, ratings") == [
-        (YEAR, 3, '{"average":17.5,"rank":3}')
+    assert rows("ratings", "league_id, season, ratings") == [
+        (LEAGUE_ID, YEAR, '{"average":17.5,"rank":3}')
     ]
-    assert rows("ratings_polls", "season, scoring_period") == [(YEAR, 3)] * 2
+    assert attempts(RATINGS) == [
+        ("read", None, YEAR, '{"week": 3}', 1, 1),
+        ("read", None, YEAR, '{"week": 3}', 1, 0),
+    ]
 
 
-async def test_refused_ratings_still_keep_the_projections(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    caplog.set_level(logging.INFO, logger="fantasy_recorder")
+async def test_refused_ratings_fail_alone(caplog: pytest.LogCaptureFixture) -> None:
     bind()
     espn = Espn(
         week=18,
-        templates=[
-            {
-                "players": [
-                    player(10, stat(f"11{YEAR}18", 9.5, {"53": 4.0}), status="OUT")
-                ]
-            }
-        ],
+        templates=[{"players": [player(10, stat(f"11{YEAR}18", 9.5, {"53": 4.0}))]}],
         ratings=401,
     )
     await run(espn)
 
-    assert rows("projections", "scoring_period, player_id, points") == [(18, 10, 9.5)]
-    assert rows("statuses", "player_id, injury_status") == [(10, "OUT")]
+    assert rows("projections", "player_id, stats") == [(10, '{"53":4.0}')]
     assert rows("ratings", "*") == []
-    assert rows("ratings_polls", "*") == []
-    # Its own records only: another suite's logging setup lets the transport's
-    # records through to the capture too.
-    own = [record for record in caplog.records if record.name == "fantasy_recorder"]
-    assert [record.getMessage() for record in own] == ["ratings unread", "polled"]
-    summary = vars(own[-1])
-    assert summary["projections_changed"] == 1
-    assert summary["statuses_changed"] == 1
-    assert summary["ratings_changed"] is None
+    assert attempts(RATINGS) == [("failed", "refused", None, None, None, 0)]
+    assert warnings(caplog) == [("read failed", RATINGS)]
 
 
-async def test_a_failed_template_read_does_not_end_the_loop(
+async def test_a_failed_template_read_fails_alone_and_the_loop_goes_on(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    bind()
     espn = Espn(
         week=18,
         templates=[
@@ -332,9 +373,14 @@ async def test_a_failed_template_read_does_not_end_the_loop(
     waited = await run(espn, polls=3)
 
     assert waited == [POLL_INTERVAL, POLL_INTERVAL]
-    assert warnings(caplog) == ["poll failed", "poll failed"]
-    assert rows("projections", "scoring_period, player_id, points") == [(18, 10, 9.5)]
-    assert rows("polls", "scoring_period") == [(18,), (SEASON,), (REST_OF_SEASON,)]
+    assert warnings(caplog) == [("read failed", TEMPLATE), ("read failed", TEMPLATE)]
+    assert [(outcome, failure) for outcome, failure, *_ in attempts(TEMPLATE)] == [
+        ("failed", "transport"),
+        ("failed", "unreadable"),
+        ("read", None),
+    ]
+    assert [outcome for outcome, *_ in attempts(RATINGS)] == ["read"] * 3
+    assert rows("projections", "player_id, stats") == [(10, '{"53":4.0}')]
 
 
 async def test_a_stop_closes_the_history_and_leaves_no_log_beside_it(
@@ -364,5 +410,5 @@ async def test_a_stop_closes_the_history_and_leaves_no_log_beside_it(
     os.kill(os.getpid(), signal.SIGTERM)
     await stopping
 
-    assert rows("projections", "player_id, points") == [(10, 9.5)]
-    assert not Path(f"{projection_history_path()}-wal").exists()
+    assert rows("projections", "player_id, stats") == [(10, '{"53":4.0}')]
+    assert not Path(f"{history_path()}-wal").exists()

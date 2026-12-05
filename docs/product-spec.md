@@ -461,7 +461,7 @@ Applicable only where the configured review mode is a league vote.
   ESPN keeps only the latest (ADR 0114). Each change is dated by the poll that
   first saw it, every five minutes. The record keeps ESPN's projected stat
   lines, which are every league's, and each is scored by the league's own
-  rules, as ESPN scores the league's projection.
+  rules and the player's position, as ESPN scores the league's projection.
 - One installation is bound to one ESPN fantasy-football
   league. Ordinary read and write tools must not accept a caller-selected
   league ID; they use the confirmed mutable installation profile.

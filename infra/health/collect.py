@@ -24,13 +24,14 @@ from fantasy_events import POLL_INTERVAL
 from fantasy_recorder import SERVICE as RECORDER
 from fantasy_state import POLL_INTERVAL as RECORDER_POLL_INTERVAL
 from fantasy_state import (
+    SourceState,
     bound_league,
     credentials_path,
+    history_path,
     observations_path,
-    open_projection_history,
+    open_history,
     open_read_cache,
     profile_path,
-    projection_history_path,
     state_path,
 )
 from fantasy_state.store import open_database
@@ -50,9 +51,9 @@ STALE_AFTER = 6 * POLL_INTERVAL
 failing to work: six polls lost in a row rather than one slow one."""
 
 UNRECORDED_AFTER = 6 * RECORDER_POLL_INTERVAL
-"""Seconds without a recorded poll, or a recorded read of a bound league's
-ratings, past which the projection recorder has stopped recording it, by the
-same measure."""
+"""Seconds without a recorded attempt, or without a successful read of a source
+that is due, past which the recorder has stopped recording, by the same
+measure."""
 
 TICK_GRACE = 3600.0
 """Seconds past the reconciliation cadence before a wake that should have run
@@ -123,14 +124,12 @@ class Espn:
 
 @dataclass(frozen=True)
 class Recorder:
-    """`written_at` is the projection history file's own modification time,
-    the floor a history with no poll in it goes stale from, and `None` where
-    there is no history yet. `unreadable` is the collector's own failure to
-    read it."""
+    """`written_at` is the history file's own modification time, the floor a
+    history with no attempt in it goes stale from, and `None` where there is no
+    history yet. `unreadable` is the collector's own failure to read it."""
 
     written_at: float | None
-    last_poll: float | None = None
-    last_rated: float | None = None
+    sources: tuple[SourceState, ...] = ()
     unreadable: str | None = None
 
 
@@ -248,7 +247,7 @@ def read_file_sizes() -> dict[str, int | None]:
     """Each state file with its write-ahead log, which holds what has not yet
     been folded in and can be the larger of the two."""
     sizes: dict[str, int | None] = {}
-    for path in (state_path(), observations_path(), projection_history_path()):
+    for path in (state_path(), observations_path(), history_path()):
         if not path.is_file():
             sizes[path.name] = None
             continue
@@ -286,14 +285,14 @@ def read_last_reads() -> dict[str, float]:
 
 
 def read_recorder() -> Recorder:
-    history = projection_history_path()
+    history = history_path()
     if not history.is_file():
         return Recorder(None)
     written_at = history.stat().st_mtime
     try:
-        store = open_projection_history(readonly=True)
+        store = open_history(readonly=True)
         try:
-            return Recorder(written_at, store.last_polled(), store.last_rated())
+            return Recorder(written_at, store.sources())
         finally:
             store.close()
     except sqlite3.Error as failure:
@@ -597,46 +596,46 @@ def failures(facts: Facts) -> list[str]:
 
 
 def recorder_failures(facts: Facts) -> list[str]:
-    """Whether the projection recorder is still recording, which it does with
-    or without a league bound, and the league's ratings where one is."""
+    """Whether the recorder is still recording, and each source it records as
+    due being read. A source it records as not due, such as the league's
+    ratings with no league bound, is not read and is not alarmed on."""
     recorder = facts.recorder
     if recorder.unreadable is not None:
         return [
             (
-                f"the collector could not read {projection_history_path().name}"
+                f"the collector could not read {history_path().name}"
                 f" ({recorder.unreadable}): read its journal on the host with"
                 " journalctl -u agm-health.service, then redeploy"
             )
         ]
     if recorder.written_at is None:
         return []
-    reasons = []
-    age = facts.collected_at - max(recorder.written_at, recorder.last_poll or 0.0)
+    log = f"read {RECORDER}'s log on the host at {log_file(RECORDER)} for why"
+    latest = max([recorder.written_at, *(source.latest for source in recorder.sources)])
+    age = facts.collected_at - latest
     if age > UNRECORDED_AFTER:
-        reasons.append(
-            f"no projection poll has been recorded in {_duration(age)}: read"
-            f" {RECORDER}'s log on the host at {log_file(RECORDER)} for why, then"
-            " restart it or redeploy"
-        )
-    bound_at = facts.espn.bound_at
-    if bound_at is not None:
-        # The floor is the recorder's start, not `written_at`, which every
-        # projection poll moves: a history it adopted may hold no ratings read.
-        started = max(
+        return [
             (
-                facts.collected_at - unit.active_for
-                for unit in facts.units
-                if unit.name == f"{RECORDER}.service" and unit.active_for is not None
-            ),
-            default=0.0,
-        )
-        age = facts.collected_at - max(bound_at, started, recorder.last_rated or 0.0)
-        if age > UNRECORDED_AFTER:
-            reasons.append(
-                f"no read of the league's ratings has been recorded in"
-                f" {_duration(age)}: read {RECORDER}'s log on the host at"
-                f" {log_file(RECORDER)} for why, then restart it or redeploy"
+                f"no attempt has been recorded in {_duration(age)}: {log}, then"
+                " restart it or redeploy"
             )
+        ]
+    reasons = []
+    for source in recorder.sources:
+        if source.due_since is None:
+            continue
+        age = facts.collected_at - max(source.due_since, source.last_read or 0.0)
+        if age <= UNRECORDED_AFTER:
+            continue
+        action = (
+            "ESPN refused the credential pair, so hand the assistant fresh"
+            " cookies through owner_setup"
+            if source.failure == "refused"
+            else f"{log}, then restart it or redeploy"
+        )
+        reasons.append(
+            f"no {source.source} read has succeeded in {_duration(age)}: {action}"
+        )
     return reasons
 
 
@@ -876,14 +875,17 @@ def _recorder_line(facts: Facts) -> str:
         return "recorder: no history yet"
     if recorder.unreadable is not None:
         return "recorder: history unreadable"
-    if recorder.last_poll is None:
-        return "recorder: no poll recorded yet"
-    line = (
-        f"recorder: last poll {_duration(facts.collected_at - recorder.last_poll)} ago"
+    if not recorder.sources:
+        return "recorder: no attempt recorded yet"
+    return "recorder: " + ", ".join(
+        f"{source.source} not due"
+        if source.due_since is None
+        else f"{source.source} never read"
+        if source.last_read is None
+        else f"{source.source} read"
+        f" {_duration(facts.collected_at - source.last_read)} ago"
+        for source in recorder.sources
     )
-    if recorder.last_rated is not None:
-        line += f", ratings {_duration(facts.collected_at - recorder.last_rated)} ago"
-    return line
 
 
 def push(url: str, *, ok: bool, body: str) -> None:

@@ -89,7 +89,7 @@ auth store rather than the exit status.
 
 `teardown` asks for the host name to be typed back before it does anything, and
 then destroys rather than archives. `USER.md`, `MEMORY.md`, and `APPROVALS.md`
-in the workspace under `/var/lib/agm/`, the activity record, and the projection
+in the workspace under `/var/lib/agm/`, the activity record, and the recorder's
 history in `/var/lib/openclaw/.local/state/agm/` are the owner's to copy off
 over SSH first; nothing here does it for them.
 

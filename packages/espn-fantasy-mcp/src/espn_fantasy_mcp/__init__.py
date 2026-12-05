@@ -5,6 +5,7 @@ import json
 import sqlite3
 import sys
 import unicodedata
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import closing
@@ -99,22 +100,24 @@ from fantasy_state import (
     POLL_INTERVAL,
     REST_OF_SEASON,
     SEASON,
+    TEMPLATE,
+    WEEK,
     Installation,
     NotConfigured,
+    PlayerChange,
     ProjectionChange,
     ProjectionSnapshot,
     SqliteProjectionSnapshots,
-    StatusChange,
     UnknownSchema,
     bind_league,
     bound_league,
+    history_path,
     install_credentials,
     is_bound,
     open_activity_topics,
     open_espn_cache,
-    open_projection_history,
+    open_history,
     open_snapshots,
-    projection_history_path,
     read_credentials,
     read_installation,
 )
@@ -436,42 +439,56 @@ def _shown(
 def _player_history(
     player_id: int,
     changes: Iterable[ProjectionChange],
-    statuses: Iterable[StatusChange],
+    details: Iterable[PlayerChange],
     weeks: Sequence[int] | None,
     rules: Mapping[int, Rule],
-    position_id: int | None,
+    season: int,
 ) -> PlayerHistory:
-    position_ids = (
-        ()
-        if position_id is None
-        else (position_id, LINEUP_SLOTS.get(position_id, position_id))
-    )
-    by_period: dict[int, list[tuple[float, float | None]]] = {}
+    mine = [detail for detail in details if detail.player_id == player_id]
+
+    def position_ids(attempt_id: int) -> tuple[int, ...]:
+        # The position the record held for him when the projection was seen,
+        # for the league's rules that score a position apart.
+        then = bisect_right(mine, attempt_id, key=lambda detail: detail.attempt_id)
+        position_id = mine[then - 1].position_id if then else None
+        if position_id is None:
+            return ()
+        return (position_id, LINEUP_SLOTS.get(position_id, position_id))
+
+    by_split: dict[tuple[str, int | None], list[tuple[float, float | None]]] = {}
     for change in changes:
         if change.player_id == player_id:
             points = (
                 None
                 if change.stats is None
-                else score(change.stats, rules, position_ids=position_ids)
+                else score(
+                    change.stats,
+                    rules,
+                    position_ids=position_ids(change.attempt_id),
+                )
             )
-            by_period.setdefault(change.scoring_period, []).append(
+            by_split.setdefault((change.split, change.week), []).append(
                 (change.seen_at, points)
             )
     shown = (
-        sorted(by_period.keys() - {SEASON, REST_OF_SEASON})
+        sorted(week for split, week in by_split if week is not None)
         if weeks is None
         else sorted(set(weeks))
     )
+    statuses: dict[datetime, str | None] = {}
+    # An unseen player compares as carrying no designation.
+    last: str | None = None
+    for detail in mine:
+        if detail.injury_status != last:
+            if detail.season == season:
+                statuses[_polled(detail.seen_at)] = detail.injury_status
+            last = detail.injury_status
     return PlayerHistory(
         player_id=player_id,
-        weeks={week: _shown(by_period.get(week, ())) for week in shown},
-        season=_shown(by_period.get(SEASON, ())),
-        rest_of_season=_shown(by_period.get(REST_OF_SEASON, ())),
-        statuses={
-            _polled(change.seen_at): change.status
-            for change in statuses
-            if change.player_id == player_id
-        },
+        weeks={week: _shown(by_split.get((WEEK, week), ())) for week in shown},
+        season=_shown(by_split.get((SEASON, None), ())),
+        rest_of_season=_shown(by_split.get((REST_OF_SEASON, None), ())),
+        statuses=statuses,
     )
 
 
@@ -3131,7 +3148,7 @@ def build_server(
         What answers when a projection moved and from what to what, whether a
         designation changed beside it, and whether ESPN has updated a player
         since his last game. The record is this installation's own, and ESPN
-        is asked only for this league's scoring and the players' positions.
+        is asked only for this league's scoring.
 
         The recorder polls ESPN every five minutes while the installation
         runs and keeps only what changed, so a change is dated by the first
@@ -3155,8 +3172,9 @@ def build_server(
         where it carries none.
 
         Each figure is the projected stat line ESPN publishes, which is the
-        same in every league, scored by this league's rules, which is how
-        ESPN reaches this league's projection too.
+        same in every league, scored by this league's rules with the position
+        the record held for the player then, which is how ESPN reaches this
+        league's projection too.
 
         The `weeks` argument narrows the weekly histories to the weeks named,
         each present even where nothing was recorded; left out, every week
@@ -3180,32 +3198,19 @@ def build_server(
         polled: tuple[float, float] | None = None
         gaps: tuple[tuple[float, float], ...] = ()
         changes: tuple[ProjectionChange, ...] = ()
-        statuses: tuple[StatusChange, ...] = ()
-        if projection_history_path().exists():
-            with closing(open_projection_history(readonly=True)) as history:
-                polled = history.polled_between(season=season)
-                gaps = history.gaps(season=season, longer_than=GAP)
+        details: tuple[PlayerChange, ...] = ()
+        if history_path().exists():
+            with closing(open_history(readonly=True)) as history:
+                polled = history.read_between(source=TEMPLATE, season=season)
+                gaps = history.gaps(source=TEMPLATE, season=season, longer_than=GAP)
                 changes = history.projection_changes(season=season, player_ids=ids)
-                statuses = history.status_changes(season=season, player_ids=ids)
+                details = history.player_changes(player_ids=ids)
         league = await read_league(
             espn, season=season, league_id=installation.league_id
         )
-        read = await read_players(
-            espn,
-            season=season,
-            league_id=installation.league_id,
-            scoring_period=league.current_scoring_period,
-            player_ids=ids,
-            recent_results=FEWEST_RECENT_RESULTS,
-        )
         rules = scoring(league.scoring_rules)
-        positions = {
-            player.player_id: player.default_position_id for player in read.players
-        }
         players = tuple(
-            _player_history(
-                player_id, changes, statuses, weeks, rules, positions.get(player_id)
-            )
+            _player_history(player_id, changes, details, weeks, rules, season)
             for player_id in ids
         )
         unnarrowed = sum(

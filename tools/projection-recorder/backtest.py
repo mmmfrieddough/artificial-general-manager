@@ -5,7 +5,6 @@ game's snapshot."""
 
 import argparse
 import bisect
-import gzip
 import importlib.util
 import json
 import random
@@ -14,7 +13,6 @@ import statistics
 import sys
 import urllib.request
 from collections import defaultdict
-from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -23,20 +21,11 @@ from typing import Any
 
 HERE = Path(__file__).parent
 
-GAME = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl"
-DEFAULTS = GAME + "/seasons/{season}/segments/0/leaguedefaults/3"
-"""ESPN's PPR league template, readable without logging in."""
-
-UA = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36"
-)
-
 SUMMARY = (
     "https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event={event}"
 )
 """Each play carries a wall clock; the last one is the game's final whistle.
-This host refuses `UA` and answers urllib's own."""
+This host refuses the recorder's browser User-Agent and answers urllib's own."""
 
 STEP = 30 * 60
 """Seconds between replayed verdicts."""
@@ -63,6 +52,7 @@ def load(name: str, path: Path) -> ModuleType:
     return module
 
 
+recorder = load("recorder", HERE / "recorder.py")
 freshness = load(
     "projection_freshness",
     HERE.parents[1]
@@ -91,23 +81,6 @@ class Fixture:
     end: float | None
 
 
-def fetch(url: str, headers: Mapping[str, str] | None = None) -> Any:
-    request = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": UA,
-            "Accept": "application/json",
-            "Accept-Encoding": "gzip",
-            **(headers or {}),
-        },
-    )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        body = response.read()
-        if response.headers.get("Content-Encoding") == "gzip":
-            body = gzip.decompress(body)
-    return json.loads(body)
-
-
 def final_whistle(event: int) -> float | None:
     with urllib.request.urlopen(SUMMARY.format(event=event), timeout=60) as response:
         summary = json.load(response)
@@ -127,7 +100,9 @@ def final_whistle(event: int) -> float | None:
 
 
 def fixtures(season: int, week: int) -> list[Fixture]:
-    schedule = fetch(GAME + f"/seasons/{season}?view=proTeamSchedules_wl")
+    schedule = recorder.fetch(
+        recorder.GAME + f"/seasons/{season}?view=proTeamSchedules_wl"
+    )
     teams = schedule["settings"]["proTeams"]
     abbrev = {team["id"]: team["abbrev"] for team in teams}
     games: dict[int, Any] = {}
@@ -161,8 +136,8 @@ def played(season: int, week: int, current: int) -> dict[int, Played]:
             }
         }
     }
-    payload = fetch(
-        DEFAULTS.format(season=season)
+    payload = recorder.fetch(
+        recorder.DEFAULTS.format(season=season)
         + f"?view=kona_player_info&scoringPeriodId={week}",
         {"X-Fantasy-Filter": json.dumps(fantasy_filter)},
     )
@@ -423,11 +398,7 @@ def label(when: float) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "database",
-        help="an installation's projection-history.sqlite3, a copy of one,"
-        " or a standalone recorder's projections.sqlite3",
-    )
+    parser.add_argument("database", help="the recorder's projections.sqlite3")
     parser.add_argument("week", type=int, help="the played week to replay")
     parser.add_argument(
         "--drop-snapshots",
@@ -438,7 +409,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    current = fetch(GAME)["currentSeason"]
+    current = recorder.fetch(recorder.GAME)["currentSeason"]
     season = current["id"]
     games = fixtures(season, args.week)
     players = played(season, args.week, current["currentScoringPeriod"]["id"])

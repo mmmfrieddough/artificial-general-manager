@@ -730,32 +730,32 @@ the model read each result twice.
 ### 3.17 Fantasy Recorder service
 
 A long-running systemd service that every installation runs, keeping the
-history of each player's ESPN projections and injury status (ADR 0114).
+installation's history of what its sources said (ADR 0114).
 
 Responsibilities:
 
 - import and call `espn-fantasy` and `fantasy-state` directly; it does not
   call MCP;
-- every five minutes, read the current season and scoring period from ESPN's
-  game endpoint, then the PPR league template's projections for every week
-  from the current one to the last projected, for the season, and for the rest
-  of the season, both without a login;
-- keep a player's projection for a week only where its points or stat lines
-  differ from the last one kept, each change of injury status, and a row for
-  every poll, so each change falls between two known times;
+- every five minutes, read each source on its own, with its own error
+  handling, so one failing never stops another;
+- keep every attempt, as read, not due or failed, and each value a read gave
+  where it differs from the last kept for it, with the attempt that first saw
+  it, exactly as the source gave it;
+- from ESPN's PPR league template, with no login, read each player's projected
+  stat lines for every week from the current one to the last projected, for
+  the season and for the rest of the season, his details, and ESPN's ownership
+  across every league;
 - only where a league is bound and its credentials can be read, read that
   league's opponent ratings for the current week, which ESPN answers the same
-  whichever week is asked for, keeping them where they changed and a row for
-  every read, a refused credential failing only the ratings; and
+  whichever week is asked for, the source otherwise not due; and
 - read through the shared HTTP adapter with no read cache, so every poll asks
   ESPN and nothing it reads reaches `observations` (§6.3).
 
 It polls from the moment an installation starts, bound or not, since the
-template needs no league. A failed poll is logged and the next one runs on
-schedule, so a transient failure never stops the service, and each poll writes
-one summary line to its log. It pings no check of its own: the health
-collector reads the latest poll from the history (§10.4), and ESPN Fantasy MCP
-reads the same history for the agent.
+template needs no league. A failed read is kept as a failed attempt and logged,
+and the next poll runs on schedule. It pings no check of its own: the health
+collector reads each source's attempts from the history (§10.4), and ESPN
+Fantasy MCP reads the same history for the agent.
 
 ## 4. Package and process topology
 
@@ -1285,14 +1285,13 @@ question about a week that has passed are not. The logical model includes:
   accumulate, and it belongs with the durable half. It is capped, and
   eviction takes from the dataset using the most space, since nothing depends
   on it and it must not be what fills a disk.
-- the projection history: each change Fantasy Recorder has seen to a player's
-  weekly, season, and rest-of-season projections and to his injury status, the
-  bound league's opponent ratings where they changed, and a row for every poll
-  and every ratings read (§3.17). It is a file of its own, written only by the recorder and read by
-  ESPN Fantasy MCP and the health collector. It belongs with the durable half
-  and is not capped: it grows all season, about 200 MB in its first 67 days,
-  and a cap would lose the record it exists to keep. The analysis in
-  `tools/projection-recorder/` reads it directly.
+- the history: every attempt each of Fantasy Recorder's sources made, and
+  each value a source gave where it changed: a player's projected stat lines,
+  his details and ownership, and the bound league's opponent ratings (§3.17).
+  It is a file of its own, written only by the recorder and read by ESPN
+  Fantasy MCP and the health collector. It belongs with the durable half and is
+  not capped: it grows all season, about 200 MB in a season's first 67 days,
+  and a cap would lose the record it exists to keep.
 
 The original names `activity_cursors` and `pending_transaction_cursors` are consolidated into the logical `source_cursors` concept; final table names and migrations are implementation contracts, not an ADR.
 
@@ -1894,7 +1893,7 @@ CI store  -> provisioning secrets, application secrets, installation values
 regenerated -> ESPN credentials via Telegram, canonical cache from ESPN,
                event checkpoints via periodic reconciliation
 lost      -> USER.md, MEMORY.md, and APPROVALS.md, prior conversations,
-             recorded observations, the projection history
+             recorded observations, the history
 ```
 
 Losing an approval is safe by construction: a turn with no entry covering a
@@ -1914,7 +1913,7 @@ The observation file in §6.3 is another thing with no second source, and it
 is closer to the activity record below than to the memory files: a week that
 went unrecorded cannot be observed again, so what it holds is worth exactly the
 season it has accumulated. Nothing depends on it, which is why its loss costs a
-question rather than a capability. The projection history there is the same
+question rather than a capability. The history there is the same
 kind of record, but the agent reads it, so its loss leaves the agent no history
 from before the rebuild, and the recorder starts again from its first poll.
 

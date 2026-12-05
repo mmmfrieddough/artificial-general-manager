@@ -103,14 +103,10 @@ def miss(data: list[Sample], rates: dict[int, dict[str, float]] | None) -> float
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "database",
-        help="an installation's projection-history.sqlite3, a copy of one,"
-        " or a standalone recorder's projections.sqlite3",
-    )
+    parser.add_argument("database", help="the recorder's projections.sqlite3")
     parser.add_argument("weeks", type=int, nargs="+", help="played weeks to fit on")
     args = parser.parse_args()
-    current = backtest.fetch(backtest.GAME)["currentSeason"]
+    current = backtest.recorder.fetch(backtest.recorder.GAME)["currentSeason"]
     season, now = current["id"], current["currentScoringPeriod"]["id"]
     data = [d for w in args.weeks for d in samples(args.database, season, w, now)]
     print(f"{len(data)} players over weeks {', '.join(map(str, args.weeks))}\n")

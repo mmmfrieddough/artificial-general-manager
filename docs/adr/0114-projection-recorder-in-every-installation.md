@@ -1,4 +1,4 @@
-# ADR 0114: The projection recorder runs in every installation, and the agent may read its history
+# ADR 0114: The recorder runs in every installation, and the agent may read its history
 
 **Status:** Accepted; supersedes ADR 0081 and amends ADR 0011 and ADR 0012  
 **Date:** December 5, 2026
@@ -15,9 +15,14 @@ Of about 20,000 polls, 283 saw a change, and ESPN's batches landed at every hour
 
 The recorder is a service of every installation, installed and supervised as the events service is: on a dedicated host, on a machine of its own, and in the development installation alike. It starts with the installation, bound or not, since the template needs no league.
 
-It polls every five minutes and keeps what the standalone recorder kept, in the same form: each change to a player's projection for every week still to come, with its stat lines, each change to his season and rest-of-season projections and to his injury status, and a record of every poll. Where a league is bound, it also keeps that league's opponent ratings, which only a member can read, using the installation's credentials. A refused credential fails only the ratings. Its liveness is the installation's: where a health collector runs, it reads the latest poll and, where a league is bound, the latest ratings read, holding each to the same staleness, and the recorder reports to no check of its own.
+Every five minutes each of its sources reads on its own, with its own error handling, so one failing never stops another. Every attempt is kept whatever came of it, as read, not due, or failed, and each value a read gave is kept where it differs from the last kept for it, with the attempt that first saw it. Values are kept exactly as the source gave them, and nothing derived from them is stored. Two sources read today:
 
-An installation that already keeps a standalone record adopts it with its recorder stopped: the record is restored into the history path through SQLite rather than copied over it, so nothing a previous file left beside it is read over the record, and the recorder starts again, continuing it. The standalone recorder keeps polling until the installation's has, so the swap leaves no gap. A deploy installs and starts the recorder in one step, so the record cannot go in place before its first start.
+- ESPN's PPR league template, with no login: each player's projected stat line for every week still to come, his season and rest-of-season projections, his details (name, NFL team, position, eligible slots, injury status, and when ESPN last had news on him), and ESPN's ownership across every league, the share owning and starting him. The template's weekly rankings and written outlooks are left out: they are most of each read, and nothing needs them.
+- The bound league's opponent ratings, which only a member can read, with the installation's credentials. ESPN answers the same ratings whichever week is asked for, so the current week alone is read. With no league bound, or no credentials, the source is not due.
+
+Its liveness is the installation's: where a health collector runs, it alarms when no attempt has been recorded for six polls, or when a source that is due has gone six polls without a successful read, and the recorder reports to no check of its own.
+
+The standalone recorder's record is not adopted, since this history keeps a format of its own. A one-time conversion carries that record into it once the recorder's sources are in place, and the standalone recorder keeps polling until then.
 
 The agent may read the recorded history when it asks for it: for a player it names, each recorded change to his weekly, season, and rest-of-season projections and to his injury status, dated by the poll that first saw it. This amends ADR 0011's rule that historical projections are not retained in agent context, and ADR 0012's that local state holds only a projection's latest value and the time a different one was first seen, since each installation now keeps the history beside them. The history enters no prompt unasked, and ADR 0011's rules against adjusting ESPN's projection and against projection-error histories in the agent's context are unchanged.
 
@@ -25,11 +30,12 @@ The agent may read the recorded history when it asks for it: for a player it nam
 
 - Each installation's own address makes the template reads, and its own account the ratings reads, which ADR 0081 had kept apart from the agent. Whatever ESPN did about the polling would reach the agent too.
 - The record grows all season, about 200 megabytes over the first 67 days, and is kept whole rather than capped, since a cap would lose the record it exists to keep.
-- The template's points are PPR's, but its stat lines are every league's, so the history the agent reads is scored by its own league's rules, which reproduces ESPN's projection for that league.
+- The history keeps no points. ESPN's stat lines are every league's, so the history the agent reads is scored by its own league's rules with the position recorded for the player then, which reproduces ESPN's projection for that league.
 - An installation records only while it runs. A machine that sleeps leaves gaps the polls show, and a dedicated host's record goes with it at teardown unless copied off.
-- The standalone recorder is retired, and the analysis of how projections move reads an installation's record.
+- The analysis of how projections move reads the standalone recorder's record until the conversion carries it over.
 
 ## Alternatives rejected
 
 - Polling on a schedule, or less often. ESPN's batches land at any hour, so no schedule would catch them, and a slower poll only notices a change later, which matters most before Sunday's kickoffs.
 - Keeping the recorder standalone. Its record would serve only whoever ran it, and no installation's agent or model could read it.
+- Keeping the standalone recorder's format, which an installation could have adopted as it was. It keeps a row for each week of every poll and nothing for a read that failed, the template's PPR points that the stat lines already determine, and the NFL team only beside a projection change. Every source the recorder is to take on, the injury report, weather, league data and ESPN's season simulation among them, needs each attempt kept and its values kept on their own.

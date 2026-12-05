@@ -375,17 +375,34 @@ def _season_state(payload: Any) -> SeasonState:
     )
 
 
-type ProjectionLine = tuple[int | None, float | None, Mapping[str, Any] | None]
-"""A player's NFL team, projected points and stat components as ESPN sent them,
-keyed by stat id. Nothing for both is no projection."""
+type ProjectionLine = Mapping[str, Any] | None
+"""A player's projected stat components as ESPN sent them, keyed by stat id,
+and nothing where ESPN projects nothing."""
+
+
+@dataclass(frozen=True, slots=True)
+class TemplatePlayer:
+    name: str | None
+    pro_team_id: int | None
+    position_id: int | None
+    eligible_slots: tuple[int, ...]
+    injury_status: str | None
+    """ESPN's `injuryStatus`, and nothing where it carries none."""
+
+    last_news_at: float | None
+    """When ESPN last had news on the player, and nothing where it has none."""
+
+    ownership: Mapping[str, Any] | None
+    """ESPN's `ownership` across every league as it sent it: the share owning
+    and starting the player, the day's change, and the draft averages."""
 
 
 @dataclass(frozen=True, slots=True)
 class TemplateProjections:
     """Every player's projections from ESPN's PPR league template, in one read.
 
-    The points are PPR's whatever a league scores; the stat components behind
-    them are every league's, and change at the same moment.
+    The stat components are every league's, and the player details and
+    ownership come with them.
     """
 
     weeks: Mapping[int, Mapping[int, ProjectionLine]]
@@ -396,8 +413,7 @@ class TemplateProjections:
     """ESPN's own rest-of-season record, which it has left unchanged for weeks
     at a time."""
 
-    statuses: Mapping[int, str | None]
-    """Each player's `injuryStatus`, and nothing where ESPN carries none."""
+    players: Mapping[int, TemplatePlayer]
 
 
 async def read_template_projections(
@@ -435,7 +451,7 @@ async def read_template_projections(
             weeks={week: _lines(players, stat_id) for week, stat_id in weeks.items()},
             season=_lines(players, season_id),
             rest_of_season=_lines(players, rest_id),
-            statuses={player["id"]: player.get("injuryStatus") for player in players},
+            players={player["id"]: _template_player(player) for player in players},
         )
 
     return _parsed(TEMPLATE_PROJECTIONS, answer.payload, parse)
@@ -451,15 +467,22 @@ def _lines(players: Iterable[Any], stat_id: str) -> dict[int, ProjectionLine]:
             (line for line in player.get("stats") or () if line["id"] == stat_id),
             None,
         )
-        if record and record["stats"]:
-            lines[player["id"]] = (
-                player.get("proTeamId"),
-                record["appliedTotal"],
-                record["stats"],
-            )
-        else:
-            lines[player["id"]] = (player.get("proTeamId"), None, None)
+        lines[player["id"]] = record["stats"] if record and record["stats"] else None
     return lines
+
+
+def _template_player(player: Mapping[str, Any]) -> TemplatePlayer:
+    news = player.get("lastNewsDate")
+    return TemplatePlayer(
+        name=player.get("fullName"),
+        pro_team_id=player.get("proTeamId"),
+        position_id=player.get("defaultPositionId"),
+        eligible_slots=tuple(player.get("eligibleSlots") or ()),
+        injury_status=player.get("injuryStatus"),
+        # ESPN sends milliseconds.
+        last_news_at=None if news is None else news / 1000,
+        ownership=player.get("ownership"),
+    )
 
 
 async def read_positional_ratings(

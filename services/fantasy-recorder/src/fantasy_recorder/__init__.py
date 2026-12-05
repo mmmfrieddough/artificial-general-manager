@@ -1,9 +1,8 @@
-"""The projection recorder.
+"""The installation's recorder.
 
-It polls ESPN's PPR league template, which needs no login, and keeps each change
-to a player's projections and injury status in the installation's projection
-history, with the league's opponent ratings where the installation can read
-them.
+Each source reads on its own, every poll, and every attempt is kept in the
+installation's history whatever came of it, with each value a read gave kept
+where it changed. One source failing never stops another.
 """
 
 import asyncio
@@ -14,6 +13,7 @@ import signal
 import sqlite3
 import time
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from espn_fantasy import (
@@ -22,24 +22,46 @@ from espn_fantasy import (
     read_season_state,
     read_template_projections,
 )
-from espn_fantasy.transport import EspnHttpClient, EspnTransportError
+from espn_fantasy.transport import (
+    EspnHttpClient,
+    EspnStatusError,
+    EspnTransportError,
+    EspnUnreadableError,
+)
 from fantasy_state import (
     POLL_INTERVAL,
+    RATINGS,
     REST_OF_SEASON,
     SEASON,
+    TEMPLATE,
+    WEEK,
+    Fact,
     NotConfigured,
-    SqliteProjectionHistory,
+    Split,
+    SqliteHistory,
     UnknownSchema,
     bound_league,
-    open_projection_history,
+    open_history,
     read_credentials,
 )
-from fantasy_state.projection_history import Line
 from fantasy_telemetry import configure, log_file
 
 SERVICE = "fantasy-recorder"
 
 _logger = logging.getLogger(__name__)
+
+
+class NotDue(Exception):
+    """The source has nothing to read now, such as the ratings with no league
+    bound."""
+
+
+@dataclass(frozen=True, slots=True)
+class Reading:
+    season: int
+    scope: Mapping[str, Any]
+    entries: int
+    facts: tuple[Fact, ...]
 
 
 def _anonymous() -> EspnHttpClient:
@@ -62,7 +84,7 @@ async def serve(
     """Poll until the process is stopped, or `polls` times where a caller is
     checking."""
     reads, member_reads = anonymous(), member()
-    history: SqliteProjectionHistory | None = None
+    history: SqliteHistory | None = None
     attempts = 0
     try:
         while True:
@@ -70,17 +92,16 @@ async def serve(
                 # Here rather than before the loop, because a file this build
                 # cannot open would otherwise take the process with it.
                 if history is None:
-                    history = open_projection_history()
-                await _poll(reads, member_reads, history)
-            except (
-                EspnTransportError,
-                UnknownSchema,
-                OSError,
-                sqlite3.Error,
-            ) as failure:
-                # systemd stops restarting a unit that keeps failing, so a poll
-                # lost to one of these must not take the process with it.
-                _logger.warning("poll failed", extra={"detail": repr(failure)})
+                    history = open_history()
+            except (UnknownSchema, OSError, sqlite3.Error) as failure:
+                _logger.warning("history unopened", extra={"detail": repr(failure)})
+            else:
+                await asyncio.gather(
+                    _attempt(history, TEMPLATE, lambda: _read_template(reads)),
+                    _attempt(
+                        history, RATINGS, lambda: _read_ratings(reads, member_reads)
+                    ),
+                )
             attempts += 1
             if polls is not None and attempts >= polls:
                 return
@@ -92,88 +113,162 @@ async def serve(
             history.close()
 
 
-async def _poll(
-    reads: EspnHttpClient,
-    member_reads: EspnHttpClient,
-    history: SqliteProjectionHistory,
+async def _attempt(
+    history: SqliteHistory, source: str, read: Callable[[], Awaitable[Reading]]
 ) -> None:
+    """Read one source and keep the attempt, whatever came of it."""
+    started_at = time.time()
+    try:
+        reading = await read()
+    except NotDue:
+        _keep(
+            history,
+            source=source,
+            started_at=started_at,
+            finished_at=time.time(),
+            outcome="not_due",
+        )
+        return
+    except Exception as failure:
+        # A source's own failure, whatever it is, so it never stops another.
+        _logger.warning(
+            "read failed",
+            exc_info=not isinstance(failure, EspnTransportError),
+            extra={"source": source, "detail": repr(failure)},
+        )
+        _keep(
+            history,
+            source=source,
+            started_at=started_at,
+            finished_at=time.time(),
+            outcome="failed",
+            failure=_failure(failure),
+        )
+        return
+    changed = _keep(
+        history,
+        source=source,
+        started_at=started_at,
+        finished_at=time.time(),
+        outcome="read",
+        season=reading.season,
+        scope=reading.scope,
+        entries=reading.entries,
+        facts=reading.facts,
+    )
+    _logger.info(
+        "read",
+        extra={
+            "source": source,
+            "season": reading.season,
+            "entries": reading.entries,
+            "changed": changed,
+        },
+    )
+
+
+def _keep(history: SqliteHistory, **attempt: Any) -> int | None:
+    try:
+        return history.record_attempt(**attempt)
+    except (OSError, sqlite3.Error) as failure:
+        _logger.warning(
+            "attempt unkept",
+            extra={"source": attempt["source"], "detail": repr(failure)},
+        )
+        return None
+
+
+def _failure(failure: Exception) -> str:
+    """What the health check tells the owner to do turns on this."""
+    if isinstance(failure, EspnStatusError) and failure.status_code in (401, 403):
+        return "refused"
+    if isinstance(failure, EspnUnreadableError):
+        return "unreadable"
+    if isinstance(failure, EspnTransportError):
+        return "transport"
+    return "error"
+
+
+async def _read_template(reads: EspnHttpClient) -> Reading:
     state = await read_season_state(reads)
     season = state.season
     template = await read_template_projections(
         reads, season=season, first_week=state.scoring_period
     )
-    # One time for the whole poll, so every change it finds shares the time
-    # its poll is recorded at.
-    at = time.time()
-    periods = {
-        **template.weeks,
-        SEASON: template.season,
-        REST_OF_SEASON: template.rest_of_season,
+    splits: dict[tuple[Split, int | None], Mapping[int, ProjectionLine]] = {
+        **{(WEEK, week): lines for week, lines in template.weeks.items()},
+        (SEASON, None): template.season,
+        (REST_OF_SEASON, None): template.rest_of_season,
     }
-    projections_changed = 0
-    for period, lines in periods.items():
-        projections_changed += history.record(
-            season=season, scoring_period=period, lines=_stored(lines), at=at
-        )
-    statuses_changed = history.record_statuses(
-        season=season, statuses=template.statuses, at=at
-    )
-    try:
-        ratings_changed = await _record_ratings(
-            member_reads, history, season=season, week=state.scoring_period, at=at
-        )
-    except (EspnTransportError, NotConfigured) as failure:
-        _logger.warning("ratings unread", extra={"detail": repr(failure)})
-        ratings_changed = None
-    _logger.info(
-        "polled",
-        extra={
-            "season": season,
-            "scoring_period": state.scoring_period,
-            "players": len(template.statuses),
-            "projections_changed": projections_changed,
-            "statuses_changed": statuses_changed,
-            "ratings_changed": ratings_changed,
-        },
+    return Reading(
+        season=season,
+        scope={"first_week": state.scoring_period},
+        entries=len(template.players),
+        facts=(
+            *(
+                Fact(
+                    "projections",
+                    (season, player_id, split, week),
+                    (_spelled(stats),),
+                )
+                for (split, week), lines in splits.items()
+                for player_id, stats in lines.items()
+            ),
+            *(
+                Fact(
+                    "players",
+                    (player_id,),
+                    (
+                        player.name,
+                        player.pro_team_id,
+                        player.position_id,
+                        _spelled(list(player.eligible_slots)),
+                        player.injury_status,
+                        player.last_news_at,
+                    ),
+                )
+                for player_id, player in template.players.items()
+            ),
+            *(
+                Fact("ownership", (player_id,), (_spelled(player.ownership),))
+                for player_id, player in template.players.items()
+            ),
+        ),
     )
 
 
-async def _record_ratings(
-    member_reads: EspnHttpClient,
-    history: SqliteProjectionHistory,
-    *,
-    season: int,
-    week: int,
-    at: float,
-) -> bool | None:
-    """Whether the ratings changed, and nothing where none were read. ESPN
-    answers the same ratings whichever week is asked for, so only the current
-    week is read."""
+async def _read_ratings(reads: EspnHttpClient, member_reads: EspnHttpClient) -> Reading:
+    """The bound league's ratings for the current week. ESPN answers the same
+    ratings whichever week is asked for, so only the current week is read."""
     league = bound_league()
     if league is None:
-        return None
+        raise NotDue
     try:
         read_credentials()
-    except NotConfigured:
-        return None
+    except NotConfigured as unconfigured:
+        raise NotDue from unconfigured
+    state = await read_season_state(reads)
     ratings = await read_positional_ratings(
-        member_reads, season=season, league_id=league.league_id, scoring_period=week
+        member_reads,
+        season=state.season,
+        league_id=league.league_id,
+        scoring_period=state.scoring_period,
     )
-    return history.record_ratings(
-        season=season, scoring_period=week, ratings=_canonical(ratings), at=at
+    return Reading(
+        season=state.season,
+        scope={"week": state.scoring_period},
+        entries=1,
+        facts=(
+            Fact("ratings", (league.league_id, state.season), (_spelled(ratings),)),
+        ),
     )
 
 
-def _stored(lines: Mapping[int, ProjectionLine]) -> dict[int, Line]:
-    return {
-        player_id: (team, points, None if stats is None else _canonical(stats))
-        for player_id, (team, points, stats) in lines.items()
-    }
-
-
-def _canonical(value: Any) -> str:
-    """One spelling per value, so an unchanged block compares equal, including
-    against rows kept before: another spelling would read every row as changed."""
+def _spelled(value: Any) -> str | None:
+    """One spelling per value, so an unchanged one compares equal with what was
+    kept before."""
+    if value is None:
+        return None
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 

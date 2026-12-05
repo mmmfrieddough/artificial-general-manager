@@ -25,9 +25,9 @@ from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
 
 from .activity_topics import SqliteActivityTopics, open_activity_topic_store
 from .event_checkpoints import SqliteEventCheckpoints, open_event_checkpoints
+from .history import SqliteHistory, open_history_store
 from .logged_reads import LoggingReadCache
 from .observations import open_observations
-from .projection_history import SqliteProjectionHistory, open_projection_history_store
 from .projections import SqliteProjectionObservations, open_projection_observations
 from .read_cache import open_read_cache
 from .snapshots import SqliteProjectionSnapshots, open_projection_snapshots
@@ -37,7 +37,7 @@ PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
 CREDENTIALS_PATH_VARIABLE = "AGM_ESPN_CREDENTIALS"
 STATE_PATH_VARIABLE = "AGM_STATE_DB"
 OBSERVATIONS_PATH_VARIABLE = "AGM_OBSERVATIONS_DB"
-PROJECTION_HISTORY_PATH_VARIABLE = "AGM_PROJECTION_HISTORY_DB"
+HISTORY_PATH_VARIABLE = "AGM_HISTORY_DB"
 
 
 class NotConfigured(Exception):
@@ -78,8 +78,8 @@ def observations_path() -> Path:
     return _state_path(OBSERVATIONS_PATH_VARIABLE, "observations.sqlite3")
 
 
-def projection_history_path() -> Path:
-    return _state_path(PROJECTION_HISTORY_PATH_VARIABLE, "projection-history.sqlite3")
+def history_path() -> Path:
+    return _state_path(HISTORY_PATH_VARIABLE, "history.sqlite3")
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,11 +191,10 @@ def open_projections() -> SqliteProjectionObservations:
     return open_projection_observations(observations_path())
 
 
-def open_projection_history(*, readonly: bool = False) -> SqliteProjectionHistory:
-    """Every change to a player's projections the recorder has seen. A file of
-    its own, since it grows all season and a cap on it would lose the record it
-    exists to keep."""
-    return open_projection_history_store(projection_history_path(), readonly=readonly)
+def open_history(*, readonly: bool = False) -> SqliteHistory:
+    """Everything the recorder has seen. A file of its own, since it grows all
+    season and a cap on it would lose the record it exists to keep."""
+    return open_history_store(history_path(), readonly=readonly)
 
 
 def open_snapshots() -> SqliteProjectionSnapshots:
