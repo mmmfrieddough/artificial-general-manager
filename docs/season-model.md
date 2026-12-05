@@ -7,7 +7,9 @@ yet, so a statement here says what the model is to do, not what it does now.
 ## Purpose
 
 - Evaluates a league position: every team's chance of each outcome (title,
-  playoffs, seed). No team is treated specially.
+  playoffs, seed), computed and reported the same way for every team. The one
+  difference is behavior: our own team always plays optimally, since its moves
+  are the ones being decided.
 - Used like a chess engine's evaluation. A move (lineup, pickup, drop, trade) is
   worth the change in odds it produces.
 
@@ -65,9 +67,11 @@ Our own team is always optimal.
 - **Realistic:** each manager follows measured habits, shrunk toward a league
   baseline while their own record is thin. Candidates: projected points left out
   of the lineup, out players started, response to a lost starter, willingness to
-  claim a free agent who projects above a starter. Managers who do not follow
-  projections are choosing differently, not failing to optimize, so a better
-  move being available does not mean they take it.
+  claim a free agent who projects above a starter. By our projections these
+  managers often choose worse lineups and moves. That is not always inattention
+  or a lack of effort: some trust other sources or value players differently,
+  and choose that way on purpose. Either way, a move that is better by our
+  projections being available does not mean they take it.
 
 ## Win chance versus points
 
