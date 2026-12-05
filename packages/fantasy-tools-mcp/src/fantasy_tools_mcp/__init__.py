@@ -3136,9 +3136,9 @@ def build_server(
 
         `win_chance` and `spread` are null where a starter's figures cannot be
         read: one whose game ESPN's games feed does not place or cannot be
-        reached for, or where ESPN serves no live projection for a side. A
-        starter ESPN publishes no projection for counts as zero.
-        `unresolved` names those starters by player id.
+        reached for, or where ESPN serves no live projection for a side.
+        `unresolved` names those starters by player id. A starter ESPN
+        publishes no projection for counts as zero.
 
         A team with no opponent this week is refused, and so is a matchup
         period covering more than one week, which this does not calculate.

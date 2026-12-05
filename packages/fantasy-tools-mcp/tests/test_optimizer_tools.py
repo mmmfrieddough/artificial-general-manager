@@ -111,9 +111,9 @@ def test_a_scenario_carries_the_players_it_names() -> None:
 
 @pytest.mark.usefixtures("configured", "unprojected_bench_runner")
 def test_a_player_espn_publishes_no_projection_for_is_priced_at_zero() -> None:
-    # Requiring him is the only way to seat him, and what this file can see
-    # that the engine's suite cannot is whether the missing figure crosses from
-    # the roster read as zero.
+    # Starting him gives up the flex runner's week. What this file can see that
+    # the engine's suite cannot is whether the missing figure crosses from the
+    # roster read as zero.
     compared = call(
         "fantasy_compare_lineup_scenarios",
         scenarios=[{"name": "start the bench runner", "require": [BENCH_RUNNER]}],
@@ -121,11 +121,7 @@ def test_a_player_espn_publishes_no_projection_for_is_priced_at_zero() -> None:
     forced = compared["scenarios"][0]
 
     assert BENCH_RUNNER in {p["player_id"] for p in forced["lineup"]["placements"]}
-    assert forced["cost"] == pytest.approx(
-        compared["baseline"]["recommended_points"]
-        - forced["lineup"]["recommended_points"]
-    )
-    assert forced["cost"] > 0
+    assert forced["cost"] == pytest.approx(150.0 / WEEKS)
 
 
 def designate(monkeypatch: pytest.MonkeyPatch, player_id: int, token: str) -> None:

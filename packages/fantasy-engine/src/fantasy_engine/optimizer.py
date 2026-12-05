@@ -144,8 +144,8 @@ def optimize_current_lineup(
 
     Among assignments worth the same, later replacement flexibility decides.
     A seat stops being swappable when whoever holds it locks, so the players
-    who lock earliest take the slots fewest of this roster can fill and the
-    wider seats are left to whoever can still be moved, an empty one being
+    who lock earliest take the slots the fewest players projected above zero
+    can fill and the wider seats are left to whoever can still be moved, an empty one being
     swappable to the end of the period. The lineup as it stands breaks what
     that leaves tied, so an assignment worth no more and no more swappable
     than the current one is never recommended.
@@ -285,8 +285,8 @@ def _solve(
                 f"slot {placement.slot} holds more players than this league seats there"
             )
 
-    # A player scoring zero would tie an empty seat and could keep his seat on
-    # the tiebreak, so he is left out of the search.
+    # A player scoring zero is never worth a seat, so he is left out of the
+    # search and of the counts that decide which seats stay swappable.
     pool = [
         player
         for player_id, player in sorted(roster.items())

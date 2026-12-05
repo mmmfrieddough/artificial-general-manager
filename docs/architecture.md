@@ -2199,7 +2199,7 @@ no retroactive scrubbing is planned.
 | Any baseline job missing, overdue, or lost | The declared reconciliation tick recreates or invokes it on its next run; a never-created job is indistinguishable from a lost one. |
 | A job's injector cannot reach the Gateway | The injector retries for about a minute; the one-shot is then disabled rather than retried, and its failure alert reaches the owner on Telegram. |
 | A job is out of phase or from another season | Exit quietly or retire it through the job diff; never perform stale fantasy work. |
-| Comparison-relevant projection unavailable at deadline | Preserve a legal safe state, expose the unknown, and request owner direction unless a separately approved degraded-data policy applies. |
+| Projections cannot be read at deadline | Preserve a legal safe state, expose the unknown, and request owner direction unless a separately approved degraded-data policy applies. |
 | Trade counter operation unsupported | Recommend the counter only; do not improvise a write sequence. |
 | Malformed persistent source entry | Bound retries and prevent one entry from blocking all monitoring; exact quarantine mechanism is implementation-time. |
 | OpenClaw/model provider unavailable | Preserve custom service state; retry/notify when practical; provider/model remains configurable. |

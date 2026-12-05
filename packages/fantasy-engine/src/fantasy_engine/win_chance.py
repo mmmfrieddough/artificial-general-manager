@@ -140,7 +140,7 @@ def projected_points(starters: Iterable[Starter]) -> float:
 def _spread_left(starter: Starter) -> float:
     # A projection of nothing is ESPN expecting him not to play, so there is
     # no miss to spread around it.
-    if starter.ruled_out or starter.share_left <= 0.0 or starter.projection <= 0.0:
+    if starter.ruled_out or starter.share_left <= 0.0 or starter.projection == 0.0:
         return 0.0
     return typical_miss(starter.position, starter.projection) * math.sqrt(
         starter.share_left

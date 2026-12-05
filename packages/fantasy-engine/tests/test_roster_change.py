@@ -1,8 +1,7 @@
 """An add priced without the place it spends looks like a free improvement.
 
 Every failure here answers with a pair that reads as ordinary: one the roster
-has no room for, one whose drop opens nothing, and one whose gain was made by
-counting a figure nobody published as zero.
+has no room for, and one whose drop opens nothing.
 """
 
 from dataclasses import replace

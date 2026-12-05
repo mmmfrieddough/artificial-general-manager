@@ -110,9 +110,7 @@ The initial product does not target multiple end users, multiple owners, or a pu
    adjustment. Preserve a legal fallback and settle it at the lineup check
    ahead of the latest useful deadline, which may be the earlier fallback
    player's lock.
-5. Treat missing comparison-relevant projections as unknown and avoid claiming
-   a complete optimum until resolved or handled by the approved degraded-data
-   policy.
+5. Count a projection ESPN does not publish as zero (ADR 0111).
 6. Optimize only still-actionable slots after locks and recommend only
    meaningful changes.
 7. If no standing authority covers the action, describe the exact move and

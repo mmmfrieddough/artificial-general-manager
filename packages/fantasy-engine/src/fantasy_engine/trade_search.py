@@ -620,7 +620,7 @@ def _exact(
         starting_slots=starting_slots,
         now=now,
     )
-    if gain is None or (gain <= 0 and not half.deeper):
+    if gain <= 0 and not half.deeper:
         return None
     return PackageSide(
         team_id=read.side.team_id,

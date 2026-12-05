@@ -561,6 +561,7 @@ def _sort_key(
     if sort == "week":
         return descending(
             _points(player.pregame_projection(season=season, scoring_period=week))
+            or 0.0
         )
     if sort == "line_gap":
         return descending(value.line_gap)
@@ -2372,10 +2373,11 @@ def build_server(
         kickoff is still a game he plays.
 
         `projected_points` is ESPN's pregame projection for the scoring period
-        `scoring_period` names, which it does not revise as games are played.
+        `scoring_period` names, which it does not revise as games are played,
+        and is null where ESPN published none, which counts as zero.
         `current_period_points` is what the player has scored in that period
-        so far, and is null before his game. Either is null where ESPN
-        published no figure, which is never the same as zero. Another week's
+        so far, and is null before his game or where ESPN published no figure,
+        which is unknown rather than zero. Another week's
         projection comes from `espn_get_projections`, and every other figure
         from `espn_get_player`.
 
@@ -2546,8 +2548,8 @@ def build_server(
         `sort` orders each group highest first: `above_line` by
         `expected_points_above_line` and, among players level on it, by
         `line_gap`;
-        `line_gap` by that alone; `week` by `projected_points`; `owned` by
-        `percent_owned`. A player with no figure for the sort comes last, and
+        `line_gap` by that alone; `week` by `projected_points`, a missing one
+        counting as zero; `owned` by `percent_owned`. A player with no figure for the sort comes last, and
         ties go by `player_id`, so the order holds between calls: reach the
         rest of a group with `offset` rather than a larger `limit`.
 
@@ -2765,9 +2767,10 @@ def build_server(
 
         `projected_points` is ESPN's pregame projection for
         `current_scoring_period`, the week the league is on, which it does not
-        revise as games are played. It is the only forecast there is, and the
-        only week projected here: `espn_get_projections` is where the rest of
-        the league's weeks are.
+        revise as games are played, and is null where ESPN publishes none,
+        which counts as zero. It is the only forecast there is, and the only
+        week projected here: `espn_get_projections` is where the rest of the
+        league's weeks are.
         `current_period_points` is what he has scored in that week so far,
         null before his game. `season_points` is what he has scored this
         season, a game already played this week included.
@@ -2778,7 +2781,7 @@ def build_server(
         `points` is null for a week not yet played, a bye, and a week ESPN
         holds no figure for.
 
-        **A figure of null is unknown, never zero.** ESPN sends a total of zero
+        **A null `points` is unknown, never zero.** ESPN sends a total of zero
         for a figure it holds no data for, and this reports that as null. A
         week really worth nothing is a real zero.
         """

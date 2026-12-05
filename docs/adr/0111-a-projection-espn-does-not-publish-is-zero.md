@@ -18,7 +18,8 @@ Reading it as unknown cost answers. The season odds need a number for every
 starter in every remaining week, and some player always lacks one. The lineup
 tool left such a starter in his seat and withheld its totals and scenario
 costs, and the matchup win chance was withheld while he had a game to play.
-Trade pricing and the roster ranking already counted such a week as nothing.
+Trade pricing's weeks after the current one, and the roster ranking, already
+counted such a week as nothing.
 
 ## Decision
 
