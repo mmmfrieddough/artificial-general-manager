@@ -147,7 +147,8 @@ async def _record_ratings(
     at: float,
 ) -> bool | None:
     """Whether the ratings changed, and nothing where none were read. ESPN
-    answers the same ratings whichever week is asked for, so one is read."""
+    answers the same ratings whichever week is asked for, so only the current
+    week is read."""
     league = bound_league()
     if league is None:
         return None

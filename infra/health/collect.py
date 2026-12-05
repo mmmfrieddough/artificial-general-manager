@@ -620,8 +620,8 @@ def recorder_failures(facts: Facts) -> list[str]:
         )
     bound_at = facts.espn.bound_at
     if bound_at is not None:
-        # Not from the file's own time, which every projection poll moves, but
-        # from the recorder's start, which a history it adopted predates.
+        # The floor is the recorder's start, not `written_at`, which every
+        # projection poll moves: a history it adopted may hold no ratings read.
         started = max(
             (
                 facts.collected_at - unit.active_for

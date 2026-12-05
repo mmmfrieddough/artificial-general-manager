@@ -67,8 +67,6 @@ def test_a_restart_compares_against_what_was_kept(tmp_path: Path) -> None:
     with sqlite3.connect(path) as connection:
         assert connection.execute("SELECT COUNT(*) FROM polls").fetchone() == (3,)
         assert connection.execute("SELECT COUNT(*) FROM ratings").fetchone() == (3,)
-        # Every read, changed or not, so an unchanged rating is told apart
-        # from one that was not read.
         reads = connection.execute("SELECT COUNT(*) FROM ratings_polls").fetchone()
         assert reads == (4,)
     reader = open_projection_history_store(path, readonly=True)
