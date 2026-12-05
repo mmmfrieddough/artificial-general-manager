@@ -2,7 +2,9 @@
 
 **Research date:** October 3, 2026.
 **Status:** Dated observation. Not a specification, and it authorizes no
-feature. Nothing here adjusts ESPN's projection.
+feature. Nothing here adjusts ESPN's projection. As a description of how ESPN
+updates after a game, §4 is superseded by
+`docs/research/espn-projection-model.md` §4.
 **Method:** The September 29, 2026 reads of seasons 2018 to 2025 that
 `docs/research/espn-projection-accuracy.md` §1 describes, ESPN's athlete records
 for the players in them, and the September 29 read of 2026, which holds every

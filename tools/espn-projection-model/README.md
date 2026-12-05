@@ -1,0 +1,229 @@
+# ESPN projection model
+
+The arithmetic behind ESPN's weekly projections, as recovered from the 2026
+projection recorder log, with the inversion that reads its inputs back out of
+recorded lines, and two checks a later season runs to see whether the model
+still holds. It supplies the evidence for
+`docs/research/espn-projection-model.md`, and the 2027 re-check (#616) runs it
+once the season starts.
+
+```bash
+python3 fetch.py 2026 season-2026.json.gz
+python3 skeleton.py season-2026.json.gz
+python3 regenerate.py projections.sqlite3 season-2026.json.gz
+python3 regenerate.py projections.sqlite3 season-2026.json.gz --holdout
+python3 regenerate.py projections.sqlite3 season-2026.json.gz --moments quiet
+```
+
+Python standard library only. `fetch.py` reads ESPN without credentials and
+writes the season file the other two read; `regenerate.py` also reads the
+projection recorder's database, opened read-only. Each regeneration run over
+the 2026 log takes about fifteen seconds; the fetch, a few.
+
+- `model.py`: the model (`project_week`), the inversion (`invert`), and the
+  least squares they need. Not run on its own.
+- `regenerate.py`: rebuilds recorded snapshots from their own inputs and scores
+  every stat against the published line.
+- `skeleton.py`: runs stored weekly lines of any season through the 2026
+  formulas one stored week's lines can test.
+- `fetch.py`: downloads a season's players, schedule and stored weekly lines.
+
+## Inputs, and where each comes from
+
+| Input | Source | Read by |
+|---|---|---|
+| Every change to a weekly projection, with its points, stat components, club and time | the `projections` table of the projection recorder's SQLite file (`tools/projection-recorder/`): the season's rows with scoring period 1 or more, in the order the recorder wrote them | `regenerate.py` |
+| Player names and positions | ESPN's PPR league template's player pool, `lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/{season}/segments/0/leaguedefaults/3?view=kona_player_info`, filtered to free agents, waivers and rostered players | both |
+| Stored weekly lines with every stat | the same read: each player's lines with `statSplitTypeId` 1, source 0 the result and 1 the projection as it last stood | `skeleton.py` |
+| Clubs, abbreviations, schedule, kickoffs, home and away | `.../seasons/{season}?view=proTeamSchedules_wl` | both |
+| Neutral sites | each regular-season week's scoreboard, `site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates={season}&seasontype=2&week={week}`, by `neutralSite` and the game's event id | `regenerate.py` |
+
+The recorder's database holds no names, positions or schedule, which is why the
+season file exists. A fetch is one pool read, one schedule read and one
+scoreboard per week, sent with urllib's own User-Agent, no cookies and no league
+or member identifier; the scoreboard host refuses some User-Agent strings and
+answers that one. Times print at a fixed UTC-5 labelled EST all season, as the
+analysis printed them.
+
+## regenerate.py
+
+A snapshot is every live line at one moment, rebuilt from the log; a row with
+null points or stats withdraws its line. `--moments full`, the default, takes
+one 90 seconds after each full pass: a run of changes to the weeks after the one
+in progress, no more than ten minutes apart, that rewrites 30 or more kickers
+and 30 or more D/ST lines. `--moments quiet` takes Sunday and Wednesday at 04:00
+AM EST, and the end of the log. `--weeks 5-7,9-12` keeps the moments while those
+weeks were in progress, the week in progress being the latest whose first game
+had kicked off. `--until` reads the log only through a time, ISO 8601 with its
+offset or Unix seconds, which reproduces a run on an older copy of the database.
+
+For each snapshot it inverts the lines of the weeks after the one in progress
+into the model's inputs, rebuilds those weeks with `project_week`, and sets
+every rebuilt stat against the published one. The target and carry shares
+(typed), and pass attempts, sacks, interceptions, club passing yards, return
+yards, stat 45, stat 210 and the D/ST's per-play rates and return totals (no
+formula found), are read from the week being rebuilt; those stats are marked
+`(input)` and not counted. With `--holdout` the constants come from two later
+weeks in three and only the third (the second, fifth, eighth later week) is
+rebuilt and scored. A held-out club-week is not rebuilt when the fit weeks
+cannot give its TD total or its carries, which would then come from its own
+lines. A snapshot with fewer than three later weeks of lines to fit, or with no
+unit clean in three of them (the least the TD form needs), is skipped with a
+line saying so: the 2026 log began with two weeks after the one in progress and
+held every later week from October 3.
+
+Only clean club-weeks are rebuilt: one passer, receivers summing to him in
+receptions, yards and TDs, one kicker, and the opposing D/ST's yards allowed
+equal to passing plus rushing yards less 6.5 per sack. Where a club-week fails,
+the lines written ten minutes or more before its latest write are set aside as
+stale, failing that any one or two lines are, and the repair is kept only if
+every identity then holds. The `note:` lines count the stale lines and the
+fresh ones (written within those ten minutes) set aside separately.
+
+The output is one block per snapshot, then a table pooled over all of them:
+
+- A header with the snapshot, its time, the weeks rebuilt and the lines rebuilt
+  by kind. `note:` lines count what was set aside and what was taken as given,
+  and the club levels on the one-decimal grid after the gauge pin, the tool's
+  reading of the typed-to-computed switch; `fit:` lines give the largest
+  residual of each fit (the TD form, completions, yards per carry, the defence
+  yardage numbers, the receiver solves), and in 2026 each stays at 1e-6 or
+  below.
+- Per stat and kind of line: lines scored, the share within 1e-6 relative
+  (floor 1e-3 on the denominator; points absolute), the share also accepting
+  the feed's three-significant-digit serving of stats 26, 35, 36, 37, 38, 43,
+  44, 57, 62 and 63 (and 1e-4 for points), the median and largest error, and
+  where the largest occurred.
+- `TOTAL`, the computed values with the inputs left out.
+
+## skeleton.py
+
+Takes one or more season files and prints one column per season: the share of
+stored lines (or club-weeks) each formula reproduces within 1e-6, a `(p)`
+figure beside it where accepting the feed's three-digit serving changes it,
+`abs` where the stat is not served that season, and `.` where nothing could be
+tested. Then the same by week for every cell between 2% and 98%, and the lines
+tested with the largest miss and an example of one.
+
+It reads only weeks every game of which had kicked off when the file was
+fetched, since a stored line is then that week's last projection before
+kickoff. Projection lines carry no club since 2019, so each is placed on the
+club of the player's result that week, or of his nearest week with a result.
+
+The constants that can change before any season are left out, as are points,
+which ESPN computes when it serves a line.
+
+Not every row held in all nine stored seasons. One passer line per club-week
+holds from 2022, stat 100 at twice stat 99 from 2019, 0.0044 TDs per fumble
+from 2020 and one fumble rate per touch from 2023; the band table is absent in
+2018, 2019 and 2022; and points allowed reproduce in 2018, 2023, 2025 and 2026
+and on 6% of lines or fewer in the other five. Stats first served in 2019 or
+2023 show `abs` before.
+
+## What counts as the model still holding
+
+The 2026 log, as the commands at the end of this file run it, and in the last
+four rows the same four ways on the whole database as it stood on December 4,
+with neither `--until` nor `--weeks`:
+
+| Snapshots | Values computed | Within 1e-6 or the feed's rounding |
+|---|---|---|
+| After each full pass of weeks 5 to 7 and 9 to 12 (23) | 2,511,060 | 99.996% |
+| The same, held out | 806,593 | 99.997% |
+| Sundays and Wednesdays at 04:00 AM EST from October 4, and the end of the log (19) | 2,102,289 | 99.996% |
+| The same, held out | 694,872 | 99.996% |
+| After every full pass in the log (31 of 33, weeks 3 to 12; the first two had too few later weeks) | 3,552,712 | 99.996% |
+| The same, held out (31 of 33) | 1,156,792 | 99.632% |
+| Sundays and Wednesdays at 04:00 AM EST from September 30, and the end of the log (20 of 21; the first had too few later weeks) | 2,136,652 | 99.996% |
+| The same, held out (20 of 21) | 704,002 | 98.079% |
+
+The whole-log holdouts fall short only in the snapshots whose constants come
+from three later weeks: September 29 and 30 (54.051% of 9,171 values, fit on
+weeks 4, 6 and 7) and the end of the log (58.842% of 22,552, fit on weeks 14,
+16 and 17). There the TD form has more unknowns than lines (76 against 66, and
+88 against 84), so it fits them exactly without fixing its constants, and the
+held-out week's TD totals miss, with the plays, carries, extra points and
+points allowed built on them. Every other held-out snapshot scores 99.990% or
+more, so a held-out score from three fit weeks says nothing about the model.
+
+A later season holds the model when its snapshots look the same. A stat whose
+share falls names the formula that changed, and a `fit:` residual that grows
+past about 1e-6 names the input whose form changed. Three fits set lines aside
+until they are within tolerance (the TD form up to 16, yards per carry and the
+yards-per-target week terms up to 12 each), so their residuals stay small by
+construction and the `note:` counting what each set aside carries the signal
+instead: in 2026 at most 2, 0 and 3 per snapshot.
+
+Four sets of constants in `model.py` can change before any season, and a later
+season's stats built on one that changed miss until it is re-read from its
+lines:
+
+| Constant | 2026 | Where it shows on a line |
+|---|---|---|
+| `K_SHARE`, field-goal attempts by distance | 0.238, 0.272, 0.490 | a kicker's stats 75, 78 and 81 over stat 84 |
+| `K_DROP`, make-rate offsets | 0.267, 0.156, 0.003 | the extra-point rate (stat 86 / 87) less each distance's make rate (74 / 75, 77 / 78, 80 / 81), where no cap binds |
+| `P2_PASS`, `P2_RUSH`, 2-point conversions per try | 0.3243, 0.1922 | the passer's stat 19, and the club's stat 26, over the club's TDs plus its D/ST's stat 105 less its kicker's stat 87 |
+| `K_PLAYS`, plays per TD | 0.4905945 | the change in a club's attempts, sacks and carries over the change in its TDs, between two weeks with the same play base |
+
+For the skeleton, run the 2026 file beside the new season's and compare the
+columns. In 2026 every row is at 100% with the rounding accepted except the
+club-week rows: 14 of 358 club-weeks carry a second passer line (96.1%), and
+the target-share and summing rows sit at 93.3% to 97.7% because some club-weeks
+hold a stale or unlisted line; stat 62 is at 99.9%. A row falling below the
+column beside it, or a stat no longer served, is where a 2026 formula changed;
+the dated rows above have changed before.
+
+## The 2026 run, and how it was checked
+
+The analysis that recovered the model ran on an export of the recorder's log
+through Thursday, December 3, 6:18 PM EST. On a later copy of the database,
+these rerun its four regenerations:
+
+```bash
+python3 regenerate.py projections.sqlite3 season-2026.json.gz --until 2026-12-03T18:18:54.34-05:00 --weeks 5-7,9-12
+python3 regenerate.py projections.sqlite3 season-2026.json.gz --until 2026-12-03T18:18:54.34-05:00 --weeks 5-7,9-12 --holdout
+python3 regenerate.py projections.sqlite3 season-2026.json.gz --until 2026-12-03T18:18:54.34-05:00 --moments quiet --weeks 4-12
+python3 regenerate.py projections.sqlite3 season-2026.json.gz --until 2026-12-03T18:18:54.34-05:00 --moments quiet --weeks 4-12 --holdout
+```
+
+With a season file fetched on December 4, 2026, every scored line of those
+outputs is identical to the analysis's reference implementation's saved
+outputs, its snapshot labels aside (`W5-F1` here for the analysis's
+`A_W5-3-SUN`, numbered by full pass within the week), with two exceptions. A
+held-out club-week whose TD total or carries would come from its own lines is
+not rebuilt, where the reference scores it on the TD total copied from the week
+being scored (7 club-weeks after the full passes and 8 at the quiet moments,
+whose 1,458 and 1,837 values all matched), so the held-out counts are lower
+and the misses the same. And the notes leave out the reference's `inputs:`
+counts, its counts of D/ST rates at their most common value and its `grid:`
+share counts. Beyond those, the notes count the lines set aside to repair a
+club-week as stale or fresh, where the reference calls all of them
+stale (after the full passes, 406 and 22 against its 428, the 22 being Marvin
+Harrison Jr.'s lines in two week-5 snapshots, which his passer's totals leave
+out), and the pooled largest error of stat 3, an input, reads 2.3e-16 after the
+full passes against the reference's 2.2e-16.
+
+Three changes from the reference alter nothing in those runs. Where the
+reference divides by zero and gives NaN, the tool gives 0: stat 39 on a line
+with no rebuilt carries, as ESPN serves it, and stats 43 and 44 of a club with
+no passing TDs. A receiver with no row in the yards solve has no yards base, so
+a club-week listing him is not rebuilt, where the reference's minimum-norm
+solution gives him 0; every club-week rebuilt without `--holdout` is a fit row,
+and no held-out run here reaches it. And a moment with no unit clean in three
+fit weeks is skipped, where the reference stops.
+
+The whole-log runs of the table's last four rows, which the analysis never
+made, match its reference implementation run on the same snapshots in the same
+way, except that four Jets receivers' week-5 lines with no rebuilt carries,
+which both sides miss, give the reference NaN for stat 39 and so drop out of
+its median and largest error, and the TD form's `fit:` residual differs in
+three held-out snapshots, below 1e-14 on both sides. The least squares here
+agree with numpy's on every system the four parity runs solve, within 15 times
+machine precision times the system's condition number. The skeleton
+reproduces the analysis's nine-season table, 2018 to 2026, and its counts of
+passer lines per club-week, except on the three stored lines with negative
+rushing yards (one in 2020, two in 2024). The analysis required the rushing
+floor counters to be 0 there and skipped stat 37, but ESPN serves floors of -1
+and the polynomial, so here the floor counters' row reads 100.0 in 2020 and
+2024 where the analysis's reads 99.9, and stat 37's within-1e-6 row reads 25.9
+in 2020 where it reads 25.8.
