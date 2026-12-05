@@ -2206,6 +2206,17 @@ cases: `sortLastNewsDate` and `sortNewsDate` both answered
 | `teams[].rankFinal` | `mTeam` | Read `0` throughout a season in progress |
 | `player.outlooks.outlooksByWeek[{week}]` | `mRoster`, `kona_player_info`, `mRosterRecommends` | Per-week analyst prose. §4.3 records `seasonOutlook` and not this one. `docs/research/espn-live-game-and-news-surface.md` §5 covers both and their coverage across the pool |
 
+**`positionalRatings`, derived December 5, 2026.** Each `average` is the
+defense's fantasy points allowed per game, in the league's own scoring, to
+players whose default position is `positionId`, through the last completed
+week. AGM Test League 3's 192 ratings were rebuilt to within 0.000001 points
+from the league template's weekly results (`statSourceId` 0, read without
+credentials as §11.10 describes) and the league's `scoringItems`, and every
+`rank` matched except among tied averages. AGM Draft Test 02's, in a league
+paying a point per catch, ran 3 to 16 points a game higher at RB, WR and TE the
+same week, and ordered the defenses differently for 25 or 26 of the 32 at each,
+so a league's ratings are its own.
+
 **`playoffClinchType`, observed October 17, 2026** in the test league, four
 teams in two divisions, six weeks into a fourteen-week regular season. It is on
 `mStandings` and absent from `mTeam`. All four teams read `PLAYOFFS` while the

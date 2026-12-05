@@ -211,13 +211,12 @@ Rejected:
 
 - historical weekly player projections;
 - historical projected fantasy-team totals;
-- projection-versus-actual histories;
-- overperformer and underperformer lists; and
-- locally retained projection revision logs.
+- projection-versus-actual histories; and
+- overperformer and underperformer lists.
 
 Reason: they invite the inference that past projection error should alter the
-current ESPN forecast. The only local projection persistence is the latest
-full-precision value and nullable time when a different value was first
+current ESPN forecast. The reference's only projection persistence is the
+latest full-precision value and nullable time when a different value was first
 observed.
 
 Scope clarified August 1, 2026: this rejection is about adjusting the forecast.
@@ -229,8 +228,9 @@ introduces no historical projection, and requires no new retention. Anything
 needing a stored history of what ESPN projected in a past week remains
 rejected.
 
-The projection recorder of ADR 0081 is a standalone analysis tool, off the host
-and out of the product, so it is outside this rejection.
+The projection history every installation records under ADR 0114 is outside
+this rejection: it enters no prompt unasked, and the agent reads it to say how
+and when ESPN changed a projection, never to alter the current forecast.
 
 ### 5.4 Injury and availability overreach
 

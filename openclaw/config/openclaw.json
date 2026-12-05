@@ -29,6 +29,7 @@
             "espn_find_players",
             "espn_get_player",
             "espn_get_projections",
+            "espn_get_projection_history",
             "espn_submit_draft_board",
             "espn_set_lineup",
             "espn_propose_trade",

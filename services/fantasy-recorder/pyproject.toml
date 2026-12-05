@@ -1,0 +1,18 @@
+[project]
+name = "fantasy-recorder"
+version = "0.1.0"
+description = "The installation's recorder of what ESPN and its other sources say."
+requires-python = ">=3.14"
+license = "MIT"
+dependencies = [
+    "espn-fantasy",
+    "fantasy-state",
+    "fantasy-telemetry",
+]
+
+[project.scripts]
+fantasy-recorder = "fantasy_recorder:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

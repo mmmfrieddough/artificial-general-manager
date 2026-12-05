@@ -25,6 +25,7 @@ from espn_fantasy.transport import CACHE_SOURCE, EspnHttpClient
 
 from .activity_topics import SqliteActivityTopics, open_activity_topic_store
 from .event_checkpoints import SqliteEventCheckpoints, open_event_checkpoints
+from .history import SqliteHistory, open_history_store
 from .logged_reads import LoggingReadCache
 from .observations import open_observations
 from .projections import SqliteProjectionObservations, open_projection_observations
@@ -36,6 +37,7 @@ PROFILE_PATH_VARIABLE = "AGM_ESPN_PROFILE"
 CREDENTIALS_PATH_VARIABLE = "AGM_ESPN_CREDENTIALS"
 STATE_PATH_VARIABLE = "AGM_STATE_DB"
 OBSERVATIONS_PATH_VARIABLE = "AGM_OBSERVATIONS_DB"
+HISTORY_PATH_VARIABLE = "AGM_HISTORY_DB"
 
 
 class NotConfigured(Exception):
@@ -74,6 +76,10 @@ def state_path() -> Path:
 
 def observations_path() -> Path:
     return _state_path(OBSERVATIONS_PATH_VARIABLE, "observations.sqlite3")
+
+
+def history_path() -> Path:
+    return _state_path(HISTORY_PATH_VARIABLE, "history.sqlite3")
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,6 +189,12 @@ def open_activity_topics(team_id: int) -> SqliteActivityTopics:
 def open_projections() -> SqliteProjectionObservations:
     """The record of when each projection value was first seen here."""
     return open_projection_observations(observations_path())
+
+
+def open_history(*, readonly: bool = False) -> SqliteHistory:
+    """Everything the recorder has seen. A file of its own, since it grows all
+    season and a cap on it would lose the record it exists to keep."""
+    return open_history_store(history_path(), readonly=readonly)
 
 
 def open_snapshots() -> SqliteProjectionSnapshots:

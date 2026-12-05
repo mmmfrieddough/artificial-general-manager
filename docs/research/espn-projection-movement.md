@@ -338,9 +338,10 @@ week 15, a week 15 to 17 projection read in late October typically moves 2.5 to
 **Derived.** What the tilt follows. Each player-week's tilt, as a share of his
 level, was regressed on his opponent's fantasy points allowed per game to the
 player's position in 2025, from that season's results, and in 2026 to date,
-from the `positionAgainstOpponent` averages the recorder stores
-(`espn-read-capability-matrix.md` §11.3), each standardized across the 32 teams
-by position, and on whether he was at home:
+from the `positionAgainstOpponent` averages the recorder stores, which are the
+same figure in the league's own scoring and rebuild exactly from the season's
+results (`espn-read-capability-matrix.md` §11.3), each standardized across the
+32 teams by position, and on whether he was at home:
 
 | Read | Weeks | Player-weeks | Tilt standard deviation | R² 2025 alone | 2026 alone | Both and home | Per standard deviation: 2025, 2026, home |
 |---|---|---|---|---|---|---|---|

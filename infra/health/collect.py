@@ -21,15 +21,21 @@ from typing import Any
 
 from espn_fantasy.transport import CACHE_SOURCE
 from fantasy_events import POLL_INTERVAL
+from fantasy_recorder import SERVICE as RECORDER
+from fantasy_state import POLL_INTERVAL as RECORDER_POLL_INTERVAL
 from fantasy_state import (
+    SourceState,
     bound_league,
     credentials_path,
+    history_path,
     observations_path,
+    open_history,
     open_read_cache,
     profile_path,
     state_path,
 )
 from fantasy_state.store import open_database
+from fantasy_telemetry import log_file
 
 AGENT = "main"
 
@@ -43,6 +49,10 @@ DISK_ALARM = 0.90
 STALE_AFTER = 6 * POLL_INTERVAL
 """Seconds without a successful ESPN read past which a bound installation is
 failing to work: six polls lost in a row rather than one slow one."""
+
+UNRECORDED_AFTER = 6 * RECORDER_POLL_INTERVAL
+"""Seconds without a recorded attempt, or without a successful read of a source,
+past which the recorder has stopped recording, by the same measure."""
 
 TICK_GRACE = 3600.0
 """Seconds past the reconciliation cadence before a wake that should have run
@@ -112,6 +122,17 @@ class Espn:
 
 
 @dataclass(frozen=True)
+class Recorder:
+    """`written_at` is the history file's own modification time, the floor a
+    history with no attempt in it goes stale from, and `None` where there is no
+    history yet. `unreadable` is the collector's own failure to read it."""
+
+    written_at: float | None
+    sources: tuple[SourceState, ...] = ()
+    unreadable: str | None = None
+
+
+@dataclass(frozen=True)
 class Credential:
     """The model credential in the runtime's own auth store.
 
@@ -163,6 +184,7 @@ class Facts:
     files: dict[str, int | None]
     units: tuple[Unit, ...]
     espn: Espn
+    recorder: Recorder
     credential: Credential
     last_activity: float | None
     tick: Tick
@@ -224,7 +246,7 @@ def read_file_sizes() -> dict[str, int | None]:
     """Each state file with its write-ahead log, which holds what has not yet
     been folded in and can be the larger of the two."""
     sizes: dict[str, int | None] = {}
-    for path in (state_path(), observations_path()):
+    for path in (state_path(), observations_path(), history_path()):
         if not path.is_file():
             sizes[path.name] = None
             continue
@@ -259,6 +281,21 @@ def read_last_reads() -> dict[str, float]:
         return cache.last_retrieved()
     finally:
         cache.close()
+
+
+def read_recorder() -> Recorder:
+    history = history_path()
+    if not history.is_file():
+        return Recorder(None)
+    written_at = history.stat().st_mtime
+    try:
+        store = open_history(readonly=True)
+        try:
+            return Recorder(written_at, store.sources())
+        finally:
+            store.close()
+    except sqlite3.Error as failure:
+        return Recorder(written_at, unreadable=str(failure))
 
 
 def _agent_store(state_dir: Path) -> Path:
@@ -500,6 +537,7 @@ def collect(
         files=read_file_sizes(),
         units=read_units(units),
         espn=read_espn(),
+        recorder=read_recorder(),
         credential=read_credential(state_dir, config),
         last_activity=read_last_activity(state_dir, config),
         tick=read_tick(state_dir, config),
@@ -552,6 +590,40 @@ def failures(facts: Facts) -> list[str]:
                 " fantasy-events on the host, and if ESPN refuses the credential"
                 " pair, hand the assistant fresh cookies through owner_setup"
             )
+    reasons.extend(recorder_failures(facts))
+    return reasons
+
+
+def recorder_failures(facts: Facts) -> list[str]:
+    """Whether the recorder is still recording, and each of its sources being
+    read."""
+    recorder = facts.recorder
+    if recorder.unreadable is not None:
+        return [
+            (
+                f"the collector could not read {history_path().name}"
+                f" ({recorder.unreadable}): read its journal on the host with"
+                " journalctl -u agm-health.service, then redeploy"
+            )
+        ]
+    if recorder.written_at is None:
+        return []
+    remedy = (
+        f"read {RECORDER}'s log on the host at {log_file(RECORDER)} for why, then"
+        " restart it or redeploy"
+    )
+    latest = max([recorder.written_at, *(source.latest for source in recorder.sources)])
+    age = facts.collected_at - latest
+    if age > UNRECORDED_AFTER:
+        return [f"no attempt has been recorded in {_duration(age)}: {remedy}"]
+    reasons = []
+    for source in recorder.sources:
+        age = facts.collected_at - (source.last_read or source.first)
+        if age <= UNRECORDED_AFTER:
+            continue
+        reasons.append(
+            f"no {source.source} read has succeeded in {_duration(age)}: {remedy}"
+        )
     return reasons
 
 
@@ -710,6 +782,7 @@ def render(facts: Facts, reasons: Sequence[str]) -> str:
             f"unit {unit.name}: {unit.active} ({unit.sub}), {unit.restarts} restarts"
         )
     lines.append(_espn_line(facts))
+    lines.append(_recorder_line(facts))
     lines.append(_credential_line(facts))
     lines.append(_tick_line(facts))
     if facts.plugin is not None:
@@ -781,6 +854,23 @@ def _espn_line(facts: Facts) -> str:
     return (
         f"espn: bound, last read {_duration(facts.collected_at - newest)} ago;"
         f" {datasets}"
+    )
+
+
+def _recorder_line(facts: Facts) -> str:
+    recorder = facts.recorder
+    if recorder.written_at is None:
+        return "recorder: no history yet"
+    if recorder.unreadable is not None:
+        return "recorder: history unreadable"
+    if not recorder.sources:
+        return "recorder: no attempt recorded yet"
+    return "recorder: " + ", ".join(
+        f"{source.source} never read"
+        if source.last_read is None
+        else f"{source.source} read"
+        f" {_duration(facts.collected_at - source.last_read)} ago"
+        for source in recorder.sources
     )
 
 

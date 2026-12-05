@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Run an installation of the agent.
 
-`agm` starts the Gateway and Fantasy Events in the foreground and stops both
-when either ends. `agm openclaw ...` runs an `openclaw` command against the
-installation rather than against `~/.openclaw`.
+`agm` starts the Gateway, Fantasy Events, and Fantasy Recorder in the
+foreground and stops them all when any one ends. `agm openclaw ...` runs an
+`openclaw` command against the installation rather than against `~/.openclaw`.
 
 Installed as `<prefix>/bin/agm`, it runs that prefix from the source copied into
 `<prefix>/source`; `--prefix` and `--source`, given first, point it elsewhere.
@@ -232,6 +232,7 @@ def serve(env: dict[str, str], port: int) -> int:
         return 1
     if not os.environ.get("AGM_GATEWAY_ONLY"):
         processes.append(subprocess.Popen(["fantasy-events"], env=env))
+        processes.append(subprocess.Popen(["fantasy-recorder"], env=env))
     while all(process.poll() is None for process in processes):
         time.sleep(1)
     stop()

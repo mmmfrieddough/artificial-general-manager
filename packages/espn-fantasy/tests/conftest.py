@@ -2,7 +2,7 @@ from collections.abc import Callable, Coroutine
 
 import httpx
 import pytest
-from espn_fantasy import EspnCredentials
+from espn_fantasy import CredentialProvider, EspnCredentials
 from espn_fantasy.transport import (
     CachedRead,
     CacheKey,
@@ -50,6 +50,10 @@ type MockHandler = (
 )
 
 
+def _test_pair() -> EspnCredentials:
+    return EspnCredentials(swid=SWID, espn_s2=ESPN_S2)
+
+
 def build_client(
     handler: MockHandler,
     *,
@@ -57,9 +61,10 @@ def build_client(
     policy: TransportPolicy | None = None,
     telemetry: Callable[[RequestTelemetry], None] | None = None,
     cache: ReadCache | None = None,
+    credentials: CredentialProvider | None = _test_pair,
 ) -> EspnHttpClient:
     return EspnHttpClient(
-        credentials=lambda: EspnCredentials(swid=SWID, espn_s2=ESPN_S2),
+        credentials=credentials,
         policy=policy if policy is not None else TransportPolicy(),
         cache=cache,
         transport=httpx.MockTransport(handler),

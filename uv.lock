@@ -15,6 +15,7 @@ members = [
     "fantasy-engine",
     "fantasy-events",
     "fantasy-mcp",
+    "fantasy-recorder",
     "fantasy-reference",
     "fantasy-state",
     "fantasy-telemetry",
@@ -515,6 +516,23 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "mcp", specifier = ">=2.0.0" }]
+
+[[package]]
+name = "fantasy-recorder"
+version = "0.1.0"
+source = { editable = "services/fantasy-recorder" }
+dependencies = [
+    { name = "espn-fantasy" },
+    { name = "fantasy-state" },
+    { name = "fantasy-telemetry" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "espn-fantasy", editable = "packages/espn-fantasy" },
+    { name = "fantasy-state", editable = "packages/fantasy-state" },
+    { name = "fantasy-telemetry", editable = "packages/fantasy-telemetry" },
+]
 
 [[package]]
 name = "fantasy-reference"

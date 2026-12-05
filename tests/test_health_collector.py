@@ -18,13 +18,18 @@ import pytest
 from espn_fantasy import EspnCredentials
 from espn_fantasy.transport import CacheKey
 from fantasy_state import (
+    TEMPLATE,
     Installation,
+    history_path,
     install_credentials,
     install_profile,
+    open_history,
     open_read_cache,
     profile_path,
     state_path,
 )
+from fantasy_state.history import Outcome
+from fantasy_telemetry import log_file
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 COLLECT = REPOSITORY / "infra" / "health" / "collect.py"
@@ -88,6 +93,7 @@ def _facts(collect: ModuleType, **overrides: Any) -> Any:
         "files": collect.read_file_sizes(),
         "units": (collect.Unit(GATEWAY, "active", "running", 0, 86000.0),),
         "espn": collect.read_espn(),
+        "recorder": collect.read_recorder(),
         "credential": collect.Credential(provider="openai", expires=NOW + 9 * 86400),
         "last_activity": NOW - 600,
         "tick": collect.Tick(interval=SIX_HOURS, last_run=NOW - 600, status="ok"),
@@ -564,6 +570,144 @@ def test_a_state_file_the_collector_cannot_read_is_its_own_failure(
     assert reasons[0].startswith("the collector could not read state.sqlite3 (")
     assert "journalctl -u agm-health.service" in reasons[0]
     assert "espn: bound, reads unreadable" in collect.render(facts, reasons)
+
+
+def _history(*attempts: tuple[str, Outcome, float], written_at: float) -> None:
+    """The history as the recorder keeps it, with each attempt a source, its
+    outcome and when, and the file itself last written at `written_at`."""
+    history = open_history()
+    for source, outcome, at in attempts:
+        history.record_attempt(
+            source=source,
+            started_at=at,
+            finished_at=at,
+            outcome=outcome,
+            season=2026,
+        )
+    history.close()
+    os.utime(history_path(), (written_at, written_at))
+
+
+def test_a_recorder_that_stopped_is_alarmed_on_once(
+    collect: ModuleType, home: None
+) -> None:
+    """Its unit stays active while it keeps no attempt, so nothing else shows
+    it, and each change ESPN makes meanwhile is misdated by as long as it lasts."""
+    _history((TEMPLATE, "read", NOW - 2 * 3600), written_at=NOW - 86400)
+    facts = _facts(collect)
+
+    reasons = collect.failures(facts)
+
+    assert reasons == [
+        (
+            "no attempt has been recorded in 2h 0m: read"
+            " fantasy-recorder's log on the host at"
+            f" {log_file('fantasy-recorder')} for why, then restart it or"
+            " redeploy"
+        )
+    ]
+    assert "recorder: template read 2h 0m ago" in collect.render(facts, reasons)
+    assert facts.files["history.sqlite3"] == history_path().stat().st_size
+
+    _history((TEMPLATE, "read", NOW - 120), written_at=0)
+    assert collect.failures(_facts(collect)) == []
+
+
+def test_a_source_whose_reads_keep_failing_is_alarmed_on_alone(
+    collect: ModuleType, home: None
+) -> None:
+    """Its failed attempts are still recorded, so the recorder looks alive, and
+    another source reading meanwhile covers nothing for it."""
+    _history(
+        (TEMPLATE, "read", NOW - 3 * 3600),
+        (TEMPLATE, "failed", NOW - 2 * 3600),
+        ("other", "read", NOW - 60),
+        (TEMPLATE, "failed", NOW - 60),
+        written_at=NOW - 60,
+    )
+    facts = _facts(collect)
+
+    reasons = collect.failures(facts)
+
+    assert reasons == [
+        (
+            "no template read has succeeded in 3h 0m: read fantasy-recorder's log"
+            f" on the host at {log_file('fantasy-recorder')} for why, then restart"
+            " it or redeploy"
+        )
+    ]
+    assert "recorder: other read 1m ago, template read 3h 0m ago" in (
+        collect.render(facts, reasons)
+    )
+
+
+def test_a_source_never_read_goes_stale_from_its_first_attempt(
+    collect: ModuleType, home: None
+) -> None:
+    _history(
+        (TEMPLATE, "failed", NOW),
+        (TEMPLATE, "failed", NOW + 600),
+        written_at=NOW + 600,
+    )
+    soon = _facts(collect, collected_at=NOW + 660)
+    assert collect.failures(soon) == []
+    assert "recorder: template never read" in collect.render(soon, [])
+
+    _history((TEMPLATE, "failed", NOW + 3 * 3600), written_at=NOW + 3 * 3600)
+    later = _facts(collect, collected_at=NOW + 3 * 3600 + 60)
+    assert collect.failures(later) == [
+        (
+            "no template read has succeeded in 3h 1m: read fantasy-recorder's log"
+            f" on the host at {log_file('fantasy-recorder')} for why, then restart"
+            " it or redeploy"
+        )
+    ]
+
+
+def test_a_history_never_attempted_goes_stale_from_when_it_was_written(
+    collect: ModuleType, home: None
+) -> None:
+    """A recorder that has kept no attempt since it first started has no
+    attempt to measure from, and would otherwise never be alarmed on."""
+    _history(written_at=NOW - 3 * 3600)
+    facts = _facts(collect)
+
+    reasons = collect.failures(facts)
+
+    assert len(reasons) == 1
+    assert reasons[0].startswith("no attempt has been recorded in 3h 0m")
+    assert "recorder: no attempt recorded yet" in collect.render(facts, reasons)
+
+    _history(written_at=NOW - 600)
+    assert collect.failures(_facts(collect)) == []
+
+
+def test_no_history_yet_is_quiet_rather_than_stale(
+    collect: ModuleType, home: None
+) -> None:
+    facts = _facts(collect)
+
+    assert collect.failures(facts) == []
+    body = collect.render(facts, [])
+    assert "recorder: no history yet" in body
+    assert "history.sqlite3 absent" in body
+
+
+def test_a_history_the_collector_cannot_read_is_its_own_failure(
+    collect: ModuleType, home: None
+) -> None:
+    """Otherwise it reads as a recorder that stopped, and the owner is sent to
+    restart one that is recording."""
+    history_path().parent.mkdir(parents=True, exist_ok=True)
+    history_path().write_bytes(b"not a database")
+
+    facts = _facts(collect)
+    reasons = collect.failures(facts)
+
+    assert len(reasons) == 1
+    assert reasons[0].startswith("the collector could not read history.sqlite3 (")
+    assert "journalctl -u agm-health.service" in reasons[0]
+    assert "recorder: history unreadable" in collect.render(facts, reasons)
 
 
 def test_the_body_carries_no_secret_and_nothing_that_names_the_league(

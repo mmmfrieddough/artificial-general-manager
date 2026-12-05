@@ -117,16 +117,22 @@ matchup late in the week (`docs/research/espn-projection-accuracy.md`).
   recomputed on demand.
 - Player data and league data are recorded directly, not rebuilt from
   transactions. Player data (every future week's projected stat lines, season
-  and rest-of-season projections, injury status, NFL team, and the NFL's
-  official injury report with practice participation) needs no credentials.
+  and rest-of-season projections, injury status, NFL team, position and
+  eligible slots, when ESPN last had news on him, ESPN's ownership across every
+  league, and the NFL's official injury report with practice participation)
+  needs no credentials.
   League data (rosters, each player's availability in the league, lineups,
   waiver order, offers to us, transactions, standings, schedule, settings, and
   ESPN's own season simulation) does. The injury report is the evidence for
   whether a questionable player plays; ESPN's simulation is an independent
   check on our odds.
-- The player recording keeps the projection recorder's existing format and
-  carries its record from September 27, 2026 forward, so the analysis of how
-  projections move runs over one continuous record.
+- The recorder keeps every attempt each source makes and each value a source
+  gives where it changed, exactly as given, in one history for every source,
+  with no derived figures such as points. Each source reads on its own and
+  fails on its own. A one-time conversion carries the standalone recorder's
+  record from September 27, 2026 into that history once the sources are in
+  place, so the analysis of how projections move runs over one continuous
+  record.
 - Each player-week projection carries its source: ESPN, an estimate of ESPN's
   pending update, an estimate of a promotion, or an override. Estimates are a
   setting, on by default, and the output lists which players are estimated.
