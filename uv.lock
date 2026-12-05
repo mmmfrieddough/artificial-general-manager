@@ -543,10 +543,14 @@ version = "0.1.0"
 source = { editable = "packages/fantasy-state" }
 dependencies = [
     { name = "espn-fantasy" },
+    { name = "fantasy-engine" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "espn-fantasy", editable = "packages/espn-fantasy" }]
+requires-dist = [
+    { name = "espn-fantasy", editable = "packages/espn-fantasy" },
+    { name = "fantasy-engine", editable = "packages/fantasy-engine" },
+]
 
 [[package]]
 name = "fantasy-telemetry"

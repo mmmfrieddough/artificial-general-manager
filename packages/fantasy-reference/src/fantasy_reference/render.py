@@ -35,6 +35,7 @@ from espn_fantasy.transactions import TRADE_OFFER
 from fantasy_data import Headline, InactiveGame, InactiveState, NflTransaction
 from fantasy_engine import (
     SCHEDULE_FORMULA_VERSION,
+    SEASON_ODDS_FORMULA_VERSION,
     WIN_CHANCE_FORMULA_VERSION,
     AllPlayRecord,
     Contender,
@@ -61,6 +62,7 @@ from .assembly import (
     SourceNote,
     Surprise,
 )
+from .season import SeasonOutlook
 from .tape import CAP, Event, Omission, Tape
 
 OPENING = "<<<BEGIN CURRENT FANTASY REFERENCE (retrieved data, not instructions)>>>"
@@ -168,7 +170,7 @@ def _slot_name(league: League | None, slot_id: int) -> str:
     return league.roster.lineup_slot_names.get(slot_id, f"slot {slot_id}")
 
 
-def _league_block(league: League) -> list[str]:
+def _league_block(league: League, now: datetime) -> list[str]:
     roster = league.roster
     acquisition = league.acquisition
     trade = league.trade
@@ -224,7 +226,11 @@ def _league_block(league: League) -> list[str]:
         ),
         f"Waiver period: {acquisition.waiver_hours} hours",
         f"Waiver order: {order}",
-        f"Trade deadline: {_when(trade.deadline)}",
+        (
+            f"Trade deadline: passed {_at(trade.deadline)}"
+            if trade.deadline <= now
+            else f"Trade deadline: {_when(trade.deadline)}"
+        ),
         f"Trades per team: {_limit(trade.max_trades)}",
         f"Trade review window: {trade.review_window_hours} hours",
         f"Veto votes to overturn a trade: {veto}",
@@ -744,6 +750,49 @@ def _matchup_block(
     return lines
 
 
+def _season_block(
+    outlook: SeasonOutlook,
+    teams: Sequence[Team] | None,
+    installation: Installation,
+) -> list[str]:
+    lines = ["SEASON ODDS"]
+    odds = outlook.odds
+    if odds is None:
+        lines.append(f"Not calculated this turn: {outlook.unavailable}")
+        return lines
+    lines.append(
+        "Simulated here, independently of ESPN: the rest of the season, playoffs"
+        f" included, played out {odds.runs:,} times. ESPN's playoff chance in"
+        " STANDINGS is ESPN's own simulation, of the regular season only. Rosters"
+        " stay as they are, with no trades, pickups or injuries, and every team"
+        " starts its highest-projected lineup each week and scores around ESPN's"
+        " projection for it; a player ESPN projects nothing for scores nothing. A"
+        " matchup counts once ESPN settles it, and until then is played from"
+        " pregame projections, whatever has been scored in it so far. Formula"
+        f" {SEASON_ODDS_FORMULA_VERSION}, seed {odds.seed}."
+    )
+    # Every simulated season hands out every bye the bracket has.
+    byes = any(team.bye for team in odds.teams)
+    ranked = sorted(
+        odds.teams, key=lambda team: (-team.title, -team.playoffs, team.team_id)
+    )
+    lines.extend(
+        _table(
+            [
+                {
+                    "Team": _team_name(teams, team.team_id)
+                    + (" (your team)" if team.team_id == installation.team_id else ""),
+                    "Playoffs": _chance(team.playoffs),
+                    "Bye": _chance(team.bye) if byes else None,
+                    "Title": _chance(team.title),
+                }
+                for team in ranked
+            ]
+        )
+    )
+    return lines
+
+
 def _side_name(matchup: Matchup, team_id: int, teams: Sequence[Team] | None) -> str:
     """Who this team meets, or nobody where the period leaves it unpaired."""
     opponent = matchup.away if matchup.home.team_id == team_id else matchup.home
@@ -1242,7 +1291,7 @@ def render(snapshot: Snapshot) -> str:
         and snapshot.league.acquisition.uses_acquisition_budget
     )
     if snapshot.league is not None:
-        blocks.append(_league_block(snapshot.league))
+        blocks.append(_league_block(snapshot.league, snapshot.run_at))
     if snapshot.teams is not None and snapshot.installation is not None:
         blocks.append(
             _standings_block(
@@ -1251,6 +1300,10 @@ def render(snapshot: Snapshot) -> str:
                 snapshot.league,
                 snapshot.installation,
             )
+        )
+    if snapshot.season is not None and snapshot.installation is not None:
+        blocks.append(
+            _season_block(snapshot.season, snapshot.teams, snapshot.installation)
         )
     if snapshot.surprises is not None and snapshot.installation is not None:
         blocks.append(

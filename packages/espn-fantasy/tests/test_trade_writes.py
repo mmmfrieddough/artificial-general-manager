@@ -114,6 +114,15 @@ def test_ownership_and_a_missing_address_are_told_apart() -> None:
     )
 
 
+def test_a_passed_deadline_is_named() -> None:
+    assert (
+        classify_trade_write_refusal(
+            typed(409, "TRAN_TRADE_DEADLINE_PASSED", "Trade deadline has passed.")
+        )
+        is TradeWriteRefusal.DEADLINE_PASSED
+    )
+
+
 def test_a_type_this_has_no_grounds_for_is_reported_rather_than_guessed_at() -> None:
     refusal = typed(409, "TRAN_SOMETHING_ESPN_KNOWS", "Player is trade locked.")
 

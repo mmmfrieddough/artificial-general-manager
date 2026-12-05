@@ -268,6 +268,9 @@ Responsibilities:
 - FAB context and bid-bound validation;
 - roster-surplus and trade/waiver analysis;
 - bounded trade-package generation;
+- season odds: every team's chance of the playoffs, a first-round bye and the
+  title, from playing the rest of the season out under the league's seeding
+  and bracket rules, deterministic for a given seed;
 - conservative bye-elimination calculation beside ESPN's own clinch status,
   which together are the league's competitive state rather than the platform
   phase the agent reads from the calendar;
@@ -678,6 +681,9 @@ Responsibilities:
 - repository interfaces injected into `espn-fantasy` and `fantasy-data`;
 - read paths for Events, reference preparation, and the data MCP composition
   roots.
+- ESPN's records in the engine's terms, such as a player's position and the
+  game his lock is read from, so the reference and Fantasy Tools decide lineups
+  from the same reading.
 
 It does not fetch providers, expose model-facing schemas, choose prompt
 content, or perform fantasy calculations. SQLite is the initial deployment
@@ -731,6 +737,7 @@ espn-fantasy-mcp ──imports──> espn-fantasy + fantasy-state composition
 fantasy-data-mcp ───imports──> fantasy-data + fantasy-state composition
 fantasy-tools-mcp ─imports──> fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
+fantasy-state ────imports──> espn-fantasy + fantasy-engine (its types)
 fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
                               + fantasy-engine
 every service ─────imports──> fantasy-telemetry
@@ -2210,7 +2217,7 @@ no retroactive scrubbing is planned.
 | Any baseline job missing, overdue, or lost | The declared reconciliation tick recreates or invokes it on its next run; a never-created job is indistinguishable from a lost one. |
 | A job's injector cannot reach the Gateway | The injector retries for about a minute; the one-shot is then disabled rather than retried, and its failure alert reaches the owner on Telegram. |
 | A job is out of phase or from another season | Exit quietly or retire it through the job diff; never perform stale fantasy work. |
-| Comparison-relevant projection unavailable at deadline | Preserve a legal safe state, expose the unknown, and request owner direction unless a separately approved degraded-data policy applies. |
+| Projections cannot be read at deadline | Preserve a legal safe state, expose the unknown, and request owner direction unless a separately approved degraded-data policy applies. |
 | Trade counter operation unsupported | Recommend the counter only; do not improvise a write sequence. |
 | Malformed persistent source entry | Bound retries and prevent one entry from blocking all monitoring; exact quarantine mechanism is implementation-time. |
 | OpenClaw/model provider unavailable | Preserve custom service state; retry/notify when practical; provider/model remains configurable. |

@@ -1,7 +1,7 @@
 # Recorded observations
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18 and October 20, 2026 ·
+**Extended:** September 1, September 6, September 30, October 2, October 12, October 14, October 16, October 18, October 20, November 1, November 23, November 24 and December 2, 2026 ·
 **Applicability:** 2026 NFL season
 
 How the handbook's claims were reached. O-01 to O-06 describe the published
@@ -539,3 +539,117 @@ a.m. on the Tuesday that opened week 7 the order was rebuilt from the final
 standings, an hour before that night's run processed at 4:08 (WAIV-C33,
 WAIV-C30, CORR-C15). On the Saturday, an LM settings change that recomputed the
 standings rebuilt the order mid-week (WAIV-C38).
+
+---
+
+## O-22: A locked player and a full IR slot
+
+**Related claims:** `IRIL-C20`, `IRIL-C22`, `LINE-C13` · **Source:**
+SRC-OBS-IRLOCK-20261101
+
+`docs/research/espn-rule-probes.md` §6 carries the moves. On the Sunday of week
+8, two bench players designated injured reserve whose Thursday game was over
+were refused an empty IR slot as locked, while a teammate of one whose game had
+not started went in (IRIL-C22, LINE-C13). On a team with 16 players outside its
+one IR slot and an `OUT` player in it, the occupant's move to the bench was
+refused on the roster limit, another `OUT` player's move into the slot was
+refused on the slot's limit, and the two together in one transaction executed
+(IRIL-C20).
+
+---
+
+## O-23: What a healthy player in the IR slot blocks
+
+**Related claims:** `IRIL-C18`, `IRIL-C19`, `IRIL-C23`, `TRAD-C35`, `TRAD-C36`,
+`WAIV-C39` · **Source:** SRC-OBS-IRHEALTHY-20261123
+
+`docs/research/espn-rule-probes.md` §7 carries every attempt. In week 11 the
+player swapped into the slot in O-22 read `ACTIVE`, still in it, with nothing in
+the team read marking the roster (IRIL-C19). His team's free agent adds and
+waiver claims were refused, with and without a drop and with and without an
+open roster spot, as were its trade offers that kept him and its acceptance of
+another team's offer (IRIL-C18, WAIV-C39, TRAD-C35). Its lineup moves, drops
+and offers sending him away went through, offers needing room for the arrival
+since his slot frees none, and so did the league manager's add to his own
+team. Accepting one of those offers cancelled the other pending offers sharing
+players with it, and the IR player could not be offered again until the league
+manager's veto ended it (TRAD-C36). He was locked by his game throughout.
+
+---
+
+## O-24: The healthy IR occupant unlocked, then swapped out
+
+**Related claims:** `IRIL-C18`, `IRIL-C20`, `TRAD-C35`, `TRAD-C36`,
+`WAIV-C39` · **Source:** SRC-OBS-IRSWAP-20261124
+
+`docs/research/espn-rule-probes.md` §8 carries every attempt. In week 12 the
+player of O-23 read unlocked, still healthy in the slot, and his team's add,
+claim, offer and acceptance were refused as they had been while he was locked
+(IRIL-C18, WAIV-C39, TRAD-C35). With 16 players outside the slot, activating
+him alone was refused on the roster limit, moving an `INJURY_RESERVE` player
+into the occupied slot alone was refused on the slot's limit, and the two in
+one transaction executed (IRIL-C20). Seconds later the team's claim and offer
+were accepted, and so was its acceptance of an offer made to it while the
+roster was invalid; after that acceptance the players on both sides read
+trade-locked (TRAD-C36).
+
+---
+
+## O-25: Claims decided with a healthy player in the IR slot
+
+**Related claims:** `IRIL-C23` · **Source:** SRC-OBS-IRCLAIM-20261202
+
+`docs/research/espn-rule-probes.md` §9 carries the claims. A probe kept all 12
+teams of a test league holding three IR players designated out or injured
+reserve and one claim with no drop, from November 24. Forty-one claims were
+decided at five runs and every one executed. Two of the 12 decided on December
+2 belonged to teams whose IR players had lost their designations after the
+claim was filed, one of them five days before the run, and those two executed
+like the rest (IRIL-C23).
+
+---
+
+## O-26: The trade deadline, at ESPN's default and moved
+
+**Related claims:** `TRAD-C08`, `TRAD-C16`, `TRAD-C24`, `TRAD-C27`, `TRAD-C28`,
+`TRAD-C37` · **Source:** SRC-OBS-DEADLINE-20261202
+
+`docs/research/espn-league-settings-probes.md` §1 to §3 carry the writes. At
+ESPN's default deadline an acceptance at 11:59:55.8 went through and an offer
+and an acceptance at 12:00:00.0 and .4 were refused, and every kind of trade
+write after it drew the same refusal, the LM's included; an owner's add and
+drop, a claim filed and an LM's add did not, and the claim was decided at the
+run two days later, losing the player to another team's claim (TRAD-C08).
+Trades accepted before it executed around the ends of their reviews, 1-hour
+trades written up to three minutes early and four 24-hour trades 22 to 24
+seconds early, the morning after (TRAD-C16, TRAD-C27). Offers made that morning
+expired at the deadline and were cancelled seven minutes after it; offers made
+under a deadline the LM later moved kept their first expiry (TRAD-C28). A
+passed deadline moved later reopened trading, any future moment was accepted
+and a past one refused (TRAD-C24), and nothing in the reads changed at the
+deadline (TRAD-C37).
+
+---
+
+## O-27: A trade limit
+
+**Related claims:** `TRAD-C13`, `TRAD-C38` · **Source:** SRC-OBS-DEADLINE-20261202
+
+`docs/research/espn-league-settings-probes.md` §4 carries the writes. A trade
+added to both teams' counters when it was accepted and a veto took it off.
+With a limit of five, a team holding five could not offer or have its own offer
+accepted, while another team's offer to it was accepted as pending; a limit of
+0 refused the one offer tried (TRAD-C38).
+
+---
+
+## O-28: Lineup slot ceilings and game start limits
+
+**Related claims:** `ROST-C20`, `LINE-C11` · **Source:** SRC-OBS-SLOTS-20261202
+
+`docs/research/espn-league-settings-probes.md` §5 carries the writes. In
+a league not yet drafted the kicker, D/ST, tight end and quarterback slots
+stopped at their positions' limits, and a raised kicker limit allowed 16 kicker
+slots; a drafted league refused added kicker and tight end slots (ROST-C20). A
+game start limit was stored as a stat and a value per slot, and refused no
+lineup move with nothing yet counted against it (LINE-C11).

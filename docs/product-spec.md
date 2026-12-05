@@ -104,15 +104,17 @@ The initial product does not target multiple end users, multiple owners, or a pu
    lineup, matchup, eligibility, locks, game timing, availability, and
    league-applied ESPN projections.
 2. Exclude hard-infeasible choices and optimize the highest-projected legal
-   lineup using deterministic tools.
+   lineup using deterministic tools, together with the lineup with the best
+   chance of winning this week's matchup against each of three opponent
+   lineups: as set, with its obvious faults fixed, and at its best by points.
+   Recommend the one against obvious fixes, or against the lineup as set for
+   an opponent seat whose lock the run is the last look before.
 3. Preserve late-swap and FLEX flexibility among equal-projection assignments.
 4. Treat soft availability as uncertainty rather than a numerical projection
    adjustment. Preserve a legal fallback and settle it at the lineup check
    ahead of the latest useful deadline, which may be the earlier fallback
    player's lock.
-5. Treat missing comparison-relevant projections as unknown and avoid claiming
-   a complete optimum until resolved or handled by the approved degraded-data
-   policy.
+5. Count a projection ESPN does not publish as zero (ADR 0113).
 6. Optimize only still-actionable slots after locks and recommend only
    meaningful changes.
 7. If no standing authority covers the action, describe the exact move and
@@ -557,11 +559,6 @@ returns submitted values.
   when they become available and otherwise use normalized team, name, and
   position evidence. Ambiguous or unmatched rows remain explicit rather than
   being guessed.
-- Before release, each source must have a recorded public-access,
-  terms/robots, fixture-retention, attribution, and operational-use review
-  proportionate to this personal project. Technical accessibility alone is not
-  permission; an incompatible term reopens that source choice rather than
-  prompting a bypass.
 - Current inactive ingestion must parse and retain the complete
   source publication, including offensive, defensive, and special-teams rows.
   Provider-native rows outside the ESPN fantasy player universe remain
@@ -667,9 +664,9 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   ad hoc agent adjustments improve it consistently, and adjustment risks
   double-counting information ESPN already incorporated.
 - Hard eligibility, availability, roster, schedule, lock,
-  and source-health facts may make a projection unusable. A missing projection
-  is unknown, not zero, and must not be replaced with an agent-created
-  forecast.
+  and source-health facts may make a projection unusable. A projection ESPN
+  does not publish is zero (ADR 0113), and must not be replaced with an
+  agent-created forecast.
 - What the agent may estimate is where ESPN's own projection will land, never
   what a player will score: after a played game ESPN has not yet worked into
   later weeks (ADR 0097), and for a change of role ESPN has not yet priced,
@@ -915,6 +912,9 @@ The target current fantasy reference includes:
 - every matchup of the current period: each side's live score and live
   projection, how many starters are in play and still to play, ESPN's win
   chance, and the calculated win chance beside it with its formula version;
+- every team's calculated chance of the playoffs, a first-round bye where the
+  bracket gives one, and the title, from playing the rest of the season out,
+  with its formula version, run count and seed;
 - every rostered player exactly once, under his team: lineup slot, name and
   ESPN player id, position and eligibility, ESPN-reported NFL team, his club's
   bye week and next week's opponent, ESPN's injury/availability designation,

@@ -9,14 +9,14 @@ exactly like one that found nothing.
 
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from itertools import combinations
 
 from .locks import LockState, PlayerGame, player_locks
 from .optimizer import LineupCandidate, optimize_current_lineup
 from .position import Position
 from .scarcity import NEAR_MISS, CoveragePlayer, team_coverage
-from .trade import Horizon, calculate_roster_surplus, price_exchange
+from .trade import Horizon, calculate_roster_surplus, landing_games, price_exchange
 
 SHAPES = ((1, 1), (2, 1), (1, 2), (2, 2))
 """Assets the owner sends against assets it receives."""
@@ -112,12 +112,10 @@ class Counterparty:
     wanted: tuple[int, ...]
     """Its own shortlist, read the same way."""
 
-    unpriced: int
-    """Assets left out because a lineup one of them would be read across holds
-    a player ESPN publishes no figure for."""
-
     locked_out: int
-    """Its players no package could carry, their trade having locked."""
+    """Its players no package carries: ESPN has locked their trade, or their
+    game kicks off before a trade accepted now would clear the league's review,
+    so a package carrying them gains nothing in the period priced here."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,8 +150,6 @@ class PackageSearch:
     answer."""
 
     tally: SearchTally
-    past_deadline: bool
-    """The league has stopped accepting trades, so nothing was searched."""
 
 
 def enumerate_trade_packages(
@@ -164,8 +160,8 @@ def enumerate_trade_packages(
     horizon: Horizon,
     starting_slots: Mapping[int, int],
     capacity: int,
+    review: timedelta,
     now: datetime,
-    trades_close: datetime,
     bounds: SearchBounds = WORKING_BOUNDS,
 ) -> PackageSearch:
     """Shortlist the packages worth pricing exactly, and disclose what was cut.
@@ -173,9 +169,8 @@ def enumerate_trade_packages(
     `arrivals` carries every player a package could move, on the bench, where
     each starts from before the roster receiving him seats him, and
     `horizon.arriving` the same players as the weeks ahead find them.
-    `capacity` is how many places a roster carries and `trades_close` the
-    instant the league stops accepting trades, compared against `now`
-    directly, so both are aware or both are naive.
+    `capacity` is how many places a roster carries, and `review` how long the
+    league reviews an accepted trade.
 
     Each side offers only players at a position the other is thin at, which is
     the survey's reading of where a roster is vulnerable rather than a guess
@@ -201,16 +196,6 @@ def enumerate_trade_packages(
                 f"the search supplies no figures for players team "
                 f"{side.team_id} could send: {short}"
             )
-    if trades_close <= now:
-        return PackageSearch(
-            packages=(),
-            counterparties=(),
-            owner_thin=(),
-            locked_out=0,
-            truncated=0,
-            tally=SearchTally(0, 0, 0, 0),
-            past_deadline=True,
-        )
 
     reads = {
         side.team_id: _read(
@@ -218,13 +203,14 @@ def enumerate_trade_packages(
             horizon=horizon,
             starting_slots=starting_slots,
             capacity=capacity,
+            review=review,
             now=now,
         )
         for side in sides
     }
     mine = reads[owner.team_id]
 
-    def shortlist(giver: _Read, taker: _Read) -> tuple[tuple[_Asset, ...], int]:
+    def shortlist(giver: _Read, taker: _Read) -> tuple[_Asset, ...]:
         return _shortlist(
             giver,
             taker,
@@ -241,8 +227,8 @@ def enumerate_trade_packages(
     generated = truncated = refused_owner = refused_counterparty = dominated = 0
     for side in counterparties:
         theirs = reads[side.team_id]
-        offered, unpriced = shortlist(mine, theirs)
-        wanted, missing = shortlist(theirs, mine)
+        offered = shortlist(mine, theirs)
+        wanted = shortlist(theirs, mine)
 
         drafted: dict[tuple[int, int], list[_Draft]] = {shape: [] for shape in SHAPES}
         for sends, receives in _combinations(offered, wanted):
@@ -310,7 +296,6 @@ def enumerate_trade_packages(
                 thin=theirs.thin,
                 offered=tuple(asset.player_id for asset in offered),
                 wanted=tuple(asset.player_id for asset in wanted),
-                unpriced=unpriced + missing,
                 locked_out=len(theirs.side.players) - len(theirs.movable),
             )
         )
@@ -323,7 +308,6 @@ def enumerate_trade_packages(
         locked_out=len(mine.side.players) - len(mine.movable),
         truncated=truncated + len(screened) - len(packages),
         tally=SearchTally(generated, refused_owner, refused_counterparty, dominated),
-        past_deadline=False,
     )
 
 
@@ -352,8 +336,8 @@ class _Read:
     """One roster, solved once for everything the screen asks of it."""
 
     side: SearchSide
-    points: float | None
-    cost: Mapping[int, float | None]
+    points: float
+    cost: Mapping[int, float]
     position: Mapping[int, Position]
     cells: Mapping[int, frozenset[tuple[Position, int]]]
     counts: Mapping[tuple[Position, int], int]
@@ -369,6 +353,7 @@ def _read(
     horizon: Horizon,
     starting_slots: Mapping[int, int],
     capacity: int,
+    review: timedelta,
     now: datetime,
 ) -> _Read:
     if len(side.players) < 2:
@@ -405,7 +390,7 @@ def _read(
             continue
         for player_id in cell.players:
             cells.setdefault(player_id, set()).add((cell.position, cell.scoring_period))
-    locks = player_locks(dict(side.games), now=now)
+    locks = player_locks(landing_games(side.games, review=review), now=now)
     return _Read(
         side=side,
         points=surplus.lineup.total_points,
@@ -458,7 +443,7 @@ def _shortlist(
     starting_slots: Mapping[int, int],
     now: datetime,
     limit: int,
-) -> tuple[tuple[_Asset, ...], int]:
+) -> tuple[_Asset, ...]:
     """What this side could send that the other is thin at, best first.
 
     Ordered by what an asset would be worth where it is going against what it
@@ -469,7 +454,7 @@ def _shortlist(
     player its lineup does not miss.
     """
     wanted = frozenset(taker.thin)
-    assets, unpriced = [], 0
+    assets = []
     for player in giver.side.players:
         player_id = player.player_id
         if (
@@ -477,18 +462,13 @@ def _shortlist(
             or giver.position.get(player_id) not in wanted
         ):
             continue
-        cost = giver.cost[player_id]
-        value = _value(
-            taker, arriving[player_id], starting_slots=starting_slots, now=now
-        )
-        if cost is None or value is None:
-            unpriced += 1
-            continue
         assets.append(
             _Asset(
                 player_id=player_id,
-                cost=cost,
-                value=value,
+                cost=giver.cost[player_id],
+                value=_value(
+                    taker, arriving[player_id], starting_slots=starting_slots, now=now
+                ),
                 cells=_arriving_cells(
                     covering[player_id],
                     taker,
@@ -500,7 +480,7 @@ def _shortlist(
             )
         )
     assets.sort(key=lambda asset: (asset.cost - asset.value, asset.player_id))
-    return tuple(assets[:limit]), unpriced
+    return tuple(assets[:limit])
 
 
 def _value(
@@ -509,14 +489,12 @@ def _value(
     *,
     starting_slots: Mapping[int, int],
     now: datetime,
-) -> float | None:
+) -> float:
     """What one arriving player is worth to the lineup receiving him."""
-    if taker.points is None:
-        return None
     lineup = optimize_current_lineup(
         [*taker.side.players, arrival], starting_slots=starting_slots, now=now
     )
-    return None if lineup.total_points is None else lineup.total_points - taker.points
+    return lineup.total_points - taker.points
 
 
 def _arriving_cells(
@@ -642,7 +620,7 @@ def _exact(
         starting_slots=starting_slots,
         now=now,
     )
-    if gain is None or (gain <= 0 and not half.deeper):
+    if gain <= 0 and not half.deeper:
         return None
     return PackageSide(
         team_id=read.side.team_id,

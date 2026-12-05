@@ -561,6 +561,7 @@ def _sort_key(
     if sort == "week":
         return descending(
             _points(player.pregame_projection(season=season, scoring_period=week))
+            or 0.0
         )
     if sort == "line_gap":
         return descending(value.line_gap)
@@ -1903,11 +1904,11 @@ def build_server(
         nobody filled is a row whose `player_id` is null; it scored nothing.
 
         `projected_points` on a row is ESPN's pregame projection for him that
-        week, and `points` what he scored in it, so far while his game is
-        played. A bench player's points are what he would have added had he
-        started. **Either is null where ESPN holds no figure, which is
-        unknown, never zero**: before his game, in his team's bye week, in a
-        week he did not play, and where ESPN projected nothing for him.
+        week, null where ESPN projected nothing for him, which counts as zero.
+        `points` is what he scored in it, so far while his game is played, and
+        a bench player's points are what he would have added had he started.
+        **A null `points` is unknown, never zero**: before his game, in his
+        team's bye week, and in a week he did not play.
 
         `freshness` reads as `espn_find_players` describes it, and is null on a
         seat nobody filled.
@@ -2372,10 +2373,11 @@ def build_server(
         kickoff is still a game he plays.
 
         `projected_points` is ESPN's pregame projection for the scoring period
-        `scoring_period` names, which it does not revise as games are played.
+        `scoring_period` names, which it does not revise as games are played,
+        and is null where ESPN published none, which counts as zero.
         `current_period_points` is what the player has scored in that period
-        so far, and is null before his game. Either is null where ESPN
-        published no figure, which is never the same as zero. Another week's
+        so far, and is null before his game or where ESPN published no figure,
+        which is unknown rather than zero. Another week's
         projection comes from `espn_get_projections`, and every other figure
         from `espn_get_player`.
 
@@ -2546,8 +2548,8 @@ def build_server(
         `sort` orders each group highest first: `above_line` by
         `expected_points_above_line` and, among players level on it, by
         `line_gap`;
-        `line_gap` by that alone; `week` by `projected_points`; `owned` by
-        `percent_owned`. A player with no figure for the sort comes last, and
+        `line_gap` by that alone; `week` by `projected_points`, a missing one
+        counting as zero; `owned` by `percent_owned`. A player with no figure for the sort comes last, and
         ties go by `player_id`, so the order holds between calls: reach the
         rest of a group with `offset` rather than a larger `limit`.
 
@@ -2563,8 +2565,7 @@ def build_server(
 
         `projected_points` is ESPN's pregame projection for `week` under this
         league's scoring, which it does not revise as games are played. It is
-        the only forecast there is: where it is absent nothing may stand in
-        for it.
+        the only forecast there is, and where it is absent it counts as zero.
         `rest_of_season` runs from the week the league is on to its final
         scoring period and no further, and reads each week against his
         position's line: the projection of the last player there who would
@@ -2591,8 +2592,10 @@ def build_server(
         `percent_owned` is the share of all ESPN leagues rostering him: who the
         market rates, not a forecast.
 
-        **A figure of null is unknown, never zero.** A total can be negative,
-        and each is ESPN's central estimate with no spread published beside it.
+        **A null `projected_points` is ESPN projecting nothing, which counts
+        as zero, and a null rest-of-season figure is a player with no games to
+        read it over.** A total can be negative, and each is ESPN's central
+        estimate with no spread published beside it.
 
         `injury` is ESPN's designation, absent on every defence and on players
         it publishes none for, which is unknown rather than available.
@@ -2764,9 +2767,10 @@ def build_server(
 
         `projected_points` is ESPN's pregame projection for
         `current_scoring_period`, the week the league is on, which it does not
-        revise as games are played. It is the only forecast there is, and the
-        only week projected here: `espn_get_projections` is where the rest of
-        the league's weeks are.
+        revise as games are played, and is null where ESPN publishes none,
+        which counts as zero. It is the only forecast there is, and the only
+        week projected here: `espn_get_projections` is where the rest of the
+        league's weeks are.
         `current_period_points` is what he has scored in that week so far,
         null before his game. `season_points` is what he has scored this
         season, a game already played this week included.
@@ -2777,7 +2781,7 @@ def build_server(
         `points` is null for a week not yet played, a bye, and a week ESPN
         holds no figure for.
 
-        **A figure of null is unknown, never zero.** ESPN sends a total of zero
+        **A null `points` is unknown, never zero.** ESPN sends a total of zero
         for a figure it holds no data for, and this reports that as null. A
         week really worth nothing is a real zero.
         """
@@ -2831,9 +2835,8 @@ def build_server(
         `projections` maps each week named to ESPN's pregame projection for
         it under this league's scoring, or to `bye` in the week his NFL team
         does not play. Null is a week ESPN holds no projection for, usually
-        one it expects him to miss, which is unknown and never zero, and
-        nothing may stand in for it. A defence's bye reads `bye` too, although
-        ESPN publishes a projection for it that week.
+        one it expects him to miss, which counts as zero. A defence's bye reads
+        `bye` too, although ESPN publishes a projection for it that week.
 
         `freshness` maps each week named to how `espn_find_players` describes
         it for that week's projection. `rest_of_season` and
@@ -3204,8 +3207,9 @@ def build_server(
         already passed, and a package this league does not permit are ESPN's
         to refuse, and that refusal is the only legality check on this path.
 
-        The offer stands until the other team answers it or ESPN expires it
-        48 hours after it is made.
+        The offer stands until the other team answers it or ESPN expires it:
+        48 hours after it is made, or at the league's trade deadline if that
+        comes first. A deadline moved later afterwards does not extend it.
         `espn_get_pending_transactions` carries the offer once it is filed,
         with the moment it lapses as `expires_at`.
 

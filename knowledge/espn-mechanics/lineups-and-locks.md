@@ -4,13 +4,15 @@ title: Lineups, lock times, and roster moves
 topics: [lineups, locks, kickoff, roster-moves, game-start-limits]
 applicability: ESPN Fantasy Football; the lock setting is LM-configurable
 season: 2026
-last_verified: 2026-10-20
+last_verified: 2026-12-02
 evidence:
   - SRC-HC-115003847311
   - SRC-HC-115003938712
   - SRC-HC-360012409752
   - SRC-HC-4409019593108
+  - SRC-OBS-IRLOCK-20261101
   - SRC-OBS-RULES-20261016
+  - SRC-OBS-SLOTS-20261202
   - SRC-OBS-WAIVERWEEK-20261020
 ---
 
@@ -84,8 +86,9 @@ is removed — and the manager must repair it; see `MECH-IRIL`.
 A move violating a slot rule raises an error naming the problem, and the
 transaction does not occur [LINE-C03].
 
-A player already locked cannot be moved by the manager at all, and his team
-cannot drop him for the rest of the week [LINE-C12 · observed]. The LM has one
+A player already locked cannot be moved by the manager at all, into an IR
+slot included [LINE-C13 · observed], and his team cannot drop him for the rest
+of the week [LINE-C12 · observed]. The LM has one
 workaround: to activate a locked player out of an IR slot, the LM drops him and
 immediately re-adds him through LM Tools, web only [LINE-C07]. That workaround
 exposes the player to acquisition in the interval between the two steps.
@@ -117,6 +120,11 @@ to a different day after lineups were set [LINE-C10 · unresolved]. `MECH-CORR`
 records what ESPN does say about suspended and resumed games, which is about
 scoring rather than about locking.
 
+Game start limits are stored as a stat and a value for each lineup slot, and
+ESPN accepts any stat. In the test league a limit of 1 on the quarterback slot
+refused no move into or out of it, but nothing had yet counted against it;
+what the limit caps has not been seen [LINE-C11 · unresolved].
+
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
 | LINE-C01 | documented | SRC-HC-115003847311 | Moves allowed until the player's team is scheduled to begin its game. |
@@ -129,5 +137,6 @@ scoring rather than about locking.
 | LINE-C08 | documented | SRC-HC-115003847311 | Quick Lineup is app-only and ranking-driven. |
 | LINE-C09 | documented | SRC-HC-115003847311 | Empty-slot moves vacate rather than swap; changes save automatically. |
 | LINE-C10 | unresolved | — | Lock behavior for delayed or rescheduled kickoffs is not published. |
-| LINE-C11 | unresolved | SRC-HC-360012409752 | The settings table names Game Start Limits; no article says what it caps. |
+| LINE-C11 | unresolved | SRC-HC-360012409752, SRC-OBS-SLOTS-20261202 | The settings table names Game Start Limits; no article says what it caps. |
 | LINE-C12 | observed | SRC-OBS-WAIVERWEEK-20261020 | A drop of a player whose game has started, in progress or over, is refused as locked. |
+| LINE-C13 | observed | SRC-OBS-IRLOCK-20261101 | A move into an IR slot of a player whose game is over is refused as locked. |

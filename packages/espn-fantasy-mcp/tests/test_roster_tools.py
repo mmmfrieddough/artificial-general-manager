@@ -321,9 +321,9 @@ def test_the_week_s_game_is_read_off_the_side_the_player_actually_plays() -> Non
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_projection_espn_published_nothing_for_is_unknown_rather_than_zero() -> None:
-    # ESPN sends a total of zero for a figure it holds no data for, so reading
-    # the number alone benches a player over a projection that does not exist.
+def test_a_projection_espn_published_nothing_for_is_shown_as_none() -> None:
+    # ESPN sends a total of zero for a figure it holds no data for, so the
+    # roster shows that ESPN published nothing rather than a measured zero.
     roster = structured(answer, "espn_get_roster")
 
     starter, benched = roster["players"]

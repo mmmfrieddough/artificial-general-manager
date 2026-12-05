@@ -14,9 +14,7 @@ python3 measure.py --json rows.json           # parsed rows
 ```
 
 Python standard library only. Pages are cached under `pages/`, and both that
-and `*.json` are ignored: the NFL.com terms permit no redistribution, so a
-capture stays on the machine that made it, the way ADR 0044 already requires
-of every capture here.
+and `*.json` are ignored, the way ADR 0044 requires of every capture here.
 
 ## Why it is built this way
 

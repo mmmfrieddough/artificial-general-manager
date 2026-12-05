@@ -4,15 +4,20 @@ title: Player availability states and injured-reserve mechanics
 topics: [availability, injury-status, ir, il, suspended, roster-validity]
 applicability: ESPN Fantasy Football; IR/IL slots require league configuration
 season: 2026
-last_verified: 2026-10-16
+last_verified: 2026-12-02
 evidence:
   - SRC-HC-115003849911
   - SRC-HC-115003860512
   - SRC-HC-115003862972
   - SRC-HC-115003902651
   - SRC-HC-360012409752
+  - SRC-HC-360029528571
   - SRC-HC-360035123032
   - SRC-HC-4409019593108
+  - SRC-OBS-IRCLAIM-20261202
+  - SRC-OBS-IRHEALTHY-20261123
+  - SRC-OBS-IRLOCK-20261101
+  - SRC-OBS-IRSWAP-20261124
   - SRC-OBS-RULES-20261016
 ---
 
@@ -30,8 +35,15 @@ without consuming a bench slot [IRIL-C03]. The slot is a roster-capacity relief
 valve, and its rules are unforgiving in one specific way:
 
 **An ineligible player sitting in an IR/IL slot blocks every acquisition the
-team attempts** — waiver claims and free-agent adds alike — until the slot is
-cleared [IRIL-C04].
+team attempts until the slot is cleared** [IRIL-C04]. Free-agent adds are
+refused with or without a drop and with or without an open roster spot, and
+waiver claims are refused when filed. Trades are
+blocked too: the team can neither offer nor accept one, except an offer that
+sends that player away [IRIL-C18 · observed]. Lineup moves and drops still
+work [IRIL-C18 · observed], and ESPN never clears the slot on its own
+[IRIL-C19 · observed]. The way out is to activate him into an open roster spot
+[IRIL-C10] or, with no spot open, to move an eligible player into the slot in
+the same move [IRIL-C20 · observed].
 
 Eligibility for the slot is by designation, not by injury severity or by time
 elapsed [IRIL-C05]:
@@ -52,8 +64,13 @@ disappears entirely may not.
 
 **IR** and **IL** are the same slot [IRIL-C09]. **Activate** means moving a
 player out of an IR/IL slot onto the active roster, which requires an open
-roster spot [IRIL-C10]. An **invalid roster** is one whose IR/IL occupant is no
-longer eligible.
+roster spot [IRIL-C10] unless an eligible player takes his place in the slot in
+the same move [IRIL-C20 · observed]. An **invalid roster** is one whose IR/IL
+occupant is no longer eligible.
+
+ESPN manages the slot from the IR/IL button on the team page, which lists the
+players eligible to move in and, where every slot is full, has the manager
+activate one to make the change [IRIL-C21].
 
 ## Controlling settings
 
@@ -69,9 +86,11 @@ increased during the season but never decreased [IRIL-C12].
    spot.
 3. The player's designation may change while he sits there.
 4. On losing his designation entirely, the roster becomes invalid and the
-   manager must repair it [IRIL-C07].
+   manager must repair it [IRIL-C07]; nothing repairs it for him
+   [IRIL-C19 · observed].
 5. Activation returns the player to the active roster, which requires an open
-   slot [IRIL-C10].
+   roster spot [IRIL-C10] or an eligible player swapped into the slot in the
+   same move [IRIL-C20 · observed].
 
 ## Legality and enforcement
 
@@ -81,7 +100,7 @@ govern a claim submitted while an IR/IL slot is in play [IRIL-C13]:
 | Situation at claim time | Situation at processing | Outcome |
 | --- | --- | --- |
 | Healthy player in the IR/IL slot | — | Blocked at submission, with a prompt to clear the slot |
-| Eligible player in the slot, open bench spot | Player became healthy in the interval | Claim processes normally |
+| Eligible player in the slot, open bench spot | Player became healthy in the interval | Claim **processes** [IRIL-C23 · observed] |
 | Eligible player in the slot, open bench spot | Manager activated the IR/IL player first | Claim **fails** |
 
 The third row is the trap: activating a returning player before a pending claim
@@ -99,15 +118,28 @@ processes consumes the roster space the claim needed, and the claim is lost.
 
 ## Failure behavior
 
-A healthy player left in an IR/IL slot silently disables the team's entire
-acquisition capability. Nothing prompts the manager until an acquisition is
-attempted, and a claim already pending fails at processing.
+A healthy player left in an IR/IL slot silently disables the team's
+acquisitions, and every trade it could make except one sending him away
+[IRIL-C18 · observed]. Nothing prompts the manager until one is attempted, and
+the refusal says only that no adds are allowed until the ineligible player in
+the slot is moved. A claim already filed when the occupant lost his designation
+is not affected: the slot is checked when a claim is filed, not when it is
+processed [IRIL-C23 · observed].
 
 ## Edge cases
 
-- A locked player cannot be activated by the manager. The LM can use a
-  drop-and-re-add path in private leagues on the web, which exposes the player
-  to acquisition in between [IRIL-C14].
+- A locked player cannot be moved into the slot [IRIL-C22 · observed], nor
+  activated by the manager. The LM can use a drop-and-re-add path to activate
+  one in private leagues on the web, which exposes the player to acquisition in
+  between [IRIL-C14].
+- With the slot full and no open roster spot, moving its occupant out, eligible
+  or not, and an eligible player in are each refused alone, and accepted as one
+  move [IRIL-C20 · observed].
+- A trade sending an ineligible occupant away still needs roster room for
+  whoever arrives, since his slot was never counted against the roster limit
+  [IRIL-C18 · observed].
+- An add the league manager makes to his own team, acting as league manager,
+  is not refused for an ineligible occupant [IRIL-C18 · observed].
 
 ## Evidence and unknowns
 
@@ -123,7 +155,27 @@ settled it, putting an `O` player into the slot and having a `Q`, a `D` and a
 designation-free player refused, each "not injured" [IRIL-C15 · observed]
 [IRIL-C17 · observed]. That league does not allow healthy players in the slot,
 a setting ESPN carries but no article describes, and a league allowing them
-was not tried. See `evidence/contradictions.md` C-03.
+was not tried. Writing that setting on in the test league was accepted but not
+stored: it read back unchanged, and a healthy player was still refused the slot.
+See `evidence/contradictions.md` C-03.
+
+What an ineligible occupant blocks was staged in the test league in week 11 of
+2026, with a player left in the slot after his designation cleared
+[IRIL-C18 · observed] [IRIL-C19 · observed]. The refusals were the same in week
+12 with him unlocked, and a swap putting an eligible player in his place
+repaired the roster [IRIL-C20 · observed]; the team's claim, offer and
+acceptance went through seconds after it. The league manager's add was to his
+own team; one to another team was not tried. See `evidence/observations.md`
+O-22 to O-24.
+
+ESPN's waiver articles disagree on a claim filed while the occupant was
+eligible, when he turns healthy before the run: one says it goes through as
+normal, the other that a claim will not process while a healthy player is in
+the slot. In a test league kept waiting for it over weeks 12 and 13 of 2026, two
+claims were decided with players two to five days healthy in their teams' IR
+slots, and both executed [IRIL-C23 · observed]. Both were plain claims into an
+open roster spot; one with a drop or a budget bid was not tried. See
+`evidence/contradictions.md` C-13 and `evidence/observations.md` O-25.
 
 Reserve-return eligibility windows and guaranteed return timelines are not
 described by any ESPN Fantasy source found, and are not reconstructed here.
@@ -147,3 +199,9 @@ described by any ESPN Fantasy source found, and are not reconstructed here.
 | IRIL-C15 | observed | SRC-HC-115003849911, SRC-HC-115003860512, SRC-HC-360035123032, SRC-OBS-RULES-20261016 | An `O` player may enter the slot. Resolves C-03. |
 | IRIL-C16 | unresolved | SRC-HC-115003849911 | Propagation delay for a designation change is unpublished. |
 | IRIL-C17 | observed | SRC-OBS-RULES-20261016 | A `Q`, `D` or designation-free player is refused entry to the slot. |
+| IRIL-C18 | observed | SRC-OBS-IRHEALTHY-20261123, SRC-OBS-IRSWAP-20261124 | An ineligible occupant blocks adds and claims at any roster count, and the team's trade offers and acceptances except offers sending him away; not lineup moves, drops or the LM's add to his own team. Unlocked, he drew the same refusal for an add, a claim, an offer and an acceptance. |
+| IRIL-C19 | observed | SRC-OBS-IRHEALTHY-20261123 | A healthy occupant stayed in the slot, and nothing in the team read flags it. |
+| IRIL-C20 | observed | SRC-OBS-IRLOCK-20261101, SRC-OBS-IRSWAP-20261124 | With the slot and roster full, a swap is accepted as one move and each half refused alone, whether the player leaving is eligible or healthy. |
+| IRIL-C21 | documented | SRC-HC-115003860512 | The slot is managed from the team page's IR/IL button. |
+| IRIL-C22 | observed | SRC-OBS-IRLOCK-20261101 | A locked player is refused entry to the slot. |
+| IRIL-C23 | observed | SRC-HC-360029528571, SRC-HC-360035123032, SRC-OBS-IRCLAIM-20261202 | A claim filed while the occupant was eligible processed with him healthy in the slot. Resolves C-13. |

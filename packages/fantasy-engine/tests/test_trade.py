@@ -7,7 +7,7 @@ figure that reads as measured.
 """
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -19,6 +19,7 @@ from fantasy_engine import (
     Move,
     PlayerGame,
     Position,
+    RosterPlayer,
     TradedPlayer,
     TradeEvaluation,
     TradeFault,
@@ -28,6 +29,7 @@ from fantasy_engine import (
     evaluate_trade,
     required_starts,
 )
+from fantasy_engine.availability import VACANT_SLOT_SHARE
 
 EASTERN = ZoneInfo("America/New_York")
 THURSDAY = datetime(2026, 9, 10, 20, 15, tzinfo=EASTERN)
@@ -95,8 +97,9 @@ HELD_BY = {player.player_id: DEEP for player in DEEP_ROSTER} | {
     player.player_id: THIN for player in THIN_ROSTER
 }
 
-THIS_WEEK, NEXT_WEEK = 1, 2
+THIS_WEEK, NEXT_WEEK, LAST_WEEK = 1, 2, 3
 PERIODS = (THIS_WEEK, NEXT_WEEK)
+SEASON_PERIODS = (NEXT_WEEK, LAST_WEEK)
 
 POSITIONS = {
     QB_A: Position.QB,
@@ -139,6 +142,27 @@ def covering(player: LineupCandidate, slot: int | None = None) -> CoveragePlayer
 
 DEEP_COVERAGE = tuple(covering(player) for player in DEEP_ROSTER)
 THIN_COVERAGE = tuple(covering(player) for player in THIN_ROSTER)
+
+
+def season(player: LineupCandidate) -> RosterPlayer:
+    """The same player over the weeks after this one, projected for what he is
+    projected for now, with the adjusted figure half the raw one."""
+    assert player.projection is not None
+    raw = {
+        period: player.projection
+        for period in SEASON_PERIODS
+        if not (player.player_id in ON_BYE and period == NEXT_WEEK)
+    }
+    return RosterPlayer(
+        player_id=player.player_id,
+        eligible_slots=player.eligible_slots,
+        adjusted_points={period: points / 2 for period, points in raw.items()},
+        raw_points=raw,
+    )
+
+
+DEEP_SEASON = tuple(season(player) for player in DEEP_ROSTER)
+THIN_SEASON = tuple(season(player) for player in THIN_ROSTER)
 FACTS = (
     *(
         TradedPlayer(player_id, held_by, PlayerGame(kickoff=SUNDAY))
@@ -157,6 +181,8 @@ ARRIVALS = (
 """Everyone the trade could move, on the bench whatever slot he holds where he
 is now."""
 
+SEASON_ARRIVALS = tuple(season(player) for player in ARRIVALS)
+
 
 HORIZON = Horizon(
     periods=PERIODS,
@@ -170,11 +196,11 @@ HORIZON = Horizon(
 
 
 def deep_side(**moves: frozenset[int]) -> TradeTeam:
-    return TradeTeam(DEEP, DEEP_ROSTER, DEEP_COVERAGE, **moves)
+    return TradeTeam(DEEP, DEEP_ROSTER, DEEP_COVERAGE, DEEP_SEASON, **moves)
 
 
 def thin_side(**moves: frozenset[int]) -> TradeTeam:
-    return TradeTeam(THIN, THIN_ROSTER, THIN_COVERAGE, **moves)
+    return TradeTeam(THIN, THIN_ROSTER, THIN_COVERAGE, THIN_SEASON, **moves)
 
 
 def evaluate(
@@ -183,6 +209,7 @@ def evaluate(
     *,
     now: datetime = FRIDAY,
     trades_close: datetime = NOVEMBER,
+    review: timedelta = timedelta(hours=24),
     facts: tuple[TradedPlayer, ...] = FACTS,
 ) -> TradeEvaluation:
     return evaluate_trade(
@@ -192,9 +219,12 @@ def evaluate(
         ],
         named=facts,
         arrivals=ARRIVALS,
+        season_arrivals=SEASON_ARRIVALS,
+        season_periods=SEASON_PERIODS,
         horizon=HORIZON,
         starting_slots=STARTING,
         capacity=CAPACITY,
+        review=review,
         now=now,
         trades_close=trades_close,
     )
@@ -255,19 +285,22 @@ def test_a_side_holds_the_places_it_frees_and_spends_what_arrives() -> None:
     assert (thin.open_spots, thin.open_spots_after) == (1, 1)
 
 
-def test_a_package_the_roster_has_no_room_for_leaves_both_sides_unpriced() -> None:
-    # Two players for one, into a roster with no place free. Answered as legal
-    # it is an offer the platform refuses, and pricing it would answer about a
-    # roster this team cannot hold.
+def test_a_package_the_roster_has_no_room_for_is_priced_beside_the_drop_it_lacks() -> (
+    None
+):
+    # Two players for one, into a roster with no place free. The platform
+    # refuses the offer as it stands, and what the package is worth before
+    # the drop that makes it legal is chosen is what decides whether to name one.
     evaluated = evaluate(thin=thin_side(sends=frozenset({WR3_B, WR2_B})))
     deep, thin = evaluated.teams
 
     assert problems(evaluated) == [
         TradeProblem(TradeFault.OVER_ROSTER_LIMIT, DEEP, None)
     ]
+    assert not evaluated.check.legal
     assert deep.open_spots_after == -1
-    assert deep.lineup is None and thin.lineup is None
-    assert deep.gain is None and thin.gain is None
+    assert deep.gain == pytest.approx(20.0 + 15.0 + 14.0 + 13.0 - DEEP_BEST)
+    assert thin.lineup is not None and deep.season is not None
 
 
 def test_a_follow_on_acquisition_fills_the_place_the_package_opens() -> None:
@@ -321,6 +354,7 @@ def test_a_player_given_up_two_ways_at_once_is_given_up_neither() -> None:
 
     assert problems(evaluated) == [TradeProblem(TradeFault.NAMED_TWICE, DEEP, RB3_A)]
     assert evaluated.teams[0].lineup is None
+    assert evaluated.teams[0].season is None
 
 
 def test_a_package_that_wins_this_week_can_empty_a_position_in_the_next() -> None:
@@ -345,8 +379,8 @@ def test_a_package_that_wins_this_week_can_empty_a_position_in_the_next() -> Non
     )
 
 
-def test_an_illegal_trade_answers_about_no_roster_and_so_about_no_coverage() -> None:
-    evaluated = evaluate(thin=thin_side(sends=frozenset({WR3_B, WR2_B})))
+def test_a_trade_leaving_no_roster_answers_about_no_coverage() -> None:
+    evaluated = evaluate(deep=deep_side(sends=frozenset({RB3_A, WR3_B})))
 
     assert not evaluated.check.legal
     assert all(outcome.coverage == () for outcome in evaluated.teams)
@@ -380,13 +414,61 @@ def test_a_trade_reads_its_own_lock_rather_than_the_lineup_one() -> None:
 
     assert problems(evaluated) == [TradeProblem(TradeFault.LOCKED, THIN, WR3_B)]
     assert evaluated.check.deadline.locked == (WR3_B,)
+    assert evaluated.teams[0].gain == pytest.approx(4.0)
+
+
+def test_a_player_whose_game_has_kicked_off_moves_once_the_period_is_over() -> None:
+    # His Thursday game is over and ESPN reports his trade open.
+    played = tuple(
+        replace(fact, game=PlayerGame(kickoff=THURSDAY))
+        if fact.player_id == RB3_A
+        else fact
+        for fact in FACTS
+    )
+    evaluated = evaluate(facts=played)
+    deep = evaluated.teams[0]
+
+    assert evaluated.check.legal
+    assert evaluated.check.held_by_kickoff == (RB3_A,)
+    assert evaluated.check.deadline.at is None
+    assert deep.lineup == deep.current
+    assert deep.gain == 0.0
+    assert deep.season is not None and deep.season.raw > 0
+    assert {change.scoring_period for change in deep.coverage} == {NEXT_WEEK}
+
+
+def test_a_review_outlasting_a_kickoff_holds_the_trade_to_the_period_end() -> None:
+    # Friday noon to the Sunday kickoffs is 49 hours. A two-day review clears
+    # it; three days do not, and the trade lands after the week is played.
+    cleared = evaluate(review=timedelta(days=2))
+    held = evaluate(review=timedelta(days=3))
+
+    assert cleared.check.held_by_kickoff == ()
+    assert cleared.check.deadline.at == SUNDAY - timedelta(days=2)
+    assert cleared.teams[0].gain == pytest.approx(4.0)
+    assert held.check.held_by_kickoff == (RB3_A, WR3_B)
+    assert held.teams[0].gain == 0.0
+
+
+def test_a_trade_is_priced_over_every_week_left_each_one_solved_on_its_own() -> None:
+    # The deep team's lead runner is on a bye next week, so the runner it sends
+    # starts in the flex then and sits behind him the week after.
+    season = evaluate().teams[0].season
+
+    assert season is not None
+    next_week, last_week = season.weeks
+    assert next_week.scoring_period == NEXT_WEEK
+    assert next_week.raw == pytest.approx(1.0)
+    assert last_week.raw == pytest.approx(4.0 - 3.0 * VACANT_SLOT_SHARE)
+    assert season.raw == pytest.approx(next_week.raw + last_week.raw)
+    assert season.adjusted == pytest.approx(season.raw / 2)
 
 
 def test_nothing_is_legal_once_the_league_has_stopped_accepting_trades() -> None:
     evaluated = evaluate(trades_close=THURSDAY)
 
     assert problems(evaluated) == [TradeProblem(TradeFault.PAST_DEADLINE, None, None)]
-    assert evaluated.teams[0].lineup is None
+    assert evaluated.teams[0].gain == pytest.approx(4.0)
 
 
 def test_a_player_held_outside_the_roster_a_side_brings_is_refused() -> None:
@@ -415,14 +497,15 @@ def test_a_third_runner_who_starts_nowhere_costs_nothing_to_give_up() -> None:
     assert costs[QB_A] == pytest.approx(20.0)
 
 
-def test_a_cost_is_withheld_where_a_seat_holds_a_player_with_no_figure() -> None:
-    # Neither lineup can be totalled, so every cost here would be the
-    # difference between two sums that each counted him as zero.
+def test_a_player_espn_projects_nothing_for_costs_the_lineup_nothing() -> None:
+    # He scores zero, so the third runner already holds the seat he would take.
     roster = tuple(
         replace(player, projection=None) if player.player_id == RB1_A else player
         for player in DEEP_ROSTER
     )
     surplus = calculate_roster_surplus(roster, starting_slots=STARTING, now=FRIDAY)
 
-    assert surplus.lineup.total_points is None
-    assert all(player.cost is None for player in surplus.players)
+    costs = {player.player_id: player.cost for player in surplus.players}
+
+    assert surplus.lineup.total_points == 20.0 + 13.0 + 8.0 + 11.0
+    assert costs[RB1_A] == pytest.approx(0.0)

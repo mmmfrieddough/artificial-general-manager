@@ -8,7 +8,7 @@ other.
 """
 
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -30,9 +30,6 @@ EASTERN = ZoneInfo("America/New_York")
 SUNDAY = datetime(2026, 9, 13, 13, 0, tzinfo=EASTERN)
 NEXT_SUNDAY = datetime(2026, 9, 20, 13, 0, tzinfo=EASTERN)
 FRIDAY = datetime(2026, 9, 11, 12, 0, tzinfo=EASTERN)
-NOVEMBER = datetime(2026, 11, 24, 12, 0, tzinfo=EASTERN)
-"""The league's trade deadline."""
-
 QB_SLOT, RB_SLOT, WR_SLOT, FLEX, BENCH = 0, 2, 4, 23, 20
 STARTING = {QB_SLOT: 1, RB_SLOT: 1, WR_SLOT: 1, FLEX: 1}
 CAPACITY = 6
@@ -142,7 +139,7 @@ def search(
     bounds: SearchBounds = WORKING_BOUNDS,
     locked: frozenset[int] = frozenset(),
     now: datetime = FRIDAY,
-    trades_close: datetime = NOVEMBER,
+    review: timedelta = timedelta(hours=24),
 ) -> PackageSearch:
     rosters = mine + theirs
     coverage = tuple(covering(player) for player in rosters)
@@ -158,8 +155,8 @@ def search(
         ),
         starting_slots=STARTING,
         capacity=CAPACITY,
+        review=review,
         now=now,
-        trades_close=trades_close,
         bounds=bounds,
     )
 
@@ -243,11 +240,13 @@ def test_a_player_whose_trade_has_locked_is_never_offered() -> None:
     assert all(RB3_A not in package.owner.sends for package in found.packages)
 
 
-def test_a_league_past_its_deadline_searches_nothing() -> None:
-    found = search(now=NOVEMBER, trades_close=NOVEMBER)
+def test_a_review_outlasting_the_kickoffs_leaves_nothing_to_offer_this_week() -> None:
+    # Friday noon to the Sunday kickoffs is 49 hours, so a three-day review
+    # holds any package to the period's end, where this week's points are gone.
+    found = search(review=timedelta(days=3))
 
-    assert found.past_deadline
-    assert (found.packages, found.counterparties) == ((), ())
+    assert found.packages == ()
+    assert found.locked_out == len(DEEP_ROSTER)
 
 
 def test_the_bounds_that_bit_are_reported_rather_than_left_out() -> None:

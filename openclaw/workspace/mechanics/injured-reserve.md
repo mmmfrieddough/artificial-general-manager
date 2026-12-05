@@ -11,8 +11,13 @@ without consuming a bench slot. The slot is a roster-capacity relief
 valve, and its rules are unforgiving in one specific way:
 
 **An ineligible player sitting in an IR/IL slot blocks every acquisition the
-team attempts** — waiver claims and free-agent adds alike — until the slot is
-cleared.
+team attempts until the slot is cleared**. Free-agent adds are
+refused with or without a drop and with or without an open roster spot, and
+waiver claims are refused when filed. Trades are
+blocked too: the team can neither offer nor accept one, except an offer that
+sends that player away. Lineup moves and drops still
+work, and ESPN never clears the slot on its own. The way out is to activate him into an open roster spot or, with no spot open, to move an eligible player into the slot in
+the same move.
 
 Eligibility for the slot is by designation, not by injury severity or by time
 elapsed:
@@ -33,8 +38,13 @@ disappears entirely may not.
 
 **IR** and **IL** are the same slot. **Activate** means moving a
 player out of an IR/IL slot onto the active roster, which requires an open
-roster spot. An **invalid roster** is one whose IR/IL occupant is no
-longer eligible.
+roster spot unless an eligible player takes his place in the slot in
+the same move. An **invalid roster** is one whose IR/IL
+occupant is no longer eligible.
+
+ESPN manages the slot from the IR/IL button on the team page, which lists the
+players eligible to move in and, where every slot is full, has the manager
+activate one to make the change.
 
 ## Controlling settings
 
@@ -49,9 +59,10 @@ increased during the season but never decreased.
    spot.
 3. The player's designation may change while he sits there.
 4. On losing his designation entirely, the roster becomes invalid and the
-   manager must repair it.
+   manager must repair it; nothing repairs it for him.
 5. Activation returns the player to the active roster, which requires an open
-   slot.
+   roster spot or an eligible player swapped into the slot in the
+   same move.
 
 ## Legality and enforcement
 
@@ -61,7 +72,7 @@ govern a claim submitted while an IR/IL slot is in play:
 | Situation at claim time | Situation at processing | Outcome |
 | --- | --- | --- |
 | Healthy player in the IR/IL slot | — | Blocked at submission, with a prompt to clear the slot |
-| Eligible player in the slot, open bench spot | Player became healthy in the interval | Claim processes normally |
+| Eligible player in the slot, open bench spot | Player became healthy in the interval | Claim **processes** |
 | Eligible player in the slot, open bench spot | Manager activated the IR/IL player first | Claim **fails** |
 
 The third row is the trap: activating a returning player before a pending claim
@@ -79,12 +90,23 @@ processes consumes the roster space the claim needed, and the claim is lost.
 
 ## Failure behavior
 
-A healthy player left in an IR/IL slot silently disables the team's entire
-acquisition capability. Nothing prompts the manager until an acquisition is
-attempted, and a claim already pending fails at processing.
+A healthy player left in an IR/IL slot silently disables the team's
+acquisitions, and every trade it could make except one sending him away. Nothing prompts the manager until one is attempted, and
+the refusal says only that no adds are allowed until the ineligible player in
+the slot is moved. A claim already filed when the occupant lost his designation
+is not affected: the slot is checked when a claim is filed, not when it is
+processed.
 
 ## Edge cases
 
-- A locked player cannot be activated by the manager. The LM can use a
-  drop-and-re-add path in private leagues on the web, which exposes the player
-  to acquisition in between.
+- A locked player cannot be moved into the slot, nor
+  activated by the manager. The LM can use a drop-and-re-add path to activate
+  one in private leagues on the web, which exposes the player to acquisition in
+  between.
+- With the slot full and no open roster spot, moving its occupant out, eligible
+  or not, and an eligible player in are each refused alone, and accepted as one
+  move.
+- A trade sending an ineligible occupant away still needs roster room for
+  whoever arrives, since his slot was never counted against the roster limit.
+- An add the league manager makes to his own team, acting as league manager,
+  is not refused for an ineligible occupant.

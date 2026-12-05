@@ -519,7 +519,6 @@ SORTED_POOL = (
     [
         ("above_line", [11, 10, 13, 12]),
         ("line_gap", [11, 10, 13, 12]),
-        ("week", [11, 10, 13, 12]),
         ("owned", [12, 10, 13, 11]),
     ],
 )
@@ -533,6 +532,13 @@ def test_each_sort_puts_the_highest_first_and_a_player_with_no_figure_last(
 
     assert read["sort"] == sort
     assert ids(only_group(read)) == order
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_week_sort_counts_a_missing_projection_as_zero() -> None:
+    read = find(serving(*SORTED_POOL), sort="week")
+
+    assert ids(only_group(read)) == [11, 10, 12, 13]
 
 
 TWO_TEAM_LEAGUE = league_body(

@@ -79,6 +79,7 @@ from fantasy_engine import (
     RosterPlayer,
     Scenario,
     SearchSide,
+    SeasonGain,
     Standing,
     Starter,
     TeamOutcome,
@@ -93,6 +94,7 @@ from fantasy_engine import (
     WaiverOrderModel,
     WeekGame,
     availability_rate,
+    best_chance_lineup,
     budget_standing,
     build_deviation_log,
     build_value_board,
@@ -101,6 +103,7 @@ from fantasy_engine import (
     compare_lineup_scenarios,
     enumerate_trade_packages,
     evaluate_trade,
+    fix_obvious_faults,
     optimize_current_lineup,
     projected_points,
     rank_available_players,
@@ -117,16 +120,20 @@ from fantasy_engine import (
     waiver_order,
     win_chance,
 )
+from fantasy_engine.claims import BenchPickup, LineupNeed, Step, plan_claims
 from fantasy_engine.sit_chance import sit_chance
+from fantasy_engine.week_targets import WeekTargets as WeekSolution
 from fantasy_engine.week_targets import find_week_targets
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
+    POSITIONS,
     EspnPlayerStatus,
     Installation,
     Participation,
     espn_availability,
     espn_participation,
     open_espn_cache,
+    player_game,
     read_credentials,
     read_installation,
 )
@@ -137,24 +144,19 @@ SERVICE = "fantasy-tools-mcp"
 
 _logger = logging.getLogger(__name__)
 
-BOARD_POSITIONS = {
-    1: Position.QB,
-    2: Position.RB,
-    3: Position.WR,
-    4: Position.TE,
-    5: Position.K,
-    16: Position.DST,
-}
-"""ESPN's `defaultPositionId`, which is a different space from the lineup slot
-ids beside it. A position outside this is one the board does not rank."""
-
 QUARTERBACK_SLOT = 0
 QUARTERBACK_POSITION = 1
+KICKER_POSITION = 5
+DEFENSE_POSITION = 16
 SUPERFLEX_SLOT = 7
 RECEPTION_STAT = 53
 
 ADDED = "ADD"
 """ESPN's token for the side of a transaction that takes a player on."""
+
+ON_WAIVERS = "WAIVERS"
+"""ESPN's pool token for an unrostered player a claim can be filed on, which
+only a read of the period in play reports as it stands."""
 
 BID_CAP = 50
 """Bids one answer carries, most recent first. A season of claims outgrows what
@@ -276,15 +278,38 @@ class LineupCheck:
 class LineupOptimum:
     placements: tuple[PlacedPlayer, ...]
     changes: tuple[MoveRow, ...]
-    total_points: float | None
-    recommended_points: float | None
-    current_points: float | None
-    recommended_gain: float | None
-    locked_points: float | None
+    total_points: float
+    recommended_points: float
+    current_points: float
+    recommended_gain: float
+    locked_points: float
     vacant: tuple[str, ...]
-    unprojected: tuple[NamedPlayer, ...]
     ruled_out: tuple[NamedPlayer, ...]
     deadline: DeadlineRow
+
+
+type OpponentLineup = Literal["as set", "obvious fixes", "best by points"]
+
+
+@dataclass(frozen=True)
+class OpponentLineupChance:
+    opponent_lineup: OpponentLineup
+    opponent_changes: tuple[MoveRow, ...]
+    points_lineup_chance: float | None
+    lineup: LineupOptimum | None
+    win_chance: float | None
+
+
+@dataclass(frozen=True)
+class LineupWinChances:
+    opponent_team_id: int
+    formula_version: str
+    against: tuple[OpponentLineupChance, ...]
+
+
+@dataclass(frozen=True)
+class CurrentLineup(LineupOptimum):
+    win_chance: LineupWinChances | None
 
 
 @dataclass(frozen=True)
@@ -320,14 +345,14 @@ class TargetSeat(NamedPlayer):
 @dataclass(frozen=True, slots=True)
 class TargetFallback(NamedPlayer):
     held_by: HeldBy
-    total_points: float | None
+    total_points: float
 
 
 @dataclass(frozen=True, slots=True)
 class TargetPlayer(NamedPlayer):
     held_by: HeldBy
     clears_at: datetime | None
-    adds: float | None
+    adds: float
     fallbacks: tuple[TargetFallback, ...]
 
 
@@ -342,8 +367,8 @@ class WeekDoubt(NamedPlayer):
 @dataclass(frozen=True)
 class WeekTargets:
     scoring_period: int
-    total_points: float | None
-    roster_only_points: float | None
+    total_points: float
+    roster_only_points: float
     lineup: tuple[TargetSeat, ...]
     targets: tuple[TargetPlayer, ...]
     doubts: tuple[WeekDoubt, ...]
@@ -392,7 +417,7 @@ class RosterChangeReport:
 
 @dataclass(frozen=True)
 class PlayerCostRow(NamedPlayer):
-    cost: float | None
+    cost: float
 
 
 @dataclass(frozen=True)
@@ -427,6 +452,7 @@ class TradeCheckRow:
     legal: bool
     problems: tuple[TradeProblemRow, ...]
     deadline: DeadlineRow
+    held_by_kickoff: tuple[NamedPlayer, ...]
 
 
 @dataclass(frozen=True)
@@ -454,6 +480,7 @@ class TeamOutcomeRow:
     current: LineupOptimum
     lineup: LineupOptimum | None
     gain: float | None
+    season: SeasonGain | None
     win_chance: TradeWinChanceRow | None
     coverage: tuple[CoverageChangeRow, ...]
 
@@ -485,7 +512,6 @@ class CounterpartyRow:
     thin: tuple[str, ...]
     offered: tuple[int, ...]
     wanted: tuple[int, ...]
-    unpriced: int
     locked_out: int
 
 
@@ -596,6 +622,22 @@ class WaiverPriorityContext:
     order: tuple[WaiverPlace, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class ClaimRow:
+    chain: str
+    add: str | None
+    add_id: int
+    drop: str | None
+    drop_id: int | None
+
+
+@dataclass(frozen=True)
+class ClaimPlan:
+    claims: tuple[ClaimRow, ...]
+    cut: int
+    problems: tuple[str, ...]
+
+
 @dataclass(frozen=True)
 class TeamBudget:
     team_id: int
@@ -623,6 +665,24 @@ class FabContext:
     teams: tuple[TeamBudget, ...]
     bids: tuple[ObservedBid, ...]
     bids_seen: int
+
+
+@dataclass(frozen=True)
+class _WeekSolve:
+    league: League
+    roster: Roster
+    schedule: NflSeasonSchedule
+    reads: "LineupReads"
+    period: int
+    pool: tuple[Player, ...]
+    players: Mapping[int, Player]
+    """Everyone the pool read carries, the roster's players included."""
+
+    chances: Mapping[int, tuple[float, str]]
+    """Each player in doubt's chance of sitting and what it was worked from."""
+
+    found: WeekSolution
+    named_players: Mapping[int, NamedPlayer]
 
 
 @dataclass(frozen=True)
@@ -762,7 +822,6 @@ def _optimum_row(
         recommended_gain=lineup.recommended_gain,
         locked_points=lineup.locked_points,
         vacant=tuple(reads.named(slot) for slot in lineup.vacant),
-        unprojected=tuple(named[player_id] for player_id in lineup.unprojected),
         ruled_out=tuple(named[player_id] for player_id in lineup.ruled_out),
         deadline=_deadline_row(named, lineup.deadline),
     )
@@ -843,7 +902,7 @@ def _starter(
     now: datetime,
 ) -> Starter | None:
     player = figures.player
-    position = BOARD_POSITIONS.get(player.default_position_id)
+    position = POSITIONS.get(player.default_position_id)
     team_week = nfl.team_week(player.pro_team_id, week)
     if position is None or team_week.kind is TeamWeekKind.UNKNOWN:
         return None
@@ -885,6 +944,96 @@ def _starters(
     return starters, unresolved
 
 
+@dataclass(frozen=True)
+class _Matchup:
+    """This week's opponent and its roster."""
+
+    opponent_team_id: int
+    theirs: LineupReads
+    starters: Mapping[int, Starter]
+    """Everyone on either roster who can be read, as he would count in a
+    starting seat, by player id."""
+
+
+def _lineup_starters(
+    player_ids: Iterable[int], starters: Mapping[int, Starter]
+) -> list[Starter] | None:
+    """Nothing where one of them cannot be read as a starter."""
+    lineup = [starters.get(player_id) for player_id in player_ids]
+    return None if None in lineup else [s for s in lineup if s is not None]
+
+
+def _summed_chance(side: Sequence[Starter], opponent: Sequence[Starter]) -> float:
+    """The chance with each side centred on its own starters' points so far
+    and projection for the rest, since ESPN projects only lineups as set."""
+    return win_chance(
+        side,
+        opponent,
+        side_points=projected_points(side),
+        opponent_points=projected_points(opponent),
+    ).chance
+
+
+def _lineup_chances(
+    reads: LineupReads, points: OptimalLineup, matchup: _Matchup, *, now: datetime
+) -> LineupWinChances:
+    theirs, starting = matchup.theirs, reads.starting
+
+    def chance(ours: OptimalLineup, opponent: Sequence[Starter]) -> float | None:
+        side = _lineup_starters(_started(ours, starting), matchup.starters)
+        return None if side is None else _summed_chance(side, opponent)
+
+    fixed = fix_obvious_faults(theirs.players, starting_slots=theirs.starting, now=now)
+    best_by_points = optimize_current_lineup(
+        theirs.players, starting_slots=theirs.starting, now=now
+    )
+    versions: tuple[tuple[OpponentLineup, Iterable[int], Sequence[Move]], ...] = (
+        (
+            "as set",
+            tuple(p.player_id for p in theirs.players if p.slot in theirs.starting),
+            (),
+        ),
+        ("obvious fixes", _started(fixed, theirs.starting), fixed.changes),
+        (
+            "best by points",
+            _started(best_by_points, theirs.starting),
+            best_by_points.changes,
+        ),
+    )
+    against: list[OpponentLineupChance] = []
+    for name, their_starters, changes in versions:
+        opponent = _lineup_starters(their_starters, matchup.starters)
+        best = (
+            None
+            if opponent is None
+            else best_chance_lineup(
+                reads.players,
+                matchup.starters,
+                opponent,
+                starting_slots=starting,
+                now=now,
+            )
+        )
+        against.append(
+            OpponentLineupChance(
+                opponent_lineup=name,
+                opponent_changes=_move_rows(theirs, theirs.named_players, changes),
+                points_lineup_chance=None
+                if opponent is None
+                else chance(points, opponent),
+                lineup=None if best is None else _optimum_row(reads, best),
+                win_chance=None
+                if best is None or opponent is None
+                else chance(best, opponent),
+            )
+        )
+    return LineupWinChances(
+        opponent_team_id=matchup.opponent_team_id,
+        formula_version=WIN_CHANCE_FORMULA_VERSION,
+        against=tuple(against),
+    )
+
+
 def _bench_candidate(
     schedule: NflSeasonSchedule,
     player: Player,
@@ -898,7 +1047,7 @@ def _bench_candidate(
         player_id=player.player_id,
         eligible_slots=frozenset(player.eligible_slots),
         slot=BENCH_SLOT,
-        game=_game_for(
+        game=player_game(
             schedule,
             player,
             scoring_period=scoring_period,
@@ -943,6 +1092,9 @@ def _trade_check_row(
             for problem in check.problems
         ),
         deadline=_deadline_row(named_players, check.deadline),
+        held_by_kickoff=tuple(
+            named_players[player_id] for player_id in check.held_by_kickoff
+        ),
     )
 
 
@@ -950,6 +1102,14 @@ STANDING = frozenset({EspnPlayerStatus.INJURY_RESERVE, EspnPlayerStatus.SUSPENSI
 """Exclusions describing where a player stands rather than one game, so they
 reach every week a horizon covers. `OUT` names the game in front of him and
 reaches the period in play alone."""
+
+RESERVE_UNFIT: Mapping[EspnPlayerStatus, str] = {
+    EspnPlayerStatus.ACTIVE: "with no designation",
+    EspnPlayerStatus.SUSPENSION: "while suspended",
+}
+"""Designations that leave a player in injured reserve an ineligible occupant,
+which fails every claim the team files. Questionable and doubtful may stay
+there, and a designation ESPN does not publish settles nothing either way."""
 
 DEFAULT_HORIZON_WEEKS = 4
 MAX_HORIZON_WEEKS = 8
@@ -1004,6 +1164,53 @@ def _missed_last_game(
         return False
     result = player.weekly_result(season=season, scoring_period=game.scoring_period)
     return result is None or result.game_id != game.game_id
+
+
+STREAMED_POSITIONS = (KICKER_POSITION, DEFENSE_POSITION)
+"""The positions a roster carries one of, so a claim there replaces him."""
+
+CLAIM_CAP = 20
+"""The most claims a list files. Past it, the claims likeliest never to fire
+are cut."""
+
+RUN_HOUR = 3
+"""The hour of ESPN's nightly run, Eastern."""
+
+
+def _turnover(schedule: NflSeasonSchedule, period: int) -> datetime | None:
+    """When ESPN moves the league past `period` and lifts its roster locks:
+    the first Tuesday run after the period's last kickoff."""
+    kickoffs = [
+        game.kickoff
+        for team in schedule.teams
+        if (game := schedule.team_week(team, period).game) and game.kickoff
+    ]
+    if not kickoffs:
+        return None
+    last = max(kickoffs).astimezone(EASTERN)
+    tuesday = (last + timedelta(days=(1 - last.weekday()) % 7)).replace(
+        hour=RUN_HOUR, minute=0, second=0, microsecond=0
+    )
+    return tuesday if tuesday > last else tuesday + timedelta(weeks=1)
+
+
+def _locked(
+    player: Player,
+    *,
+    at: datetime,
+    schedule: NflSeasonSchedule,
+    period: int,
+    turnover: datetime | None,
+) -> bool:
+    """Whether a player whose game this period has kicked off by `at` is
+    still kept on the roster then, which he is until the period turns over."""
+    game = schedule.team_week(player.pro_team_id, period).game
+    return (
+        game is not None
+        and game.kickoff is not None
+        and game.kickoff <= at
+        and (turnover is None or at < turnover)
+    )
 
 
 def _held_by(player: Player, *, team_id: int) -> HeldBy:
@@ -1080,31 +1287,6 @@ def _refuse_unsupported(league: League) -> None:
     )
 
 
-def _game_for(
-    schedule: NflSeasonSchedule,
-    player: Player,
-    *,
-    scoring_period: int,
-    locked: bool,
-) -> PlayerGame | None:
-    """The game this player's lock is read from, or nothing on a bye.
-
-    A week the schedule has not published is not a bye: it carries no kickoff,
-    which reads as movable now at an hour nobody can state yet. `locked` is the
-    platform's own flag for the action being taken, which ESPN reports
-    separately for a lineup change and for a roster move.
-
-    A player ESPN lists under no NFL club has no kickoff either.
-    """
-    week = schedule.team_week(player.pro_team_id, scoring_period)
-    if week.kind in (TeamWeekKind.BYE, TeamWeekKind.NO_CLUB):
-        return None
-    return PlayerGame(
-        kickoff=None if week.game is None else week.game.kickoff,
-        reported_locked=locked,
-    )
-
-
 def _horizon_games(
     schedule: NflSeasonSchedule,
     player: Player,
@@ -1122,7 +1304,7 @@ def _horizon_games(
     for period in periods:
         if schedule.team_week(player.pro_team_id, period).kind is TeamWeekKind.UNKNOWN:
             continue
-        games[period] = _game_for(
+        games[period] = player_game(
             schedule,
             player,
             scoring_period=period,
@@ -1167,7 +1349,7 @@ def _coverage_player(
 ) -> CoveragePlayer | None:
     """One player as the weeks ahead find him, and nothing where the league
     fields no position he plays: the grid counts nobody there either."""
-    position = BOARD_POSITIONS.get(player.default_position_id)
+    position = POSITIONS.get(player.default_position_id)
     if position is None:
         return None
     return CoveragePlayer(
@@ -1232,7 +1414,7 @@ def _available_pool(
     """
     available = []
     for player in pool:
-        position = BOARD_POSITIONS.get(player.default_position_id)
+        position = POSITIONS.get(player.default_position_id)
         line = player.pregame_projection(season=season, scoring_period=scoring_period)
         if (
             position is None
@@ -1281,7 +1463,7 @@ def _scored_players(
             projected.setdefault(player.player_id, {})[period] = line.points
     scored = []
     for player in players:
-        position = BOARD_POSITIONS.get(player.default_position_id)
+        position = POSITIONS.get(player.default_position_id)
         raw = {} if position is None else projected.get(player.player_id, {})
         rate = 0.0 if position is None else availability_rate(position)
         scored.append(
@@ -1320,7 +1502,7 @@ def _coverage_of(
     rosters: Sequence[Roster],
     schedule: NflSeasonSchedule,
     *,
-    weeks: int,
+    weeks: int | None,
     now: datetime,
 ) -> CoverageReads:
     """Every roster as the weeks ahead find it, from rosters already read."""
@@ -1372,6 +1554,7 @@ class SearchReads:
 
     starting: Mapping[int, int]
     capacity: int
+    review: timedelta
     trades_close: datetime
     arrivals: tuple[LineupCandidate, ...]
     """Every rostered player as the roster receiving him would find him."""
@@ -1389,6 +1572,7 @@ class TradeReads:
 
     starting: Mapping[int, int]
     capacity: int
+    review: timedelta
     trades_close: datetime
     named: tuple[TradedPlayer, ...]
     arrivals: tuple[LineupCandidate, ...]
@@ -1400,12 +1584,20 @@ class TradeReads:
     the lineups came from, so both halves answer about the same moment."""
 
     horizon: Horizon
+    season_rosters: Mapping[int, tuple[RosterPlayer, ...]]
+    """Both sides' rosters, injured reserve included, week by week over
+    `season_periods`, by team id."""
+
+    season_arrivals: tuple[RosterPlayer, ...]
+    """Everyone the trade puts on a roster, the same way."""
+
+    season_periods: tuple[int, ...]
+    """The weeks after this one to the league's last."""
+
     named_players: Mapping[int, NamedPlayer]
     """Every rostered player and every player the trade names."""
 
     nfl: NflSeasonSchedule
-    set_lineups: Mapping[int, tuple[int, ...]]
-    """Who each team starts as its lineup stands, by team id."""
 
     figures: Mapping[int, _WeekFigures]
     """The same players' figures for the week being played."""
@@ -1419,10 +1611,12 @@ def _refuse_unsupported_horizon(weeks: int) -> None:
         )
 
 
-def _horizon(league: League, weeks: int) -> tuple[int, ...]:
-    """The periods a bounded horizon covers, cut at the season's last."""
+def _horizon(league: League, weeks: int | None) -> tuple[int, ...]:
+    """The periods a horizon covers, cut at the season's last, and running to
+    it where no bound is given."""
     start = _period(league)
-    return tuple(range(start, min(start + weeks, league.final_scoring_period + 1)))
+    end = league.final_scoring_period + 1
+    return tuple(range(start, end if weeks is None else min(start + weeks, end)))
 
 
 def _coverage_grid(
@@ -1617,7 +1811,7 @@ def build_server(
     def board_of(league: League, pool: Sequence[Player], rounds: int) -> ValueBoard:
         candidates = []
         for player in pool:
-            position = BOARD_POSITIONS.get(player.default_position_id)
+            position = POSITIONS.get(player.default_position_id)
             projection = player.season_projection(season=league.season)
             if position is None or projection is None or projection.points is None:
                 continue
@@ -1768,7 +1962,7 @@ def build_server(
                     player_id=entry.player.player_id,
                     eligible_slots=frozenset(entry.player.eligible_slots),
                     slot=entry.lineup_slot_id,
-                    game=_game_for(
+                    game=player_game(
                         schedule,
                         entry.player,
                         scoring_period=period,
@@ -1787,6 +1981,51 @@ def build_server(
 
     async def lineup_of(installation: Installation) -> LineupReads:
         return lineup_reads(*await roster_reads(installation))
+
+    async def matchup_of(
+        installation: Installation,
+        league: League,
+        roster: Roster,
+        nfl: NflSeasonSchedule,
+        *,
+        now: datetime,
+    ) -> _Matchup | None:
+        """Nothing where the team has no opponent in a single-week matchup this
+        period, or the league's schedule or the opponent's roster cannot be
+        read."""
+        week = _period(league)
+        where = {"season": installation.season, "league_id": installation.league_id}
+        try:
+            schedule = await read_league_schedule(espn, **where)
+        except EspnTransportError:
+            return None
+        meeting = schedule.meeting(roster.team_id, scoring_period=week)
+        if meeting is None:
+            return None
+        opponent = meeting[1].team_id
+        try:
+            theirs = await read_roster(
+                espn, **where, team_id=opponent, scoring_period=week
+            )
+        except EspnTransportError:
+            return None
+        figures = _roster_figures([roster, theirs])
+        try:
+            played = await read_games_played(
+                games, _week_games(figures, figures, nfl, week=week), now=now
+            )
+        except EspnTransportError:
+            played = {}
+        return _Matchup(
+            opponent_team_id=opponent,
+            theirs=lineup_reads(league, theirs, nfl),
+            starters={
+                player_id: starter
+                for player_id, player in figures.items()
+                if (starter := _starter(player, nfl, played, week=week, now=now))
+                is not None
+            },
+        )
 
     async def transaction_of(
         installation: Installation, player_ids: Sequence[int]
@@ -1832,7 +2071,7 @@ def build_server(
                 TransactionPlayer(
                     player_id=player_id,
                     holding=holding(found[player_id]),
-                    game=_game_for(
+                    game=player_game(
                         schedule,
                         found[player_id],
                         scoring_period=period,
@@ -1858,8 +2097,25 @@ def build_server(
             },
         )
 
+    async def weekly_projections(
+        installation: Installation, periods: Iterable[int], player_ids: Sequence[int]
+    ) -> list[PlayerRead]:
+        # A read carries one scoring period's projections.
+        return await asyncio.gather(
+            *(
+                read_players(
+                    espn,
+                    season=installation.season,
+                    league_id=installation.league_id,
+                    scoring_period=period,
+                    player_ids=player_ids,
+                )
+                for period in periods
+            )
+        )
+
     async def trade_of(
-        installation: Installation, sides: Sequence[ProposedSide], *, weeks: int
+        installation: Installation, sides: Sequence[ProposedSide]
     ) -> TradeReads:
         """Both rosters a trade changes, and where each player it names is now.
 
@@ -1873,7 +2129,7 @@ def build_server(
         so the flag carried for each player here is the one for the move this
         trade makes of him.
         """
-        read = await league_reads(installation, weeks=weeks)
+        read = await league_reads(installation, weeks=None)
         league, schedule, period = read.league, read.schedule, read.period
         rosters, teams, coverage = read.rosters, read.teams, read.coverage
         for side in sides:
@@ -1915,7 +2171,7 @@ def build_server(
             return TradedPlayer(
                 player_id=player_id,
                 held_by=team_id,
-                game=_game_for(
+                game=player_game(
                     schedule,
                     player,
                     scoring_period=period,
@@ -1932,10 +2188,31 @@ def build_server(
             for players in coverage.teams.values()
             for player in players
         }
+        trading = {
+            roster.team_id: [entry.player for entry in roster.entries]
+            for roster in rosters
+            if roster.team_id in {side.team_id for side in sides}
+        }
+        priced = [player for players in trading.values() for player in players] + list(
+            found.values()
+        )
+        season_periods = coverage.periods[1:]
+        season_weeks = await weekly_projections(
+            installation,
+            season_periods,
+            sorted({player.player_id for player in priced}),
+        )
+        season = {
+            player.player_id: player
+            for player in _scored_players(
+                priced, season_weeks, schedule, season=installation.season
+            )
+        }
         return TradeReads(
             teams=teams,
             starting=league.roster.starting_slot_counts,
             capacity=league.roster.roster_capacity,
+            review=timedelta(hours=league.trade.review_window_hours),
             trades_close=league.trade.deadline,
             coverage=coverage,
             horizon=Horizon(
@@ -1961,6 +2238,14 @@ def build_server(
                     if arriving is not None
                 ),
             ),
+            season_rosters={
+                team_id: tuple(season[player.player_id] for player in players)
+                for team_id, players in trading.items()
+            },
+            season_arrivals=tuple(
+                season[player_id] for player_id in received if player_id in season
+            ),
+            season_periods=season_periods,
             named=tuple(fact(player_id) for player_id in wanted),
             arrivals=tuple(
                 replace(rostered[player_id], slot=BENCH_SLOT)
@@ -1982,10 +2267,6 @@ def build_server(
                 **_named_all(found.values(), schedule),
             },
             nfl=schedule,
-            set_lineups={
-                roster.team_id: _set_lineup(roster, league.roster.starting_slot_counts)
-                for roster in rosters
-            },
             figures={
                 **_roster_figures(rosters),
                 **{
@@ -2003,11 +2284,7 @@ def build_server(
         outcomes: Sequence[TeamOutcome],
     ) -> dict[int, TradeWinChanceRow | None]:
         """Each side's chance of winning this week's matchup before the trade
-        and after it.
-
-        Every lineup is centred on its own points so far and projection for
-        the rest, since ESPN projects only the lineups that are set.
-        """
+        and after it."""
         traded = {outcome.team_id: outcome for outcome in outcomes}
         try:
             schedule = await read_league_schedule(
@@ -2020,12 +2297,12 @@ def build_server(
             reads.starting,
             reads.figures,
         )
-        set_lineups = reads.set_lineups
+        now = reads.coverage.now
 
         def lineups(team_id: int) -> tuple[tuple[int, ...], tuple[int, ...] | None]:
             outcome = traded.get(team_id)
             if outcome is None:
-                return set_lineups[team_id], set_lineups[team_id]
+                return fixed[team_id], fixed[team_id]
             after = (
                 None if outcome.lineup is None else _started(outcome.lineup, starting)
             )
@@ -2036,13 +2313,22 @@ def build_server(
             for team_id in traded
             if (meeting := schedule.meeting(team_id, scoring_period=week)) is not None
         }
+        fixed = {
+            team_id: _started(
+                fix_obvious_faults(
+                    reads.teams[team_id].players, starting_slots=starting, now=now
+                ),
+                starting,
+            )
+            for team_id in meetings.values()
+            if team_id not in traded
+        }
         fielded = {
             player_id
             for team_id in {*meetings, *meetings.values()}
             for lineup in lineups(team_id)
             for player_id in lineup or ()
         }
-        now = reads.coverage.now
         try:
             played = await read_games_played(
                 games, _week_games(fielded, figures, reads.nfl, week=week), now=now
@@ -2063,12 +2349,7 @@ def build_server(
             )
             if unread or unread_theirs:
                 return None
-            return win_chance(
-                ours,
-                theirs,
-                side_points=projected_points(ours),
-                opponent_points=projected_points(theirs),
-            ).chance
+            return _summed_chance(ours, theirs)
 
         rows: dict[int, TradeWinChanceRow | None] = {}
         for team_id in traded:
@@ -2086,7 +2367,9 @@ def build_server(
             )
         return rows
 
-    async def league_reads(installation: Installation, *, weeks: int) -> LeagueReads:
+    async def league_reads(
+        installation: Installation, *, weeks: int | None
+    ) -> LeagueReads:
         league = await league_of(installation)
         period = _period(league)
         rosters = await read_rosters(
@@ -2123,7 +2406,7 @@ def build_server(
             teams=teams,
             games={
                 roster.team_id: {
-                    entry.player.player_id: _game_for(
+                    entry.player.player_id: player_game(
                         schedule,
                         entry.player,
                         scoring_period=period,
@@ -2136,6 +2419,7 @@ def build_server(
             },
             starting=league.roster.starting_slot_counts,
             capacity=league.roster.roster_capacity,
+            review=timedelta(hours=league.trade.review_window_hours),
             trades_close=league.trade.deadline,
             arrivals=tuple(
                 replace(player, slot=BENCH_SLOT)
@@ -2331,19 +2615,7 @@ def build_server(
             {entry.player.player_id for roster in rosters for entry in roster.entries}
         )
         schedule = await read_nfl_season_schedule(espn, season=installation.season)
-        # A read carries one scoring period's projections.
-        weeks = await asyncio.gather(
-            *(
-                read_players(
-                    espn,
-                    season=installation.season,
-                    league_id=installation.league_id,
-                    scoring_period=period,
-                    player_ids=held,
-                )
-                for period in periods
-            )
-        )
+        weeks = await weekly_projections(installation, periods, held)
         by_id = {player.player_id: player for player in weeks[0].players}
         named_players = _named_all(weeks[0].players, schedule)
 
@@ -2472,30 +2744,26 @@ def build_server(
         )
 
     @server.tool()
-    async def fantasy_optimize_current_lineup() -> LineupOptimum:
+    async def fantasy_optimize_current_lineup() -> CurrentLineup:
         """The highest-projected legal lineup your roster can still be set to.
 
         Your roster, this league's starting slots, each player's eligibility,
         the kickoff his lock is read from, and ESPN's league-applied projection
         for him are all read here, against the scoring period in progress. That
         projection is the only thing a lineup is scored on and there is no
-        substitute for it, except that a player whose club has no game this
-        period, or whom ESPN has ruled out, is scored zero and benched,
-        whatever ESPN published for him. A player on injured reserve is
-        activated by a roster move rather than placed by a lineup change and is
-        left out.
+        substitute for it. A player ESPN publishes no projection for scores
+        zero, and so does one whose club has no game this period or whom ESPN
+        has ruled out, whatever ESPN published for him; a player scoring zero
+        is benched. A player on injured reserve is activated by a roster move
+        rather than placed by a lineup change and is left out.
 
         A player whose game has started is left exactly where he is, in his
-        slot or on the bench, and so is a starter ESPN publishes no projection
-        for, since benching him would be an act taken on a number nobody has.
-        Only the seats nobody holds that way are searched. So
-        `recommended_points` and `current_points` cover those seats alone and
-        `recommended_gain` is what the changes are worth, while `locked_points`
-        is what the locked seats are projected for, which no decision now
-        reaches, and `total_points` is the whole lineup, every seat included.
-        Any of the five is withheld where a seat it covers holds a player ESPN
-        publishes no figure for: counting him as zero would answer with a
-        number, and the unknown is what there is to say instead.
+        slot or on the bench. Only the seats nobody holds that way are
+        searched. So `recommended_points` and `current_points` cover those
+        seats alone and `recommended_gain` is what the changes are worth, while
+        `locked_points` is what the locked seats are projected for, which no
+        decision now reaches, and `total_points` is the whole lineup, every
+        seat included.
 
         `changes` is what to do and is empty where the lineup already is the
         answer. A change worth nothing in points is still recommended where it
@@ -2509,27 +2777,50 @@ def build_server(
         nobody left is projected above zero and where nobody eligible is left
         at all. The platform accepts an empty seat.
 
-        `unprojected` names the players ESPN publishes no projection for whose
-        number could still change this answer: one holding a seat in it, and
-        one an open seat could still admit. One on the bench is never started,
-        since nothing supports comparing him to a figure nobody published, and
-        while any is named this is the best lineup the published figures
-        support rather than a complete optimum. A player every seat he fits is
-        already closed to is left out. `fantasy_compare_lineup_scenarios`
-        starts one anyway, or holds out one who holds a seat, but reports no
-        cost for either: neither answer can price what he was worth.
-
         `ruled_out` names every player ESPN designates out, on injured reserve,
         or suspended. One whose game has started where he sits stays there, still
         scored zero. Questionable and doubtful rule nobody out, and a club's
         game-day inactive list is not read here at all.
+
+        `win_chance` is this week's matchup, calculated from how far results
+        usually land from ESPN's projections as `fantasy_calculate_win_chance`
+        describes, against three lineups the opponent might field. `as set` is
+        its lineup exactly as it stands. `obvious fixes` is that lineup with
+        every seat put right that is empty or holds a player ruled out, without
+        a game, or projected at zero, ESPN publishing no projection included:
+        each is filled by the best player who can take it, or left empty where
+        nobody who can is projected above zero, everybody else started stays
+        started, and a seat whose holder has kicked off is left alone.
+        `best by points` is
+        the highest-projected lineup its roster can still be set to.
+        `opponent_changes` is what each does to the lineup as set.
+
+        For each, `points_lineup_chance` is the chance of the lineup above, and
+        `lineup` is the one with the best chance against it, out of the lineups
+        within two substitutions of the one above, with that chance as
+        `win_chance`. Where the two differ, `lineup` gives up projected points
+        for a narrower spread or a wider one, so it is the better lineup for
+        this week's matchup and the worse one for anything counting points.
+        Each chance is centred on the lineups' points so far plus their
+        projections for what is left of their games, and is null where a
+        starter's figures or how far his game has gone cannot be read.
+        `win_chance` itself is null where the team has no opponent this week,
+        the matchup period covers more than one week, or the league's schedule
+        or the opponent's roster cannot be read.
         """
-        reads = await lineup_of(read_installation())
-        return _optimum_row(
-            reads,
-            optimize_current_lineup(
-                reads.players, starting_slots=reads.starting, now=datetime.now(UTC)
-            ),
+        installation = read_installation()
+        league, roster, nfl = await roster_reads(installation)
+        reads = lineup_reads(league, roster, nfl)
+        now = datetime.now(UTC)
+        points = optimize_current_lineup(
+            reads.players, starting_slots=reads.starting, now=now
+        )
+        matchup = await matchup_of(installation, league, roster, nfl, now=now)
+        return CurrentLineup(
+            **vars(_optimum_row(reads, points)),
+            win_chance=None
+            if matchup is None
+            else _lineup_chances(reads, points, matchup, now=now),
         )
 
     @server.tool()
@@ -2546,15 +2837,9 @@ def build_server(
         A scenario names the players it holds `without`, which is how a starter
         who may not play is priced and the fallback to fall back to is found,
         and the players it must `require`, which is how the owner's own choice
-        is priced and how a player ESPN publishes no projection for, or one it
-        has ruled out, is started at all. A required player is placed wherever
-        he fits best rather than in a named slot.
-
-        A scenario naming anybody ESPN publishes no projection for, and has not
-        ruled out, carries no `cost`, since neither answer can price what he
-        was worth. Its lineup still comes back, and every total covering a seat
-        he holds is withheld along with `recommended_gain`: those seats are
-        worth an unknown rather than the zero a sum would make of him.
+        is priced and how a player scoring zero, one ESPN publishes no
+        projection for or has ruled out, is started at all. A required player
+        is placed wherever he fits best rather than in a named slot.
 
         Inside a scenario, `current_points` and `recommended_gain` count the
         seat of a player it holds `without` as already empty, so the gain is
@@ -2600,49 +2885,10 @@ def build_server(
             ),
         )
 
-    @server.tool()
-    async def fantasy_find_week_targets() -> WeekTargets:
-        """Who your team needs rostered for its best lineup this week, and who
-        to fall back on for each player it cannot get.
-
-        Your roster, this league's starting slots, each player's eligibility,
-        the kickoff his lock is read from, and ESPN's league-applied projection
-        are all read here, against the scoring period in progress, and so is
-        everyone nobody holds who has a projection this week, is not ruled out,
-        and has a game still to kick off. These figures answer this week alone.
-
-        `lineup` is the best lineup from your roster and the players nobody
-        holds together, its seats still open: a seat whose game has started is
-        settled and left out, though `total_points` counts it.
-        `roster_only_points` is the best your roster reaches alone, so what the
-        wire adds is the difference. Each seat names the league's own `slot`,
-        the `projection` it was scored on, and `held_by` as `yours`, `free
-        agent` or `waivers`.
-
-        `targets` are the lineup's players you do not hold, most valuable
-        first. `adds` is the best total less the best total without him.
-        `fallbacks` are who takes his seat if he cannot be had, each in turn
-        where the ones before cannot be had either, with the best total then,
-        ending at a player of yours, after four, or where the seat would go
-        empty: his claim chain's order. They assume every other target is had.
-        `clears_at` is when a player on waivers clears, and null for anyone
-        else.
-
-        A player ESPN still projects who carries a designation, or none
-        although his club played its last game without him, may sit. His
-        chance comes from that designation, whether he missed that game, a
-        quarterback's higher rate, and whether the final report for this
-        week's game is out (the day before a Thursday game, two days before any
-        other); before ESPN's Tuesday afternoon pass, an Out carried over from
-        a missed game counts as questionable. A player whose chance is 0.5 or
-        more is held out, whatever ESPN tags him, and one under it counts as
-        playing. Putting a player back can only seat him and bump one other,
-        so holding him out never hides a player the week would need. `doubts`
-        lists the players in doubt who matter here, each with his `chance`, the
-        `basis` it was worked from, and `in_lineup`: whether he counts in the
-        lineup, or is held out although he would start if he played.
-        """
-        installation = read_installation()
+    async def week_solve(installation: Installation) -> _WeekSolve:
+        """This week's best lineup from the roster and the pool, with each
+        player in doubt held out at a chance of sitting of `SIT_THRESHOLD` or
+        more."""
         season = installation.season
         league, roster, schedule = await roster_reads(installation)
         reads = lineup_reads(league, roster, schedule)
@@ -2714,13 +2960,72 @@ def build_server(
             now=now,
         )
         named_players = {**_named_all(pool, schedule), **reads.named_players}
+        return _WeekSolve(
+            league=league,
+            roster=roster,
+            schedule=schedule,
+            reads=reads,
+            period=period,
+            pool=pool,
+            players=players,
+            chances=chances,
+            found=found,
+            named_players=named_players,
+        )
+
+    @server.tool()
+    async def fantasy_find_week_targets() -> WeekTargets:
+        """Who your team needs rostered for its best lineup this week, and who
+        to fall back on for each player it cannot get.
+
+        Your roster, this league's starting slots, each player's eligibility,
+        the kickoff his lock is read from, and ESPN's league-applied projection
+        are all read here, against the scoring period in progress, and so is
+        everyone nobody holds who has a projection this week, is not ruled out,
+        and has a game still to kick off. These figures answer this week alone.
+
+        `lineup` is the best lineup from your roster and the players nobody
+        holds together, its seats still open: a seat whose game has started is
+        settled and left out, though `total_points` counts it.
+        `roster_only_points` is the best your roster reaches alone, so what the
+        wire adds is the difference. Each seat names the league's own `slot`,
+        the `projection` it was scored on, and `held_by` as `yours`, `free
+        agent` or `waivers`.
+
+        `targets` are the lineup's players you do not hold, most valuable
+        first. `adds` is the best total less the best total without him.
+        `fallbacks` are who takes his seat if he cannot be had, each in turn
+        where the ones before cannot be had either, with the best total then,
+        ending at a player of yours, after four, or where the seat would go
+        empty: his claim chain's order. They assume every other target is had.
+        `clears_at` is when a player on waivers clears, and null for anyone
+        else.
+
+        A player ESPN still projects who carries a designation, or none
+        although his club played its last game without him, may sit. His
+        chance comes from that designation, whether he missed that game, a
+        quarterback's higher rate, and whether the final report for this
+        week's game is out (the day before a Thursday game, two days before any
+        other); before ESPN's Tuesday afternoon pass, an Out carried over from
+        a missed game counts as questionable. A player whose chance is 0.5 or
+        more is held out, whatever ESPN tags him, and one under it counts as
+        playing. Putting a player back can only seat him and bump one other,
+        so holding him out never hides a player the week would need. `doubts`
+        lists the players in doubt who matter here, each with his `chance`, the
+        `basis` it was worked from, and `in_lineup`: whether he counts in the
+        lineup, or is held out although he would start if he played.
+        """
+        installation = read_installation()
+        solve = await week_solve(installation)
+        found, players, chances = solve.found, solve.players, solve.chances
+        reads, named_players = solve.reads, solve.named_players
 
         def held(player_id: int) -> HeldBy:
             return _held_by(players[player_id], team_id=installation.team_id)
 
         in_lineup = {seat.player_id for seat in found.lineup}
         return WeekTargets(
-            scoring_period=period,
+            scoring_period=solve.period,
             total_points=found.total_points,
             roster_only_points=found.roster_only_points,
             lineup=tuple(
@@ -2843,11 +3148,7 @@ def build_server(
 
         The two lineups are compared on `total_points` rather than on the
         `recommended_points` inside them, which covers the seats a decision can
-        still reach and so covers different seats on each roster. Every one of
-        those totals is withheld where a seat it covers holds a player ESPN
-        publishes no figure for, and `gain` with them: counting him as zero
-        would answer with a number, and the unknown is what there is to say
-        instead.
+        still reach and so covers different seats on each roster.
 
         A change's own lineup is the one left to set once the transaction
         lands, since the platform benches what you added and empties the seat
@@ -2922,9 +3223,7 @@ def build_server(
         Zero is a player the roster does not miss, somebody left filling the
         seat he would have taken. Negative is a seat worth more to somebody
         else, which is what a locked player holding one costs the roster around
-        him. A cost is withheld where a lineup it is measured across holds a
-        player ESPN publishes no figure for, since a difference between two
-        sums that each counted him as zero would read as measured.
+        him.
 
         `lineup` is `fantasy_optimize_current_lineup`'s answer for this roster,
         which every cost is measured against. Nothing here is ranked: what a
@@ -2956,9 +3255,7 @@ def build_server(
         )
 
     @server.tool()
-    async def fantasy_evaluate_trade(
-        sides: Sequence[ProposedSide], weeks: int = DEFAULT_HORIZON_WEEKS
-    ) -> TradeReport:
+    async def fantasy_evaluate_trade(sides: Sequence[ProposedSide]) -> TradeReport:
         """What one trade would leave both rosters holding.
 
         `sides` is exactly two, each naming a team and what it gives up:
@@ -2970,12 +3267,11 @@ def build_server(
 
         Each side is answered on the roster it would be left holding.
         `current` is the best lineup it can set now, `lineup` the best lineup
-        the resulting roster could be set to, and `gain` the second against the
-        first. The two are compared on `total_points` rather than on the
-        `recommended_points` inside them, which covers the seats a decision can
-        still reach and so covers different seats on each roster. Every one of
-        those totals is withheld where a seat it covers holds a player ESPN
-        publishes no figure for, and `gain` with them. Inside `lineup`, each
+        the resulting roster could be set to this period, and `gain` the second
+        against the first. The two are compared on `total_points` rather than on
+        the `recommended_points` inside them, which covers the seats a decision can
+        still reach and so covers different seats on each roster. Inside
+        `lineup`, each
         player the trade brings sits where ESPN puts him: in a starting slot
         the roster has open that he can fill, whether the trade emptied it or
         it was already empty, and on the bench where none is, as is anyone
@@ -2988,47 +3284,68 @@ def build_server(
         player leaving may have filled none. Both sides gaining from one
         exchange is ordinary rather than a sign of an error.
 
-        `check` covers the whole trade, a trade being one transaction, so a
-        problem on either side leaves both sides without a lineup. `legal` is
-        false where any problem is named: a player sent or dropped by a side
+        `check` covers the whole trade, a trade being one transaction. `legal`
+        is false where any problem is named: a player sent or dropped by a side
         that does not hold him, an addition somebody holds, a player in two of
-        one side's moves at once, a player whose trade has already locked, more
+        one side's moves at once, a player whose trade ESPN has locked, more
         arriving on one side than it has places for, or a league that has
-        stopped accepting trades.
+        stopped accepting trades. The first three leave no roster to answer
+        about, so they leave both sides without `lineup`, `gain`, `season` and
+        `coverage`. Under the rest every figure is still answered, so a package
+        can be weighed before the drop that would make room for it is chosen.
 
         `open_spots` is the places a side holds nobody in now and
         `open_spots_after` the same count once the trade lands. A negative one
         is what `over_roster_limit` names, and its size is the drops that side
-        is still missing. Injured reserve is out of both. `deadline` is when
-        the exchange has to be filed by, read over the players it moves on both
-        sides, since one side's lock ends the whole thing. A trade locks on
-        ESPN's own trade flag, separately from a roster move and from a lineup
-        change, so a player this reports as movable may still be locked out of
-        a lineup.
+        is still missing. Injured reserve is out of both. `deadline` is the last
+        moment an acceptance lands the exchange this period, read over the
+        players it moves on both sides, since one side's lock ends the whole
+        thing: a player the sides exchange counts at his kickoff less the
+        league's review window, and one dropped or added at his kickoff. A trade
+        locks on ESPN's own trade flag, separately from a roster move and from a
+        lineup change, so a player this reports as movable may still be locked
+        out of a lineup.
+
+        A kickoff does not lock a trade. `held_by_kickoff` names the players
+        the sides exchange whose game this period has started or finished, or
+        starts before the league's review of a trade accepted now would end.
+        ESPN takes an offer carrying any of them and holds it until the
+        period's games are over, so the other manager can accept knowing how
+        those games went. Such a trade changes nothing this period: its
+        `lineup` is `current`, its `gain` zero, and its `coverage` starts the
+        week after.
 
         `win_chance` is what the trade does to the chance of winning this
         week's matchup, calculated from how far results usually land from
         ESPN's projections: `before` with the best lineup the side can set now,
         `after` with the best lineup on the roster the trade leaves it. The
-        opponent fields the lineup it has set, or its own best lineup where it
-        is the other side of this trade. A trade costing points this week
-        costs little when `before` is already near 0 or 1 and a lot when it is
-        near even. Each figure is centred on the lineup's points so far plus
+        opponent fields the lineup it has set with its obvious faults put
+        right, as `fantasy_optimize_current_lineup` describes them, or its own
+        best lineup where it is the other side of this trade. A trade costing
+        points this week costs little when `before` is already near 0 or 1 and
+        a lot when it is near even. Each figure is centred on the lineup's points so far plus
         its projection for what is left of its games, and is null where a
-        starter's figures or how far his game has gone cannot be read, or the
-        trade is not legal. `win_chance` itself is null where the side has no
-        opponent this period, the period covers more than one week, or the
-        league's schedule cannot be read.
+        starter's figures or how far his game has gone cannot be read, or a
+        fault leaves no roster to price. `win_chance` itself is null where the
+        side has no opponent this period, the period covers more than one week,
+        or the league's schedule cannot be read.
 
-        The points are the period in play and nothing here carries them into
-        the weeks after. `coverage` is what covers those: for each side, the
-        positions and weeks over the next `weeks` of them where the trade
+        `season` carries the points into every week after this one to the
+        league's last: each week's best lineup on the roster the trade leaves
+        against the one the side has, the bench behind it counted at the share
+        of a season a starting slot spends empty. Each week is solved on its
+        own, so a bye, a week ESPN expects a player to miss, or a player back
+        from injured reserve is met by whoever would start then. `weeks` has
+        each one, and `raw` and `adjusted` their sums on ESPN's projections as
+        published and discounted by each position's measured rate of games
+        missed. It is null in the league's last week.
+
+        `coverage` counts players rather than points: for each side, the
+        positions and weeks, this one and every one after it, where the trade
         changes how many players it could legally start, and nothing for the
         weeks it leaves alone. An `after` below `required` is a lineup that
-        side cannot fill at that position that week, which no points can say,
-        so a package that wins this week can be the one that empties a position
-        in the next. A player at a position the league fields no start at is
-        counted nowhere here.
+        side cannot fill at that position that week. A player at a position the
+        league fields no start at is counted nowhere here.
 
         A trade naming a player ESPN does not know is refused, and so is one
         naming a player a side holds outside the roster it fields, injured
@@ -3036,14 +3353,14 @@ def build_server(
         other roster is not read here.
         """
         installation = read_installation()
-        _refuse_unsupported_horizon(weeks)
-        reads = await trade_of(installation, sides, weeks=weeks)
+        reads = await trade_of(installation, sides)
         evaluated = evaluate_trade(
             [
                 TradeTeam(
                     team_id=side.team_id,
                     players=reads.teams[side.team_id].players,
                     coverage=reads.coverage.teams[side.team_id],
+                    season=reads.season_rosters[side.team_id],
                     sends=frozenset(side.sends),
                     drops=frozenset(side.drops),
                     adds=frozenset(side.adds),
@@ -3052,9 +3369,12 @@ def build_server(
             ],
             named=reads.named,
             arrivals=reads.arrivals,
+            season_arrivals=reads.season_arrivals,
+            season_periods=reads.season_periods,
             horizon=reads.horizon,
             starting_slots=reads.starting,
             capacity=reads.capacity,
+            review=reads.review,
             now=reads.coverage.now,
             trades_close=reads.trades_close,
         )
@@ -3077,6 +3397,7 @@ def build_server(
                         )
                     ),
                     gain=outcome.gain,
+                    season=outcome.season,
                     win_chance=chances[outcome.team_id],
                     coverage=tuple(
                         CoverageChangeRow(
@@ -3096,34 +3417,42 @@ def build_server(
     @server.tool()
     async def fantasy_calculate_win_chance(
         team_id: int | None = None,
+        starters: Sequence[int] | None = None,
+        opponent_starters: Sequence[int] | None = None,
     ) -> WinChanceReport:
         """The chance a team wins the matchup it is playing this week,
         calculated from how far results usually land from ESPN's projections.
 
         `team_id` is yours unless named, by the `team_id` on its standings row.
+        Each side plays the lineup it has set, unless `starters` or
+        `opponent_starters` names the players it starts instead, by player id,
+        from that side's roster. Who is named is taken as given: whether the
+        league would let that lineup be set is not checked here.
 
         `win_chance` is this calculation, from 0 to 1. The margin is centred on
-        ESPN's live projection for each side, `projected_points` and
+        each side's projected points, `projected_points` and
         `opponent_projected_points`: points so far plus the pregame projection
-        for what is left to play. Its `spread`, one standard deviation of the
+        for what is left to play. That is ESPN's live projection for each side
+        where neither lineup is named, and the same sum over each side's
+        starters where one is. Its `spread`, one standard deviation of the
         final margin, adds up how far each starter's result usually lands from
         his projection over what is left of his game, with the pull between
         players in the same NFL game, such as a quarterback and his own
         receiver. A starter ruled out during his game adds nothing more.
 
-        `espn_win_probability` is ESPN's own figure for the same side. ESPN
-        builds it as though every starter has his best week at once, so it sits
-        too close to even. They are different figures: say which one is meant.
+        `espn_win_probability` is ESPN's own figure for the same side, always
+        for the lineups as they are set. ESPN builds it as though every starter
+        has his best week at once, so it sits too close to even. They are different figures: say which one is meant.
 
         The calculation runs two or three points too confident for a heavy
         favourite, and late in a week, with only the opponent still to play, it
         underrates a narrow leader.
 
         `win_chance` and `spread` are null where a starter's figures cannot be
-        read: one ESPN publishes no projection for while he still has a game to
-        play, one whose game ESPN's games feed does not place or cannot be
+        read: one whose game ESPN's games feed does not place or cannot be
         reached for, or where ESPN serves no live projection for a side.
-        `unresolved` names those starters by player id.
+        `unresolved` names those starters by player id. A starter ESPN
+        publishes no projection for counts as zero.
 
         A team with no opponent this week is refused, and so is a matchup
         period covering more than one week, which this does not calculate.
@@ -3149,7 +3478,20 @@ def build_server(
         nfl = await read_nfl_season_schedule(espn, season=installation.season)
         figures = _roster_figures(rosters)
         starting = league.roster.starting_slot_counts
-        yours, theirs = (_set_lineup(roster, starting) for roster in rosters)
+
+        def lineup(roster: Roster, named: Sequence[int] | None) -> tuple[int, ...]:
+            if named is None:
+                return _set_lineup(roster, starting)
+            held = {entry.player.player_id for entry in roster.entries}
+            if len(set(named)) != len(named) or not set(named) <= held:
+                raise ValueError(
+                    f"team {roster.team_id} cannot start {list(named)}: a player is"
+                    f" named twice or is not on its roster, {sorted(set(named) - held)}"
+                )
+            return tuple(named)
+
+        yours = lineup(rosters[0], starters)
+        theirs = lineup(rosters[1], opponent_starters)
         now = datetime.now(UTC)
         try:
             played = await read_games_played(
@@ -3161,26 +3503,33 @@ def build_server(
         opponent, unread_theirs = _starters(
             theirs, figures, nfl, played, week=week, now=now
         )
+        if starters is None and opponent_starters is None:
+            side_points, opponent_points = side.projected_points, other.projected_points
+        else:
+            # A sum missing a starter who could not be read would pass for a
+            # total.
+            side_points = None if unread else projected_points(ours)
+            opponent_points = None if unread_theirs else projected_points(opponent)
         chance = None
         if (
             not unread
             and not unread_theirs
-            and side.projected_points is not None
-            and other.projected_points is not None
+            and side_points is not None
+            and opponent_points is not None
         ):
             chance = win_chance(
                 ours,
                 opponent,
-                side_points=side.projected_points,
-                opponent_points=other.projected_points,
+                side_points=side_points,
+                opponent_points=opponent_points,
             )
         return WinChanceReport(
             matchup_period=schedule.current_matchup_period,
             week=week,
             team_id=team,
             opponent_team_id=other.team_id,
-            projected_points=side.projected_points,
-            opponent_projected_points=other.projected_points,
+            projected_points=side_points,
+            opponent_projected_points=opponent_points,
             espn_win_probability=side.win_probability,
             win_chance=None if chance is None else chance.chance,
             spread=None if chance is None else chance.spread,
@@ -3224,9 +3573,10 @@ def build_server(
         which is what `fantasy_evaluate_trade` answers with. It is that tool's
         figure for the same package rather than an estimate of it, so what this
         adds is the whole resulting roster: the seats, the moves to reach them,
-        the legality of the exchange, and the coverage week by week rather than
-        one number for it. A side with a negative `gain` is one the package
-        leaves worse off this week and deeper across the weeks ahead, and
+        the legality of the exchange, the points over the rest of the season,
+        and the coverage week by week rather than one number for it. A side
+        with a negative `gain` is one the package leaves worse off this week
+        and deeper across the weeks ahead, and
         nothing here weighs those against each other. `drops_required` is what
         a side must drop to fit what arrives, priced nowhere here: name the
         drops to that tool and the package is priced with them in.
@@ -3234,15 +3584,20 @@ def build_server(
         `truncated` counts packages the bounds left out, unsolved or cut from a
         full answer. Zero means `packages` is the whole of what the search
         found; a nonzero one says there was more, not that it was better.
-        `locked_out` counts players whose trade has locked, yours at the top and
-        each counterparty's in its row. While games are in progress that is
-        most of a roster, and an empty answer then means search again once they
-        finish rather than that no trade exists. A counterparty whose
-        `unpriced` covers every asset is one the search could not read, ESPN
-        publishing no projection for a player in a lineup it would be read
-        across, rather than one with nothing to trade. `offered` and `wanted`
-        are the shortlists each side was built from, and an exact package
-        outside what came back can still be evaluated by naming those players.
+        `locked_out` counts players the search leaves out, yours at the top and
+        each counterparty's in its row: ESPN has locked their trade, or their
+        game kicks off before the league's review of a trade accepted now would
+        end, so a package carrying them would wait for the period's end, which
+        the period this search prices cannot show. While games are in progress
+        that is most of a roster, and an empty answer then means search again
+        once they finish rather than that no trade exists;
+        `fantasy_evaluate_trade` prices a package naming them now. `offered` and `wanted` are the shortlists each side was built from, and
+        an exact package outside what came back can still be evaluated by
+        naming those players.
+
+        `past_deadline` is true once the league has stopped accepting trades.
+        The search runs the same either way, but no package it returns can be
+        offered unless the league manager moves the deadline.
         """
         installation = read_installation()
         _refuse_unsupported_horizon(weeks)
@@ -3256,8 +3611,8 @@ def build_server(
             horizon=reads.horizon,
             starting_slots=reads.starting,
             capacity=reads.capacity,
+            review=reads.review,
             now=reads.coverage.now,
-            trades_close=reads.trades_close,
         )
         _logger.info(
             "trade packages searched",
@@ -3281,7 +3636,6 @@ def build_server(
                     thin=_named_positions(row.thin),
                     offered=row.offered,
                     wanted=row.wanted,
-                    unpriced=row.unpriced,
                     locked_out=row.locked_out,
                 )
                 for row in found.counterparties
@@ -3290,7 +3644,7 @@ def build_server(
             weeks=reads.coverage.periods,
             locked_out=found.locked_out,
             truncated=found.truncated,
-            past_deadline=found.past_deadline,
+            past_deadline=reads.trades_close <= reads.coverage.now,
         )
 
     @server.tool()
@@ -3562,6 +3916,221 @@ def build_server(
                     for roster in rosters
                 },
             ),
+        )
+
+    @server.tool()
+    async def fantasy_compile_claims(
+        drop_order: Sequence[int],
+        bench_pickups: Sequence[int] = (),
+        order: Sequence[Step] = (),
+    ) -> ClaimPlan:
+        """The waiver claims to file at the next waiver run, for this week's
+        lineup and your bench.
+
+        The lineup's needs are read here, from the same solve
+        `fantasy_find_week_targets` answers: each target you do not hold, then
+        his fallbacks, stopping before one of yours or a free agent. Only
+        players clearing at the next run whose game has not kicked off by then
+        are claimed, so anyone else is passed over and his need goes on to
+        whoever follows him. A kicker or defense need whose own player has
+        played by the run is left out. A target who is a free agent is added
+        directly rather than claimed, so add him first; one still available is
+        named in `problems`.
+
+        `drop_order` is the players you would give up, least valuable first,
+        and `bench_pickups` the players on waivers for the bench, best first,
+        each claimable at the next run: both from the bench review. A kicker or defense need replaces the one
+        you carry at that position, who is never spent on any other claim. A
+        drop whose game this week has started before the run stays on the
+        roster until ESPN turns the week over at its Tuesday run, so he is
+        skipped.
+
+        `order` sets the order the claims are tried in, each step naming a
+        need or a pickup by the `chain` its claims carry and, for a need, how
+        many of its next targets to `take`, all the rest where none is given.
+        It defaults to every need, most valuable first, then every pickup. A
+        need or pickup left out is not claimed. Each need gives up the least
+        valuable drop the claims ahead of it cannot have spent, so its targets
+        all give up the same player and one lands at most; a need split by the
+        order keeps that drop for its later targets. Each pickup gives up
+        whoever is least valuable when his turn comes, one claim per drop he
+        could still find there. Past the drops, a claim needs a free place.
+
+        Past 20 claims the list is cut, and `cut` counts what went: a pickup's
+        lower drops first, the least valuable first and the latest pickup first
+        among them, then the deepest fallbacks of the latest needs. A pickup
+        keeps his highest drop, which is always there when he is tried, so the
+        cut changes who leaves rather than who arrives; a need keeps its first
+        choice.
+
+        `claims` is the list to file, the first tried first. Each claims `add`
+        and gives up `drop`, null where it needs a free place, with the ids
+        `espn_submit_waiver_claim` takes. `problems` is what the list cannot
+        fix by itself: an ineligible player in injured reserve, which makes
+        every claim fail until he leaves it, a target who is a free agent, or a
+        list still past 20.
+
+        Only a league settling claims on waiver order is answered: one pricing
+        them in budget or running no waivers is refused. So is a drop not on
+        your roster or named twice, a bench pickup not claimable at the next
+        run, a player ESPN does not know, and an order naming no need or pickup or asking a
+        need for more targets than it has.
+        """
+        installation = read_installation()
+        solve = await week_solve(installation)
+        league, roster, schedule = solve.league, solve.roster, solve.schedule
+        _refuse_other_allocation(league, ClaimAllocation.PRIORITY)
+        players, named = solve.players, solve.named_players
+        if unknown := sorted({*drop_order, *bench_pickups} - set(players)):
+            raise ValueError(f"ESPN knows no player with id {unknown}")
+        rostered = {entry.player.player_id for entry in roster.entries}
+        if stray := [player for player in drop_order if player not in rostered]:
+            raise ValueError(f"drops not on your roster: {stray}")
+        if len(set(drop_order)) < len(drop_order):
+            raise ValueError("the drop order names a player twice")
+
+        now = datetime.now(UTC)
+
+        def on_waivers(player_id: int) -> bool:
+            return players[player_id].pool_status == ON_WAIVERS
+
+        run = min(
+            (
+                when
+                for player in solve.pool
+                if player.pool_status == ON_WAIVERS
+                and (when := player.waiver_clears_at) is not None
+                and when > now
+            ),
+            default=None,
+        )
+
+        turnover = _turnover(schedule, solve.period)
+
+        def locked(player_id: int) -> bool:
+            return run is not None and _locked(
+                players[player_id],
+                at=run,
+                schedule=schedule,
+                period=solve.period,
+                turnover=turnover,
+            )
+
+        # A player whose game kicks off before the run clears a week later, so
+        # a claim on him at this run would not land this week.
+        def claimable(player_id: int) -> bool:
+            return (
+                on_waivers(player_id)
+                and players[player_id].waiver_clears_at == run
+                and not locked(player_id)
+            )
+
+        if unclaimable := [
+            player_id
+            for player_id in bench_pickups
+            if players[player_id].on_team_id or not claimable(player_id)
+        ]:
+            raise ValueError(
+                f"bench pickups not claimable at the next run: {unclaimable}"
+            )
+
+        # A kicker or defense is streamed: the one coming in replaces the one
+        # the roster carries, which no other claim may spend.
+        streamed = {
+            position: [
+                entry.player.player_id
+                for entry in roster.entries
+                if entry.player.default_position_id == position
+                and entry.lineup_slot_id != INJURED_RESERVE_SLOT
+            ]
+            for position in STREAMED_POSITIONS
+        }
+
+        def own_drop(player_id: int) -> int | None:
+            held = streamed.get(players[player_id].default_position_id, [])
+            return held[0] if held else None
+
+        taken_names: set[str] = set()
+
+        def chain_name(name: str) -> str:
+            unique, count = name, 1
+            while unique in taken_names:
+                count += 1
+                unique = f"{name} ({count})"
+            taken_names.add(unique)
+            return unique
+
+        problems = []
+        needs: list[LineupNeed] = []
+        for target in solve.found.targets:
+            if not on_waivers(target.player_id):
+                problems.append(
+                    f"{named[target.player_id].name} is a free agent: add him "
+                    "before filing claims"
+                )
+                continue
+            seat = [target.player_id, *(f.player_id for f in target.fallbacks)]
+            claims = []
+            for player_id in seat:
+                if players[player_id].on_team_id or not on_waivers(player_id):
+                    break
+                if claimable(player_id):
+                    claims.append(player_id)
+            drop = own_drop(claims[0]) if claims else None
+            # A kicker or defense who has played by the run stays until the
+            # week turns over, so nothing can replace him at this run.
+            if claims and not (drop is not None and locked(drop)):
+                first = named[claims[0]]
+                needs.append(
+                    LineupNeed(
+                        name=chain_name(f"{first.position} {first.name}"),
+                        targets=tuple(claims),
+                        drop=drop,
+                    )
+                )
+        pickups = [
+            BenchPickup(
+                name=chain_name(f"bench {named[player_id].name}"), target=player_id
+            )
+            for player_id in bench_pickups
+        ]
+
+        drops = [
+            player_id
+            for player_id in drop_order
+            if not any(player_id in held for held in streamed.values())
+            and not locked(player_id)
+        ]
+        planned = plan_claims(needs, pickups, drops=drops, order=order, cap=CLAIM_CAP)
+
+        for entry in roster.entries:
+            if entry.lineup_slot_id != INJURED_RESERVE_SLOT:
+                continue
+            unfit = RESERVE_UNFIT.get(_designation(entry.player, now=now))
+            if unfit is not None:
+                problems.append(
+                    f"{entry.player.name} is in injured reserve {unfit}, which "
+                    "makes every claim fail until he leaves it"
+                )
+        if len(planned.lines) > CLAIM_CAP:
+            problems.append(
+                f"the list runs to {len(planned.lines)} claims, past the "
+                f"{CLAIM_CAP} filed at most even with every lower drop and "
+                "fallback cut: leave needs or pickups out of the order"
+            )
+        return ClaimPlan(
+            claims=tuple(
+                ClaimRow(
+                    chain=line.chain,
+                    add=named[line.add].name,
+                    add_id=line.add,
+                    drop=None if line.drop is None else named[line.drop].name,
+                    drop_id=line.drop,
+                )
+                for line in planned.lines
+            ),
+            cut=len(planned.cut),
+            problems=tuple(problems),
         )
 
     @server.tool()

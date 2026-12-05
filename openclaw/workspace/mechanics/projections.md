@@ -68,7 +68,7 @@ a defence's projections barely move with their own stats.
 
 ## Failure behavior
 
-An absent projection is not a zero projection.
+A projection ESPN does not publish is zero: ESPN removes it on purpose for a bye, a player out, on injured reserve or suspended, and a week it expects him to miss.
 
 ## Edge cases
 

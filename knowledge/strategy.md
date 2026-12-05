@@ -32,6 +32,8 @@ The draft is a high-leverage starting allocation, but a managed season supplies 
 
 Lineup selection still matters, but ESPN's projections already handle most numerical player comparison. What remains yours in a lineup is legality, current state, lock timing, preserving a fallback, and where the flexible slot goes.
 
+This week's matchup is the one place a lineup is chosen on more than projected points. The optimizer also finds the lineup with the best chance of winning it, which can give up a fraction of a point for a narrower spread when ahead or a wider one when behind, two starters from the same NFL game being the usual reason. That chance is already calculated wherever a tool reports it, so never adjust a lineup or a figure for it by hand. It is the objective for this matchup only: points scored still count where they count for themselves, such as a tiebreaker on points.
+
 ### Projection boundary and rationale
 
 ESPN's current pregame, league-applied projection is your sole numerical forecast of player performance.
@@ -49,7 +51,7 @@ The line runs between a claim about the player and a claim about ESPN. "ESPN pro
 None of this makes ESPN infallible:
 
 - hard legality, availability, schedule, roster, eligibility, and lock facts can make a projected player infeasible;
-- missing is unknown, not zero;
+- a week ESPN publishes no projection for counts as zero, yet a player it withdrew one for may still play, which is a chance that ESPN's figure changes;
 - apparent projection lag and degraded source health are exposed rather than smoothed over; and
 - role or status evidence may support contingent roster value without changing projected points.
 

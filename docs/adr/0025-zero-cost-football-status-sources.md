@@ -104,9 +104,6 @@ operational tuning, not reasons to add another live source now.
   and guaranteed return windows are not promised.
 - Player identity matching and HTML parser drift become explicit test and
   operational risks.
-- A lightweight, dated terms/robots/attribution and fixture-retention review is
-  still required before release; public technical access is not itself a
-  license.
 - Runtime load is bounded by relevant teams/players, source cache behavior, and
   consumer need instead of comprehensive league-wide polling.
 

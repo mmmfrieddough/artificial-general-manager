@@ -2,12 +2,10 @@
 
 **Research date:** September 3-5, 2026
 
-**Scope:** the pre-release review `FR-DATA-012` requires for NFL.com, the
-identity evidence its weekly injury report carries, and what its inactive
-publication exposes. Answers `OQ-DATA-02` on the NFL.com side and the NFL.com
-half of `OQ-DATA-04`, which is retired from [docs/open-questions.md](https://github.com/mmmfrieddough/artificial-general-manager/blob/5cce37ea3886821e264c7babafd9f9f3e0551f34/docs/open-questions.md) in the same
-change and narrowed there to its remaining ESPN half. `OQ-DATA-05` stays open;
-§5 says why it cannot be closed yet.
+**Scope:** what NFL.com's `robots.txt` allows, the identity evidence its weekly
+injury report carries, and what its inactive publication exposes. Answers
+`OQ-DATA-02` on the NFL.com side. `OQ-DATA-05` stays open; §5 says why it cannot
+be closed yet.
 
 **Decisions this supplies evidence for:** [ADR 0025](../adr/0025-zero-cost-football-status-sources.md)
 and [ADR 0026](../adr/0026-official-game-day-inactives.md).
@@ -24,12 +22,7 @@ history, no season or week in its URL or body, and returns a full-sized `200`
 carrying nothing when out of window, so `OQ-DATA-05` cannot be closed before
 Week 1 and its hazard is sharper than `FR-DATA-014` assumed.
 
-One term is in tension with the planned use and is accepted below on the
-precedent this project already set for ESPN.
-
-## 1. Access and terms review (`OQ-DATA-04`, NFL.com half)
-
-### 1.1 robots.txt
+## 1. robots.txt
 
 **Observed**, `https://www.nfl.com/robots.txt`, September 3, 2026, `200`, 343
 bytes, verbatim:
@@ -55,111 +48,6 @@ Disallow: /stats/player-stats/*
 agent, and no `Crawl-delay` is expressed. `/search/` is disallowed, which
 happens to agree with `FR-DATA-005`; the tool surface exposes no generic
 search regardless.
-
-`FR-DATA-012` states that technical accessibility is not permission, so this
-settles nothing on its own.
-
-### 1.2 Terms and Conditions
-
-**Observed**, `https://www.nfl.com/legal/terms/`, September 3, 2026. The
-agreement is dated "Updated: May 16, 2024" and is offered by NFL Enterprises,
-LLC over "the websites, mobile applications, and other online and mobile
-services that link to or post this Agreement". The three Additional Terms it
-references are subscription terms for paid products, so the base agreement is
-the one that governs a public page read.
-
-Section 1.3, "Permitted Uses", verbatim:
-
-> You may use the Services solely for your own individual non-commercial and
-> informational purposes only. Any other use, including for any commercial
-> purposes, is strictly prohibited without our express prior written consent.
-> Systematic retrieval of data or other content from the Services, whether to
-> create or compile, directly or indirectly, a collection, compilation,
-> database, or directory, is prohibited absent our express prior written
-> consent.
-
-Section 7, in the list of things a user further agrees not to do, verbatim:
-
-> (d) take any action that imposes an unreasonable or disproportionately large
-> load on the infrastructure of one or more of the Services;
-
-> (f) use or attempt to use any engine, software, tool, agent or other device
-> or mechanism (including, browsers, spiders, robots, avatars or intelligent
-> agents) to navigate or search the Services to harvest or otherwise collect
-> information from the Services to be used for any commercial purpose;
-
-Section 1.1 reserves all rights in the content and prohibits "copying,
-reproducing, modifying, distributing, displaying, performing, or transmitting
-any of the Services or contents of the Services" except as the agreement
-provides.
-
-**Derived**, clause by clause against the planned use:
-
-| Clause | Bites? | Why |
-|---|---|---|
-| 1.3 first sentence | No | The use is individual, non-commercial, informational |
-| 1.3 third sentence | **Yes** | The retrieval is scheduled and systematic, and the parsed rows are stored |
-| 7(d) load | No | Three page reads per day in game weeks plus a kickoff-relative set, against a page the site serves publicly |
-| 7(f) automated agent | No | Its prohibition is qualified by "for any commercial purpose", and this use is not commercial |
-| 1.1 distribution | No, given ADR 0044 | Fixtures are hand-written and captures stay local, so no NFL.com content is committed |
-
-The clause that matters is the third sentence of 1.3, and it is the only one
-whose prohibition carries no commercial qualifier. The mechanism it describes
-is a fair account of what the design does: a scheduled fetch, a parse, and a
-write into a canonical store.
-
-Two facts sit against it. `FR-DATA-015` retains only the last successful
-normalized snapshot rather than an archive, so what accumulates is not a
-compilation in the ordinary sense of the word. And the same reading applied to
-a browser would prohibit its cache.
-
-### 1.3 Attribution
-
-**Observed:** the agreement grants no use in exchange for credit. Section 1.2
-prohibits use of NFL and club trademarks. There is therefore no attribution
-step that converts a prohibited use into a permitted one, and none is
-available to take.
-
-Retained facts still carry their provider under `FR-DATA-004`, for authority
-and conflict handling rather than as a licence term.
-
-### 1.4 Fixture retention
-
-**Derived:** ADR 0044 and `docs/testing-strategy.md` §3.1 already resolve this
-half. A capture stays on the machine that made it in an ignored path, and what
-is committed is written by hand carrying only the fields the parser reads,
-with synthetic identifiers. A hand-written NFL.com fixture therefore contains
-no NFL.com content at all.
-
-The one place real content reaches the repository is the verbatim
-transcription §3.1 requires in a research record. Keep that to the structural
-excerpt in §3.2 below rather than a reproduced table, which is what this
-record does.
-
-### 1.5 Conclusion and acceptance
-
-The review `FR-DATA-012` requires is now on the record: public access is
-unauthenticated and robots-permitted, no authentication bypass, private feed,
-or challenge circumvention is involved, no redistribution occurs, and no
-attribution obligation attaches.
-
-Section 1.3's systematic-retrieval sentence is in tension with the planned
-use, and **the owner accepts that risk for a low-volume personal game
-project**, on the same terms and for the same reasons that
-`docs/research/espn-api-traffic-policy.md` accepted Disney's equivalent. That
-acceptance does not become permission for a broader extraction: the retrieval
-stays bounded to the schedule ADR 0026 sets, retention stays at one snapshot,
-no NFL.com content is committed, and no evasion of any control is undertaken.
-
-Recorded here because `FR-DATA-012` asks for a recorded review, and this record
-is where the evidence behind the disposition lives. It is not itself an
-authorization: like everything under `docs/research/`, it authorizes no
-feature. Enabling the source stays the release decision, and the conditions in
-the paragraph above are what that decision inherits.
-
-Revisit if NFL.com publishes a supported data interface or licensing route, if
-the terms change, if the retained volume grows past a current snapshot, or if
-the project stops being one owner and one league.
 
 ## 2. Operational behaviour
 
@@ -799,8 +687,7 @@ So both surfaces this project reads stay HTML. The API is a better source for
 schedule and game identity than for availability, and the game uuid and Elias id
 it exposes are a stronger join key than a URL slug if one is ever wanted. Note
 also that depending on it means using a key lifted from the front-end bundle,
-which is a different posture from reading a published page and is a
-`FR-DATA-012` question rather than a technical one.
+which is a different posture from reading a published page.
 
 **Untested:** whether a participation or inactive field appears inside the
 pregame window. Every probe here ran against a completed game.
@@ -808,10 +695,9 @@ pregame window. Every probe here ran against a completed game.
 ## 7. Primary references
 
 - [NFL.com robots.txt](https://www.nfl.com/robots.txt)
-- [NFL.com Terms and Conditions](https://www.nfl.com/legal/terms/)
 - [NFL.com weekly injury report, 2025 Week 1](https://www.nfl.com/injuries/league/2025/REG1)
 - [NFL.com inactives](https://www.nfl.com/inactives/)
 - [NFL countdown to kickoff and inactive-list exchange](https://operations.nfl.com/gameday/pre-game/countdown-to-kickoff)
 
 Undocumented page structures above are dated observations, not a provider
-contract. This record is not legal advice.
+contract.

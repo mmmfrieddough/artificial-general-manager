@@ -1,19 +1,21 @@
 """The best lineup a roster can still be set to, and what constraining it costs.
 
 A seat is searched only where a decision can still reach it: its holder has not
-kicked off, and ESPN publishes a projection to weigh him against. What the
-answer is worth is what those seats are worth, and every assignment is scored
-on that projection and nothing else, save that a player with no game in the
-period scores zero and is never started, and so does one ESPN has ruled out.
+kicked off. What the answer is worth is what those seats are worth, and every
+assignment is scored on ESPN's projection and nothing else. A player ESPN
+publishes no projection for scores zero, and so does one with no game in the
+period or one ESPN has ruled out, whatever ESPN published for him; a player
+scoring zero is never started unless a scenario requires him.
 """
 
-from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import cache
+from itertools import combinations
 from math import fsum, inf
 
+from .eligibility import SlotGraph
 from .lineups import (
     LineupPlayer,
     Move,
@@ -22,6 +24,7 @@ from .lineups import (
     validate_lineup_change,
 )
 from .locks import BindingDeadline, LockState, PlayerLock, player_locks
+from .win_chance import Starter, projected_points, win_chance
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,9 +33,8 @@ class LineupCandidate(LineupPlayer):
 
     projection: float | None
     """ESPN's league-applied projection for the period, and nothing where ESPN
-    publishes none. Nothing is unknown rather than zero, except for a player
-    with no game in the period or one ESPN has ruled out, who is scored zero
-    whatever this holds."""
+    publishes none, which scores zero. A player with no game in the period or
+    one ESPN has ruled out is scored zero whatever this holds."""
 
     ruled_out: bool
     """ESPN designates him out, on injured reserve, or suspended. Questionable
@@ -50,8 +52,7 @@ class Scenario:
 
     require: frozenset[int] = frozenset()
     """Players the lineup must start, wherever they fit best. This is what
-    prices the owner's own choice, and what starts a player ESPN publishes no
-    projection for or has ruled out."""
+    prices the owner's own choice, and what starts a player who scores zero."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,37 +67,26 @@ class OptimalLineup:
     change that gains nothing is still here when it keeps a seat swappable for
     longer, which is what the roster is left holding."""
 
-    total_points: float | None
+    total_points: float
     """What every seat this lineup fills is projected for together, which is
     what two rosters are compared on: the seats below cover what a decision can
-    still reach, and that is a different set on each roster. Withheld on the
-    same terms as `recommended_points`."""
+    still reach, and that is a different set on each roster."""
 
-    recommended_points: float | None
-    """What the movable seats are projected for once the changes are made, and
-    nothing where one of them holds a player ESPN publishes no figure for. A
-    sum that counted him as zero would read as measured."""
+    recommended_points: float
+    """What the movable seats are projected for once the changes are made."""
 
-    current_points: float | None
+    current_points: float
     """What the same seats are projected for as the lineup stands, counting a
-    seat whose player a scenario holds out as already empty, and withheld for
-    the same reason `recommended_points` is."""
+    seat whose player a scenario holds out as already empty."""
 
-    recommended_gain: float | None
-    locked_points: float | None
+    recommended_gain: float
+    locked_points: float
     """What the locked seats are projected for. Kept out of the comparison,
-    since no decision reaches them, and withheld for the same reason
-    `recommended_points` is."""
+    since no decision reaches them."""
 
     vacant: tuple[int, ...]
     """One slot id per seat left empty, which happens where nobody left is
     projected above zero and where nobody eligible is left at all."""
-
-    unprojected: tuple[int, ...]
-    """Players with no projection whose number could still change this answer:
-    one holding a seat in it, and one the search could still have placed. While
-    any is named this is the best lineup the published figures support rather
-    than a complete optimum."""
 
     ruled_out: tuple[int, ...]
     """Every player on the roster ESPN has ruled out, none of whom this lineup
@@ -117,10 +107,7 @@ class ScenarioOutcome:
 
     cost: float | None
     """Points the constraint gives up against the unconstrained answer, and
-    nothing for the same reason `lineup` is. Also nothing where the scenario
-    names a player ESPN publishes no projection for, since neither answer can
-    price what he was worth and the difference between them would be a figure
-    made out of that gap."""
+    nothing for the same reason `lineup` is."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,17 +141,15 @@ def optimize_current_lineup(
     naive.
 
     Locked players are left exactly where they are, whether that is a starting
-    slot or the bench, and so is a starter ESPN publishes no projection for,
-    since benching him would be an act taken on a number nobody has. Only the
-    seats left over are searched. The search is exhaustive rather than greedy:
-    filling each slot with the best player it can hold spends a flex on someone
-    a narrower slot needed.
+    slot or the bench. Only the seats left over are searched. The search is
+    exhaustive rather than greedy: filling each slot with the best player it
+    can hold spends a flex on someone a narrower slot needed.
 
     Among assignments worth the same, later replacement flexibility decides.
     A seat stops being swappable when whoever holds it locks, so the players
-    who lock earliest take the slots fewest of this roster can fill and the
-    wider seats are left to whoever can still be moved, an empty one being
-    swappable to the end of the period. The lineup as it stands breaks what
+    who lock earliest take the slots the fewest players projected above zero
+    can fill and the wider seats are left to whoever can still be moved, an
+    empty one being swappable to the end of the period. The lineup as it stands breaks what
     that leaves tied, so an assignment worth no more and no more swappable
     than the current one is never recommended.
 
@@ -198,7 +183,6 @@ def compare_lineup_scenarios(
         raise ValueError("no scenarios to compare against the lineup as it stands")
     players = _scheduled(players)
     baseline = _solve(players, _UNCONSTRAINED, starting_slots=starting_slots, now=now)
-    unpriced = {player.player_id for player in players if player.projection is None}
     outcomes: list[ScenarioOutcome] = []
     for scenario in scenarios:
         try:
@@ -206,16 +190,106 @@ def compare_lineup_scenarios(
         except _Unfillable:
             outcomes.append(ScenarioOutcome(scenario.name, lineup=None, cost=None))
             continue
-        priced = not (scenario.without | scenario.require) & unpriced
-        cost = None
-        if (
-            priced
-            and baseline.recommended_points is not None
-            and lineup.recommended_points is not None
-        ):
-            cost = baseline.recommended_points - lineup.recommended_points
+        cost = baseline.recommended_points - lineup.recommended_points
         outcomes.append(ScenarioOutcome(scenario.name, lineup=lineup, cost=cost))
     return ScenarioComparison(baseline=baseline, scenarios=tuple(outcomes))
+
+
+def fix_obvious_faults(
+    players: Sequence[LineupCandidate],
+    *,
+    starting_slots: Mapping[int, int],
+    now: datetime,
+) -> OptimalLineup:
+    """The lineup as it stands with every seat that is plainly wrong put right.
+
+    A seat is plainly wrong where it is empty or its holder is ruled out, has
+    no game in the period, or is projected at zero, ESPN publishing no
+    projection included, and it is filled with the best player who can take
+    it, staying empty where nobody who can is projected above zero. Everybody
+    else who is started stays started, though one may change slots to make
+    room. A seat whose holder has kicked off cannot be put right and is left
+    alone.
+    """
+    players = _scheduled(players)
+    space = _space(players, _UNCONSTRAINED, starting_slots=starting_slots, now=now)
+    started = [
+        player
+        for player in players
+        if player.slot in space.graph.seats and not space.locked(player.player_id)
+    ]
+    return _solve(
+        players,
+        Scenario(
+            name="",
+            require=frozenset(
+                player.player_id for player in started if player.projection
+            ),
+        ),
+        starting_slots=starting_slots,
+        now=now,
+    )
+
+
+def best_chance_lineup(
+    players: Sequence[LineupCandidate],
+    starters: Mapping[int, Starter],
+    opponent: Sequence[Starter],
+    *,
+    starting_slots: Mapping[int, int],
+    now: datetime,
+) -> OptimalLineup | None:
+    """The legal lineup with the best chance of beating `opponent`'s starters,
+    among those within two substitutions of the highest-projected one.
+
+    `starters` is each player as he would count in a starting seat. The seats
+    the points answer leaves alone are left alone here too, and the rest are
+    filled from the players projected above zero, every seat one of them can
+    take being taken: an empty seat narrows the spread only by giving up
+    points. Each substitution gives up points for a narrower or wider spread,
+    so a lineup further away than two is not searched. Among lineups with the
+    same chance, the higher-projected wins.
+
+    Nothing where a player who would count is missing from `starters`, since
+    the chance of a lineup missing one cannot be read.
+    """
+    players = _scheduled(players)
+    space = _space(players, _UNCONSTRAINED, starting_slots=starting_slots, now=now)
+    held = [placement.player_id for placement in space.locked_seats]
+    pool = [player for player in space.pool if _points(player) > 0.0]
+    if any(
+        player_id not in starters
+        for player_id in (*held, *(player.player_id for player in pool))
+    ):
+        return None
+    points_best = _solve(
+        players, _UNCONSTRAINED, starting_slots=starting_slots, now=now
+    )
+    started = {placement.player_id for placement in points_best.placements}
+    unchanged = frozenset(
+        player.player_id for player in pool if player.player_id in started
+    )
+    fixed = [starters[player_id] for player_id in held]
+    against = projected_points(opponent)
+
+    def score(chosen: frozenset[int]) -> tuple[float, float, bool]:
+        side = fixed + [starters[player_id] for player_id in chosen]
+        chance = win_chance(
+            side, opponent, side_points=projected_points(side), opponent_points=against
+        )
+        # A tie keeps the points answer, whose placements already weigh how
+        # long each seat stays swappable.
+        return chance.chance, chance.margin, chosen == unchanged
+
+    best = max(_substitutions(pool, unchanged, space), key=score)
+    if best == unchanged:
+        return points_best
+    return _solve(
+        players,
+        Scenario(name="", require=best),
+        starting_slots=starting_slots,
+        now=now,
+    )
 
 
 def _scheduled(players: Sequence[LineupCandidate]) -> list[LineupCandidate]:
@@ -234,18 +308,10 @@ def _points(candidate: LineupCandidate) -> float:
     return 0.0 if candidate.projection is None else candidate.projection
 
 
-def _total(seated: Iterable[LineupCandidate]) -> float | None:
-    """What these seats are projected for, and nothing where one holds a player
-    with no published figure. Unlike `_points`, a reported total cannot pass
-    that unknown off as zero."""
-    figures: list[float] = []
-    for player in seated:
-        if player.projection is None:
-            return None
-        figures.append(player.projection)
+def _total(seated: Iterable[LineupCandidate]) -> float:
     # Exact, so totals over the same players are equal whatever order they
     # were seated in.
-    return fsum(figures)
+    return fsum(_points(player) for player in seated)
 
 
 def _lateness(
@@ -278,13 +344,28 @@ def _lateness(
     return {player_id: ranks[instant] for player_id, instant in instants.items()}
 
 
-def _solve(
+@dataclass(frozen=True, slots=True)
+class _Space:
+    """The seats a lineup decision can still reach, and who may take them."""
+
+    roster: Mapping[int, LineupCandidate]
+    graph: SlotGraph
+    locks: Mapping[int, PlayerLock]
+    locked_seats: tuple[Placement, ...]
+    open_seats: Mapping[int, int]
+    pool: tuple[LineupCandidate, ...]
+
+    def locked(self, player_id: int) -> bool:
+        return self.locks[player_id].state is LockState.LOCKED
+
+
+def _space(
     players: Sequence[LineupCandidate],
     scenario: Scenario,
     *,
     starting_slots: Mapping[int, int],
     now: datetime,
-) -> OptimalLineup:
+) -> _Space:
     roster = {player.player_id: player for player in players}
     named = scenario.without | scenario.require
     if not named <= roster.keys():
@@ -310,43 +391,51 @@ def _solve(
     )
     if any(placement.player_id in scenario.without for placement in locked_seats):
         raise _Unfillable
-    # Starting and benching a player nobody published a number for are both
-    # acts taken on nothing, so he stays where he is. A scenario naming him is
-    # the caller overriding that with a judgement of its own.
-    unprojected_seats = tuple(
-        Placement(slot=player.slot, player_id=player_id)
-        for player_id, player in sorted(roster.items())
-        if seated(player_id)
-        and not locked(player_id)
-        and player.projection is None
-        and player_id not in named
-    )
-    frozen = locked_seats + unprojected_seats
-    frozen_ids = {placement.player_id for placement in frozen}
     open_seats = dict(graph.seats)
-    for placement in frozen:
+    for placement in locked_seats:
         open_seats[placement.slot] -= 1
         if open_seats[placement.slot] < 0:
             raise ValueError(
                 f"slot {placement.slot} holds more players than this league seats there"
             )
 
-    # A player with no game, or ruled out, would tie an empty seat at zero
-    # and could keep his seat on the tiebreak, so he is left out of the search.
+    # A player scoring zero is never worth a seat, so he is left out of the
+    # search and of the counts that decide which seats stay swappable.
     pool = [
         player
         for player_id, player in sorted(roster.items())
         if not locked(player_id)
         and player_id not in scenario.without
-        and (
-            player_id in scenario.require
-            or (
-                player.projection is not None
-                and locks[player_id].state is not LockState.NO_GAME
-                and not player.ruled_out
-            )
-        )
+        and (player_id in scenario.require or _points(player) > 0)
     ]
+    return _Space(
+        roster=roster,
+        graph=graph,
+        locks=locks,
+        locked_seats=locked_seats,
+        open_seats=open_seats,
+        pool=tuple(pool),
+    )
+
+
+def _solve(
+    players: Sequence[LineupCandidate],
+    scenario: Scenario,
+    *,
+    starting_slots: Mapping[int, int],
+    now: datetime,
+) -> OptimalLineup:
+    space = _space(players, scenario, starting_slots=starting_slots, now=now)
+    roster, graph, locks, locked_seats, open_seats, pool = (
+        space.roster,
+        space.graph,
+        space.locks,
+        space.locked_seats,
+        space.open_seats,
+        space.pool,
+    )
+    frozen_ids = {placement.player_id for placement in locked_seats}
+
     required = scenario.require - frozen_ids
     if not required <= {player.player_id for player in pool}:
         raise _Unfillable
@@ -414,7 +503,8 @@ def _solve(
 
     placements = tuple(
         sorted(
-            frozen + placed, key=lambda placement: (placement.slot, placement.player_id)
+            locked_seats + placed,
+            key=lambda placement: (placement.slot, placement.player_id),
         )
     )
     checked = validate_lineup_change(
@@ -428,39 +518,15 @@ def _solve(
         and player_id not in frozen_ids
         and player_id not in scenario.without
     )
-    started = {placement.player_id for placement in placements}
-    # A required player consumes a seat `open_seats` still counts as free, and
-    # a seat spent on him is one no figure could have won.
-    spent = Counter(
-        placement.slot for placement in placed if placement.player_id in required
-    )
     return OptimalLineup(
         placements=placements,
         changes=checked.moves,
         total_points=_total(roster[placement.player_id] for placement in placements),
         recommended_points=recommended,
         current_points=current,
-        recommended_gain=(
-            None if recommended is None or current is None else recommended - current
-        ),
+        recommended_gain=recommended - current,
         locked_points=_total(roster[placement.player_id] for placement in locked_seats),
         vacant=checked.vacant,
-        unprojected=tuple(
-            player_id
-            for player_id, player in sorted(roster.items())
-            if player.projection is None
-            and player_id not in scenario.without
-            and (
-                player_id in started
-                or (
-                    not locked(player_id)
-                    and any(
-                        open_seats[slot] - spent[slot]
-                        for slot in graph.slots_by_player[player_id]
-                    )
-                )
-            )
-        ),
         ruled_out=tuple(
             player_id
             for player_id, player in sorted(roster.items())
@@ -468,3 +534,60 @@ def _solve(
         ),
         deadline=checked.deadline,
     )
+
+
+def _substitutions(
+    pool: Sequence[LineupCandidate], kept: frozenset[int], space: _Space
+) -> set[frozenset[int]]:
+    """Every set of `pool` within two substitutions of `kept` that fills as
+    many of the open seats as `pool` can.
+
+    Seats and the players eligible for them make a transversal matroid, so a
+    set seating that many is one that cannot take another player.
+    """
+    seats = [
+        slot for slot, count in sorted(space.open_seats.items()) for _ in range(count)
+    ]
+
+    def seated(players: Iterable[int]) -> int:
+        return _largest_matching(
+            [
+                [
+                    seat
+                    for seat, slot in enumerate(seats)
+                    if slot in space.graph.slots_by_player[player_id]
+                ]
+                for player_id in players
+            ],
+            len(seats),
+        )
+
+    everyone = [player.player_id for player in pool]
+    size = seated(everyone)
+    benched = [player_id for player_id in everyone if player_id not in kept]
+    found: set[frozenset[int]] = set()
+    for out in range(3):
+        for dropped in combinations(sorted(kept), out):
+            for added in combinations(benched, size - len(kept) + out):
+                chosen = kept.difference(dropped).union(added)
+                if seated(chosen) == size:
+                    found.add(chosen)
+    return found
+
+
+def _largest_matching(eligible: Sequence[Sequence[int]], seats: int) -> int:
+    """How many of the players can be seated at once, by augmenting paths."""
+    holder: list[int | None] = [None] * seats
+
+    def seat(player: int, tried: set[int]) -> bool:
+        for candidate in eligible[player]:
+            if candidate in tried:
+                continue
+            tried.add(candidate)
+            occupant = holder[candidate]
+            if occupant is None or seat(occupant, tried):
+                holder[candidate] = player
+                return True
+        return False
+
+    return sum(seat(player, set()) for player in range(len(eligible)))

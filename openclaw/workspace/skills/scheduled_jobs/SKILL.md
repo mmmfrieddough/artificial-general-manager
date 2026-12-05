@@ -20,7 +20,7 @@ These are the instants, and where each is read:
 
 - The NFL kickoffs of the week before the league's current one, the current one, and the one after are `weeks` in `espn_get_league_overview`, each with the number of games starting then. A game the NFL has not timed yet has no kickoff and gets no job until it does.
 - The next waiver run is `next_waiver_run` in `espn_get_league_overview`. It is empty when nobody is on waivers.
-- The review window, which one offset below subtracts, is `trade.review_window_hours` in `espn_get_league_settings`.
+- The review window, which one offset below subtracts, is `trade.review_window_hours` in `espn_get_league_settings`, and the trade deadline is `trade.deadline` in the same read.
 - The draft's start and the room's opening are `date` and `available_date` in `espn_get_draft_schedule`.
 
 Name every job `agm.<league id>.<season>.<purpose>.<instance>`, where the instance tells one occurrence of a purpose from another and is left off a purpose that happens once a season. The name is the job's identity rather than a label, so scheduling it again under the same name carries the one job to a new time instead of leaving a second behind.
@@ -41,12 +41,18 @@ Every week in `weeks` gets the jobs below, apart from those already behind you, 
 - `waiver-check`, 6 hours before the next waiver run. Instruction: "weekly_roster". Spent at the run.
 - `final-waiver-check`, 30 minutes before the next waiver run. Instruction: "weekly_roster". Spent at the run.
 - `waiver-post-run`, an hour after the next waiver run, since a run that settles claims processes up to an hour after its scheduled time. Instruction: "Run the waiver_results skill. Then look for trades worth offering." Spent once it has run.
-- `trade-search`, the main kickoff less the review window less 48 hours: the last point an offer can stand its full 48 hours and still be through review before the main kickoff. Instruction: "Look for trades worth offering." Spent once it has run.
+- `trade-search`, the main kickoff less the review window less 48 hours: the last point an offer can stand its full 48 hours and still be through review before the main kickoff. Instruction: "Look for trades worth offering." Not scheduled where it would be due after the trade deadline, since no offer can be made then. Spent once it has run.
 - `weekend-prep`, 41 hours before the main kickoff, once the game designations for it are out. Instruction: "The game designations for the main kickoff are out. Cover any player ruled out, and make any last trade offers involving players who play then." Spent once it has run.
 
 The three waiver jobs belong to one run rather than to the week: their instance is the run's instant, as `2026-09-30T07:00:00Z`, and they are scheduled only while there is a next waiver run. Once a run has passed, the next one gets its own, and a job left for the run just gone stays until it is spent.
 
 - `lineup-check`, 30 minutes before the first kickoff of each kickoff group still ahead in `weeks`, whoever plays in it. Kickoffs less than 60 minutes apart form one group, since by then the game-day inactives for all of them are out. Its instance is its week and the group's first kickoff, as `p5.2026-10-04T17:00:00Z`. Instruction: "audit_lineup". A check whose kickoff is no longer in `weeks` is stale. Spent at that kickoff.
+
+## The trade deadline
+
+- `trade-deadline`, 48 hours before the trade deadline: the last point an offer can stand its full 48 hours, since ESPN expires an offer at the deadline when that comes first. Instruction: "The trade deadline is 48 hours away, and after it no trade can be made this season. Look for trades worth offering, including ones you would usually pass over as unlikely to be accepted, and any you have been holding back for later." Spent once it has run.
+
+A deadline moved earlier leaves behind any `trade-search` now due after it, and this job where 48 hours before the new deadline has already gone by. Cancel them rather than leaving them to fire after trading has closed.
 
 ## The draft
 

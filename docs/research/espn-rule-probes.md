@@ -1,6 +1,7 @@
 # ESPN Rules the Help Center Contradicts, Probed
 
-**Research date:** October 15 and 16, 2026
+**Research date:** October 15 and 16, 2026, extended to November 1, 23 and
+24, 2026 (§6 to §8) and November 24 to December 2, 2026 (§9)
 **Status:** Dated observation. Not a specification, and it authorizes no
 feature.
 **Related:** #485, which this answers for C-02, C-03, C-08, C-10 and C-12 of
@@ -8,7 +9,8 @@ feature.
 `docs/research/espn-read-capability-matrix.md` §4.7 and §7.7, whose
 acquisition type changes in an undrafted league and in preseason §1 carries
 into week 6; `docs/research/espn-draft-api.md` §5.3,
-whose draft list measurement §4 builds on, and OQ-DRAFT-05, which §4 answers.
+whose draft list measurement §4 builds on, and OQ-DRAFT-05, which §4 answers;
+#525, the IR write that §6 to §8 inform; #577, which §9 answers.
 **Method:** Settings, roster moves and transactions POSTed to the ESPN Fantasy
 write host from the three test accounts, then read back through `mSettings`,
 `mRoster`, `mDraftDetail` and `kona_player_info`. Most of it ran against
@@ -17,12 +19,21 @@ write host from the three test accounts, then read back through `mSettings`,
 commissioner account; §4 ran against `AGM Capability Test 03` (league
 `1612301858`, four teams with one joined, undrafted). Teams 1, 3 and 4 of the
 first league are the commissioner, third and manager accounts. Every setting
-changed was set back and read back.
+changed was set back and read back. §6 to §8 ran against `AGM Test League 6`
+(league `2074324012`) and `AGM Test League 5` (league `1861307530`, four teams,
+drafted, one IR slot, a 16-player limit, `INDIVIDUAL_GAME` locks,
+`allowHealthyIRPlayer: false`, a 24-hour trade review), whose teams 1, 2, 3 and
+4 are the commissioner, manager, third and third accounts. §9 ran in
+`AGM Test League 4` (league `490040603`, 12 teams, its IR slots raised to three
+for it), where `tools/ir-claim-probe` kept a claim standing on every team.
 
 **Scope:** whether the settings ESPN locks at the draft can change in season,
 which designations the IR slot admits, when a draft list stops being editable,
-and when a player dropped soon after his add returns to waivers. §6 names what
-it leaves open.
+and when a player dropped soon after his add returns to waivers; then what a
+lock and a full IR slot do to a move into it, what a player left in the slot
+after his designation clears stops his team doing, whether a swap repairs it,
+and whether a claim outlasts its team's IR player turning healthy. §10 names
+what this leaves open.
 
 ## 1. The acquisition system changes in season, and so does the waiver period
 
@@ -199,7 +210,301 @@ dropped by hand went to waivers in `docs/research/espn-waiver-processing.md`
 §3. A drop at about 24 hours was not tried, so where exactly the boundary falls
 is **untested**.
 
-## 6. What this did not settle
+## 6. A locked player cannot enter the IR slot, and a full slot takes a swap
+
+**Observed: a lock stops a move into the slot.** At 11:42 Eastern on Sunday
+November 1, in week 8, with Thursday's Carolina at Green Bay game over and
+Sunday's games not yet started, the third account moved two of its bench players
+designated `INJURY_RESERVE` into an empty IR slot in league `2074324012`, one
+from each team in Thursday's game, and a third player designated the same way
+whose game had not started:
+
+| Team | Player | `rosterLocked` | Move | Result |
+|---|---|---|---|---|
+| 5 | Jayden Reed (Green Bay) | `true` | bench to IR | `409 TRAN_ROSTER_LOCKED` |
+| 10 | Jonathon Brooks (Carolina) | `true` | bench to IR | `409 TRAN_ROSTER_LOCKED` |
+| 5 | Romeo Doubs (New England) | `false` | bench to IR | `200 EXECUTED` |
+
+```json
+{"messages": ["Roster transaction could not be completed, Jayden Reed is locked"],
+ "details": [{"type": "TRAN_ROSTER_LOCKED", "resolution": null, …}]}
+```
+
+Reed and Doubs were on the same team, moving into the same empty slot, so the
+lock is the one difference between a refusal and an execution. Both locked
+players were still locked three days after their game ended, a game neither
+played in. The record is the same `ROSTER` transaction with `LINEUP` items
+that §3 used, `fromLineupSlotId: 20`, `toLineupSlotId: 21`.
+
+**Observed: with the bench full and the slot occupied, only a swap gets
+through.** Five minutes later in league `1861307530`, team 1 put DeVonta Smith,
+designated `OUT`, into its empty IR slot, then added a free agent, Will
+Reichard, which left 16 players outside the slot and Smith in it. The add went
+through at 16 because the slot is outside the limit: the same add before Smith
+moved, with 16 players and the slot empty, was refused `409
+TRAN_ROSTER_LIMIT_EXCEEDED_ONE`, "Too many players on roster (maximum 16)."
+Then, with Breece Hall, designated `OUT`, on the bench:
+
+| Items in one transaction | Result |
+|---|---|
+| Smith, IR to bench | `409 TRAN_ROSTER_LIMIT_EXCEEDED_ONE`, "Too many players on roster (maximum 16)." |
+| Hall, bench to IR | `409 TRAN_ROSTER_SLOT_LIMIT_EXCEEDED`, "Too many players in the IR slot (maximum 1)" |
+| Hall, bench to IR, and Smith, IR to bench | `200 EXECUTED` |
+
+```
+POST {WRITES}/…/leagues/1861307530/transactions/
+{"isLeagueManager":false,"teamId":1,"memberId":"{SWID}","type":"ROSTER",
+ "executionType":"EXECUTE","scoringPeriodId":8,"items":[
+  {"playerId":4427366,"type":"LINEUP","fromLineupSlotId":20,"toLineupSlotId":21},
+  {"playerId":4241478,"type":"LINEUP","fromLineupSlotId":21,"toLineupSlotId":20}]}
+→ 200, {"status": "EXECUTED", "type": "ROSTER", …}
+```
+
+So each half is judged against the roster the other half leaves. ESPN's help
+article on moving players on and off the slot puts this case on its IR/IL
+screen, where a full slot means activating a player to make the change. The
+player leaving the slot here was `OUT`, still eligible; §8 swaps out a healthy
+one.
+
+**Observed: the healthy-player setting is accepted and not stored.** At
+11:46, in league `1861307530` before Smith went in, the commissioner wrote
+`{"rosterSettings": {"allowHealthyIRPlayer": true}}` to the league's settings
+and drew `200`, and a move of Javonte Williams, `ACTIVE`, from team 1's bench
+into its empty slot straight after was refused `409
+TRAN_ROSTER_INELIGIBLE_IR_NOT_INJURED`, as in §3. The setting was written back
+to `false`. It was not read back then. At 10:47 p.m. on November 24, in the
+same league, `allon`, the only view carrying it, read `false`; a move of Justin
+Jefferson, `ACTIVE`, into team 2's empty slot was refused the same way; the same
+write drew `200`; `allon` still read `false`; the move was refused again.
+
+## 7. A healthy player left in the IR slot
+
+**Observed: nobody repairs it.** Hall stayed in team 1's IR slot after §6.
+On Monday November 23, in week 11, he read `injuryStatus: ACTIVE`,
+`injured: false`, still in slot 21, with 16 players outside it. When his
+designation cleared was not recorded, but he scored 16.0 points in week 11's
+Sunday game, so he was playing while he sat there, and nothing had moved him
+out of the slot. Nothing in `mTeam` flags the roster either: team 1 read the
+same fields as the others, `isTransactionLocked: false` among them. Sunday's
+games were over and Monday's not started, so Hall, whose game was Sunday's, read
+`rosterLocked: true`, as did most players; every player whose lock mattered
+below is named as locked or not.
+
+**Observed, from 13:39 to 13:58 Eastern.** Every write is team 1's own unless
+it says otherwise, and every refusal marked "IR" is this one:
+
+```json
+{"messages": ["No adds allowed until ineligible player in IL/IR slot is moved."],
+ "details": [{"type": "TRAN_ROSTER_ADD_IR_VIOLATION", "resolution": null, …}]}
+```
+
+| Outside IR | Attempt | Result |
+|---|---|---|
+| 16 | Puka Nacua, unlocked, from a WR slot to the bench, then back | `200 EXECUTED`, both |
+| 16 | Add Christian Watson, an unlocked free agent | IR |
+| 16 | Add Watson, dropping Quinshon Judkins, unlocked | IR |
+| 16 | Claim George Kittle, locked, off waivers, dropping Judkins | IR |
+| 16 | Claim Chuba Hubbard, locked, off waivers, no drop | IR |
+| 16 | Drop Will Reichard, locked | `409 TRAN_ROSTER_LOCKED` |
+| 16 | Offer Jayden Daniels for team 2's Jason Myers, both unlocked | IR |
+| 16 | Offer Daniels for Myers and Bijan Robinson | IR |
+| 16 | Offer Hall for Robinson | `409 TRAN_ROSTER_LIMIT_EXCEEDED_ONE` |
+| 16 | Team 2 offers Myers for London | `409 TRAN_ROSTER_POSITION_LIMIT_EXCEEDED`, "Too many players with default position WR (maximum 8).", team 2 holding eight |
+| 16 | Team 2 offers Myers for Daniels | `200`, pending |
+| 16 → 15 | Drop Judkins | `200 EXECUTED` |
+| 15 | Add Watson | IR |
+| 15 | Claim Kittle, no drop | IR |
+| 15 | Offer Daniels for Myers | IR |
+| 15 | Offer Hall for Robinson | `200`, pending |
+| 15 | Offer Hall and Daniels for Robinson and Myers, the offer above pending | `409 TRAN_ROSTER_LIMIT_EXCEEDED_TRADE_RESERVED_ONE` |
+| 15 | Accept team 2's offer of Myers for Daniels | IR |
+| 15 | The commissioner adds Watson as league manager, the Hall offer pending | `409 TRAN_ROSTER_LIMIT_EXCEEDED_TRADE_RESERVED_ONE` |
+| 15 → 16 | The same, the Hall offer withdrawn | `200 EXECUTED` |
+
+The league manager's add was `"isLeagueManager": true` from the commissioner's
+own account, in the same body an owner's add takes. Watson was dropped again,
+leaving 15. Then:
+
+| Outside IR | Attempt | Result |
+|---|---|---|
+| 15 | Offer Hall for Robinson | `200`, pending |
+| 15 | Team 2 accepts it | `200`, `TRADE_ACCEPT` |
+| 15 | The commissioner upholds it as league manager | `409 TRAN_TRADE_UPHOLD_ROSTER_LOCKED`, "Breece Hall is locked" |
+| 15 | Offer Hall and Daniels for A.J. Brown and Myers | `409 TRAN_ROSTER_PLAYER_TRADE_LOCKED`, "Breece Hall is trade locked." |
+| 15 | Offer Hall and Daniels for Myers | the same |
+| 15 → 14 | Drop Drake London, unlocked | `200 EXECUTED` |
+| 14 | Offer Hall and Daniels for Brown and Myers | the same |
+| 14 | Offer Daniels for Myers | IR |
+| 14 | The commissioner vetoes the accepted trade as league manager | `200 EXECUTED`; its review record, due to process at 13:41 the next day, read `CANCELED`, and Hall `tradeLocked: false` |
+| 14 | Offer Hall and Daniels for Brown and Myers | `200`, pending |
+| 14 | Offer Hall and Daniels for Myers | `200`, pending |
+| 14 | Team 2 accepts the first | `200`, `TRADE_ACCEPT` |
+
+In the second of team 2's acceptance the league gained a `CANCEL` record against
+each other pending offer sharing a player with the accepted one: team 1's offer
+of Hall and Daniels for Myers, and team 2's earlier offer of Myers for Daniels.
+The accepted trade was then vetoed by the commissioner the same way, at 13:57.
+
+**Derived from the two tables.**
+
+- **The refusal is the team's, and it follows the IR player.** Every add,
+  claim, offer and acceptance by team 1 that would have left Hall in the slot
+  was refused, whatever the roster count and whether or not a drop came with
+  it. Had the rule been about roster room, the add with a drop at 16 and every
+  attempt at 15 would have gone through. Every offer sending Hall away was
+  accepted wherever the incoming players fit and no other trade held the place
+  or Hall.
+- **A trade sending him away is judged on the roster it leaves.** Hall for
+  Robinson at 16 was refused on the roster limit and accepted at 15: Hall's
+  place is outside the limit, so his leaving frees nothing for the arrival.
+- **The IR check comes before the roster limit.** At 16, the owner's first
+  add of Watson, then a free agent, drew the IR refusal, not the limit.
+- **Other teams can still deal with his team.** Team 2's offer to
+  team 1 and team 2's acceptance of team 1's offer both went through; only
+  team 1's acceptance was refused.
+- **Lineup moves and drops are not acquisitions** and were untouched.
+- **A league manager's add to his own team is not checked.** Whether that
+  holds for an add the league manager makes for another team was not tried.
+- **A pending offer holds the open place it would fill**, against the league
+  manager's add and against a second offer alike.
+- **Acceptance locked Hall, the proposer's player, against further offers**
+  until the trade ended, and cancelled both other offers sharing players with
+  it. Whether the other side's players are locked the same way was not tried.
+  A league manager's veto ended the trade at once, and the lock with it.
+
+**Untested here:** whether Hall's own lock played a part, which §8 settles; a
+claim filed before the IR player turned healthy, which ESPN's waiver article
+says goes through; and a trade sending him away executing.
+
+## 8. The slot repaired, with its occupant unlocked
+
+**Observed: the refusals do not depend on the occupant's lock.** Just before
+9:18 Eastern on Tuesday November 24, with week 12 open, Hall read `rosterLocked`,
+`lineupLocked` and `tradeLocked` all `false`, still `ACTIVE` in team 1's IR
+slot, with 14 players outside it and no trade pending. Every unrostered player
+sat on waivers until Wednesday's run, so the add below names a player on
+waivers, beside the same add from a team whose roster is valid. "IR" is §7's
+`TRAN_ROSTER_ADD_IR_VIOLATION`.
+
+| Outside IR | Attempt | Result |
+|---|---|---|
+| 14 | Add Christian Watson, on waivers | IR |
+| | Team 3 adds Watson | `409 TRAN_PLAYER_NOT_FREEAGENT`, "Christian Watson is not a free agent" |
+| 14 | Claim George Kittle, no drop | IR |
+| 14 | Offer Jayden Daniels for team 2's Jason Myers | IR |
+| 14 | Team 2 offers Myers for Daniels | `200`, pending |
+| 14 | Accept that offer | IR |
+
+Each answer is the one §7 drew with Hall locked. Team 1's add also shows the IR
+check coming before the check that the player is a free agent.
+
+**Observed: a swap with a healthy player leaving repairs the roster.** The
+commissioner, as league manager, then added Kittle and Chuba Hubbard to team 1,
+both on waivers, and both executed at once, leaving 16 outside the slot. Then,
+with Puka Nacua, designated `INJURY_RESERVE` and unlocked, in a WR slot:
+
+| Items in one transaction | Result |
+|---|---|
+| Hall, IR to bench | `409 TRAN_ROSTER_LIMIT_EXCEEDED_ONE`, "Too many players on roster (maximum 16)." |
+| Nacua, WR slot to IR | `409 TRAN_ROSTER_SLOT_LIMIT_EXCEEDED`, "Too many players in the IR slot (maximum 1)" |
+| Hall, IR to bench, and Nacua, WR slot to IR | `200 EXECUTED` |
+
+```
+POST {WRITES}/…/leagues/1861307530/transactions/
+{"isLeagueManager":false,"teamId":1,"memberId":"{SWID}","type":"ROSTER",
+ "executionType":"EXECUTE","scoringPeriodId":12,"items":[
+  {"playerId":4427366,"type":"LINEUP","fromLineupSlotId":21,"toLineupSlotId":20},
+  {"playerId":4426515,"type":"LINEUP","fromLineupSlotId":4,"toLineupSlotId":21}]}
+→ 200, {"status": "EXECUTED", "type": "ROSTER", …}
+```
+
+Read back, Nacua was in the slot and Hall on the bench.
+
+**Observed: the repaired team acquires and trades at once.** Seconds after the
+swap, with Nacua in the slot and 16 outside it:
+
+| Outside IR | Attempt | Result |
+|---|---|---|
+| 16 | Add Watson, dropping Will Reichard | `409 TRAN_PLAYER_NOT_FREEAGENT`, team 3's answer above |
+| 16 | Claim Watson, dropping Reichard | `200`, pending |
+| 16 | Offer Daniels for Myers | `200`, pending |
+| 16 | Accept team 2's offer of Myers for Daniels, made while the roster was invalid | `200`, `TRADE_ACCEPT` |
+
+The acceptance put the trade under review, due to process at 9:18 the next
+morning, gained a `CANCEL` record against team 1's own pending offer of Daniels
+for Myers, and left both Daniels and Myers reading `tradeLocked: true`. The
+commissioner vetoed the trade as league manager, and team 1 withdrew the claim
+with a `WAIVER` transaction of `executionType: CANCEL` naming it in
+`relatedTransactionId`, which left nothing pending.
+
+**Derived.**
+
+- **The block follows the occupant's designation, not his lock.** Unlocked, he
+  drew §7's refusal for each kind of move tried: an add, a claim, an offer and
+  an acceptance, at 14 outside the slot.
+- **A swap is how a full roster is repaired.** Activation alone is refused at
+  16, and moving a healthy occupant out and an eligible player in, in one
+  transaction, executes, each half judged on the roster the other leaves, as in
+  §6.
+- **Repair restores the team at once.** The claim, the offer and the acceptance
+  went through seconds later.
+- **An offer made to the team while it was invalid survives the repair** and
+  can be accepted after it.
+- **Both sides' players read trade-locked once a trade is accepted.** Offering
+  the accepting team's player again was not tried.
+- **A league manager's add takes a player off waivers at once**, where an
+  owner's add of a player on waivers is refused as not a free agent.
+
+## 9. A claim outlasts its team's IR player turning healthy
+
+ESPN's two waiver articles disagree on a claim filed while the IR player was
+eligible, when he turns healthy before the run (C-13). The timing cannot be
+arranged, so from November 24 `tools/ir-claim-probe` kept every team in a
+12-team league holding three IR players designated `OUT` or `INJURY_RESERVE`,
+one open roster spot, and one waiver claim with no drop, filing a new claim each
+morning for every team with none pending and touching no team whose claim was
+still waiting. It read the rosters every five minutes, so each change to an IR
+player's designation is timed to that.
+
+**Observed: 41 claims, all executed, at five runs:** 12 at 03:30:33 on Wednesday
+November 25, 10 at 03:51:57 on Thursday, 6 at 03:11:37 on Friday, 1 at 03:56:05
+on Saturday, and 12 at 03:48:47 on Wednesday December 2. Each outcome is the
+`PROCESS` record ESPN's nightly task wrote naming the claim in
+`relatedTransactionId`. The last 12 had been filed on Thursday, Friday and
+Saturday for players whose games had started, who stay on waivers until the
+Wednesday after the week turns.
+
+**Observed: two of those 12 were decided with a healthy player in the team's IR
+slot.** All times Eastern:
+
+| Team | Claim filed | IR players then | What changed before the run | Outcome |
+|---|---|---|---|---|
+| 10 | Thu Nov 26, 06:02, for Tyler Higbee | Raheim Sanders, Andrei Iosivas and Jake Tonges, all `INJURY_RESERVE` | Sanders read `ACTIVE` from Sat Nov 28, 14:12. Iosivas read `QUESTIONABLE` from Sat 16:07 and `ACTIVE` from Sun Nov 29, 11:41 | `EXECUTED`, Wed Dec 2, 03:48:47 |
+| 11 | Fri Nov 27, 06:04, for Dameon Pierce | Elijah Arroyo and Jeremy McNichols, `INJURY_RESERVE`, and Tyler Badie, `QUESTIONABLE` | Badie read `ACTIVE` from Fri Nov 27, 13:41 | `EXECUTED`, Wed Dec 2, 03:48:47 |
+
+```json
+{"type": "WAIVER", "status": "EXECUTED", "executionType": "PROCESS",
+ "memberId": "NightlyLeagueUpdateTaskProcessor", "teamId": 10,
+ "scoringPeriodId": 13, "relatedTransactionId": "7202dac6-…",
+ "items": [{"playerId": 2573401, "type": "ADD", "toLineupSlotId": 20, …}]}
+```
+
+Sanders, Iosivas and Badie were still in their slots, still `ACTIVE`, at the
+last read before the run and at the first after it, and stayed there until the
+probe dropped them at 06:04 that morning. So the three had been healthy in an
+IR slot for between two and five days when the run reached their teams' claims,
+and both claims went through.
+
+**Derived.** The IR slot is checked when a claim is filed (§7, where a claim
+filed with a healthy player in the slot was refused at once) and not when it is
+processed. Of ESPN's two articles, "the claim will go through as normal" is the
+one that holds for a claim filed in time.
+
+**Untested:** a claim with a drop, a budget bid, and a league whose IR slots
+were not raised in season. Every claim here was a plain claim into an open
+roster spot under traditional waivers.
+
+## 10. What this did not settle
 
 - **The tiebreaker order after the first criterion (C-06).** It needs teams
   tied on record and on the first criterion, which a season produces.

@@ -14,7 +14,7 @@ Points scored on the bench count for nothing, so a bench slot holds a player lik
 
    A player there whose designation has gone leaves the roster invalid: activate him, which needs a free roster place. Move a player of yours designated out or on injured reserve into an empty slot; a questionable or doubtful player may stay in one but may not move in. Fill an empty slot with the best eligible player you can get, judged on his later weeks: he lands on the bench first, so the add needs a free bench place at that moment, and the move into the slot comes after. Where no tool you have can make an injured reserve move, say which move the roster needs and by when.
 
-   A player in the slot is ranked with the bench on his later weeks. ESPN's first week projecting him is his expected return, and a week with no projection is unknown for that week only.
+   A player in the slot is ranked with the bench on his later weeks. ESPN's first week projecting him is his expected return, and a week with no projection counts as zero for that week alone.
 
 2. The candidates are your bench players this week's lineup does not need and the players nobody holds. Rank them together by the gap to the league's starter line per game, over the weeks each is projected to play: `espn_find_players` sorted by `line_gap` at each position, deep enough to reach well past your cutoff. Its default sort, points above the line, answers a different question and orders the top of a list differently.
 
