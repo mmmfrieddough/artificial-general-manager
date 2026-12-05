@@ -44,9 +44,12 @@ LEAGUE_SCHEDULE = "league_schedule"
 NFL_SCHEDULE = "nfl_schedule"
 PENDING_TRANSACTIONS = "pending_transactions"
 PLAYERS = "players"
+POSITIONAL_RATINGS = "positional_ratings"
 ROSTER = "roster"
 ROSTERS = "rosters"
+SEASON_STATE = "season_state"
 TEAMS = "teams"
+TEMPLATE_PROJECTIONS = "template_projections"
 TRANSACTIONS = "transactions"
 
 DEFAULT_RECENT_RESULTS = 4
@@ -349,6 +352,134 @@ async def read_template_players(
         scoring_period=scoring_period,
         age_seconds=answer.age,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class SeasonState:
+    """The season and week ESPN is on, which it serves without a login."""
+
+    season: int
+    scoring_period: int
+
+
+async def read_season_state(http: EspnHttpClient) -> SeasonState:
+    answer = await http.get_json(operation=SEASON_STATE, url=READS_BASE)
+    return _parsed(SEASON_STATE, answer.payload, _season_state)
+
+
+def _season_state(payload: Any) -> SeasonState:
+    current = payload["currentSeason"]
+    return SeasonState(
+        season=int(current["id"]),
+        scoring_period=int(current["currentScoringPeriod"]["id"]),
+    )
+
+
+type ProjectionLine = tuple[int | None, float | None, Mapping[str, Any] | None]
+"""A player's NFL team, projected points and stat components as ESPN sent them,
+keyed by stat id. Nothing for both is no projection."""
+
+
+@dataclass(frozen=True, slots=True)
+class TemplateProjections:
+    """Every player's projections from ESPN's PPR league template, in one read.
+
+    The points are PPR's whatever a league scores; the stat components behind
+    them are every league's, and change at the same moment.
+    """
+
+    weeks: Mapping[int, Mapping[int, ProjectionLine]]
+    """By week, from the one asked for to `LAST_PROJECTED_WEEK`, then player id."""
+
+    season: Mapping[int, ProjectionLine]
+    rest_of_season: Mapping[int, ProjectionLine]
+    """ESPN's own rest-of-season record, which it has left unchanged for weeks
+    at a time."""
+
+    statuses: Mapping[int, str | None]
+    """Each player's `injuryStatus`, and nothing where ESPN carries none."""
+
+
+async def read_template_projections(
+    http: EspnHttpClient, *, season: int, first_week: int
+) -> TemplateProjections:
+    """Every week's projections from `first_week` on, the season's and the rest
+    of the season's, which the template answers in one read where a league
+    answers only the week asked for. It needs no login."""
+    # Source 1 (projected), then the split and its id: split 1 a week, 0 the
+    # season, 2 the rest of it.
+    weeks = {
+        week: f"11{season}{week}" for week in range(first_week, LAST_PROJECTED_WEEK + 1)
+    }
+    season_id, rest_id = f"10{season}", f"12{season}"
+    # ESPN refuses a recent-results window of zero, and naming the projections
+    # is what keeps them in a response the window otherwise fills.
+    fantasy_filter = {
+        "players": {
+            "filterStatsForTopScoringPeriodIds": {
+                "value": 1,
+                "additionalValue": [*weeks.values(), season_id, rest_id],
+            }
+        }
+    }
+    answer = await http.get_json(
+        operation=TEMPLATE_PROJECTIONS,
+        url=f"{READS_BASE}/seasons/{season}/segments/0/leaguedefaults/3",
+        params={"view": "kona_player_info", "scoringPeriodId": first_week},
+        fantasy_filter=json.dumps(fantasy_filter),
+    )
+
+    def parse(payload: Any) -> TemplateProjections:
+        players = [entry["player"] for entry in payload["players"]]
+        return TemplateProjections(
+            weeks={week: _lines(players, stat_id) for week, stat_id in weeks.items()},
+            season=_lines(players, season_id),
+            rest_of_season=_lines(players, rest_id),
+            statuses={player["id"]: player.get("injuryStatus") for player in players},
+        )
+
+    return _parsed(TEMPLATE_PROJECTIONS, answer.payload, parse)
+
+
+def _lines(players: Iterable[Any], stat_id: str) -> dict[int, ProjectionLine]:
+    """Each player's line under `stat_id`. A record with no stat components
+    carries a total of zero that means no projection rather than a projected
+    zero."""
+    lines: dict[int, ProjectionLine] = {}
+    for player in players:
+        record = next(
+            (line for line in player.get("stats") or () if line["id"] == stat_id),
+            None,
+        )
+        if record and record["stats"]:
+            lines[player["id"]] = (
+                player.get("proTeamId"),
+                record["appliedTotal"],
+                record["stats"],
+            )
+        else:
+            lines[player["id"]] = (player.get("proTeamId"), None, None)
+    return lines
+
+
+async def read_positional_ratings(
+    http: EspnHttpClient, *, season: int, league_id: int, scoring_period: int
+) -> Mapping[str, Any]:
+    """The league's opponent ratings by position for one week, as ESPN sent
+    them. Only a league serves them, and only to one of its members."""
+    answer = await http.get_json(
+        operation=POSITIONAL_RATINGS,
+        url=_league_url(season, league_id),
+        params={"view": "mPositionalRatings", "scoringPeriodId": scoring_period},
+    )
+
+    def parse(payload: Any) -> Mapping[str, Any]:
+        ratings = payload["positionAgainstOpponent"]
+        if not isinstance(ratings, Mapping):
+            raise TypeError("positionAgainstOpponent is not an object")
+        return ratings
+
+    return _parsed(POSITIONAL_RATINGS, answer.payload, parse)
 
 
 async def read_teams(

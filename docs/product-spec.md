@@ -456,6 +456,12 @@ Applicable only where the configured review mode is a league vote.
   league-applied pregame projection, recent actual league-scored results,
   projection surface/horizon/game state, relevant source health, and every
   field needed to distinguish missing, zero, current, and latest-cached values.
+- Read how and when a player's projections and injury status changed this
+  season, from the record every installation keeps of ESPN's changes, since
+  ESPN keeps only the latest (ADR 0114). Each change is dated by the poll that
+  first saw it, every five minutes. The points are the PPR template's, which
+  equal a league's own only where it scores PPR; the stat lines and when they
+  change are every league's.
 - One installation is bound to one ESPN fantasy-football
   league. Ordinary read and write tools must not accept a caller-selected
   league ID; they use the confirmed mutable installation profile.
@@ -482,6 +488,7 @@ espn_get_schedule
 espn_find_players
 espn_get_player
 espn_get_projections
+espn_get_projection_history
 espn_get_recent_activity
 espn_get_league_activity
 espn_get_pending_transactions
@@ -1708,8 +1715,9 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - The ESPN stdio child and Fantasy Events may read the same
   protected mutable ESPN credential bundle through the shared library.
   Current-reference preparation may receive the same narrow access only when
-  it can perform an ESPN refresh. Fantasy Data, Fantasy Tools, and unrelated
-  services must not receive ESPN credentials. The OpenClaw OS identity
+  it can perform an ESPN refresh, and Fantasy Recorder may read the bundle only
+  for the bound league's opponent ratings. Fantasy Data, Fantasy Tools, and
+  unrelated services must not receive ESPN credentials. The OpenClaw OS identity
   necessarily can launch the ESPN child and reference builder and access the
   narrowly scoped bundle.
 - No secret material and no installation-specific value may
@@ -1891,7 +1899,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   rebuild cadence is installation behavior; another installation may run
   continuously.
 - The persistent application process set initially comprises
-  OpenClaw Gateway and, when released, Fantasy Events. OpenClaw launches and
+  OpenClaw Gateway, Fantasy Recorder, and, when released, Fantasy Events.
+  OpenClaw launches and
   retires each released MCP adapter as a stdio child; their commands,
   arguments, and working directories are declared in the portable
   configuration, and the deployment puts the entry points those commands
@@ -2139,7 +2148,9 @@ The initial system will not:
   where ESPN is systematically wrong, which is competing-forecast construction
   by another name. It does not bar the bounded recent-result surprise block, which compares one period's actual against that period's
   projection, per player, for counterparty purposes, and never aggregates
-  across players or periods into a measure of ESPN's accuracy. The line is the
+  across players or periods into a measure of ESPN's accuracy. Nor does it bar
+  the recorded history of how and when ESPN changed a player's projections,
+  which the agent may read when it asks (ADR 0114). The line is the
   purpose and the aggregation, not the arithmetic;
 - add usage, efficiency, NFL matchup, weather, betting, public-market,
   kicker-specific, or D/ST-analysis feeds without a new approved product

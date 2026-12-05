@@ -102,6 +102,21 @@ async def test_a_cookie_espn_sets_is_never_sent_back() -> None:
     assert seen[1].headers["cookie"] == f"SWID={SWID}; espn_s2={ESPN_S2}"
 
 
+async def test_a_client_without_credentials_sends_no_cookie() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return json_ok(headers={"Set-Cookie": "ESPN_TRACKING=abc123; Path=/"})
+
+    client = build_client(handler, clock=FakeClock(), credentials=None)
+    await client.get_json(operation="league_template", url=LEAGUE_URL)
+    await client.get_json(operation="league_template", url=LEAGUE_URL)
+    await client.aclose()
+
+    assert all("cookie" not in request.headers for request in seen)
+
+
 async def test_a_read_retries_a_transient_status_and_backs_off() -> None:
     statuses = [503, 200]
 

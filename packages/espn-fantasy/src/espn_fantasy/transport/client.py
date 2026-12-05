@@ -1,6 +1,7 @@
 """The shared ESPN HTTP adapter."""
 
 import asyncio
+import http.cookiejar
 import json
 import logging
 import random
@@ -262,10 +263,13 @@ def _is_resistance(status_code: int) -> bool:
 
 
 class EspnHttpClient:
+    """`credentials` of nothing reads without logging in, for what ESPN serves
+    anyone, such as its league template."""
+
     def __init__(
         self,
         *,
-        credentials: CredentialProvider,
+        credentials: CredentialProvider | None,
         profile: RequestProfile = CURRENT_PROFILE,
         policy: TransportPolicy = DEFAULT_POLICY,
         telemetry: TelemetrySink = _log_telemetry,
@@ -289,6 +293,12 @@ class EspnHttpClient:
         self._earliest_any = 0.0
         self._client = httpx.AsyncClient(
             transport=transport,
+            # Nothing ESPN sets is kept, so a request carries the pair the client
+            # was given and nothing else. A jar rather than `httpx.Cookies`,
+            # which copies one into a jar of its own and drops the policy.
+            cookies=http.cookiejar.CookieJar(
+                policy=http.cookiejar.DefaultCookiePolicy(allowed_domains=())
+            ),
             limits=httpx.Limits(max_connections=policy.max_concurrency),
             timeout=httpx.Timeout(
                 connect=policy.connect_timeout,
@@ -413,14 +423,14 @@ class EspnHttpClient:
         has_json_body: bool,
         if_none_match: str | None = None,
     ) -> dict[str, str]:
-        credentials = self._credentials()
         headers = self._profile.headers(
             fantasy_filter=fantasy_filter, has_json_body=has_json_body
         )
-        # Setting `Cookie` explicitly is also what keeps httpx's jar out of the
-        # request: `http.cookiejar` declines to add its own header when one is
-        # already present, so a `Set-Cookie` ESPN returns is never sent back.
-        headers["Cookie"] = f"SWID={credentials.swid}; espn_s2={credentials.espn_s2}"
+        if self._credentials is not None:
+            credentials = self._credentials()
+            headers["Cookie"] = (
+                f"SWID={credentials.swid}; espn_s2={credentials.espn_s2}"
+            )
         if if_none_match is not None:
             headers["If-None-Match"] = if_none_match
         return headers

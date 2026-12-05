@@ -21,10 +21,13 @@ from fantasy_state import (
     Installation,
     install_credentials,
     install_profile,
+    open_projection_history,
     open_read_cache,
     profile_path,
+    projection_history_path,
     state_path,
 )
+from fantasy_telemetry import log_file
 
 REPOSITORY = Path(__file__).resolve().parent.parent
 COLLECT = REPOSITORY / "infra" / "health" / "collect.py"
@@ -88,6 +91,7 @@ def _facts(collect: ModuleType, **overrides: Any) -> Any:
         "files": collect.read_file_sizes(),
         "units": (collect.Unit(GATEWAY, "active", "running", 0, 86000.0),),
         "espn": collect.read_espn(),
+        "recorder": collect.read_recorder(),
         "credential": collect.Credential(provider="openai", expires=NOW + 9 * 86400),
         "last_activity": NOW - 600,
         "tick": collect.Tick(interval=SIX_HOURS, last_run=NOW - 600, status="ok"),
@@ -564,6 +568,97 @@ def test_a_state_file_the_collector_cannot_read_is_its_own_failure(
     assert reasons[0].startswith("the collector could not read state.sqlite3 (")
     assert "journalctl -u agm-health.service" in reasons[0]
     assert "espn: bound, reads unreadable" in collect.render(facts, reasons)
+
+
+def _history(*, written_at: float, polled_at: float | None) -> None:
+    """The projection history as the recorder keeps it, polled into at
+    `polled_at` or never, and the file itself last written at `written_at`."""
+    history = open_projection_history()
+    if polled_at is not None:
+        history.record(
+            season=2026,
+            scoring_period=13,
+            lines={4262921: (2, 18.4, '{"53":1.2}')},
+            at=polled_at,
+        )
+    history.close()
+    os.utime(projection_history_path(), (written_at, written_at))
+
+
+def test_a_recorder_that_stopped_polling_is_alarmed_on(
+    collect: ModuleType, home: None
+) -> None:
+    """Its unit stays active while every poll fails, so nothing else shows it,
+    and each change ESPN makes meanwhile is misdated by as long as it lasts."""
+    _history(written_at=NOW - 86400, polled_at=NOW - 2 * 3600)
+    facts = _facts(collect)
+
+    reasons = collect.failures(facts)
+
+    assert reasons == [
+        (
+            "no projection poll has been recorded in 2h 0m: read"
+            " fantasy-recorder's log on the host at"
+            f" {log_file('fantasy-recorder')} for why, then restart it or"
+            " redeploy"
+        )
+    ]
+    assert "recorder: last poll 2h 0m ago" in collect.render(facts, reasons)
+    assert (
+        facts.files["projection-history.sqlite3"]
+        == projection_history_path().stat().st_size
+    )
+
+    _history(written_at=NOW - 86400, polled_at=NOW - 120)
+    assert collect.failures(_facts(collect)) == []
+
+
+def test_a_history_never_polled_into_goes_stale_from_when_it_was_written(
+    collect: ModuleType, home: None
+) -> None:
+    """A recorder that has failed every poll since it first started has no
+    poll to measure from, and would otherwise never be alarmed on."""
+    _history(written_at=NOW - 3 * 3600, polled_at=None)
+    facts = _facts(collect)
+
+    reasons = collect.failures(facts)
+
+    assert len(reasons) == 1
+    assert reasons[0].startswith("no projection poll has been recorded in 3h 0m")
+    assert "recorder: no poll recorded yet" in collect.render(facts, reasons)
+
+    _history(written_at=NOW - 600, polled_at=None)
+    assert collect.failures(_facts(collect)) == []
+
+
+def test_no_history_yet_is_quiet_rather_than_stale(
+    collect: ModuleType, home: None
+) -> None:
+    facts = _facts(collect)
+
+    assert collect.failures(facts) == []
+    body = collect.render(facts, [])
+    assert "recorder: no history yet" in body
+    assert "projection-history.sqlite3 absent" in body
+
+
+def test_a_history_the_collector_cannot_read_is_its_own_failure(
+    collect: ModuleType, home: None
+) -> None:
+    """Otherwise it reads as a recorder that stopped, and the owner is sent to
+    restart one that is recording."""
+    projection_history_path().parent.mkdir(parents=True, exist_ok=True)
+    projection_history_path().write_bytes(b"not a database")
+
+    facts = _facts(collect)
+    reasons = collect.failures(facts)
+
+    assert len(reasons) == 1
+    assert reasons[0].startswith(
+        "the collector could not read projection-history.sqlite3 ("
+    )
+    assert "journalctl -u agm-health.service" in reasons[0]
+    assert "recorder: history unreadable" in collect.render(facts, reasons)
 
 
 def test_the_body_carries_no_secret_and_nothing_that_names_the_league(

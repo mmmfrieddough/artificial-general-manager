@@ -94,10 +94,15 @@ from fantasy_engine import (
 )
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
+    POLL_INTERVAL,
+    REST_OF_SEASON,
+    SEASON,
     Installation,
     NotConfigured,
+    ProjectionChange,
     ProjectionSnapshot,
     SqliteProjectionSnapshots,
+    StatusChange,
     UnknownSchema,
     bind_league,
     bound_league,
@@ -105,7 +110,9 @@ from fantasy_state import (
     is_bound,
     open_activity_topics,
     open_espn_cache,
+    open_projection_history,
     open_snapshots,
+    projection_history_path,
     read_credentials,
     read_installation,
 )
@@ -365,6 +372,88 @@ class PlayerProjections(NamedPlayer):
 PENDING: frozenset[Freshness] = frozenset(("likely stale", "unclear"))
 """Where a projection may still lack a game whose result is known, which is
 where an estimate of what it will become applies."""
+
+
+@dataclass(frozen=True)
+class PlayerHistory:
+    player_id: int
+    weeks: Mapping[int, Mapping[datetime, float | None]]
+    season: Mapping[datetime, float | None]
+    rest_of_season: Mapping[datetime, float | None]
+    statuses: Mapping[datetime, str | None]
+
+
+@dataclass(frozen=True)
+class RecordingGap:
+    start: datetime
+    end: datetime
+
+
+@dataclass(frozen=True)
+class ProjectionHistory:
+    recorded_since: datetime | None
+    last_polled: datetime | None
+    gaps: tuple[RecordingGap, ...]
+    players: tuple[PlayerHistory, ...]
+
+
+GAP = 3 * POLL_INTERVAL
+"""Two polls missed in a row, since polls run a little more than an interval
+apart: one failed read is ordinary and dates a change no worse than ten
+minutes, while a stretch past this is the installation down or ESPN refusing
+it."""
+
+
+MAX_HISTORY_CHANGES = 1000
+"""The most changes one projection history returns. A change runs to about 50
+characters as the runtime renders it, and the runtime cuts a result at 64,000."""
+
+
+def _polled(at: float) -> datetime:
+    # Whole seconds, since a poll dates a change no closer than the poll before.
+    return datetime.fromtimestamp(int(at), UTC)
+
+
+def _shown(changes: Iterable[ProjectionChange]) -> dict[datetime, float | None]:
+    """Each change that moves the figure to the two places ESPN shows it. ESPN
+    often revises a stat behind a projection without moving its points that
+    far, and the record keeps every such revision."""
+    shown: dict[datetime, float | None] = {}
+    last: float | None | Literal["unseen"] = "unseen"
+    for change in changes:
+        figure = None if change.points is None else round(change.points, 2)
+        if figure != last:
+            shown[_polled(change.seen_at)] = figure
+            last = figure
+    return shown
+
+
+def _player_history(
+    player_id: int,
+    changes: Iterable[ProjectionChange],
+    statuses: Iterable[StatusChange],
+    weeks: Sequence[int] | None,
+) -> PlayerHistory:
+    by_period: dict[int, list[ProjectionChange]] = {}
+    for change in changes:
+        if change.player_id == player_id:
+            by_period.setdefault(change.scoring_period, []).append(change)
+    shown = (
+        sorted(by_period.keys() - {SEASON, REST_OF_SEASON})
+        if weeks is None
+        else sorted(set(weeks))
+    )
+    return PlayerHistory(
+        player_id=player_id,
+        weeks={week: _shown(by_period.get(week, ())) for week in shown},
+        season=_shown(by_period.get(SEASON, ())),
+        rest_of_season=_shown(by_period.get(REST_OF_SEASON, ())),
+        statuses={
+            _polled(change.seen_at): change.status
+            for change in statuses
+            if change.player_id == player_id
+        },
+    )
 
 
 @dataclass(frozen=True)
@@ -3007,6 +3096,122 @@ def build_server(
                 if_out_withheld=out_withheld.get(player.player_id),
             )
             for player in (known[player_id] for player_id in ids)
+        )
+
+    @server.tool()
+    async def espn_get_projection_history(
+        player_ids: Annotated[Sequence[int], Field(min_length=1, max_length=10)],
+        weeks: Annotated[
+            Sequence[Annotated[int, Field(ge=1, le=LAST_PROJECTED_WEEK)]] | None,
+            Field(min_length=1),
+        ] = None,
+    ) -> ProjectionHistory:
+        """How and when ESPN changed named players' projections and injury
+        designations this season, as this installation recorded them.
+
+        What answers when a projection moved and from what to what, whether a
+        designation changed beside it, and whether ESPN has updated a player
+        since his last game. Nothing here asks ESPN: the record is this
+        installation's own, so a call costs no read.
+
+        The recorder polls ESPN every five minutes while the installation
+        runs and keeps only what changed, so a change is dated by the first
+        poll that saw it and happened after the poll before. Where that poll
+        came more than fifteen minutes earlier, the installation stopped or
+        asleep or ESPN refusing it, `gaps` lists the stretch, and a change
+        first seen at its end may have come at any point during it. Each history
+        maps those times, oldest first, to the figure from then on, kept only
+        where the figure moves to the two places ESPN shows: ESPN often revises
+        a stat behind a projection without moving its points that far. The
+        first entry is the first figure the recorder saw, which may have stood
+        for some time before it.
+
+        `weeks` maps each week to ESPN's projection for it. `season` is ESPN's
+        season projection, which totals the weeks still to come, so it falls
+        as each is played. `rest_of_season` is ESPN's own rest-of-season
+        figure, which it has left unchanged for weeks at a time, and not the
+        rest-of-season value `espn_get_projections` works out. A null figure
+        is ESPN withdrawing the projection, which counts as zero. `statuses`
+        maps each change of ESPN's injury designation to the new one, null
+        where it carries none.
+
+        The points are those of ESPN's PPR template, so they equal this
+        league's only where it scores PPR. The projected stat lines behind
+        them, and the moments those change, are every league's: a time here
+        is when this league's projection changed too, whatever the change was
+        worth under its scoring.
+
+        The `weeks` argument narrows the weekly histories to the weeks named,
+        each present even where nothing was recorded; left out, every week
+        recorded comes back. The season, rest-of-season and status histories
+        come back whatever it names. ESPN revises every week still to come in
+        batches a few times a day: each week's history moves on about two days
+        in five and the season's on most days. A busy player's histories
+        together run to several hundred changes by December, so a call that
+        leaves out `weeks` fits only one or two such players. Name the weeks
+        the question is about. A call returning more than 1,000 changes is
+        refused, saying how many it holds.
+
+        A player the recorder never saw comes back empty, which is also what
+        an id ESPN does not know looks like. `recorded_since` is the
+        first poll this season and `last_polled` the latest. Nothing outside
+        them was observed, and both are null before the recorder has polled.
+        """
+        season = read_installation().season
+        ids = list(dict.fromkeys(player_ids))
+        polled: tuple[float, float] | None = None
+        gaps: tuple[tuple[float, float], ...] = ()
+        changes: tuple[ProjectionChange, ...] = ()
+        statuses: tuple[StatusChange, ...] = ()
+        if projection_history_path().exists():
+            with closing(open_projection_history(readonly=True)) as history:
+                polled = history.polled_between(season=season)
+                gaps = history.gaps(season=season, longer_than=GAP)
+                changes = history.projection_changes(season=season, player_ids=ids)
+                statuses = history.status_changes(season=season, player_ids=ids)
+        players = tuple(
+            _player_history(player_id, changes, statuses, weeks) for player_id in ids
+        )
+        unnarrowed = sum(
+            len(player.season) + len(player.rest_of_season) + len(player.statuses)
+            for player in players
+        )
+        held = unnarrowed + sum(
+            sum(map(len, player.weeks.values())) for player in players
+        )
+        if held > MAX_HISTORY_CHANGES:
+            # Naming weeks narrows only the weekly histories, and one week
+            # can be narrowed no further.
+            fewer_weeks = (weeks is None or len(set(weeks)) > 1) and (
+                unnarrowed <= MAX_HISTORY_CHANGES
+            )
+            raise ValueError(
+                f"these players' history holds {held} changes, more than the "
+                f"{MAX_HISTORY_CHANGES} one call returns; name fewer players"
+                + (", or only the weeks the question is about" if fewer_weeks else "")
+            )
+        # Only a stretch ending where an entry was first seen widens how that
+        # entry is dated, which also keeps the gaps within the entries' count.
+        entered = {
+            moment
+            for player in players
+            for history in (
+                *player.weeks.values(),
+                player.season,
+                player.rest_of_season,
+                player.statuses,
+            )
+            for moment in history
+        }
+        return ProjectionHistory(
+            recorded_since=None if polled is None else _polled(polled[0]),
+            last_polled=None if polled is None else _polled(polled[1]),
+            gaps=tuple(
+                RecordingGap(_polled(start), _polled(end))
+                for start, end in gaps
+                if _polled(end) in entered
+            ),
+            players=players,
         )
 
     @server.tool()
