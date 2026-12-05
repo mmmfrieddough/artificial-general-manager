@@ -154,8 +154,6 @@ def recorded(history_path: Path) -> None:
 
 
 def league(request: httpx.Request) -> httpx.Response:
-    """The league's scoring and the players' positions, and nothing else: the
-    history itself is the installation's own."""
     view = request.url.params["view"]
     if view == "mSettings":
         return httpx.Response(
