@@ -15,6 +15,7 @@ import statistics
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 HERE = Path(__file__).parent
 
@@ -56,10 +57,12 @@ type Sample = tuple[int, int, dict[str, float], dict[str, float]]
 """Week, position, each stat's surprise, and each stat's move."""
 
 
-def samples(database: str, season: int, week: int, current: int) -> list[Sample]:
+def samples(
+    database: str, season: int, week: int, current: int, rules: dict[int, Any]
+) -> list[Sample]:
     games = backtest.fixtures(season, week)
     players = backtest.played(season, week, current)
-    log = backtest.Log(database, season, week)
+    log = backtest.Log(database, season, week, rules)
     ends = {team: g.end for g in games if g.end for team in g.teams}
     settled = max(ends.values()) + SETTLED_AFTER
     out = []
@@ -69,12 +72,12 @@ def samples(database: str, season: int, week: int, current: int) -> list[Sample]
         snapshot = log.snapshot(ends[line.team])
         before = log.at(week + 1, player, snapshot) if snapshot else None
         after = log.at(week + 1, player, settled)
-        if not before or not after or not before[1] or not after[1]:
+        if not before or not after:
             continue
         surprise = {
             s: line.actual.get(s, 0.0) - line.projected.get(s, 0.0) for s in STATS
         }
-        move = {s: after[1].get(s, 0.0) - before[1].get(s, 0.0) for s in STATS}
+        move = {s: after.get(s, 0.0) - before.get(s, 0.0) for s in STATS}
         out.append((week, line.position, surprise, move))
     return out
 
@@ -103,12 +106,15 @@ def miss(data: list[Sample], rates: dict[int, dict[str, float]] | None) -> float
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("database", help="the recorder's projections.sqlite3")
+    parser.add_argument("database", help="an installation's history.sqlite3")
     parser.add_argument("weeks", type=int, nargs="+", help="played weeks to fit on")
     args = parser.parse_args()
-    current = backtest.recorder.fetch(backtest.recorder.GAME)["currentSeason"]
+    current = backtest.fetch(backtest.GAME)["currentSeason"]
     season, now = current["id"], current["currentScoringPeriod"]["id"]
-    data = [d for w in args.weeks for d in samples(args.database, season, w, now)]
+    rules = backtest.template_rules(season)
+    data = [
+        d for w in args.weeks for d in samples(args.database, season, w, now, rules)
+    ]
     print(f"{len(data)} players over weeks {', '.join(map(str, args.weeks))}\n")
     rates = fit(data)
     print("RATES = {")

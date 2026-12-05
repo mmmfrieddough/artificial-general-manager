@@ -159,7 +159,9 @@ configuration, its workspace, and under `state/` the test league
 binding and cookies, the Gateway's sessions, trajectories, and scheduled jobs,
 the ESPN read cache, the record of what ESPN returned, the recorder's history,
 the services' logs, and the Gateway's own log in `openclaw.log`. None of it carries into another
-checkout, and removing the directory resets the installation to a first run.
+checkout, and removing the directory resets the installation to a first run. A
+checkout that needs a long history to test against starts from the public
+record `tools/projection-history/README.md` describes.
 
 The model credential is shared with the Codex CLI the same way an installation
 on a machine of its own shares it, so a Gateway left up past the access token's

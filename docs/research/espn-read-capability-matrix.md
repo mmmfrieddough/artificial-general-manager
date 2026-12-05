@@ -2802,14 +2802,15 @@ count for `177`, an epoch instant for `111`, and for `163` a team abbreviation a
 
 ### 11.14 When a played game reaches the weeks after it
 
-**Method:** the projection recorder's log (`tools/projection-recorder`), which
-reads the whole pool from `leaguedefaults/3` every five minutes and keeps each
-change to a weekly projection, its points and its stat components, from
-September 27 to October 13, 2026, covering the games of weeks 3 to 5. Each
+**Method:** the projection recorder's log, since converted into an
+installation's history (`tools/projection-history`). The recorder read the whole
+pool from `leaguedefaults/3` every five minutes and kept each change to a weekly
+projection, its points and its stat components, from September 27 to October
+13, 2026, covering the games of weeks 3 to 5. Each
 game's final whistle is the wall clock of its last play in the ESPN Site API's
 game summary. A game counts as absorbed once its players' projected shares of
 their team's targets and carries for the next two weeks move in line with the
-shares they actually saw. `tools/projection-recorder/backtest.py` replays it.
+shares they actually saw. `tools/projection-history/backtest.py` replays it.
 Times are Eastern.
 
 **Observed.** ESPN takes a played game into later weeks' projections in a few
@@ -2849,7 +2850,7 @@ player's following-week projection was read on the first poll after his game's
 final whistle and again fourteen hours after the week's last game, once every
 batch had landed, and each projected stat's move was set against how far his
 result for that stat beat or missed its projection.
-`tools/projection-recorder/fit_update_rates.py` fits the shares, and each was
+`tools/projection-history/fit_update_rates.py` fits the shares, and each was
 also tested on a week held out of its fit.
 
 **Observed.** ESPN's projected points for a week are exactly its projected

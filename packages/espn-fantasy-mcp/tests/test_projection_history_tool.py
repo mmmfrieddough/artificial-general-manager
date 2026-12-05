@@ -266,6 +266,24 @@ def test_each_figure_takes_the_position_recorded_when_it_was_seen() -> None:
     assert weeks(gibbs) == {8: [(poll(0), 3.0), (poll(2), 2.0)]}
 
 
+@pytest.mark.usefixtures("history_path")
+def test_a_figure_from_before_positions_were_recorded_takes_the_first_one() -> None:
+    # The part of the record converted from the standalone recorder holds a
+    # player's team and status with no position, and a defence's sack scores
+    # by its position alone.
+    log = open_history()
+    unpositioned = Fact(
+        "players", (SEASON, DETROIT_DEFENCE), (None, 8, None, None, None, None)
+    )
+    keep(log, 0, projected(DETROIT_DEFENCE, '{"99":3}', week=8), unpositioned)
+    keep(log, 1, details(DETROIT_DEFENCE))
+    log.close()
+
+    (defence,) = history({"player_ids": [DETROIT_DEFENCE]})["players"]
+
+    assert weeks(defence) == {8: [(poll(0), 3.0)]}
+
+
 @pytest.mark.usefixtures("recorded")
 def test_a_player_never_recorded_comes_back_with_nothing_under_him() -> None:
     read = history({"player_ids": [NEVER_PROJECTED]})

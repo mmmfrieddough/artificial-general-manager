@@ -1,10 +1,11 @@
-"""Replay the freshness check over one played week of the recorder's log, and
-set each game's verdicts beside the pass in which its players visibly
-absorbed it. The log's first poll after each final whistle stands in for that
-game's snapshot."""
+"""Replay the freshness check over one played week of an installation's
+projection history, and set each game's verdicts beside the pass in which its
+players visibly absorbed it. The history's first read after each final whistle
+stands in for that game's snapshot."""
 
 import argparse
 import bisect
+import gzip
 import importlib.util
 import json
 import random
@@ -21,11 +22,23 @@ from typing import Any
 
 HERE = Path(__file__).parent
 
+GAME = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl"
+DEFAULTS = GAME + "/seasons/{season}/segments/0/leaguedefaults/3"
+"""ESPN's PPR league template, readable without logging in."""
+
+UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36"
+)
+
+SLOTS = {1: 0, 2: 2, 3: 4, 4: 6, 5: 17, 16: 16}
+"""Each position's lineup slot, the other id a scoring override may name it by."""
+
 SUMMARY = (
     "https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event={event}"
 )
 """Each play carries a wall clock; the last one is the game's final whistle.
-This host refuses the recorder's browser User-Agent and answers urllib's own."""
+This host refuses the browser User-Agent `fetch` sends and answers urllib's own."""
 
 STEP = 30 * 60
 """Seconds between replayed verdicts."""
@@ -52,12 +65,43 @@ def load(name: str, path: Path) -> ModuleType:
     return module
 
 
-recorder = load("recorder", HERE / "recorder.py")
 freshness = load(
     "projection_freshness",
     HERE.parents[1]
     / "packages/fantasy-engine/src/fantasy_engine/projection_freshness.py",
 )
+scoring = load(
+    "scoring", HERE.parents[1] / "packages/fantasy-engine/src/fantasy_engine/scoring.py"
+)
+
+
+def fetch(url: str, headers: dict[str, str] | None = None) -> Any:
+    request = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": UA,
+            "Accept": "application/json",
+            "Accept-Encoding": "gzip",
+            **(headers or {}),
+        },
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        body = response.read()
+        if response.headers.get("Content-Encoding") == "gzip":
+            body = gzip.decompress(body)
+    return json.loads(body)
+
+
+def template_rules(season: int) -> dict[int, Any]:
+    """The PPR template's scoring, which its projected stat lines are scored by."""
+    settings = fetch(DEFAULTS.format(season=season) + "?view=mSettings")["settings"]
+    return {
+        item["statId"]: scoring.ScoringRule(
+            item["points"],
+            {int(slot): points for slot, points in item["pointsOverrides"].items()},
+        )
+        for item in settings["scoringSettings"]["scoringItems"]
+    }
 
 
 @dataclass(frozen=True)
@@ -100,9 +144,7 @@ def final_whistle(event: int) -> float | None:
 
 
 def fixtures(season: int, week: int) -> list[Fixture]:
-    schedule = recorder.fetch(
-        recorder.GAME + f"/seasons/{season}?view=proTeamSchedules_wl"
-    )
+    schedule = fetch(GAME + f"/seasons/{season}?view=proTeamSchedules_wl")
     teams = schedule["settings"]["proTeams"]
     abbrev = {team["id"]: team["abbrev"] for team in teams}
     games: dict[int, Any] = {}
@@ -136,8 +178,8 @@ def played(season: int, week: int, current: int) -> dict[int, Played]:
             }
         }
     }
-    payload = recorder.fetch(
-        recorder.DEFAULTS.format(season=season)
+    payload = fetch(
+        DEFAULTS.format(season=season)
         + f"?view=kona_player_info&scoringPeriodId={week}",
         {"X-Fantasy-Filter": json.dumps(fantasy_filter)},
     )
@@ -171,53 +213,66 @@ def played(season: int, week: int, current: int) -> dict[int, Played]:
 
 
 class Log:
-    """The recorder's projections for the two weeks after the played one."""
+    """The history's projections for the two weeks after the played one, each
+    dated by the read that first saw it."""
 
-    def __init__(self, path: str, season: int, week: int) -> None:
-        self._rows: dict[tuple[int, int], list[tuple[float, Any, Any]]] = defaultdict(
-            list
-        )
+    def __init__(
+        self, path: str, season: int, week: int, rules: dict[int, Any]
+    ) -> None:
+        self._rows: dict[tuple[int, int], list[tuple[float, Any]]] = defaultdict(list)
         with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as connection:
-            for seen_at, period, player, points, stats in connection.execute(
-                "SELECT seen_at, scoring_period, player_id, points, stats"
-                " FROM projections WHERE season = ? AND scoring_period IN (?, ?)"
-                " ORDER BY rowid",
+            for seen_at, period, player, stats in connection.execute(
+                "SELECT a.finished_at, p.week, p.player_id, p.stats"
+                " FROM projections p JOIN attempts a ON a.id = p.attempt_id"
+                " WHERE p.season = ? AND p.split = 'week' AND p.week IN (?, ?)"
+                " ORDER BY p.attempt_id, p.rowid",
                 (season, week + 1, week + 2),
             ):
                 self._rows[(period, player)].append(
-                    (seen_at, points, json.loads(stats) if stats else None)
+                    (seen_at, json.loads(stats) if stats else None)
                 )
             self.polls = [
                 at
                 for (at,) in connection.execute(
-                    "SELECT polled_at FROM polls WHERE season = ?"
-                    " AND scoring_period = ? ORDER BY polled_at",
+                    "SELECT finished_at FROM attempts WHERE source = 'template'"
+                    " AND outcome = 'read' AND season = ?"
+                    " AND json_extract(scope, '$.first_week') <= ?"
+                    " ORDER BY finished_at",
                     (season, week + 1),
                 )
             ]
         self._times = {key: [r[0] for r in rows] for key, rows in self._rows.items()}
         self.weeks = (week + 1, week + 2)
+        self.rules = rules
 
-    def at(self, period: int, player: int, when: float) -> tuple[Any, Any] | None:
+    def at(self, period: int, player: int, when: float) -> dict[str, float] | None:
         times = self._times.get((period, player), [])
         i = bisect.bisect_right(times, when) - 1
         if i < 0:
             return None
-        _, points, stats = self._rows[(period, player)][i]
-        return (points, stats) if points is not None else None
+        stats: dict[str, float] | None = self._rows[(period, player)][i][1]
+        return stats
 
     def coming(self, player: int, when: float, stat: str) -> float | None:
         """A projected stat averaged over the coming weeks the player has a
         game in."""
         lines = [self.at(w, player, when) for w in self.weeks]
-        values = [line[1].get(stat, 0.0) for line in lines if line and line[1]]
+        values = [line.get(stat, 0.0) for line in lines if line]
         return statistics.mean(values) if values else None
 
-    def coming_points(self, player: int, when: float) -> float | None:
+    def coming_points(self, player: int, when: float, position: int) -> float | None:
+        """The first coming week's projection, scored as the template scores
+        it."""
         for week in self.weeks:
-            line = self.at(week, player, when)
-            if line:
-                return float(line[0])
+            stats = self.at(week, player, when)
+            if stats:
+                return float(
+                    scoring.score(
+                        {int(stat): value for stat, value in stats.items()},
+                        self.rules,
+                        position_ids=(position, SLOTS.get(position, position)),
+                    )
+                )
         return None
 
     def snapshot(self, end: float) -> float | None:
@@ -229,7 +284,7 @@ class Log:
         counts: dict[float, int] = defaultdict(int)
         for (period, _), rows in self._rows.items():
             if period == self.weeks[0]:
-                for seen_at, _, _ in rows:
+                for seen_at, _ in rows:
                     if start <= seen_at <= stop:
                         counts[seen_at] += 1
         return [at for at, n in sorted(counts.items()) if n >= PASS_SIZE]
@@ -261,7 +316,8 @@ def absorbs(
     for player, line in players.items():
         if line.team not in fixture.teams:
             continue
-        old, new = log.coming_points(player, before), log.coming_points(player, after)
+        old = log.coming_points(player, before, line.position)
+        new = log.coming_points(player, after, line.position)
         if old is not None and new is not None:
             rows.append((line.team, line.points - line.projected_points, new - old))
     xs, ys = within_team(rows)
@@ -324,7 +380,10 @@ def kickers_moved(
             if g.name in moved or snapshot is None or snapshot >= when:
                 continue
             kept = [
-                (log.coming_points(p, snapshot), log.coming_points(p, when + 30))
+                (
+                    log.coming_points(p, snapshot, KICKER),
+                    log.coming_points(p, when + 30, KICKER),
+                )
                 for p, line in players.items()
                 if line.team in g.teams and line.position == KICKER
             ]
@@ -369,8 +428,8 @@ def replayed(
                     )
             if snapshot and line.position == KICKER:
                 then, now = (
-                    log.coming_points(player, snapshot),
-                    log.coming_points(player, when),
+                    log.coming_points(player, snapshot, KICKER),
+                    log.coming_points(player, when, KICKER),
                 )
                 if then is not None and now is not None:
                     kickers.append(freshness.Kicker(then, now))
@@ -398,7 +457,7 @@ def label(when: float) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("database", help="the recorder's projections.sqlite3")
+    parser.add_argument("database", help="an installation's history.sqlite3")
     parser.add_argument("week", type=int, help="the played week to replay")
     parser.add_argument(
         "--drop-snapshots",
@@ -409,11 +468,11 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    current = recorder.fetch(recorder.GAME)["currentSeason"]
+    current = fetch(GAME)["currentSeason"]
     season = current["id"]
     games = fixtures(season, args.week)
     players = played(season, args.week, current["currentScoringPeriod"]["id"])
-    log = Log(args.database, season, args.week)
+    log = Log(args.database, season, args.week, template_rules(season))
     start = min(g.kickoff for g in games)
     stop = max(g.end or start for g in games) + 48 * 3600
     names = [g.name for g in games]
