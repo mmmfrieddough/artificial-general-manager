@@ -242,14 +242,20 @@ Responsibilities:
   bounded week horizon;
 - coverage-horizon and bye/absence calculation;
 - complete roster-change simulation;
+- the best lineup reachable from the roster and the available pool this week,
+  with what each player it needs from the pool adds and who to fall back on
+  for him, which `week_targets` reads;
 - waiver order model resolution, waiver period including the "no waivers"
   setting, current league-wide order, post-claim position, and computable need
-  signals for the teams ahead;
+  signals for the teams that can take a player before a claim executes;
 - the backup estimate: the figure ESPN can be expected to give a starter's
   likely replacement if he is ruled out, from both players' projections for
   their club's last game, with a range, which the projections tool
   reports beside the existing estimate of a pending update, and which the
   players list gives for each backup behind a starter in doubt (ADR 0106);
+- claim building for `acquisition`: the ordered claim list for the next
+  waiver run, from the week's lineup needs and the bench pickups, drops
+  assigned least valuable first;
 - recent-result surprise: per-player actual-versus-in-force-projection
   difference for one scoring period, two-tailed selection of the largest
   departures in each direction scaled by the miss usual for the position and
@@ -350,7 +356,11 @@ openclaw/workspace/
 │   └── explicitly-triggered-do-dont-cases.md
 └── skills/
     ├── audit_lineup/SKILL.md
-    ├── waiver_review/SKILL.md
+    ├── weekly_roster/SKILL.md      # composes the next three
+    ├── week_targets/SKILL.md
+    ├── bench_review/SKILL.md
+    ├── acquisition/SKILL.md
+    ├── waiver_results/SKILL.md
     ├── find_trades/SKILL.md
     ├── evaluate_trade/SKILL.md
     ├── league_event_review/SKILL.md
@@ -1076,8 +1086,16 @@ runtime-derived scheduled job
 
 This is the primary backstop for rare missed, collapsed, or undelivered incremental events. It reconciles the assistant to useful current state; it does not guarantee reconstruction of every historical transition that occurred between reviews. The exact cadence and review breadth remain configurable and must be chosen with the normal schedule policy.
 
-The weekly plan is the check that looks past the coming week. It does not
-reconcile owned jobs or ensure its own next run.
+The weekly plan job runs the weekly roster pass, which builds the best roster
+from the players the team can get and files the claims for it. The skill
+`weekly_roster` composes three parts that also run alone: `week_targets`,
+`bench_review`, and `acquisition` (product spec WF-07 and WF-04, ADR 0107). The
+pass's only persisted state is the claims pending at ESPN: every run, at the
+weekly plan and at both checks before each waiver run, computes a fresh result and
+compares it with them, so no stored plan exists for a later turn to read. The
+check after a run is `waiver_results`, which carries out the plan approved for
+after it. It does not reconcile owned jobs or ensure its
+own next run.
 
 Schedule correctness belongs to a single declared reconciliation tick: the only
 scheduling entry that exists by configuration rather than derivation. It is a

@@ -1,0 +1,345 @@
+# How Often an NFL Player Sits, by Designation and Check Time
+
+**Research date:** October 17, 2026.
+**Status:** Dated observation. Not a specification, and it authorizes no
+feature. Its figures come from past official NFL reports, except §8, which
+reads ESPN's tags as recorded in 2026.
+**Method:** nflverse's official injury reports, weekly rosters, Pro Football
+Reference snap counts, player stats and schedules for the 2016 to 2025 regular
+seasons, retrieved October 17, 2026 (nflverse rebuilds them; the 2025 injuries
+file was last rebuilt September 7, 2026), built into one table of 100,390
+player-weeks, each column labelled by the first check that could see it. Three
+analyses and a synthesis ran on it, then two independent recomputations, one on
+a table rebuilt from the raw files; their corrections are applied throughout
+and listed in §7. Rates are sat/n, then the Wilson 95% interval in points.
+
+**Scope:** How often a QB, RB, WR, TE or kicker sits, given what is visible at
+the weekly roster pass on Tuesday and the waiver checks before a Wednesday
+waiver run, at the Friday-evening check, and at the lineup checks on game day.
+Not team defenses, nor what ESPN projects for the player who replaces him.
+
+## 1. Definitions and what each check sees
+
+**Derived.** A *regular* is a QB, RB, WR or TE whose offensive snap share
+averaged 0.5 or more over his last four games on the active roster, counting a
+game he did not play as 0 unless he was designated for it and skipping games on
+a reserve list, so a starter back from injury keeps his role and a benched
+fill-in loses it. Kickers use their special-teams share, 0.15 or more (0.1 in
+the Friday kicker row). *Sat* means no offensive snap (kickers: no
+special-teams snap), so a partial game counts as played. Week 1 and the final
+regular-season week, full of rested starters, are left out.
+
+| Check | Visible then | Reconstructed from |
+|---|---|---|
+| Tuesday: the weekly roster pass and the waiver checks before a Wednesday run | No report for a Sunday or Monday game until Wednesday afternoon; a Thursday game's Monday and Tuesday practice reports | Last week's final official designation and last practice line, whether he played, his snap share against his usual (his mean share over his last four games played before last week), rest days, reserve status at last week's game |
+| Friday evening | The final report for Sunday games: Out, Doubtful, Questionable or no status, and the last practice line. Thursday games had theirs on Wednesday; Monday games get theirs on Saturday | That report as of its own day, from the injury file's last-change date (the day only, since the 2016 to 2020 clock looks shifted by hours); a record changed later (112 of 14,508 in 2016 to 2024) is read as unknown, or as unlisted if he was added after the last practice |
+| Game day: a lineup check 30 minutes before each kickoff group | Inactives, out about 90 minutes before each kickoff | Game-day roster status, recorded from 2019 week 5 |
+
+No public archive of ESPN's past tags was found, so the Tuesday rows are keyed
+to last week's official final designation; §8 is the first look at the tags
+themselves, from this season's recording. That no archive exists, and that the
+tag is usually built from that designation, are **Untested**. Also
+**Untested** here, since it was reported to the study rather than read from the
+recorder §8 uses: in 2026 ESPN showed Breece Hall Out on
+Tuesday of week 5 and Doubtful by that evening, and Out on Tuesday of week 6
+and Questionable by that evening, leaving last week's designation before any
+report. Beyond the tag, news and reserve moves, the Tuesday checks see the same
+inputs for a Sunday or Monday game.
+
+## 2. Tuesday, for a Sunday game
+
+**Derived.** Regulars not on a reserve list at last week's game; one moved to a
+list since then stays in his row as a sit. Out rows use 2021 to 2025, because
+that rate fell in 2020 (§7); the others use 2016 to 2025 and held across eras,
+except the two Questionable reduced-share rows, too small to tell (all
+positions, 2016 to 2020 against 2021 to 2025: under half his usual 56.3%,
+27/48, against 40.4%, 21/52; 50% to 75% 13.6%, 11/81, against 26.7%, 20/75,
+p = 0.046). *No designation* is on last week's report without a game status, or
+not on it.
+
+| Last week | RB/WR/TE sat | Interval | QB sat |
+|---|---|---|---|
+| Out, missed the game, normal week (6 to 8 days' rest) | 60.4% (183/303) | 54.8 to 65.7 | 73.5% (50/68), 62.0 to 82.6 |
+| Out, missed it, after a bye or a Thursday game | 44.0% (40/91) | 34.2 to 54.2 | 63.0% (17/27), 44.2 to 78.5, 2016 to 2025 |
+| Doubtful, missed it | 46.4% (58/125) | 37.9 to 55.1 | 67.7% (21/31), 50.1 to 81.4 |
+| Questionable, missed it | 32.9% (115/350) | 28.1 to 37.9 | 52.0% (39/75), 40.9 to 62.9 |
+| Questionable, played under half his usual snaps | 45.7% (43/94) | 36.0 to 55.8 | 5 of 6 |
+| Questionable, played 50% to 75% of his usual | 19.1% (29/152) | 13.6 to 26.1 | 2 of 4 |
+| Questionable, played 75% or more of his usual | 7.4% (66/887) | 5.9 to 9.4 | 7.2% (6/83), 3.4 to 14.9 |
+| No designation, played under half his usual | 35.2% (203/576) | 31.5 to 39.2 | 72.0% (59/82), 61.4 to 80.5 |
+| No designation, played 50% to 75% | 14.2% (174/1226) | 12.4 to 16.3 | 53.6% (45/84), 43.0 to 63.8 |
+| No designation, played 75% or more | 3.4% (494/14596) | 3.1 to 3.7 | 4.7% (156/3333), 4.0 to 5.5 |
+| No designation, missed the game | 40.9% (38/93) | 31.4 to 51.0 | 82.5% (170/206), 76.8 to 87.1 |
+
+**Derived.** Out with a Limited last practice sat 39.5% (15/38, 25.6 to 55.3),
+against 61.4% (267/435, 56.7 to 65.8) after none (all positions, 2021 to 2025);
+elsewhere the practice line moves rates 2 to 6 points. Questionable who played,
+at any share of his usual, which is what a check sees without snap shares (§7),
+sat 12.1% (138/1141, 10.3 to 14.1) at RB/WR/TE and 14.0% (13/93, 8.4 to 22.5)
+at QB, the same in both eras (12% and 13%, all positions). Out after four or
+more games missed in a row sat 57.9% (11/19, 36.3 to 76.9) for RB/WR/TE in 2021
+to 2025, as after one to three (56.7%, 212/374). Doubtful by position: RB 68.2%
+(15/22), TE 50.0% (19/38), WR 36.9% (24/65), p = 0.03. **Inferred:** the QB
+excess after a miss or a reduced game is mostly benchings, and the last row is
+a role change rather than an injury.
+
+**Derived.** Thursday and Monday games, all positions, 2016 to 2025, from last
+week's information only:
+
+| Last week | Thursday game | Monday game |
+|---|---|---|
+| Out, missed it | 83.1% (69/83), 73.7 to 89.7; on four or five days' rest in 2021 to 2025, 88.6% (31/35) | 51.6% (48/93), 41.6 to 61.5 |
+| Doubtful, missed it | 66.7% (14/21), 45.4 to 82.8 | 37.5% (6/16), 18.5 to 61.4 |
+| Questionable, missed it | 34.3% (12/35), 20.8 to 50.8 | 28.2% (11/39), 16.5 to 43.8 |
+| Questionable, played | 15.8% (16/101), 10.0 to 24.2 | 5.5% (6/109), 2.5 to 11.5 |
+| No designation, played 75% or more of his usual | 4.2% (68/1626), 3.3 to 5.3 | 3.7% (59/1610), 2.9 to 4.7 |
+| This week's final report, regulars, 2016 to 2024 | Wednesday: Out 116/116, Doubtful 12/12, Questionable 26.1% (30/115), 18.9 to 34.8 | Saturday: Out 62/62, Doubtful 17/17, Questionable 25.2% (33/131), 18.5 to 33.3 |
+
+**Derived.** Kickers, all game days, 2016 to 2025: designated last week and
+missed 62.2% (51/82, 51.4 to 71.9); Questionable and played 7.3% (4/55, 2.9 to
+17.3); undesignated, played 2.2% (96/4296, 1.8 to 2.7), missed 17.9% (20/112).
+
+**Derived.** Regulars on a reserve list at last week's game, all positions and
+game days; injured-reserve codes are recorded from 2020.
+
+| List at last week's game | Sat | Interval | Activated by game day, of whom played |
+|---|---|---|---|
+| Injured reserve, return window not open (R01) | 95.5% (1072/1122) | 94.2 to 96.6 | 53, 50 |
+| Injured reserve, return window open (R48) | 68.2% (58/85) | 57.7 to 77.2 | 36, 27 |
+| Injured reserve, no code (2016 to 2019) | 96.9% (940/970) | 95.6 to 97.8 | 33, 30 |
+| Injured reserve, one or two games into the stay | 99.5% (596/599) | | |
+| PUP | 94.9% (150/158) | 90.3 to 97.4 | 9, 8 |
+| Non-football injury or illness | 97.3% (73/75) | 90.8 to 99.3 | 3, 2 |
+| Suspended, for an announced length | 75.8% (69/91) | 66.1 to 83.5 | 24, 22 |
+
+## 3. Friday evening, for a Sunday game
+
+**Derived.** Regulars, 2017 to 2024 unless a row says otherwise, since 2016's
+Questionable rate was an outlier (12.7%, 28/220) and 2025 has no change times
+(§7). Players on a reserve list at the Friday check are left out of every row
+but the reserve row.
+
+| Final report | Sat | Interval |
+|---|---|---|
+| Out, QB/RB/WR/TE, 2016 to 2024 | 100% (922/922) | 99.6 to 100 |
+| Doubtful | RB/WR/TE 97.4% (111/114); QB/RB/WR/TE in 2016 to 2024, 98.2% (165/168) | 92.5 to 99.1; 94.9 to 99.4 |
+| Moved to a reserve list this week, QB/RB/WR/TE, 2016 to 2024 | 98.8% (239/242) | not computed |
+| Questionable, RB/WR/TE | 24.4% (299/1226) | 22.1 to 26.9 |
+| Questionable, QB | 48.3% (73/151); 57.1% (48/84) in 2021 to 2024, against 34.2% (27/79) in 2016 to 2020, p = 0.003 | 40.5 to 56.3; 46.5 to 67.2 |
+| Questionable, K, 2016 to 2024 | 37.1% (26/70); 39.4% (26/66) at a role of 0.15 | 26.8 to 48.9; 28.5 to 51.5 |
+| No game status, played last week, 2016 to 2024 | RB/WR/TE 0.6% (79/14165); QB 3.0% (90/3024) | 0.4 to 0.7; 2.4 to 3.6 |
+| No game status, back from a designated absence, 2016 to 2024 | RB/WR/TE 4.4% (12/274); QB 21.7% (15/69) | 2.5 to 7.5; 13.6 to 32.8 |
+| No game status, missed last week undesignated, 2016 to 2024 | RB/WR/TE 36.1% (26/72); QB 85.1% (154/181) | 26.0 to 47.6; 79.2 to 89.5 |
+
+No player at any role played while Out in 2016 to 2024 (1,952/1,952). The last
+row is mostly fill-ins whose starter returned, which the role cannot foresee
+(**Inferred**).
+
+**Derived.** Questionable by last practice and last week's game:
+
+| Last practice | RB/WR/TE, played last week | RB/WR/TE, missed it | RB/WR/TE, either | QB, either |
+|---|---|---|---|---|
+| Did not practice | 45.6% (78/171), 38.3 to 53.1 | 82.6% (19/23), 62.9 to 93.0 | 50.0% (97/194) | 62.5% (10/16) |
+| Limited | 15.7% (91/581), 12.9 to 18.8 | 36.6% (94/257), 30.9 to 42.6 | 22.1% (185/838) | 56.2% (59/105) |
+| Full | 6.2% (7/113), 3.0 to 12.2 | 12.5% (10/80), 6.9 to 21.5 | 8.8% (17/193) | 13.3% (4/30) |
+
+After a Limited practice a QB sat 47.1% (33/70) if he played last week and
+74.3% (26/35) if he missed it. In 2021 to 2024, the seasons of the QB working
+figure, a Questionable QB sat 63.2% (48/76, 51.9 to 73.1) after a limited
+practice or none and 0 of 8 after a full one. Season rates for all four
+positions ran 22.4% to 32.4% in 2017 to 2023, 36.8% in 2024 (57/155) and 28.9%
+in 2025 (37/128), about 4 points of real spread; adding 2016 moves each
+RB/WR/TE cell above by at most 2.6 points.
+
+## 4. Game day
+
+**Derived.** Inactives are recorded from 2019 week 5. Of the Questionable
+regulars who sat from then to 2024, 251 of 263 were inactive or on a reserve
+list, and an active Questionable regular took no offensive snap 1.6% of the
+time (12/753, 0.9 to 2.8). Of all RB/WR/TE sits in that span, 2.4% (21/870)
+were active players without an offensive snap; of QB sits, 42.6% (153/359),
+mostly benchings (**Inferred**) that the inactive list does not show, so the
+game-day 100% in §5 is assumed rather than measured. A lineup check sees no
+inactives for a later kickoff group.
+
+## 5. How much each check removes
+
+**Derived.** Lookup tables fitted on 2016 to 2020 and scored on 2021 to 2024,
+regular QB/RB/WR/TE in Sunday games (9,498 player-weeks, 963 sits). Brier skill
+is the share of a position-only model's Brier score a view removes; knowing the
+inactives is taken as 100%.
+
+| View | Removed | Rebuilt, own cells | RB/WR/TE only |
+|---|---|---|---|
+| Last week's final designation alone | 12.7% | 12.6% | 13.3% |
+| Tuesday, adding whether he played and a bye | 20.3% | 20.0% | 15.2% |
+| Tuesday, adding his share of usual snaps | 26.7% | 24.7% | 20.4% |
+| Tuesday, if this week's early reserve moves were visible (upper bound) | 34.0% | | 29.4% |
+| Friday status and reserve moves (52.9% with moves ignored) | 65.8% | 65.9% | 75.4% |
+| Friday, adding the last practice line | 66.8% | 66.7% | 76.1% |
+| Friday, adding Tuesday's information | 74.2% | 72.6% | 77.3% |
+
+**Derived.** A call that a player more likely than not sits (a table chance of
+0.5 or more) was wrong on Tuesday 35.6% of the time (191 of 537 played), or
+38.8% (232/598) in the rebuild's cells, and on Friday 2.5% (16/638) in both.
+Players with a Tuesday flag (designated last week, missed the game, or under 80%
+of his usual snaps) were 24% of player-weeks and supplied 72.5% of the sits.
+
+**Derived.** Last week's final designation against this week's Friday report,
+regular QB/RB/WR/TE in Sunday games, 2016 to 2024, row percentages (*no status*
+is on the report without a game status):
+
+| Last week | n | Reserve | Out | Doubtful | Questionable | No status | Not listed | Sat |
+|---|---|---|---|---|---|---|---|---|
+| Out | 825 | 3.5 | 48.2 | 4.0 | 24.5 | 17.9 | 1.8 | 65.2% (538/825) |
+| Doubtful | 149 | 3.4 | 16.1 | 17.4 | 40.3 | 20.1 | 2.7 | 51.0% (76/149) |
+| Questionable | 1539 | 1.8 | 6.4 | 1.6 | 31.1 | 32.5 | 26.6 | 18.5% (285/1539) |
+| No status | 3126 | 1.4 | 2.8 | 0.4 | 5.6 | 44.4 | 45.5 | 6.8% (213/3126) |
+| Not listed | 15074 | 0.9 | 2.1 | 0.5 | 4.5 | 8.4 | 83.6 | 6.6% (990/15074) |
+
+The Out row shifted between 2016 to 2020 and 2021 to 2024 (p = 0.004; Out again
+52.5%, then 42.5%), the Questionable row mildly (p = 0.03), the others not.
+
+## 6. What an ESPN tag change could be worth, and the base rate
+
+**Derived.** Sunday regulars who were Out and missed last week's game, by the
+status Friday's report then gave them, 2016 to 2024: moved to Doubtful, all sat
+(RB/WR/TE 25/25, all positions 33/33); moved to Questionable, about a third
+(RB/WR/TE 60/180, and 29/89 in 2021 to 2024; all positions 70/202); cleared to
+no status or unlisted, 2% to 4% (RB/WR/TE 5/137: 3/128 with no status, 2 of 9
+unlisted; 0/62 with no status in 2021 to 2024). QBs are few: moved from Out or
+Doubtful to Questionable, 56.0% sat (14/25, 37.1 to 73.3) in 2017 to 2024,
+against 33.8% (70/207) at RB/WR/TE; cleared after Out, 3 of 25 in 2016 to 2024;
+cleared after any designated absence, 21.7% (15/69, §3).
+
+**Untested.** A Tuesday tag that fully anticipated Friday's report would carry
+the figure for the tag ESPN moves to: about 1.0 from Out to Doubtful, so no
+reduction from §2, about 0.33 to Questionable (QB about 0.56), and 0.02 to 0.04
+to no designation (QB about 0.2). A tag with no information leaves the §2
+figure; §8 is the first measurement of where ESPN's falls between the two. Breece Hall's
+2026 moves, to Doubtful and to Questionable, map to about 1.0 and 0.33. The
+synthesis's single bound of about 0.20 pooled the Questionable and cleared
+groups (35/179 sat, 2021 to 2024) and matches no tag.
+
+**Derived.** The unknown-injury base rate: a regular with no designation last
+week who played 75% or more of his usual snaps sat 3.4% of Sunday games at
+RB/WR/TE (494/14596, 3.1 to 3.7): RB 3.3% (85/2603), WR 3.6% (302/8348), TE
+2.9% (107/3645). QBs sat 4.7% (156/3333, 4.0 to 5.5), and undesignated kickers
+who played, on all game days, 2.2% (96/4296).
+Of the 650 such sits at all positions, 387 (59.5%) showed up by game day as
+Out, Doubtful or a reserve move and 157 (24%) as Questionable players who
+sat. After Friday, an undesignated RB/WR/TE who played last week sat 0.6% (§3),
+or up to 1.5% with late reserve moves (§7).
+
+## 7. Limits
+
+- **Out four or more games in a row.** The synthesis's 75.7% (84/111) sat in an
+  RB/WR/TE table but pooled QBs (28/31) and RB/WR/TE in 2016 to 2020 (45/61).
+  §2 gives RB/WR/TE in 2021 to 2025, a small sample; over 2016 to 2025 RB/WR/TE
+  is 70.0% (56/80).
+- **Friday labels.** Under the synthesis's 2017 to 2024 heading, its Doubtful
+  (165/168) and reserve (239/242) rows were QB/RB/WR/TE in 2016 to 2024, as §3
+  now says. Its illness comparison, a no-practice for illness sitting 20.7%
+  (6/29) against 54.0% (109/202) for any other, covers Questionable regulars at
+  all four positions in 2016 to 2024. Its 35.3% (12/34) for Questionable
+  regulars coming off a reserve list included 2025 (8 rows, 1 sat); without
+  2025 it is 42.3% (11/26), or 40.7% (11/27) rebuilt.
+- **2016 regular status.** nflverse's 2015 weekly roster file repeats one status
+  every week (925 of 6,056 offensive-snap player-weeks fall on rows labelled
+  reserve or departed, against 13 or fewer in 2016, 2019 and 2024), and the role
+  skips reserve-labelled games, so early-2016 roles lose the 2015 games of
+  players who ended 2015 on injured reserve or with another club: 124
+  QB/RB/WR/TE player-weeks change regular status, 111 of them regulars missing
+  here. Rebuilt, most cells move by at most 9 player-weeks and 1.3 points
+  (Friday Out 922 to 930, 2016 Questionable 13.9%, 31/223). The exceptions are
+  Thursday Questionable-and-missed (13/36 against 12/35), illness (7/30 against
+  6/29), and the reserve rows, which gain the most rows at nearly the same rates
+  (PUP 150/158 to 193/203, non-football injury 73/75 to 83/85).
+- **Monday games** get their final report on Saturday (all 2,315 Monday-game
+  regular rows): on Friday a Monday player has practice lines and no status, §3
+  does not apply, and what those lines add to the §2 Monday row is unmeasured.
+- **A return window opening this week** has no figure. The 68.2% (58/85) is for
+  windows already open at last week's game, after at least a week of practice;
+  players without an open window, this case included, sat 95.5% (1072/1122) and
+  4.7% were activated, so 68.2% probably understates how often he sits the week
+  his window opens (**Inferred**).
+- **Reserve moves** are dated by report presence, not transaction time. A move
+  since last week's game counts as a Tuesday sit (if visible, the Tuesday rates
+  would fall 0.4 to 3.6 points); activations before Tuesday are unseen. Friday
+  rows drop anyone on a list by game day who was not on this week's final
+  report (Sunday regulars, 2016 to 2024: 207 never listed that week, 36 listed
+  midweek), right for early-week injured reserve but also dropping late
+  COVID-19-list moves (41 of the never listed, 47 in all) and suspensions.
+  Counting all 133 never-listed undesignated RB/WR/TE regulars who played last
+  week (31 of them COVID-19-list moves; 130 sat) lifts the post-Friday rate
+  from 0.6% (79/14165) to 1.5% (209/14298); outside 2020 and 2021, 0.6% to
+  1.2% (66/11012 to 137/11086), probably near the low end (**Inferred**). The
+  Friday Brier skill in §5 rests on the same optimistic side.
+- **Snap counts.** No source in this project gives the snap shares the
+  reduced-share rows need; without them the Tuesday view removes 20.3%, not
+  26.7% (§5).
+- **The 2020 drop in the Out rate** (RB/WR/TE, normal week: 72.5%, 232/320, in
+  2016 to 2020, which includes the low 2020 season, against 60.4% in 2021 to
+  2025; all positions, any rest: 73.2%, 281/384, in 2016 to 2019 against 58.7%,
+  331/564, in 2020 to 2025) coincides with the shorter injured-reserve minimum
+  of 2020, but the share of missing regulars on injured reserve shows no trend
+  (35% to 60% by season), so its cause is not established.
+- **2025** comes from a different nflverse source without change times, so its
+  Saturday changes cannot be separated; per Sunday club-game it has more Out
+  (0.85 against 0.54 to 0.72), fewer Doubtful (0.05 against 0.08 to 0.16) and
+  more Out players who had practiced (20.4% against 3.8% to 14.8%). Friday rows
+  stop at 2024; Tuesday rows include 2025, which matches 2021 to 2024.
+- **Breece Hall's week 6** was unplayed when the study ran. **Derived** by the
+  verification from another study's stored weekly data: he sat in week 5.
+  **Observed** by the verification: for week 6 ESPN showed him Out with a 0.0
+  projection by Saturday afternoon, October 17, for a game at 1:00 PM EDT on
+  Sunday, October 18, 2026. Only week 5 is an outcome.
+- **Not measured:** practice day by day (one line per week is kept), Saturday
+  downgrades and Sunday-morning news (14 regular records changed after Friday's
+  report, 7 sat; both builds date statuses by the same rule), and injury type
+  at Tuesday. At Friday injury type was explored only: among Questionable
+  regulars, 2016 to 2024, hamstring sat 34.6% (73/211) and knee 20.7% (50/241),
+  with illness above.
+- **Other game days.** Saturday, Friday and Wednesday games and the 2020 to 2021
+  Tuesday games (3,386 player-weeks, 2,919 of them on Saturdays late in the
+  season) have no rows of their own; only the kicker and reserve-list rows,
+  which pool game days, include them. Their final reports, regulars in 2016 to
+  2024, ran like Sunday's: Out 35/35, Doubtful 4/4, Questionable 20.7% (12/58).
+- **Population and precision.** Regulars only; the role cannot foresee a
+  returning starter. Counting any snap moves rates under 2 points, requiring a
+  statistic adds 1 to 8, and inactives sit within 5 except for benched QBs.
+  With more than 20 split tests, a lone p between 0.01 and 0.05, like the
+  Doubtful position split, may be chance; clustering by player widens the
+  intervals by about half a point.
+
+## 8. A first look at ESPN's Tuesday tags, 2026
+
+**Observed.** The projection recorder has kept every change to ESPN's
+`injuryStatus` every five minutes since October 3, 2026, 16:32 UTC. Read at
+the weekly roster pass (Tuesday 12:15 PM ET) and the waiver checks (9:00 PM
+and 2:30 AM) of week 5, with week 6's Thursday game, against nflverse's 2026
+reports and snap counts: 184 regular player-weeks, 18 of whom sat. An
+independent rebuild matched every count.
+
+- At 12:15 PM, 22 of the 24 tags in force had been set on the player's last
+  game day. ESPN re-tagged last week's out players in one batch on Tuesday
+  afternoon, at 2:24 PM in week 5 (25 changes: 18 to Questionable, 4 to
+  Doubtful, 3 cleared) and 1:13 PM in week 6 (26 changes: 25 to
+  Questionable, 1 to Doubtful), so the waiver checks saw tags the noon pass
+  did not. A batch that size and that uniform reads as a reset for the new
+  week rather than news about each player (**Inferred**).
+- **Derived.** As a flag, the tag caught every sit last week's designation
+  caught and five more, players hurt in last week's game whom ESPN had tagged
+  and the report filed before it could not list: tagged 13 of 24 sat, untagged
+  5 of 160; designated 8 of 19, not designated 10 of 165. Ranking players by
+  the chance they sit, the tag scored 0.82 at noon and 0.83 later against 0.77
+  for §2's table (difference +0.05, 95% interval +0.01 to +0.10).
+- **Derived.** The tag's levels did not behave like the final report's: at
+  noon out sat 7 of 15 and questionable 5 of 8. Read at the final report's
+  rates, the tag scored worse than §2's table at noon (Brier 0.085 against
+  0.067) and about the same later (0.064).
+
+One week of games, so every interval is wide; week 6's Sunday and Monday games
+add the next.
+
+The roster-and-pool tool behind `week_targets` takes its figures after the final report from §3, and rough figures before it from §8 and judgement, to be refit on more recorded weeks.

@@ -124,11 +124,15 @@ The initial product does not target multiple end users, multiple owners, or a pu
 
 ### WF-04 — Waiver and free-agent review
 
-1. Establish league scoring, the exact acquisition mode, roster needs,
-   available players, and the applicable resource state.
-2. Evaluate complete add/drop pairs using current ESPN projections,
-   league-relative replacement value, scarcity, coverage, contingent value,
-   legal availability, and approved deterministic calculations.
+The `acquisition` skill will carry this workflow. It is the last part of the
+weekly roster pass (WF-07) and also runs on its own, for an owner request.
+
+1. Establish league scoring, the exact acquisition mode, the roster, and the
+   applicable resource state.
+2. Take the target roster as an acquire list, a drop list ordered from most to
+   least expendable, and the ranked runners-up. The wanted set is settled
+   before anyone is paired; a claim is a complete add/drop pair, never an add
+   in isolation.
 3. Apply exactly the relevant branch:
    - FAB policy for a budget-governed claim;
    - waiver-order policy for a priority-governed claim, after resolving whether
@@ -136,18 +140,47 @@ The initial product does not target multiple end users, multiple owners, or a pu
      claimants to last;
    - continuous-waiver timing where configured; or
    - immediate-free-agent policy for an immediate add.
-4. Construct a coherent portfolio of targets, pair-specific drops, fallbacks,
-   and conditional claims. For FAB, distinguish private ceiling, plausible
-   market range, and recommended bid.
-5. Submit only under the autonomy/approval policy and after current-state
-   validation; verify the actual processed result and replan when it differs.
-   Claim submission carries no race, so submit on decision rather than near
-   the processing window.
-6. Where action may be warranted in the window after processing — a fallback
-   if a claim fails, or a deliberate wait on a player expected to clear —
-   ask the owner to approve it for later alongside the claims themselves, and
-   record the approval (§5.6). The turn after processing acts on it against the
-   state the run left.
+   For FAB, distinguish private ceiling, plausible market range, and
+   recommended bid.
+4. The deterministic claim tool (§5.4) builds the claims: each lineup need
+   from the roster-and-pool solve, its target then his fallbacks, all giving
+   up the same player so one lands at most; each bench pickup giving up
+   whoever is least valuable when his turn comes, filed only as far as the
+   claims ahead could have spent the drops before; a drop locked before the
+   run skipped. Past 20 claims the lower bench drops go first, which change
+   only who leaves, then the deepest fallbacks. The claims are for the next
+   run alone: a player clearing at a later run, or whose game kicks off
+   before it, is left for a later pass. A free agent among the targets and
+   bench pickups is added rather than claimed, asked for with the claims and
+   made before they are filed.
+5. The tool's order tries the needs, most valuable first, then the bench
+   pickups. The agent changes it only for a reason it states, such as a
+   contested player tried first or a need split so its fallbacks wait behind
+   another need's first choice. A team ahead in the order can only make a
+   claim moot; the order protects against the teams below and the teams that
+   win earlier in the same run, because a win sends a team to last at once.
+   Once anything is worth claiming, claim everything wanted: a win costs
+   position only for what is left of the period the order covers.
+6. Settle what the claim tool reports as a problem before asking, such as an
+   ineligible player in injured reserve, which fails every claim.
+7. Submit only under the autonomy/approval policy and after current-state
+   validation. Claim submission carries no race, so submit on decision rather
+   than near the processing window. The agent compares the claims pending at
+   ESPN with the list, asks about any it did not plan, and edits them to
+   match or cancels them all and files the list afresh, then reads them back. Reordering claims the owner already
+   approved needs no approval (§5.6); a different player is a new claim and
+   does.
+8. The claims pending at ESPN are the plan's only persisted state. Every run
+   compares a fresh result with them and stays quiet when they match, treating
+   a reorder among near-equal claims as the same conclusion.
+9. The `waiver_results` skill will carry the check after each run. While the
+   plan for after a run is still recorded, read the result once the run has
+   processed, fill any chain that came up empty with a free-agent add while
+   the pool is first come, first served, and carry out the follow-ups the
+   owner approved for after the run, recorded as approvals for later (§5.6):
+   moving a stash to injured reserve, adding a placeholder, re-pointing a
+   pending claim. Report each write made on an approval, and otherwise speak
+   only when the outcome differs from the plan's expected branch.
 
 ### WF-05 — Trade search
 
@@ -210,11 +243,82 @@ The initial product does not target multiple end users, multiple owners, or a pu
 
 ### WF-07 — Weekly plan
 
-The day after a week's last game, look at the weeks ahead: byes, the playoff
-picture, key matchups, and the trade deadline. Then review the roster, work
-out the claims for the next waiver run, and look for trades worth offering.
-It runs as a scheduled job with no skill of its own, and keeps no plan for a
-later turn to check.
+The `weekly_roster` skill will carry the weekly roster pass: build the best
+roster from the players the team can get, then file the claims for it. It runs
+unattended at the weekly plan job, the day after the week's last game, while
+the next run's claims can still be filed, and the same way at both checks
+before each waiver run (§5.8); the owner can run the whole pass or any part of
+it. Trades are outside it.
+
+1. Week targets (below), including the kicker and D/ST streams.
+2. Bench review (below), over the slots week targets leaves.
+3. Combine the two into one target roster: this week's lineup first, then the
+   bench, with the cost of displacing a bench player taken as the chance he is
+   gone when wanted back times his value.
+4. Acquisition (WF-04) turns the target roster into claims.
+5. One message: the lineup the plan produces, seat by seat, with the doubts
+   that matter and each target's fallbacks; the bench list with its cutoff; the claims,
+   with the close calls flagged and why; the plan for after the run; and when
+   it will check again. One approval covers the claims and the plan for after
+   the run.
+
+#### Week targets
+
+The `week_targets` skill will find who the team needs rostered for the best
+projected lineup this week.
+
+- Solve the best lineup from the roster and the available pool with the
+  deterministic roster-and-pool tool (§5.4). Every player in it the team does
+  not have is required, however small his gain: this week's projected points
+  come first, and calling one unnecessary is an explicit decision, never a
+  silent one. Each comes with his fallbacks in order, ending at a player the
+  team already has, after four, or where nobody could take the seat, and they
+  become his claim chain.
+- A player ESPN still projects who carries a designation, or missed his
+  club's last game, gets a chance of sitting from his designation, the final
+  report's timing and whether he missed last week. One at least as likely to
+  sit as to play is held out of the lineup and the rest count as playing;
+  holding a player out never hides a player the week would need. The
+  doubtful players that matter are listed with their chances, and the agent
+  marks a call close where the news says more than the designation.
+- Kicker and D/ST are streamed. ESPN's order among a week's startable kickers
+  carries almost no information, so the best projected kicker is taken when
+  the claim rides free, and a kicker's bye is handled by a swap through the
+  chain rather than by holding a second kicker. D/ST streams on the weekly
+  projection, which does separate defenses. Neither holds a bench slot; a
+  defense held for a later week is a planned start, judged week by week
+  against the best stream.
+- This week's figures answer this week only.
+
+#### Bench review
+
+The `bench_review` skill will fill the bench slots week targets leaves.
+
+- Injured reserve comes first: activate a player whose designation has
+  cleared, move an eligible player into an empty slot, and fill an empty slot
+  with the best eligible player by future value. The player in the slot is
+  ranked with the bench by his later weeks, and ESPN's first projected week is
+  his expected return.
+- The team's players and the available pool are ranked together by gap per
+  game to the league's starter line, over the weeks each is projected to play
+  (ADR 0099). QB and TE compete on the same scale.
+- Beside it stands the lineup points a candidate adds to this roster over the
+  next few weeks, read from the weekly projections. A bye covered or a standout week next week, for a player a
+  few places below the cutoff, earns the last slot; a tenth of a point two
+  weeks out, for a player about ten places below it, does not; between them is
+  the agent's call. A bye many weeks away is not a reason to hold, since the
+  bench is judged again every week.
+- The cost of giving up a bench player is the chance he is gone when wanted
+  back times his value. Equals still available make it small; a player
+  separated from his position's pool makes it larger.
+- A one-week rental is valued on this week's lineup gain, competes only with
+  other rentals, and goes when the starter returns.
+- Holds the owner stated or agreed come from `USER.md` with their reason and
+  end condition (§5.4.4). They are priced when they block a move and retired
+  once their condition is met.
+- The output is one list of the team's players and the pool, sorted by the
+  bench measure, with the cutoff and each slot's purpose. The agent makes the
+  close calls itself and flags them in the plan.
 
 ### WF-08 — League event review
 
@@ -689,8 +793,16 @@ The deterministic engine must support, progressively:
   over a bounded week horizon;
 - coverage-horizon and bye/absence calculations;
 - complete add/drop and roster-change simulation;
+- the best lineup reachable from the roster and the available pool this week,
+  with availability exclusions every lineup scorer shares, giving the players
+  it needs from the pool, what each adds, and who to fall back on for each;
 - waiver order model resolution, current league-wide order, resulting position
-  after a successful claim, and computable need signals for the teams ahead;
+  after a successful claim, and computable need signals for the teams that
+  can take a player before a claim executes: those below in the order and
+  those that win earlier in the same run;
+- claim compilation: from the week's lineup needs, a drop order and the bench
+  pickups, the ordered claim list for the next waiver run, with fallbacks
+  chained through shared drops and cut to 20 claims;
 - FAB budget/history context and model-selected ceiling enforcement;
 - roster-surplus and trade analysis;
 - bounded trade-package generation;
@@ -1111,6 +1223,21 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   current evidence. `USER.md` holds owner preferences, player and team
   priorities, and league conventions ESPN does not model. `MEMORY.md` holds
   manager tendencies, tentative inference, and low-stakes recollection.
+- `USER.md` holds only what the strategy and the skills do not already say. A
+  directive that restates them is not stored; one that departs from them names
+  the line it departs from, and a conflict between them is put to the owner. A
+  directive tied to a player, a week, or a situation carries a checkable end
+  condition, a date or a statement about league state, and is retired once
+  that condition is met. Evaluation methods the owner teaches belong in the
+  skills and strategy, where every installation gets them, not in one
+  installation's directives.
+- A hold is remembered in `USER.md` when the owner states it, or agrees to one
+  the agent worked out: the player, the reason, and the end condition, such as
+  "while the top TE tier is still clearly separated". The skills price a hold
+  when it blocks a move and retire it when its condition is met, and its reason
+  decides whether it also covers trades. Nothing proposes holds; this is
+  memory only, and it is not a filter over the pool, since every hold it
+  blocks a move for is priced and said.
 - Neither file may restate a fact ESPN supplies. Trade
   deadline, roster limits, waiver type, scoring, and FAAB budget arrive as
   authoritative league state; storing them in memory creates a stale duplicate
@@ -1171,10 +1298,15 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   important rationale must be present in repository-controlled persistent
   context. Complete repeatable procedures and workflow-specific strategy must
   be supplied automatically by the invoked skill.
-- Initial named workflows must include `audit_lineup`, `waiver_review`,
+- Initial named workflows must include `audit_lineup`, `weekly_roster`,
+  `week_targets`, `bench_review`, `acquisition`, `waiver_results`,
   `find_trades`, `evaluate_trade`, `league_event_review`, and `owner_setup`.
   Underscores are required because the Telegram command surface rejects
   hyphens.
+- A skill run inside another returns its findings to it rather than messaging
+  the owner, and the outer skill owns the message and any approval it asks for.
+  `weekly_roster` composes `week_targets`, `bench_review`, and `acquisition`,
+  each of which also runs on its own.
 - Each skill must declare whether it is user-invocable.
   `league_event_review` and `scheduled_jobs` are not: the first consumes an
   event message and the second is internal. Both remain invocable by the
@@ -1275,7 +1407,7 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 
 - Reads, analysis, and notifications may occur autonomously.
 - During early live-write integration/testing, all autonomous writes may be disabled.
-- The repository commits the default stance every installation starts from (ADR 0101). The only writes it makes without asking are those the product carries itself: replacing the draft board (ADR 0051), withdrawing an approved trade offer at the point named when it was approved, and the disclosed deadline default below. Anything further is granted by the owner, per installation.
+- The repository commits the default stance every installation starts from (ADR 0101). The only writes it makes without asking are those the product carries itself: replacing the draft board (ADR 0051), withdrawing an approved trade offer at the point named when it was approved, reordering waiver claims the owner already approved (ADR 0108), and the disclosed deadline default below. Anything further is granted by the owner, per installation.
 - Every other write requires the owner's approval, given in conversation for the action in front of them or recorded earlier as described below.
 - The agent must describe the proposed action concretely, including affected players/slots or transaction and FAAB amount where applicable.
 - A clear typed response or Telegram approval button may be treated as approval when the agent judges that it clearly refers to the proposed action.
@@ -1491,8 +1623,15 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
   time-sensitive work. Any work with real
   timing requirements must become a baseline purpose with derived timing
   rather than tick logic.
-- The weekly plan must not reconcile owned jobs or ensure its
-  own next run. It is one reconciled baseline job.
+- The weekly plan job runs the weekly roster pass (WF-07). It must not
+  reconcile owned jobs or ensure its own next run. It is one reconciled
+  baseline job.
+- Both checks before a waiver run, in the evening and shortly before
+  processing, run the same weekly roster pass: compare a fresh result with the
+  claims pending at ESPN, put approved claims in a better order (§5.6), go
+  ahead with a change an approval covers, ask about anything else, and change
+  nothing when no answer comes. The check after a run runs `waiver_results`
+  (WF-04 step 9).
 - Owner setup must complete by invoking the tick's own
   reconciliation procedure rather than a setup-specific variant, so that one
   implementation serves both paths and a fresh installation leaves setup with
