@@ -20,6 +20,13 @@ yet, so a statement here says what the model is to do, not what it does now.
   move during a season are plain rules in a simulation. The run count is the
   dial between accuracy and time. An exact team-by-team tally exists and could
   check the simulation late in the season.
+- Simulate as realistically as changes the answers. A decision made inside the
+  simulation, by any team in any later week, uses a fast rule rather than the
+  model itself, since asking the model would recurse; only the decision being
+  made now is judged by comparing title odds. A rule also stands in where
+  simulating a detail exactly costs more time than its effect on the answers is
+  worth. Each shortcut is checked: the run with nothing fixed should match the
+  best fixed run, and a fuller run shows what a cost shortcut changes.
 - Deterministic: a fixed seed, so the same inputs give the same outputs.
 - Moves are compared on shared draws, so the difference between two outputs is
   the move and not luck.
