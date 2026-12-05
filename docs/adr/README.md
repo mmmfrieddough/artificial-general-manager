@@ -122,7 +122,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0106](0106-estimates-of-espns-coming-figure.md) | Where ESPN's projection will land may be estimated for a change of role and for a branch ESPN has not priced; a competing forecast of the player stays prohibited | Accepted |
 | [0109](0109-the-http-librarys-own-user-agent.md) | Every ESPN and NFL.com read sends the HTTP library's own `User-Agent` | Accepted; amends ADR 0023 and ADR 0093 |
 | [0110](0110-reference-at-the-end-of-the-system-prompt.md) | The current fantasy reference sits at the end of the system prompt | Accepted; amends ADR 0012 and ADR 0075 |
-| [0111](0111-season-odds-count-a-missing-projection-as-zero.md) | The season odds count a missing projection as zero | Accepted; amends ADR 0011 |
+| [0111](0111-a-projection-espn-does-not-publish-is-zero.md) | A projection ESPN does not publish is zero | Accepted; amends ADR 0011 |
 | [0112](0112-trade-jobs-bounded-by-the-deadline.md) | The trade deadline bounds the trade search and gets a search of its own | Accepted; amends ADR 0082 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

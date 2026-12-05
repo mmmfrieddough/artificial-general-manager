@@ -20,11 +20,11 @@ Run it when the owner asks, when a lineup check comes due, and whenever somethin
 
    A seat no eligible body is left for has no lineup answer at all. Say the seat is unfillable, and say whether it is worth an acquisition.
 
-3. Where the only body left for a seat is somebody ESPN publishes no projection for, the optimizer will leave that seat empty rather than seat a player it cannot compare against. Ask for the lineup that requires him, and say he is there because nothing else could go there rather than implying a comparison you did not make. Where instead he holds or could take a seat somebody else could also take, that is the finding: say the lineup is the best the published figures support rather than an optimum.
+3. A player ESPN publishes no projection for counts as zero, so the optimizer never starts him and leaves a seat empty rather than seat him. Where he is the only body left for a seat, ask for the lineup that requires him, which costs nothing, and say he is there because nothing else could go there.
 
 4. A negative projection is the rare case where an empty seat is the better answer. A low positive number still beats zero, and do not bench a player projected to score in order to clinch a matchup. A change worth no points is still worth making where it keeps a seat swappable for longer.
 
-5. Price the lineup you would field without each selected player who might not play, in one call alongside the optimum it prices against and any lineup the owner has directed. That is what says whether the doubt matters: where the replacement costs almost nothing, the decision is nearly free and does not need watching, and where the replacement is himself unprojected the comparison comes back unpriced rather than free.
+5. Price the lineup you would field without each selected player who might not play, in one call alongside the optimum it prices against and any lineup the owner has directed. That is what says whether the doubt matters: where the replacement costs almost nothing, the decision is nearly free and does not need watching.
 
    His deadline is the earlier of his own lock and the last lock at which the replacement could still be seated. The second is usually the earlier, and missing it is how a fallback quietly becomes unusable while the player it covers is still unresolved, so settle him at the lineup check ahead of that lock rather than his own.
 
@@ -48,4 +48,4 @@ Yours is whether a missing or aging number is material here, what the smallest u
 
 A lineup carries a deadline the owner can still act on, which is what makes a run with a change to make loud. A run that finds the lineup already correct and nothing unresolved says none of this.
 
-What a finished run has to say: the league and the scoring period; the lineup as it stands and the one you recommend, seat by seat; the actionable total and the gain, with the locked contribution kept separate and any figure withheld named as withheld; the constraints that forced a placement; every unresolved starter with his fallback and the time to look again; any seat that cannot be filled; the deadline; the cost of any departure the owner directed; and whether the change was approved, applied, and verified.
+What a finished run has to say: the league and the scoring period; the lineup as it stands and the one you recommend, seat by seat; the actionable total and the gain, with the locked contribution kept separate; the constraints that forced a placement; every unresolved starter with his fallback and the time to look again; any seat that cannot be filled; the deadline; the cost of any departure the owner directed; and whether the change was approved, applied, and verified.

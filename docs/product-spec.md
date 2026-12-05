@@ -558,10 +558,9 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   ad hoc agent adjustments improve it consistently, and adjustment risks
   double-counting information ESPN already incorporated.
 - Hard eligibility, availability, roster, schedule, lock,
-  and source-health facts may make a projection unusable. A missing projection
-  is unknown, not zero, and must not be replaced with an agent-created
-  forecast. The season odds are the exception (ADR 0111): they count a player
-  ESPN projects nothing for as scoring nothing.
+  and source-health facts may make a projection unusable. A projection ESPN
+  does not publish is zero (ADR 0111), and must not be replaced with an
+  agent-created forecast.
 - What the agent may estimate is where ESPN's own projection will land, never
   what a player will score: after a played game ESPN has not yet worked into
   later weeks (ADR 0097), and for a change of role ESPN has not yet priced,

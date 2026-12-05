@@ -113,7 +113,7 @@ class ChangeOutcome:
 
     gain: float | None
     """What the transaction is worth against taking no action, and nothing
-    where either lineup holds a seat ESPN publishes no figure for."""
+    where the transaction is not legal to begin with."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,11 +269,7 @@ def simulate_roster_change(
                 name=change.name,
                 check=check,
                 lineup=lineup,
-                gain=(
-                    None
-                    if lineup.total_points is None or current.total_points is None
-                    else lineup.total_points - current.total_points
-                ),
+                gain=lineup.total_points - current.total_points,
             )
         )
     return RosterChangeComparison(current=current, changes=tuple(outcomes))

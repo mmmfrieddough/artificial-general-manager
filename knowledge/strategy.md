@@ -49,7 +49,7 @@ The line runs between a claim about the player and a claim about ESPN. "ESPN pro
 None of this makes ESPN infallible:
 
 - hard legality, availability, schedule, roster, eligibility, and lock facts can make a projected player infeasible;
-- missing is unknown, not zero;
+- a week ESPN publishes no projection for counts as zero, yet a player it withdrew one for may still play, which is a chance that ESPN's figure changes;
 - apparent projection lag and degraded source health are exposed rather than smoothed over; and
 - role or status evidence may support contingent roster value without changing projected points.
 

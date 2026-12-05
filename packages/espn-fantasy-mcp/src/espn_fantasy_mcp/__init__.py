@@ -1903,11 +1903,11 @@ def build_server(
         nobody filled is a row whose `player_id` is null; it scored nothing.
 
         `projected_points` on a row is ESPN's pregame projection for him that
-        week, and `points` what he scored in it, so far while his game is
-        played. A bench player's points are what he would have added had he
-        started. **Either is null where ESPN holds no figure, which is
-        unknown, never zero**: before his game, in his team's bye week, in a
-        week he did not play, and where ESPN projected nothing for him.
+        week, null where ESPN projected nothing for him, which counts as zero.
+        `points` is what he scored in it, so far while his game is played, and
+        a bench player's points are what he would have added had he started.
+        **A null `points` is unknown, never zero**: before his game, in his
+        team's bye week, and in a week he did not play.
 
         `freshness` reads as `espn_find_players` describes it, and is null on a
         seat nobody filled.
@@ -2563,8 +2563,7 @@ def build_server(
 
         `projected_points` is ESPN's pregame projection for `week` under this
         league's scoring, which it does not revise as games are played. It is
-        the only forecast there is: where it is absent nothing may stand in
-        for it.
+        the only forecast there is, and where it is absent it counts as zero.
         `rest_of_season` runs from the week the league is on to its final
         scoring period and no further, and reads each week against his
         position's line: the projection of the last player there who would
@@ -2591,8 +2590,10 @@ def build_server(
         `percent_owned` is the share of all ESPN leagues rostering him: who the
         market rates, not a forecast.
 
-        **A figure of null is unknown, never zero.** A total can be negative,
-        and each is ESPN's central estimate with no spread published beside it.
+        **A null `projected_points` is ESPN projecting nothing, which counts
+        as zero, and a null rest-of-season figure is a player with no games to
+        read it over.** A total can be negative, and each is ESPN's central
+        estimate with no spread published beside it.
 
         `injury` is ESPN's designation, absent on every defence and on players
         it publishes none for, which is unknown rather than available.
@@ -2831,9 +2832,8 @@ def build_server(
         `projections` maps each week named to ESPN's pregame projection for
         it under this league's scoring, or to `bye` in the week his NFL team
         does not play. Null is a week ESPN holds no projection for, usually
-        one it expects him to miss, which is unknown and never zero, and
-        nothing may stand in for it. A defence's bye reads `bye` too, although
-        ESPN publishes a projection for it that week.
+        one it expects him to miss, which counts as zero. A defence's bye reads
+        `bye` too, although ESPN publishes a projection for it that week.
 
         `freshness` maps each week named to how `espn_find_players` describes
         it for that week's projection. `rest_of_season` and

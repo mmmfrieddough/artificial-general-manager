@@ -478,15 +478,15 @@ def test_a_starter_ruled_out_during_his_game_adds_no_spread() -> None:
     assert spread(yours, roster(2), live(1.7, 0.0), played=0.2) == 0.0
 
 
+def test_a_starter_espn_publishes_no_projection_for_counts_zero() -> None:
+    yours = roster(1, starter(1, RB, position_id=ESPN_RB, club=MIAMI, projection=None))
+
+    assert spread(yours, roster(2), live(0.0, 0.0)) == 0.0
+
+
 @pytest.mark.parametrize(
     ("yours", "matchup", "played"),
     [
-        # ESPN publishes no projection for a starter whose club plays.
-        (
-            roster(1, starter(1, RB, position_id=ESPN_RB, club=MIAMI, projection=None)),
-            live(0.0, 0.0),
-            {401: 0.0},
-        ),
         # ESPN serves no live projection for one side.
         (
             roster(1, starter(1, RB, position_id=ESPN_RB, club=MIAMI, projection=9)),

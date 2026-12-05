@@ -41,19 +41,13 @@ class TeamScore:
 
 def lineup_score(weeks: Iterable[Iterable[Starter]]) -> TeamScore:
     """A team's score over a matchup period, from its starters in each week of
-    it. Weeks miss independently of one another.
-
-    A starter projected for nothing adds no spread: ESPN projects nothing for a
-    player with no game or one it does not expect to play.
-    """
+    it. Weeks miss independently of one another."""
     means: list[float] = []
     variances: list[float] = []
     for week in weeks:
         starters = list(week)
         means.append(projected_points(starters))
-        spread = lineup_spread(
-            starter for starter in starters if starter.projection > 0
-        )
+        spread = lineup_spread(starters)
         variances.append(spread * spread)
     return TeamScore(mean=fsum(means), spread=sqrt(fsum(variances)))
 

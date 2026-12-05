@@ -52,9 +52,8 @@ yet, so a statement here says what the model is to do, not what it does now.
   designation and the injury report.
 - The output lists every player valued at 0 for lack of a projection and every
   player being branched.
-- ADR 0111 records this as the model's exception to the rule that a missing
-  projection is unknown rather than zero, which still governs the agent's own
-  reasoning and the lineup tools.
+- ADR 0111 records that a projection ESPN does not publish is zero, here and
+  everywhere else.
 
 ## Behavior
 
