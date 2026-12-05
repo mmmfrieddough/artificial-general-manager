@@ -1,6 +1,6 @@
 # How ESPN Projections Move, and What Predicts a Breakout
 
-**Research date:** October 3, 2026.
+**Research dates:** October 3, 2026, and October 26, 2026 (§8).
 **Status:** Dated observation. Not a specification, and it authorizes no
 feature. Nothing here adjusts ESPN's projection.
 **Method:** The September 29, 2026 reads of seasons 2018 to 2025 that
@@ -10,12 +10,14 @@ remaining week's projection. Eight analyses ran independently on shared tables,
 and each analysis's headlines were re-derived from scratch by a separate check;
 where the two differ, the check's figure is used. A final pass reconciled the
 analyses and added the comparisons in §5's second table, §6 and §7, which were
-not independently re-derived.
+not independently re-derived. §8 comes from the log of `tools/projection-recorder`
+for October 3 to 26, 2026, and was not independently re-derived.
 
 **Scope:** How much ESPN's weekly projection moves through a season, how the
-top of the board turns over, how ESPN updates after a game, and whether
-anything known at the time predicts that a player below starter level will
-become a starter. The question behind it is which bench players to hold for
+top of the board turns over, how ESPN updates after a game, how far a week
+several weeks out moves before it is played and what its matchup adjustment
+follows, and whether anything known at the time predicts that a player below
+starter level will become a starter. The question behind it is which bench players to hold for
 upside. How far a weekly projection misses, and how it compares with other
 forecasts, is in `espn-projection-accuracy.md`.
 
@@ -283,10 +285,88 @@ worth about 16 points above the line over the rest of the season for an RB and
 8 for a WR, in the weeks a projection-led lineup starts him; a miss is worth
 about nothing.
 
-## 8. Limits
+## 8. How weeks still to come move, October 2026
+
+**Observed.** From October 3, 2026, 12:15 PM EDT, the projection recorder
+stores every QB, RB, WR and TE projection for each week from the current one
+to week 18 whenever it changes, polling every five minutes, so the projection
+any week carried at any moment can be rebuilt. Before that it held the current
+week and the next few only. Results for weeks 3 to 7 come from the
+`kona_player_info` read with `filterIds`, which returns every week's line for
+the players named where a read without it returned lines for the latest weeks
+only.
+
+**Definitions.** At a given moment, a player's **level** is the mean of his
+projections over the remaining weeks through 17 in which he is projected, and a
+week's **tilt** is that week's projection minus the level. Players with a level
+of 5 or more and a projection in at least six of those weeks are counted. The
+**kickoff** projection is the last one stored before his team's game began.
+
+**Derived.** Weeks 5 to 7, read at noon on the Wednesday one to three weeks
+before, or on Saturday October 3 for the first reads, against the kickoff
+projection and the result:
+
+| Weeks ahead | Player-weeks | Dropped to nothing by kickoff | Median move to kickoff | Moved more than 2 points | Tilt kept at kickoff | Mean miss of the early projection | Of the early level alone | Of the kickoff projection |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 538 | 11% | 0.75 (7%) | 14% | 0.83 | 5.80 | 5.82 | 5.77 |
+| 2 | 350 | 15% | 1.15 (10%) | 28% | 0.75 | 5.63 | 5.62 | 5.54 |
+| 3 | 176 | 16% | 1.43 (11%) | 32% | 0.70 | 5.66 | 5.65 | 5.67 |
+
+"Tilt kept" is the slope of the kickoff tilt on the early one. The early tilt
+averaged under a point (root mean square 0.82 to 0.89). The misses count only
+players who played: 470, 290 and 138. Over these three weeks, a player's level
+with no matchup in it missed by as little as his projection for the week.
+
+**Derived.** Weeks 15 to 17 between Wednesday-noon reads, and to the evening of
+October 26, after that weekend's update:
+
+| Interval | Player-weeks | Dropped to nothing | Median move | More than 1 point | More than 2 points | Move from the level (root mean square) | From the tilt | Tilt kept |
+|---|---|---|---|---|---|---|---|---|
+| Oct 3 to 7 | 627 | 6 | 0.62 (5%) | 32% | 6% | 0.99 | 0.28 | 0.94 |
+| Oct 7 to 14 | 621 | 12 | 0.61 (5%) | 30% | 6% | 0.97 | 0.35 | 1.07 |
+| Oct 14 to 21 | 624 | 21 | 0.59 (5%) | 32% | 11% | 1.14 | 0.28 | 1.02 |
+| Oct 21 to 26 | 645 | 3 | 0.60 (6%) | 33% | 8% | 1.08 | 0.36 | 0.87 |
+| Oct 3 to 26 | 627 | 42 | 1.35 (11%) | 61% | 31% | 1.90 | 0.50 | 1.01 |
+
+A far week moves with the player's level, not with its matchup. The weekly
+moves mostly add up rather than cancel: the four intervals' moves would give a
+root mean square of 2.20 points over the whole period if independent, and it
+was 1.96. **Inferred:** with about seven weekly updates between late October and
+week 15, a week 15 to 17 projection read in late October typically moves 2.5 to
+3 points before kickoff, besides the players dropped to nothing.
+
+**Derived.** What the tilt follows. Each player-week's tilt, as a share of his
+level, was regressed on his opponent's fantasy points allowed per game to the
+player's position in 2025, from that season's results, and in 2026 to date,
+from the `positionAgainstOpponent` averages the recorder stores
+(`espn-read-capability-matrix.md` §11.3), each standardized across the 32 teams
+by position, and on whether he was at home:
+
+| Read | Weeks | Player-weeks | Tilt standard deviation | R² 2025 alone | 2026 alone | Both and home | Per standard deviation: 2025, 2026, home |
+|---|---|---|---|---|---|---|---|
+| Oct 7 | current | 176 | 9.7% | 0.00 | 0.02 | 0.02 | +0.1%, +1.3%, +0.1% |
+| Oct 7 | next | 169 | 8.5% | 0.04 | 0.03 | 0.15 | +1.3%, +1.3%, +4.9% |
+| Oct 7 | 4 to 6 ahead | 537 | 5.3% | 0.09 | 0.14 | 0.23 | +1.3%, +1.9%, +1.8% |
+| Oct 7 | 13 to 17 | 995 | 5.4% | 0.09 | 0.17 | 0.27 | +1.4%, +2.0%, +2.1% |
+| Oct 21 | current | 179 | 6.9% | 0.11 | 0.17 | 0.24 | +1.7%, +2.7%, +1.4% |
+| Oct 21 | next | 187 | 6.2% | 0.08 | 0.27 | 0.34 | +1.3%, +3.1%, +2.5% |
+| Oct 21 | 4 to 6 ahead | 580 | 6.3% | 0.07 | 0.26 | 0.32 | +1.0%, +3.0%, +2.3% |
+| Oct 21 | 13 to 17 | 1,040 | 6.3% | 0.07 | 0.25 | 0.32 | +1.3%, +2.9%, +2.4% |
+
+The two seasons' figures are close to independent (correlation 0.04 to 0.33
+by position), so the test separates them. Even weeks 13 to 17 follow this
+season's opponent figures more than last season's, more so as the season goes
+on, and about two thirds of the tilt is not explained by either or by home
+field. **Inferred:** a far week's tilt holds steady because season-to-date
+averages move slowly, and a near week's tilt moves for reasons other than the
+opponent's record, such as injuries announced that week.
+
+## 9. Limits
 
 - ESPN's past rest-of-season figures were not stored, so §5 is measured
   against the next-game projection and §6 rests on one 2026 read.
+- §8 rests on one season: three played weeks, at most three weeks ahead, and
+  four weekly updates of weeks 15 to 17. Its late-season figure is extrapolated.
 - No league rosters: whether a player was available, and whether holding him
   beat claiming him once his projection rose, is not measured.
 - Several effects are smaller in recent seasons: the preseason starter set in
