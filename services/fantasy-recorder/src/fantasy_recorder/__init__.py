@@ -17,7 +17,6 @@ from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 from espn_fantasy import (
-    LAST_PROJECTED_WEEK,
     ProjectionLine,
     read_positional_ratings,
     read_season_state,
@@ -39,8 +38,6 @@ from fantasy_state.projection_history import Line
 from fantasy_telemetry import configure, log_file
 
 SERVICE = "fantasy-recorder"
-
-RATED_WEEKS = 4
 
 _logger = logging.getLogger(__name__)
 
@@ -123,7 +120,7 @@ async def _poll(
     )
     try:
         ratings_changed = await _record_ratings(
-            member_reads, history, season=season, first=state.scoring_period, at=at
+            member_reads, history, season=season, week=state.scoring_period, at=at
         )
     except (EspnTransportError, NotConfigured) as failure:
         _logger.warning("ratings unread", extra={"detail": repr(failure)})
@@ -146,10 +143,11 @@ async def _record_ratings(
     history: SqliteProjectionHistory,
     *,
     season: int,
-    first: int,
+    week: int,
     at: float,
-) -> int | None:
-    """How many weeks' ratings changed, and nothing where none were read."""
+) -> bool | None:
+    """Whether the ratings changed, and nothing where none were read. ESPN
+    answers the same ratings whichever week is asked for, so one is read."""
     league = bound_league()
     if league is None:
         return None
@@ -157,19 +155,12 @@ async def _record_ratings(
         read_credentials()
     except NotConfigured:
         return None
-    changed = 0
-    for week in range(first, min(first + RATED_WEEKS, LAST_PROJECTED_WEEK + 1)):
-        ratings = await read_positional_ratings(
-            member_reads, season=season, league_id=league.league_id, scoring_period=week
-        )
-        if history.record_ratings(
-            season=season,
-            scoring_period=week,
-            ratings=_canonical(ratings),
-            at=at,
-        ):
-            changed += 1
-    return changed
+    ratings = await read_positional_ratings(
+        member_reads, season=season, league_id=league.league_id, scoring_period=week
+    )
+    return history.record_ratings(
+        season=season, scoring_period=week, ratings=_canonical(ratings), at=at
+    )
 
 
 def _stored(lines: Mapping[int, ProjectionLine]) -> dict[int, Line]:

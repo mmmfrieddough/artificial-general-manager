@@ -69,6 +69,15 @@ MIGRATIONS = (
             ON projections (season, player_id, scoring_period, seen_at)
         """,
         "CREATE INDEX statuses_player ON statuses (season, player_id, seen_at)",
+        # The ratings are a read of their own, which can fail while the
+        # template's succeeds, so `polls` does not vouch for them.
+        """
+        CREATE TABLE ratings_polls (
+            polled_at      REAL NOT NULL,
+            season         INTEGER NOT NULL,
+            scoring_period INTEGER NOT NULL
+        )
+        """,
         "CREATE INDEX polls_season ON polls (season, polled_at)",
     ),
 )
@@ -200,16 +209,26 @@ class SqliteProjectionHistory:
     def record_ratings(
         self, *, season: int, scoring_period: int, ratings: str, at: float
     ) -> bool:
+        """Keep the read, and the ratings where they differ from the last kept,
+        returning whether they did."""
         self._load()
-        if self._ratings.get((season, scoring_period)) == ratings:
-            return False
-        self._connection.execute(
-            "INSERT INTO ratings (seen_at, season, scoring_period, ratings)"
-            " VALUES (?, ?, ?, ?)",
-            (at, season, scoring_period, ratings),
-        )
-        self._ratings[(season, scoring_period)] = ratings
-        return True
+        changed = self._ratings.get((season, scoring_period)) != ratings
+        with self._connection:
+            self._connection.execute("BEGIN")
+            if changed:
+                self._connection.execute(
+                    "INSERT INTO ratings (seen_at, season, scoring_period, ratings)"
+                    " VALUES (?, ?, ?, ?)",
+                    (at, season, scoring_period, ratings),
+                )
+            self._connection.execute(
+                "INSERT INTO ratings_polls (polled_at, season, scoring_period)"
+                " VALUES (?, ?, ?)",
+                (at, season, scoring_period),
+            )
+        if changed:
+            self._ratings[(season, scoring_period)] = ratings
+        return changed
 
     def projection_changes(
         self, *, season: int, player_ids: Iterable[int]
@@ -266,6 +285,13 @@ class SqliteProjectionHistory:
         """The latest poll of any season."""
         latest: float | None = self._connection.execute(
             "SELECT MAX(polled_at) FROM polls"
+        ).fetchone()[0]
+        return latest
+
+    def last_rated(self) -> float | None:
+        """The latest read of the league's ratings, of any season."""
+        latest: float | None = self._connection.execute(
+            "SELECT MAX(polled_at) FROM ratings_polls"
         ).fetchone()[0]
         return latest
 

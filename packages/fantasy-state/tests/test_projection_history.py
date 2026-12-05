@@ -67,6 +67,13 @@ def test_a_restart_compares_against_what_was_kept(tmp_path: Path) -> None:
     with sqlite3.connect(path) as connection:
         assert connection.execute("SELECT COUNT(*) FROM polls").fetchone() == (3,)
         assert connection.execute("SELECT COUNT(*) FROM ratings").fetchone() == (3,)
+        # Every read, changed or not, so an unchanged rating is told apart
+        # from one that was not read.
+        reads = connection.execute("SELECT COUNT(*) FROM ratings_polls").fetchone()
+        assert reads == (4,)
+    reader = open_projection_history_store(path, readonly=True)
+    assert reader.last_rated() == 3.0
+    reader.close()
 
 
 def test_keeps_a_status_row_only_where_one_changed(tmp_path: Path) -> None:
@@ -137,6 +144,8 @@ def test_a_record_the_standalone_recorder_kept_carries_on_unbroken(
     log = opened(path)
     assert log.record(**WEEK, lines={10: (1, 12.5, '{"53":5}')}, at=2.0) == 0
     assert log.record_statuses(season=2026, statuses={10: "ACTIVE"}, at=2.0) == 0
+    assert log.last_rated() is None
+    assert log.record_ratings(**WEEK, ratings="r", at=2.0)
     assert log.record(**WEEK, lines={10: (1, 13.0, '{"53":6}')}, at=3.0) == 1
     assert log.projection_changes(season=2026, player_ids=[10]) == (
         ProjectionChange(10, 4, 1.0, {53: 5}),

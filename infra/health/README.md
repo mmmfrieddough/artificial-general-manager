@@ -27,6 +27,7 @@ that layout.
 | whether a league is bound with a credential pair | the ESPN profile names a league and the credential file is there. The pair is never opened; its presence is the only fact needed |
 | last successful ESPN read per dataset | `cached_reads.retrieved_at` in the read cache, opened read-only. Both a new document and one ESPN confirmed still stands stamp the row |
 | the projection recorder's latest poll | the newest `polls.polled_at` in the projection history, opened read-only. The recorder writes polls only for a read that succeeded. Where there is none, the history file's own modification time stands in, since nothing but the recorder writes that file |
+| the projection recorder's latest read of the league's ratings | the newest `ratings_polls.polled_at` in the same file, which the recorder writes only for a ratings read that succeeded |
 | last owner or channel turn | the newest `lastInteractionAt` across the sessions of the channels the configuration enables, which is when a message last arrived on one. The deploy's probe writes that field on a session of its own, so counting it would report the deployment talking to itself as owner traffic |
 | the reconciliation wake's last run | `lastRunAtMs` and `lastRunStatus` in the state of the scheduler's job declared as `agm.wake`, which the runtime keeps in the same shared state as the auth profiles, opened read-only. The scheduler records the run itself, so nothing on the agent's path reports it |
 | whether the agent holds a model credential, and when it expires | the `provider` and `expires` of the matching profile in the runtime's shared auth store, which it keeps as one row of its shared state, opened read-only. The token material beside them is never read |
@@ -46,6 +47,7 @@ quiet: quiet is normal on a bye and in February.
 | no ESPN read has succeeded | six of the events service's polls since the newest read, or since the league was bound where nothing has been read yet. Only while a league is bound with a pair | check the events service; if ESPN refuses the pair, rotate the cookies through `owner_setup` |
 | the read cache cannot be read | any error opening or querying it | read the collector's journal, then redeploy |
 | no projection poll has been recorded | six of the recorder's polls since the newest one it recorded, or since its history file was last written where it has recorded none. Not while there is no history yet. Its unit stays active while every poll fails, so nothing else shows this | read the recorder's log on the host for why, then restart it or redeploy |
+| no read of the league's ratings has been recorded | six of the recorder's polls since the newest ratings read it recorded, or since the later of the league's binding and the recorder's own start where it has recorded none. Only while a league is bound with a pair and there is a history. The ratings are a separate read with the member's credentials, which can fail while the template's succeeds | read the recorder's log on the host for why, then restart it or redeploy |
 | the projection history cannot be read | any error opening or querying it | read the collector's journal, then redeploy |
 | the reconciliation wake is overdue | an hour past its configured cadence, measured from the later of its last run the scheduler recorded as `ok` and the gateway's own start | read the gateway's journal, then restart it or redeploy |
 | the collector cannot read the wake's run record | any error opening or querying it | read the collector's journal, then redeploy |
@@ -125,7 +127,7 @@ unit openclaw-gateway.service: active (running), 0 restarts
 unit fantasy-events.service: active (running), 0 restarts
 unit fantasy-recorder.service: active (running), 0 restarts
 espn: bound, last read 2m ago; league 2m, teams 2m, transactions 2m
-recorder: last poll 3m ago
+recorder: last poll 3m ago, ratings 3m ago
 model: openai, renews in 8d 3h
 tick: last run 1h 47m ago, ok, cadence 6h 0m
 plugin: no failure in the last hour

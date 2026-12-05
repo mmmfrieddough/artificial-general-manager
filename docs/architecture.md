@@ -744,8 +744,9 @@ Responsibilities:
   differ from the last one kept, each change of injury status, and a row for
   every poll, so each change falls between two known times;
 - only where a league is bound and its credentials can be read, read that
-  league's opponent ratings for the current week and the three after it, a
-  refused credential failing only the ratings; and
+  league's opponent ratings for the current week, which ESPN answers the same
+  whichever week is asked for, keeping them where they changed and a row for
+  every read, a refused credential failing only the ratings; and
 - read through the shared HTTP adapter with no read cache, so every poll asks
   ESPN and nothing it reads reaches `observations` (§6.3).
 
@@ -1287,7 +1288,7 @@ question about a week that has passed are not. The logical model includes:
 - the projection history: each change Fantasy Recorder has seen to a player's
   weekly, season, and rest-of-season projections and to his injury status, the
   bound league's opponent ratings where they changed, and a row for every poll
-  (§3.17). It is a file of its own, written only by the recorder and read by
+  and every ratings read (§3.17). It is a file of its own, written only by the recorder and read by
   ESPN Fantasy MCP and the health collector. It belongs with the durable half
   and is not capped: it grows all season, about 200 MB in its first 67 days,
   and a cap would lose the record it exists to keep. The analysis in

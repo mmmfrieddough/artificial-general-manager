@@ -66,8 +66,11 @@ poll before stopping whatever kept it.
 - `statuses`: a row only where a player's `injuryStatus` differs from the last
   one kept, such as `QUESTIONABLE` or `OUT`; null where ESPN carries none.
 - `ratings`: once the installation is bound to a league, that league's
-  `positionAgainstOpponent` block as JSON, for the current week and the three
-  after it, kept wherever it differs from the last one kept for that week.
+  `positionAgainstOpponent` block as JSON, for the current week, kept wherever
+  it differs from the last one kept for that week. ESPN answers the same block
+  whichever week is asked for.
+- `ratings_polls`: a row for every ratings read that succeeded, so unchanged
+  ratings are told apart from ratings that were not read.
 
 A change row stamped `seen_at` happened after the latest poll of the same week
 before it:

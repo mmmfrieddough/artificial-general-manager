@@ -267,16 +267,13 @@ async def test_ratings_need_a_league_and_its_credentials(
     assert warnings(caplog) == []
 
 
-@pytest.mark.parametrize(("week", "rated"), [(3, [3, 4, 5, 6]), (17, [17, 18])])
-async def test_a_bound_installation_keeps_its_league_ratings(
-    week: int, rated: list[int]
-) -> None:
+async def test_a_bound_installation_keeps_its_league_ratings() -> None:
     bind()
-    espn = Espn(week=week, templates=[{"players": [player(10)]}] * 2)
+    espn = Espn(week=3, templates=[{"players": [player(10)]}] * 2)
     await run(espn, polls=2)
 
     reads = espn.to(LEAGUE_PATH)
-    assert [int(read.url.params["scoringPeriodId"]) for read in reads] == rated * 2
+    assert [int(read.url.params["scoringPeriodId"]) for read in reads] == [3, 3]
     assert all(read.url.params["view"] == "mPositionalRatings" for read in reads)
     assert all(read.headers["cookie"] == "SWID={SWID}; espn_s2=S2" for read in reads)
     # The member's cookie goes on the league's reads alone, never the template's.
@@ -284,9 +281,9 @@ async def test_a_bound_installation_keeps_its_league_ratings(
     assert anonymous
     assert all("cookie" not in read.headers for read in anonymous)
     assert rows("ratings", "season, scoring_period, ratings") == [
-        (YEAR, rated_week, f'{{"average":17.5,"rank":{rated_week}}}')
-        for rated_week in rated
+        (YEAR, 3, '{"average":17.5,"rank":3}')
     ]
+    assert rows("ratings_polls", "season, scoring_period") == [(YEAR, 3)] * 2
 
 
 async def test_refused_ratings_still_keep_the_projections(
@@ -310,6 +307,7 @@ async def test_refused_ratings_still_keep_the_projections(
     assert rows("projections", "scoring_period, player_id, points") == [(18, 10, 9.5)]
     assert rows("statuses", "player_id, injury_status") == [(10, "OUT")]
     assert rows("ratings", "*") == []
+    assert rows("ratings_polls", "*") == []
     # Its own records only: another suite's logging setup lets the transport's
     # records through to the capture too.
     own = [record for record in caplog.records if record.name == "fantasy_recorder"]

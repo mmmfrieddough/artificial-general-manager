@@ -50,8 +50,9 @@ STALE_AFTER = 6 * POLL_INTERVAL
 failing to work: six polls lost in a row rather than one slow one."""
 
 UNRECORDED_AFTER = 6 * RECORDER_POLL_INTERVAL
-"""Seconds without a recorded poll past which the projection recorder has
-stopped recording, by the same measure."""
+"""Seconds without a recorded poll, or a recorded read of a bound league's
+ratings, past which the projection recorder has stopped recording it, by the
+same measure."""
 
 TICK_GRACE = 3600.0
 """Seconds past the reconciliation cadence before a wake that should have run
@@ -129,6 +130,7 @@ class Recorder:
 
     written_at: float | None
     last_poll: float | None = None
+    last_rated: float | None = None
     unreadable: str | None = None
 
 
@@ -291,7 +293,7 @@ def read_recorder() -> Recorder:
     try:
         store = open_projection_history(readonly=True)
         try:
-            return Recorder(written_at, store.last_polled())
+            return Recorder(written_at, store.last_polled(), store.last_rated())
         finally:
             store.close()
     except sqlite3.Error as failure:
@@ -596,7 +598,7 @@ def failures(facts: Facts) -> list[str]:
 
 def recorder_failures(facts: Facts) -> list[str]:
     """Whether the projection recorder is still recording, which it does with
-    or without a league bound."""
+    or without a league bound, and the league's ratings where one is."""
     recorder = facts.recorder
     if recorder.unreadable is not None:
         return [
@@ -608,16 +610,34 @@ def recorder_failures(facts: Facts) -> list[str]:
         ]
     if recorder.written_at is None:
         return []
+    reasons = []
     age = facts.collected_at - max(recorder.written_at, recorder.last_poll or 0.0)
-    if age <= UNRECORDED_AFTER:
-        return []
-    return [
-        (
+    if age > UNRECORDED_AFTER:
+        reasons.append(
             f"no projection poll has been recorded in {_duration(age)}: read"
             f" {RECORDER}'s log on the host at {log_file(RECORDER)} for why, then"
             " restart it or redeploy"
         )
-    ]
+    bound_at = facts.espn.bound_at
+    if bound_at is not None:
+        # Not from the file's own time, which every projection poll moves, but
+        # from the recorder's start, which a history it adopted predates.
+        started = max(
+            (
+                facts.collected_at - unit.active_for
+                for unit in facts.units
+                if unit.name == f"{RECORDER}.service" and unit.active_for is not None
+            ),
+            default=0.0,
+        )
+        age = facts.collected_at - max(bound_at, started, recorder.last_rated or 0.0)
+        if age > UNRECORDED_AFTER:
+            reasons.append(
+                f"no read of the league's ratings has been recorded in"
+                f" {_duration(age)}: read {RECORDER}'s log on the host at"
+                f" {log_file(RECORDER)} for why, then restart it or redeploy"
+            )
+    return reasons
 
 
 def tick_failures(facts: Facts) -> list[str]:
@@ -858,8 +878,12 @@ def _recorder_line(facts: Facts) -> str:
         return "recorder: history unreadable"
     if recorder.last_poll is None:
         return "recorder: no poll recorded yet"
-    since = _duration(facts.collected_at - recorder.last_poll)
-    return f"recorder: last poll {since} ago"
+    line = (
+        f"recorder: last poll {_duration(facts.collected_at - recorder.last_poll)} ago"
+    )
+    if recorder.last_rated is not None:
+        line += f", ratings {_duration(facts.collected_at - recorder.last_rated)} ago"
+    return line
 
 
 def push(url: str, *, ok: bool, body: str) -> None:
