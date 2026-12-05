@@ -112,10 +112,6 @@ class Counterparty:
     wanted: tuple[int, ...]
     """Its own shortlist, read the same way."""
 
-    unpriced: int
-    """Assets left out because a lineup one of them would be read across holds
-    a player ESPN publishes no figure for."""
-
     locked_out: int
     """Its players no package carries: ESPN has locked their trade, or their
     game kicks off before a trade accepted now would clear the league's review,
@@ -214,7 +210,7 @@ def enumerate_trade_packages(
     }
     mine = reads[owner.team_id]
 
-    def shortlist(giver: _Read, taker: _Read) -> tuple[tuple[_Asset, ...], int]:
+    def shortlist(giver: _Read, taker: _Read) -> tuple[_Asset, ...]:
         return _shortlist(
             giver,
             taker,
@@ -231,8 +227,8 @@ def enumerate_trade_packages(
     generated = truncated = refused_owner = refused_counterparty = dominated = 0
     for side in counterparties:
         theirs = reads[side.team_id]
-        offered, unpriced = shortlist(mine, theirs)
-        wanted, missing = shortlist(theirs, mine)
+        offered = shortlist(mine, theirs)
+        wanted = shortlist(theirs, mine)
 
         drafted: dict[tuple[int, int], list[_Draft]] = {shape: [] for shape in SHAPES}
         for sends, receives in _combinations(offered, wanted):
@@ -300,7 +296,6 @@ def enumerate_trade_packages(
                 thin=theirs.thin,
                 offered=tuple(asset.player_id for asset in offered),
                 wanted=tuple(asset.player_id for asset in wanted),
-                unpriced=unpriced + missing,
                 locked_out=len(theirs.side.players) - len(theirs.movable),
             )
         )
@@ -341,8 +336,8 @@ class _Read:
     """One roster, solved once for everything the screen asks of it."""
 
     side: SearchSide
-    points: float | None
-    cost: Mapping[int, float | None]
+    points: float
+    cost: Mapping[int, float]
     position: Mapping[int, Position]
     cells: Mapping[int, frozenset[tuple[Position, int]]]
     counts: Mapping[tuple[Position, int], int]
@@ -448,7 +443,7 @@ def _shortlist(
     starting_slots: Mapping[int, int],
     now: datetime,
     limit: int,
-) -> tuple[tuple[_Asset, ...], int]:
+) -> tuple[_Asset, ...]:
     """What this side could send that the other is thin at, best first.
 
     Ordered by what an asset would be worth where it is going against what it
@@ -459,7 +454,7 @@ def _shortlist(
     player its lineup does not miss.
     """
     wanted = frozenset(taker.thin)
-    assets, unpriced = [], 0
+    assets = []
     for player in giver.side.players:
         player_id = player.player_id
         if (
@@ -467,18 +462,13 @@ def _shortlist(
             or giver.position.get(player_id) not in wanted
         ):
             continue
-        cost = giver.cost[player_id]
-        value = _value(
-            taker, arriving[player_id], starting_slots=starting_slots, now=now
-        )
-        if cost is None or value is None:
-            unpriced += 1
-            continue
         assets.append(
             _Asset(
                 player_id=player_id,
-                cost=cost,
-                value=value,
+                cost=giver.cost[player_id],
+                value=_value(
+                    taker, arriving[player_id], starting_slots=starting_slots, now=now
+                ),
                 cells=_arriving_cells(
                     covering[player_id],
                     taker,
@@ -490,7 +480,7 @@ def _shortlist(
             )
         )
     assets.sort(key=lambda asset: (asset.cost - asset.value, asset.player_id))
-    return tuple(assets[:limit]), unpriced
+    return tuple(assets[:limit])
 
 
 def _value(
@@ -499,14 +489,12 @@ def _value(
     *,
     starting_slots: Mapping[int, int],
     now: datetime,
-) -> float | None:
+) -> float:
     """What one arriving player is worth to the lineup receiving him."""
-    if taker.points is None:
-        return None
     lineup = optimize_current_lineup(
         [*taker.side.players, arrival], starting_slots=starting_slots, now=now
     )
-    return None if lineup.total_points is None else lineup.total_points - taker.points
+    return lineup.total_points - taker.points
 
 
 def _arriving_cells(
@@ -632,7 +620,7 @@ def _exact(
         starting_slots=starting_slots,
         now=now,
     )
-    if gain is None or (gain <= 0 and not half.deeper):
+    if gain <= 0 and not half.deeper:
         return None
     return PackageSide(
         team_id=read.side.team_id,

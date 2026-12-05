@@ -82,10 +82,10 @@ def test_the_other_side_of_the_matchup_reads_as_the_complement() -> None:
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_starter_espn_publishes_no_projection_for_withholds_the_chance(
+def test_a_starter_espn_publishes_no_projection_for_counts_zero(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Counting him as zero would read as a side projected to score less.
+    before = call()["spread"]
     for _, entry in league_fixture.ROSTERS[OTHER_TEAM_ID]:
         if entry["id"] == 202:
             season = [
@@ -95,9 +95,9 @@ def test_a_starter_espn_publishes_no_projection_for_withholds_the_chance(
 
     report = call()
 
-    assert report["unresolved"] == [202]
-    assert (report["win_chance"], report["spread"]) == (None, None)
-    assert report["espn_win_probability"] == 0.48
+    assert report["unresolved"] == []
+    assert report["win_chance"] is not None
+    assert report["spread"] < before
 
 
 @pytest.mark.usefixtures("configured")

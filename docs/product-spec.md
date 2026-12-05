@@ -114,9 +114,7 @@ The initial product does not target multiple end users, multiple owners, or a pu
    adjustment. Preserve a legal fallback and settle it at the lineup check
    ahead of the latest useful deadline, which may be the earlier fallback
    player's lock.
-5. Treat missing comparison-relevant projections as unknown and avoid claiming
-   a complete optimum until resolved or handled by the approved degraded-data
-   policy.
+5. Count a projection ESPN does not publish as zero (ADR 0113).
 6. Optimize only still-actionable slots after locks and recommend only
    meaningful changes.
 7. If no standing authority covers the action, describe the exact move and
@@ -562,9 +560,9 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   ad hoc agent adjustments improve it consistently, and adjustment risks
   double-counting information ESPN already incorporated.
 - Hard eligibility, availability, roster, schedule, lock,
-  and source-health facts may make a projection unusable. A missing projection
-  is unknown, not zero, and must not be replaced with an agent-created
-  forecast.
+  and source-health facts may make a projection unusable. A projection ESPN
+  does not publish is zero (ADR 0113), and must not be replaced with an
+  agent-created forecast.
 - What the agent may estimate is where ESPN's own projection will land, never
   what a player will score: after a played game ESPN has not yet worked into
   later weeks (ADR 0097), and for a change of role ESPN has not yet priced,
@@ -802,6 +800,9 @@ The target current fantasy reference includes:
 - every matchup of the current period: each side's live score and live
   projection, how many starters are in play and still to play, ESPN's win
   chance, and the calculated win chance beside it with its formula version;
+- every team's calculated chance of the playoffs, a first-round bye where the
+  bracket gives one, and the title, from playing the rest of the season out,
+  with its formula version, run count and seed;
 - every rostered player exactly once, under his team: lineup slot, name and
   ESPN player id, position and eligibility, ESPN-reported NFL team, his club's
   bye week and next week's opponent, ESPN's injury/availability designation,

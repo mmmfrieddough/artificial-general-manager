@@ -3,7 +3,8 @@
 **Status:** Accepted; multi-game conversion carved out by ADR 0033, whose factor
 source was then widened by ADR 0035; an estimate of ESPN's own pending update
 carved out by ADR 0097, and extended by ADR 0106 to a change of role and a
-branch ESPN has not priced  
+branch ESPN has not priced; its rule that a missing projection is unknown
+replaced by ADR 0113, under which a projection ESPN does not publish is zero  
 **Date:** July 25, 2026  
 **Amended:** August 1, 2026 — recorded the counter-evidence on ensembling, the
 affirmative rationale for adherence, and the market boundary that separates a

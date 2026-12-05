@@ -18,7 +18,7 @@ from espn_fantasy import (
     WinLoss,
 )
 from fantasy_data import Headline, InactiveState, NflTransaction, TaggedAthlete
-from fantasy_engine import PeriodResult, Position, WinChance
+from fantasy_engine import PeriodResult, Position, SeasonOdds, TeamOdds, WinChance
 from fantasy_reference import (
     CLOSING,
     OPENING,
@@ -29,6 +29,7 @@ from fantasy_reference import (
 )
 from fantasy_reference.assembly import PLAYER_FIGURES, RecentSurprises, Surprise
 from fantasy_reference.render import render
+from fantasy_reference.season import SeasonOutlook
 from fantasy_reference.tape import CAP, material
 from sample_league import (
     RUN_AT,
@@ -1331,3 +1332,55 @@ def test_the_reference_names_days_rather_than_the_minute_it_was_built() -> None:
 
     assert "Assembled: Thu 2026-09-24\n" in _section(built, "NOW") + "\n"
     assert render(later) == built
+
+
+def _odds(*teams: TeamOdds) -> SeasonOutlook:
+    return SeasonOutlook(
+        odds=SeasonOdds(runs=10_000, seed=0, teams=teams), unavailable=None
+    )
+
+
+def test_season_odds_rank_the_title_favourite_first_and_mark_your_team() -> None:
+    turn = replace(
+        snapshot(),
+        season=_odds(TeamOdds(1, 0.9, 0.0, 0.3), TeamOdds(2, 0.5, 0.0, 0.7)),
+    )
+
+    rows = _rows(render(turn), "SEASON ODDS")
+
+    assert rows == [
+        {"Team": '"Away Team"', "Playoffs": "50%", "Title": "70%"},
+        {"Team": '"Home Team" (your team)', "Playoffs": "90%", "Title": "30%"},
+    ]
+
+
+def test_season_odds_show_a_bye_only_where_the_bracket_gives_one() -> None:
+    turn = replace(
+        snapshot(),
+        league=replace(league(), playoff_team_count=3),
+        season=_odds(TeamOdds(1, 1.0, 0.6, 0.5), TeamOdds(2, 1.0, 0.4, 0.5)),
+    )
+
+    assert [row["Bye"] for row in _rows(render(turn), "SEASON ODDS")] == ["60%", "40%"]
+
+
+def test_season_odds_sit_beside_espn_s_playoff_chance_and_say_they_are_not_it() -> None:
+    turn = replace(
+        snapshot(), season=_odds(TeamOdds(1, 1.0, 0.0, 1.0), TeamOdds(2, 0.0, 0.0, 0.0))
+    )
+    text = render(turn)
+
+    positions = _positions(text, ("STANDINGS", "SEASON ODDS", "MATCHUP PERIOD"))
+    assert positions == sorted(positions)
+    assert "independently of ESPN" in _section(text, "SEASON ODDS")
+
+
+def test_season_odds_not_calculated_say_why() -> None:
+    turn = replace(
+        snapshot(), season=SeasonOutlook(None, "every team's roster was not read")
+    )
+
+    assert _section(render(turn), "SEASON ODDS").splitlines() == [
+        "SEASON ODDS",
+        "Not calculated this turn: every team's roster was not read",
+    ]

@@ -28,7 +28,7 @@ class Seat:
 @dataclass(frozen=True, slots=True)
 class Fallback:
     player_id: int
-    total_points: float | None
+    total_points: float
     """The best total with him in place of the target and of every fallback
     before him."""
 
@@ -36,9 +36,8 @@ class Fallback:
 @dataclass(frozen=True, slots=True)
 class Target:
     player_id: int
-    adds: float | None
-    """The best total less the best one without him, and nothing where either
-    is unknown."""
+    adds: float
+    """The best total less the best one without him."""
 
     fallbacks: tuple[Fallback, ...]
     """Who takes his seat if he cannot be had: each in turn where the ones
@@ -49,8 +48,8 @@ class Target:
 @dataclass(frozen=True, slots=True)
 class WeekTargets:
     lineup: tuple[Seat, ...]
-    total_points: float | None
-    roster_only_points: float | None
+    total_points: float
+    roster_only_points: float
     """The best total the roster reaches without the players nobody holds."""
 
     targets: tuple[Target, ...]
@@ -139,11 +138,7 @@ def find_week_targets(
         targets.append(
             Target(
                 player_id=player_id,
-                adds=(
-                    None
-                    if lineup.total_points is None or rest.total_points is None
-                    else lineup.total_points - rest.total_points
-                ),
+                adds=lineup.total_points - rest.total_points,
                 fallbacks=_fallbacks(
                     player_id,
                     started,
@@ -156,13 +151,7 @@ def find_week_targets(
                 ),
             )
         )
-    targets.sort(
-        key=lambda target: (
-            target.adds is None,
-            -(target.adds or 0.0),
-            target.player_id,
-        )
-    )
+    targets.sort(key=lambda target: (-target.adds, target.player_id))
     held_out = sorted(player_id for player_id, playing in plays.items() if not playing)
     would_start = []
     for player_id in held_out:

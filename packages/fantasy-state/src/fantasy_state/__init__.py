@@ -20,6 +20,7 @@ from .availability import (
     espn_status,
     resolve_game_participation,
 )
+from .engine_terms import POSITIONS, player_game
 from .event_checkpoints import SqliteEventCheckpoints, open_event_checkpoints
 from .installation import (
     CREDENTIALS_PATH_VARIABLE,
@@ -68,6 +69,7 @@ __all__ = [
     "CACHE_LIFETIME",
     "CREDENTIALS_PATH_VARIABLE",
     "OBSERVATIONS_PATH_VARIABLE",
+    "POSITIONS",
     "PROFILE_PATH_VARIABLE",
     "REFRESH_LEASE",
     "STATE_DIR_VARIABLE",
@@ -117,6 +119,7 @@ __all__ = [
     "open_projections",
     "open_read_cache",
     "open_snapshots",
+    "player_game",
     "profile_path",
     "read_credentials",
     "read_installation",

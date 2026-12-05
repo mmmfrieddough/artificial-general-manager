@@ -497,14 +497,15 @@ def test_a_third_runner_who_starts_nowhere_costs_nothing_to_give_up() -> None:
     assert costs[QB_A] == pytest.approx(20.0)
 
 
-def test_a_cost_is_withheld_where_a_seat_holds_a_player_with_no_figure() -> None:
-    # Neither lineup can be totalled, so every cost here would be the
-    # difference between two sums that each counted him as zero.
+def test_a_player_espn_projects_nothing_for_costs_the_lineup_nothing() -> None:
+    # He scores zero, so the third runner already holds the seat he would take.
     roster = tuple(
         replace(player, projection=None) if player.player_id == RB1_A else player
         for player in DEEP_ROSTER
     )
     surplus = calculate_roster_surplus(roster, starting_slots=STARTING, now=FRIDAY)
 
-    assert surplus.lineup.total_points is None
-    assert all(player.cost is None for player in surplus.players)
+    costs = {player.player_id: player.cost for player in surplus.players}
+
+    assert surplus.lineup.total_points == 20.0 + 13.0 + 8.0 + 11.0
+    assert costs[RB1_A] == pytest.approx(0.0)
