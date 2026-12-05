@@ -9,7 +9,6 @@ from espn_fantasy import (
     SeasonState,
     TemplatePlayer,
     read_league_schedule,
-    read_positional_ratings,
     read_season_state,
     read_template_projections,
 )
@@ -133,37 +132,14 @@ async def test_the_template_read_names_every_week_and_both_season_records() -> N
     }
 
 
-async def test_the_season_state_and_the_ratings_come_back_as_espn_sent_them() -> None:
-    answers = {
-        "/apis/v3/games/ffl": {
-            "currentSeason": {"id": 2026, "currentScoringPeriod": {"id": 14}}
-        },
-        "/apis/v3/games/ffl/seasons/2026/segments/0/leagues/9998887": {
-            "positionAgainstOpponent": {"positionalRatings": {"1": {"average": 3.2}}}
-        },
-    }
+async def test_the_season_state_comes_back_as_espn_sent_it() -> None:
+    answer = {"currentSeason": {"id": 2026, "currentScoringPeriod": {"id": 14}}}
     http = build_client(
-        lambda request: httpx.Response(200, json=answers[request.url.path]),
-        clock=FakeClock(),
+        lambda request: httpx.Response(200, json=answer), clock=FakeClock()
     )
     try:
         state = await read_season_state(http)
-        ratings = await read_positional_ratings(
-            http, season=2026, league_id=9998887, scoring_period=15
-        )
     finally:
         await http.aclose()
 
     assert state == SeasonState(season=2026, scoring_period=14)
-    assert ratings == {"positionalRatings": {"1": {"average": 3.2}}}
-
-
-async def test_ratings_missing_from_the_answer_are_an_espn_failure() -> None:
-    http = build_client(lambda request: httpx.Response(200, json={}), clock=FakeClock())
-    try:
-        with pytest.raises(EspnUnavailableError):
-            await read_positional_ratings(
-                http, season=2026, league_id=9998887, scoring_period=15
-            )
-    finally:
-        await http.aclose()

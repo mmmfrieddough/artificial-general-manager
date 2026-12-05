@@ -1715,9 +1715,8 @@ player matchup strength, opponent-adjusted projection, or a “luck” score.
 - The ESPN stdio child and Fantasy Events may read the same
   protected mutable ESPN credential bundle through the shared library.
   Current-reference preparation may receive the same narrow access only when
-  it can perform an ESPN refresh, and Fantasy Recorder may read the bundle only
-  for the bound league's opponent ratings. Fantasy Data, Fantasy Tools, and
-  unrelated services must not receive ESPN credentials. The OpenClaw OS identity
+  it can perform an ESPN refresh. Fantasy Data, Fantasy Tools, and unrelated
+  services must not receive ESPN credentials. The OpenClaw OS identity
   necessarily can launch the ESPN child and reference builder and access the
   narrowly scoped bundle.
 - No secret material and no installation-specific value may

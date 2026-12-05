@@ -738,16 +738,13 @@ Responsibilities:
   call MCP;
 - every five minutes, read each source on its own, with its own error
   handling, so one failing never stops another;
-- keep every attempt, as read, not due or failed, and each value a read gave
-  where it differs from the last kept for it, with the attempt that first saw
-  it, exactly as the source gave it;
+- keep every attempt, as read or failed, and each value a read gave where it
+  differs from the last kept for it, with the attempt that first saw it,
+  exactly as the source gave it;
 - from ESPN's PPR league template, with no login, read each player's projected
   stat lines for every week from the current one to the last projected, for
   the season and for the rest of the season, his details, and ESPN's ownership
-  across every league;
-- only where a league is bound and its credentials can be read, read that
-  league's opponent ratings for the current week, which ESPN answers the same
-  whichever week is asked for, the source otherwise not due; and
+  across every league; and
 - read through the shared HTTP adapter with no read cache, so every poll asks
   ESPN and nothing it reads reaches `observations` (§6.3).
 
@@ -1287,7 +1284,7 @@ question about a week that has passed are not. The logical model includes:
   on it and it must not be what fills a disk.
 - the history: every attempt each of Fantasy Recorder's sources made, and
   each value a source gave where it changed: a player's projected stat lines,
-  his details and ownership, and the bound league's opponent ratings (§3.17).
+  his details and his ownership (§3.17).
   It is a file of its own, written only by the recorder and read by ESPN
   Fantasy MCP and the health collector. It belongs with the durable half and is
   not capped: it grows all season, about 200 MB in a season's first 67 days,
@@ -1700,8 +1697,7 @@ they add egress and untrusted-input boundaries but no deployment secret.
 - The ESPN stdio child and Fantasy Events both require the same protected
   mutable credential bundle because each calls the shared library in its own
   process. Reference preparation also requires narrowly scoped access when it
-  performs an ESPN refresh, and Fantasy Recorder reads the bundle only for the
-  bound league's opponent ratings. Fantasy Data, Fantasy Tools, and unrelated
+  performs an ESPN refresh. Fantasy Data, Fantasy Tools, and unrelated
   services cannot read ESPN credentials.
 - Fantasy Data MCP, Events, and reference preparation receive only the
   provider credentials required by their released non-ESPN-Fantasy sources.

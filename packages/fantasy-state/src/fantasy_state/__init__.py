@@ -24,7 +24,6 @@ from .engine_terms import POSITIONS, player_game
 from .event_checkpoints import SqliteEventCheckpoints, open_event_checkpoints
 from .history import (
     POLL_INTERVAL,
-    RATINGS,
     REST_OF_SEASON,
     SEASON,
     TEMPLATE,
@@ -91,7 +90,6 @@ __all__ = [
     "POLL_INTERVAL",
     "POSITIONS",
     "PROFILE_PATH_VARIABLE",
-    "RATINGS",
     "REFRESH_LEASE",
     "REST_OF_SEASON",
     "SEASON",

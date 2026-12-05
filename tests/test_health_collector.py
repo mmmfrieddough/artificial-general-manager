@@ -18,7 +18,6 @@ import pytest
 from espn_fantasy import EspnCredentials
 from espn_fantasy.transport import CacheKey
 from fantasy_state import (
-    RATINGS,
     TEMPLATE,
     Installation,
     history_path,
@@ -573,21 +572,16 @@ def test_a_state_file_the_collector_cannot_read_is_its_own_failure(
     assert "espn: bound, reads unreadable" in collect.render(facts, reasons)
 
 
-def _history(
-    *attempts: tuple[str, Outcome, float] | tuple[str, Outcome, float, str],
-    written_at: float,
-) -> None:
+def _history(*attempts: tuple[str, Outcome, float], written_at: float) -> None:
     """The history as the recorder keeps it, with each attempt a source, its
-    outcome, when, and what it failed on, and the file itself last written at
-    `written_at`."""
+    outcome and when, and the file itself last written at `written_at`."""
     history = open_history()
-    for source, outcome, at, *failure in attempts:
+    for source, outcome, at in attempts:
         history.record_attempt(
             source=source,
             started_at=at,
             finished_at=at,
             outcome=outcome,
-            failure=failure[0] if failure else None,
             season=2026,
         )
     history.close()
@@ -599,11 +593,7 @@ def test_a_recorder_that_stopped_is_alarmed_on_once(
 ) -> None:
     """Its unit stays active while it keeps no attempt, so nothing else shows
     it, and each change ESPN makes meanwhile is misdated by as long as it lasts."""
-    _history(
-        (TEMPLATE, "read", NOW - 2 * 3600),
-        (RATINGS, "read", NOW - 2 * 3600),
-        written_at=NOW - 86400,
-    )
+    _history((TEMPLATE, "read", NOW - 2 * 3600), written_at=NOW - 86400)
     facts = _facts(collect)
 
     reasons = collect.failures(facts)
@@ -616,25 +606,23 @@ def test_a_recorder_that_stopped_is_alarmed_on_once(
             " redeploy"
         )
     ]
-    assert "recorder: ratings read 2h 0m ago, template read 2h 0m ago" in (
-        collect.render(facts, reasons)
-    )
+    assert "recorder: template read 2h 0m ago" in collect.render(facts, reasons)
     assert facts.files["history.sqlite3"] == history_path().stat().st_size
 
-    _history((TEMPLATE, "read", NOW - 120), (RATINGS, "read", NOW - 120), written_at=0)
+    _history((TEMPLATE, "read", NOW - 120), written_at=0)
     assert collect.failures(_facts(collect)) == []
 
 
-def test_a_source_that_stopped_reading_is_alarmed_on_alone(
+def test_a_source_whose_reads_keep_failing_is_alarmed_on_alone(
     collect: ModuleType, home: None
 ) -> None:
-    """Each source is a read of its own, so one can fail while every other
-    succeeds, and a refused credential needs the owner rather than a restart."""
+    """Its failed attempts are still recorded, so the recorder looks alive, and
+    another source reading meanwhile covers nothing for it."""
     _history(
-        (RATINGS, "read", NOW - 3 * 3600),
-        (RATINGS, "failed", NOW - 2 * 3600, "transport"),
-        (TEMPLATE, "read", NOW - 60),
-        (RATINGS, "failed", NOW - 60, "refused"),
+        (TEMPLATE, "read", NOW - 3 * 3600),
+        (TEMPLATE, "failed", NOW - 2 * 3600),
+        ("other", "read", NOW - 60),
+        (TEMPLATE, "failed", NOW - 60),
         written_at=NOW - 60,
     )
     facts = _facts(collect)
@@ -643,54 +631,33 @@ def test_a_source_that_stopped_reading_is_alarmed_on_alone(
 
     assert reasons == [
         (
-            "no ratings read has succeeded in 3h 0m: ESPN refused the credential"
-            " pair, so hand the assistant fresh cookies through owner_setup"
+            "no template read has succeeded in 3h 0m: read fantasy-recorder's log"
+            f" on the host at {log_file('fantasy-recorder')} for why, then restart"
+            " it or redeploy"
         )
     ]
-    assert "recorder: ratings read 3h 0m ago, template read 1m ago" in (
+    assert "recorder: other read 1m ago, template read 3h 0m ago" in (
         collect.render(facts, reasons)
     )
 
 
-def test_a_source_goes_stale_only_from_when_it_became_due(
+def test_a_source_never_read_goes_stale_from_its_first_attempt(
     collect: ModuleType, home: None
 ) -> None:
-    """The ratings are not due until a league is bound, which may be long
-    after the recorder started."""
     _history(
-        (RATINGS, "not_due", NOW - 86400),
-        (TEMPLATE, "read", NOW - 60),
-        (RATINGS, "not_due", NOW - 60),
-        written_at=NOW - 60,
+        (TEMPLATE, "failed", NOW),
+        (TEMPLATE, "failed", NOW + 600),
+        written_at=NOW + 600,
     )
-    facts = _facts(collect)
-    assert collect.failures(facts) == []
-    assert "recorder: ratings not due, template read 1m ago" in collect.render(
-        facts, []
-    )
-
-    bound = NOW + 60
-    _history(
-        (RATINGS, "failed", bound, "transport"),
-        (TEMPLATE, "read", bound + 600),
-        (RATINGS, "failed", bound + 600, "transport"),
-        written_at=bound + 600,
-    )
-    soon = _facts(collect, collected_at=bound + 660)
+    soon = _facts(collect, collected_at=NOW + 660)
     assert collect.failures(soon) == []
-    assert "recorder: ratings never read, template read 1m ago" in collect.render(
-        soon, []
-    )
+    assert "recorder: template never read" in collect.render(soon, [])
 
-    _history(
-        (TEMPLATE, "read", bound + 3 * 3600),
-        (RATINGS, "failed", bound + 3 * 3600, "transport"),
-        written_at=bound + 3 * 3600,
-    )
-    later = _facts(collect, collected_at=bound + 3 * 3600 + 60)
+    _history((TEMPLATE, "failed", NOW + 3 * 3600), written_at=NOW + 3 * 3600)
+    later = _facts(collect, collected_at=NOW + 3 * 3600 + 60)
     assert collect.failures(later) == [
         (
-            "no ratings read has succeeded in 3h 1m: read fantasy-recorder's log"
+            "no template read has succeeded in 3h 1m: read fantasy-recorder's log"
             f" on the host at {log_file('fantasy-recorder')} for why, then restart"
             " it or redeploy"
         )

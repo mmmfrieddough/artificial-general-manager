@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 from fantasy_state import (
-    RATINGS,
     REST_OF_SEASON,
     SEASON,
     TEMPLATE,
@@ -30,9 +29,9 @@ def details(player: int, status: str | None, team: int = 3, season: int = 2026) 
     return Fact("players", (season, player), ("Name", team, 2, "[2,23]", status, None))
 
 
-def read(log: SqliteHistory, at: float, *facts: Fact, source: str = TEMPLATE) -> int:
+def read(log: SqliteHistory, at: float, *facts: Fact) -> int:
     return log.record_attempt(
-        source=source,
+        source=TEMPLATE,
         started_at=at - 0.5,
         finished_at=at,
         outcome="read",
@@ -82,9 +81,6 @@ def test_every_attempt_is_kept_whatever_came_of_it(tmp_path: Path) -> None:
     log = open_history_store(path)
     read(log, 1.0, week(10, 4, '{"53":5}'))
     log.record_attempt(
-        source=RATINGS, started_at=1.0, finished_at=1.2, outcome="not_due"
-    )
-    log.record_attempt(
         source=TEMPLATE,
         started_at=2.0,
         finished_at=2.1,
@@ -99,8 +95,7 @@ def test_every_attempt_is_kept_whatever_came_of_it(tmp_path: Path) -> None:
         " FROM attempts",
     ) == [
         (1, TEMPLATE, "read", None, 2026, '{"first_week": 4}', 1, 1),
-        (2, RATINGS, "not_due", None, None, None, None, 0),
-        (3, TEMPLATE, "failed", "transport", None, None, None, 0),
+        (2, TEMPLATE, "failed", "transport", None, None, None, 0),
     ]
 
 
@@ -108,14 +103,10 @@ def test_a_restart_compares_against_what_was_kept(tmp_path: Path) -> None:
     path = tmp_path / "history.sqlite3"
     first = open_history_store(path)
     read(first, 1.0, week(10, 4, '{"53":5}'), details(10, "OUT"))
-    read(first, 1.0, Fact("ratings", (77, 2026), ("r",)), source=RATINGS)
     first.close()
 
     second = open_history_store(path)
     assert read(second, 2.0, week(10, 4, '{"53":5}'), details(10, "OUT")) == 0
-    assert read(second, 2.0, Fact("ratings", (77, 2026), ("r",)), source=RATINGS) == 0
-    # Another league's ratings are a key of their own.
-    assert read(second, 3.0, Fact("ratings", (78, 2026), ("r",)), source=RATINGS) == 1
     second.close()
 
 
@@ -153,7 +144,7 @@ def test_reads_each_players_changes_in_the_order_they_came(tmp_path: Path) -> No
     )
     assert log.read_between(source=TEMPLATE, season=2026) == (1.0, 2.0)
     assert log.read_between(source=TEMPLATE, season=2024) is None
-    assert log.read_between(source=RATINGS, season=2026) is None
+    assert log.read_between(source="other", season=2026) is None
     log.record_attempt(
         source=TEMPLATE, started_at=500, finished_at=500, outcome="failed"
     )
@@ -162,35 +153,25 @@ def test_reads_each_players_changes_in_the_order_they_came(tmp_path: Path) -> No
     assert log.gaps(source=TEMPLATE, season=2026, longer_than=1000.0) == ()
 
 
-def test_each_source_says_when_it_was_last_read_and_since_when_it_was_due(
+def test_each_source_says_when_it_was_first_tried_and_last_read(
     tmp_path: Path,
 ) -> None:
     log = open_history_store(tmp_path / "history.sqlite3")
     assert log.sources() == ()
-    for at in (1.0, 2.0):
-        log.record_attempt(
-            source=RATINGS, started_at=at, finished_at=at, outcome="not_due"
-        )
-    read(log, 3.0)
-    assert log.sources() == (
-        SourceState(RATINGS, 2.0, None, None, None),
-        SourceState(TEMPLATE, 3.0, 3.0, 3.0, None),
-    )
-
-    # Bound from here: the ratings are due from their first attempt since.
-    for at in (4.0, 5.0):
-        log.record_attempt(
-            source=RATINGS,
-            started_at=at,
-            finished_at=at,
-            outcome="failed",
-            failure="refused",
-        )
-    read(log, 6.0, source=RATINGS)
     log.record_attempt(
-        source=RATINGS, started_at=7.0, finished_at=7.0, outcome="failed"
+        source=TEMPLATE, started_at=1.0, finished_at=1.0, outcome="failed"
     )
-    assert log.sources()[0] == SourceState(RATINGS, 7.0, 6.0, 4.0, None)
+    assert log.sources() == (SourceState(TEMPLATE, 1.0, 1.0, None),)
+
+    read(log, 2.0)
+    log.record_attempt(source="other", started_at=2.5, finished_at=2.5, outcome="read")
+    log.record_attempt(
+        source=TEMPLATE, started_at=3.0, finished_at=3.0, outcome="failed"
+    )
+    assert log.sources() == (
+        SourceState("other", 2.5, 2.5, 2.5),
+        SourceState(TEMPLATE, 1.0, 3.0, 2.0),
+    )
 
 
 def test_a_reader_opens_the_file_without_changing_it(tmp_path: Path) -> None:

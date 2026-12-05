@@ -44,7 +44,6 @@ LEAGUE_SCHEDULE = "league_schedule"
 NFL_SCHEDULE = "nfl_schedule"
 PENDING_TRANSACTIONS = "pending_transactions"
 PLAYERS = "players"
-POSITIONAL_RATINGS = "positional_ratings"
 ROSTER = "roster"
 ROSTERS = "rosters"
 SEASON_STATE = "season_state"
@@ -483,26 +482,6 @@ def _template_player(player: Mapping[str, Any]) -> TemplatePlayer:
         last_news_at=None if news is None else news / 1000,
         ownership=player.get("ownership"),
     )
-
-
-async def read_positional_ratings(
-    http: EspnHttpClient, *, season: int, league_id: int, scoring_period: int
-) -> Mapping[str, Any]:
-    """The league's opponent ratings by position for one week, as ESPN sent
-    them. Only a league serves them, and only to one of its members."""
-    answer = await http.get_json(
-        operation=POSITIONAL_RATINGS,
-        url=_league_url(season, league_id),
-        params={"view": "mPositionalRatings", "scoringPeriodId": scoring_period},
-    )
-
-    def parse(payload: Any) -> Mapping[str, Any]:
-        ratings = payload["positionAgainstOpponent"]
-        if not isinstance(ratings, Mapping):
-            raise TypeError("positionAgainstOpponent is not an object")
-        return ratings
-
-    return _parsed(POSITIONAL_RATINGS, answer.payload, parse)
 
 
 async def read_teams(

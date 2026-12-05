@@ -26,7 +26,7 @@ that layout.
 | state file sizes | the read cache, the observations file, and the recorder's history, each with its write-ahead log |
 | whether a league is bound with a credential pair | the ESPN profile names a league and the credential file is there. The pair is never opened; its presence is the only fact needed |
 | last successful ESPN read per dataset | `cached_reads.retrieved_at` in the read cache, opened read-only. Both a new document and one ESPN confirmed still stands stamp the row |
-| where each of the recorder's sources stands | `attempts` in the recorder's history, opened read-only: each source's latest attempt, its latest successful read, what its latest attempt failed on, and when it became due, which is its first attempt since the last one the recorder kept as not due. Where there is no attempt, the history file's own modification time stands in, since nothing but the recorder writes that file |
+| where each of the recorder's sources stands | `attempts` in the recorder's history, opened read-only: each source's first and latest attempts and its latest successful read. Where there is no attempt, the history file's own modification time stands in, since nothing but the recorder writes that file |
 | last owner or channel turn | the newest `lastInteractionAt` across the sessions of the channels the configuration enables, which is when a message last arrived on one. The deploy's probe writes that field on a session of its own, so counting it would report the deployment talking to itself as owner traffic |
 | the reconciliation wake's last run | `lastRunAtMs` and `lastRunStatus` in the state of the scheduler's job declared as `agm.wake`, which the runtime keeps in the same shared state as the auth profiles, opened read-only. The scheduler records the run itself, so nothing on the agent's path reports it |
 | whether the agent holds a model credential, and when it expires | the `provider` and `expires` of the matching profile in the runtime's shared auth store, which it keeps as one row of its shared state, opened read-only. The token material beside them is never read |
@@ -46,7 +46,7 @@ quiet: quiet is normal on a bye and in February.
 | no ESPN read has succeeded | six of the events service's polls since the newest read, or since the league was bound where nothing has been read yet. Only while a league is bound with a pair | check the events service; if ESPN refuses the pair, rotate the cookies through `owner_setup` |
 | the read cache cannot be read | any error opening or querying it | read the collector's journal, then redeploy |
 | the recorder has recorded no attempt | six of its polls since the newest attempt of any source, or since its history file was last written where it has none. Not while there is no history yet. Its unit stays active while it records nothing, so nothing else shows this, and this one alarm stands for every source | read the recorder's log on the host for why, then restart it or redeploy |
-| a source that is due has not been read | six of the recorder's polls since the source's newest successful read, or since it became due where that is later. A source the recorder keeps as not due, such as the league's ratings with no league bound, is quiet. Each source is a read of its own, which can fail while the others succeed | where ESPN refused the credential pair, rotate the cookies through `owner_setup`; otherwise read the recorder's log on the host for why, then restart it or redeploy |
+| a source has not been read | six of the recorder's polls since the source's newest successful read, or since its first attempt where it has none. Its failed attempts are still recorded, so the alarm above stays quiet | read the recorder's log on the host for why, then restart it or redeploy |
 | the recorder's history cannot be read | any error opening or querying it | read the collector's journal, then redeploy |
 | the reconciliation wake is overdue | an hour past its configured cadence, measured from the later of its last run the scheduler recorded as `ok` and the gateway's own start | read the gateway's journal, then restart it or redeploy |
 | the collector cannot read the wake's run record | any error opening or querying it | read the collector's journal, then redeploy |
@@ -126,7 +126,7 @@ unit openclaw-gateway.service: active (running), 0 restarts
 unit fantasy-events.service: active (running), 0 restarts
 unit fantasy-recorder.service: active (running), 0 restarts
 espn: bound, last read 2m ago; league 2m, teams 2m, transactions 2m
-recorder: ratings read 3m ago, template read 3m ago
+recorder: template read 3m ago
 model: openai, renews in 8d 3h
 tick: last run 1h 47m ago, ok, cadence 6h 0m
 plugin: no failure in the last hour

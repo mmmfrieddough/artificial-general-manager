@@ -51,9 +51,8 @@ STALE_AFTER = 6 * POLL_INTERVAL
 failing to work: six polls lost in a row rather than one slow one."""
 
 UNRECORDED_AFTER = 6 * RECORDER_POLL_INTERVAL
-"""Seconds without a recorded attempt, or without a successful read of a source
-that is due, past which the recorder has stopped recording, by the same
-measure."""
+"""Seconds without a recorded attempt, or without a successful read of a source,
+past which the recorder has stopped recording, by the same measure."""
 
 TICK_GRACE = 3600.0
 """Seconds past the reconciliation cadence before a wake that should have run
@@ -596,9 +595,8 @@ def failures(facts: Facts) -> list[str]:
 
 
 def recorder_failures(facts: Facts) -> list[str]:
-    """Whether the recorder is still recording, and each source it records as
-    due being read. A source it records as not due, such as the league's
-    ratings with no league bound, is not read and is not alarmed on."""
+    """Whether the recorder is still recording, and each of its sources being
+    read."""
     recorder = facts.recorder
     if recorder.unreadable is not None:
         return [
@@ -610,31 +608,21 @@ def recorder_failures(facts: Facts) -> list[str]:
         ]
     if recorder.written_at is None:
         return []
-    log = f"read {RECORDER}'s log on the host at {log_file(RECORDER)} for why"
+    remedy = (
+        f"read {RECORDER}'s log on the host at {log_file(RECORDER)} for why, then"
+        " restart it or redeploy"
+    )
     latest = max([recorder.written_at, *(source.latest for source in recorder.sources)])
     age = facts.collected_at - latest
     if age > UNRECORDED_AFTER:
-        return [
-            (
-                f"no attempt has been recorded in {_duration(age)}: {log}, then"
-                " restart it or redeploy"
-            )
-        ]
+        return [f"no attempt has been recorded in {_duration(age)}: {remedy}"]
     reasons = []
     for source in recorder.sources:
-        if source.due_since is None:
-            continue
-        age = facts.collected_at - max(source.due_since, source.last_read or 0.0)
+        age = facts.collected_at - (source.last_read or source.first)
         if age <= UNRECORDED_AFTER:
             continue
-        action = (
-            "ESPN refused the credential pair, so hand the assistant fresh"
-            " cookies through owner_setup"
-            if source.failure == "refused"
-            else f"{log}, then restart it or redeploy"
-        )
         reasons.append(
-            f"no {source.source} read has succeeded in {_duration(age)}: {action}"
+            f"no {source.source} read has succeeded in {_duration(age)}: {remedy}"
         )
     return reasons
 
@@ -878,9 +866,7 @@ def _recorder_line(facts: Facts) -> str:
     if not recorder.sources:
         return "recorder: no attempt recorded yet"
     return "recorder: " + ", ".join(
-        f"{source.source} not due"
-        if source.due_since is None
-        else f"{source.source} never read"
+        f"{source.source} never read"
         if source.last_read is None
         else f"{source.source} read"
         f" {_duration(facts.collected_at - source.last_read)} ago"

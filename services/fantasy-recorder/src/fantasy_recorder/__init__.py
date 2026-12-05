@@ -15,49 +15,29 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from espn_fantasy import (
-    ProjectionLine,
-    read_positional_ratings,
-    read_season_state,
-    read_template_projections,
-)
+from espn_fantasy import ProjectionLine, read_season_state, read_template_projections
 from espn_fantasy.transport import (
     EspnHttpClient,
-    EspnStatusError,
     EspnTransportError,
     EspnUnreadableError,
 )
 from fantasy_state import (
     POLL_INTERVAL,
-    RATINGS,
     REST_OF_SEASON,
     SEASON,
     TEMPLATE,
     WEEK,
     Fact,
-    NotConfigured,
     Split,
     SqliteHistory,
     UnknownSchema,
-    bound_league,
     open_history,
-    read_credentials,
 )
 from fantasy_telemetry import configure, log_file
 
 SERVICE = "fantasy-recorder"
 
 _logger = logging.getLogger(__name__)
-
-
-class NotDue(Exception):
-    """The source has nothing to read now, such as the ratings with no league
-    bound."""
-
-
-class Refused(Exception):
-    """ESPN refused the installation's credentials, which only a read made with
-    them can show."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,20 +54,15 @@ def _anonymous() -> EspnHttpClient:
     return EspnHttpClient(credentials=None)
 
 
-def _member() -> EspnHttpClient:
-    return EspnHttpClient(credentials=read_credentials)
-
-
 async def serve(
     *,
     anonymous: Callable[[], EspnHttpClient] = _anonymous,
-    member: Callable[[], EspnHttpClient] = _member,
     polls: int | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
     """Poll until the process is stopped, or `polls` times where a caller is
     checking."""
-    reads, member_reads = anonymous(), member()
+    reads = anonymous()
     history: SqliteHistory | None = None
     attempts = 0
     try:
@@ -100,19 +75,13 @@ async def serve(
             except (UnknownSchema, OSError, sqlite3.Error) as failure:
                 _logger.warning("history unopened", extra={"detail": repr(failure)})
             else:
-                await asyncio.gather(
-                    _attempt(history, TEMPLATE, lambda: _read_template(reads)),
-                    _attempt(
-                        history, RATINGS, lambda: _read_ratings(reads, member_reads)
-                    ),
-                )
+                await _attempt(history, TEMPLATE, lambda: _read_template(reads))
             attempts += 1
             if polls is not None and attempts >= polls:
                 return
             await sleep(POLL_INTERVAL)
     finally:
         await reads.aclose()
-        await member_reads.aclose()
         if history is not None:
             history.close()
 
@@ -126,13 +95,11 @@ async def _attempt(
     outcome: dict[str, Any]
     try:
         reading = await read()
-    except NotDue:
-        outcome = {"outcome": "not_due"}
     except Exception as failure:
-        # A source's own failure, whatever it is, so it never stops another.
+        # Whatever it is, so that a failed read never stops the polling.
         _logger.warning(
             "read failed",
-            exc_info=not isinstance(failure, EspnTransportError | Refused),
+            exc_info=not isinstance(failure, EspnTransportError),
             extra={"source": source, "detail": repr(failure)},
         )
         outcome = {"outcome": "failed", "failure": _failure(failure)}
@@ -166,8 +133,6 @@ async def _attempt(
 
 
 def _failure(failure: Exception) -> str:
-    if isinstance(failure, Refused):
-        return "refused"
     if isinstance(failure, EspnUnreadableError):
         return "unreadable"
     if isinstance(failure, EspnTransportError):
@@ -219,38 +184,6 @@ async def _read_template(reads: EspnHttpClient) -> Reading:
                 Fact("ownership", (season, player_id), (_spelled(player.ownership),))
                 for player_id, player in template.players.items()
             ),
-        ),
-    )
-
-
-async def _read_ratings(reads: EspnHttpClient, member_reads: EspnHttpClient) -> Reading:
-    """The bound league's ratings for the current week. ESPN answers the same
-    ratings whichever week is asked for, so only the current week is read."""
-    league = bound_league()
-    if league is None:
-        raise NotDue
-    try:
-        read_credentials()
-    except NotConfigured as unconfigured:
-        raise NotDue from unconfigured
-    state = await read_season_state(reads)
-    try:
-        ratings = await read_positional_ratings(
-            member_reads,
-            season=state.season,
-            league_id=league.league_id,
-            scoring_period=state.scoring_period,
-        )
-    except EspnStatusError as refusal:
-        if refusal.status_code in (401, 403):
-            raise Refused from refusal
-        raise
-    return Reading(
-        season=state.season,
-        scope={"week": state.scoring_period},
-        entries=1,
-        facts=(
-            Fact("ratings", (league.league_id, state.season), (_spelled(ratings),)),
         ),
     )
 

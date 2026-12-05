@@ -25,10 +25,6 @@ TEMPLATE = "template"
 """The source reading ESPN's PPR league template, with no login: every
 player's projections, details and ownership."""
 
-RATINGS = "ratings"
-"""The source reading the bound league's opponent ratings with the
-installation's credentials."""
-
 type Split = Literal["week", "season", "rest_of_season"]
 WEEK: Split = "week"
 SEASON: Split = "season"
@@ -36,7 +32,7 @@ SEASON: Split = "season"
 REST_OF_SEASON: Split = "rest_of_season"
 """ESPN's own rest-of-season record."""
 
-type Outcome = Literal["read", "not_due", "failed"]
+type Outcome = Literal["read", "failed"]
 
 MIGRATIONS = (
     (
@@ -92,14 +88,6 @@ MIGRATIONS = (
         )
         """,
         "CREATE INDEX ownership_player ON ownership (season, player_id, attempt_id)",
-        """
-        CREATE TABLE ratings (
-            attempt_id INTEGER NOT NULL,
-            league_id  INTEGER NOT NULL,
-            season     INTEGER NOT NULL,
-            ratings    TEXT
-        )
-        """,
     ),
 )
 
@@ -117,7 +105,6 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ),
     ),
     "ownership": (("season", "player_id"), ("ownership",)),
-    "ratings": (("league_id", "season"), ("ratings",)),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
 so a season's first read keeps everything it sees afresh, and what stood at a
@@ -162,16 +149,13 @@ class PlayerChange:
 @dataclass(frozen=True, slots=True)
 class SourceState:
     source: str
+    first: float
+    """The first attempt, whatever came of it."""
+
     latest: float
     """The latest attempt, whatever came of it."""
 
     last_read: float | None
-    due_since: float | None
-    """The first attempt since the source was last not due, and nothing while
-    it is not due."""
-
-    failure: str | None
-    """What the latest attempt failed on, and nothing where it did not fail."""
 
 
 class SqliteHistory:
@@ -327,28 +311,14 @@ class SqliteHistory:
 
     def sources(self) -> tuple[SourceState, ...]:
         """Where each source that has made an attempt stands."""
-        states = []
-        for source, latest, last_read, last_not_due in self._connection.execute(
-            "SELECT source, MAX(finished_at),"
-            " MAX(CASE WHEN outcome = 'read' THEN finished_at END),"
-            " MAX(CASE WHEN outcome = 'not_due' THEN id END)"
-            " FROM attempts GROUP BY source ORDER BY source"
-        ).fetchall():
-            outcome, failure = self._connection.execute(
-                "SELECT outcome, failure FROM attempts WHERE source = ?"
-                " ORDER BY id DESC LIMIT 1",
-                (source,),
-            ).fetchone()
-            due_since = (
-                None
-                if outcome == "not_due"
-                else self._connection.execute(
-                    "SELECT MIN(finished_at) FROM attempts WHERE source = ? AND id > ?",
-                    (source, last_not_due or 0),
-                ).fetchone()[0]
+        return tuple(
+            SourceState(*row)
+            for row in self._connection.execute(
+                "SELECT source, MIN(finished_at), MAX(finished_at),"
+                " MAX(CASE WHEN outcome = 'read' THEN finished_at END)"
+                " FROM attempts GROUP BY source ORDER BY source"
             )
-            states.append(SourceState(source, latest, last_read, due_since, failure))
-        return tuple(states)
+        )
 
     def close(self) -> None:
         self._connection.close()
