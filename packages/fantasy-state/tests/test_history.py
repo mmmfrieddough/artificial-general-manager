@@ -57,8 +57,7 @@ def test_keeps_a_row_only_where_a_value_changed(tmp_path: Path) -> None:
     assert read(log, 4.0, week(10, 4, None), week(11, 4, '{"53":1}')) == 1
     assert read(log, 4.0, details(10, "ACTIVE"), details(11, None)) == 2
     assert read(log, 5.0, details(10, "ACTIVE", team=4), details(11, None)) == 1
-    # A season's first read keeps everything afresh, so what stands at its
-    # start is in that season's own rows.
+    # Another season is a key of its own.
     assert read(log, 6.0, details(10, "ACTIVE", team=4, season=2027)) == 1
     log.close()
 

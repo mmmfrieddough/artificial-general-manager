@@ -1,8 +1,7 @@
 """The installation's recorder.
 
 Each source reads on its own, every poll, and every attempt is kept in the
-installation's history whatever came of it, with each value a read gave kept
-where it changed. One source failing never stops another.
+installation's history whatever came of it.
 """
 
 import asyncio
@@ -57,8 +56,8 @@ class NotDue(Exception):
 
 
 class Refused(Exception):
-    """ESPN refused the installation's credentials. Only a read made with them
-    can be, so a refusal of a read made without them is not this."""
+    """ESPN refused the installation's credentials, which only a read made with
+    them can show."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,7 +166,6 @@ async def _attempt(
 
 
 def _failure(failure: Exception) -> str:
-    """What the health check tells the owner to do turns on this."""
     if isinstance(failure, Refused):
         return "refused"
     if isinstance(failure, EspnUnreadableError):

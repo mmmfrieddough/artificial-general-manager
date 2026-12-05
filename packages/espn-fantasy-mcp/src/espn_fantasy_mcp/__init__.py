@@ -447,7 +447,8 @@ def _player_history(
 
     def position_ids(attempt_id: int) -> tuple[int, ...]:
         # The position the record held for him when the projection was seen,
-        # for the league's rules that score a position apart.
+        # for the league's rules that score a position apart. The search needs
+        # `details` oldest first.
         then = bisect_right(mine, attempt_id, key=lambda detail: detail.attempt_id)
         position_id = mine[then - 1].position_id if then else None
         if position_id is None:

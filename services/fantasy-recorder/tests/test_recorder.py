@@ -187,7 +187,7 @@ def rows(table: str, columns: str) -> list[tuple[Any, ...]]:
 
 
 def kept(table: str, columns: str) -> list[tuple[Any, ...]]:
-    """Each row with which of its source's reads kept it, counting from one.
+    """Each row with which of its source's attempts kept it, counting from one.
     The sources read side by side, so their attempts interleave."""
     with closing(sqlite3.connect(history_path())) as connection:
         return connection.execute(

@@ -120,13 +120,14 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "ratings": (("league_id", "season"), ("ratings",)),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
-so a season's first read keeps everything it sees afresh."""
+so a season's first read keeps everything it sees afresh, and what stood at a
+season's start is in its own rows."""
 
 
 @dataclass(frozen=True, slots=True)
 class Fact:
-    """One value a source gave for one key of a table. All nothing is the
-    source giving nothing for it, such as a projection ESPN withdrew."""
+    """What a source gave for one key of a table. Nothing for every value is
+    the source giving nothing for it, such as a projection ESPN withdrew."""
 
     table: str
     key: tuple[Any, ...]
@@ -160,8 +161,6 @@ class PlayerChange:
 
 @dataclass(frozen=True, slots=True)
 class SourceState:
-    """Where one source stands, for the health check."""
-
     source: str
     latest: float
     """The latest attempt, whatever came of it."""

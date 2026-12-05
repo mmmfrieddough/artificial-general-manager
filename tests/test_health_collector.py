@@ -597,8 +597,8 @@ def _history(
 def test_a_recorder_that_stopped_is_alarmed_on_once(
     collect: ModuleType, home: None
 ) -> None:
-    """Its unit stays active while every poll fails, so nothing else shows it,
-    and each change ESPN makes meanwhile is misdated by as long as it lasts."""
+    """Its unit stays active while it keeps no attempt, so nothing else shows
+    it, and each change ESPN makes meanwhile is misdated by as long as it lasts."""
     _history(
         (TEMPLATE, "read", NOW - 2 * 3600),
         (RATINGS, "read", NOW - 2 * 3600),
@@ -700,8 +700,8 @@ def test_a_source_goes_stale_only_from_when_it_became_due(
 def test_a_history_never_attempted_goes_stale_from_when_it_was_written(
     collect: ModuleType, home: None
 ) -> None:
-    """A recorder that dies before its first attempt has no attempt to measure
-    from, and would otherwise never be alarmed on."""
+    """A recorder that has kept no attempt since it first started has no
+    attempt to measure from, and would otherwise never be alarmed on."""
     _history(written_at=NOW - 3 * 3600)
     facts = _facts(collect)
 
