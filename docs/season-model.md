@@ -16,10 +16,10 @@ yet, so a statement here says what the model is to do, not what it does now.
 ## Decided
 
 - Simulate seasons rather than enumerate them exactly. Exact joint standings
-  explode because teams share games, while tiebreakers and team-strength
-  uncertainty are plain rules in a simulation. The run count is the dial between
-  accuracy and time. An exact team-by-team tally exists and could check the
-  simulation late in the season.
+  explode because teams share games, while tiebreakers and projections that
+  move during a season are plain rules in a simulation. The run count is the
+  dial between accuracy and time. An exact team-by-team tally exists and could
+  check the simulation late in the season.
 - Deterministic: a fixed seed, so the same inputs give the same outputs.
 - Moves are compared on shared draws, so the difference between two outputs is
   the move and not luck.
@@ -134,5 +134,3 @@ matchup late in the week (`docs/research/espn-projection-accuracy.md`).
 - **New information.** Real pickups happen because the world changes, such as an
   injury making a backup valuable. With fixed projections, simulated waivers go
   inert after the first week.
-- **Team-strength uncertainty.** A projection can be off for a team all season.
-  Without modeling that, odds come out overconfident.
