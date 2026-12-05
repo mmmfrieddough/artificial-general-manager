@@ -37,8 +37,9 @@ may raise or lower the threshold.
 The **trade deadline** ends trading to the second. From then every trade write
 is refused with `TRAN_TRADE_DEADLINE_PASSED`: offers, acceptances, declines,
 withdrawals, votes, and the LM's vetoes, approvals and own trades. Adds, drops
-and filing waiver claims go on, and an LM can still add a player another team
-has dropped straight onto a team. Nothing in the
+and waiver claims go on, a claim filed after the deadline being decided at the
+next run like any other, and an LM can still add a player another team has
+dropped straight onto a team. Nothing in the
 league's reads marks trading as closed; only the deadline itself, against the
 clock, says so.
 
