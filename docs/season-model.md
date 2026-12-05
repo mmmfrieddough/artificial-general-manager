@@ -82,13 +82,15 @@ where points break ties.
 
 ## During games
 
-Results stay accurate while games are being played. A player in a game
-contributes his stats so far plus what remains, which gives his final line for
-that week's matchup. The same projected final line also gives the estimate of
-how ESPN will move his later weeks once it takes the game in. One player's
-remaining score is lopsided, usually under his projection and occasionally far
-over, so a normal curve misjudges a matchup late in the week
-(`docs/research/espn-projection-accuracy.md`).
+Results stay accurate while games are being played, predicted from the state of
+each game so far. Both the method and the form of its output are open, and
+worth experimenting with. The output is probably underlying stats such as
+targets and carries rather than a points total, since more sophisticated
+estimates of how ESPN will move a player's later weeks could use those too, and
+it may also carry something about variance. That week's matchup and that
+estimate both draw on it. One player's remaining score is lopsided, usually
+under his projection and occasionally far over, so a normal curve misjudges a
+matchup late in the week (`docs/research/espn-projection-accuracy.md`).
 
 ## History
 
