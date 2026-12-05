@@ -8,6 +8,7 @@ from typing import Any
 import anyio
 import league_fixture
 import pytest
+from fantasy_engine.surprise import SMALLEST_SCALED_PROJECTION
 from fantasy_tools_mcp import build_server
 from league_fixture import (
     OTHER_TEAM_ID,
@@ -123,3 +124,33 @@ def test_a_starter_ruled_out_needs_no_projection_and_adds_no_spread(
 def test_a_team_with_no_opponent_this_week_is_refused() -> None:
     with pytest.raises(ToolError):
         call(team_id=99)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_lineup_named_for_a_side_is_the_one_calculated() -> None:
+    # The bench receiver takes the starter's place beside the same
+    # quarterback, so the spread and the pull between them both shrink, and
+    # both sides are centred on their own sums rather than on ESPN's
+    # projections of the lineups as set.
+    set_lineup = call()
+    named = call(opponent_starters=[201, 202, 204])
+
+    quarterback = variance(3.37, 290.0)
+    # A projection this small is scaled up to the floor a spread is read at.
+    starter, bench = variance(4.73, 185.0), 4.73 * SMALLEST_SCALED_PROJECTION
+    assert named["spread"] ** 2 == pytest.approx(
+        set_lineup["spread"] ** 2
+        - starter
+        - 2 * 0.38 * math.sqrt(quarterback * starter)
+        + bench
+        + 2 * 0.38 * math.sqrt(quarterback * bench)
+    )
+    assert named["opponent_projected_points"] == pytest.approx((290 + 195 + 20) / WEEKS)
+    assert named["projected_points"] == pytest.approx((300 / 2 + 200 + 150) / WEEKS)
+    assert named["espn_win_probability"] == set_lineup["espn_win_probability"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_named_starter_the_side_does_not_hold_is_refused() -> None:
+    with pytest.raises(ToolError, match="not on its roster"):
+        call(starters=[101, 102, 201])

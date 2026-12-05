@@ -70,7 +70,9 @@ from .optimizer import (
     Scenario,
     ScenarioComparison,
     ScenarioOutcome,
+    best_chance_lineup,
     compare_lineup_scenarios,
+    fix_obvious_faults,
     optimize_current_lineup,
 )
 from .position import Position
@@ -290,6 +292,7 @@ __all__ = [
     "WinChance",
     "Winner",
     "availability_rate",
+    "best_chance_lineup",
     "binding_deadline",
     "budget_standing",
     "build_deviation_log",
@@ -303,6 +306,7 @@ __all__ = [
     "convert_preseason_projections",
     "enumerate_trade_packages",
     "evaluate_trade",
+    "fix_obvious_faults",
     "join_identity",
     "largest_surprises",
     "lineup_score",

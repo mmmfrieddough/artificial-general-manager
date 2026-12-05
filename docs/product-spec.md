@@ -104,7 +104,11 @@ The initial product does not target multiple end users, multiple owners, or a pu
    lineup, matchup, eligibility, locks, game timing, availability, and
    league-applied ESPN projections.
 2. Exclude hard-infeasible choices and optimize the highest-projected legal
-   lineup using deterministic tools.
+   lineup using deterministic tools, together with the lineup with the best
+   chance of winning this week's matchup against each of three opponent
+   lineups: as set, with its obvious faults fixed, and at its best by points.
+   Recommend the one against obvious fixes, or against the lineup as set for
+   an opponent seat whose lock the run is the last look before.
 3. Preserve late-swap and FLEX flexibility among equal-projection assignments.
 4. Treat soft availability as uncertainty rather than a numerical projection
    adjustment. Preserve a legal fallback and settle it at the lineup check

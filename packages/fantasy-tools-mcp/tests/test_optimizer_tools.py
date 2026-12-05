@@ -15,7 +15,7 @@ import anyio
 import league_fixture
 import pytest
 from fantasy_tools_mcp import build_server
-from league_fixture import TEAM_ID, connection, install
+from league_fixture import OTHER_TEAM_ID, TEAM_ID, connection, games_feed, install
 from mcp.types import CallToolResult
 
 LOCKED_QUARTERBACK, RUNNER, FLEX_RUNNER, BENCH_RUNNER = 101, 102, 103, 104
@@ -30,7 +30,9 @@ def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def call(tool: str, **arguments: Any) -> Any:
-    result = anyio.run(build_server(connection()).call_tool, tool, arguments)
+    result = anyio.run(
+        build_server(connection(), games_feed()).call_tool, tool, arguments
+    )
     assert isinstance(result, CallToolResult)
     assert not result.is_error, result.content
     return result.structured_content
@@ -156,3 +158,47 @@ def test_a_starter_in_doubt_keeps_his_seat(monkeypatch: pytest.MonkeyPatch) -> N
 
     assert held(best["placements"], "FLEX") == {FLEX_RUNNER}
     assert best["ruled_out"] == []
+
+
+@pytest.mark.usefixtures("configured")
+def test_the_chance_against_the_lineup_as_set_is_the_calculator_s() -> None:
+    # Both are the same lineups named to the same calculation, so a lineup
+    # the optimizer calls better is better by the figure the agent can check.
+    best = call("fantasy_optimize_current_lineup")
+    chances = best["win_chance"]
+    as_set = chances["against"][0]
+    calculated = call(
+        "fantasy_calculate_win_chance",
+        starters=[LOCKED_QUARTERBACK, RUNNER, FLEX_RUNNER],
+        opponent_starters=[201, 202, 203],
+    )
+
+    assert chances["opponent_team_id"] == OTHER_TEAM_ID
+    assert [version["opponent_lineup"] for version in chances["against"]] == [
+        "as set",
+        "obvious fixes",
+        "best by points",
+    ]
+    assert as_set["opponent_changes"] == []
+    assert as_set["points_lineup_chance"] == pytest.approx(calculated["win_chance"])
+    assert as_set["win_chance"] >= as_set["points_lineup_chance"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_an_opponent_starting_a_player_ruled_out_is_played_with_him_replaced(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rosters = deepcopy(league_fixture.ROSTERS)
+    for _, entry in rosters[OTHER_TEAM_ID]:
+        if entry["id"] == 203:
+            entry["player"]["injuryStatus"] = "OUT"
+    monkeypatch.setattr(league_fixture, "ROSTERS", rosters)
+
+    against = call("fantasy_optimize_current_lineup")["win_chance"]["against"]
+    as_set, fixed = against[0], against[1]
+
+    assert {
+        (move["player_id"], move["from_slot"], move["to_slot"])
+        for move in fixed["opponent_changes"]
+    } == {(203, "FLEX", None), (204, None, "FLEX")}
+    assert fixed["points_lineup_chance"] < as_set["points_lineup_chance"]

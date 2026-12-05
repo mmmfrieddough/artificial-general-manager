@@ -20,8 +20,12 @@ from fantasy_engine import (
     OptimalLineup,
     Placement,
     PlayerGame,
+    Position,
     Scenario,
+    Starter,
+    best_chance_lineup,
     compare_lineup_scenarios,
+    fix_obvious_faults,
     optimize_current_lineup,
     player_locks,
 )
@@ -524,3 +528,204 @@ def test_a_scenario_naming_somebody_else_is_refused() -> None:
             starting_slots=STARTING,
             now=BEFORE_KICKOFF,
         )
+
+
+def started(lineup: OptimalLineup) -> set[int]:
+    return {placement.player_id for placement in lineup.placements}
+
+
+def test_a_fix_replaces_a_starter_ruled_out_and_keeps_the_rest() -> None:
+    # The flex receiver moves over to the receiver seat so the bench runner can
+    # take the flex: the fix is the best repair, not the first one that fits.
+    out = tuple(
+        replace(player, ruled_out=True) if player.player_id == WR1 else player
+        for player in ROSTER
+    )
+
+    fixed = fix_obvious_faults(out, starting_slots=STARTING, now=BEFORE_KICKOFF)
+
+    assert started(fixed) == {QB, RB1, RB2, RB3, WR2, WR3, TE, K, DST}
+    assert Placement(slot=FLEX, player_id=RB3) in fixed.placements
+
+
+def test_a_fix_keeps_a_healthy_starter_the_bench_outprojects() -> None:
+    # The bench runner is projected a point higher than the starter, which is
+    # a choice a manager may have made rather than a mistake.
+    fixed = fix_obvious_faults(ROSTER, starting_slots=STARTING, now=BEFORE_KICKOFF)
+
+    assert RB2 in started(fixed)
+    assert RB3 not in started(fixed)
+
+
+@pytest.mark.parametrize("projection", [None, 0.0], ids=["none", "zero"])
+def test_a_fix_replaces_a_starter_with_nothing_projected(
+    projection: float | None,
+) -> None:
+    blank = revised({WR2: projection})
+
+    fixed = fix_obvious_faults(blank, starting_slots=STARTING, now=BEFORE_KICKOFF)
+
+    assert WR2 not in started(fixed)
+    assert RB3 in started(fixed)
+
+
+def test_a_fix_leaves_a_seat_that_has_kicked_off() -> None:
+    out = tuple(
+        replace(player, ruled_out=True) if player.player_id == WR3 else player
+        for player in ROSTER
+    )
+
+    fixed = fix_obvious_faults(out, starting_slots=STARTING, now=FRIDAY)
+
+    assert Placement(slot=FLEX, player_id=WR3) in fixed.placements
+
+
+QB2, LATE_K = 1011, 1012
+POSITIONS = {
+    QB: Position.QB,
+    QB2: Position.QB,
+    RB1: Position.RB,
+    RB2: Position.RB,
+    RB3: Position.RB,
+    WR1: Position.WR,
+    WR2: Position.WR,
+    WR3: Position.WR,
+    TE: Position.TE,
+    K: Position.K,
+    LATE_K: Position.K,
+    DST: Position.DST,
+}
+CLUBS = {QB: 1, WR1: 1, QB2: 3}
+"""The first quarterback throws to the first receiver; nobody else shares a
+game, so the only pull between starters is theirs."""
+
+
+def with_backup(backup: float) -> tuple[LineupCandidate, ...]:
+    return (*ROSTER, candidate(QB2, QB_SLOTS, BENCH, backup))
+
+
+def as_starters(players: Sequence[LineupCandidate]) -> dict[int, Starter]:
+    return {
+        player.player_id: Starter(
+            POSITIONS[player.player_id],
+            player.projection or 0.0,
+            club=CLUBS.get(player.player_id, player.player_id),
+            facing=-player.player_id,
+        )
+        for player in players
+    }
+
+
+def opponent(total: float) -> list[Starter]:
+    """Nine starters from games nobody else plays in, projected for `total`."""
+    shape = (
+        Position.QB,
+        Position.RB,
+        Position.RB,
+        Position.WR,
+        Position.WR,
+        Position.WR,
+        Position.TE,
+        Position.K,
+        Position.DST,
+    )
+    return [
+        Starter(position, total / len(shape), club=100 + seat, facing=200 + seat)
+        for seat, position in enumerate(shape)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("backup", "their_total", "quarterback"),
+    [(17.9, 84.0, QB2), (18.1, 124.0, QB)],
+    ids=["favourite", "underdog"],
+)
+def test_a_near_tie_goes_to_the_spread_the_matchup_wants(
+    backup: float, their_total: float, quarterback: int
+) -> None:
+    # Ahead, the backup a tenth of a point behind is worth more for not
+    # sharing a game with the first receiver. Behind, the starter a tenth of a
+    # point behind is worth more for sharing it, which is what gives the
+    # lineup a chance.
+    players = with_backup(backup)
+
+    best = best_chance_lineup(
+        players,
+        as_starters(players),
+        opponent(their_total),
+        starting_slots=STARTING,
+        now=BEFORE_KICKOFF,
+    )
+
+    assert best is not None
+    assert {QB, QB2} & started(best) == {quarterback}
+
+
+def test_a_wide_gap_in_points_is_not_given_up_for_the_spread() -> None:
+    players = with_backup(14.0)
+
+    best = best_chance_lineup(
+        players,
+        as_starters(players),
+        opponent(84.0),
+        starting_slots=STARTING,
+        now=BEFORE_KICKOFF,
+    )
+
+    assert best is not None
+    assert started(best) == started(
+        optimize_current_lineup(players, starting_slots=STARTING, now=BEFORE_KICKOFF)
+    )
+
+
+def test_a_seat_that_has_kicked_off_is_not_searched_for_the_spread() -> None:
+    players = with_backup(17.9)
+
+    best = best_chance_lineup(
+        players,
+        as_starters(players),
+        opponent(84.0),
+        starting_slots=STARTING,
+        now=FRIDAY,
+    )
+
+    assert best is not None
+    assert Placement(slot=QB_SLOT, player_id=QB) in best.placements
+
+
+def test_a_lineup_missing_a_starter_has_no_chance_to_compare() -> None:
+    players = with_backup(17.9)
+    starters = as_starters(players)
+    del starters[TE]
+
+    assert (
+        best_chance_lineup(
+            players,
+            starters,
+            opponent(84.0),
+            starting_slots=STARTING,
+            now=BEFORE_KICKOFF,
+        )
+        is None
+    )
+
+
+def test_a_tie_on_chance_keeps_the_points_answer_and_its_swappable_seat() -> None:
+    # Two kickers projected alike, one playing Monday night. Neither shares a
+    # game with anybody, so the chance cannot tell them apart, and the points
+    # answer starts the one whose seat stays open longer.
+    players = (*with_backup(10.0), candidate(LATE_K, K_SLOTS, BENCH, 7.0, MONDAY))
+
+    best = best_chance_lineup(
+        players,
+        as_starters(players),
+        opponent(84.0),
+        starting_slots=STARTING,
+        now=BEFORE_KICKOFF,
+    )
+    points = optimize_current_lineup(
+        players, starting_slots=STARTING, now=BEFORE_KICKOFF
+    )
+
+    assert LATE_K in started(points)
+    assert best == points

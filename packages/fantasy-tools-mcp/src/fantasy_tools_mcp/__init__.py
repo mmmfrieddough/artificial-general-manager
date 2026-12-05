@@ -94,6 +94,7 @@ from fantasy_engine import (
     WaiverOrderModel,
     WeekGame,
     availability_rate,
+    best_chance_lineup,
     budget_standing,
     build_deviation_log,
     build_value_board,
@@ -102,6 +103,7 @@ from fantasy_engine import (
     compare_lineup_scenarios,
     enumerate_trade_packages,
     evaluate_trade,
+    fix_obvious_faults,
     optimize_current_lineup,
     projected_points,
     rank_available_players,
@@ -276,6 +278,30 @@ class LineupOptimum:
     vacant: tuple[str, ...]
     ruled_out: tuple[NamedPlayer, ...]
     deadline: DeadlineRow
+
+
+type OpponentLineup = Literal["as set", "obvious fixes", "best by points"]
+
+
+@dataclass(frozen=True)
+class OpponentLineupChance:
+    opponent_lineup: OpponentLineup
+    opponent_changes: tuple[MoveRow, ...]
+    points_lineup_chance: float | None
+    lineup: LineupOptimum | None
+    win_chance: float | None
+
+
+@dataclass(frozen=True)
+class LineupWinChances:
+    opponent_team_id: int
+    formula_version: str
+    against: tuple[OpponentLineupChance, ...]
+
+
+@dataclass(frozen=True)
+class CurrentLineup(LineupOptimum):
+    win_chance: LineupWinChances | None
 
 
 @dataclass(frozen=True)
@@ -876,6 +902,96 @@ def _starters(
     return starters, unresolved
 
 
+@dataclass(frozen=True)
+class _Matchup:
+    """This week's opponent and its roster."""
+
+    opponent_team_id: int
+    theirs: LineupReads
+    starters: Mapping[int, Starter]
+    """Everyone on either roster who can be read, as he would count in a
+    starting seat, by player id."""
+
+
+def _lineup_starters(
+    player_ids: Iterable[int], starters: Mapping[int, Starter]
+) -> list[Starter] | None:
+    """Nothing where one of them cannot be read as a starter."""
+    lineup = [starters.get(player_id) for player_id in player_ids]
+    return None if None in lineup else [s for s in lineup if s is not None]
+
+
+def _summed_chance(side: Sequence[Starter], opponent: Sequence[Starter]) -> float:
+    """The chance with each side centred on its own starters' points so far
+    and projection for the rest, since ESPN projects only lineups as set."""
+    return win_chance(
+        side,
+        opponent,
+        side_points=projected_points(side),
+        opponent_points=projected_points(opponent),
+    ).chance
+
+
+def _lineup_chances(
+    reads: LineupReads, points: OptimalLineup, matchup: _Matchup, *, now: datetime
+) -> LineupWinChances:
+    theirs, starting = matchup.theirs, reads.starting
+
+    def chance(ours: OptimalLineup, opponent: Sequence[Starter]) -> float | None:
+        side = _lineup_starters(_started(ours, starting), matchup.starters)
+        return None if side is None else _summed_chance(side, opponent)
+
+    fixed = fix_obvious_faults(theirs.players, starting_slots=theirs.starting, now=now)
+    best_by_points = optimize_current_lineup(
+        theirs.players, starting_slots=theirs.starting, now=now
+    )
+    versions: tuple[tuple[OpponentLineup, Iterable[int], Sequence[Move]], ...] = (
+        (
+            "as set",
+            tuple(p.player_id for p in theirs.players if p.slot in theirs.starting),
+            (),
+        ),
+        ("obvious fixes", _started(fixed, theirs.starting), fixed.changes),
+        (
+            "best by points",
+            _started(best_by_points, theirs.starting),
+            best_by_points.changes,
+        ),
+    )
+    against: list[OpponentLineupChance] = []
+    for name, their_starters, changes in versions:
+        opponent = _lineup_starters(their_starters, matchup.starters)
+        best = (
+            None
+            if opponent is None
+            else best_chance_lineup(
+                reads.players,
+                matchup.starters,
+                opponent,
+                starting_slots=starting,
+                now=now,
+            )
+        )
+        against.append(
+            OpponentLineupChance(
+                opponent_lineup=name,
+                opponent_changes=_move_rows(theirs, theirs.named_players, changes),
+                points_lineup_chance=None
+                if opponent is None
+                else chance(points, opponent),
+                lineup=None if best is None else _optimum_row(reads, best),
+                win_chance=None
+                if best is None or opponent is None
+                else chance(best, opponent),
+            )
+        )
+    return LineupWinChances(
+        opponent_team_id=matchup.opponent_team_id,
+        formula_version=WIN_CHANCE_FORMULA_VERSION,
+        against=tuple(against),
+    )
+
+
 def _bench_candidate(
     schedule: NflSeasonSchedule,
     player: Player,
@@ -1385,8 +1501,6 @@ class TradeReads:
     """Every rostered player and every player the trade names."""
 
     nfl: NflSeasonSchedule
-    set_lineups: Mapping[int, tuple[int, ...]]
-    """Who each team starts as its lineup stands, by team id."""
 
     figures: Mapping[int, _WeekFigures]
     """The same players' figures for the week being played."""
@@ -1771,6 +1885,51 @@ def build_server(
     async def lineup_of(installation: Installation) -> LineupReads:
         return lineup_reads(*await roster_reads(installation))
 
+    async def matchup_of(
+        installation: Installation,
+        league: League,
+        roster: Roster,
+        nfl: NflSeasonSchedule,
+        *,
+        now: datetime,
+    ) -> _Matchup | None:
+        """Nothing where the team has no opponent in a single-week matchup this
+        period, or the league's schedule or the opponent's roster cannot be
+        read."""
+        week = _period(league)
+        where = {"season": installation.season, "league_id": installation.league_id}
+        try:
+            schedule = await read_league_schedule(espn, **where)
+        except EspnTransportError:
+            return None
+        meeting = schedule.meeting(roster.team_id, scoring_period=week)
+        if meeting is None:
+            return None
+        opponent = meeting[1].team_id
+        try:
+            theirs = await read_roster(
+                espn, **where, team_id=opponent, scoring_period=week
+            )
+        except EspnTransportError:
+            return None
+        figures = _roster_figures([roster, theirs])
+        try:
+            played = await read_games_played(
+                games, _week_games(figures, figures, nfl, week=week), now=now
+            )
+        except EspnTransportError:
+            played = {}
+        return _Matchup(
+            opponent_team_id=opponent,
+            theirs=lineup_reads(league, theirs, nfl),
+            starters={
+                player_id: starter
+                for player_id, player in figures.items()
+                if (starter := _starter(player, nfl, played, week=week, now=now))
+                is not None
+            },
+        )
+
     async def transaction_of(
         installation: Installation, player_ids: Sequence[int]
     ) -> TransactionReads:
@@ -2011,10 +2170,6 @@ def build_server(
                 **_named_all(found.values(), schedule),
             },
             nfl=schedule,
-            set_lineups={
-                roster.team_id: _set_lineup(roster, league.roster.starting_slot_counts)
-                for roster in rosters
-            },
             figures={
                 **_roster_figures(rosters),
                 **{
@@ -2032,11 +2187,7 @@ def build_server(
         outcomes: Sequence[TeamOutcome],
     ) -> dict[int, TradeWinChanceRow | None]:
         """Each side's chance of winning this week's matchup before the trade
-        and after it.
-
-        Every lineup is centred on its own points so far and projection for
-        the rest, since ESPN projects only the lineups that are set.
-        """
+        and after it."""
         traded = {outcome.team_id: outcome for outcome in outcomes}
         try:
             schedule = await read_league_schedule(
@@ -2049,12 +2200,12 @@ def build_server(
             reads.starting,
             reads.figures,
         )
-        set_lineups = reads.set_lineups
+        now = reads.coverage.now
 
         def lineups(team_id: int) -> tuple[tuple[int, ...], tuple[int, ...] | None]:
             outcome = traded.get(team_id)
             if outcome is None:
-                return set_lineups[team_id], set_lineups[team_id]
+                return fixed[team_id], fixed[team_id]
             after = (
                 None if outcome.lineup is None else _started(outcome.lineup, starting)
             )
@@ -2065,13 +2216,22 @@ def build_server(
             for team_id in traded
             if (meeting := schedule.meeting(team_id, scoring_period=week)) is not None
         }
+        fixed = {
+            team_id: _started(
+                fix_obvious_faults(
+                    reads.teams[team_id].players, starting_slots=starting, now=now
+                ),
+                starting,
+            )
+            for team_id in meetings.values()
+            if team_id not in traded
+        }
         fielded = {
             player_id
             for team_id in {*meetings, *meetings.values()}
             for lineup in lineups(team_id)
             for player_id in lineup or ()
         }
-        now = reads.coverage.now
         try:
             played = await read_games_played(
                 games, _week_games(fielded, figures, reads.nfl, week=week), now=now
@@ -2092,12 +2252,7 @@ def build_server(
             )
             if unread or unread_theirs:
                 return None
-            return win_chance(
-                ours,
-                theirs,
-                side_points=projected_points(ours),
-                opponent_points=projected_points(theirs),
-            ).chance
+            return _summed_chance(ours, theirs)
 
         rows: dict[int, TradeWinChanceRow | None] = {}
         for team_id in traded:
@@ -2492,7 +2647,7 @@ def build_server(
         )
 
     @server.tool()
-    async def fantasy_optimize_current_lineup() -> LineupOptimum:
+    async def fantasy_optimize_current_lineup() -> CurrentLineup:
         """The highest-projected legal lineup your roster can still be set to.
 
         Your roster, this league's starting slots, each player's eligibility,
@@ -2529,13 +2684,46 @@ def build_server(
         or suspended. One whose game has started where he sits stays there, still
         scored zero. Questionable and doubtful rule nobody out, and a club's
         game-day inactive list is not read here at all.
+
+        `win_chance` is this week's matchup, calculated from how far results
+        usually land from ESPN's projections as `fantasy_calculate_win_chance`
+        describes, against three lineups the opponent might field. `as set` is
+        its lineup exactly as it stands. `obvious fixes` is that lineup with
+        every seat put right that is empty or holds a player ruled out, without
+        a game, or projected at zero, ESPN publishing no projection included:
+        each is filled by the best player who can take it, or left empty where
+        nobody who can is projected above zero, everybody else started stays
+        started, and a seat whose holder has kicked off is left alone.
+        `best by points` is
+        the highest-projected lineup its roster can still be set to.
+        `opponent_changes` is what each does to the lineup as set.
+
+        For each, `points_lineup_chance` is the chance of the lineup above, and
+        `lineup` is the one with the best chance against it, out of the lineups
+        within two substitutions of the one above, with that chance as
+        `win_chance`. Where the two differ, `lineup` gives up projected points
+        for a narrower spread or a wider one, so it is the better lineup for
+        this week's matchup and the worse one for anything counting points.
+        Each chance is centred on the lineups' points so far plus their
+        projections for what is left of their games, and is null where a
+        starter's figures or how far his game has gone cannot be read.
+        `win_chance` itself is null where the team has no opponent this week,
+        the matchup period covers more than one week, or the league's schedule
+        or the opponent's roster cannot be read.
         """
-        reads = await lineup_of(read_installation())
-        return _optimum_row(
-            reads,
-            optimize_current_lineup(
-                reads.players, starting_slots=reads.starting, now=datetime.now(UTC)
-            ),
+        installation = read_installation()
+        league, roster, nfl = await roster_reads(installation)
+        reads = lineup_reads(league, roster, nfl)
+        now = datetime.now(UTC)
+        points = optimize_current_lineup(
+            reads.players, starting_slots=reads.starting, now=now
+        )
+        matchup = await matchup_of(installation, league, roster, nfl, now=now)
+        return CurrentLineup(
+            **vars(_optimum_row(reads, points)),
+            win_chance=None
+            if matchup is None
+            else _lineup_chances(reads, points, matchup, now=now),
         )
 
     @server.tool()
@@ -3014,10 +3202,11 @@ def build_server(
         week's matchup, calculated from how far results usually land from
         ESPN's projections: `before` with the best lineup the side can set now,
         `after` with the best lineup on the roster the trade leaves it. The
-        opponent fields the lineup it has set, or its own best lineup where it
-        is the other side of this trade. A trade costing points this week
-        costs little when `before` is already near 0 or 1 and a lot when it is
-        near even. Each figure is centred on the lineup's points so far plus
+        opponent fields the lineup it has set with its obvious faults put
+        right, as `fantasy_optimize_current_lineup` describes them, or its own
+        best lineup where it is the other side of this trade. A trade costing
+        points this week costs little when `before` is already near 0 or 1 and
+        a lot when it is near even. Each figure is centred on the lineup's points so far plus
         its projection for what is left of its games, and is null where a
         starter's figures or how far his game has gone cannot be read, or a
         fault leaves no roster to price. `win_chance` itself is null where the
@@ -3111,24 +3300,32 @@ def build_server(
     @server.tool()
     async def fantasy_calculate_win_chance(
         team_id: int | None = None,
+        starters: Sequence[int] | None = None,
+        opponent_starters: Sequence[int] | None = None,
     ) -> WinChanceReport:
         """The chance a team wins the matchup it is playing this week,
         calculated from how far results usually land from ESPN's projections.
 
         `team_id` is yours unless named, by the `team_id` on its standings row.
+        Each side plays the lineup it has set, unless `starters` or
+        `opponent_starters` names the players it starts instead, by player id,
+        from that side's roster. Who is named is taken as given: whether the
+        league would let that lineup be set is not checked here.
 
         `win_chance` is this calculation, from 0 to 1. The margin is centred on
-        ESPN's live projection for each side, `projected_points` and
+        each side's projected points, `projected_points` and
         `opponent_projected_points`: points so far plus the pregame projection
-        for what is left to play. Its `spread`, one standard deviation of the
+        for what is left to play. That is ESPN's live projection for each side
+        where neither lineup is named, and the same sum over each side's
+        starters where one is. Its `spread`, one standard deviation of the
         final margin, adds up how far each starter's result usually lands from
         his projection over what is left of his game, with the pull between
         players in the same NFL game, such as a quarterback and his own
         receiver. A starter ruled out during his game adds nothing more.
 
-        `espn_win_probability` is ESPN's own figure for the same side. ESPN
-        builds it as though every starter has his best week at once, so it sits
-        too close to even. They are different figures: say which one is meant.
+        `espn_win_probability` is ESPN's own figure for the same side, always
+        for the lineups as they are set. ESPN builds it as though every starter
+        has his best week at once, so it sits too close to even. They are different figures: say which one is meant.
 
         The calculation runs two or three points too confident for a heavy
         favourite, and late in a week, with only the opponent still to play, it
@@ -3164,7 +3361,20 @@ def build_server(
         nfl = await read_nfl_season_schedule(espn, season=installation.season)
         figures = _roster_figures(rosters)
         starting = league.roster.starting_slot_counts
-        yours, theirs = (_set_lineup(roster, starting) for roster in rosters)
+
+        def lineup(roster: Roster, named: Sequence[int] | None) -> tuple[int, ...]:
+            if named is None:
+                return _set_lineup(roster, starting)
+            held = {entry.player.player_id for entry in roster.entries}
+            if len(set(named)) != len(named) or not set(named) <= held:
+                raise ValueError(
+                    f"team {roster.team_id} cannot start {list(named)}: a player is"
+                    f" named twice or is not on its roster, {sorted(set(named) - held)}"
+                )
+            return tuple(named)
+
+        yours = lineup(rosters[0], starters)
+        theirs = lineup(rosters[1], opponent_starters)
         now = datetime.now(UTC)
         try:
             played = await read_games_played(
@@ -3176,26 +3386,33 @@ def build_server(
         opponent, unread_theirs = _starters(
             theirs, figures, nfl, played, week=week, now=now
         )
+        if starters is None and opponent_starters is None:
+            side_points, opponent_points = side.projected_points, other.projected_points
+        else:
+            # A sum missing a starter who could not be read would pass for a
+            # total.
+            side_points = None if unread else projected_points(ours)
+            opponent_points = None if unread_theirs else projected_points(opponent)
         chance = None
         if (
             not unread
             and not unread_theirs
-            and side.projected_points is not None
-            and other.projected_points is not None
+            and side_points is not None
+            and opponent_points is not None
         ):
             chance = win_chance(
                 ours,
                 opponent,
-                side_points=side.projected_points,
-                opponent_points=other.projected_points,
+                side_points=side_points,
+                opponent_points=opponent_points,
             )
         return WinChanceReport(
             matchup_period=schedule.current_matchup_period,
             week=week,
             team_id=team,
             opponent_team_id=other.team_id,
-            projected_points=side.projected_points,
-            opponent_projected_points=other.projected_points,
+            projected_points=side_points,
+            opponent_projected_points=opponent_points,
             espn_win_probability=side.win_probability,
             win_chance=None if chance is None else chance.chance,
             spread=None if chance is None else chance.spread,
