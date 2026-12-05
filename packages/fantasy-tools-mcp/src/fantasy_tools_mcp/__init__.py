@@ -120,7 +120,9 @@ from fantasy_engine import (
     waiver_order,
     win_chance,
 )
+from fantasy_engine.claims import BenchPickup, LineupNeed, Step, plan_claims
 from fantasy_engine.sit_chance import sit_chance
+from fantasy_engine.week_targets import WeekTargets as WeekSolution
 from fantasy_engine.week_targets import find_week_targets
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
@@ -144,11 +146,17 @@ _logger = logging.getLogger(__name__)
 
 QUARTERBACK_SLOT = 0
 QUARTERBACK_POSITION = 1
+KICKER_POSITION = 5
+DEFENSE_POSITION = 16
 SUPERFLEX_SLOT = 7
 RECEPTION_STAT = 53
 
 ADDED = "ADD"
 """ESPN's token for the side of a transaction that takes a player on."""
+
+ON_WAIVERS = "WAIVERS"
+"""ESPN's pool token for an unrostered player a claim can be filed on, which
+only a read of the period in play reports as it stands."""
 
 BID_CAP = 50
 """Bids one answer carries, most recent first. A season of claims outgrows what
@@ -614,6 +622,22 @@ class WaiverPriorityContext:
     order: tuple[WaiverPlace, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class ClaimRow:
+    chain: str
+    add: str | None
+    add_id: int
+    drop: str | None
+    drop_id: int | None
+
+
+@dataclass(frozen=True)
+class ClaimPlan:
+    claims: tuple[ClaimRow, ...]
+    cut: int
+    problems: tuple[str, ...]
+
+
 @dataclass(frozen=True)
 class TeamBudget:
     team_id: int
@@ -641,6 +665,24 @@ class FabContext:
     teams: tuple[TeamBudget, ...]
     bids: tuple[ObservedBid, ...]
     bids_seen: int
+
+
+@dataclass(frozen=True)
+class _WeekSolve:
+    league: League
+    roster: Roster
+    schedule: NflSeasonSchedule
+    reads: "LineupReads"
+    period: int
+    pool: tuple[Player, ...]
+    players: Mapping[int, Player]
+    """Everyone the pool read carries, the roster's players included."""
+
+    chances: Mapping[int, tuple[float, str]]
+    """Each player in doubt's chance of sitting and what it was worked from."""
+
+    found: WeekSolution
+    named_players: Mapping[int, NamedPlayer]
 
 
 @dataclass(frozen=True)
@@ -1061,6 +1103,14 @@ STANDING = frozenset({EspnPlayerStatus.INJURY_RESERVE, EspnPlayerStatus.SUSPENSI
 reach every week a horizon covers. `OUT` names the game in front of him and
 reaches the period in play alone."""
 
+RESERVE_UNFIT: Mapping[EspnPlayerStatus, str] = {
+    EspnPlayerStatus.ACTIVE: "with no designation",
+    EspnPlayerStatus.SUSPENSION: "while suspended",
+}
+"""Designations that leave a player in injured reserve an ineligible occupant,
+which fails every claim the team files. Questionable and doubtful may stay
+there, and a designation ESPN does not publish settles nothing either way."""
+
 DEFAULT_HORIZON_WEEKS = 4
 MAX_HORIZON_WEEKS = 8
 DEFAULT_RANKING_LIMIT = 5
@@ -1114,6 +1164,53 @@ def _missed_last_game(
         return False
     result = player.weekly_result(season=season, scoring_period=game.scoring_period)
     return result is None or result.game_id != game.game_id
+
+
+STREAMED_POSITIONS = (KICKER_POSITION, DEFENSE_POSITION)
+"""The positions a roster carries one of, so a claim there replaces him."""
+
+CLAIM_CAP = 20
+"""The most claims a list files. Past it, the claims likeliest never to fire
+are cut."""
+
+RUN_HOUR = 3
+"""The hour of ESPN's nightly run, Eastern."""
+
+
+def _turnover(schedule: NflSeasonSchedule, period: int) -> datetime | None:
+    """When ESPN moves the league past `period` and lifts its roster locks:
+    the first Tuesday run after the period's last kickoff."""
+    kickoffs = [
+        game.kickoff
+        for team in schedule.teams
+        if (game := schedule.team_week(team, period).game) and game.kickoff
+    ]
+    if not kickoffs:
+        return None
+    last = max(kickoffs).astimezone(EASTERN)
+    tuesday = (last + timedelta(days=(1 - last.weekday()) % 7)).replace(
+        hour=RUN_HOUR, minute=0, second=0, microsecond=0
+    )
+    return tuesday if tuesday > last else tuesday + timedelta(weeks=1)
+
+
+def _locked(
+    player: Player,
+    *,
+    at: datetime,
+    schedule: NflSeasonSchedule,
+    period: int,
+    turnover: datetime | None,
+) -> bool:
+    """Whether a player whose game this period has kicked off by `at` is
+    still kept on the roster then, which he is until the period turns over."""
+    game = schedule.team_week(player.pro_team_id, period).game
+    return (
+        game is not None
+        and game.kickoff is not None
+        and game.kickoff <= at
+        and (turnover is None or at < turnover)
+    )
 
 
 def _held_by(player: Player, *, team_id: int) -> HeldBy:
@@ -2788,49 +2885,10 @@ def build_server(
             ),
         )
 
-    @server.tool()
-    async def fantasy_find_week_targets() -> WeekTargets:
-        """Who your team needs rostered for its best lineup this week, and who
-        to fall back on for each player it cannot get.
-
-        Your roster, this league's starting slots, each player's eligibility,
-        the kickoff his lock is read from, and ESPN's league-applied projection
-        are all read here, against the scoring period in progress, and so is
-        everyone nobody holds who has a projection this week, is not ruled out,
-        and has a game still to kick off. These figures answer this week alone.
-
-        `lineup` is the best lineup from your roster and the players nobody
-        holds together, its seats still open: a seat whose game has started is
-        settled and left out, though `total_points` counts it.
-        `roster_only_points` is the best your roster reaches alone, so what the
-        wire adds is the difference. Each seat names the league's own `slot`,
-        the `projection` it was scored on, and `held_by` as `yours`, `free
-        agent` or `waivers`.
-
-        `targets` are the lineup's players you do not hold, most valuable
-        first. `adds` is the best total less the best total without him.
-        `fallbacks` are who takes his seat if he cannot be had, each in turn
-        where the ones before cannot be had either, with the best total then,
-        ending at a player of yours, after four, or where the seat would go
-        empty: his claim chain's order. They assume every other target is had.
-        `clears_at` is when a player on waivers clears, and null for anyone
-        else.
-
-        A player ESPN still projects who carries a designation, or none
-        although his club played its last game without him, may sit. His
-        chance comes from that designation, whether he missed that game, a
-        quarterback's higher rate, and whether the final report for this
-        week's game is out (the day before a Thursday game, two days before any
-        other); before ESPN's Tuesday afternoon pass, an Out carried over from
-        a missed game counts as questionable. A player whose chance is 0.5 or
-        more is held out, whatever ESPN tags him, and one under it counts as
-        playing. Putting a player back can only seat him and bump one other,
-        so holding him out never hides a player the week would need. `doubts`
-        lists the players in doubt who matter here, each with his `chance`, the
-        `basis` it was worked from, and `in_lineup`: whether he counts in the
-        lineup, or is held out although he would start if he played.
-        """
-        installation = read_installation()
+    async def week_solve(installation: Installation) -> _WeekSolve:
+        """This week's best lineup from the roster and the pool, with each
+        player in doubt held out at a chance of sitting of `SIT_THRESHOLD` or
+        more."""
         season = installation.season
         league, roster, schedule = await roster_reads(installation)
         reads = lineup_reads(league, roster, schedule)
@@ -2902,13 +2960,72 @@ def build_server(
             now=now,
         )
         named_players = {**_named_all(pool, schedule), **reads.named_players}
+        return _WeekSolve(
+            league=league,
+            roster=roster,
+            schedule=schedule,
+            reads=reads,
+            period=period,
+            pool=pool,
+            players=players,
+            chances=chances,
+            found=found,
+            named_players=named_players,
+        )
+
+    @server.tool()
+    async def fantasy_find_week_targets() -> WeekTargets:
+        """Who your team needs rostered for its best lineup this week, and who
+        to fall back on for each player it cannot get.
+
+        Your roster, this league's starting slots, each player's eligibility,
+        the kickoff his lock is read from, and ESPN's league-applied projection
+        are all read here, against the scoring period in progress, and so is
+        everyone nobody holds who has a projection this week, is not ruled out,
+        and has a game still to kick off. These figures answer this week alone.
+
+        `lineup` is the best lineup from your roster and the players nobody
+        holds together, its seats still open: a seat whose game has started is
+        settled and left out, though `total_points` counts it.
+        `roster_only_points` is the best your roster reaches alone, so what the
+        wire adds is the difference. Each seat names the league's own `slot`,
+        the `projection` it was scored on, and `held_by` as `yours`, `free
+        agent` or `waivers`.
+
+        `targets` are the lineup's players you do not hold, most valuable
+        first. `adds` is the best total less the best total without him.
+        `fallbacks` are who takes his seat if he cannot be had, each in turn
+        where the ones before cannot be had either, with the best total then,
+        ending at a player of yours, after four, or where the seat would go
+        empty: his claim chain's order. They assume every other target is had.
+        `clears_at` is when a player on waivers clears, and null for anyone
+        else.
+
+        A player ESPN still projects who carries a designation, or none
+        although his club played its last game without him, may sit. His
+        chance comes from that designation, whether he missed that game, a
+        quarterback's higher rate, and whether the final report for this
+        week's game is out (the day before a Thursday game, two days before any
+        other); before ESPN's Tuesday afternoon pass, an Out carried over from
+        a missed game counts as questionable. A player whose chance is 0.5 or
+        more is held out, whatever ESPN tags him, and one under it counts as
+        playing. Putting a player back can only seat him and bump one other,
+        so holding him out never hides a player the week would need. `doubts`
+        lists the players in doubt who matter here, each with his `chance`, the
+        `basis` it was worked from, and `in_lineup`: whether he counts in the
+        lineup, or is held out although he would start if he played.
+        """
+        installation = read_installation()
+        solve = await week_solve(installation)
+        found, players, chances = solve.found, solve.players, solve.chances
+        reads, named_players = solve.reads, solve.named_players
 
         def held(player_id: int) -> HeldBy:
             return _held_by(players[player_id], team_id=installation.team_id)
 
         in_lineup = {seat.player_id for seat in found.lineup}
         return WeekTargets(
-            scoring_period=period,
+            scoring_period=solve.period,
             total_points=found.total_points,
             roster_only_points=found.roster_only_points,
             lineup=tuple(
@@ -3799,6 +3916,221 @@ def build_server(
                     for roster in rosters
                 },
             ),
+        )
+
+    @server.tool()
+    async def fantasy_compile_claims(
+        drop_order: Sequence[int],
+        bench_pickups: Sequence[int] = (),
+        order: Sequence[Step] = (),
+    ) -> ClaimPlan:
+        """The waiver claims to file at the next waiver run, for this week's
+        lineup and your bench.
+
+        The lineup's needs are read here, from the same solve
+        `fantasy_find_week_targets` answers: each target you do not hold, then
+        his fallbacks, stopping before one of yours or a free agent. Only
+        players clearing at the next run whose game has not kicked off by then
+        are claimed, so anyone else is passed over and his need goes on to
+        whoever follows him. A kicker or defense need whose own player has
+        played by the run is left out. A target who is a free agent is added
+        directly rather than claimed, so add him first; one still available is
+        named in `problems`.
+
+        `drop_order` is the players you would give up, least valuable first,
+        and `bench_pickups` the players on waivers for the bench, best first,
+        each claimable at the next run: both from the bench review. A kicker or defense need replaces the one
+        you carry at that position, who is never spent on any other claim. A
+        drop whose game this week has started before the run stays on the
+        roster until ESPN turns the week over at its Tuesday run, so he is
+        skipped.
+
+        `order` sets the order the claims are tried in, each step naming a
+        need or a pickup by the `chain` its claims carry and, for a need, how
+        many of its next targets to `take`, all the rest where none is given.
+        It defaults to every need, most valuable first, then every pickup. A
+        need or pickup left out is not claimed. Each need gives up the least
+        valuable drop the claims ahead of it cannot have spent, so its targets
+        all give up the same player and one lands at most; a need split by the
+        order keeps that drop for its later targets. Each pickup gives up
+        whoever is least valuable when his turn comes, one claim per drop he
+        could still find there. Past the drops, a claim needs a free place.
+
+        Past 20 claims the list is cut, and `cut` counts what went: a pickup's
+        lower drops first, the least valuable first and the latest pickup first
+        among them, then the deepest fallbacks of the latest needs. A pickup
+        keeps his highest drop, which is always there when he is tried, so the
+        cut changes who leaves rather than who arrives; a need keeps its first
+        choice.
+
+        `claims` is the list to file, the first tried first. Each claims `add`
+        and gives up `drop`, null where it needs a free place, with the ids
+        `espn_submit_waiver_claim` takes. `problems` is what the list cannot
+        fix by itself: an ineligible player in injured reserve, which makes
+        every claim fail until he leaves it, a target who is a free agent, or a
+        list still past 20.
+
+        Only a league settling claims on waiver order is answered: one pricing
+        them in budget or running no waivers is refused. So is a drop not on
+        your roster or named twice, a bench pickup not claimable at the next
+        run, a player ESPN does not know, and an order naming no need or pickup or asking a
+        need for more targets than it has.
+        """
+        installation = read_installation()
+        solve = await week_solve(installation)
+        league, roster, schedule = solve.league, solve.roster, solve.schedule
+        _refuse_other_allocation(league, ClaimAllocation.PRIORITY)
+        players, named = solve.players, solve.named_players
+        if unknown := sorted({*drop_order, *bench_pickups} - set(players)):
+            raise ValueError(f"ESPN knows no player with id {unknown}")
+        rostered = {entry.player.player_id for entry in roster.entries}
+        if stray := [player for player in drop_order if player not in rostered]:
+            raise ValueError(f"drops not on your roster: {stray}")
+        if len(set(drop_order)) < len(drop_order):
+            raise ValueError("the drop order names a player twice")
+
+        now = datetime.now(UTC)
+
+        def on_waivers(player_id: int) -> bool:
+            return players[player_id].pool_status == ON_WAIVERS
+
+        run = min(
+            (
+                when
+                for player in solve.pool
+                if player.pool_status == ON_WAIVERS
+                and (when := player.waiver_clears_at) is not None
+                and when > now
+            ),
+            default=None,
+        )
+
+        turnover = _turnover(schedule, solve.period)
+
+        def locked(player_id: int) -> bool:
+            return run is not None and _locked(
+                players[player_id],
+                at=run,
+                schedule=schedule,
+                period=solve.period,
+                turnover=turnover,
+            )
+
+        # A player whose game kicks off before the run clears a week later, so
+        # a claim on him at this run would not land this week.
+        def claimable(player_id: int) -> bool:
+            return (
+                on_waivers(player_id)
+                and players[player_id].waiver_clears_at == run
+                and not locked(player_id)
+            )
+
+        if unclaimable := [
+            player_id
+            for player_id in bench_pickups
+            if players[player_id].on_team_id or not claimable(player_id)
+        ]:
+            raise ValueError(
+                f"bench pickups not claimable at the next run: {unclaimable}"
+            )
+
+        # A kicker or defense is streamed: the one coming in replaces the one
+        # the roster carries, which no other claim may spend.
+        streamed = {
+            position: [
+                entry.player.player_id
+                for entry in roster.entries
+                if entry.player.default_position_id == position
+                and entry.lineup_slot_id != INJURED_RESERVE_SLOT
+            ]
+            for position in STREAMED_POSITIONS
+        }
+
+        def own_drop(player_id: int) -> int | None:
+            held = streamed.get(players[player_id].default_position_id, [])
+            return held[0] if held else None
+
+        taken_names: set[str] = set()
+
+        def chain_name(name: str) -> str:
+            unique, count = name, 1
+            while unique in taken_names:
+                count += 1
+                unique = f"{name} ({count})"
+            taken_names.add(unique)
+            return unique
+
+        problems = []
+        needs: list[LineupNeed] = []
+        for target in solve.found.targets:
+            if not on_waivers(target.player_id):
+                problems.append(
+                    f"{named[target.player_id].name} is a free agent: add him "
+                    "before filing claims"
+                )
+                continue
+            seat = [target.player_id, *(f.player_id for f in target.fallbacks)]
+            claims = []
+            for player_id in seat:
+                if players[player_id].on_team_id or not on_waivers(player_id):
+                    break
+                if claimable(player_id):
+                    claims.append(player_id)
+            drop = own_drop(claims[0]) if claims else None
+            # A kicker or defense who has played by the run stays until the
+            # week turns over, so nothing can replace him at this run.
+            if claims and not (drop is not None and locked(drop)):
+                first = named[claims[0]]
+                needs.append(
+                    LineupNeed(
+                        name=chain_name(f"{first.position} {first.name}"),
+                        targets=tuple(claims),
+                        drop=drop,
+                    )
+                )
+        pickups = [
+            BenchPickup(
+                name=chain_name(f"bench {named[player_id].name}"), target=player_id
+            )
+            for player_id in bench_pickups
+        ]
+
+        drops = [
+            player_id
+            for player_id in drop_order
+            if not any(player_id in held for held in streamed.values())
+            and not locked(player_id)
+        ]
+        planned = plan_claims(needs, pickups, drops=drops, order=order, cap=CLAIM_CAP)
+
+        for entry in roster.entries:
+            if entry.lineup_slot_id != INJURED_RESERVE_SLOT:
+                continue
+            unfit = RESERVE_UNFIT.get(_designation(entry.player, now=now))
+            if unfit is not None:
+                problems.append(
+                    f"{entry.player.name} is in injured reserve {unfit}, which "
+                    "makes every claim fail until he leaves it"
+                )
+        if len(planned.lines) > CLAIM_CAP:
+            problems.append(
+                f"the list runs to {len(planned.lines)} claims, past the "
+                f"{CLAIM_CAP} filed at most even with every lower drop and "
+                "fallback cut: leave needs or pickups out of the order"
+            )
+        return ClaimPlan(
+            claims=tuple(
+                ClaimRow(
+                    chain=line.chain,
+                    add=named[line.add].name,
+                    add_id=line.add,
+                    drop=None if line.drop is None else named[line.drop].name,
+                    drop_id=line.drop,
+                )
+                for line in planned.lines
+            ),
+            cut=len(planned.cut),
+            problems=tuple(problems),
         )
 
     @server.tool()
