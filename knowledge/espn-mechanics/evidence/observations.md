@@ -618,9 +618,11 @@ like the rest (IRIL-C23).
 ESPN's default deadline an acceptance at 11:59:55.8 went through and an offer
 and an acceptance at 12:00:00.0 and .4 were refused, and every kind of trade
 write after it drew the same refusal, the LM's included; an owner's add and
-drop, a claim filed and an LM's add did not (TRAD-C08). Trades accepted before
-it executed around the ends of their 1-hour reviews, written up to three
-minutes early (TRAD-C16, TRAD-C27). Offers made that morning
+drop, a claim filed and an LM's add did not, and the claim was decided at the
+run two days later, losing the player to another team's claim (TRAD-C08).
+Trades accepted before it executed around the ends of their reviews, 1-hour
+trades written up to three minutes early and four 24-hour trades 22 to 24
+seconds early, the morning after (TRAD-C16, TRAD-C27). Offers made that morning
 expired at the deadline and were cancelled seven minutes after it; offers made
 under a deadline the LM later moved kept their first expiry (TRAD-C28). A
 passed deadline moved later reopened trading, any future moment was accepted

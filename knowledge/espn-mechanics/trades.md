@@ -73,8 +73,9 @@ may raise or lower the threshold [TRAD-C07].
 The **trade deadline** ends trading to the second. From then every trade write
 is refused with `TRAN_TRADE_DEADLINE_PASSED`: offers, acceptances, declines,
 withdrawals, votes, and the LM's vetoes, approvals and own trades. Adds, drops
-and filing waiver claims go on, and an LM can still add a player another team
-has dropped straight onto a team [TRAD-C08 · observed]. Nothing in the
+and waiver claims go on, a claim filed after the deadline being decided at the
+next run like any other, and an LM can still add a player another team has
+dropped straight onto a team [TRAD-C08 · observed]. Nothing in the
 league's reads marks trading as closed; only the deadline itself, against the
 clock, says so [TRAD-C37 · observed].
 
@@ -212,12 +213,11 @@ O-20 for offers made and accepted after kickoff [TRAD-C34 · observed].
 
 The deadline was staged in three test leagues at ESPN's default and in one at
 times its LM set, and a trade limit in one [TRAD-C08 · observed]
-[TRAD-C38 · observed]. Not observed: a 24-hour trade accepted before the
-deadline executing and a waiver claim filed after it processing, both due the
-next morning; whether a team at its trade limit can accept an offer another
-team sent it; and an LM dropping another team's player after the deadline.
-ESPN's trade task wrote the execution of 1-hour trades up to three minutes
-before their reviews ended, so whether a trade can take effect early is open. See
+[TRAD-C38 · observed]. Not observed: whether a team at its trade limit can
+accept an offer another team sent it, and an LM dropping another team's player
+after the deadline. ESPN's trade task wrote the execution of 1-hour trades up
+to three minutes before their reviews ended, and of 24-hour trades 22 to 24
+seconds before, so whether a trade can take effect early is open. See
 `evidence/observations.md` O-26 and O-27.
 
 | Claim | State | Sources | Note |
@@ -229,7 +229,7 @@ before their reviews ended, so whether a trade can take effect early is open. Se
 | TRAD-C05 | documented | SRC-HC-47191636761492 | Below-threshold or zero votes means the trade proceeds. |
 | TRAD-C06 | observed | SRC-HC-115003850351, SRC-HC-47191636761492, SRC-OBS-DEFAULTS-20260901 | ESPN's articles give 50% of uninvolved teams; its format defaults set 4 for both ten and eighteen teams. See `evidence/observations.md` O-07. |
 | TRAD-C07 | documented | SRC-HC-47191636761492, SRC-HC-360012409752 | LM-adjustable veto threshold; never locks. |
-| TRAD-C08 | observed | SRC-HC-115003850331, SRC-HC-47090276933908, SRC-OBS-DEADLINE-20261202 | Every trade write was refused from the deadline's second, the LM's included; an owner's add and drop, a claim filed and an LM's add went through. |
+| TRAD-C08 | observed | SRC-HC-115003850331, SRC-HC-47090276933908, SRC-OBS-DEADLINE-20261202 | Every trade write was refused from the deadline's second, the LM's included; an owner's add and drop, a claim filed and an LM's add went through, and the claim was decided at the next run. |
 | TRAD-C09 | observed | SRC-HC-115003850351, SRC-OBS-TRADESLOTS-20261018 | ESPN's article says the bench; every arrival took an open starting slot he could fill, and the bench only where none was. |
 | TRAD-C10 | documented | SRC-HC-360000036731 | LM can push a trade through before review elapses. |
 | TRAD-C11 | documented | SRC-HC-47090276933908, SRC-HC-360012409752 | ESPN sets the Standard default; LM-adjustable; never locks. |
@@ -237,7 +237,7 @@ before their reviews ended, so whether a trade can take effect early is open. Se
 | TRAD-C13 | documented | SRC-HC-360000036751 | Trade-limit options and their effects. |
 | TRAD-C14 | documented | SRC-HC-115003850351 | Pending trades are grandfathered to the settings at acceptance. |
 | TRAD-C15 | documented | SRC-HC-115003850331 | Processing time is acceptance plus the review period. |
-| TRAD-C16 | observed | SRC-HC-115003850331, SRC-HC-47090276933908, SRC-OBS-DEADLINE-20261202 | Trades accepted before the deadline executed around their reviews' ends after it; votes and LM vetoes and approvals were refused after it. |
+| TRAD-C16 | observed | SRC-HC-115003850331, SRC-HC-47090276933908, SRC-OBS-DEADLINE-20261202 | Trades accepted before the deadline executed around their reviews' ends after it, 1-hour and 24-hour reviews alike; votes and LM vetoes and approvals were refused after it. |
 | TRAD-C17 | documented | SRC-HC-115003850391 | Position limits apply to trades. |
 | TRAD-C18 | documented | SRC-HC-360029528571 | Pending imbalanced trades can block a waiver claim. |
 | TRAD-C19 | documented | SRC-HC-115003850391, SRC-HC-115003903111, SRC-HC-115003850351 | Severely unbalanced trades treated as collusion; Standard members expected to veto. |
