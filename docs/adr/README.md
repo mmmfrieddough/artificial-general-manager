@@ -95,7 +95,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0079](0079-projection-change-log-for-the-owner.md) | A projection change log kept for the owner, out of the agent's reach | Superseded by ADR 0081 |
 | [0080](0080-jobs-and-wake-as-injections.md) | The agent's jobs and the wake arrive as injections, and the heartbeat is off | Accepted |
 | [0081](0081-projection-recorder-off-the-host.md) | The projection recorder runs off the host, from ESPN's league template | Accepted |
-| [0082](0082-jobs-timed-from-published-instants.md) | Every job is timed from an instant ESPN publishes, plus a fixed offset | Accepted; amended by ADR 0094 |
+| [0082](0082-jobs-timed-from-published-instants.md) | Every job is timed from an instant ESPN publishes, plus a fixed offset | Accepted; amended by ADR 0094 and ADR 0112 |
 | [0083](0083-every-installation-is-its-own.md) | The repository develops the agent, and every installation is its own | Accepted |
 | [0084](0084-tests-of-text-not-of-code.md) | Tests of code need no argument; checks over text do | Accepted |
 | [0085](0085-old-tool-results-pruned.md) | Old tool results are pruned from the prompt | Accepted |
@@ -123,5 +123,6 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0109](0109-the-http-librarys-own-user-agent.md) | Every ESPN and NFL.com read sends the HTTP library's own `User-Agent` | Accepted; amends ADR 0023 and ADR 0093 |
 | [0110](0110-reference-at-the-end-of-the-system-prompt.md) | The current fantasy reference sits at the end of the system prompt | Accepted; amends ADR 0012 and ADR 0075 |
 | [0111](0111-lineup-for-this-weeks-win-chance.md) | This week's lineup is also chosen for the chance of winning the matchup | Accepted |
+| [0112](0112-trade-jobs-bounded-by-the-deadline.md) | The trade deadline bounds the trade search and gets a search of its own | Accepted; amends ADR 0082 |
 
 An unresolved choice is not an ADR until it is decided; it is an issue.

@@ -4,7 +4,7 @@ title: Player availability states and injured-reserve mechanics
 topics: [availability, injury-status, ir, il, suspended, roster-validity]
 applicability: ESPN Fantasy Football; IR/IL slots require league configuration
 season: 2026
-last_verified: 2026-11-24
+last_verified: 2026-12-02
 evidence:
   - SRC-HC-115003849911
   - SRC-HC-115003860512
@@ -14,6 +14,7 @@ evidence:
   - SRC-HC-360029528571
   - SRC-HC-360035123032
   - SRC-HC-4409019593108
+  - SRC-OBS-IRCLAIM-20261202
   - SRC-OBS-IRHEALTHY-20261123
   - SRC-OBS-IRLOCK-20261101
   - SRC-OBS-IRSWAP-20261124
@@ -99,7 +100,7 @@ govern a claim submitted while an IR/IL slot is in play [IRIL-C13]:
 | Situation at claim time | Situation at processing | Outcome |
 | --- | --- | --- |
 | Healthy player in the IR/IL slot | — | Blocked at submission, with a prompt to clear the slot |
-| Eligible player in the slot, open bench spot | Player became healthy in the interval | Uncertain: the claim may process or fail [IRIL-C23 · contradictory] |
+| Eligible player in the slot, open bench spot | Player became healthy in the interval | Claim **processes** [IRIL-C23 · observed] |
 | Eligible player in the slot, open bench spot | Manager activated the IR/IL player first | Claim **fails** |
 
 The third row is the trap: activating a returning player before a pending claim
@@ -121,8 +122,9 @@ A healthy player left in an IR/IL slot silently disables the team's
 acquisitions, and every trade it could make except one sending him away
 [IRIL-C18 · observed]. Nothing prompts the manager until one is attempted, and
 the refusal says only that no adds are allowed until the ineligible player in
-the slot is moved. A claim filed before the occupant lost his designation may
-still fail at processing [IRIL-C23 · contradictory].
+the slot is moved. A claim already filed when the occupant lost his designation
+is not affected: the slot is checked when a claim is filed, not when it is
+processed [IRIL-C23 · observed].
 
 ## Edge cases
 
@@ -153,24 +155,27 @@ settled it, putting an `O` player into the slot and having a `Q`, a `D` and a
 designation-free player refused, each "not injured" [IRIL-C15 · observed]
 [IRIL-C17 · observed]. That league does not allow healthy players in the slot,
 a setting ESPN carries but no article describes, and a league allowing them
-was not tried. Writing that setting on in the test league was accepted, and a
-healthy player was still refused the slot straight after; the setting was not
-read back. See `evidence/contradictions.md` C-03.
+was not tried. Writing that setting on in the test league was accepted but not
+stored: it read back unchanged, and a healthy player was still refused the slot.
+See `evidence/contradictions.md` C-03.
 
 What an ineligible occupant blocks was staged in the test league in week 11 of
 2026, with a player left in the slot after his designation cleared
 [IRIL-C18 · observed] [IRIL-C19 · observed]. The refusals were the same in week
 12 with him unlocked, and a swap putting an eligible player in his place
 repaired the roster [IRIL-C20 · observed]; the team's claim, offer and
-acceptance went through seconds after it. A claim filed before the occupant turned
-healthy, which ESPN says processes normally [IRIL-C13], was not tried. The
-league manager's add was to his own team; one to another team was not tried.
-See `evidence/observations.md` O-22 to O-24.
+acceptance went through seconds after it. The league manager's add was to his
+own team; one to another team was not tried. See `evidence/observations.md`
+O-22 to O-24.
 
 ESPN's waiver articles disagree on a claim filed while the occupant was
 eligible, when he turns healthy before the run: one says it goes through as
 normal, the other that a claim will not process while a healthy player is in
-the slot [IRIL-C23 · contradictory]. See `evidence/contradictions.md` C-13.
+the slot. In a test league kept waiting for it over weeks 12 and 13 of 2026, two
+claims were decided with players two to five days healthy in their teams' IR
+slots, and both executed [IRIL-C23 · observed]. Both were plain claims into an
+open roster spot; one with a drop or a budget bid was not tried. See
+`evidence/contradictions.md` C-13 and `evidence/observations.md` O-25.
 
 Reserve-return eligibility windows and guaranteed return timelines are not
 described by any ESPN Fantasy source found, and are not reconstructed here.
@@ -199,4 +204,4 @@ described by any ESPN Fantasy source found, and are not reconstructed here.
 | IRIL-C20 | observed | SRC-OBS-IRLOCK-20261101, SRC-OBS-IRSWAP-20261124 | With the slot and roster full, a swap is accepted as one move and each half refused alone, whether the player leaving is eligible or healthy. |
 | IRIL-C21 | documented | SRC-HC-115003860512 | The slot is managed from the team page's IR/IL button. |
 | IRIL-C22 | observed | SRC-OBS-IRLOCK-20261101 | A locked player is refused entry to the slot. |
-| IRIL-C23 | contradictory | SRC-HC-360029528571, SRC-HC-360035123032 | Whether a claim filed before the occupant turned healthy processes. See C-13. |
+| IRIL-C23 | observed | SRC-HC-360029528571, SRC-HC-360035123032, SRC-OBS-IRCLAIM-20261202 | A claim filed while the occupant was eligible processed with him healthy in the slot. Resolves C-13. |

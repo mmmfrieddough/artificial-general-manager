@@ -4,7 +4,7 @@ title: Rosters, slots, position eligibility, and limits
 topics: [rosters, slots, eligibility, position-limits, flex, idp]
 applicability: ESPN Fantasy Football; custom slots apply to LM leagues
 season: 2026
-last_verified: 2026-09-06
+last_verified: 2026-12-02
 evidence:
   - SRC-HC-115003847311
   - SRC-HC-115003849751
@@ -20,6 +20,7 @@ evidence:
   - SRC-OBS-CLIENTSTATS-20260901
   - SRC-OBS-DEFAULTS-20260901
   - SRC-OBS-LEAGUE-20260901
+  - SRC-OBS-SLOTS-20261202
 ---
 
 # Rosters, slots, position eligibility, and limits
@@ -141,7 +142,12 @@ The rule for gaining eligibility during a season is stated only as ESPN acting
 otherwise — is published [ROST-C17 · unresolved].
 
 ESPN publishes a maximum starter count for every slot in the two tables above
-except the kicker's, which it publishes nowhere [ROST-C20 · unresolved].
+except the kicker's, which it publishes nowhere. In a test league not yet
+drafted, the kicker slots, like the D/ST, tight end and quarterback slots, were
+capped by the league's position limit for the position before any published
+maximum, 3 kickers by default; with the kicker limit raised to 30, 16 kicker
+slots were accepted. In a drafted league, adding kicker or tight end slots was
+refused [ROST-C20 · observed].
 
 | Claim | State | Sources | Note |
 | --- | --- | --- | --- |
@@ -164,4 +170,4 @@ except the kicker's, which it publishes nowhere [ROST-C20 · unresolved].
 | ROST-C17 | unresolved | SRC-HC-115003849751 | No published threshold for gaining in-season eligibility. |
 | ROST-C19 | unresolved | SRC-HC-115003849751 | Whether ESPN can narrow a player's eligibility mid-season is unaddressed; only widening is documented. |
 | ROST-C18 | observed | SRC-HC-115003939432, SRC-HC-115003939192, SRC-HC-115003862972, SRC-OBS-CLIENTSTATS-20260901, SRC-OBS-DEFAULTS-20260901, SRC-OBS-LEAGUE-20260901 | The kicker slot admits kickers, takes a starter count, and its position takes a roster limit; only the articles omit it. |
-| ROST-C20 | unresolved | SRC-HC-115003939432, SRC-HC-115003939192 | No maximum starter count is published for the kicker slot. |
+| ROST-C20 | observed | SRC-HC-115003939432, SRC-HC-115003939192, SRC-OBS-SLOTS-20261202 | K, D/ST, TE and QB slot counts stopped at the position limit; K reached 16 with its limit raised; K and TE slot changes were refused after the draft. |

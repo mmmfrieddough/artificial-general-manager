@@ -1,7 +1,7 @@
 # Recorded contradictions
 
 **Recorded:** August 15, 2026 ·
-**Extended:** September 1, September 6, October 12, October 14, October 16, October 17 and November 23, 2026 ·
+**Extended:** September 1, September 6, October 12, October 14, October 16, October 17, November 23 and December 2, 2026 ·
 **Applicability:** 2026 NFL season
 
 Places where ESPN's own current documentation disagrees with itself. Each is
@@ -403,4 +403,10 @@ from either article.
 article holds: with a healthy player in the slot, a new claim was refused when
 filed. That leaves a claim filed before the designation cleared, which needs a
 designation to clear between a claim and its run. See O-23.
+
+**Resolved, December 2, 2026, in favour of the second article.** In a test
+league kept with a claim standing on every team, two claims were decided at the
+December 2 run with players two to five days healthy in their teams' IR slots,
+and both executed. The slot is checked when a claim is filed, as the first
+article's first sentence says, and not when it is processed. See O-25.
 

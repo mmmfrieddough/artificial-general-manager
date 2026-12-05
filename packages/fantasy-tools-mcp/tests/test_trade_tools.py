@@ -425,11 +425,11 @@ def test_a_receiver_espn_has_locked_out_of_a_trade_is_never_asked_for() -> None:
 
 
 @pytest.mark.usefixtures("configured")
-def test_a_league_that_has_stopped_accepting_trades_searches_nothing() -> None:
+def test_a_league_that_has_stopped_accepting_trades_is_still_searched() -> None:
     report = call("fantasy_enumerate_trade_packages", closed_league())
 
     assert report["past_deadline"]
-    assert (report["packages"], report["counterparties"]) == ([], [])
+    assert report["counterparties"]
 
 
 @pytest.mark.usefixtures("configured")

@@ -56,7 +56,8 @@ gap that closed, a position limit, an ineligible player parked in an IR slot,
 or a pending trade already holding the slot. A failed claim leaves a
 blank entry in recent activity rather than an explanation. While an
 ineligible player is already parked in an IR slot, a claim is refused when it
-is filed.
+is filed; one filed before he became ineligible still
+processes (`MECH-IRIL`).
 
 ## Concepts and terminology
 
@@ -161,7 +162,7 @@ Reasons a claim does not process:
 | A higher-priority team claimed the same player | Lost on priority |
 | A competing offer was higher | Lost on bid |
 | The player named for the drop is no longer on the roster | Rule violation |
-| An ineligible (healthy) player occupies an IR/IL slot | Rule violation |
+| An ineligible (healthy) player occupies an IR/IL slot when the claim is filed | Rule violation, refused at filing |
 | The add would exceed a position limit | Rule violation |
 | A pending imbalanced trade holds the needed roster slot | Rule violation |
 
