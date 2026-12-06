@@ -1,6 +1,6 @@
 # ADR 0081: The projection recorder runs off the host, from ESPN's league template
 
-**Status:** Accepted; supersedes ADR 0079
+**Status:** Superseded by ADR 0114; superseded ADR 0079
 **Date:** September 27, 2026
 
 ## Context

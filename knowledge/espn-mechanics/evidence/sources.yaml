@@ -864,12 +864,13 @@ sources:
       December 2, 2026 by scripts running unattended, across ESPN's default
       deadline of 12:00 PM Eastern in three leagues and across two deadlines a
       league manager set that evening in one, each answer timed and each
-      account's history read every five minutes; then a numeric trade limit.
+      account's history read every five minutes until December 4; then a
+      numeric trade limit.
       `docs/research/espn-league-settings-probes.md` §1 to §4 hold them.
     limitations: >-
-      Four- and ten-team leagues with 1- and 24-hour reviews. A 24-hour trade
-      accepted before the deadline and a waiver claim filed after it were due
-      the next morning, after this was written. A team at its trade limit
+      Four- and ten-team leagues with 1- and 24-hour reviews. The claim filed
+      after the deadline was decided in a run that also held budget bids made
+      in the same league the next day. A team at its trade limit
       accepting an offer sent to it, and an LM dropping another team's player
       after the deadline, were not tried.
 

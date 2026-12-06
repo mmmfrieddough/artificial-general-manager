@@ -2,8 +2,15 @@
 
 Records when ESPN changes each player's weekly projections, for the current
 scoring period and every one after it, their season and rest-of-season
-projections, and their injury status, every five minutes, in one read. ADR 0081 is why it runs off the
-host and reads without credentials.
+projections, and their injury status, every five minutes, in one read. It reads
+without credentials.
+
+Every installation now records into a history of its own, in a format of its
+own (`services/fantasy-recorder`, ADR 0114). This standalone recorder keeps
+polling until a one-time conversion carries its record into that history, and
+the scripts here read its record until then. Its opponent ratings are not
+carried over, since they rebuild exactly from ESPN's weekly results and a
+league's scoring (`docs/research/espn-read-capability-matrix.md` §11.3).
 
 ```bash
 python3 recorder.py projections.sqlite3 --once   # one poll

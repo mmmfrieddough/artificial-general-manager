@@ -1,8 +1,7 @@
 """An add priced without the place it spends looks like a free improvement.
 
 Every failure here answers with a pair that reads as ordinary: one the roster
-has no room for, one whose drop opens nothing, and one whose gain was made by
-counting a figure nobody published as zero.
+has no room for, and one whose drop opens nothing.
 """
 
 from dataclasses import replace
@@ -184,10 +183,9 @@ def test_a_player_another_team_holds_is_not_an_add() -> None:
     assert faults(outcome.check) == [TransactionFault.UNAVAILABLE]
 
 
-def test_a_gain_is_withheld_where_a_seat_holds_a_player_with_no_figure() -> None:
-    # The receiver starting has no published projection, so neither lineup can
-    # be totalled. A gain here would be the difference between two sums that
-    # each counted him as zero, and it would read as measured.
+def test_a_starter_espn_projects_nothing_for_is_priced_at_zero() -> None:
+    # The receiver starting has no published projection, so he scores zero:
+    # the bench receiver takes his seat now, and the upgrade takes it after.
     roster = tuple(
         replace(player, projection=None) if player.player_id == WR else player
         for player in ROSTER
@@ -200,16 +198,13 @@ def test_a_gain_is_withheld_where_a_seat_holds_a_player_with_no_figure() -> None
     )
     outcome = simulated.changes[0]
 
-    assert simulated.current.total_points is None
+    assert simulated.current.total_points == 20.0 + 15.0 + 4.0 + 10.0
     assert outcome.check.legal
-    assert outcome.lineup is not None
-    assert outcome.lineup.total_points is None
-    assert outcome.gain is None
+    assert outcome.gain == pytest.approx(10.0)
 
 
-def test_adding_a_player_with_no_figure_cannot_be_shown_to_improve_the_lineup() -> None:
-    # He is never started against a published figure, so the pair reads as
-    # worth nothing and the answer names him rather than pricing him.
+def test_adding_a_player_espn_projects_nothing_for_gains_nothing() -> None:
+    # He scores zero and never starts, so the pair is worth nothing.
     outcome = simulate(
         RosterChange(
             "speculate", add=frozenset({UNPROJECTED}), drop=frozenset({BENCH_RUNNER})
@@ -218,7 +213,7 @@ def test_adding_a_player_with_no_figure_cannot_be_shown_to_improve_the_lineup() 
 
     assert outcome.gain == pytest.approx(0.0)
     assert outcome.lineup is not None
-    assert UNPROJECTED in outcome.lineup.unprojected
+    assert UNPROJECTED not in {p.player_id for p in outcome.lineup.placements}
 
 
 def test_a_transaction_naming_a_player_it_carries_no_facts_for_is_refused() -> None:

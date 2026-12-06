@@ -2206,6 +2206,17 @@ cases: `sortLastNewsDate` and `sortNewsDate` both answered
 | `teams[].rankFinal` | `mTeam` | Read `0` throughout a season in progress |
 | `player.outlooks.outlooksByWeek[{week}]` | `mRoster`, `kona_player_info`, `mRosterRecommends` | Per-week analyst prose. §4.3 records `seasonOutlook` and not this one. `docs/research/espn-live-game-and-news-surface.md` §5 covers both and their coverage across the pool |
 
+**`positionalRatings`, derived December 5, 2026.** Each `average` is the
+defense's fantasy points allowed per game, in the league's own scoring, to
+players whose default position is `positionId`, through the last completed
+week. AGM Test League 3's 192 ratings were rebuilt to within 0.000001 points
+from the league template's weekly results (`statSourceId` 0, read without
+credentials as §11.10 describes) and the league's `scoringItems`, and every
+`rank` matched except among tied averages. AGM Draft Test 02's, in a league
+paying a point per catch, ran 3 to 16 points a game higher at RB, WR and TE the
+same week, and ordered the defenses differently for 25 or 26 of the 32 at each,
+so a league's ratings are its own.
+
 **`playoffClinchType`, observed October 17, 2026** in the test league, four
 teams in two divisions, six weeks into a fourteen-week regular season. It is on
 `mStandings` and absent from `mTeam`. All four teams read `PLAYOFFS` while the
@@ -2941,3 +2952,127 @@ team 3's history held nothing of a trade under review between teams 4 and 1.
 the five acceptances compared, which is what ties a trade's feed messages to
 the records of a trade whose players the history does not give. A `230` trails
 its offer record by a similar margin.
+
+### 11.17 ESPN's season simulation, and the clinch tokens in play
+
+**Observed**, December 2, 2026, during week 13 of a fourteen-week regular
+season, in the six test leagues `AGM Test League 1` to `6` (leagues
+`2078126874`, `284568511`, `1218995542`, `490040603`, `1861307530`,
+`2074324012`), read as the commissioner with `view=mStandings&view=mSettings&view=mStatus&view=mTeam`
+and again with `view=allon`. Four leagues have four teams, one has ten and one
+twelve; playoff fields are three, four, four, six, four and six. An earlier
+`allon` read of October 2, 2026, kept locally under
+`captures/season-record-2026/`, showed the same shape in a four-team league.
+Times are Eastern.
+
+**ESPN simulates the rest of the season, playoffs included, and serves the
+whole result only on `allon`.** `allon` carries a top-level
+`scheduleSimulations` with `currentResults` and `draftDayResults`, each one
+simulation run:
+
+```json
+{"creationInfo": {"clientAddress": null, "date": 1796201327476, "platform": null, "source": null},
+ "possiblePermutations": 0.0, "simulationCount": 4000.0, "simulationType": "RANDOM_WEIGHTED",
+ "teams": [ ... ]}
+```
+
+Each team's entry has 21 members, and `teams[].currentSimulationResults` on
+`allon` is the same object as that team's entry in `currentResults`, member for
+member, in all six leagues. League `490040603`, seed 1, verbatim:
+
+```json
+{"avgLosses": 0.0, "avgPlayoffSeed": 0.0, "avgPointsAgainst": 0.0, "avgPointsFor": 0.0, "avgTies": 0.0,
+ "avgWins": 0.0, "championPct": 0.217, "currentMatchupProjectedPoints": 0.0,
+ "currentMatchupProjectedPointsStandardDeviation": 0.0, "divisionWinPct": 0.50425,
+ "futureMatchupProjectedPoints": 0.0, "futureMatchupProjectedPointsStandardDeviation": 0.0, "id": 5,
+ "modeRecord": {"gamesBack": 0.0, "losses": 2, "matchupCount": null, "percentage": 0.0, "pointsAgainst": 0.0,
+ "pointsFor": 0.0, "streakLength": 0, "streakType": "NONE", "ties": 0, "wins": 7},
+ "playoffByePct": 0.78475, "playoffClinchType": "PLAYOFFS", "playoffPct": 1.0, "playoffTopSeedPct": 0.0,
+ "rank": 1, "totalPointsAgainst": 0.0, "totalPointsFor": 0.0}
+```
+
+**`mStandings` trims the same object to five members**: `divisionWinPct`,
+`modeRecord` (without `matchupCount`), `playoffClinchType`, `playoffPct` and
+`rank`. Its `playoffPct` equalled `allon`'s for every team. `championPct` and
+`playoffByePct` are on no narrower view: `mSimulation`, `mSimulations`,
+`mScheduleSimulations`, `mPlayoffs` and `kona_league_simulations` each answered
+`200` with the baseline body and no simulation, and `mSchedule` as §3 records.
+§4.2's row for `currentSimulationResults` describes the trimmed object.
+
+**What the members hold.** Derived from the six reads:
+
+| Member | Holds | Check |
+|---|---|---|
+| `championPct` | The share of simulated seasons the team wins the title | Sums to `1.0` in every league |
+| `playoffPct` | The share in which it makes the playoff field | Sums to the playoff team count: 3, 4, 4, 6, 4, 6 |
+| `playoffByePct` | The share in which it earns a first-round bye | Sums to the bye count: 1 where three teams make the field, 2 where six do, and `0` on every team where four of four do |
+| `divisionWinPct` | The share in which it wins its division | Sums to the division count: 2 in the league with two, 1 in the five with one |
+| `modeRecord` | The most frequent final regular-season record | Wins and losses add to the games the team plays, played and still to play |
+| `rank` | An order of the teams, not the seed | It differs from `playoffSeed` in two leagues |
+| `playoffClinchType` | As on the team, below | Matches the team-level field |
+
+Read `0.0` on every team in every league: `avgWins`, `avgLosses`, `avgTies`,
+`avgPlayoffSeed`, `avgPointsFor`, `avgPointsAgainst`, `totalPointsFor`,
+`totalPointsAgainst`, `currentMatchupProjectedPoints`, `futureMatchupProjectedPoints`
+and both standard deviations, and `playoffTopSeedPct`, including for a team that
+had already clinched the top seed. `possiblePermutations` read `0.0` on both
+runs. These are unpopulated rather than decoded as zero.
+
+**The title share follows more than the record.** League `490040603`, twelve
+teams, six in the field, two byes, current run:
+
+| Seed | Record | `playoffPct` | `playoffByePct` | `championPct` |
+|---|---|---|---|---|
+| 1 | 6-1 | 1.0 | 0.78475 | 0.217 |
+| 2 | 6-1 | 1.0 | 0.6315 | 0.16425 |
+| 3 | 5-2 | 0.94475 | 0.20575 | 0.08525 |
+| 4 | 5-2 | 0.91675 | 0.325 | 0.20075 |
+| 5 | 4-3 | 0.7475 | 0.0375 | 0.11975 |
+| 6 | 4-3 | 0.484 | 0.0155 | 0.06 |
+| 7 | 3-4 | 0.37775 | 0 | 0.071 |
+| 8 | 3-4 | 0.2625 | 0 | 0.04375 |
+| 9 | 3-4 | 0.237 | 0 | 0.0315 |
+| 10 | 2-5 | 0.02975 | 0 | 0.00675 |
+| 11 | 1-6 | 0 | 0 | 0 |
+| 12 | 0-7 | 0 | 0 | 0 |
+
+In league `2078126874`, three in the field, the third seed at 5-7 read
+`championPct` 0.328 against 0.12675 for the second seed at 7-5, and the first
+seed 0.53675. **Inferred:** the run weights each simulated game by something
+about the rosters, which `RANDOM_WEIGHTED` names and which a record alone would
+not produce; ESPN publishes nothing on what the weight is, and it is untested
+whether it is the weekly projection.
+
+**When it is recomputed.** `currentResults.creationInfo.date` read 3:48 to
+4:02 AM on December 2 in five leagues, the hour of the nightly run. League
+`2078126874` read 8:04 PM the same day, so a run also follows something during
+the day, which was not identified; §11.3 saw `playoffPct` recompute at once on a
+playoff settings write. The
+`draftDayResults` runs are dated at each league's draft, September 5 for
+`2078126874` and October 17 or 18 for the rest, and stand unchanged beside the
+current one: league `490040603`'s draft-day `championPct` ran from 0.032 to
+0.11375 across the twelve teams.
+
+**The web client does not show it.** The standings page served on December 2
+(Kona `d7e761657d6d-1.528`) reads `currentSimulationResults.playoffPct` into a
+playoff percent column and `playoffClinchType` into its markers; no bundle it
+loads contains `championPct`, `playoffByePct` or `scheduleSimulations`. The
+mobile app was not read.
+
+**What `allon` costs now.** §3's 4.2 MB was a preseason read. On December 2 the
+body measured 11.3 MB decoded in a four-team league and 25.8 MB in the twelve,
+most of it `schedule` (13.4 MB in the twelve) and `teams` (7.9 MB); sent with
+`Accept-Encoding: gzip` the twelve-team body was 3.9 MB on the wire, in 2.1
+seconds, and the four-team bodies 1.7 MB.
+
+**The clinch vocabulary §11.3 had only from the bundle, now on the wire.**
+`playoffClinchType` read `ELIMINATED` on the two teams of league `490040603`
+with `playoffPct` 0, at 1-6 and 0-7 with seven weeks played and two to go;
+`TOP_SEED` on the 6-1 first seed of league `284568511`; `DIVISION` on the 9-3
+first seed of league `2078126874`; beside `PLAYOFFS` and `UNKNOWN` as before.
+`TOP_SEED_BYE`, `DIVISION_BYE`, `PLAYOFFS_BYE` and `BYE` remain unobserved.
+
+**`teams[].eliminated` is not the clinch state.** Both teams reading
+`ELIMINATED` carry `eliminated: false` and `eliminationMatchupPeriod: 0` on
+`allon`. What sets the boolean is unobserved; a team knocked out of a bracket is
+the case still to read.

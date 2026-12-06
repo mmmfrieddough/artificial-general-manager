@@ -1,6 +1,6 @@
 # ESPN League Settings in Season, Probed
 
-**Research date:** December 2, 2026
+**Research date:** December 2 to 4, 2026
 **Status:** Dated observation. Not a specification, and it authorizes no
 feature.
 **Related:** #580, which §1 to §3 answer; `TRAD-C08`, `TRAD-C13`, `TRAD-C16`,
@@ -65,8 +65,12 @@ from 12:10:
 **Observed: acquisitions do not stop.** In League 6 at 12:12 a team's owner
 dropped a player and the league manager added him to another team, both
 executed, and at 12:15 an owner's waiver claim with a drop was accepted,
-pending; whether it processed falls after this record. In League 3 at 20:11, after a deadline set as §2
-describes, an owner's free agent add with a drop executed.
+pending. It was decided at the run of 3:38 AM on Friday December 4 like any
+other claim: it failed `FAILED_INVALIDPLAYERSOURCE` because another team's claim
+on the same player executed in that run. That claim was one of the budget bids
+#581 placed in this league on December 3, so the run decided a claim from before
+the budget was switched on beside bids made after it. In League 3 at 20:11, after
+a deadline set as §2 describes, an owner's free agent add with a drop executed.
 
 **Observed: unanswered offers are cancelled by ESPN, minutes late.** Every
 offer made at 2:05 that morning, in every league, carried `expirationDate`
@@ -91,9 +95,17 @@ task wrote it:
 The history poll found the last five at 13:01:31, so when they took effect on
 the rosters is not pinned down; the task wrote them up to three minutes before
 their reviews ended. The four League 6 trades accepted at 2:05 under a 24-hour
-review read `processDate` 2:05:22 to 2:05:24 AM on Thursday December 3, each
-its acceptance plus 24 hours, both at 11:50 and at 12:07, and no vote or veto
-could reach them once noon passed.
+review, against which the vote, the veto and the approval in the table above
+were refused, executed the same way on Thursday December 3:
+
+| Accepted (December 2) | Review ends (`processDate`) | Written (`proposedDate`) |
+|---|---|---|
+| 02:05:22.611 | 02:05:22.611 | 02:05:00.683 |
+| 02:05:23.352 | 02:05:23.352 | 02:05:00.683 |
+| 02:05:23.818 | 02:05:23.818 | 02:05:00.683 |
+| 02:05:24.547 | 02:05:24.547 | 02:05:00.683 |
+
+The poll found them at 02:06:47.
 
 **Observed: nothing in the reads marks trading as closed.** League 6's settings,
 status and team fields read the same at 11:50 and 12:07, apart from the
@@ -239,5 +251,3 @@ week (§6).
   writes the record early.
 - **Who can see a free agent budget bid before the run (`WAIV-C31`).** It runs
   in League 6 on December 3 and 4; #581 records it.
-- **The four 24-hour trades executing, and the waiver claim filed after the
-  deadline processing.** Both fall due on December 3; #580 confirms them.

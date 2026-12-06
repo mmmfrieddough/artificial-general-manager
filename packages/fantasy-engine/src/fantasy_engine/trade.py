@@ -39,9 +39,8 @@ class PlayerCost:
     """What one player is worth to the roster holding him."""
 
     player_id: int
-    cost: float | None
-    """Points the best lineup loses without him, and nothing where either
-    lineup holds a seat ESPN publishes no figure for.
+    cost: float
+    """Points the best lineup loses without him.
 
     Zero is a player the lineup does not miss, somebody left filling the seat
     he would have taken. Negative is a seat worth more to somebody else, which
@@ -89,11 +88,7 @@ def calculate_roster_surplus(
         costs.append(
             PlayerCost(
                 player_id=player.player_id,
-                cost=(
-                    None
-                    if lineup.total_points is None or without.total_points is None
-                    else lineup.total_points - without.total_points
-                ),
+                cost=lineup.total_points - without.total_points,
             )
         )
     return RosterSurplus(lineup=lineup, players=tuple(costs))
@@ -278,8 +273,7 @@ class TeamOutcome:
 
     gain: float | None
     """What the trade is worth to this side this period, zero where it lands
-    after it, and nothing where either lineup holds a seat ESPN publishes no
-    figure for."""
+    after it, and nothing where a fault leaves no roster to price."""
 
     season: SeasonGain | None
     """What it is worth in the weeks after this one, and nothing where none is
@@ -454,7 +448,7 @@ def evaluate_trade(
             added = sorted(team.adds)
             if held_by_kickoff:
                 lineup = current
-                gain = None if current.total_points is None else 0.0
+                gain = 0.0
             else:
                 lineup, gain = price_exchange(
                     team.players,
@@ -553,14 +547,14 @@ def _season_gain(
 
 def price_exchange(
     players: Sequence[LineupCandidate],
-    current: float | None,
+    current: float,
     *,
     gone: Container[int],
     arriving: Sequence[LineupCandidate],
     added: Sequence[LineupCandidate] = (),
     starting_slots: Mapping[int, int],
     now: datetime,
-) -> tuple[OptimalLineup, float | None]:
+) -> tuple[OptimalLineup, float]:
     """The best lineup an exchange leaves this side, and what it gains by it.
 
     `arriving` is who the trade brings, in the order they are seated, and
@@ -568,7 +562,7 @@ def price_exchange(
     this side can set now is projected for. Both are read on `total_points`,
     the whole projected total, rather than on the seat-level figures beside it,
     which cover what a decision can still reach and so cover different seats on
-    each roster. Nothing comes back for the gain where either total is withheld.
+    each roster.
     """
     staying = [player for player in players if player.player_id not in gone]
     lineup = optimize_current_lineup(
@@ -580,11 +574,7 @@ def price_exchange(
         starting_slots=starting_slots,
         now=now,
     )
-    return lineup, (
-        None
-        if lineup.total_points is None or current is None
-        else lineup.total_points - current
-    )
+    return lineup, lineup.total_points - current
 
 
 def seat_arrivals(

@@ -242,14 +242,20 @@ Responsibilities:
   bounded week horizon;
 - coverage-horizon and bye/absence calculation;
 - complete roster-change simulation;
+- the best lineup reachable from the roster and the available pool this week,
+  with what each player it needs from the pool adds and who to fall back on
+  for him, which `week_targets` reads;
 - waiver order model resolution, waiver period including the "no waivers"
   setting, current league-wide order, post-claim position, and computable need
-  signals for the teams ahead;
+  signals for the teams that can take a player before a claim executes;
 - the backup estimate: the figure ESPN can be expected to give a starter's
   likely replacement if he is ruled out, from both players' projections for
   their club's last game, with a range, which the projections tool
   reports beside the existing estimate of a pending update, and which the
   players list gives for each backup behind a starter in doubt (ADR 0106);
+- claim building for `acquisition`: the ordered claim list for the next
+  waiver run, from the week's lineup needs and the bench pickups, drops
+  assigned least valuable first;
 - recent-result surprise: per-player actual-versus-in-force-projection
   difference for one scoring period, two-tailed selection of the largest
   departures in each direction scaled by the miss usual for the position and
@@ -262,6 +268,9 @@ Responsibilities:
 - FAB context and bid-bound validation;
 - roster-surplus and trade/waiver analysis;
 - bounded trade-package generation;
+- season odds: every team's chance of the playoffs, a first-round bye and the
+  title, from playing the rest of the season out under the league's seeding
+  and bracket rules, deterministic for a given seed;
 - conservative bye-elimination calculation beside ESPN's own clinch status,
   which together are the league's competitive state rather than the platform
   phase the agent reads from the calendar;
@@ -347,7 +356,11 @@ openclaw/workspace/
 │   └── explicitly-triggered-do-dont-cases.md
 └── skills/
     ├── audit_lineup/SKILL.md
-    ├── waiver_review/SKILL.md
+    ├── weekly_roster/SKILL.md      # composes the next three
+    ├── week_targets/SKILL.md
+    ├── bench_review/SKILL.md
+    ├── acquisition/SKILL.md
+    ├── waiver_results/SKILL.md
     ├── find_trades/SKILL.md
     ├── evaluate_trade/SKILL.md
     ├── league_event_review/SKILL.md
@@ -668,6 +681,9 @@ Responsibilities:
 - repository interfaces injected into `espn-fantasy` and `fantasy-data`;
 - read paths for Events, reference preparation, and the data MCP composition
   roots.
+- ESPN's records in the engine's terms, such as a player's position and the
+  game his lock is read from, so the reference and Fantasy Tools decide lineups
+  from the same reading.
 
 It does not fetch providers, expose model-facing schemas, choose prompt
 content, or perform fantasy calculations. SQLite is the initial deployment
@@ -711,6 +727,33 @@ for the model itself and keeps any text block that differs from that rendering
 by a character, which the SDK's copy always does, so leaving it in would have
 the model read each result twice.
 
+### 3.17 Fantasy Recorder service
+
+A long-running systemd service that every installation runs, keeping the
+installation's history of what its sources said (ADR 0114).
+
+Responsibilities:
+
+- import and call `espn-fantasy` and `fantasy-state` directly; it does not
+  call MCP;
+- every five minutes, read each source on its own, with its own error
+  handling, so one failing never stops another;
+- keep every attempt, as read or failed, and each value a read gave where it
+  differs from the last kept for it, with the attempt that first saw it,
+  exactly as the source gave it;
+- from ESPN's PPR league template, with no login, read each player's projected
+  stat lines for every week from the current one to the last projected, for
+  the season and for the rest of the season, his details, and ESPN's ownership
+  across every league; and
+- read through the shared HTTP adapter with no read cache, so every poll asks
+  ESPN and nothing it reads reaches `observations` (§6.3).
+
+It polls from the moment an installation starts, bound or not, since the
+template needs no league. A failed read is kept as a failed attempt and logged,
+and the next poll runs on schedule. It pings no check of its own: the health
+collector reads each source's attempts from the history (§10.4), and ESPN
+Fantasy MCP reads the same history for the agent.
+
 ## 4. Package and process topology
 
 ### 4.1 Required dependency direction
@@ -721,6 +764,8 @@ espn-fantasy-mcp ──imports──> espn-fantasy + fantasy-state composition
 fantasy-data-mcp ───imports──> fantasy-data + fantasy-state composition
 fantasy-tools-mcp ─imports──> fantasy-engine
 fantasy-events  ───imports──> espn-fantasy + fantasy-data + fantasy-state
+fantasy-recorder ──imports──> espn-fantasy + fantasy-state
+fantasy-state ────imports──> espn-fantasy + fantasy-engine (its types)
 fantasy-reference ─imports──> espn-fantasy + fantasy-data + fantasy-state
                               + fantasy-engine
 every service ─────imports──> fantasy-telemetry
@@ -756,6 +801,7 @@ enforced (ADR 0043).
 Persistent systemd services:
   openclaw-gateway.service
   fantasy-events.service
+  fantasy-recorder.service
 
 OpenClaw-owned stdio children:
   espn-fantasy-mcp
@@ -770,7 +816,9 @@ Fantasy Data MCP is packaged and enabled only when its NFL.com weekly-report
 capability is released. `fantasy-events.service` is installed with the host and
 starts with it; before connection setup it remains idle rather than polling
 without a league or credentials. Once it delivers anything, its injections name
-their delivery channel and recipient. Shared server
+their delivery channel and recipient. `fantasy-recorder.service` is installed
+and starts the same way, but polls from the start, since the template it reads
+needs no league or credentials. Shared server
 scaffolding is encouraged so long as the services retain distinct tool
 namespaces and responsibilities.
 
@@ -791,7 +839,8 @@ packages/
 ├── fantasy-data-mcp/
 └── fantasy-tools-mcp/
 services/
-└── fantasy-events/
+├── fantasy-events/
+└── fantasy-recorder/
 openclaw/
 ├── config/               # portable agent configuration; see §9.3
 └── workspace/
@@ -1069,8 +1118,16 @@ runtime-derived scheduled job
 
 This is the primary backstop for rare missed, collapsed, or undelivered incremental events. It reconciles the assistant to useful current state; it does not guarantee reconstruction of every historical transition that occurred between reviews. The exact cadence and review breadth remain configurable and must be chosen with the normal schedule policy.
 
-The weekly plan is the check that looks past the coming week. It does not
-reconcile owned jobs or ensure its own next run.
+The weekly plan job runs the weekly roster pass, which builds the best roster
+from the players the team can get and files the claims for it. The skill
+`weekly_roster` composes three parts that also run alone: `week_targets`,
+`bench_review`, and `acquisition` (product spec WF-07 and WF-04, ADR 0107). The
+pass's only persisted state is the claims pending at ESPN: every run, at the
+weekly plan and at both checks before each waiver run, computes a fresh result and
+compares it with them, so no stored plan exists for a later turn to read. The
+check after a run is `waiver_results`, which carries out the plan approved for
+after it. It does not reconcile owned jobs or ensure its
+own next run.
 
 Schedule correctness belongs to a single declared reconciliation tick: the only
 scheduling entry that exists by configuration rather than derivation. It is a
@@ -1225,6 +1282,13 @@ question about a week that has passed are not. The logical model includes:
   accumulate, and it belongs with the durable half. It is capped, and
   eviction takes from the dataset using the most space, since nothing depends
   on it and it must not be what fills a disk.
+- the history: every attempt each of Fantasy Recorder's sources made, and
+  each value a source gave where it changed: a player's projected stat lines,
+  his details and his ownership (§3.17).
+  It is a file of its own, written only by the recorder and read by ESPN
+  Fantasy MCP and the health collector. It belongs with the durable half and is
+  not capped: it grows all season, about 200 MB in a season's first 67 days,
+  and a cap would lose the record it exists to keep.
 
 The original names `activity_cursors` and `pending_transaction_cursors` are consolidated into the logical `source_cursors` concept; final table names and migrations are implementation contracts, not an ADR.
 
@@ -1799,8 +1863,8 @@ Configuration management owns what is host-level:
   lockfile, with the workspace's console-script entry points reachable on
   `PATH`;
 - service users/groups, installation-state paths, and secret paths;
-- the OpenClaw and Fantasy Events systemd services and their
-  dependency/restart behavior;
+- the OpenClaw, Fantasy Events, and Fantasy Recorder systemd services and
+  their dependency/restart behavior;
 - child-process lifecycle expectations for the stdio MCP adapters;
 - journal and log-file retention, which is the §10.5 activity record's second
   half only; the session store's own retention is portable configuration;
@@ -1825,7 +1889,7 @@ CI store  -> provisioning secrets, application secrets, installation values
 regenerated -> ESPN credentials via Telegram, canonical cache from ESPN,
                event checkpoints via periodic reconciliation
 lost      -> USER.md, MEMORY.md, and APPROVALS.md, prior conversations,
-             recorded observations
+             recorded observations, the history
 ```
 
 Losing an approval is safe by construction: a turn with no entry covering a
@@ -1841,11 +1905,13 @@ off through existing SSH access; that is deliberately not integrated into any
 workflow and needs no tooling. Losing them costs a short `owner_setup` conversation, which
 also refreshes league knowledge against current reality.
 
-The observation file in §6.3 is the other thing with no second source, and it
+The observation file in §6.3 is another thing with no second source, and it
 is closer to the activity record below than to the memory files: a week that
 went unrecorded cannot be observed again, so what it holds is worth exactly the
 season it has accumulated. Nothing depends on it, which is why its loss costs a
-question rather than a capability.
+question rather than a capability. The history there is the same
+kind of record, but the agent reads it, so its loss leaves the agent no history
+from before the rebuild, and the recorder starts again from its first poll.
 
 The activity record is copied off the same way and needs no
 tooling either, but it is not cheap to lose in the way the rest of this list
@@ -1904,9 +1970,9 @@ It is one way an installation comes up, and two others share everything but the
 host (ADR 0083). None of the three is the project's.
 
 **An installation on a machine of its own** is installed to a prefix outside any
-checkout, where a launcher runs the Gateway and Fantasy Events in the
-foreground. It does without privilege what configuration management does on a
-dedicated host, and leaves supervision to whoever runs it.
+checkout, where a launcher runs the Gateway, Fantasy Events, and Fantasy
+Recorder in the foreground. It does without privilege what configuration
+management does on a dedicated host, and leaves supervision to whoever runs it.
 
 **The development installation** is run from a checkout to develop the agent,
 and is configured only from test credentials: a test bot and test accounts in a
@@ -1925,8 +1991,8 @@ environment values that never land in a working tree: `.envrc` is committed,
 so a token written there is a token committed.
 
 What a dedicated host provides and a machine may not is continuous operation.
-Scheduled work and event polling stop when the machine does, and no
-accommodation is made for that.
+Scheduled work, event polling, and recording stop when the machine does, and
+no accommodation is made for that.
 
 What does not vary is the sharing itself: every installation consumes one
 configuration and one application code path, differing only in environment
@@ -2036,6 +2102,7 @@ openclaw mcp status --verbose
 openclaw mcp doctor --probe
 systemctl status openclaw-gateway
 systemctl status fantasy-events
+systemctl status fantasy-recorder
 journalctl -u <service>
 ```
 
@@ -2192,7 +2259,7 @@ no retroactive scrubbing is planned.
 | Any baseline job missing, overdue, or lost | The declared reconciliation tick recreates or invokes it on its next run; a never-created job is indistinguishable from a lost one. |
 | A job's injector cannot reach the Gateway | The injector retries for about a minute; the one-shot is then disabled rather than retried, and its failure alert reaches the owner on Telegram. |
 | A job is out of phase or from another season | Exit quietly or retire it through the job diff; never perform stale fantasy work. |
-| Comparison-relevant projection unavailable at deadline | Preserve a legal safe state, expose the unknown, and request owner direction unless a separately approved degraded-data policy applies. |
+| Projections cannot be read at deadline | Preserve a legal safe state, expose the unknown, and request owner direction unless a separately approved degraded-data policy applies. |
 | Trade counter operation unsupported | Recommend the counter only; do not improvise a write sequence. |
 | Malformed persistent source entry | Bound retries and prevent one entry from blocking all monitoring; exact quarantine mechanism is implementation-time. |
 | OpenClaw/model provider unavailable | Preserve custom service state; retry/notify when practical; provider/model remains configurable. |

@@ -494,6 +494,11 @@ def claim(
     }
 
 
+def on_waivers(entry: dict[str, Any], *, clears_at: datetime) -> dict[str, Any]:
+    """A pool entry nobody holds, waiting on the run that clears him."""
+    return entry | {"status": "WAIVERS", "waiverProcessDate": _epoch_millis(clears_at)}
+
+
 PENDING: list[dict[str, Any]] = []
 HISTORY: list[dict[str, Any]] = []
 """What the two transaction views carry. Empty is the ordinary state of both:

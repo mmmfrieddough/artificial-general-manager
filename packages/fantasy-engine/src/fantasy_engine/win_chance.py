@@ -85,26 +85,20 @@ def starter_in_week(
     game: WeekGame | None,
 ) -> Starter | None:
     """A player as his seat in a starting lineup counts, `game` being nothing
-    where his club does not play in the period.
+    where his club does not play in the period and `projection` nothing where
+    ESPN publishes none, which counts as zero.
 
-    Nothing where his projection or how far his game has gone cannot be read,
-    since a spread missing one player understates the lineup's. A player
-    barred from playing has nothing more expected of him, and one whose game
-    is over has nothing left to project, so neither needs the projection ESPN
-    may have withdrawn.
+    Nothing where how far his game has gone cannot be read, since a spread
+    missing one player understates the lineup's.
     """
     scored = points or 0.0
     if game is None:
         return Starter(position, 0.0, points=scored, share_left=0.0)
     if game.share_played is None:
         return None
-    if projection is None and (ruled_out or game.share_played >= 1.0):
-        projection = 0.0
-    if projection is None:
-        return None
     return Starter(
         position,
-        projection,
+        projection or 0.0,
         points=scored,
         share_left=1.0 - game.share_played,
         ruled_out=ruled_out,
@@ -144,7 +138,9 @@ def projected_points(starters: Iterable[Starter]) -> float:
 
 
 def _spread_left(starter: Starter) -> float:
-    if starter.ruled_out or starter.share_left <= 0.0:
+    # A projection of nothing is ESPN expecting him not to play, so there is
+    # no miss to spread around it.
+    if starter.ruled_out or starter.share_left <= 0.0 or starter.projection == 0.0:
         return 0.0
     return typical_miss(starter.position, starter.projection) * math.sqrt(
         starter.share_left
@@ -164,6 +160,31 @@ def _correlation(one: Starter, other: Starter) -> float:
     return SAME_GAME_CORRELATION.get(key, 0.0)
 
 
+def _spread(signed: Sequence[tuple[float, Starter]]) -> float:
+    """The spread of a sum of starters' scores, each added or taken away by its
+    sign, from their own spreads and the covariance of those in one NFL game."""
+    spreads = [_spread_left(starter) for _, starter in signed]
+    variance = fsum(spread * spread for spread in spreads)
+    for i, (sign, one) in enumerate(signed):
+        for j in range(i + 1, len(signed)):
+            other_sign, other = signed[j]
+            variance += (
+                2.0
+                * sign
+                * other_sign
+                * _correlation(one, other)
+                * spreads[i]
+                * spreads[j]
+            )
+    return math.sqrt(max(variance, 0.0))
+
+
+def lineup_spread(starters: Iterable[Starter]) -> float:
+    """One lineup's spread over what is left of its starters' games, which must
+    all fall in one period: the same clubs in two weeks are two games."""
+    return _spread([(1.0, starter) for starter in starters])
+
+
 def win_chance(
     side: Sequence[Starter],
     opponent: Sequence[Starter],
@@ -178,24 +199,10 @@ def win_chance(
     `projected_points` over the lineup where it does not. The starters are
     what the spread is read from.
     """
-    signed = [(1.0, starter) for starter in side] + [
-        (-1.0, starter) for starter in opponent
-    ]
-    spreads = [_spread_left(starter) for _, starter in signed]
-    variance = fsum(spread * spread for spread in spreads)
-    for i, (sign, one) in enumerate(signed):
-        for j in range(i + 1, len(signed)):
-            other_sign, other = signed[j]
-            variance += (
-                2.0
-                * sign
-                * other_sign
-                * _correlation(one, other)
-                * spreads[i]
-                * spreads[j]
-            )
     margin = side_points - opponent_points
-    spread = math.sqrt(max(variance, 0.0))
+    spread = _spread(
+        [(1.0, starter) for starter in side] + [(-1.0, starter) for starter in opponent]
+    )
     if spread == 0.0:
         chance = 1.0 if margin > 0.0 else 0.0
     else:

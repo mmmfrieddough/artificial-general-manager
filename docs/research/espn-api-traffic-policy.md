@@ -2,7 +2,11 @@
 
 **Research date:** July 29, 2026  
 **Scope:** ESPN Fantasy bot controls, rate limiting, browser request behavior,
-community clients, and a proportionate client policy for one personal league.
+community clients, and the client behavior they suggested for one personal
+league.  
+**Status:** A dated record of what was observed and of the client it suggested
+at the time, not policy. The client is decided by ADR 0023 and the records that
+amend it, and nothing here constrains the project beyond them.
 
 ## Executive conclusion
 
@@ -13,7 +17,7 @@ that a specific request rate is safe. It does support a deliberately quiet,
 browser-compatible client that uses normal HTTP caching, respects server
 pacing signals, and stops escalating when ESPN resists.
 
-For this project, browser compatibility means the small set of application
+Here, browser compatibility means the small set of application
 headers the current ESPN Fantasy web client meaningfully sends, under the HTTP
 library's own `User-Agent` (amended October 18, 2026; see the last section). It does not mean reproducing an entire
 browser fingerprint, rotating identities or proxies, solving challenges, or
@@ -70,9 +74,9 @@ communications path with `409`. Those error responses do not establish the
 successful authenticated value, and the discovered cadence must not be
 generalized to league-state reads.
 
-The durable rule is therefore endpoint-local: parse and honor a valid
-`Polling-Interval` when a supported operation actually receives it. Do not
-invent one for endpoints that omit it.
+What this supports is therefore endpoint-local: honoring a valid
+`Polling-Interval` where an operation actually receives it, and inventing none
+for endpoints that omit it.
 
 The meaningful request profile observed in the current first-party client is:
 
@@ -106,14 +110,16 @@ provides an authoritative ESPN quota. This is evidence that elaborate browser
 automation is unnecessary for common personal use, not a guarantee against
 future enforcement.
 
-## Approved client policy
+## The client it recommended
 
-All ESPN callers use one shared HTTP adapter inside `espn-fantasy`. ESPN
-Fantasy MCP, Fantasy Events, and current-reference preparation do not
-independently construct wire headers, cookies, retry policy, or transport
-errors.
+It recommended that all ESPN callers use one shared HTTP adapter inside
+`espn-fantasy`, so that ESPN Fantasy MCP, Fantasy Events, and current-reference
+preparation would not independently construct wire headers, cookies, retry
+policy, or transport errors. ADR 0023 adopted the recommendation, and the
+records amending it have changed it since; the list below carries the October
+18, 2026 `User-Agent` amendment.
 
-The adapter will:
+The adapter would:
 
 - send the HTTP library's own `User-Agent`, never a browser's string, and
   never rotate it per request;
@@ -133,22 +139,22 @@ The adapter will:
 - log safe operation category, status, latency, response size, cache outcome,
   retry reason, and cooldown state without secrets.
 
-A `403` follows the ambiguous-upstream diagnostic path. Authentication
-rotation begins only when the separate credential-health evidence supports
-it.
+A `403` would follow the ambiguous-upstream diagnostic path, and
+authentication rotation would begin only when the separate credential-health
+evidence supported it.
 
-Exact numerical budgets remain implementation defaults to validate against
-the real workload. Testing must not deliberately search for ESPN's blocking
-threshold.
+Exact numerical budgets were left as implementation defaults to validate
+against the real workload, and the research advised against testing that
+deliberately searches for ESPN's blocking threshold.
 
 ## Deployment and coordination
 
-Use the selected VPS's stable egress IP. An AWS or Azure address could be
-classified as hosting traffic, but there is no current evidence that ESPN
-blocks the required low-volume Fantasy requests solely for that reason.
-Perform a low-volume smoke test from the actual deployed region before
-release, retain provider portability, and treat provider/region/IP replacement
-as the first response to a demonstrated false positive.
+It recommended the selected VPS's stable egress IP. An AWS or Azure address
+could be classified as hosting traffic, but there was no evidence that ESPN
+blocks the required low-volume Fantasy requests solely for that reason. It also
+recommended a low-volume smoke test from the actual deployed region before
+release, provider portability, and provider/region/IP replacement as the first
+response to a demonstrated false positive.
 
 This research initially concluded that independent conservative budgets,
 short-lived caches, and offset schedules were sufficient. The later accepted
@@ -159,15 +165,15 @@ short expiring per-key refresh lease or equivalent local coordination. A
 network broker or distributed coalescer remains unjustified unless that local
 mechanism proves insufficient.
 
-Residential proxy services, proxy rotation, CAPTCHA solving, TLS/device
-fingerprint emulation, and challenge bypass are rejected. A private home
-WireGuard/Tailscale egress path could be reconsidered only as a manual
-contingency after a demonstrated cloud-IP false positive; it is not part of
-the initial architecture or delivery plan.
+It rejected residential proxy services, proxy rotation, CAPTCHA solving,
+TLS/device fingerprint emulation, and challenge bypass, as ADR 0023 does. A
+private home WireGuard/Tailscale egress path was left as a manual contingency
+after a demonstrated cloud-IP false positive, outside the initial architecture
+and delivery plan.
 
-## Revalidation triggers
+## When these observations need re-checking
 
-Revisit this policy when:
+They may no longer hold when:
 
 - ESPN publishes a supported API, quota, or automation policy;
 - the first-party web request profile materially changes;
@@ -176,10 +182,10 @@ Revisit this policy when:
 - a second independent high-volume caller is introduced; or
 - the project expands beyond one owner and one league.
 
-## A later observation: the Site host refuses this policy's User-Agent
+## A later observation: the Site host refuses the browser User-Agent
 
 September 5, 2026. `site.api.espn.com` returns `403` to the pinned mainstream
-browser `User-Agent` this policy mandates, and `200` to an honest tool string
+browser `User-Agent` the client then sent, and `200` to an honest tool string
 such as `Python-urllib/3.12` or `curl/8.7.1`, from the same address and client
 within the same minute. The refusal is uniform across `teams`, `scoreboard`,
 `teams/{team}/roster`, and `injuries`, and the body is an Akamai `Access Denied`
@@ -193,7 +199,7 @@ whose `User-Agent` is one of the client-library names the edge recognizes, which
 `Python-urllib/3.12` and `curl/8.7.1` happen to be and an honest name of this
 project's own does not.
 
-The Fantasy read path this policy governs is unaffected. What the observation
+The Fantasy read path this research covers is unaffected. What the observation
 reaches is the `FR-DATA-008` general NFL enrichments, which are all on the
 refused host and would inherit the browser string from the shared adapter.
 Whether the browser `User-Agent` should vary per host is a policy change rather
@@ -207,17 +213,17 @@ from a command-line HTTP client, and varying the client instead of the string
 inverts the conclusion. `docs/research/nfl-com-source-review.md` §4.7.1 carries
 the table and the rule it supports.
 
-The operational consequence for this policy is unchanged: the pinned browser
+The operational consequence is unchanged: the pinned browser
 `User-Agent` sent over `httpx` is precisely the combination that host refuses,
 so `FR-DATA-008`'s enrichments on it still fail deterministically. The repair is
 narrower than it looks. A name of this project's own is refused, so what is
 served is one the edge already recognizes, and `httpx`'s own default is one of
 them (`docs/research/nfl-com-source-review.md` §4.7.1). Fabricating `sec-ch-ua`
-to pass as a browser is rejected under this policy's own rule against inventing browser-generated headers.
+to pass as a browser runs against the recommendation above not to invent browser-generated headers.
 
 ## Amended October 18, 2026: the library's own User-Agent
 
-The approved policy above now sends `httpx`'s own `User-Agent` in place of the
+The client now sends `httpx`'s own `User-Agent` in place of the
 pinned browser string, for every ESPN host and for NFL.com, and ADR 0109
 records the decision. It was confirmed from a deployed server before the
 change: `python-httpx/0.28.1`, with nothing else altered, was served `200` by

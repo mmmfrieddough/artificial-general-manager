@@ -14,7 +14,6 @@ from enum import Enum
 
 import httpx
 from espn_fantasy import (
-    POSITION_NAMES,
     ActivityStore,
     League,
     LeagueSchedule,
@@ -36,6 +35,7 @@ from espn_fantasy import (
     read_pending_transactions,
     read_players,
     read_roster,
+    read_rosters,
     read_teams,
     read_transactions,
 )
@@ -61,16 +61,17 @@ from fantasy_data import (
 )
 from fantasy_engine import (
     PeriodResult,
-    Position,
     Starter,
     WeekGame,
     WinChance,
     largest_surprises,
+    season_odds,
     starter_in_week,
     win_chance,
 )
 from fantasy_state import (
     CACHE_LIFETIME,
+    POSITIONS,
     Installation,
     Participation,
     SqliteProjectionObservations,
@@ -78,6 +79,14 @@ from fantasy_state import (
     espn_participation,
 )
 
+from .season import (
+    SEASON_RUNS,
+    SEASON_SEED,
+    SeasonOutlook,
+    build_season,
+    season_weeks,
+    unsupported,
+)
 from .tape import WINDOW, Tape, material, window_start
 
 PLAYER_FIGURES = "player figures"
@@ -85,8 +94,9 @@ OFFICIAL_INACTIVES = "official inactives"
 NFL_HEADLINES = "NFL headlines"
 NFL_MOVES = "NFL transactions"
 RECENT_RESULTS = "recent results"
-OPPONENT_ROSTER = "opponent's roster"
 GAMES_PLAYED = "games played"
+EVERY_ROSTER = "every team's roster"
+SEASON_PROJECTIONS = "season projections"
 
 SEASON_STRUCTURE = 21600.0
 """Seconds a season-long structure is oriented from before it is asked for
@@ -118,11 +128,6 @@ stored to be read back."""
 OUT_OF_TIME = "not answered within this turn's budget"
 
 EVERY_PLAYER = ("FREEAGENT", "WAIVERS", "ONTEAM")
-
-POSITIONS = {
-    position_id: Position(name.replace("/", ""))
-    for position_id, name in POSITION_NAMES.items()
-}
 
 
 class DatasetState(Enum):
@@ -203,6 +208,10 @@ class Snapshot:
     win_chance: WinChance | None = None
     """That this installation's team wins the period in progress, calculated
     from the spread around ESPN's projections."""
+
+    season: SeasonOutlook | None = None
+    """Every team's season odds, or why there are none this turn. Nothing where
+    the league itself was not read."""
 
     notes: tuple[SourceNote, ...] = ()
     projection_changes: Mapping[int, datetime] = field(default_factory=dict)
@@ -555,7 +564,6 @@ def _matchup_chance(
 async def _your_win_chance(
     notes: list[SourceNote],
     deadline: float,
-    http: EspnHttpClient,
     site: httpx.AsyncClient,
     installation: Installation,
     *,
@@ -563,6 +571,7 @@ async def _your_win_chance(
     schedule: LeagueSchedule,
     nfl: NflSeasonSchedule,
     yours: Roster,
+    rosters: Sequence[Roster],
     now: datetime,
 ) -> WinChance | None:
     """Calculated for a period covering one week, the week the league is on.
@@ -574,20 +583,8 @@ async def _your_win_chance(
     sides = schedule.meeting(installation.team_id, scoring_period=week)
     if sides is None:
         return None
-    opponent_id = sides[1].team_id
-    theirs = await _dataset(
-        notes,
-        deadline,
-        OPPONENT_ROSTER,
-        lambda age: read_roster(
-            http,
-            season=installation.season,
-            league_id=installation.league_id,
-            team_id=opponent_id,
-            scoring_period=week,
-            max_age=age,
-        ),
-        LIVE,
+    theirs = next(
+        (roster for roster in rosters if roster.team_id == sides[1].team_id), None
     )
     if theirs is None:
         return None
@@ -612,6 +609,78 @@ async def _your_win_chance(
         played=played,
         now=now,
     )
+
+
+async def _season(
+    notes: list[SourceNote],
+    deadline: float,
+    http: EspnHttpClient,
+    installation: Installation,
+    *,
+    league: League,
+    schedule: LeagueSchedule,
+    teams: Sequence[Team],
+    nfl: NflSeasonSchedule,
+    rosters: Sequence[Roster] | None,
+    now: datetime,
+) -> SeasonOutlook:
+    """Played out from every roster and every remaining week's projections.
+
+    A week after this one is read at the age the league's rules are, since ESPN
+    moves those projections in batches rather than minute by minute. Every
+    rostered player is asked for by pool status rather than by id, so a roster
+    move elsewhere in the league leaves those reads where they were.
+    """
+    refused = unsupported(league)
+    if refused is not None:
+        return SeasonOutlook(None, refused)
+    if rosters is None:
+        return SeasonOutlook(None, f"{EVERY_ROSTER} was not read")
+
+    def week_read(week: int) -> Awaitable[PlayerRead | None]:
+        return _dataset(
+            notes,
+            deadline,
+            f"{SEASON_PROJECTIONS}, scoring period {week}",
+            lambda age: read_players(
+                http,
+                season=installation.season,
+                league_id=installation.league_id,
+                scoring_period=week,
+                pool_statuses=("ONTEAM",),
+                limit=None,
+                max_age=age,
+            ),
+            LEAGUE_RULES,
+        )
+
+    weeks = season_weeks(schedule, current_week=league.current_scoring_period)
+    reads = await asyncio.gather(*(week_read(week) for week in weeks))
+    figures: dict[int, PlayerRead] = {}
+    for week, read in zip(weeks, reads, strict=True):
+        if read is None:
+            return SeasonOutlook(
+                None, f"projections for scoring period {week} were not read"
+            )
+        figures[week] = read
+    # The calculation is a second or two of work nothing can interrupt, so it
+    # starts only while the turn still has the time it was budgeted.
+    if asyncio.get_running_loop().time() > deadline:
+        return SeasonOutlook(None, OUT_OF_TIME)
+    try:
+        season = build_season(
+            league=league,
+            schedule=schedule,
+            teams=teams,
+            rosters=rosters,
+            figures=figures,
+            nfl=nfl,
+            now=now,
+        )
+        odds = season_odds(season, runs=SEASON_RUNS, seed=SEASON_SEED)
+    except ValueError as failure:
+        return SeasonOutlook(None, str(failure))
+    return SeasonOutlook(odds, None)
 
 
 async def assemble(
@@ -758,18 +827,29 @@ async def assemble(
         if pool is not None:
             surprises = _surprises(pool, season=installation.season)
 
+    rosters = None
+    if league is not None and schedule is not None and nfl is not None:
+        week = league.current_scoring_period
+        rosters = await _dataset(
+            notes,
+            deadline,
+            EVERY_ROSTER,
+            lambda age: read_rosters(http, **where, scoring_period=week, max_age=age),
+            LIVE,
+        )
+
     chance = None
-    if site is not None and league and schedule and nfl and roster:
+    if league and schedule and nfl and roster and rosters and site is not None:
         chance = await _your_win_chance(
             notes,
             deadline,
-            http,
             site,
             installation,
             league=league,
             schedule=schedule,
             nfl=nfl,
             yours=roster,
+            rosters=rosters,
             now=run_at,
         )
 
@@ -801,6 +881,33 @@ async def assemble(
                 retrieved=not _stored(notes, PLAYER_FIGURES),
             )
 
+    season = None
+    if league is not None:
+        if teams is None or schedule is None or nfl is None:
+            missing = next(
+                dataset
+                for dataset, read in (
+                    ("standings", teams),
+                    ("fantasy schedule", schedule),
+                    ("NFL schedule", nfl),
+                )
+                if read is None
+            )
+            season = SeasonOutlook(None, f"the {missing} was not read")
+        else:
+            season = await _season(
+                notes,
+                deadline,
+                http,
+                installation,
+                league=league,
+                schedule=schedule,
+                teams=teams,
+                nfl=nfl,
+                rosters=rosters,
+                now=run_at,
+            )
+
     return Snapshot(
         run_at=run_at,
         installation=installation,
@@ -817,6 +924,7 @@ async def assemble(
         nfl_moves=nfl_moves,
         surprises=surprises,
         win_chance=chance,
+        season=season,
         notes=tuple(notes),
         projection_changes=changes,
     )
