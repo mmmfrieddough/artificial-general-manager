@@ -289,6 +289,25 @@ def append(out: Path, history: Path) -> None:
                 )
     if attempts and last_finished is not None and attempts[0][2] <= last_finished:
         sys.exit(f"{history}'s first attempt starts before {out}'s last one finished")
+    first = next((attempt for attempt in attempts if attempt[4] == "read"), None)
+    if first is not None:
+        # The history's first read kept every value it saw, its own history
+        # being empty, and so no row for a projection it saw as none, which the
+        # converted record may still hold. Every player it read has a row.
+        read = facts[first[0]]
+        players = {key for table, key, _ in read if table == "players"}
+        kept = {key for table, key, _ in read if table == "projections"}
+        first_week = json.loads(first[7])["first_week"] if first[7] else None
+        for key, values in target.latest["projections"].items():
+            season, player_id, split, week = key
+            covered = split != "week" or (first_week is not None and week >= first_week)
+            if (
+                values != (None,)
+                and covered
+                and (season, player_id) in players
+                and key not in kept
+            ):
+                read.append(("projections", key, (None,)))
     with connection:
         connection.execute("BEGIN")
         for attempt_id, *values in attempts:

@@ -126,6 +126,9 @@ def test_the_record_and_the_installations_reads_become_one_history(
                 Fact("projections", (YEAR, 10, WEEK, 4), ('{"53":3.0}',)),
                 Fact("projections", (YEAR, 11, WEEK, 3), ('{"53":2.5}',)),
                 Fact("players", (YEAR, 10), ("Player 10", 7, 2, "[2]", "OUT", None)),
+                # Read with no season or rest-of-season line, which this read
+                # kept no row for, though the record last held one of each.
+                Fact("players", (YEAR, 11), ("Player 11", 23, 3, "[4]", None, None)),
                 Fact("ownership", (YEAR, 10), ('{"percentOwned":50.0}',)),
             ],
         ),
@@ -143,7 +146,7 @@ def test_the_record_and_the_installations_reads_become_one_history(
         (2, 1300.0, 1302.0, '{"first_week": 3}', 901, 4),
         (3, 1600.0, 1600.0, '{"first_week": 3}', 902, 0),
         (4, 1600.4, 1600.4, '{"first_week": 3}', 902, 2),
-        (5, 2000.0, 2001.0, '{"first_week": 13}', 4, 3),
+        (5, 2000.0, 2001.0, '{"first_week": 13}', 5, 6),
         (6, 2300.0, 2301.0, None, None, 0),
     ]
     assert rows(out, "PRAGMA user_version") == rows(live, "PRAGMA user_version")
@@ -158,6 +161,8 @@ def test_the_record_and_the_installations_reads_become_one_history(
         ProjectionChange(10, WEEK, 3, 2, 1302.0, None),
         ProjectionChange(10, WEEK, 4, 2, 1302.0, {53: 3.0}),
         ProjectionChange(11, WEEK, 3, 4, 1600.4, {53: 2.0}),
+        ProjectionChange(11, REST_OF_SEASON, None, 5, 2001.0, None),
+        ProjectionChange(11, SEASON, None, 5, 2001.0, None),
         ProjectionChange(11, WEEK, 3, 5, 2001.0, {53: 2.5}),
     ]
     # Nothing about a player is kept before the record kept statuses, since a
@@ -167,12 +172,14 @@ def test_the_record_and_the_installations_reads_become_one_history(
         PlayerChange(11, 2, 1302.0, None, None),
         PlayerChange(11, 4, 1600.4, None, None),
         PlayerChange(10, 5, 2001.0, 2, "OUT"),
+        PlayerChange(11, 5, 2001.0, 3, None),
     )
     assert rows(out, "SELECT player_id, pro_team_id FROM players") == [
         (10, 7),
         (11, 22),
         (11, 23),
         (10, 7),
+        (11, 23),
     ]
     assert history.sources() == (SourceState(TEMPLATE, 1001.5, 2301.0, 2001.0),)
     history.close()

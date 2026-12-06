@@ -284,6 +284,22 @@ def test_a_figure_from_before_positions_were_recorded_takes_the_first_one() -> N
     assert weeks(defence) == {8: [(poll(0), 3.0)]}
 
 
+@pytest.mark.usefixtures("history_path")
+def test_designations_say_when_the_record_began_keeping_them() -> None:
+    # The converted part of the record kept projections a week before it kept
+    # designations, so one first shown then was already standing.
+    log = open_history()
+    keep(log, 0, projected(GIBBS, '{"53":4}', week=8))
+    keep(log, 1, details(GIBBS, "OUT"))
+    log.close()
+
+    read = history({"player_ids": [GIBBS]})
+
+    assert datetime.fromisoformat(read["recorded_since"]) == poll(0)
+    assert datetime.fromisoformat(read["statuses_since"]) == poll(1)
+    assert times(read["players"][0]["statuses"]) == [(poll(1), "OUT")]
+
+
 @pytest.mark.usefixtures("recorded")
 def test_a_player_never_recorded_comes_back_with_nothing_under_him() -> None:
     read = history({"player_ids": [NEVER_PROJECTED]})
@@ -298,6 +314,7 @@ def test_a_record_not_yet_started_answers_with_no_coverage(history_path: Path) -
     assert read == {
         "recorded_since": None,
         "last_polled": None,
+        "statuses_since": None,
         "gaps": [],
         "players": [{"player_id": GIBBS, **EMPTY}],
     }

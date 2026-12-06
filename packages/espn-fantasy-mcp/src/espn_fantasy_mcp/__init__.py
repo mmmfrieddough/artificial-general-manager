@@ -399,6 +399,7 @@ class RecordingGap:
 class ProjectionHistory:
     recorded_since: datetime | None
     last_polled: datetime | None
+    statuses_since: datetime | None
     gaps: tuple[RecordingGap, ...]
     players: tuple[PlayerHistory, ...]
 
@@ -3195,6 +3196,9 @@ def build_server(
         an id ESPN does not know looks like. `recorded_since` is the
         first poll this season and `last_polled` the latest. Nothing outside
         them was observed, and both are null before the recorder has polled.
+        `statuses_since` is when the record began keeping designations, which
+        can be later than `recorded_since`: a designation first shown then was
+        already in place rather than new.
         """
         installation = read_installation()
         season = installation.season
@@ -3203,12 +3207,14 @@ def build_server(
         gaps: tuple[tuple[float, float], ...] = ()
         changes: tuple[ProjectionChange, ...] = ()
         details: tuple[PlayerChange, ...] = ()
+        statuses_since: float | None = None
         if history_path().exists():
             with closing(open_history(readonly=True)) as history:
                 polled = history.read_between(source=TEMPLATE, season=season)
                 gaps = history.gaps(source=TEMPLATE, season=season, longer_than=GAP)
                 changes = history.projection_changes(season=season, player_ids=ids)
                 details = history.player_changes(season=season, player_ids=ids)
+                statuses_since = history.details_since(season=season)
         league = await read_league(
             espn, season=season, league_id=installation.league_id
         )
@@ -3251,6 +3257,7 @@ def build_server(
         return ProjectionHistory(
             recorded_since=None if polled is None else _polled(polled[0]),
             last_polled=None if polled is None else _polled(polled[1]),
+            statuses_since=None if statuses_since is None else _polled(statuses_since),
             gaps=tuple(
                 RecordingGap(_polled(start), _polled(end))
                 for start, end in gaps

@@ -291,6 +291,16 @@ class SqliteHistory:
         ).fetchone()
         return None if first is None else (first, latest)
 
+    def details_since(self, *, season: int) -> float | None:
+        """When the first player details were kept this season, and nothing
+        before any."""
+        since: float | None = self._connection.execute(
+            "SELECT MIN(a.finished_at) FROM players p"
+            " JOIN attempts a ON a.id = p.attempt_id WHERE p.season = ?",
+            (season,),
+        ).fetchone()[0]
+        return since
+
     def gaps(
         self, *, source: str, season: int, longer_than: float
     ) -> tuple[tuple[float, float], ...]:
