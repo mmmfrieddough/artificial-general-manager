@@ -127,6 +127,7 @@ from pydantic import Field
 
 from .estimates import (
     LINEUP_SLOTS,
+    OFFENCE,
     POSITIONS,
     OutEstimate,
     backup_estimate,
@@ -1416,9 +1417,7 @@ def build_server(
             return {}
         return snapshots[0].read(
             season=season,
-            game_ids={
-                g.game_id for g in nfl.games.values() if g.scoring_period == week
-            },
+            game_ids=set(nfl.game_ids(week)),
         )
 
     async def freshness_for(
@@ -1626,13 +1625,7 @@ def build_server(
                         scoring_period=then,
                         limit=None,
                         recent_results=FEWEST_RECENT_RESULTS,
-                        results_of=sorted(
-                            {
-                                game.game_id
-                                for (_, played), game in names.nfl.games.items()
-                                if played == then
-                            }
-                        ),
+                        results_of=names.nfl.game_ids(then),
                         max_age=SEASON_MAX_AGE,
                     )
                     for then in earlier
@@ -1679,7 +1672,7 @@ def build_server(
                 mates[starter.player_id],
                 club=[
                     player
-                    for position_id in (1, 2, 3, 4)
+                    for position_id in OFFENCE
                     for player in pool.clubs.get((starter.pro_team_id, position_id), ())
                 ],
                 defences=defences,

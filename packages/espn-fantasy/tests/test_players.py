@@ -9,8 +9,8 @@ from espn_fantasy import (
     Player,
     StatHorizon,
     StatKind,
-    read_player_season,
     read_players,
+    read_template_players,
 )
 
 pytestmark = pytest.mark.anyio
@@ -231,7 +231,7 @@ async def test_a_weeks_results_are_asked_for_by_naming_its_games() -> None:
     assert named[-2:] == ["01401772800", "01401772801"]
 
 
-async def test_a_players_season_is_every_week_of_it_from_the_template() -> None:
+async def test_the_template_answers_for_named_players_in_any_season() -> None:
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -240,7 +240,14 @@ async def test_a_players_season_is_every_week_of_it_from_the_template() -> None:
 
     http = build_client(handler, clock=FakeClock(), credentials=None)
     try:
-        player = await read_player_season(http, season=2025, player_id=4429795)
+        read = await read_template_players(
+            http,
+            season=2025,
+            scoring_period=1,
+            also_projected=range(2, 19),
+            recent_results=18,
+            player_ids=[4429795],
+        )
     finally:
         await http.aclose()
 
@@ -248,9 +255,9 @@ async def test_a_players_season_is_every_week_of_it_from_the_template() -> None:
     assert "/seasons/2025/segments/0/leaguedefaults/3" in str(request.url)
     sent = json.loads(request.headers["x-fantasy-filter"])["players"]
     assert sent["filterIds"] == {"value": [4429795]}
-    window = sent["filterStatsForTopScoringPeriodIds"]
-    assert window["additionalValue"] == [f"112025{week}" for week in range(1, 19)]
-    assert player is not None
+    named = sent["filterStatsForTopScoringPeriodIds"]["additionalValue"]
+    assert named[:18] == [f"112025{week}" for week in range(1, 19)]
+    (player,) = read.players
     result = player.weekly_result(season=2025, scoring_period=1)
     assert result is not None and result.pro_team_id == 3
 

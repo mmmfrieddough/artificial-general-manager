@@ -17,6 +17,7 @@ from fantasy_engine.promoted_line import (
     SACKS,
     ClubWeek,
     Listed,
+    Unbuilt,
 )
 from fantasy_engine.promoted_passer import (
     ATTEMPTS_FIT,
@@ -106,7 +107,7 @@ def test_without_history_his_volume_comes_from_the_starters_and_the_change_passe
         league=LEAGUE,
         history=None,
     )
-    assert line is not None
+    assert isinstance(line, dict)
 
     attempts = ATTEMPTS_FIT[0] + ATTEMPTS_FIT[1] * 32 + 4
     assert line[ATTEMPTS] == pytest.approx(attempts)
@@ -138,7 +139,7 @@ def test_his_own_history_moves_his_completions() -> None:
     line = promoted_passer(
         starter=STARTER, named=NAMED, last=last, coming=last, league=LEAGUE, history=own
     )
-    assert line is not None
+    assert isinstance(line, dict)
 
     assert own.completion_rate == pytest.approx(0.7 - 0.65)
     completion = (
@@ -152,7 +153,10 @@ def test_his_own_history_moves_his_completions() -> None:
 
 def test_his_history_steps_his_yards_per_carry_through_this_seasons_games() -> None:
     # From 5 a carry, 30 yards on 4 carries is 10 beyond his rate.
-    own = history(NAMED, club={NAMED: passer(30.0)}, league=LEAGUE, games=[(4.0, 30.0)])
+    projected, played = {CARRIES: 3.0}, {CARRIES: 4.0, RUSHING_YARDS: 30.0}
+    own = history(
+        NAMED, club={NAMED: passer(30.0)}, league=LEAGUE, weeks=[(projected, played)]
+    )
 
     assert own.yards_per_carry == pytest.approx(5.0 + YARDS_PER_CARRY_STEP * 10)
 
@@ -171,7 +175,7 @@ def test_a_starter_espn_shows_no_passer_line_for_this_week_gets_no_line() -> Non
             league=LEAGUE,
             history=None,
         )
-        is None
+        is Unbuilt.NO_STARTER_LINE
     )
 
 

@@ -1,17 +1,17 @@
 """A replacement quarterback's own history for the backup estimate: the week
 ESPN last projected him with real volume, read from its stored seasons."""
 
+from collections.abc import Mapping
+
 from espn_fantasy import (
     LAST_PROJECTED_WEEK,
-    NFL_SCHEDULE_MAX_AGE,
     Player,
     read_nfl_season_schedule,
-    read_player_season,
     read_template_players,
 )
 from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from fantasy_engine import Position
-from fantasy_engine.promoted_line import ATTEMPTS, CARRIES, RUSHING_YARDS, Listed
+from fantasy_engine.promoted_line import ATTEMPTS, Listed
 from fantasy_engine.promoted_passer import LEAD_PASSER, History, history, league
 
 from .estimates import club_lines, clubs_in, played_for
@@ -21,7 +21,7 @@ FIRST_SEASON = 2018
 history from."""
 
 FINISHED_MAX_AGE = 30 * 86400.0
-"""A finished season's lines no longer change."""
+"""A week already played, or a finished season, no longer changes."""
 
 
 async def passer_history(
@@ -35,83 +35,67 @@ async def passer_history(
 ) -> History | None:
     """His history from the most recent week before `week` of `season` in
     which ESPN projected him a passer line of real volume, as far back as
-    2018, his yards per carry stepped through his games since up to his
-    club's last, in week `through`, where that week is this season's. Nothing
-    where he has none, or where ESPN gives no usable answer, which leaves the
-    stand-ins their form for a replacement without one."""
+    2018 or the last season ESPN has no record of him, his yards per carry
+    stepped through his games since up to his club's last, in week `through`,
+    where that week is this season's. Nothing where he has none, or where ESPN
+    gives no usable answer, which leaves the stand-ins their form for a
+    replacement without one."""
     try:
-        return await _search(
-            espn,
-            player_id=player_id,
-            season=season,
-            week=week,
-            through=through,
-            max_age=max_age,
-        )
+        for year in range(season, FIRST_SEASON - 1, -1):
+            current = year == season
+            weeks = range(1, LAST_PROJECTED_WEEK + 1)
+            read = await read_template_players(
+                espn,
+                season=year,
+                scoring_period=1,
+                also_projected=weeks[1:],
+                recent_results=LAST_PROJECTED_WEEK,
+                player_ids=[player_id],
+                max_age=max_age if current else FINISHED_MAX_AGE,
+            )
+            record = next(
+                (player for player in read.players if player.player_id == player_id),
+                None,
+            )
+            if record is None:
+                return None
+            for found in range(week - 1, 0, -1) if current else reversed(weeks):
+                line = record.pregame_projection(season=year, scoring_period=found)
+                if (
+                    line is not None
+                    and line.components.get(ATTEMPTS, 0.0) >= LEAD_PASSER
+                ):
+                    return await _history(
+                        espn,
+                        record,
+                        line.components,
+                        year=year,
+                        week=found,
+                        through=through if current else None,
+                    )
     except EspnTransportError:
         return None
-
-
-async def _search(
-    espn: EspnHttpClient,
-    *,
-    player_id: int,
-    season: int,
-    week: int,
-    through: int,
-    max_age: float,
-) -> History | None:
-    for year in range(season, FIRST_SEASON - 1, -1):
-        record = await read_player_season(
-            espn,
-            season=year,
-            player_id=player_id,
-            max_age=max_age if year == season else FINISHED_MAX_AGE,
-        )
-        if record is None:
-            continue
-        weeks = (
-            range(week - 1, 0, -1)
-            if year == season
-            else range(LAST_PROJECTED_WEEK, 0, -1)
-        )
-        for found in weeks:
-            line = record.pregame_projection(season=year, scoring_period=found)
-            if line is not None and line.components.get(ATTEMPTS, 0.0) >= LEAD_PASSER:
-                return await _history(
-                    espn,
-                    record,
-                    year=year,
-                    week=found,
-                    through=through if year == season else None,
-                    max_age=max_age if year == season else FINISHED_MAX_AGE,
-                )
     return None
 
 
 async def _history(
     espn: EspnHttpClient,
     record: Player,
+    line: Mapping[int, float],
     *,
     year: int,
     week: int,
     through: int | None,
-    max_age: float,
 ) -> History | None:
-    nfl = await read_nfl_season_schedule(
-        espn, season=year, max_age=max(max_age, NFL_SCHEDULE_MAX_AGE)
-    )
-    games = sorted(
-        {game.game_id for (_, played), game in nfl.games.items() if played == week}
-    )
+    nfl = await read_nfl_season_schedule(espn, season=year, max_age=FINISHED_MAX_AGE)
     pool = await read_template_players(
         espn,
         season=year,
         scoring_period=week,
         also_projected=(),
         recent_results=1,
-        results_of=games,
-        max_age=max_age,
+        results_of=nfl.game_ids(week),
+        max_age=FINISHED_MAX_AGE,
     )
     lines = {
         club: club_lines(players, season=year, week=week)
@@ -125,21 +109,18 @@ async def _history(
         record,
     )
     club = dict(lines.get(played_for(read, season=year, week=week), {}))
-    if record.player_id not in club:
-        own = record.pregame_projection(season=year, scoring_period=week)
-        assert own is not None
-        club[record.player_id] = Listed(position=Position.QB, stats=own.components)
-    steps = []
-    for game_week in range(week, (through or week - 1) + 1):
-        projected = record.pregame_projection(season=year, scoring_period=game_week)
-        result = record.weekly_result(season=year, scoring_period=game_week)
-        if (
-            projected is not None
-            and projected.components.get(CARRIES, 0.0) > 0
-            and result is not None
-            and result.components.get(CARRIES, 0.0) > 0
-        ):
-            steps.append(
-                (result.components[CARRIES], result.components.get(RUSHING_YARDS, 0.0))
-            )
-    return history(record.player_id, club=club, league=week_league, games=steps)
+    club.setdefault(record.player_id, Listed(position=Position.QB, stats=line))
+    weeks = [
+        (
+            None if projected is None else projected.components,
+            None if result is None else result.components,
+        )
+        for game_week in range(week, (through or week - 1) + 1)
+        for projected, result in (
+            (
+                record.pregame_projection(season=year, scoring_period=game_week),
+                record.weekly_result(season=year, scoring_period=game_week),
+            ),
+        )
+    ]
+    return history(record.player_id, club=club, league=week_league, weeks=weeks)

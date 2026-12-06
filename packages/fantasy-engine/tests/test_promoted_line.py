@@ -20,7 +20,7 @@ from fantasy_engine.promoted_line import (
     ClubWeek,
     Listed,
     Played,
-    carry_base,
+    Unbuilt,
     derive,
     designed_rushes,
     later_line,
@@ -68,7 +68,7 @@ def test_designed_rushes_are_the_base_the_carriers_hold_typed_shares_of() -> Non
         OTHER: Listed(position=Position.WR, stats={CARRIES: 0.09 * 26}),
     }
 
-    assert carry_base(listed) == pytest.approx(26.0)
+    assert designed_rushes(listed).base == pytest.approx(26.0)
 
 
 def test_a_lone_carrier_falls_back_to_a_fixed_designed_share() -> None:
@@ -77,7 +77,7 @@ def test_a_lone_carrier_falls_back_to_a_fixed_designed_share() -> None:
         STARTER: Listed(position=Position.RB, stats={CARRIES: 15.2}),
     }
 
-    assert carry_base(listed) == pytest.approx(16.0)
+    assert designed_rushes(listed).base == pytest.approx(16.0)
 
 
 def receiving_club(*, named_listed: bool = True) -> ClubWeek:
@@ -104,7 +104,7 @@ def test_a_promoted_receiver_splits_the_clubs_passing_by_his_new_targets() -> No
     line = promoted_line(
         Position.WR, starter=STARTER, named=NAMED, last=club, game={}, coming=club
     )
-    assert line is not None
+    assert isinstance(line, dict)
 
     share = stand_in.intercept + stand_in.starter * 30 + stand_in.own * 20
     targets = share / 100 * 35
@@ -123,7 +123,7 @@ def test_an_unprojected_replacement_borrows_his_positions_rates() -> None:
     line = promoted_line(
         Position.WR, starter=STARTER, named=NAMED, last=club, game={}, coming=club
     )
-    assert line is not None
+    assert isinstance(line, dict)
 
     targets = (stand_in.intercept + stand_in.starter * 30) / 100 * 35
     assert line[TARGETS] == pytest.approx(targets)
@@ -177,7 +177,7 @@ def test_a_promoted_back_takes_his_carries_and_touchdowns_from_the_clubs() -> No
     line = promoted_line(
         Position.RB, starter=STARTER, named=NAMED, last=club, game=game, coming=club
     )
-    assert line is not None
+    assert isinstance(line, dict)
 
     stand_in = STAND_INS[Position.RB][1]
     assert stand_in is not None
@@ -209,7 +209,7 @@ def test_a_club_with_no_passer_line_in_its_last_game_gets_no_line() -> None:
             game={},
             coming=club,
         )
-        is None
+        is Unbuilt.NO_PASSER_LINE
     )
 
 
@@ -226,21 +226,6 @@ def test_a_base_the_lines_solve_two_ways_keeps_the_passers_designed_share() -> N
 
     assert designed_rushes(listed, designed=10.0).base == pytest.approx(20.0)
     assert designed_rushes(listed).base == pytest.approx(18 / 0.99)
-
-
-def later_club(*, named_targets: float, starter_listed: bool = True) -> ClubWeek:
-    """The coming week as ESPN shows it before ruling the starter out again:
-    the starter back at 30% of 35 targets, the named receiver back at his own
-    rates, every receiver at one rate per target."""
-    listed = {
-        PASSER: PASSING,
-        OTHER: receiver(Position.TE, 7.0),
-        BACK: receiver(Position.RB, 10.5),
-        NAMED: receiver(Position.WR, named_targets),
-    }
-    if starter_listed:
-        listed[STARTER] = receiver(Position.WR, 10.5)
-    return ClubWeek(listed=listed, points_allowed=None)
 
 
 def test_a_promoted_receiver_steps_toward_his_share_of_the_game() -> None:
@@ -262,14 +247,8 @@ def test_a_promoted_receiver_steps_toward_his_share_of_the_game() -> None:
         PASSER: Played(targets=0.0, carries=2.0, attempts=30.0),
     }
 
-    line = later_line(
-        Position.WR,
-        named=NAMED,
-        last=last,
-        game=game,
-        coming=later_club(named_targets=7.0),
-    )
-    assert line is not None
+    line = later_line(named=NAMED, last=last, game=game, coming=receiving_club())
+    assert isinstance(line, dict)
 
     targets = 0.44 * 35
     assert line[TARGETS] == pytest.approx(targets)
@@ -299,8 +278,8 @@ def test_a_back_with_no_coming_line_moves_by_the_defence_ahead() -> None:
     )
     game = {NAMED: Played(targets=0.0, carries=15.0, attempts=0.0)}
 
-    line = later_line(Position.RB, named=NAMED, last=last, game=game, coming=coming)
-    assert line is not None
+    line = later_line(named=NAMED, last=last, game=game, coming=coming)
+    assert isinstance(line, dict)
 
     assert line[RUSHING_YARDS] / line[CARRIES] == pytest.approx(4.5)
 
@@ -309,14 +288,8 @@ def test_a_player_who_held_no_share_last_week_gets_no_later_line() -> None:
     last = receiving_club(named_listed=False)
 
     assert (
-        later_line(
-            Position.WR,
-            named=NAMED,
-            last=last,
-            game={},
-            coming=later_club(named_targets=7.0),
-        )
-        is None
+        later_line(named=NAMED, last=last, game={}, coming=receiving_club())
+        is Unbuilt.NO_SHARE
     )
 
 
@@ -382,7 +355,7 @@ def test_a_player_with_a_pass_attempt_holds_no_share_of_the_designed_rushes() ->
         BACK: Played(targets=0.0, carries=7.0, attempts=0.0),
     }
 
-    line = later_line(Position.RB, named=NAMED, last=week, game=game, coming=week)
-    assert line is not None
+    line = later_line(named=NAMED, last=week, game=game, coming=week)
+    assert isinstance(line, dict)
 
     assert line[CARRIES] == pytest.approx(13.0)

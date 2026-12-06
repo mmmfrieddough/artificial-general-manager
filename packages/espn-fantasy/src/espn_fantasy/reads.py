@@ -321,6 +321,7 @@ async def read_template_players(
     scoring_period: int,
     also_projected: Sequence[int],
     recent_results: int,
+    player_ids: Sequence[int] | None = None,
     results_of: Sequence[int] = (),
     max_age: float = DEFAULT_MAX_AGE,
 ) -> PlayerRead:
@@ -331,7 +332,8 @@ async def read_template_players(
     projections at once: `scoring_period` and each week in `also_projected`.
     Its points are PPR's whatever a league scores, while the stat components
     behind them are the same in every league. It needs no login, and answers
-    for past seasons too. `results_of` names NFL games whose results come too.
+    for past seasons too. `player_ids` names an exact set, and `results_of`
+    names NFL games whose results come too.
     """
     answer = await http.get_json(
         operation=PLAYERS,
@@ -342,7 +344,7 @@ async def read_template_players(
                 season=season,
                 scoring_period=scoring_period,
                 recent_results=recent_results,
-                player_ids=None,
+                player_ids=player_ids,
                 pool_statuses=None,
                 slot_ids=None,
                 limit=None,
@@ -357,37 +359,6 @@ async def read_template_players(
         scoring_period=scoring_period,
         age_seconds=answer.age,
     )
-
-
-async def read_player_season(
-    http: EspnHttpClient,
-    *,
-    season: int,
-    player_id: int,
-    max_age: float = DEFAULT_MAX_AGE,
-) -> Player | None:
-    """One player's projection and result for every week of a season, from
-    ESPN's PPR league template, past seasons included, and nothing where ESPN
-    has no record of him that season."""
-    weeks = range(1, LAST_PROJECTED_WEEK + 1)
-    fantasy_filter = {
-        "players": {
-            "filterIds": {"value": [player_id]},
-            "filterStatsForTopScoringPeriodIds": {
-                "value": len(weeks),
-                "additionalValue": [f"11{season}{week}" for week in weeks],
-            },
-        }
-    }
-    answer = await http.get_json(
-        operation=PLAYERS,
-        url=f"{READS_BASE}/seasons/{season}/segments/0/leaguedefaults/3",
-        params={"view": "kona_player_info", "scoringPeriodId": 1},
-        fantasy_filter=json.dumps(fantasy_filter),
-        max_age=max_age,
-    )
-    players = _parsed(PLAYERS, answer.payload, parse_players)
-    return next((player for player in players if player.player_id == player_id), None)
 
 
 @dataclass(frozen=True, slots=True)

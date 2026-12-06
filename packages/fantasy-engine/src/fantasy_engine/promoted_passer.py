@@ -13,33 +13,28 @@ from .promoted_line import (
     ATTEMPTS,
     CARRIES,
     COMPLETIONS,
-    FUMBLE_TDS,
     FUMBLE_TDS_PER_FUMBLE,
-    FUMBLES,
-    FUMBLES_LOST,
     GAMES,
     INTERCEPTIONS,
-    LOST_PER_RUSHING_FUMBLE,
     PASSING_TDS,
     PASSING_TWO_POINT,
     PASSING_YARDS,
-    RUSHING_FUMBLES,
-    RUSHING_FUMBLES_LOST,
     RUSHING_TDS,
     RUSHING_TWO_POINT,
     RUSHING_YARDS,
     SACKS,
     TARGETS,
-    TURNOVERS,
-    TWO_POINT,
     ClubWeek,
     Listed,
-    derive,
+    Totals,
+    Unbuilt,
+    club_ratio,
     designed_rushes,
+    finish,
+    fumbles,
+    lead_passer,
+    totals,
 )
-
-DROPBACK_FUMBLES, DROPBACK_FUMBLES_LOST = 65, 69
-LOST_PER_DROPBACK_FUMBLE = 0.48
 
 LEAD_PASSER = 15.0
 """The attempts on a passer line with real volume."""
@@ -110,45 +105,6 @@ class League:
     """Each club's touchdown total, averaged."""
 
 
-@dataclass(frozen=True, slots=True)
-class _Totals:
-    attempts: float
-    sacks: float
-    passing_tds: float
-    rushing_tds: float
-    carries: float
-
-    @property
-    def tds(self) -> float:
-        return self.passing_tds + self.rushing_tds
-
-    @property
-    def plays(self) -> float:
-        return self.attempts + self.sacks + self.carries
-
-
-def _totals(listed: Mapping[int, Listed], *, quarterbacks: bool = False) -> _Totals:
-    """The club's week over every line that passes, or over its quarterbacks'
-    alone, which is how the league and a replacement's history were counted
-    when the stand-ins were fitted."""
-    passers = [
-        line.stats
-        for line in listed.values()
-        if (
-            line.position is Position.QB
-            if quarterbacks
-            else line.stats.get(ATTEMPTS, 0.0) > 0
-        )
-    ]
-    return _Totals(
-        attempts=sum(stats.get(ATTEMPTS, 0.0) for stats in passers),
-        sacks=sum(stats.get(SACKS, 0.0) for stats in passers),
-        passing_tds=sum(stats.get(PASSING_TDS, 0.0) for stats in passers),
-        rushing_tds=sum(line.stats.get(RUSHING_TDS, 0.0) for line in listed.values()),
-        carries=sum(line.stats.get(CARRIES, 0.0) for line in listed.values()),
-    )
-
-
 def league(clubs: Iterable[Mapping[int, Listed]]) -> League | None:
     """The week's league from each club's lines, attempt-weighted, or nothing
     where no club has a lead passer."""
@@ -168,7 +124,7 @@ def league(clubs: Iterable[Mapping[int, Listed]]) -> League | None:
         completions += lead.get(COMPLETIONS, 0.0)
         yards += lead.get(PASSING_YARDS, 0.0)
         interceptions += lead.get(INTERCEPTIONS, 0.0)
-        tds.append(_totals(listed, quarterbacks=True).tds)
+        tds.append(totals(listed, quarterbacks=True).tds)
     if attempts <= 0:
         return None
     return League(
@@ -179,23 +135,12 @@ def league(clubs: Iterable[Mapping[int, Listed]]) -> League | None:
     )
 
 
-def _lead(listed: Mapping[int, Listed]) -> int | None:
-    passers = {
-        player: line.stats.get(ATTEMPTS, 0.0)
-        for player, line in listed.items()
-        if line.stats.get(ATTEMPTS, 0.0) > 0
-    }
-    return max(passers, key=lambda player: passers[player], default=None)
-
-
-def _weight(stats: Mapping[int, float], totals: _Totals) -> float | None:
+def _weight(stats: Mapping[int, float], club: Totals) -> float | None:
     """His rushing touchdowns per carry over his club's."""
     carries = stats.get(CARRIES, 0.0)
-    if carries <= 0 or totals.carries <= 0 or totals.rushing_tds <= 0:
+    if carries <= 0 or club.carries <= 0 or club.rushing_tds <= 0:
         return None
-    return (stats.get(RUSHING_TDS, 0.0) / carries) / (
-        totals.rushing_tds / totals.carries
-    )
+    return (stats.get(RUSHING_TDS, 0.0) / carries) / (club.rushing_tds / club.carries)
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,22 +163,28 @@ def history(
     *,
     club: Mapping[int, Listed],
     league: League,
-    games: Sequence[tuple[float, float]] = (),
+    weeks: Sequence[tuple[Mapping[int, float] | None, Mapping[int, float] | None]] = (),
 ) -> History:
     """His history from a week ESPN projected him with real volume: `club` is
     every line of his club that week, his among them, and `league` that
-    week's. Where that week is this season's, `games` are his carries and
-    rushing yards in each game from it through his club's last in which ESPN
-    had projected him carries and he had one, which step his yards per
-    carry."""
+    week's. Where that week is this season's, `weeks` holds his projected line
+    and result for each week from it through his club's last game, and each
+    game in which ESPN had projected him carries and he had one steps his
+    yards per carry."""
     stats = club[player].stats
     attempts, carries = stats[ATTEMPTS], stats.get(CARRIES, 0.0)
     yards_per_carry = stats.get(RUSHING_YARDS, 0.0) / carries if carries > 0 else None
     if yards_per_carry is not None:
-        for game_carries, game_yards in games:
-            yards_per_carry += YARDS_PER_CARRY_STEP * (
-                game_yards - yards_per_carry * game_carries
-            )
+        for projected, result in weeks:
+            if (
+                projected
+                and projected.get(CARRIES, 0.0) > 0
+                and result
+                and result.get(CARRIES, 0.0) > 0
+            ):
+                yards_per_carry += YARDS_PER_CARRY_STEP * (
+                    result.get(RUSHING_YARDS, 0.0) - yards_per_carry * result[CARRIES]
+                )
     return History(
         completion_rate=stats.get(COMPLETIONS, 0.0) / attempts - league.completion_rate,
         interceptions=stats.get(INTERCEPTIONS, 0.0)
@@ -241,9 +192,11 @@ def history(
         / league.interceptions_per_attempt
         if league.interceptions_per_attempt > 0
         else None,
-        scrambles=designed_rushes(club).scrambles if _lead(club) == player else None,
+        scrambles=designed_rushes(club).scrambles
+        if lead_passer(club) == player
+        else None,
         yards_per_carry=yards_per_carry,
-        rushing_td_weight=_weight(stats, _totals(club, quarterbacks=True)),
+        rushing_td_weight=_weight(stats, totals(club, quarterbacks=True)),
     )
 
 
@@ -255,44 +208,32 @@ class _State:
     attempts: float
     carries: float
     tds: float
-    pass_share: float
+    passing_tds: float
     rushing_tds: float
     plays: float
-    scrambles: float | None
     td_share: float
     """His part of the club's rushing touchdowns."""
     weight: float | None
 
 
-def _state(
-    listed: Mapping[int, Listed], starter: int, scrambles: float | None
-) -> _State | None:
+def _state(listed: Mapping[int, Listed], starter: int) -> _State | None:
     if starter not in listed or listed[starter].stats.get(ATTEMPTS, 0.0) <= 0:
         return None
     line = listed[starter].stats
-    totals = _totals(listed)
+    club = totals(listed)
     return _State(
         line=line,
         attempts=line[ATTEMPTS],
         carries=line.get(CARRIES, 0.0),
-        tds=totals.tds,
-        pass_share=totals.passing_tds / totals.tds if totals.tds > 0 else 0.0,
-        rushing_tds=totals.rushing_tds,
-        plays=totals.plays,
-        scrambles=scrambles,
-        td_share=line.get(RUSHING_TDS, 0.0) / totals.rushing_tds
-        if totals.rushing_tds > 0
+        tds=club.tds,
+        passing_tds=club.passing_tds,
+        rushing_tds=club.rushing_tds,
+        plays=club.plays,
+        td_share=line.get(RUSHING_TDS, 0.0) / club.rushing_tds
+        if club.rushing_tds > 0
         else 0.0,
-        weight=_weight(line, totals),
+        weight=_weight(line, club),
     )
-
-
-def _fitted_attempts(state: _State) -> float:
-    return ATTEMPTS_FIT[0] + ATTEMPTS_FIT[1] * state.attempts
-
-
-def _fitted_tds(state: _State, league: League) -> float:
-    return CLUB_TDS_FIT[0] * league.club_tds + CLUB_TDS_FIT[1] * state.tds
 
 
 def _own(fit: tuple[float, float, float], own: float | None) -> float:
@@ -314,22 +255,30 @@ def promoted_passer(
     coming: ClubWeek,
     league: League,
     history: History | None,
-) -> dict[int, float] | None:
+) -> dict[int, float] | Unbuilt:
     """The coming week's line ESPN can be expected to give `named` once it
     rules out `starter`, the club's passer, from the club's lines for its last
     game and the coming week as ESPN shows them before the ruling, `league` as
-    that last game's week showed it, and his own history where he has one.
-    Nothing where the starter has no passer line in either week."""
-    lead = _lead(last.listed)
-    scrambles = designed_rushes(last.listed).scrambles if lead == starter else None
-    then = _state(last.listed, starter, scrambles)
-    now = _state(coming.listed, starter, scrambles)
+    that last game's week showed it, and his own history where he has one."""
+    then, now = _state(last.listed, starter), _state(coming.listed, starter)
     if then is None or now is None:
-        return None
+        return Unbuilt.NO_STARTER_LINE
+    scrambles = (
+        designed_rushes(last.listed).scrambles
+        if lead_passer(last.listed) == starter
+        else None
+    )
     # His volume and the club's touchdowns are fitted on the club's last game;
     # its change since is ESPN's own and passes through whole.
-    attempts = _fitted_attempts(then) + now.attempts - then.attempts
-    tds = _fitted_tds(then, league) + now.tds - then.tds
+    attempts = (
+        ATTEMPTS_FIT[0] + ATTEMPTS_FIT[1] * then.attempts + now.attempts - then.attempts
+    )
+    tds = (
+        CLUB_TDS_FIT[0] * league.club_tds
+        + CLUB_TDS_FIT[1] * then.tds
+        + now.tds
+        - then.tds
+    )
 
     starter_completion = now.line.get(COMPLETIONS, 0.0) / now.attempts
     completion_rate = (
@@ -355,9 +304,9 @@ def promoted_passer(
     dropbacks = attempts + sacks
     ratio = tds / now.tds if now.tds > 0 else 1.0
     # A club with no passing or no rushing touchdowns keeps that side's count.
-    passing_ratio = ratio if now.pass_share > 0 else 1.0
-    rushing_ratio = ratio if now.pass_share < 1 else 1.0
-    if now.scrambles is not None:
+    passing_ratio = ratio if now.passing_tds > 0 else 1.0
+    rushing_ratio = ratio if now.rushing_tds > 0 else 1.0
+    if scrambles is not None:
         plays = now.plays + PLAYS_PER_TD * (tds - now.tds)
         carries = (
             DESIGNED_SHARE_FIT * (plays - dropbacks * (1.0 + own_scrambles))
@@ -365,14 +314,13 @@ def promoted_passer(
         )
     else:
         carries = CARRIES_PER_ATTEMPT_FIT * attempts
-    if now.carries > 0 and now.td_share > 0 and now.weight:
+    if now.weight:
         part = (carries / now.carries) * (weight / now.weight) * now.td_share
         rushing_tds = (
             now.rushing_tds * rushing_ratio * part / (1.0 - now.td_share + part)
         )
     else:
         rushing_tds = carries * RUSHING_TDS_PER_CARRY_FIT * rushing_ratio
-    starter_rushing_tds = now.line.get(RUSHING_TDS, 0.0)
 
     rebuilt = {
         ATTEMPTS: attempts,
@@ -385,29 +333,24 @@ def promoted_passer(
         RUSHING_YARDS: carries * yards_per_carry,
         RUSHING_TDS: rushing_tds,
         PASSING_TWO_POINT: now.line.get(PASSING_TWO_POINT, 0.0) * ratio,
-        RUSHING_TWO_POINT: now.line.get(RUSHING_TWO_POINT, 0.0)
-        * rushing_tds
-        / starter_rushing_tds
-        if starter_rushing_tds > 0
-        else 0.0,
-        DROPBACK_FUMBLES: FUMBLES_PER_TOUCH_FIT * dropbacks,
-        RUSHING_FUMBLES: FUMBLES_PER_TOUCH_FIT * carries,
+        RUSHING_TWO_POINT: rushing_tds
+        * club_ratio(
+            coming.listed, (starter, *coming.listed), RUSHING_TWO_POINT, RUSHING_TDS
+        ),
     }
-    rebuilt[DROPBACK_FUMBLES_LOST] = (
-        LOST_PER_DROPBACK_FUMBLE * rebuilt[DROPBACK_FUMBLES]
+    rebuilt.update(
+        fumbles(
+            dropbacks=dropbacks,
+            carries=carries,
+            receptions=0.0,
+            per_dropback=FUMBLES_PER_TOUCH_FIT,
+            per_carry=FUMBLES_PER_TOUCH_FIT,
+            per_catch=FUMBLES_PER_TOUCH_FIT,
+            tds_per_fumble=FUMBLE_TDS_PER_FUMBLE,
+        )
     )
-    rebuilt[RUSHING_FUMBLES_LOST] = LOST_PER_RUSHING_FUMBLE * rebuilt[RUSHING_FUMBLES]
-    rebuilt[FUMBLES] = rebuilt[DROPBACK_FUMBLES] + rebuilt[RUSHING_FUMBLES]
-    rebuilt[FUMBLES_LOST] = (
-        rebuilt[DROPBACK_FUMBLES_LOST] + rebuilt[RUSHING_FUMBLES_LOST]
-    )
-    rebuilt[FUMBLE_TDS] = FUMBLE_TDS_PER_FUMBLE * rebuilt[FUMBLES]
-    rebuilt[TURNOVERS] = rebuilt[FUMBLES_LOST] + rebuilt[INTERCEPTIONS]
-    rebuilt[TWO_POINT] = rebuilt[PASSING_TWO_POINT] + rebuilt[RUSHING_TWO_POINT]
-    if named in coming.listed and GAMES in coming.listed[named].stats:
-        rebuilt[GAMES] = coming.listed[named].stats[GAMES]
-    derive(rebuilt)
-    return rebuilt
+    games = coming.listed[named].stats.get(GAMES) if named in coming.listed else None
+    return finish(rebuilt, games)
 
 
 TOUCHES = ((ATTEMPTS, range(23)), (CARRIES, range(23, 41)), (TARGETS, range(41, 62)))

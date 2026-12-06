@@ -99,9 +99,9 @@ def game_id(week: int) -> int:
     return 401772900 + week
 
 
-def schedule(*, bye: int) -> dict[str, Any]:
-    """Detroit hosts Kansas City a week apart in every week to the current one
-    but Detroit's bye, the current week's game at the suites' kickoff."""
+def schedule() -> dict[str, Any]:
+    """Detroit hosts Kansas City a week apart in every week to the current one,
+    the current week's game at the suites' kickoff."""
     games = [
         {
             "id": game_id(week),
@@ -113,7 +113,6 @@ def schedule(*, bye: int) -> dict[str, Any]:
             "validForLocking": True,
         }
         for week in range(1, WEEK + 1)
-        if week != bye
     ]
     by_week = {str(game["scoringPeriodId"]): [game] for game in games}
     return {
@@ -122,7 +121,7 @@ def schedule(*, bye: int) -> dict[str, Any]:
                 {
                     "id": DETROIT,
                     "abbrev": "DET",
-                    "byeWeek": bye,
+                    "byeWeek": 8,
                     "proGamesByScoringPeriod": by_week,
                 },
                 {
@@ -138,9 +137,6 @@ def schedule(*, bye: int) -> dict[str, Any]:
 
 def backfield(
     figures: dict[int, dict[int, float | None]] = FIGURES,
-    touches: dict[int, tuple[float, float]] = TOUCHES,
-    *,
-    last_game: int = 4,
 ) -> list[dict[str, Any]]:
     """Detroit's three backs, a Kansas City back projected above them all, and
     Detroit's kicker."""
@@ -154,11 +150,11 @@ def backfield(
             ),
             {
                 **weekly_result(
-                    last_game,
+                    4,
                     10.0,
-                    stats={"23": touches[player_id][0], "58": touches[player_id][1]},
+                    stats={"23": TOUCHES[player_id][0], "58": TOUCHES[player_id][1]},
                 ),
-                "externalId": str(game_id(last_game)),
+                "externalId": str(game_id(4)),
             },
         )
         for player_id in NAMES
@@ -179,12 +175,11 @@ def backfield(
 def answering(
     players: list[dict[str, Any]],
     *,
-    bye: int = 8,
     scoring_items: list[dict[str, Any]] = YARDS_ONLY,
 ) -> MockHandler:
     """Every read, every players read answered with `players`, in a league
     scoring `scoring_items`."""
-    nfl = schedule(bye=bye)
+    nfl = schedule()
     league = league_body(
         scoring_period=WEEK,
         current_matchup=WEEK,
@@ -278,15 +273,6 @@ def backup(**changes: Any) -> dict[str, Any]:
         "pro_team": "DET",
         **changes,
     }
-
-
-def tagged(
-    status: str, touches: dict[int, tuple[float, float]] = TOUCHES
-) -> list[dict[str, Any]]:
-    """Detroit's backfield with its starter designated `status`."""
-    players = backfield(touches=touches)
-    players[0]["player"]["injuryStatus"] = status
-    return players
 
 
 PASSER, RECEIVER, KANSAS_CITY_DEFENCE = 6, 7, 16
@@ -462,7 +448,7 @@ def rebuilt(
         game=box(game),
         coming=week_of(now, 24.0),
     )
-    assert found is not None
+    assert isinstance(found, dict)
     return ppr(found)
 
 
@@ -550,13 +536,12 @@ def test_a_starter_back_from_an_absence_gets_his_backups_promotion_carried_on() 
     )
 
     found = later_line(
-        Position.RB,
         named=BACKUP,
         last=week_of(PROMOTED, 21.0),
         game=box(PROMOTED_GAME),
         coming=week_of(CLUB_LINES_NOW, 24.0),
     )
-    assert found is not None
+    assert isinstance(found, dict)
     expected = ppr(found)
     low, high = LATER_WEEK[Position.RB]
     assert (out["basis"], out["replacement"]) == ("already promoted", backup())
@@ -686,7 +671,9 @@ def test_the_wire_keeps_only_a_designated_starters_backup_with_his_figure() -> N
 @pytest.mark.usefixtures("configured")
 def test_no_backup_is_kept_behind_an_undesignated_starter() -> None:
     listed = find(
-        answering(tagged("ACTIVE")), positions=["RB"], behind_starter_in_doubt=True
+        answering(designated("ACTIVE", backfield())),
+        positions=["RB"],
+        behind_starter_in_doubt=True,
     )
 
     assert listed["groups"][0]["players"] == []
@@ -695,7 +682,7 @@ def test_no_backup_is_kept_behind_an_undesignated_starter() -> None:
 @pytest.mark.usefixtures("configured")
 def test_the_backups_behind_starters_in_doubt_are_for_the_current_week_alone() -> None:
     refused = refusal(
-        answering(tagged("QUESTIONABLE")),
+        answering(designated("QUESTIONABLE", backfield())),
         "espn_find_players",
         {"behind_starter_in_doubt": True, "week": WEEK + 1},
     )
@@ -795,7 +782,7 @@ def rebuilt_passer(own: History | None) -> float:
         league=league([week_of(CLUB_LINES, None).listed]) or pytest.fail("no league"),
         history=own,
     )
-    assert found is not None
+    assert isinstance(found, dict)
     return score(found, PASSING_RULES, position_ids=(QUARTERBACK, 0))
 
 
@@ -940,6 +927,6 @@ def test_a_returner_unprojected_last_week_keeps_this_weeks_returns() -> None:
             {**CLUB_LINES_NOW, BACKUP: {**CLUB_LINES_NOW[BACKUP], 101: 0.03}}, 24.0
         ),
     )
-    assert found is not None and found[101] == pytest.approx(0.03)
+    assert isinstance(found, dict) and found[101] == pytest.approx(0.03)
     rules = {**PPR_RULES, 101: ScoringRule(points=6.0)}
     assert out["estimate"] == pytest.approx(score(found, rules, position_ids=(2, 2)))
