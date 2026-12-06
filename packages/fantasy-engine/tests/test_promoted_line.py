@@ -179,7 +179,6 @@ def test_a_promoted_back_takes_his_carries_and_touchdowns_from_the_clubs() -> No
 
 
 def test_a_club_with_no_passer_line_in_its_last_game_gets_no_line() -> None:
-    # Its touchdowns could not be split, so nothing is rebuilt.
     club = receiving_club()
     passerless = ClubWeek(
         listed={k: v for k, v in club.listed.items() if k != PASSER},

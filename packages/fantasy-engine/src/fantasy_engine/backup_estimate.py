@@ -4,11 +4,10 @@ once it rules a starter out.
 Until it rules on a starter who may sit, ESPN keeps his backup at a
 backup-role figure, so none of its figures covers the week in which he sits.
 These numbers estimate the figure ESPN gives the club-mate it promotes once it
-does, never what that player will score. A running back's, receiver's or tight
-end's first week comes from his line rebuilt on ESPN's arithmetic. The
-formulas here were fitted on ESPN's final pregame PPR projections for 2018 to
-2025, from the starter's and backup's figures for their club's game before the
-absence, so a league scored differently gets a rougher estimate from them.
+does, never what that player will score. The formulas here were fitted on
+ESPN's final pregame PPR projections for 2018 to 2025, from the starter's and
+backup's figures for their club's game before the absence, so a league scored
+differently gets a rougher estimate from them.
 """
 
 from collections.abc import Mapping

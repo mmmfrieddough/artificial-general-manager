@@ -566,7 +566,7 @@ CLUB_LINES: dict[int, dict[int, float]] = {
     THIRD: carrying(0.03 * DESIGNED, 1.0),
     RECEIVER: carrying(0.0, 28.0),
 }
-"""Every Detroit line in its last game, its 35 targets and the passer's line
+"""Every Detroit line for its last game, its 35 targets and the passer's line
 the club totals the backs' lines split."""
 
 CLUB_LINES_NOW = {**CLUB_LINES, PASSER: {**CLUB_LINES[PASSER], 1: 24.0, 4: 1.8}}

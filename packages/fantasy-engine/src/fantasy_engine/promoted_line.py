@@ -189,7 +189,7 @@ def _borrowed(
     rates: Mapping[int, _Rates], position: Position, starter: int, named: int
 ) -> dict[str, float]:
     """Rates for a player with none of his own: those of the club's other
-    players at his position, then of every non-quarterback, then nothing."""
+    players at his position, then of every non-quarterback, then zero."""
     same = [
         found
         for player, found in rates.items()

@@ -3006,14 +3006,15 @@ def build_server(
         his own rates per touch, scored by this league's rules. With `basis`
         `formula` the estimate comes from both players' projections for their
         club's last game, for a quarterback, where that game shows the club no
-        passer line, or in a league scoring a stat the rebuilt line leaves out;
-        that formula was fitted on PPR scoring, so another league's estimate
-        from it is rougher. With `already promoted`
+        passer line, or in a league scoring a stat the rebuilt line leaves out.
+        With `already promoted`
         the starter missed that game and the replacement's figure for it,
         moved by how much of the work he had in it and how he scored, is the
         estimate. No estimate is below his figure now, which is ESPN's for the
         branch in which the starter plays. Where ESPN promoted the replacement
-        named, its figure has landed from `low` to `high` eight times in ten.
+        named, its figure has landed from `low` to `high` eight times in ten,
+        measured on PPR scoring, which `formula` and `already promoted` were
+        fitted on too, so in another league those and every range are rougher.
         `doubt` is a sentence where ESPN may promote someone else instead, and
         then a second entry, `named_by` `last game`, may follow for the
         club-mate not ruled out who did more of the work in that game,
