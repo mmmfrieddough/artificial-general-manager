@@ -27,7 +27,7 @@ STARTER, NAMED, OTHER, BACK, SPARE, PASSER = 10, 11, 12, 13, 14, 1
 CATCH, PER_TARGET, TDS_PER_TARGET = 23 / 35, 7.0, 1.4 / 35
 
 
-def receiver(position: Position, targets: float, **more: float) -> Listed:
+def receiver(position: Position, targets: float) -> Listed:
     """A line catching, gaining and scoring at the club's own rate per target."""
     stats = {
         TARGETS: targets,
@@ -35,9 +35,7 @@ def receiver(position: Position, targets: float, **more: float) -> Listed:
         RECEIVING_YARDS: targets * PER_TARGET,
         RECEIVING_TDS: targets * TDS_PER_TARGET,
     }
-    return Listed(
-        position=position, stats={**stats, **{int(k): v for k, v in more.items()}}
-    )
+    return Listed(position=position, stats=stats)
 
 
 PASSING = Listed(
@@ -101,6 +99,7 @@ def test_a_promoted_receiver_splits_the_clubs_passing_by_his_new_targets() -> No
     line = promoted_line(
         Position.WR, starter=STARTER, named=NAMED, last=club, game={}, coming=club
     )
+    assert line is not None
 
     targets = (6.2051 + 0.1966 * 30 + 0.5556 * 20) / 100 * 35
     assert line[TARGETS] == pytest.approx(targets)
@@ -117,6 +116,7 @@ def test_an_unprojected_replacement_borrows_his_positions_rates() -> None:
     line = promoted_line(
         Position.WR, starter=STARTER, named=NAMED, last=club, game={}, coming=club
     )
+    assert line is not None
 
     targets = (6.2051 + 0.1966 * 30) / 100 * 35
     assert line[TARGETS] == pytest.approx(targets)
@@ -127,16 +127,13 @@ def test_a_promoted_back_takes_his_carries_and_touchdowns_from_the_clubs() -> No
     # 61, 22 and 3 percent of 23.7 designed rushes leave the passer 14
     # percent; every carrier scores 0.04 a carry and gains 4.5, and the defence
     # ahead allows what the last one did, so the club's rushing touchdowns hold.
-    def back(carries: float, **more: float) -> Listed:
+    def back(carries: float) -> Listed:
         stats = {
             CARRIES: carries,
             RUSHING_YARDS: 4.5 * carries,
             RUSHING_TDS: 0.04 * carries,
         }
-        return Listed(
-            position=Position.RB,
-            stats={**stats, **{int(k): v for k, v in more.items()}},
-        )
+        return Listed(position=Position.RB, stats=stats)
 
     passing = Listed(
         position=Position.QB,
@@ -173,8 +170,30 @@ def test_a_promoted_back_takes_his_carries_and_touchdowns_from_the_clubs() -> No
     line = promoted_line(
         Position.RB, starter=STARTER, named=NAMED, last=club, game=game, coming=club
     )
+    assert line is not None
 
     carries = (8.9874 + 0.4390 * 61 + 0.5917 * 22 + 0.1289 * 25) / 100 * 23.7
     assert line[CARRIES] == pytest.approx(carries)
     assert line[RUSHING_YARDS] == pytest.approx(carries * 4.5)
     assert line[RUSHING_TDS] == pytest.approx(carries * 0.04)
+
+
+def test_a_club_with_no_passer_line_in_its_last_game_gets_no_line() -> None:
+    # Its touchdowns could not be split, so nothing is rebuilt.
+    club = receiving_club()
+    passerless = ClubWeek(
+        listed={k: v for k, v in club.listed.items() if k != PASSER},
+        points_allowed=None,
+    )
+
+    assert (
+        promoted_line(
+            Position.WR,
+            starter=STARTER,
+            named=NAMED,
+            last=passerless,
+            game={},
+            coming=club,
+        )
+        is None
+    )

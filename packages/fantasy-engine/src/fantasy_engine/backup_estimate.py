@@ -14,6 +14,7 @@ absence, so a league scored differently gets a rougher estimate from them.
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from . import promoted_line
 from .position import Position
 
 
@@ -85,14 +86,6 @@ USAGE_RANGES: Mapping[Position, tuple[float, float]] = {
 }
 """The same as `REPEAT_RANGES`, around the figure `USAGE` has moved."""
 
-MODEL_RANGES: Mapping[Position, tuple[float, float]] = {
-    Position.RB: (-2.68, 1.98),
-    Position.WR: (-1.52, 1.51),
-    Position.TE: (-1.09, 1.18),
-}
-"""The same as `RANGES`, around the rebuilt line, from ESPN's 2018 to 2022
-promotions with each season's estimates made on the other four's stand-ins."""
-
 THIN_SHARE = 0.24
 """A running back number two's share of his club's backs' carries and targets
 in its last game at or under which ESPN promoted someone else 40% to 50% of
@@ -127,7 +120,7 @@ def promoted(position: Position, *, starter: float, backup: float) -> BackupEsti
 def modelled(position: Position, estimate: float) -> BackupEstimate:
     """The figure ESPN can be expected to give the backup, from his line
     rebuilt on its arithmetic and scored by the league's rules."""
-    return _around(position, estimate, MODEL_RANGES)
+    return _around(position, estimate, promoted_line.RANGES)
 
 
 def already_promoted(

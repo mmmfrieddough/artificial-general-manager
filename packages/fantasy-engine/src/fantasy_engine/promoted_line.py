@@ -5,7 +5,7 @@ rates per touch where they were."""
 
 import math
 import statistics
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from .position import Position
@@ -19,7 +19,17 @@ RUSHING_FUMBLES, RECEIVING_FUMBLES, FUMBLES = 66, 67, 68
 RUSHING_FUMBLES_LOST, RECEIVING_FUMBLES_LOST, FUMBLES_LOST = 70, 71, 72
 FUMBLE_TDS = 63
 
-UNMOVED = (3, 4, 19, 20, 93, 101, 102, 103, 104)
+UNMOVED = (
+    PASSING_YARDS,
+    PASSING_TDS,
+    PASSING_TWO_POINT,
+    INTERCEPTIONS,
+    93,
+    101,
+    102,
+    103,
+    104,
+)
 """Passing by a skill player, returns and defensive touchdowns, which a ruling
 leaves as they were."""
 
@@ -85,6 +95,15 @@ STAND_INS: Mapping[Position, tuple[StandIn, StandIn | None]] = {
 """Targets, then carries, fitted by least absolute deviations on ESPN's
 promotions of 2018 to 2022. A receiver's or tight end's carry share stays his
 own."""
+
+RANGES: Mapping[Position, tuple[float, float]] = {
+    Position.RB: (-2.68, 1.98),
+    Position.WR: (-1.52, 1.51),
+    Position.TE: (-1.09, 1.18),
+}
+"""Where ESPN's figure landed around the rebuilt line eight times in ten, as
+its figure minus the estimate in PPR points, on its 2018 to 2022 promotions
+with each season's estimates made on the other four's stand-ins."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,16 +173,11 @@ def _rates(listed: Listed) -> _Rates:
     )
 
 
-def _pooled(
-    rates: Mapping[int, _Rates], members: Collection[int], name: str
-) -> float | None:
+def _pooled(members: Iterable[_Rates], name: str) -> float | None:
     """`name`'s rate over `members`, weighted by the volume it is per."""
     weight = _RATE_WEIGHTS[name]
     total = volume = 0.0
-    for player in members:
-        found = rates.get(player)
-        if found is None:
-            continue
+    for found in members:
         rate, by = getattr(found, name), getattr(found, weight)
         if rate is not None and by > 0:
             total += rate * by
@@ -172,26 +186,21 @@ def _pooled(
 
 
 def _borrowed(
-    rates: Mapping[int, _Rates],
-    position: Position,
-    starter: int,
-    without: Collection[int],
+    rates: Mapping[int, _Rates], position: Position, starter: int, named: int
 ) -> dict[str, float]:
     """Rates for a player with none of his own: those of the club's other
     players at his position, then of every non-quarterback, then nothing."""
     same = [
-        player
+        found
         for player, found in rates.items()
-        if found.position is position and player != starter and player not in without
+        if found.position is position and player not in (starter, named)
     ]
-    skill = [
-        player for player, found in rates.items() if found.position is not Position.QB
-    ]
+    skill = [found for found in rates.values() if found.position is not Position.QB]
     borrowed: dict[str, float] = {}
     for name in _RATE_WEIGHTS:
-        rate = _pooled(rates, same, name)
+        rate = _pooled(same, name)
         if rate is None:
-            rate = _pooled(rates, skill, name)
+            rate = _pooled(skill, name)
         borrowed[name] = 0.0 if rate is None else rate
     return borrowed
 
@@ -201,11 +210,12 @@ def _on_half_percent(share: float) -> bool:
 
 
 def _carry_bases(
-    carries: Sequence[float],
-) -> list[tuple[int, float, list[float], list[bool]]]:
-    """Every base the club's carries may be typed shares of, in percent on the
-    half-percent grid, with how many land on it: tried from each of the eight
-    largest carries as every half percent of the base up to all of it."""
+    carries: Sequence[float], needed: int
+) -> list[tuple[float, list[float], list[bool]]]:
+    """Every base at least `needed` of the club's carries are typed shares of,
+    in percent on the half-percent grid, with which land on it: tried from each
+    of the eight largest carries as every half percent of the base up to all of
+    it."""
     largest = sorted(range(len(carries)), key=lambda i: -carries[i])[:8]
     seen: set[int] = set()
     found = []
@@ -218,8 +228,8 @@ def _carry_bases(
             seen.add(key)
             shares = [100 * value / base for value in carries]
             on = [_on_half_percent(share) for share in shares]
-            if sum(on) >= 2:
-                found.append((sum(on), base, shares, on))
+            if sum(on) >= needed:
+                found.append((base, shares, on))
     return found
 
 
@@ -239,26 +249,26 @@ def carry_base(listed: Mapping[int, Listed]) -> float:
     fallback = sum(others) / CARRY_BASE_FALLBACK
     if len(others) < 2:
         return fallback
+    dropbacks = (
+        0.0 if passer is None else passer.get(ATTEMPTS, 0.0) + passer.get(SACKS, 0.0)
+    )
+    passer_carries = 0.0 if passer is None else passer.get(CARRIES, 0.0)
     candidates = []
-    for order, (count, base, shares, on) in enumerate(_carry_bases(others)):
-        if count < max(2, math.ceil(0.6 * len(others))):
-            continue
+    for base, shares, on in _carry_bases(others, math.ceil(0.6 * len(others))):
         typed = [round(2 * s) / 2 if o else float(round(s)) for s, o in zip(shares, on)]
         designed = 100 - sum(typed)
         if designed < -1e-9 or designed > 45:
             continue
-        if passer is not None:
-            dropbacks = passer.get(ATTEMPTS, 0.0) + passer.get(SACKS, 0.0)
-            if dropbacks > 0:
-                scrambles = (
-                    passer.get(CARRIES, 0.0) - designed / 100 * base
-                ) / dropbacks
-                if scrambles < -1e-9 or scrambles > 0.2:
-                    continue
-        candidates.append(
-            (-count, abs(designed - round(designed)), designed, order, base)
-        )
-    return min(candidates)[4] if candidates else fallback
+        if dropbacks > 0:
+            scrambles = (passer_carries - designed / 100 * base) / dropbacks
+            if scrambles < -1e-9 or scrambles > 0.2:
+                continue
+        candidates.append(((-sum(on), abs(designed - round(designed)), designed), base))
+    return (
+        min(candidates, key=lambda candidate: candidate[0])[1]
+        if candidates
+        else fallback
+    )
 
 
 def _passing(listed: Mapping[int, Listed]) -> tuple[float, float, float, float]:
@@ -275,17 +285,18 @@ def _passing(listed: Mapping[int, Listed]) -> tuple[float, float, float, float]:
     )
 
 
-def _game_share(player: int, game: Mapping[int, Played], name: str) -> float:
-    """His share of the game's targets, or of its non-passer carries, in
+def _game_shares(player: int, game: Mapping[int, Played]) -> tuple[float, float]:
+    """His shares of the game's targets and of its non-passer carries, in
     percent."""
     own = game.get(player)
-    if name == "targets":
-        total = sum(played.targets for played in game.values())
-        return 100 * own.targets / total if own is not None and total > 0 else 0.0
-    total = sum(played.carries for played in game.values() if played.attempts <= 0)
-    if own is None or total <= 0 or own.attempts > 0:
-        return 0.0
-    return 100 * own.carries / total
+    targets = sum(played.targets for played in game.values())
+    carries = sum(played.carries for played in game.values() if played.attempts <= 0)
+    if own is None:
+        return 0.0, 0.0
+    return (
+        100 * own.targets / targets if targets > 0 else 0.0,
+        100 * own.carries / carries if carries > 0 and own.attempts <= 0 else 0.0,
+    )
 
 
 def _stood_in(stand_in: StandIn, starter: float, own: float, game: float) -> float:
@@ -301,12 +312,22 @@ def promoted_line(
     last: ClubWeek,
     game: Mapping[int, Played],
     coming: ClubWeek,
-) -> dict[int, float]:
+) -> dict[int, float] | None:
     """The coming week's line ESPN can be expected to give `named` once it
     rules out `starter`, a running back, receiver or tight end at `position`,
     from the club's lines for its last game, that game's box score and the
-    club's lines for the coming week as ESPN shows them before the ruling."""
-    targets_stand_in, carries_stand_in = STAND_INS[position]
+    club's lines for the coming week as ESPN shows them before the ruling.
+    Nothing where the club's last game shows no passer line, without which its
+    touchdowns cannot be split."""
+    stand_ins = STAND_INS.get(position)
+    last_passers = [
+        player
+        for player, line in last.listed.items()
+        if line.stats.get(ATTEMPTS, 0.0) > 0
+    ]
+    if stand_ins is None or not last_passers:
+        return None
+    targets_stand_in, carries_stand_in = stand_ins
     rates = {player: _rates(line) for player, line in last.listed.items()}
     last_targets = (
         sum(line.stats.get(TARGETS, 0.0) for line in last.listed.values()) or 1.0
@@ -325,11 +346,12 @@ def promoted_line(
     target_base = sum(line.stats.get(TARGETS, 0.0) for line in coming.listed.values())
     rush_base = carry_base(coming.listed)
 
+    game_targets, game_carries = _game_shares(named, game)
     own_targets = _stood_in(
         targets_stand_in,
         target_shares.get(starter, 0.0),
         target_shares.get(named, 0.0),
-        _game_share(named, game, "targets"),
+        game_targets,
     )
     own_carries = (
         carry_shares.get(named, 0.0)
@@ -338,12 +360,12 @@ def promoted_line(
             carries_stand_in,
             carry_shares.get(starter, 0.0),
             carry_shares.get(named, 0.0),
-            _game_share(named, game, "carries"),
+            game_carries,
         )
     )
 
     own_position = last.listed[named].position if named in last.listed else position
-    borrowed = _borrowed(rates, own_position, starter, (named,))
+    borrowed = _borrowed(rates, own_position, starter, named)
     own = rates.get(named)
     mine: dict[str, float] = {}
     for name in _RATE_WEIGHTS:
@@ -351,19 +373,12 @@ def promoted_line(
         mine[name] = borrowed[name] if rate is None else float(rate)
 
     def rate_of(player: int, name: str) -> float:
-        if player == named:
-            return mine[name]
-        found = rates.get(player)
-        rate = None if found is None else getattr(found, name)
-        if rate is not None:
-            return float(rate)
-        fallback_position = position if found is None else found.position
-        return _borrowed(rates, fallback_position, starter, (player,))[name]
+        """His rate, which a club-mate holding a share always has."""
+        return mine[name] if player == named else float(getattr(rates[player], name))
 
-    passers = {
-        player
-        for week in (last, coming)
-        for player, line in week.listed.items()
+    coming_passers = {
+        player: line
+        for player, line in coming.listed.items()
         if line.stats.get(ATTEMPTS, 0.0) > 0
     }
     others_targets = {
@@ -374,7 +389,7 @@ def promoted_line(
     others_carries = {
         player: share
         for player, share in carry_shares.items()
-        if player not in (named, starter) and player not in passers
+        if player not in (named, starter) and player not in coming_passers
     }
     # The part of the starter's share the named player does not take goes to
     # no one in particular, at the rates of the starter's position's others.
@@ -386,45 +401,40 @@ def promoted_line(
     )
     starter_position = rates[starter].position if starter in rates else own_position
     fellows = [
-        player
+        found
         for player, found in rates.items()
         if found.position is starter_position and player != starter
     ]
     left: dict[str, float] = {}
     for name in _RATE_WEIGHTS:
-        rate = _pooled(rates, fellows, name)
+        rate = _pooled(fellows, name)
         left[name] = mine[name] if rate is None else rate
-
-    total = sum(others_targets.values()) + own_targets + left_targets
-    scale = 100 / total if total > 0 else 1.0
-    caught = gained = scoring = 0.0
-    for player, share in {**others_targets, named: own_targets}.items():
-        if share == 0:
-            continue
-        volume = share / 100 * target_base * (1 if player == named else scale)
-        per_target = rate_of(player, "yards_per_target")
-        found = rates.get(player)
-        if found is not None and found.targets > 0:
-            per_target += (
-                THETA
-                * YARDS_PER_TARGET_SLOPE.get(found.position, 0.0)
-                * (volume - found.targets)
-            )
-        elif player == named:
-            per_target += THETA * YARDS_PER_TARGET_SLOPE.get(own_position, 0.0) * volume
-        caught += volume * rate_of(player, "catch")
-        gained += volume * per_target
-        scoring += volume * rate_of(player, "tds_per_target")
-    if left_targets:
-        volume = left_targets * scale / 100 * target_base
-        caught += volume * left["catch"]
-        gained += volume * left["yards_per_target"]
-        scoring += volume * left["tds_per_target"]
 
     targets = own_targets / 100 * target_base
     per_target = mine["yards_per_target"] + THETA * YARDS_PER_TARGET_SLOPE.get(
         own_position, 0.0
     ) * (targets - (own.targets if own is not None else 0.0))
+    caught = gained = scoring = 0.0
+    for player, share in others_targets.items():
+        volume = share / 100 * target_base
+        found = rates[player]
+        slope = YARDS_PER_TARGET_SLOPE.get(found.position, 0.0)
+        caught += volume * rate_of(player, "catch")
+        gained += volume * (
+            rate_of(player, "yards_per_target")
+            + THETA * slope * (volume - found.targets)
+        )
+        scoring += volume * rate_of(player, "tds_per_target")
+    if own_targets:
+        caught += targets * mine["catch"]
+        gained += targets * per_target
+        scoring += targets * mine["tds_per_target"]
+    if left_targets:
+        volume = left_targets / 100 * target_base
+        caught += volume * left["catch"]
+        gained += volume * left["yards_per_target"]
+        scoring += volume * left["tds_per_target"]
+
     attempts, completions, passing_yards, passing_tds = _passing(coming.listed)
     if attempts <= 0:
         attempts, completions, passing_yards, passing_tds = _passing(last.listed)
@@ -448,18 +458,13 @@ def promoted_line(
     )
     if left_carries:
         weighted += left_carries / 100 * rush_base * left["tds_per_carry"]
-    last_passers = [
-        player
-        for player, line in last.listed.items()
-        if line.stats.get(ATTEMPTS, 0.0) > 0
-    ]
-    for player, line in coming.listed.items():
-        if line.stats.get(ATTEMPTS, 0.0) <= 0:
-            continue
-        found = rates.get(player)
-        weight = found.tds_per_carry if found is not None else None
+    for player, line in coming_passers.items():
+        passer_rates = rates.get(player)
+        weight = None if passer_rates is None else passer_rates.tds_per_carry
         if weight is None:
-            weight = _pooled(rates, last_passers, "tds_per_carry")
+            weight = _pooled(
+                (rates[passer] for passer in last_passers), "tds_per_carry"
+            )
         weighted += line.stats.get(CARRIES, 0.0) * (weight or 0.0)
     own_rushing_tds = (
         rushing_tds * carries * mine["tds_per_carry"] / weighted
@@ -489,13 +494,13 @@ def promoted_line(
         + rebuilt[RECEIVING_TWO_POINT]
     )
     rebuilt[TURNOVERS] = rebuilt[FUMBLES_LOST] + rebuilt.get(INTERCEPTIONS, 0.0)
-    for stat, counters in YARD_COUNTERS.items():
-        rebuilt.update(
-            {
-                counter: float(math.floor(rebuilt[stat] / by + 1e-9))
-                for counter, by in counters
-            }
-        )
+    rebuilt.update(
+        {
+            counter: float(math.floor(rebuilt[stat] / by + 1e-9))
+            for stat, counters in YARD_COUNTERS.items()
+            for counter, by in counters
+        }
+    )
     return rebuilt
 
 
@@ -575,6 +580,8 @@ def _fumbles(
     per_rush = block.get(RUSHING_FUMBLES, 0.0) / rushes if rushes > 0 else default
     per_catch = block.get(RECEIVING_FUMBLES, 0.0) / catches if catches > 0 else default
     rushing, receiving = per_rush * carries, per_catch * receptions
+    rushing_lost = LOST_PER_RUSHING_FUMBLE * rushing
+    receiving_lost = LOST_PER_RECEIVING_FUMBLE * receiving
     tds_per_fumble = (
         block.get(FUMBLE_TDS, 0.0) / block[FUMBLES]
         if block.get(FUMBLES, 0.0) > 0
@@ -584,9 +591,8 @@ def _fumbles(
         RUSHING_FUMBLES: rushing,
         RECEIVING_FUMBLES: receiving,
         FUMBLES: rushing + receiving,
-        RUSHING_FUMBLES_LOST: LOST_PER_RUSHING_FUMBLE * rushing,
-        RECEIVING_FUMBLES_LOST: LOST_PER_RECEIVING_FUMBLE * receiving,
-        FUMBLES_LOST: LOST_PER_RUSHING_FUMBLE * rushing
-        + LOST_PER_RECEIVING_FUMBLE * receiving,
+        RUSHING_FUMBLES_LOST: rushing_lost,
+        RECEIVING_FUMBLES_LOST: receiving_lost,
+        FUMBLES_LOST: rushing_lost + receiving_lost,
         FUMBLE_TDS: tds_per_fumble * (rushing + receiving),
     }

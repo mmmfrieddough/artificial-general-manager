@@ -12,6 +12,7 @@ import httpx
 import pytest
 from fantasy_engine import Position
 from fantasy_engine.promoted_line import ClubWeek, Listed, Played, promoted_line
+from fantasy_engine.scoring import ScoringRule, score
 from fantasy_state import SqliteReadCache
 from mcp.types import CallToolResult
 from synthetic import (
@@ -24,6 +25,7 @@ from synthetic import (
     league_body,
 )
 from test_player_tools import (
+    DEFENCE,
     TEAMS_BODY,
     MockHandler,
     entry,
@@ -73,16 +75,9 @@ it; Detroit's week 4 is its bye."""
 YARD = 0.1
 """What the league pays a rushing yard, the one stat these projections carry."""
 
-LEAGUE = league_body(
-    scoring_period=WEEK,
-    current_matchup=WEEK,
-    first_period=1,
-    final_period=17,
-    lineup_slot_counts={"0": 1, "2": 2, "23": 1, "20": 6},
-    scoring_items=[
-        {"statId": 24, "points": YARD, "isReverseItem": False, "pointsOverrides": {}}
-    ],
-)
+YARDS_ONLY = [
+    {"statId": 24, "points": YARD, "isReverseItem": False, "pointsOverrides": {}}
+]
 
 
 @pytest.fixture
@@ -177,14 +172,28 @@ def backfield(
     ]
 
 
-def answering(players: list[dict[str, Any]], *, bye: int = 8) -> MockHandler:
-    """Every read, every players read answered with `players`."""
+def answering(
+    players: list[dict[str, Any]],
+    *,
+    bye: int = 8,
+    scoring_items: list[dict[str, Any]] = YARDS_ONLY,
+) -> MockHandler:
+    """Every read, every players read answered with `players`, in a league
+    scoring `scoring_items`."""
     nfl = schedule(bye=bye)
+    league = league_body(
+        scoring_period=WEEK,
+        current_matchup=WEEK,
+        first_period=1,
+        final_period=17,
+        lineup_slot_counts={"0": 1, "2": 2, "23": 1, "20": 6},
+        scoring_items=scoring_items,
+    )
 
     def handler(request: httpx.Request) -> httpx.Response:
         view = request.url.params["view"]
         if view == "mSettings":
-            return httpx.Response(200, json=LEAGUE)
+            return httpx.Response(200, json=league)
         if view == "mTeam":
             return httpx.Response(200, json=TEAMS_BODY)
         if view == "proTeamSchedules_wl":
@@ -519,10 +528,10 @@ def test_the_backups_behind_starters_in_doubt_are_for_the_current_week_alone() -
 
 
 PASSER, RECEIVER, KANSAS_CITY_DEFENCE = 6, 7, 16
-DEFENCE_POSITION = 16
+PPR_POINTS = {24: 0.1, 25: 6.0, 42: 0.1, 43: 6.0, 53: 1.0}
 PPR = [
     {"statId": stat, "points": points, "isReverseItem": False, "pointsOverrides": {}}
-    for stat, points in ((24, 0.1), (25, 6.0), (42, 0.1), (43, 6.0), (53, 1.0))
+    for stat, points in PPR_POINTS.items()
 ]
 DESIGNED = 23.7
 """Detroit's designed rushes, of which its backs hold 61, 22 and 3 percent and
@@ -612,38 +621,11 @@ def club(*, extra: dict[int, float] | None = None) -> list[dict[str, Any]]:
         "Chiefs D/ST",
         {**week_projection(4, 6.0), "stats": {"120": 21.0}},
         {**week_projection(WEEK, 6.0), "stats": {"120": 24.0}},
-        position=DEFENCE_POSITION,
+        position=DEFENCE,
         slots=(16, 20),
         pro_team=KANSAS_CITY,
     )
     return [*players, defence]
-
-
-def scoring_answers(
-    players: list[dict[str, Any]], items: list[dict[str, Any]]
-) -> MockHandler:
-    """`answering`, with the league scoring `items`."""
-    nfl = schedule(bye=8)
-    league = league_body(
-        scoring_period=WEEK,
-        current_matchup=WEEK,
-        first_period=1,
-        final_period=17,
-        lineup_slot_counts={"0": 1, "2": 2, "23": 1, "20": 6},
-        scoring_items=items,
-    )
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        view = request.url.params["view"]
-        if view == "mSettings":
-            return httpx.Response(200, json=league)
-        if view == "mTeam":
-            return httpx.Response(200, json=TEAMS_BODY)
-        if view == "proTeamSchedules_wl":
-            return httpx.Response(200, json=nfl)
-        return httpx.Response(200, json={"players": players})
-
-    return handler
 
 
 def rebuilt_backup() -> float:
@@ -678,12 +660,14 @@ def rebuilt_backup() -> float:
         game=game,
         coming=week(CLUB_LINES_NOW, 24.0),
     )
-    return 0.1 * (line[24] + line[42]) + 6.0 * (line[25] + line[43]) + line[53]
+    assert line is not None
+    rules = {stat: ScoringRule(points=points) for stat, points in PPR_POINTS.items()}
+    return score(line, rules, position_ids=(2, 2))
 
 
 @pytest.mark.usefixtures("configured")
 def test_a_club_with_its_passer_line_gets_the_backups_line_rebuilt() -> None:
-    asked, record = recorded(scoring_answers(club(), PPR))
+    asked, record = recorded(answering(club(), scoring_items=PPR))
 
     out = estimate(record)
 
@@ -704,6 +688,6 @@ def test_a_league_scoring_what_the_rebuilt_line_leaves_out_keeps_the_formula() -
     # rebuilt one does not.
     bonus = {"statId": 35, "points": 2.0, "isReverseItem": False, "pointsOverrides": {}}
 
-    out = estimate(scoring_answers(club(extra={35: 0.05}), [*PPR, bonus]))
+    out = estimate(answering(club(extra={35: 0.05}), scoring_items=[*PPR, bonus]))
 
     assert out["basis"] == "formula"

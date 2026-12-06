@@ -1581,14 +1581,6 @@ def build_server(
         eligible = [starter for starter in starters if starter.player_id not in refused]
         if not eligible:
             return estimates, refused
-        clubs = {
-            starter.player_id: [
-                player
-                for position_id in (1, 2, 3, 4)
-                for player in pool.clubs.get((starter.pro_team_id, position_id), ())
-            ]
-            for starter in eligible
-        }
         defences = {
             team_id: players[0]
             for (team_id, position_id), players in pool.clubs.items()
@@ -1615,6 +1607,7 @@ def build_server(
                         scoring_period=then,
                         limit=None,
                         recent_results=FEWEST_RECENT_RESULTS,
+                        max_age=SEASON_MAX_AGE,
                     )
                     for then in earlier
                 )
@@ -1629,7 +1622,11 @@ def build_server(
             found = backup_estimate(
                 starter,
                 mates[starter.player_id],
-                club=clubs[starter.player_id],
+                club=[
+                    player
+                    for position_id in (1, 2, 3, 4)
+                    for player in pool.clubs.get((starter.pro_team_id, position_id), ())
+                ],
                 defences=defences,
                 season=season,
                 week=week,
