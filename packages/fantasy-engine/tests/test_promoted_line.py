@@ -310,7 +310,7 @@ SERVED_BACK = {
     56: 0.016240234, 57: 0.000502, 58: 3.339794368, 60: 8.972664996,
     61: 25.80530188, 210: 1.0, 212: 3.040275164, 213: 1.362377466,
 }  # fmt: skip
-"""Two of ESPN's projected lines as it served them this season."""
+"""Two of ESPN's projected lines as it served them in 2026."""
 
 DERIVED = {2, 5, 6, 7, 8, 9, 10, 11, 12, 15, 16, 17, 18, 21, 22, 27, 28, 29, 30, 31}
 DERIVED |= {33, 34, 35, 36, 37, 38, 39, 40, 47, 48, 49, 50, 56, 57, 60, 61}

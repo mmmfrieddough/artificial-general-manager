@@ -41,7 +41,7 @@ LEAD_PASSER = 15.0
 
 PLAYS_PER_TD = 0.4905945
 """The plays ESPN adds to a club's week for each touchdown more it projects
-the club, this season's slope."""
+the club. ESPN changes the slope between seasons; this is 2026's."""
 
 YARDS_PER_CARRY_STEP = 0.012
 """How far ESPN moves a quarterback's yards per carry for each rushing yard
@@ -86,9 +86,11 @@ RUSHING_TD_WEIGHT_FIT = (0.4514062788818404, 0.6195181936520108, 1.2585547335)
 history's, or c without one."""
 FUMBLES_PER_TOUCH_FIT = 0.0134157548286823
 CARRIES_PER_ATTEMPT_FIT = 0.08821994806112163
+"""His carries where the club's lines do not solve for the passer's
+scrambles."""
 RUSHING_TDS_PER_CARRY_FIT = 0.034506681123414096
-"""His carries and rushing touchdowns where the club's lines do not solve for
-the passer's scrambles."""
+"""His rushing touchdowns where the starter's line gives no rushing
+touchdown weight to scale."""
 SURPRISE_FIT = 0.08471664898355992
 """How far ESPN moves a promoted quarterback's figure for the next week of the
 absence per point his game beat his projection, touch for touch."""
@@ -237,13 +239,11 @@ def _state(listed: Mapping[int, Listed], starter: int) -> _State | None:
 
 
 def _own(fit: tuple[float, float, float], own: float | None) -> float:
-    """a + b × his own history's, or c without one."""
     return fit[2] if own is None else fit[0] + fit[1] * own
 
 
 def _pooled(fit: tuple[float, float, float, float], own: float | None) -> float:
-    """The part of a league-relative form his own history sets: a + c × his
-    history's, or b without one."""
+    """The part of a league-relative form his own history sets."""
     return fit[1] if own is None else fit[0] + fit[3] * own
 
 
@@ -315,6 +315,8 @@ def promoted_passer(
     else:
         carries = CARRIES_PER_ATTEMPT_FIT * attempts
     if now.weight:
+        # The club's rushing touchdowns split by carries times weight, with his
+        # part in place of the starter's.
         part = (carries / now.carries) * (weight / now.weight) * now.td_share
         rushing_tds = (
             now.rushing_tds * rushing_ratio * part / (1.0 - now.td_share + part)

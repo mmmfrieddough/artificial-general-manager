@@ -64,7 +64,6 @@ class NflSeasonSchedule:
     """
 
     def game_ids(self, scoring_period: int) -> list[int]:
-        """The NFL games of one week."""
         return sorted(
             {
                 game.game_id

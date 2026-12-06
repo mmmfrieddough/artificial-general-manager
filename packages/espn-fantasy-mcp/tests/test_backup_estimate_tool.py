@@ -840,7 +840,7 @@ def test_a_backup_quarterbacks_last_start_is_read_as_his_history() -> None:
 
 @pytest.mark.usefixtures("configured")
 def test_a_quarterback_promoted_last_week_moves_with_how_his_game_went() -> None:
-    # Detroit's passer missed week 4, the backup projected for 33 passes then
+    # Detroit's passer missed week 4, the backup projected for 35 passes then
     # and completing 25 of 38.
     promoted = {**CLUB_LINES[PASSER]}
     game = {"0": 38.0, "1": 25.0, "3": 300.0, "4": 2.0, "23": 2.0, "24": 9.0}

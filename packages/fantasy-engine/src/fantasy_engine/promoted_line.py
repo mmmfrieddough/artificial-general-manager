@@ -266,8 +266,7 @@ def _borrowed(
 
 
 def _per_target(rates: _Rates, targets: float) -> float:
-    """His yards per target at `targets`: his rate moved by THETA times his
-    position's slope for each target more than it was read at."""
+    """His yards per target at `targets`."""
     slope = YARDS_PER_TARGET_SLOPE.get(rates.position, 0.0)
     return (rates.yards_per_target or 0.0) + THETA * slope * (targets - rates.targets)
 
@@ -294,9 +293,9 @@ class Totals:
 
 
 def totals(listed: Mapping[int, Listed], *, quarterbacks: bool = False) -> Totals:
-    """The club's week over every line that passes, or over its quarterbacks'
-    alone, which is how the league and a replacement's history were counted
-    when the quarterback stand-ins were fitted."""
+    """The club's week, its passing over every line that passes or over its
+    quarterbacks' alone, which is how the league and a replacement's history
+    were counted when the quarterback stand-ins were fitted."""
     passers = [
         line.stats
         for line in listed.values()

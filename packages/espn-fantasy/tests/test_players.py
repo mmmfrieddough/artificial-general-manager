@@ -205,8 +205,6 @@ async def test_the_request_names_every_surface_the_recent_window_would_drop() ->
 
 
 async def test_a_weeks_results_are_asked_for_by_naming_its_games() -> None:
-    # Each player's recent results are his latest, whatever week the read is
-    # for, so a past week's come only by naming its games.
     seen: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:

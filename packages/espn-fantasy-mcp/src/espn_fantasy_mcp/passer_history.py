@@ -35,11 +35,11 @@ async def passer_history(
 ) -> History | None:
     """His history from the most recent week before `week` of `season` in
     which ESPN projected him a passer line of real volume, as far back as
-    2018 or the last season ESPN has no record of him, his yards per carry
-    stepped through his games since up to his club's last, in week `through`,
-    where that week is this season's. Nothing where he has none, or where ESPN
-    gives no usable answer, which leaves the stand-ins their form for a
-    replacement without one."""
+    `FIRST_SEASON` or the last season ESPN has no record of him, his yards per
+    carry stepped through his games since up to his club's last, in week
+    `through`, where that week is this season's. Nothing where he has none, or
+    where ESPN gives no usable answer, which leaves the stand-ins their form
+    for a replacement without one."""
     try:
         for year in range(season, FIRST_SEASON - 1, -1):
             current = year == season
