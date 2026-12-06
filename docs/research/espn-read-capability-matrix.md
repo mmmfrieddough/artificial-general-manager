@@ -2839,6 +2839,10 @@ current week's projections for that game's players predated it.
 
 ### 11.15 How far a played game moves the weeks after it
 
+Superseded as a description of how ESPN updates after a game by
+`docs/research/espn-projection-model.md` §4, which recovers the steps these
+shares summarize.
+
 **Method:** the same log as §11.14, weeks 3 to 5, 913 quarterbacks, running
 backs, receivers and tight ends with a projection for the following week. Each
 player's following-week projection was read on the first poll after his game's

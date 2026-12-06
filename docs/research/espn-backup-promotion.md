@@ -3,7 +3,9 @@
 **Research date:** October 17, 2026.
 **Status:** Dated observation. Not a specification, and it authorizes no
 feature. Nothing here adjusts a projection ESPN has published; everything
-estimates a figure ESPN has not published yet.
+estimates a figure ESPN has not published yet. §5's formulas, with their ranges
+and later-week rule, are superseded by `docs/research/espn-projection-model.md`
+§10.
 **Method:** The September 29, 2026 reads of ESPN's PPR league template for
 seasons 2018 to 2025 that `docs/research/espn-projection-accuracy.md` §1
 describes, as the per-component weekly panel `espn-projection-movement.md`
