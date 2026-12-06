@@ -10,15 +10,18 @@ once the season starts.
 ```bash
 python3 fetch.py 2026 season-2026.json.gz
 python3 skeleton.py season-2026.json.gz
-python3 regenerate.py projections.sqlite3 season-2026.json.gz
-python3 regenerate.py projections.sqlite3 season-2026.json.gz --holdout
-python3 regenerate.py projections.sqlite3 season-2026.json.gz --moments quiet
+python3 regenerate.py history.sqlite3 season-2026.json.gz
+python3 regenerate.py history.sqlite3 season-2026.json.gz --holdout
+python3 regenerate.py history.sqlite3 season-2026.json.gz --moments quiet
 ```
 
 Python standard library only. `fetch.py` reads ESPN without credentials and
-writes the season file the other two read; `regenerate.py` also reads the
-projection recorder's database, opened read-only. Each regeneration run over
-the 2026 log takes about fifteen seconds; the fetch, a few.
+writes the season file the other two read; `regenerate.py` also reads a
+projection history, opened read-only: an installation's `history.sqlite3`, or a
+copy of one. The 2026 log from September 27 is in the history that took in the
+standalone recorder's record (ADR 0114), and in copies of it. Each
+regeneration run over the 2026 log takes about fifteen seconds; the fetch, a
+few.
 
 - `model.py`: the model (`project_week`), the inversion (`invert`), and the
   least squares they need. Not run on its own.
@@ -32,14 +35,15 @@ the 2026 log takes about fifteen seconds; the fetch, a few.
 
 | Input | Source | Read by |
 |---|---|---|
-| Every change to a weekly projection, with its points, stat components, club and time | the `projections` table of the projection recorder's SQLite file (`tools/projection-recorder/`): the season's rows with scoring period 1 or more, in the order the recorder wrote them | `regenerate.py` |
+| Every change to a weekly projection, with its stat components and time | a projection history's `projections` table: the season's weekly rows in the order the history kept them, each dated by the read in `attempts` that first saw it | `regenerate.py` |
+| Each player's club | the history's `players` table: the club kept with him as of each change, or the first one kept for a change before the history kept any (October 3 in the 2026 log) | `regenerate.py` |
 | Player names and positions | ESPN's PPR league template's player pool, `lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/{season}/segments/0/leaguedefaults/3?view=kona_player_info`, filtered to free agents, waivers and rostered players | both |
 | Stored weekly lines with every stat | the same read: each player's lines with `statSplitTypeId` 1, source 0 the result and 1 the projection as it last stood | `skeleton.py` |
 | Clubs, abbreviations, schedule, kickoffs, home and away | `.../seasons/{season}?view=proTeamSchedules_wl` | both |
 | Neutral sites | each regular-season week's scoreboard, `site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates={season}&seasontype=2&week={week}`, by `neutralSite` and the game's event id | `regenerate.py` |
 
-The recorder's database holds no names, positions or schedule, which is why the
-season file exists. A fetch is one pool read, one schedule read and one
+The history holds no schedule, and its 2026 log no names or positions, which is
+why the season file exists. A fetch is one pool read, one schedule read and one
 scoreboard per week, sent with urllib's own User-Agent, no cookies and no league
 or member identifier; the scoreboard host refuses some User-Agent strings and
 answers that one. Times print at a fixed UTC-5 labelled EST all season, as the
@@ -47,15 +51,18 @@ analysis printed them.
 
 ## regenerate.py
 
-A snapshot is every live line at one moment, rebuilt from the log; a row with
-null points or stats withdraws its line. `--moments full`, the default, takes
+A snapshot is every live line at one moment, rebuilt from the log; a change with
+no stat line withdraws its line. The history keeps stat lines rather than
+points, so each line's points are scored by the PPR template's rules; on the
+standalone recorder's database, which kept both, they agree within 1.7e-8 on
+all 303,159 lines. `--moments full`, the default, takes
 one 90 seconds after each full pass: a run of changes to the weeks after the one
 in progress, no more than ten minutes apart, that rewrites 30 or more kickers
 and 30 or more D/ST lines. `--moments quiet` takes Sunday and Wednesday at 04:00
 AM EST, and the end of the log. `--weeks 5-7,9-12` keeps the moments while those
 weeks were in progress, the week in progress being the latest whose first game
 had kicked off. `--until` reads the log only through a time, ISO 8601 with its
-offset or Unix seconds, which reproduces a run on an older copy of the database.
+offset or Unix seconds, which reproduces a run on an older copy of the history.
 
 For each snapshot it inverts the lines of the weeks after the one in progress
 into the model's inputs, rebuilds those weeks with `project_week`, and sets
@@ -123,26 +130,26 @@ and on 6% of lines or fewer in the other five. Stats first served in 2019 or
 ## What counts as the model still holding
 
 The 2026 log, as the commands at the end of this file run it, and in the last
-four rows the same four ways on the whole database as it stood on December 4,
-with neither `--until` nor `--weeks`:
+four rows the same four ways through Friday, December 4, 1:47 PM EST
+(`--until 2026-12-04T13:47:27-05:00`), with no `--weeks`:
 
 | Snapshots | Values computed | Within 1e-6 or the feed's rounding |
 |---|---|---|
 | After each full pass of weeks 5 to 7 and 9 to 12 (23) | 2,511,060 | 99.996% |
 | The same, held out | 806,593 | 99.997% |
-| Sundays and Wednesdays at 04:00 AM EST from October 4, and the end of the log (19) | 2,102,289 | 99.996% |
-| The same, held out | 694,872 | 99.996% |
-| After every full pass in the log (31 of 33, weeks 3 to 12; the first two had too few later weeks) | 3,552,712 | 99.996% |
-| The same, held out (31 of 33) | 1,156,792 | 99.632% |
-| Sundays and Wednesdays at 04:00 AM EST from September 30, and the end of the log (20 of 21; the first had too few later weeks) | 2,136,652 | 99.996% |
-| The same, held out (20 of 21) | 704,002 | 98.079% |
+| Sundays and Wednesdays at 04:00 AM EST from October 4, and the end of the log (19) | 2,103,575 | 99.996% |
+| The same, held out | 695,301 | 99.996% |
+| After every full pass in the log (31 of 33, weeks 3 to 12; the first two had too few later weeks) | 3,551,596 | 99.996% |
+| The same, held out (31 of 33) | 1,156,344 | 99.651% |
+| Sundays and Wednesdays at 04:00 AM EST from September 30, and the end of the log (20 of 21; the first had too few later weeks) | 2,136,822 | 99.996% |
+| The same, held out (20 of 21) | 703,983 | 98.111% |
 
 The whole-log holdouts fall short only in the snapshots whose constants come
-from three later weeks: September 29 and 30 (54.051% of 9,171 values, fit on
+from three later weeks: September 29 and 30 (54.282% of 8,723 values, fit on
 weeks 4, 6 and 7) and the end of the log (58.842% of 22,552, fit on weeks 14,
-16 and 17). There the TD form has more unknowns than lines (76 against 66, and
-88 against 84), so it fits them exactly without fixing its constants, and the
-held-out week's TD totals miss, with the plays, carries, extra points and
+16 and 17). There the TD form has more unknowns than lines (88 against 84 at
+the end of the log), so it fits them exactly without fixing its constants, and
+the held-out week's TD totals miss, with the plays, carries, extra points and
 points allowed built on them. Every other held-out snapshot scores 99.990% or
 more, so a held-out score from three fit weeks says nothing about the model.
 
@@ -176,20 +183,40 @@ the dated rows above have changed before.
 ## The 2026 run, and how it was checked
 
 The analysis that recovered the model ran on an export of the recorder's log
-through Thursday, December 3, 6:18 PM EST. On a later copy of the database,
-these rerun its four regenerations:
+through Thursday, December 3, 6:18 PM EST. On a history holding that log, these
+rerun its four regenerations:
 
 ```bash
-python3 regenerate.py projections.sqlite3 season-2026.json.gz --until 2026-12-03T18:18:54.34-05:00 --weeks 5-7,9-12
-python3 regenerate.py projections.sqlite3 season-2026.json.gz --until 2026-12-03T18:18:54.34-05:00 --weeks 5-7,9-12 --holdout
-python3 regenerate.py projections.sqlite3 season-2026.json.gz --until 2026-12-03T18:18:54.34-05:00 --moments quiet --weeks 4-12
-python3 regenerate.py projections.sqlite3 season-2026.json.gz --until 2026-12-03T18:18:54.34-05:00 --moments quiet --weeks 4-12 --holdout
+python3 regenerate.py history.sqlite3 season-2026.json.gz --until 2026-12-03T18:18:55-05:00 --weeks 5-7,9-12
+python3 regenerate.py history.sqlite3 season-2026.json.gz --until 2026-12-03T18:18:55-05:00 --weeks 5-7,9-12 --holdout
+python3 regenerate.py history.sqlite3 season-2026.json.gz --until 2026-12-03T18:18:55-05:00 --moments quiet --weeks 4-12
+python3 regenerate.py history.sqlite3 season-2026.json.gz --until 2026-12-03T18:18:55-05:00 --moments quiet --weeks 4-12 --holdout
 ```
 
-With a season file fetched on December 4, 2026, every scored line of those
-outputs is identical to the analysis's reference implementation's saved
-outputs, its snapshot labels aside (`W5-F1` here for the analysis's
-`A_W5-3-SUN`, numbered by full pass within the week), with two exceptions. A
+The export was taken at 6:18:54.34 PM, inside a read that finished 0.05 seconds
+later, and the history dates a change by when its read finished, so the cut
+falls a second later.
+
+These outputs differ from the standalone recorder's database's only where the
+history files a line under another club, and in float noise. The history keeps
+clubs from October 3, where the standalone database kept one with each line.
+Xavier Smith's earlier lines, kept with the Rams, whom he had left by October
+3, are filed with no club, which sets aside four Rams club-weeks on September
+29 and 30. Austin Ekeler's and Brandin Cooks's, written while ESPN listed them
+with no club though its totals for their clubs already counted them, are filed
+with those clubs, which rebuilds the three Washington club-weeks the standalone
+database set aside on September 29 and 30, and three San Francisco club-weeks
+on October 4 (one held out, where the other two are fit weeks). On the
+standalone database the quiet-moment runs scored 2,102,289 and 694,872 values,
+at the same shares, and the whole-log runs 3,552,712, 1,156,792 (99.632%),
+2,136,652 and 704,002 (98.079%). And points scored from each line move a
+handful of points values across 1e-6.
+
+Run on the standalone database, with a season file fetched on December 4, 2026,
+every scored line of those outputs was identical to the analysis's reference
+implementation's saved outputs, its snapshot labels aside (`W5-F1` here for
+the analysis's `A_W5-3-SUN`, numbered by full pass within the week), with two
+exceptions. A
 held-out club-week whose TD total or carries would come from its own lines is
 not rebuilt, where the reference scores it on the TD total copied from the week
 being scored (7 club-weeks after the full passes and 8 at the quiet moments,
@@ -212,9 +239,9 @@ solution gives him 0; every club-week rebuilt without `--holdout` is a fit row,
 and no held-out run here reaches it. And a moment with no unit clean in three
 fit weeks is skipped, where the reference stops.
 
-The whole-log runs of the table's last four rows, which the analysis never
-made, match its reference implementation run on the same snapshots in the same
-way, except that four Jets receivers' week-5 lines with no rebuilt carries,
+On the standalone database, the whole-log runs, which the analysis never made,
+match its reference implementation run on the same snapshots in the same way,
+except that four Jets receivers' week-5 lines with no rebuilt carries,
 which both sides miss, give the reference NaN for stat 39 and so drop out of
 its median and largest error, and the TD form's `fit:` residual differs in
 three held-out snapshots, below 1e-14 on both sides. The least squares here

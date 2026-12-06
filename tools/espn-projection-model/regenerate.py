@@ -1,7 +1,7 @@
 """Regenerate whole snapshots of ESPN's weekly projections from their own
 inputs and score every stat.
 
-Each snapshot is the projection recorder's state at one moment: 90 seconds
+Each snapshot is a projection history's state at one moment: 90 seconds
 after a full pass (a run of changes no more than ten minutes apart that
 rewrites the later weeks of 30 or more kickers and 30 or more D/ST lines), or
 a quiet moment (Sunday and Wednesday 04:00 AM EST, and the end of the log).
@@ -11,6 +11,7 @@ published one. With --holdout the constants come from two of every three
 later weeks and only the third is scored."""
 
 import argparse
+import bisect
 import collections
 import datetime
 import json
@@ -48,19 +49,45 @@ GROUPS = {
 
 
 def read_log(path, season, until):
-    """The recorder's weekly rows for the season, in the order it wrote them:
-    (player id, week, points, pro team id, stats JSON, seen at)."""
+    """A projection history's weekly changes for the season, in the order it
+    kept them: (player id, week, points, club, stats, seen at), with nothing
+    for points and stats where ESPN withdrew the line.
+
+    A change is dated by the read that first saw it. Its club is the one kept
+    with the player as of that read, or the first one kept where the history
+    kept none yet. The history keeps stat lines rather than points, so points
+    are scored from the line."""
     uri = pathlib.Path(path).resolve().as_uri() + "?mode=ro"
     connection = sqlite3.connect(uri, uri=True)
+    kept = collections.defaultdict(lambda: ([], []))
+    for pid, attempt, club in connection.execute(
+        "SELECT player_id, attempt_id, pro_team_id FROM players"
+        " WHERE season = ? ORDER BY attempt_id",
+        (season.year,),
+    ):
+        kept[pid][0].append(attempt)
+        kept[pid][1].append(club)
     query = (
-        "SELECT player_id, scoring_period, points, pro_team_id, stats, seen_at"
-        " FROM projections WHERE season = ? AND scoring_period >= 1"
+        "SELECT p.player_id, p.week, p.stats, p.attempt_id, a.finished_at"
+        " FROM projections p JOIN attempts a ON a.id = p.attempt_id"
+        " WHERE p.season = ? AND p.split = 'week'"
     )
     arguments = [season.year]
     if until is not None:
-        query += " AND seen_at <= ?"
+        query += " AND a.finished_at <= ?"
         arguments.append(until)
-    rows = connection.execute(query + " ORDER BY rowid", arguments).fetchall()
+    scorers = {model.K: model.kicker_points, model.DST: model.dst_points}
+    rows = []
+    for pid, week, stats, attempt, at in connection.execute(
+        query + " ORDER BY p.attempt_id, p.rowid", arguments
+    ):
+        attempts, clubs = kept[pid]
+        club = clubs[max(bisect.bisect_right(attempts, attempt) - 1, 0)]
+        line = points = None
+        if stats is not None:
+            line = {int(k): v for k, v in json.loads(stats).items()}
+            points = scorers.get(season.pos(pid), model.skill_points)(line)
+        rows.append((pid, week, points, club, line, at))
     connection.close()
     return rows
 
@@ -125,22 +152,20 @@ def moments(season, rows, kind, weeks):
 
 def states(rows, wanted):
     """The live lines at each moment: {label: (time, state)}. A state is
-    {(player id, week): (points, pro team id, stats, seen at)}; a row whose
-    points or stats are null withdraws the line."""
+    {(player id, week): (points, club, stats, seen at)}."""
     out = {}
     state = {}
     pending = sorted((t, label) for label, t in wanted if t is not None)
     i = 0
-    for pid, week, points, team, stats, at in rows:
+    for pid, week, points, club, stats, at in rows:
         while i < len(pending) and pending[i][0] < at:
             out[pending[i][1]] = (pending[i][0], dict(state))
             i += 1
         key = (pid, week)
-        if points is None or stats is None:
+        if stats is None:
             state.pop(key, None)
         else:
-            parsed = {int(k): v for k, v in json.loads(stats).items()}
-            state[key] = (points, team, parsed, at)
+            state[key] = (points, club, stats, at)
     for t, label in pending[i:]:
         out[label] = (t, dict(state))
     for label, t in wanted:
@@ -389,7 +414,10 @@ def time_arg(text):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("database", help="the projection recorder's SQLite file")
+    parser.add_argument(
+        "database",
+        help="a projection history, such as an installation's history.sqlite3",
+    )
     parser.add_argument("season", help="the season file fetch.py writes")
     parser.add_argument(
         "--holdout",

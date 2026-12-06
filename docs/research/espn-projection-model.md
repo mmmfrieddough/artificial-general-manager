@@ -6,9 +6,10 @@ feature. Nothing here adjusts a projection ESPN has published. §4 supersedes
 `docs/research/espn-projection-movement.md` §4 as a description of how ESPN
 updates after a game, and §10 supersedes the formulas of
 `docs/research/espn-backup-promotion.md` §5.
-**Method:** The projection recorder's 2026 log (`tools/projection-recorder/`),
-every change to a weekly projection, its points and its stat components, polled
-every five minutes from September 27 to December 3; ESPN's stored final weekly
+**Method:** The projection recorder's 2026 log, since carried into an
+installation's projection history (ADR 0114): every change to a weekly
+projection, its points and its stat components, polled every five minutes from
+September 27 to December 3; ESPN's stored final weekly
 lines for 2018 to 2026 with every stat component, read without credentials on
 December 3 as `docs/research/espn-projection-accuracy.md` §1 describes; public
 play-by-play (nflverse); and ESPN's public game feed and list of official
@@ -161,7 +162,9 @@ passes, 58,594 constants, 93,881 typed shares and 283,937 read values against
 Held-out scores leave out the club-weeks whose TD total or carries would be
 copied from the week being scored, which the analysis's held-out rows also
 scored (808,051, 696,709 and 1,340,629 values, with the same misses). The first
-four rows are `tools/espn-projection-model/`'s; the tool cannot select the
+four rows are `tools/espn-projection-model/`'s on the standalone recorder's
+database; on its copy in the history's format the quiet-moment rows rebuild a
+few more club-weeks, as the tool's README explains. The tool cannot select the
 separate check's states, so its two rows are the analysis's, the held-out count
 less the 3,445 values of those club-weeks.
 
