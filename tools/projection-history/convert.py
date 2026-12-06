@@ -31,8 +31,8 @@ REST_OF_SEASON_PERIOD = 0
 POLL_GAP = 50.0
 """Seconds between two rows of the standalone record past which they belong to
 two polls. One poll's rows span at most 45 seconds, and polls start at least 63
-seconds apart. Each poll writes a period once, in an order that changed between
-the recorder's versions, so a period written again also starts a poll."""
+seconds apart. Each poll writes a period once, so a period written again also
+starts a poll."""
 
 type Fact = tuple[str, tuple[Any, ...], tuple[Any, ...]]
 
@@ -74,6 +74,7 @@ def polls(record: Path) -> list[Poll]:
     starts = [poll.started_at for poll in out]
     for row in projections:
         out[bisect_right(starts, row[0]) - 1].projections.append(row)
+    # A poll wrote its statuses after its periods, with no polls row of their own.
     for row in statuses:
         poll = out[bisect_right(starts, row[0]) - 1]
         poll.statuses.append(row)

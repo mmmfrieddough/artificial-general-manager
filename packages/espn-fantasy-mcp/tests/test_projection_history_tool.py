@@ -208,8 +208,6 @@ def test_each_players_changes_come_back_under_his_weeks_in_the_order_named() -> 
     assert times(nacua["statuses"]) == [(poll(0), "QUESTIONABLE"), (poll(2), "OUT")]
     assert mahomes["player_id"] == MAHOMES
     assert weeks(mahomes) == {6: [(poll(0), 10.4)]}
-    # His first designation, though none, opens his history, as a first
-    # figure does.
     assert times(mahomes["statuses"]) == [(poll(0), None)]
     assert gibbs["player_id"] == GIBBS
     assert weeks(gibbs) == {
@@ -270,9 +268,7 @@ def test_each_figure_takes_the_position_recorded_when_it_was_seen() -> None:
 
 @pytest.mark.usefixtures("history_path")
 def test_a_figure_from_before_positions_were_recorded_takes_the_first_one() -> None:
-    # The part of the record converted from the standalone recorder holds a
-    # player's team and status with no position, and a defence's sack scores
-    # by its position alone.
+    # A defence's sack scores by its position alone.
     log = open_history()
     unpositioned = Fact(
         "players", (SEASON, DETROIT_DEFENCE), (None, 8, None, None, None, None)

@@ -1,5 +1,5 @@
-"""The conversion losing or misdating a change, or writing a file the history
-cannot read, which a development installation started from the converted record
+"""The conversion writing a file the history cannot read, or losing or misdating
+a change, which a development installation started from the converted record
 would show as history ESPN never had."""
 
 import importlib.util
@@ -67,7 +67,7 @@ def standalone(path: Path) -> Path:
     ]
     projections = [
         (1000.0, YEAR, 3, 10, 12.5, 7, '{"53":4.0}'),
-        # Points without a stat line, as the record's first hours kept them.
+        # Points without a stat line.
         (1000.5, YEAR, 4, 10, 9.0, 7, None),
         (1001.0, YEAR, -1, 11, 150.0, 22, '{"53":70.0}'),
         (1001.5, YEAR, 0, 11, 80.0, 22, '{"53":40.0}'),
@@ -128,8 +128,6 @@ def test_the_record_becomes_a_history_of_its_changes(
         ProjectionChange(10, WEEK, 4, 2, 1302.0, {53: 3.0}),
         ProjectionChange(11, WEEK, 3, 4, 1600.4, {53: 2.0}),
     ]
-    # Nothing about a player is kept before the record kept statuses, since a
-    # status unrecorded then is unknown rather than none.
     assert converted.player_changes(season=YEAR, player_ids=[10, 11]) == (
         PlayerChange(10, 2, 1302.0, None, "OUT"),
         PlayerChange(11, 2, 1302.0, None, None),

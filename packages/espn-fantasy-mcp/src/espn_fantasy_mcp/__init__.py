@@ -3177,8 +3177,8 @@ def build_server(
 
         Each figure is the projected stat line ESPN publishes, which is the
         same in every league, scored by this league's rules with the position
-        the record held for the player then, which is how ESPN reaches this
-        league's projection too.
+        the record held for the player then, or else the first it held, which
+        is how ESPN reaches this league's projection too.
 
         The `weeks` argument narrows the weekly histories to the weeks named,
         each present even where nothing was recorded; left out, every week
