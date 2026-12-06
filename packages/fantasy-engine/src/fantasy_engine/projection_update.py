@@ -68,7 +68,7 @@ RATES: Mapping[Position, Mapping[Stat, float]] = {
     },
 }
 """The share of each stat's surprise ESPN moved a later week's projection by,
-fitted over weeks 3 to 5 of 2026 by the projection recorder's fitting script.
+fitted over weeks 3 to 5 of 2026 from the recorded projections.
 Held out a week at a time, they cut the typical miss on next week's points
 from 0.57 to 0.45."""
 

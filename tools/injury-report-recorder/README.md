@@ -3,7 +3,7 @@
 Records when NFL.com's weekly injury report changes, row by row, every five
 minutes, for every week with a game kicking off in the next seven days. It is the
 instrument behind the publication timing in
-`docs/research/nfl-injury-information.md`, run beside the projection recorder,
+`docs/research/nfl-injury-information.md`, set beside an installation's history,
 which keeps every change to ESPN's `injuryStatus` on the same five-minute clock.
 
 ```bash
@@ -49,7 +49,7 @@ GROUP BY e.season, e.week, e.club, e.seen_at
 ORDER BY e.seen_at;
 ```
 
-ESPN's side is the projection recorder's `statuses` table, which keeps only
+ESPN's side is `players.injury_status` in an installation's history, keyed by
 ESPN's player id. Joining the two takes each player's name, team, and position
 from ESPN's player pool; `nfl-injury-page` measured a normalized name alone as
 unambiguous within one week of this page. On October 17, 2026 the page spelled
@@ -57,8 +57,8 @@ two clubs differently from ESPN: its `AZ` and `WAS` are ESPN's `ARI` and `WSH`.
 
 ## Running it as a service
 
-Beside the projection recorder, as a user unit on a Linux machine whose user
-has lingering enabled:
+Beside the other recorders, as a user unit on a Linux machine whose user has
+lingering enabled:
 
 ```ini
 # ~/.config/systemd/user/injury-report-recorder.service

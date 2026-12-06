@@ -161,6 +161,17 @@ the ESPN read cache, the record of what ESPN returned, the recorder's history,
 the services' logs, and the Gateway's own log in `openclaw.log`. None of it carries into another
 checkout, and removing the directory resets the installation to a first run.
 
+A checkout that needs a long history to test against can start from a backup of
+any installation's history, which holds only ESPN's public data. Take the backup
+where that installation runs, then restore it with the development installation
+stopped; its recorder carries on from it as an installation does after downtime:
+
+```console
+$ sqlite3 history.sqlite3 ".backup history-backup.sqlite3"
+$ rm -f .run/state/history.sqlite3 .run/state/history.sqlite3-wal .run/state/history.sqlite3-shm
+$ sqlite3 .run/state/history.sqlite3 ".restore history-backup.sqlite3"
+```
+
 The model credential is shared with the Codex CLI the same way an installation
 on a machine of its own shares it, so a Gateway left up past the access token's
 expiry answers with an authentication error until it is restarted.

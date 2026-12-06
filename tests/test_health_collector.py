@@ -614,10 +614,11 @@ def test_a_recorder_that_stopped_is_alarmed_on_once(
 
 
 def test_a_source_whose_reads_keep_failing_is_alarmed_on_alone(
-    collect: ModuleType, home: None
+    collect: ModuleType, home: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Its failed attempts are still recorded, so the recorder looks alive, and
     another source reading meanwhile covers nothing for it."""
+    monkeypatch.setattr(collect, "RECORDER_SOURCES", (TEMPLATE, "other"))
     _history(
         (TEMPLATE, "read", NOW - 3 * 3600),
         (TEMPLATE, "failed", NOW - 2 * 3600),
@@ -662,6 +663,22 @@ def test_a_source_never_read_goes_stale_from_its_first_attempt(
             " it or redeploy"
         )
     ]
+
+
+def test_a_source_the_recorder_does_not_read_is_left_out(
+    collect: ModuleType, home: None
+) -> None:
+    _history(
+        ("retired", "read", NOW - 60 * 86400),
+        (TEMPLATE, "read", NOW - 60),
+        written_at=NOW - 60,
+    )
+    facts = _facts(collect)
+
+    reasons = collect.failures(facts)
+
+    assert reasons == []
+    assert "recorder: template read 1m ago" in collect.render(facts, reasons)
 
 
 def test_a_history_never_attempted_goes_stale_from_when_it_was_written(

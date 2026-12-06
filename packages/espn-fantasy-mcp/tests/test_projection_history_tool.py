@@ -208,7 +208,7 @@ def test_each_players_changes_come_back_under_his_weeks_in_the_order_named() -> 
     assert times(nacua["statuses"]) == [(poll(0), "QUESTIONABLE"), (poll(2), "OUT")]
     assert mahomes["player_id"] == MAHOMES
     assert weeks(mahomes) == {6: [(poll(0), 10.4)]}
-    assert times(mahomes["statuses"]) == []
+    assert times(mahomes["statuses"]) == [(poll(0), None)]
     assert gibbs["player_id"] == GIBBS
     assert weeks(gibbs) == {
         6: [(poll(0), 8.0), (poll(1), 8.4)],
@@ -264,6 +264,22 @@ def test_each_figure_takes_the_position_recorded_when_it_was_seen() -> None:
     (gibbs,) = history({"player_ids": [GIBBS]})["players"]
 
     assert weeks(gibbs) == {8: [(poll(0), 3.0), (poll(2), 2.0)]}
+
+
+@pytest.mark.usefixtures("history_path")
+def test_a_figure_from_before_positions_were_recorded_takes_the_first_one() -> None:
+    # A defence's sack scores by its position alone.
+    log = open_history()
+    unpositioned = Fact(
+        "players", (SEASON, DETROIT_DEFENCE), (None, 8, None, None, None, None)
+    )
+    keep(log, 0, projected(DETROIT_DEFENCE, '{"99":3}', week=8), unpositioned)
+    keep(log, 1, details(DETROIT_DEFENCE))
+    log.close()
+
+    (defence,) = history({"player_ids": [DETROIT_DEFENCE]})["players"]
+
+    assert weeks(defence) == {8: [(poll(0), 3.0)]}
 
 
 @pytest.mark.usefixtures("recorded")
