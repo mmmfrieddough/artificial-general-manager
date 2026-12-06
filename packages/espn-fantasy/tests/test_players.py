@@ -5,7 +5,13 @@ import json
 import httpx
 import pytest
 from conftest import FakeClock, build_client
-from espn_fantasy import Player, StatHorizon, StatKind, read_players
+from espn_fantasy import (
+    Player,
+    StatHorizon,
+    StatKind,
+    read_player_season,
+    read_players,
+)
 
 pytestmark = pytest.mark.anyio
 
@@ -14,6 +20,7 @@ WEEK_ONE_PROJECTION = {
     "statSourceId": 1,
     "statSplitTypeId": 1,
     "externalId": "20261",
+    "proTeamId": 0,
     "scoringPeriodId": 1,
     "seasonId": 2026,
     "appliedTotal": 21.56760796,
@@ -47,6 +54,7 @@ LAST_SEASON_WEEK_ONE = {
     "statSourceId": 0,
     "statSplitTypeId": 1,
     "externalId": "401772800",
+    "proTeamId": 3,
     "scoringPeriodId": 1,
     "seasonId": 2025,
     "appliedTotal": 18.4,
@@ -170,14 +178,14 @@ async def test_surfaces_are_identified_rather_than_conflated() -> None:
     assert last_season is not None
     assert last_season.points == pytest.approx(18.4)
     assert player.recent_results(season=2026, scoring_period=1) == ()
-    assert last_season.game_id == 401772800
+    assert (last_season.game_id, last_season.pro_team_id) == (401772800, 3)
 
     season = player.season_projection(season=2026)
     assert season is not None
     assert season.surface.horizon is StatHorizon.SEASON
     assert season.surface.kind is StatKind.PROJECTION
     assert season.points == pytest.approx(364.86991992)
-    assert projection.game_id is None
+    assert (projection.game_id, projection.pro_team_id) == (None, None)
 
 
 async def test_the_request_names_every_surface_the_recent_window_would_drop() -> None:
@@ -194,6 +202,57 @@ async def test_the_request_names_every_surface_the_recent_window_would_drop() ->
     # The unbounded read costs megabytes, so the default is never it.
     assert sent["limit"] > 0
     assert "sortPercOwned" in sent
+
+
+async def test_a_weeks_results_are_asked_for_by_naming_its_games() -> None:
+    # Each player's recent results are his latest, whatever week the read is
+    # for, so a past week's come only by naming its games.
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=player_body(LAST_SEASON_WEEK_ONE))
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        await read_players(
+            http,
+            season=2026,
+            league_id=9998887,
+            scoring_period=1,
+            results_of=[401772800, 401772801],
+        )
+    finally:
+        await http.aclose()
+
+    (request,) = seen
+    sent = json.loads(request.headers["x-fantasy-filter"])["players"]
+    named = sent["filterStatsForTopScoringPeriodIds"]["additionalValue"]
+    assert named[-2:] == ["01401772800", "01401772801"]
+
+
+async def test_a_players_season_is_every_week_of_it_from_the_template() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=player_body(LAST_SEASON_WEEK_ONE))
+
+    http = build_client(handler, clock=FakeClock(), credentials=None)
+    try:
+        player = await read_player_season(http, season=2025, player_id=4429795)
+    finally:
+        await http.aclose()
+
+    (request,) = seen
+    assert "/seasons/2025/segments/0/leaguedefaults/3" in str(request.url)
+    sent = json.loads(request.headers["x-fantasy-filter"])["players"]
+    assert sent["filterIds"] == {"value": [4429795]}
+    window = sent["filterStatsForTopScoringPeriodIds"]
+    assert window["additionalValue"] == [f"112025{week}" for week in range(1, 19)]
+    assert player is not None
+    result = player.weekly_result(season=2025, scoring_period=1)
+    assert result is not None and result.pro_team_id == 3
 
 
 async def test_the_market_ordering_a_board_prices_against_is_kept() -> None:

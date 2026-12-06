@@ -277,6 +277,7 @@ async def read_players(
     slot_ids: Sequence[int] | None = None,
     limit: int | None = DEFAULT_POOL_LIMIT,
     recent_results: int = DEFAULT_RECENT_RESULTS,
+    results_of: Sequence[int] = (),
     max_age: float = DEFAULT_MAX_AGE,
 ) -> PlayerRead:
     """Players with the week's projection and their most recent results.
@@ -285,7 +286,8 @@ async def read_players(
     other, and nothing past `LAST_PROJECTED_WEEK`. `player_ids` names an exact
     set and supersedes `limit`; without it the read is bounded, and ordered by
     how widely a player is owned. `slot_ids` narrows the pool to players
-    eligible at those lineup slots.
+    eligible at those lineup slots. `results_of` names NFL games whose results
+    come too.
     """
     answer = await http.get_json(
         operation=PLAYERS,
@@ -300,6 +302,7 @@ async def read_players(
                 pool_statuses=pool_statuses,
                 slot_ids=slot_ids,
                 limit=limit,
+                results_of=results_of,
             )
         ),
         max_age=max_age,
@@ -318,6 +321,7 @@ async def read_template_players(
     scoring_period: int,
     also_projected: Sequence[int],
     recent_results: int,
+    results_of: Sequence[int] = (),
     max_age: float = DEFAULT_MAX_AGE,
 ) -> PlayerRead:
     """Every player, from ESPN's PPR league template rather than a league.
@@ -326,7 +330,8 @@ async def read_template_players(
     else the filter names, so this is the one read carrying several weeks'
     projections at once: `scoring_period` and each week in `also_projected`.
     Its points are PPR's whatever a league scores, while the stat components
-    behind them are the same in every league.
+    behind them are the same in every league. It needs no login, and answers
+    for past seasons too. `results_of` names NFL games whose results come too.
     """
     answer = await http.get_json(
         operation=PLAYERS,
@@ -342,6 +347,7 @@ async def read_template_players(
                 slot_ids=None,
                 limit=None,
                 also_projected=also_projected,
+                results_of=results_of,
             )
         ),
         max_age=max_age,
@@ -351,6 +357,37 @@ async def read_template_players(
         scoring_period=scoring_period,
         age_seconds=answer.age,
     )
+
+
+async def read_player_season(
+    http: EspnHttpClient,
+    *,
+    season: int,
+    player_id: int,
+    max_age: float = DEFAULT_MAX_AGE,
+) -> Player | None:
+    """One player's projection and result for every week of a season, from
+    ESPN's PPR league template, past seasons included, and nothing where ESPN
+    has no record of him that season."""
+    weeks = range(1, LAST_PROJECTED_WEEK + 1)
+    fantasy_filter = {
+        "players": {
+            "filterIds": {"value": [player_id]},
+            "filterStatsForTopScoringPeriodIds": {
+                "value": len(weeks),
+                "additionalValue": [f"11{season}{week}" for week in weeks],
+            },
+        }
+    }
+    answer = await http.get_json(
+        operation=PLAYERS,
+        url=f"{READS_BASE}/seasons/{season}/segments/0/leaguedefaults/3",
+        params={"view": "kona_player_info", "scoringPeriodId": 1},
+        fantasy_filter=json.dumps(fantasy_filter),
+        max_age=max_age,
+    )
+    players = _parsed(PLAYERS, answer.payload, parse_players)
+    return next((player for player in players if player.player_id == player_id), None)
 
 
 @dataclass(frozen=True, slots=True)

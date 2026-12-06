@@ -100,6 +100,10 @@ class StatLine:
     game_id: int | None
     """The NFL game a weekly result was scored in. Projections carry none."""
 
+    pro_team_id: int | None
+    """The club a weekly result was scored for, which is not his club today if
+    he has moved since. Projections carry none."""
+
     components: Mapping[int, float] = field(default_factory=dict)
     """Every stat behind the total, by ESPN's stat id. ESPN leaves a zero out,
     so a stat absent from a line that carries any is zero."""
@@ -258,6 +262,10 @@ def _stat_line(payload: Mapping[str, Any]) -> StatLine:
         # `externalId` carries the game only on a weekly result; every other
         # surface puts a season or a week in the same field.
         game_id=int(payload["externalId"]) if surface.is_weekly_result else None,
+        # ESPN serves 0 on every projection.
+        pro_team_id=payload.get("proTeamId") or None
+        if surface.is_weekly_result
+        else None,
         components={int(stat): value for stat, value in components.items()},
     )
 
@@ -369,6 +377,7 @@ def player_stat_filter(
     slot_ids: Sequence[int] | None,
     limit: int | None,
     also_projected: Sequence[int] = (),
+    results_of: Sequence[int] = (),
 ) -> dict[str, Any]:
     """The `X-Fantasy-Filter` body selecting players and the surfaces wanted.
 
@@ -378,6 +387,10 @@ def player_stat_filter(
 
     `slot_ids` selects players eligible at any of those lineup slots, which is
     a wider question than the position a player is listed at.
+
+    The recent results are each player's latest, whatever week the read is
+    for, so a week's results are asked for by naming its NFL games in
+    `results_of`.
     """
     surfaces = [
         *(
@@ -402,10 +415,14 @@ def player_stat_filter(
             scoring_period=None,
         ),
     ]
+    weekly_result = f"{_SOURCE_IDS[StatKind.ACTUAL]}{_SPLIT_IDS[StatHorizon.WEEK]}"
     players: dict[str, Any] = {
         "filterStatsForTopScoringPeriodIds": {
             "value": recent_results,
-            "additionalValue": [surface.stat_id() for surface in surfaces],
+            "additionalValue": [
+                *(surface.stat_id() for surface in surfaces),
+                *(f"{weekly_result}{game}" for game in results_of),
+            ],
         }
     }
     if pool_statuses is not None:
