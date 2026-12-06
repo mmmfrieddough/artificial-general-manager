@@ -19,7 +19,7 @@ Every five minutes each of its sources reads on its own, with its own error hand
 
 Its liveness is the installation's: where a health collector runs, it alarms when no attempt has been recorded for six polls, or when a source has gone six polls without a successful read, and the recorder reports to no check of its own.
 
-The standalone recorder's record is not adopted, since this history keeps a format of its own. A one-time conversion carried that record, all but its opponent ratings, into an installation's history, and the standalone recorder then stopped (`tools/projection-history`). What the record never kept, such as players' positions and names, ownership, and injury statuses before October 3, 2026, begins with that installation's own reads.
+The standalone recorder's record is not adopted, since this history keeps a format of its own, and the standalone recorder is retired.
 
 The agent may read the recorded history when it asks for it: for a player it names, each recorded change to his weekly, season, and rest-of-season projections and to his injury status, dated by the poll that first saw it. This amends ADR 0011's rule that historical projections are not retained in agent context, and ADR 0012's that local state holds only a projection's latest value and the time a different one was first seen, since each installation now keeps the history beside them. The history enters no prompt unasked, and ADR 0011's rules against adjusting ESPN's projection and against projection-error histories in the agent's context are unchanged.
 

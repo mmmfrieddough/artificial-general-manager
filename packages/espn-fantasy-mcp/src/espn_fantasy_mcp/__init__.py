@@ -444,7 +444,7 @@ def _player_history(
     rules: Mapping[int, Rule],
 ) -> PlayerHistory:
     mine = [detail for detail in details if detail.player_id == player_id]
-    # The part converted from the standalone recorder kept no positions.
+    # A history can hold a player's details from before it held his position.
     first_position = next(
         (detail.position_id for detail in mine if detail.position_id is not None), None
     )

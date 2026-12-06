@@ -2803,8 +2803,7 @@ count for `177`, an epoch instant for `111`, and for `163` a team abbreviation a
 
 ### 11.14 When a played game reaches the weeks after it
 
-**Method:** the projection recorder's log, since converted into an
-installation's history (`tools/projection-history`). The recorder read the whole
+**Method:** the standalone projection recorder's log. The recorder read the whole
 pool from `leaguedefaults/3` every five minutes and kept each change to a weekly
 projection, its points and its stat components, from September 27 to October
 13, 2026, covering the games of weeks 3 to 5. Each

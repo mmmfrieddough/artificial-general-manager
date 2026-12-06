@@ -13,8 +13,7 @@ and each analysis's headlines were re-derived from scratch by a separate check;
 where the two differ, the check's figure is used. A final pass reconciled the
 analyses and added the comparisons in §5's second table, §6 and §7, which were
 not independently re-derived. §8 comes from the standalone projection recorder's
-log, since converted into an installation's history (`tools/projection-history`),
-for October 3 to 26, 2026, and was not independently re-derived.
+log for October 3 to 26, 2026, and was not independently re-derived.
 
 **Scope:** How much ESPN's weekly projection moves through a season, how the
 top of the board turns over, how ESPN updates after a game, how far a week
