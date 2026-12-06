@@ -51,7 +51,7 @@ public ESPN data and nothing from an installation. One is kept at
 development installation stopped, a checkout starts from it with:
 
 ```bash
-rm -f .run/state/history.sqlite3 .run/state/history.sqlite3-*
+rm -f .run/state/history.sqlite3 .run/state/history.sqlite3-wal .run/state/history.sqlite3-shm
 sqlite3 .run/state/history.sqlite3 ".restore ${XDG_DATA_HOME:-$HOME/.local/share}/agm/history-seed.sqlite3"
 ```
 
