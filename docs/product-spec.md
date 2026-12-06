@@ -684,15 +684,14 @@ A potential later semantic operation is `espn_modify_trade`; its presence here d
   the figure ESPN can be expected to give his likely replacement if he is
   ruled out: a central figure, a range, and a warning where the club's current
   number two may not be the player ESPN promotes, with the club-mate who did
-  more of the last game's work as a fallback entry. A running back's,
-  receiver's or tight end's is rebuilt on ESPN's projection arithmetic from
-  the club's lines for its last game and the coming week, at the share of the
-  club's work ESPN hands a promoted player
-  (`docs/research/espn-projection-model.md`); a quarterback's is worked from
-  both players' projections for their club's last game; and where ESPN had
-  already promoted the backup, it is his figure for that game, moved by how
-  the game went for him (`docs/research/espn-backup-promotion.md`). A backup never
-  inherits the starter's projection. The players list can be narrowed to
+  more of the last game's work as a fallback entry. It is rebuilt on ESPN's
+  projection arithmetic from the club's lines for its last game and the
+  coming week (`docs/research/espn-projection-model.md`): at the share of the
+  club's work ESPN hands a promoted running back, receiver or tight end, at
+  the volume and rates it gives a promoted quarterback, and, where ESPN had
+  already promoted the backup for that game, from that promotion moved by
+  how the game went for him. A backup never inherits the starter's
+  projection. The players list can be narrowed to
   the players next in line behind a starter ESPN designates but still
   projects, each with the same figure.
 - Pregame, live, season, and rest-of-season projection

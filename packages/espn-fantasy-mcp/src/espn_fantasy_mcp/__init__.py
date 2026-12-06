@@ -131,6 +131,7 @@ from .estimates import (
     OutEstimate,
     backup_estimate,
     last_game,
+    replacement,
     scoring,
     weekly_move,
     withheld,
@@ -142,6 +143,7 @@ from .freshness import (
     assess,
     played_week,
 )
+from .passer_history import passer_history
 from .writes import (
     AcquisitionWrite,
     AcquisitionWriteReason,
@@ -1591,17 +1593,28 @@ def build_server(
             for (team_id, position_id), players in pool.clubs.items()
             if position_id == 16 and players
         }
-        earlier = sorted(
-            {
-                game.scoring_period
-                for starter in eligible
-                if (game := last_game(starter.pro_team_id, week=week, nfl=names.nfl))
-            }
-        )
+        last_games = {
+            starter.player_id: game
+            for starter in eligible
+            if (game := last_game(starter.pro_team_id, week=week, nfl=names.nfl))
+        }
+        earlier = sorted({game.scoring_period for game in last_games.values()})
+        replaced = {
+            starter.player_id: quarterback
+            for starter in eligible
+            if starter.default_position_id == 1
+            and starter.player_id in last_games
+            and (
+                quarterback := replacement(
+                    starter, mates[starter.player_id], season=season, week=week
+                )
+            )
+            is not None
+        }
         # The whole pool rather than the clubs' ids: a club's skill group and
         # its opponents' defences, over every starter in doubt, run to hundreds
         # of ids, more than one filter header is known to carry.
-        league, reads = await asyncio.gather(
+        league, reads, histories = await asyncio.gather(
             read_league(espn, season=season, league_id=installation.league_id),
             asyncio.gather(
                 *(
@@ -1612,15 +1625,40 @@ def build_server(
                         scoring_period=then,
                         limit=None,
                         recent_results=FEWEST_RECENT_RESULTS,
+                        results_of=sorted(
+                            {
+                                game.game_id
+                                for (_, played), game in names.nfl.games.items()
+                                if played == then
+                            }
+                        ),
                         max_age=SEASON_MAX_AGE,
                     )
                     for then in earlier
+                )
+            ),
+            asyncio.gather(
+                *(
+                    passer_history(
+                        espn,
+                        player_id=quarterback.player_id,
+                        season=season,
+                        week=week,
+                        through=last_games[starter_id].scoring_period,
+                        max_age=SEASON_MAX_AGE,
+                    )
+                    for starter_id, quarterback in replaced.items()
                 )
             ),
         )
         past = {
             read.scoring_period: {player.player_id: player for player in read.players}
             for read in reads
+        }
+        known = {
+            quarterback.player_id: own
+            for quarterback, own in zip(replaced.values(), histories, strict=True)
+            if own is not None
         }
         rules = scoring(league.scoring_rules)
         for starter in eligible:
@@ -1639,6 +1677,7 @@ def build_server(
                 past=past,
                 rules=rules,
                 named=lambda player: _named_player(player, names),
+                histories=known,
             )
             if isinstance(found, str):
                 refused[starter.player_id] = found
@@ -3004,30 +3043,33 @@ def build_server(
         out, always for the league's current week, `week`, whatever `weeks`
         names. ESPN's figure replaces it when it lands. The first entry's
         `replacement` is the club-mate ESPN projects next highest, `named_by`
-        `projection`. With `basis` `model` a running back's, receiver's or
-        tight end's line is rebuilt from his club's lines and box score for
-        their last game and ESPN's lines for this week: he takes over the share
-        of the club's targets and carries ESPN has handed a promoted player, at
-        his own rates per touch, scored by this league's rules. With `basis`
-        `formula` the estimate comes from both players' projections for their
-        club's last game, for a quarterback, where that game shows the club no
-        passer line, or in a league scoring a stat the rebuilt line leaves out.
-        With `already promoted`
-        the starter missed that game and the replacement's figure for it,
-        moved by how much of the work he had in it and how he scored, is the
-        estimate. No estimate is below his figure now, which is ESPN's for the
-        branch in which the starter plays. Where ESPN promoted the replacement
-        named, its figure has landed from `low` to `high` eight times in ten,
-        measured on PPR scoring, which `formula` and `already promoted` were
-        fitted on too, so in another league those and every range are rougher.
+        `projection`. Every estimate is the replacement's line rebuilt on
+        ESPN's own arithmetic from his club's lines and box score for their
+        last game and ESPN's lines for this week, and scored by this league's
+        rules. With `basis` `rebuilt` the starter played that game: a running
+        back, receiver or tight end takes over the share of the club's targets
+        and carries ESPN hands a promoted player, at his own rates per touch,
+        and a quarterback takes the club's passing at the volume and rates
+        ESPN gives a promoted passer, from his own earlier starts where he has
+        any. With `already promoted` the starter missed that game, ESPN
+        promoted the replacement for it, and that promotion carries into this
+        week, moved by how the game went for him. No estimate is below his
+        figure now, which is ESPN's for the branch in which the starter plays.
+        Where ESPN promoted the replacement named, its figure has landed from
+        `low` to `high` eight times in ten, measured on PPR scoring, so in
+        another league every range is rougher.
         `doubt` is a sentence where ESPN may promote someone else instead, and
         then a second entry, `named_by` `last game`, may follow for the
         club-mate not ruled out who did more of the work in that game,
         estimated the same way: the first is the likelier, the second the
         fallback. `if_out_withheld` says why a player gets none:
-        kickers and defences get none, and nor does a player ESPN no longer
-        projects, since its figures for his club-mates are then its own. This
-        reads each club's last game week once.
+        kickers and defences get none, nor does a player ESPN no longer
+        projects, since its figures for his club-mates are then its own, nor
+        one whose club's last game shows no passer line, and a league scoring
+        a stat ESPN shows on the replacement's line that the rebuilt one
+        cannot carry gets none either. This reads each club's last game week
+        once, and a replacement quarterback's earlier seasons until it finds
+        his last start.
         """
         installation = read_installation()
         season = installation.season

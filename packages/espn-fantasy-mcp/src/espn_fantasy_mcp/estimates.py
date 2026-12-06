@@ -2,7 +2,8 @@
 scoring: how far a player's later projections move once it takes in a game it
 has not yet, and what it gives a starter's replacement once it rules him out."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections import defaultdict
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -14,15 +15,14 @@ from espn_fantasy import (
     Player,
     ScoringRule,
     StatLine,
+    stat_name,
 )
 from fantasy_engine import Position
 from fantasy_engine.backup_estimate import (
-    FORMULAS,
     THIN_SHARE,
     BackupEstimate,
-    already_promoted,
-    modelled,
-    promoted,
+    first_week,
+    later_week,
 )
 from fantasy_engine.projection_update import Stat, expected_moves
 from fantasy_engine.promoted_line import (
@@ -30,7 +30,14 @@ from fantasy_engine.promoted_line import (
     ClubWeek,
     Listed,
     Played,
+    later_line,
     promoted_line,
+)
+from fantasy_engine.promoted_passer import (
+    History,
+    later_figure,
+    league,
+    promoted_passer,
 )
 from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_engine.scoring import score
@@ -111,7 +118,10 @@ def weekly_move(
     )
 
 
-Basis = Literal["model", "formula", "already promoted"]
+Basis = Literal["rebuilt", "already promoted"]
+"""`rebuilt`: his line rebuilt on ESPN's arithmetic before it promotes him.
+`already promoted`: ESPN promoted him for the club's last game, and the
+estimate carries that promotion into the coming week."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +162,9 @@ def last_game(team_id: int, *, week: int, nfl: NflSeasonSchedule) -> NflGame | N
     return None
 
 
+ESTIMATED = frozenset((Position.QB, Position.RB, Position.WR, Position.TE))
+
+
 def withheld(
     starter: Player,
     mates: Sequence[Player],
@@ -164,7 +177,7 @@ def withheld(
     """Why `starter` gets no backup estimate for `week`, as far as that week
     shows, or nothing where he may get one. `mates` are the other players ESPN
     lists at his club and position."""
-    if POSITIONS.get(starter.default_position_id) not in FORMULAS:
+    if POSITIONS.get(starter.default_position_id) not in ESTIMATED:
         return "kickers and defences get no backup estimate"
     game = nfl.team_week(starter.pro_team_id, week).game
     if game is None:
@@ -191,8 +204,8 @@ def withheld(
     return None
 
 
-def _backup(
-    position: Position, mates: Sequence[Player], *, season: int, week: int
+def replacement(
+    starter: Player, mates: Sequence[Player], *, season: int, week: int
 ) -> Player | None:
     """The club-mate ESPN projects highest for `week`. ESPN carries no figure
     for most backup quarterbacks, so among those an undesignated one, then the
@@ -204,7 +217,7 @@ def _backup(
     ]
     if projected:
         return max(projected, key=lambda pair: pair[0])[1]
-    if position is not Position.QB:
+    if POSITIONS.get(starter.default_position_id) is not Position.QB:
         return None
     return max(
         mates,
@@ -218,6 +231,31 @@ def _backup(
 
 RULED_OUT = frozenset(("OUT", "INJURY_RESERVE", "SUSPENSION"))
 
+OFFENCE = (1, 2, 3, 4)
+"""The positions a club's week is rebuilt from: quarterbacks, running backs,
+receivers and tight ends."""
+
+
+def played_for(player: Player, *, season: int, week: int) -> int:
+    """The club `player` was on in `week`: his result's, which ESPN keeps even
+    for a week he sat, and his club today where it has none."""
+    result = player.weekly_result(season=season, scoring_period=week)
+    if result is not None and result.pro_team_id:
+        return result.pro_team_id
+    return player.pro_team_id
+
+
+def clubs_in(
+    players: Iterable[Player], *, season: int, week: int
+) -> dict[int, list[Player]]:
+    """Every club's quarterbacks, running backs, receivers and tight ends in
+    `week`, among `players` as read for that week."""
+    clubs: dict[int, list[Player]] = defaultdict(list)
+    for player in players:
+        if player.default_position_id in OFFENCE:
+            clubs[played_for(player, season=season, week=week)].append(player)
+    return dict(clubs)
+
 
 def _opportunities(position: Position, line: StatLine | None) -> float | None:
     """Carries and targets for a running back, targets for anyone else."""
@@ -226,61 +264,22 @@ def _opportunities(position: Position, line: StatLine | None) -> float | None:
     return line.targets + (line.carries if position is Position.RB else 0.0)
 
 
-def _worked(
-    position: Position,
-    players: Sequence[Player],
-    seen: Mapping[int, Player],
-    *,
-    season: int,
-    game: NflGame,
-) -> dict[int, float]:
-    """The opportunities each of `players` had in `game`, for those `seen`
-    carries a result from that game for."""
-    worked: dict[int, float] = {}
-    for player in players:
-        line = _game_result(player, seen, season=season, game=game)
-        if line is not None:
-            count = _opportunities(position, line)
-            if count is not None:
-                worked[player.player_id] = count
-    return worked
-
-
-def _game_result(
-    player: Player, seen: Mapping[int, Player], *, season: int, game: NflGame
-) -> StatLine | None:
-    """His result from `game`, and nothing where `seen` carries none from it,
-    which leaves out a player who played that week for another club."""
-    read = seen.get(player.player_id)
-    line = (
-        None
-        if read is None
-        else read.weekly_result(season=season, scoring_period=game.scoring_period)
-    )
+def _game_result(player: Player, *, season: int, game: NflGame) -> StatLine | None:
+    """His result from `game`, where he played in it."""
+    line = player.weekly_result(season=season, scoring_period=game.scoring_period)
     return line if line is not None and line.game_id == game.game_id else None
 
 
-def _planned(
-    position: Position,
-    players: Sequence[Player],
-    seen: Mapping[int, Player],
-    *,
-    season: int,
-    week: int,
+def _worked(
+    position: Position, players: Sequence[Player], *, season: int, game: NflGame
 ) -> dict[int, float]:
-    """The opportunities ESPN projected each of `players` it projected for
-    `week`."""
-    planned: dict[int, float] = {}
+    """The opportunities each of `players` had in `game`."""
+    worked: dict[int, float] = {}
     for player in players:
-        read = seen.get(player.player_id)
-        if _projected(read, season=season, week=week) is None or read is None:
-            continue
-        count = _opportunities(
-            position, read.pregame_projection(season=season, scoring_period=week)
-        )
+        count = _opportunities(position, _game_result(player, season=season, game=game))
         if count is not None:
-            planned[player.player_id] = count
-    return planned
+            worked[player.player_id] = count
+    return worked
 
 
 def _part(player_id: int, counts: Mapping[int, float]) -> float | None:
@@ -288,7 +287,9 @@ def _part(player_id: int, counts: Mapping[int, float]) -> float | None:
     return counts.get(player_id, 0.0) / total if total > 0 else None
 
 
-def _listed(players: Sequence[Player], *, season: int, week: int) -> dict[int, Listed]:
+def club_lines(
+    players: Iterable[Player], *, season: int, week: int
+) -> dict[int, Listed]:
     """The lines ESPN projects `players` for in `week`, among those it projects
     at all."""
     listed: dict[int, Listed] = {}
@@ -304,6 +305,22 @@ def _listed(players: Sequence[Player], *, season: int, week: int) -> dict[int, L
     return listed
 
 
+def _box_score(
+    players: Iterable[Player], *, season: int, game: NflGame
+) -> dict[int, Played]:
+    """What each of `players` who played in `game` did in it."""
+    played: dict[int, Played] = {}
+    for player in players:
+        result = _game_result(player, season=season, game=game)
+        if result is not None and result.components:
+            played[player.player_id] = Played(
+                targets=result.targets or 0.0,
+                carries=result.carries or 0.0,
+                attempts=result.components.get(ATTEMPTS, 0.0),
+            )
+    return played
+
+
 def _allowed(defence: Player | None, *, season: int, week: int) -> float | None:
     """What ESPN projects `defence` to allow in `week`."""
     line = (
@@ -312,83 +329,6 @@ def _allowed(defence: Player | None, *, season: int, week: int) -> float | None:
         else defence.pregame_projection(season=season, scoring_period=week)
     )
     return None if line is None else line.components.get(POINTS_ALLOWED)
-
-
-def _modelled(
-    position: Position,
-    starter: Player,
-    replacement: Player,
-    *,
-    club: Sequence[Player],
-    defences: Mapping[int, Player],
-    seen: Mapping[int, Player],
-    game: NflGame,
-    season: int,
-    week: int,
-    nfl: NflSeasonSchedule,
-    rules: Mapping[int, Rule],
-) -> BackupEstimate | None:
-    """The replacement's figure from his line rebuilt on ESPN's arithmetic, or
-    nothing where it cannot be rebuilt or the league scores a stat on his line
-    the rebuilt one leaves out."""
-    coming_game = nfl.team_week(starter.pro_team_id, week).game
-    if coming_game is None:
-        return None
-    then = game.scoring_period
-    then_defence = defences.get(game.opponent_of(starter.pro_team_id))
-    last = ClubWeek(
-        listed=_listed(
-            [seen[player.player_id] for player in club if player.player_id in seen],
-            season=season,
-            week=then,
-        ),
-        points_allowed=_allowed(
-            None if then_defence is None else seen.get(then_defence.player_id),
-            season=season,
-            week=then,
-        ),
-    )
-    coming = ClubWeek(
-        listed=_listed(club, season=season, week=week),
-        points_allowed=_allowed(
-            defences.get(coming_game.opponent_of(starter.pro_team_id)),
-            season=season,
-            week=week,
-        ),
-    )
-    played: dict[int, Played] = {}
-    for player in club:
-        result = _game_result(player, seen, season=season, game=game)
-        if result is not None and result.components:
-            played[player.player_id] = Played(
-                targets=result.targets or 0.0,
-                carries=result.carries or 0.0,
-                attempts=result.components.get(ATTEMPTS, 0.0),
-            )
-    line = promoted_line(
-        position,
-        starter=starter.player_id,
-        named=replacement.player_id,
-        last=last,
-        game=played,
-        coming=coming,
-    )
-    if line is None:
-        return None
-    ids = (
-        replacement.default_position_id,
-        LINEUP_SLOTS[replacement.default_position_id],
-    )
-    shown = replacement.pregame_projection(season=season, scoring_period=week)
-    if shown is None and (then_read := seen.get(replacement.player_id)) is not None:
-        shown = then_read.pregame_projection(season=season, scoring_period=then)
-    if shown is not None and any(
-        score({stat: value}, rules, position_ids=ids)
-        for stat, value in shown.components.items()
-        if stat not in line
-    ):
-        return None
-    return modelled(position, score(line, rules, position_ids=ids))
 
 
 def backup_estimate(
@@ -403,6 +343,7 @@ def backup_estimate(
     past: Mapping[int, Mapping[int, Player]],
     rules: Mapping[int, Rule],
     named: Callable[[Player], NamedPlayer],
+    histories: Mapping[int, History] | None = None,
 ) -> tuple[OutEstimate, ...] | str:
     """What ESPN can be expected to project the club-mate who replaces
     `starter` in `week` if it rules him out, for a starter `withheld` lets
@@ -410,41 +351,79 @@ def backup_estimate(
     a running back's thin share doubts him, the club-mate who did more of the
     work in their last game. `club` is every quarterback, running back,
     receiver and tight end ESPN lists at his club in `week`, `defences` each
-    NFL team's defence, and `past` holds the weeks of the clubs' last games,
-    read for the club and its opponents' defences, by week and player."""
+    NFL team's defence, `past` holds the weeks of the clubs' last games, read
+    whole, by week and player, and `histories` a replacement quarterback's own
+    history where he has one."""
     position = POSITIONS[starter.default_position_id]
-    backup = _backup(position, mates, season=season, week=week)
+    backup = replacement(starter, mates, season=season, week=week)
     if backup is None:
         return (
             f"ESPN projects no other {POSITION_NAMES[starter.default_position_id]}"
             f" on his club in week {week}"
         )
     game = last_game(starter.pro_team_id, week=week, nfl=nfl)
-    if game is None:
+    coming_game = nfl.team_week(starter.pro_team_id, week).game
+    if game is None or coming_game is None:
         return f"his club has no game before week {week} to estimate from"
     then = game.scoring_period
     seen = past.get(then, {})
-    group = [starter, *mates]
-    worked = _worked(position, group, seen, season=season, game=game)
-    starter_then = _projected(seen.get(starter.player_id), season=season, week=then)
-    backup_then = _projected(seen.get(backup.player_id), season=season, week=then)
+    clubs = clubs_in(seen.values(), season=season, week=then)
+    then_club = clubs.get(starter.pro_team_id, [])
+    then_defence = defences.get(game.opponent_of(starter.pro_team_id))
+    last = ClubWeek(
+        listed=club_lines(then_club, season=season, week=then),
+        points_allowed=_allowed(
+            None if then_defence is None else seen.get(then_defence.player_id),
+            season=season,
+            week=then,
+        ),
+    )
+    coming = ClubWeek(
+        listed=club_lines(club, season=season, week=week),
+        points_allowed=_allowed(
+            defences.get(coming_game.opponent_of(starter.pro_team_id)),
+            season=season,
+            week=week,
+        ),
+    )
+    played = _box_score(then_club, season=season, game=game)
+
+    def points(player: Player) -> Callable[[Mapping[int, float]], float]:
+        ids = (player.default_position_id, LINEUP_SLOTS[player.default_position_id])
+        return lambda stats: score(stats, rules, position_ids=ids)
+
+    def scored(player: Player, line: Mapping[int, float]) -> float | str:
+        """The rebuilt line in this league's scoring, or why it cannot stand
+        for him: the league scores a stat his line shows that it leaves out."""
+        shown = player.pregame_projection(season=season, scoring_period=week)
+        if shown is None and (then_read := seen.get(player.player_id)) is not None:
+            shown = then_read.pregame_projection(season=season, scoring_period=then)
+        missing = sorted(
+            stat
+            for stat, value in ({} if shown is None else shown.components).items()
+            if stat not in line and points(player)({stat: value})
+        )
+        if missing:
+            names = ", ".join(stat_name(stat) for stat in missing)
+            return (
+                f"this league scores {names}, which ESPN shows on {player.name}'s "
+                "line and his rebuilt line cannot carry"
+            )
+        return points(player)(line)
 
     def estimate(
-        replacement: Player,
-        found: BackupEstimate,
-        basis: Basis,
-        doubt: str | None = None,
+        player: Player, found: BackupEstimate, basis: Basis, doubt: str | None = None
     ) -> OutEstimate:
         # ESPN raises the player it promotes, so his figure for the branch in
         # which the starter plays is a floor.
-        now = _projected(replacement, season=season, week=week)
+        now = _projected(player, season=season, week=week)
         if now is not None and now > found.estimate:
             found = BackupEstimate(estimate=now, low=now, high=max(found.high, now))
         return OutEstimate(
             week=week,
             starter=named(starter),
-            replacement=named(replacement),
-            named_by="projection" if replacement is backup else "last game",
+            replacement=named(player),
+            named_by="projection" if player is backup else "last game",
             estimate=found.estimate,
             low=found.low,
             high=found.high,
@@ -452,64 +431,84 @@ def backup_estimate(
             doubt=doubt,
         )
 
-    if starter_then is None:
-        if backup_then is None:
+    unsplit = (
+        f"his club's lines for its week {then} game show no passer line, without "
+        "which its touchdowns cannot be split"
+    )
+    if _projected(seen.get(starter.player_id), season=season, week=then) is None:
+        then_backup = seen.get(backup.player_id)
+        if _projected(then_backup, season=season, week=then) is None:
             return (
                 f"ESPN projected neither him nor {backup.name} for their club's "
                 f"game in week {then}"
             )
-        worked_share = _part(backup.player_id, worked)
-        planned_share = _part(
-            backup.player_id,
-            _planned(position, group, seen, season=season, week=then),
-        )
-        result = _game_result(backup, seen, season=season, game=game)
-        return (
-            estimate(
-                backup,
-                already_promoted(
-                    position,
-                    backup=backup_then,
-                    share_gap=None
-                    if worked_share is None or planned_share is None
-                    else worked_share - planned_share,
-                    points_gap=None
-                    if result is None or result.points is None
-                    else result.points - backup_then,
-                ),
-                "already promoted",
-            ),
-        )
+        if position is Position.QB:
+            assert then_backup is not None
+            projected = then_backup.pregame_projection(
+                season=season, scoring_period=then
+            )
+            result = _game_result(then_backup, season=season, game=game)
+            figure: float | str = later_figure(
+                projected={} if projected is None else projected.components,
+                result={} if result is None else result.components,
+                points=points(backup),
+            )
+        else:
+            line = later_line(
+                position, named=backup.player_id, last=last, game=played, coming=coming
+            )
+            figure = unsplit if line is None else scored(backup, line)
+        if isinstance(figure, str):
+            return figure
+        return (estimate(backup, later_week(position, figure), "already promoted"),)
 
-    def first(
-        replacement: Player,
-    ) -> tuple[BackupEstimate, Literal["model", "formula"]]:
-        rebuilt = _modelled(
-            position,
-            starter,
-            replacement,
-            club=club,
-            defences=defences,
-            seen=seen,
-            game=game,
-            season=season,
-            week=week,
-            nfl=nfl,
-            rules=rules,
-        )
-        if rebuilt is not None:
-            return rebuilt, "model"
-        then_figure = _projected(
-            seen.get(replacement.player_id), season=season, week=then
-        )
-        return promoted(
-            position, starter=starter_then, backup=then_figure or 0.0
-        ), "formula"
+    def first(player: Player) -> BackupEstimate | str:
+        if position is Position.QB:
+            week_league = league(
+                club_lines(players, season=season, week=then)
+                for players in clubs.values()
+            )
+            line = (
+                None
+                if week_league is None
+                else promoted_passer(
+                    starter=starter.player_id,
+                    named=player.player_id,
+                    last=last,
+                    coming=coming,
+                    league=week_league,
+                    history=(histories or {}).get(player.player_id),
+                )
+            )
+            why = (
+                f"ESPN's lines show no passer line for {starter.name} for his club's "
+                f"week {then} game or this week"
+            )
+        else:
+            line = promoted_line(
+                position,
+                starter=starter.player_id,
+                named=player.player_id,
+                last=last,
+                game=played,
+                coming=coming,
+            )
+            why = unsplit
+        figure = why if line is None else scored(player, line)
+        return figure if isinstance(figure, str) else first_week(position, figure)
 
-    found, basis = first(backup)
+    found = first(backup)
+    if isinstance(found, str):
+        return found
+    group = [
+        player
+        for player in then_club
+        if player.default_position_id == starter.default_position_id
+    ]
+    worked = _worked(position, group, season=season, game=game)
     share = _part(backup.player_id, worked) if position is Position.RB else None
     if share is None or share > THIN_SHARE:
-        return (estimate(backup, found, basis),)
+        return (estimate(backup, found, "rebuilt"),)
     doubt = (
         f"{backup.name} had {share:.0%} of the club's running back carries and "
         f"targets in week {then}; at {THIN_SHARE:.0%} or less, ESPN promoted "
@@ -527,5 +526,11 @@ def backup_estimate(
     if busiest is None or worked.get(busiest.player_id, 0.0) <= worked.get(
         backup.player_id, 0.0
     ):
-        return (estimate(backup, found, basis, doubt),)
-    return (estimate(backup, found, basis, doubt), estimate(busiest, *first(busiest)))
+        return (estimate(backup, found, "rebuilt", doubt),)
+    second = first(busiest)
+    if isinstance(second, str):
+        return (estimate(backup, found, "rebuilt", doubt),)
+    return (
+        estimate(backup, found, "rebuilt", doubt),
+        estimate(busiest, second, "rebuilt"),
+    )
