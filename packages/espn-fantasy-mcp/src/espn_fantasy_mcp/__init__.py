@@ -399,7 +399,6 @@ class RecordingGap:
 class ProjectionHistory:
     recorded_since: datetime | None
     last_polled: datetime | None
-    statuses_since: datetime | None
     gaps: tuple[RecordingGap, ...]
     players: tuple[PlayerHistory, ...]
 
@@ -445,18 +444,19 @@ def _player_history(
     rules: Mapping[int, Rule],
 ) -> PlayerHistory:
     mine = [detail for detail in details if detail.player_id == player_id]
+    # The part converted from the standalone recorder kept no positions.
+    first_position = next(
+        (detail.position_id for detail in mine if detail.position_id is not None), None
+    )
 
     def position_ids(attempt_id: int) -> tuple[int, ...]:
         # The position the record held for him when the projection was seen,
-        # for the league's rules that score a position apart, or else the first
-        # it held: the part converted from the standalone recorder kept none.
-        # The search needs `details` oldest first.
+        # or else the first it held, for the league's rules that score a
+        # position apart. The search needs `details` oldest first.
         then = bisect_right(mine, attempt_id, key=lambda detail: detail.attempt_id)
         position_id = mine[then - 1].position_id if then else None
         if position_id is None:
-            position_id = next(
-                (d.position_id for d in mine if d.position_id is not None), None
-            )
+            position_id = first_position
         if position_id is None:
             return ()
         return (position_id, LINEUP_SLOTS.get(position_id, position_id))
@@ -482,8 +482,7 @@ def _player_history(
         else sorted(set(weeks))
     )
     statuses: dict[datetime, str | None] = {}
-    # An unseen player compares as carrying no designation.
-    last: str | None = None
+    last: str | None | Literal["unseen"] = "unseen"
     for detail in mine:
         if detail.injury_status != last:
             statuses[_polled(detail.seen_at)] = detail.injury_status
@@ -3173,8 +3172,8 @@ def build_server(
         figure, which it has left unchanged for weeks at a time, and not the
         rest-of-season value `espn_get_projections` works out. A null figure
         is ESPN withdrawing the projection, which counts as zero. `statuses`
-        maps each change of ESPN's injury designation to the new one, null
-        where it carries none.
+        maps the first designation the recorder saw and each change after it
+        to the designation from then on, null where ESPN carries none.
 
         Each figure is the projected stat line ESPN publishes, which is the
         same in every league, scored by this league's rules with the position
@@ -3196,9 +3195,6 @@ def build_server(
         an id ESPN does not know looks like. `recorded_since` is the
         first poll this season and `last_polled` the latest. Nothing outside
         them was observed, and both are null before the recorder has polled.
-        `statuses_since` is when the record began keeping designations, which
-        can be later than `recorded_since`: a designation first shown then was
-        already in place rather than new.
         """
         installation = read_installation()
         season = installation.season
@@ -3207,14 +3203,12 @@ def build_server(
         gaps: tuple[tuple[float, float], ...] = ()
         changes: tuple[ProjectionChange, ...] = ()
         details: tuple[PlayerChange, ...] = ()
-        statuses_since: float | None = None
         if history_path().exists():
             with closing(open_history(readonly=True)) as history:
                 polled = history.read_between(source=TEMPLATE, season=season)
                 gaps = history.gaps(source=TEMPLATE, season=season, longer_than=GAP)
                 changes = history.projection_changes(season=season, player_ids=ids)
                 details = history.player_changes(season=season, player_ids=ids)
-                statuses_since = history.details_since(season=season)
         league = await read_league(
             espn, season=season, league_id=installation.league_id
         )
@@ -3257,7 +3251,6 @@ def build_server(
         return ProjectionHistory(
             recorded_since=None if polled is None else _polled(polled[0]),
             last_polled=None if polled is None else _polled(polled[1]),
-            statuses_since=None if statuses_since is None else _polled(statuses_since),
             gaps=tuple(
                 RecordingGap(_polled(start), _polled(end))
                 for start, end in gaps

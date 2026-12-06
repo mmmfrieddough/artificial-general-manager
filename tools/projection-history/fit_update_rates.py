@@ -15,7 +15,6 @@ import statistics
 import sys
 from pathlib import Path
 from types import ModuleType
-from typing import Any
 
 HERE = Path(__file__).parent
 
@@ -57,12 +56,10 @@ type Sample = tuple[int, int, dict[str, float], dict[str, float]]
 """Week, position, each stat's surprise, and each stat's move."""
 
 
-def samples(
-    database: str, season: int, week: int, current: int, rules: dict[int, Any]
-) -> list[Sample]:
+def samples(database: str, season: int, week: int, current: int) -> list[Sample]:
     games = backtest.fixtures(season, week)
     players = backtest.played(season, week, current)
-    log = backtest.Log(database, season, week, rules)
+    log = backtest.Log(database, season, week)
     ends = {team: g.end for g in games if g.end for team in g.teams}
     settled = max(ends.values()) + SETTLED_AFTER
     out = []
@@ -111,10 +108,7 @@ def main() -> None:
     args = parser.parse_args()
     current = backtest.fetch(backtest.GAME)["currentSeason"]
     season, now = current["id"], current["currentScoringPeriod"]["id"]
-    rules = backtest.template_rules(season)
-    data = [
-        d for w in args.weeks for d in samples(args.database, season, w, now, rules)
-    ]
+    data = [d for w in args.weeks for d in samples(args.database, season, w, now)]
     print(f"{len(data)} players over weeks {', '.join(map(str, args.weeks))}\n")
     rates = fit(data)
     print("RATES = {")

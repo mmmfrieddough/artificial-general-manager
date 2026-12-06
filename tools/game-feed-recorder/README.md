@@ -3,7 +3,7 @@
 Keeps every version of each played game's public data: ESPN's game feed (the
 game summary with its drive chart, play-by-play and box score) and nflverse's
 play by play. A game's data is revised after it ends, mostly in ESPN's
-Wednesday batch, and the projection recorder shows when ESPN's projections
+Wednesday batch, and an installation's history shows when ESPN's projections
 took in each game. Recording both lets one compare a projection pass with the
 public data as it stood at that moment, rather than with the final version
 read weeks later. It supplies evidence for how ESPN's projections take in a

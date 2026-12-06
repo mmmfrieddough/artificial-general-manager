@@ -145,8 +145,6 @@ def test_reads_each_players_changes_in_the_order_they_came(tmp_path: Path) -> No
     assert log.read_between(source=TEMPLATE, season=2026) == (1.0, 2.0)
     assert log.read_between(source=TEMPLATE, season=2024) is None
     assert log.read_between(source="other", season=2026) is None
-    assert log.details_since(season=2026) == 1.0
-    assert log.details_since(season=2024) is None
     log.record_attempt(
         source=TEMPLATE, started_at=500, finished_at=500, outcome="failed"
     )

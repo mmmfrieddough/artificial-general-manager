@@ -1,6 +1,6 @@
-"""The conversion losing or misdating a change, keeping one twice where the
-installation's own reads begin, or writing a file the history cannot read, none
-of which anything would notice once the standalone recorder had stopped."""
+"""The conversion losing or misdating a change, or writing a file the history
+cannot read, which a development installation started from the converted record
+would show as history ESPN never had."""
 
 import importlib.util
 import sqlite3
@@ -16,13 +16,11 @@ from fantasy_state import (
     SEASON,
     TEMPLATE,
     WEEK,
-    Fact,
     PlayerChange,
     ProjectionChange,
     SourceState,
     open_history_store,
 )
-from fantasy_state.history import TABLES
 
 CONVERT = Path(__file__).parent.parent / "tools" / "projection-history" / "convert.py"
 YEAR = 2026
@@ -91,21 +89,8 @@ def standalone(path: Path) -> Path:
     return path
 
 
-def installation(path: Path, *attempts: tuple[float, list[Fact]]) -> Path:
-    history = open_history_store(path)
-    for at, facts in attempts:
-        history.record_attempt(
-            source=TEMPLATE,
-            started_at=at,
-            finished_at=at + 1,
-            outcome="read" if facts else "failed",
-            failure=None if facts else "transport",
-            season=YEAR if facts else None,
-            scope={"first_week": 13} if facts else None,
-            entries=len(facts) if facts else None,
-            facts=facts,
-        )
-    history.close()
+def schema(path: Path) -> Path:
+    open_history_store(path).close()
     return path
 
 
@@ -114,30 +99,13 @@ def rows(path: Path, sql: str) -> list[tuple[Any, ...]]:
         return connection.execute(sql).fetchall()
 
 
-def test_the_record_and_the_installations_reads_become_one_history(
+def test_the_record_becomes_a_history_of_its_changes(
     convert: ModuleType, tmp_path: Path
 ) -> None:
-    live = installation(
-        tmp_path / "history.sqlite3",
-        (
-            2000.0,
-            [
-                # The same line the record last kept, which is no change.
-                Fact("projections", (YEAR, 10, WEEK, 4), ('{"53":3.0}',)),
-                Fact("projections", (YEAR, 11, WEEK, 3), ('{"53":2.5}',)),
-                Fact("players", (YEAR, 10), ("Player 10", 7, 2, "[2]", "OUT", None)),
-                # Read with no season or rest-of-season line, which this read
-                # kept no row for, though the record last held one of each.
-                Fact("players", (YEAR, 11), ("Player 11", 23, 3, "[4]", None, None)),
-                Fact("ownership", (YEAR, 10), ('{"percentOwned":50.0}',)),
-            ],
-        ),
-        (2300.0, []),
-    )
+    history = schema(tmp_path / "history.sqlite3")
     out = tmp_path / "converted.sqlite3"
 
-    convert.record(standalone(tmp_path / "record.sqlite3"), live, out, everything=False)
-    convert.append(out, live)
+    convert.convert(standalone(tmp_path / "record.sqlite3"), history, out)
 
     assert rows(
         out, "SELECT id, started_at, finished_at, scope, entries, changed FROM attempts"
@@ -146,13 +114,11 @@ def test_the_record_and_the_installations_reads_become_one_history(
         (2, 1300.0, 1302.0, '{"first_week": 3}', 901, 4),
         (3, 1600.0, 1600.0, '{"first_week": 3}', 902, 0),
         (4, 1600.4, 1600.4, '{"first_week": 3}', 902, 2),
-        (5, 2000.0, 2001.0, '{"first_week": 13}', 5, 6),
-        (6, 2300.0, 2301.0, None, None, 0),
     ]
-    assert rows(out, "PRAGMA user_version") == rows(live, "PRAGMA user_version")
-    history = open_history_store(out, readonly=True)
+    assert rows(out, "PRAGMA user_version") == rows(history, "PRAGMA user_version")
+    converted = open_history_store(out, readonly=True)
     assert sorted(
-        history.projection_changes(season=YEAR, player_ids=[10, 11]),
+        converted.projection_changes(season=YEAR, player_ids=[10, 11]),
         key=lambda change: (change.attempt_id, change.player_id, change.split),
     ) == [
         ProjectionChange(10, WEEK, 3, 1, 1001.5, {53: 4.0}),
@@ -161,43 +127,31 @@ def test_the_record_and_the_installations_reads_become_one_history(
         ProjectionChange(10, WEEK, 3, 2, 1302.0, None),
         ProjectionChange(10, WEEK, 4, 2, 1302.0, {53: 3.0}),
         ProjectionChange(11, WEEK, 3, 4, 1600.4, {53: 2.0}),
-        ProjectionChange(11, REST_OF_SEASON, None, 5, 2001.0, None),
-        ProjectionChange(11, SEASON, None, 5, 2001.0, None),
-        ProjectionChange(11, WEEK, 3, 5, 2001.0, {53: 2.5}),
     ]
     # Nothing about a player is kept before the record kept statuses, since a
     # status unrecorded then is unknown rather than none.
-    assert history.player_changes(season=YEAR, player_ids=[10, 11]) == (
+    assert converted.player_changes(season=YEAR, player_ids=[10, 11]) == (
         PlayerChange(10, 2, 1302.0, None, "OUT"),
         PlayerChange(11, 2, 1302.0, None, None),
         PlayerChange(11, 4, 1600.4, None, None),
-        PlayerChange(10, 5, 2001.0, 2, "OUT"),
-        PlayerChange(11, 5, 2001.0, 3, None),
     )
     assert rows(out, "SELECT player_id, pro_team_id FROM players") == [
         (10, 7),
         (11, 22),
         (11, 23),
-        (10, 7),
-        (11, 23),
     ]
-    assert history.sources() == (SourceState(TEMPLATE, 1001.5, 2301.0, 2001.0),)
-    history.close()
+    assert converted.sources() == (SourceState(TEMPLATE, 1001.5, 1600.4, 1600.4),)
+    converted.close()
 
 
-def test_the_installations_reads_cannot_go_before_the_record(
+def test_a_file_that_is_no_history_is_refused(
     convert: ModuleType, tmp_path: Path
 ) -> None:
-    live = installation(
-        tmp_path / "history.sqlite3",
-        (1500.0, [Fact("projections", (YEAR, 10, WEEK, 3), ('{"53":1.0}',))]),
-    )
-    out = tmp_path / "converted.sqlite3"
-    convert.record(standalone(tmp_path / "record.sqlite3"), live, out, everything=True)
+    other = tmp_path / "other.sqlite3"
+    with closing(sqlite3.connect(other)) as connection:
+        connection.execute("CREATE TABLE attempts (id INTEGER PRIMARY KEY)")
 
-    with pytest.raises(SystemExit, match="starts before"):
-        convert.append(out, live)
-
-
-def test_the_converter_writes_the_historys_own_layout(convert: ModuleType) -> None:
-    assert convert.TABLES == TABLES
+    with pytest.raises(SystemExit, match="no players, projections"):
+        convert.convert(
+            standalone(tmp_path / "record.sqlite3"), other, tmp_path / "out.sqlite3"
+        )

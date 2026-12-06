@@ -2578,8 +2578,8 @@ projections:
   this record's `appliedTotal`.
 
 Wherever two of them read the same player at the same time they served the same
-figure. The owner's projection recorder, polling every five minutes since
-September 27, reads weekly projections and the rest-of-season record but not
+figure. The owner's projection recorder, polling every five minutes from
+September 27, read weekly projections and the rest-of-season record but not
 this one.
 
 Jahmyr Gibbs's, read from the template on September 29 with its 45 stat
@@ -2634,7 +2634,8 @@ read on September 29:
   six were read in the 15 minutes before week 1 kickoffs. A questionable player
   keeps his full points. The host reads only when the agent does, so a status
   that changed after the last read is missed; the projection recorder's status
-  log, from October 3, reads every five minutes.
+  log, from October 3, read every five minutes, as an installation's history
+  now does.
 - A week already played stays in at its projection, not its result, until the
   window moves past it.
 - Before the season the record is the projection guide's line: on September 9

@@ -31,9 +31,6 @@ UA = (
     "(KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36"
 )
 
-SLOTS = {1: 0, 2: 2, 3: 4, 4: 6, 5: 17, 16: 16}
-"""Each position's lineup slot, the other id a scoring override may name it by."""
-
 SUMMARY = (
     "https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event={event}"
 )
@@ -217,7 +214,7 @@ class Log:
     dated by the read that first saw it."""
 
     def __init__(
-        self, path: str, season: int, week: int, rules: dict[int, Any]
+        self, path: str, season: int, week: int, rules: dict[int, Any] | None = None
     ) -> None:
         self._rows: dict[tuple[int, int], list[tuple[float, Any]]] = defaultdict(list)
         with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as connection:
@@ -262,7 +259,8 @@ class Log:
 
     def coming_points(self, player: int, when: float, position: int) -> float | None:
         """The first coming week's projection, scored as the template scores
-        it."""
+        it, which needs the `rules` the log was made with. The template keys
+        each override by a position id, which is also that slot's."""
         for week in self.weeks:
             stats = self.at(week, player, when)
             if stats:
@@ -270,7 +268,7 @@ class Log:
                     scoring.score(
                         {int(stat): value for stat, value in stats.items()},
                         self.rules,
-                        position_ids=(position, SLOTS.get(position, position)),
+                        position_ids=(position,),
                     )
                 )
         return None
