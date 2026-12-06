@@ -1,33 +1,6 @@
 # Projection history tools
 
-Tools for an installation's projection history (`history.sqlite3`, ADR 0114): the conversion of the standalone projection recorder's record into its format, and two analyses of how ESPN's projections move after a game. Python standard library only.
-
-## The standalone record, converted
-
-The standalone projection recorder kept ESPN's projections from September 27, 2026 until its record was converted into an installation's history, after which it stopped. `convert.py` converts that record into a new file in the history's format, taking the schema of an existing history file:
-
-```bash
-python3 convert.py projections.sqlite3 history.sqlite3 converted.sqlite3
-```
-
-What it carries:
-
-- each poll as a template read, dated by its start and end, with the first week it read as its scope and the players it read as its entries;
-- each projection change under its week, the season (`-1` in the standalone record) or the rest of the season (`0`), with its stat line exactly as kept, and a withdrawn projection as none;
-- from October 3, when the record began keeping injury statuses, each player's status and the NFL team kept beside his latest projection change. A status unrecorded before then is unknown rather than none, so nothing about players is kept earlier.
-
-Left out are the points, which the stat lines determine; the opponent ratings, which rebuild from ESPN's weekly results (`docs/research/espn-read-capability-matrix.md` §11.3); the first hours' 646 rows holding points without a stat line; and what the record never kept: names, positions, eligible slots, news times, ownership and failed reads.
-
-### A long record for a development installation
-
-The converted record is public ESPN data and nothing from an installation, and a copy is kept at `${XDG_DATA_HOME:-$HOME/.local/share}/agm/history-seed.sqlite3`. With the development installation stopped, a checkout starts from it with:
-
-```bash
-rm -f .run/state/history.sqlite3 .run/state/history.sqlite3-wal .run/state/history.sqlite3-shm
-sqlite3 .run/state/history.sqlite3 ".restore ${XDG_DATA_HOME:-$HOME/.local/share}/agm/history-seed.sqlite3"
-```
-
-Its recorder then carries on as an installation does after downtime, and its first read keeps the player details and ownership the record lacks.
+Two analyses of how ESPN's projections move after a game, run over an installation's projection history (`history.sqlite3`, ADR 0114). Python standard library only.
 
 ## Whether a projection has absorbed its game
 
