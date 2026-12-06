@@ -249,8 +249,10 @@ Responsibilities:
   setting, current league-wide order, post-claim position, and computable need
   signals for the teams that can take a player before a claim executes;
 - the backup estimate: the figure ESPN can be expected to give a starter's
-  likely replacement if he is ruled out, from both players' projections for
-  their club's last game, with a range, which the projections tool
+  likely replacement if he is ruled out, rebuilt on ESPN's projection
+  arithmetic from the club's lines for its last game and the coming week, or
+  for a quarterback from both players' projections for that game, with a
+  range, which the projections tool
   reports beside the existing estimate of a pending update, and which the
   players list gives for each backup behind a starter in doubt (ADR 0106);
 - claim building for `acquisition`: the ordered claim list for the next

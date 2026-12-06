@@ -4,10 +4,11 @@ once it rules a starter out.
 Until it rules on a starter who may sit, ESPN keeps his backup at a
 backup-role figure, so none of its figures covers the week in which he sits.
 These numbers estimate the figure ESPN gives the club-mate it promotes once it
-does, never what that player will score. They were fitted on ESPN's final
-pregame PPR projections for 2018 to 2025, from the starter's and backup's
-figures for their club's game before the absence, so a league scored
-differently gets a rougher estimate.
+does, never what that player will score. A running back's, receiver's or tight
+end's first week comes from his line rebuilt on ESPN's arithmetic. The
+formulas here were fitted on ESPN's final pregame PPR projections for 2018 to
+2025, from the starter's and backup's figures for their club's game before the
+absence, so a league scored differently gets a rougher estimate from them.
 """
 
 from collections.abc import Mapping
@@ -75,7 +76,7 @@ USAGE: Mapping[Position, Usage] = {
     Position.WR: Usage(intercept=-0.50, share=3.36, points=0.095),
     Position.TE: Usage(intercept=0.07, share=0.97, points=0.120),
 }
-"""A quarterback's game moves nothing measurable."""
+"""A quarterback's later week stays at his promoted figure."""
 
 USAGE_RANGES: Mapping[Position, tuple[float, float]] = {
     Position.RB: (-2.0, 1.7),
@@ -83,6 +84,14 @@ USAGE_RANGES: Mapping[Position, tuple[float, float]] = {
     Position.TE: (-1.8, 1.5),
 }
 """The same as `REPEAT_RANGES`, around the figure `USAGE` has moved."""
+
+MODEL_RANGES: Mapping[Position, tuple[float, float]] = {
+    Position.RB: (-2.68, 1.98),
+    Position.WR: (-1.52, 1.51),
+    Position.TE: (-1.09, 1.18),
+}
+"""The same as `RANGES`, around the rebuilt line, from ESPN's 2018 to 2022
+promotions with each season's estimates made on the other four's stand-ins."""
 
 THIN_SHARE = 0.24
 """A running back number two's share of his club's backs' carries and targets
@@ -113,6 +122,12 @@ def promoted(position: Position, *, starter: float, backup: float) -> BackupEsti
         formula.intercept + formula.starter * starter + formula.backup * backup,
         RANGES,
     )
+
+
+def modelled(position: Position, estimate: float) -> BackupEstimate:
+    """The figure ESPN can be expected to give the backup, from his line
+    rebuilt on its arithmetic and scored by the league's rules."""
+    return _around(position, estimate, MODEL_RANGES)
 
 
 def already_promoted(

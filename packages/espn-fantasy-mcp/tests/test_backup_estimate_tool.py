@@ -10,6 +10,8 @@ from typing import Any
 import anyio
 import httpx
 import pytest
+from fantasy_engine import Position
+from fantasy_engine.promoted_line import ClubWeek, Listed, Played, promoted_line
 from fantasy_state import SqliteReadCache
 from mcp.types import CallToolResult
 from synthetic import (
@@ -512,3 +514,196 @@ def test_the_backups_behind_starters_in_doubt_are_for_the_current_week_alone() -
     )
 
     assert f"week {WEEK}" in refused
+
+
+PASSER, RECEIVER, KANSAS_CITY_DEFENCE = 6, 7, 16
+DEFENCE_POSITION = 16
+PPR = [
+    {"statId": stat, "points": points, "isReverseItem": False, "pointsOverrides": {}}
+    for stat, points in ((24, 0.1), (25, 6.0), (42, 0.1), (43, 6.0), (53, 1.0))
+]
+DESIGNED = 23.7
+"""Detroit's designed rushes, of which its backs hold 61, 22 and 3 percent and
+its passer the remaining 14, his scrambles the rest of his carries."""
+
+
+def carrying(carries: float, targets: float) -> dict[int, float]:
+    """A line gaining 4.5 a carry and scoring 0.04 a carry, and catching,
+    gaining and scoring at the club's rates per target."""
+    return {
+        23: carries,
+        24: 4.5 * carries,
+        25: 0.04 * carries,
+        58: targets,
+        53: targets * 23 / 35,
+        42: targets * 7.0,
+        43: targets * 0.04,
+    }
+
+
+CLUB_LINES: dict[int, dict[int, float]] = {
+    PASSER: {
+        0: 35.0,
+        1: 23.0,
+        3: 245.0,
+        4: 1.4,
+        64: 2.0,
+        **carrying(0.14 * DESIGNED + 0.04 * 37, 0.0),
+    },
+    STARTER: carrying(0.61 * DESIGNED, 4.0),
+    BACKUP: carrying(0.22 * DESIGNED, 2.0),
+    THIRD: carrying(0.03 * DESIGNED, 1.0),
+    RECEIVER: carrying(0.0, 28.0),
+}
+"""Every Detroit line in its last game, its 35 targets and the passer's line
+the club totals the backs' lines split."""
+
+CLUB_LINES_NOW = {**CLUB_LINES, PASSER: {**CLUB_LINES[PASSER], 1: 24.0, 4: 1.8}}
+"""This week's, the passer projected for more completions and touchdowns."""
+
+CLUB_GAME: dict[int, dict[str, float]] = {
+    PASSER: {"0": 33.0, "23": 4.0},
+    STARTER: {"23": 15.0, "58": 4.0},
+    BACKUP: {"23": 5.0, "58": 2.0},
+    THIRD: {"58": 1.0},
+    RECEIVER: {"58": 24.0},
+}
+"""Detroit's week 4 box score."""
+
+FIGURES_NOW = {PASSER: 18.0, STARTER: 16.36, BACKUP: 6.81, THIRD: 2.2, RECEIVER: 15.0}
+
+
+def club(*, extra: dict[int, float] | None = None) -> list[dict[str, Any]]:
+    """Detroit's passer, three backs and receiver with full lines for week 4
+    and this week, its week 4 box score, and Kansas City's defence projected
+    to allow 21 points then and 24 now; `extra` joins the backup's line this
+    week."""
+
+    def line(week: int, player_id: int) -> dict[str, Any]:
+        stats = dict((CLUB_LINES_NOW if week == WEEK else CLUB_LINES)[player_id])
+        if week == WEEK and player_id == BACKUP and extra:
+            stats.update(extra)
+        figure = FIGURES_NOW[player_id] if week == WEEK else 10.0
+        return {
+            **week_projection(week, figure),
+            "stats": {str(stat): value for stat, value in stats.items()},
+        }
+
+    names = {**NAMES, PASSER: "Passer", RECEIVER: "Receiver"}
+    positions = {PASSER: QUARTERBACK, RECEIVER: 3}
+    players = [
+        entry(
+            player_id,
+            names[player_id],
+            line(4, player_id),
+            line(WEEK, player_id),
+            {
+                **weekly_result(4, 10.0, stats=CLUB_GAME[player_id]),
+                "externalId": str(game_id(4)),
+            },
+            position=positions.get(player_id, 2),
+        )
+        for player_id in CLUB_LINES
+    ]
+    defence = entry(
+        KANSAS_CITY_DEFENCE,
+        "Chiefs D/ST",
+        {**week_projection(4, 6.0), "stats": {"120": 21.0}},
+        {**week_projection(WEEK, 6.0), "stats": {"120": 24.0}},
+        position=DEFENCE_POSITION,
+        slots=(16, 20),
+        pro_team=KANSAS_CITY,
+    )
+    return [*players, defence]
+
+
+def scoring_answers(
+    players: list[dict[str, Any]], items: list[dict[str, Any]]
+) -> MockHandler:
+    """`answering`, with the league scoring `items`."""
+    nfl = schedule(bye=8)
+    league = league_body(
+        scoring_period=WEEK,
+        current_matchup=WEEK,
+        first_period=1,
+        final_period=17,
+        lineup_slot_counts={"0": 1, "2": 2, "23": 1, "20": 6},
+        scoring_items=items,
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        view = request.url.params["view"]
+        if view == "mSettings":
+            return httpx.Response(200, json=league)
+        if view == "mTeam":
+            return httpx.Response(200, json=TEAMS_BODY)
+        if view == "proTeamSchedules_wl":
+            return httpx.Response(200, json=nfl)
+        return httpx.Response(200, json={"players": players})
+
+    return handler
+
+
+def rebuilt_backup() -> float:
+    """The backup's line rebuilt from Detroit's week 4 lines and box score and
+    this week's, scored in PPR."""
+
+    def week(lines: dict[int, dict[int, float]], allowed: float) -> ClubWeek:
+        positions = {PASSER: Position.QB, RECEIVER: Position.WR}
+        return ClubWeek(
+            listed={
+                player_id: Listed(
+                    position=positions.get(player_id, Position.RB), stats=stats
+                )
+                for player_id, stats in lines.items()
+            },
+            points_allowed=allowed,
+        )
+
+    game = {
+        player_id: Played(
+            targets=box.get("58", 0.0),
+            carries=box.get("23", 0.0),
+            attempts=box.get("0", 0.0),
+        )
+        for player_id, box in CLUB_GAME.items()
+    }
+    line = promoted_line(
+        Position.RB,
+        starter=STARTER,
+        named=BACKUP,
+        last=week(CLUB_LINES, 21.0),
+        game=game,
+        coming=week(CLUB_LINES_NOW, 24.0),
+    )
+    return 0.1 * (line[24] + line[42]) + 6.0 * (line[25] + line[43]) + line[53]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_club_with_its_passer_line_gets_the_backups_line_rebuilt() -> None:
+    asked, record = recorded(scoring_answers(club(), PPR))
+
+    out = estimate(record)
+
+    expected = rebuilt_backup()
+    assert (out["basis"], out["replacement"]) == ("model", backup())
+    assert out["estimate"] == pytest.approx(expected)
+    assert (out["low"], out["high"]) == (
+        pytest.approx(expected - 2.68),
+        pytest.approx(expected + 1.98),
+    )
+    (past,) = past_reads(asked)
+    assert player_filter(past)["filterIds"] == {
+        "value": sorted([PASSER, STARTER, BACKUP, THIRD, RECEIVER, KANSAS_CITY_DEFENCE])
+    }
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_league_scoring_what_the_rebuilt_line_leaves_out_keeps_the_formula() -> None:
+    # A bonus for a long run, which his line this week carries and the
+    # rebuilt one does not.
+    bonus = {"statId": 35, "points": 2.0, "isReverseItem": False, "pointsOverrides": {}}
+
+    out = estimate(scoring_answers(club(extra={35: 0.05}), [*PPR, bonus]))
+
+    assert out["basis"] == "formula"

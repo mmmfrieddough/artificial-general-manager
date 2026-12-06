@@ -1579,45 +1579,64 @@ def build_server(
             if reason is not None:
                 refused[starter.player_id] = reason
         eligible = [starter for starter in starters if starter.player_id not in refused]
-        wanted = sorted(
-            {
-                player.player_id
-                for starter in eligible
-                for player in (starter, *mates[starter.player_id])
-            }
-        )
-        earlier = sorted(
-            {
-                game.scoring_period
-                for starter in eligible
-                if (game := last_game(starter.pro_team_id, week=week, nfl=names.nfl))
-            }
-        )
-        reads = await asyncio.gather(
-            *(
-                read_players(
-                    espn,
-                    season=season,
-                    league_id=installation.league_id,
-                    scoring_period=then,
-                    player_ids=wanted,
-                    recent_results=FEWEST_RECENT_RESULTS,
+        if not eligible:
+            return estimates, refused
+        clubs = {
+            starter.player_id: [
+                player
+                for position_id in (1, 2, 3, 4)
+                for player in pool.clubs.get((starter.pro_team_id, position_id), ())
+            ]
+            for starter in eligible
+        }
+        defences = {
+            team_id: players[0]
+            for (team_id, position_id), players in pool.clubs.items()
+            if position_id == 16 and players
+        }
+        games = {
+            starter.player_id: last_game(starter.pro_team_id, week=week, nfl=names.nfl)
+            for starter in eligible
+        }
+        wanted = {player.player_id for club in clubs.values() for player in club} | {
+            defence.player_id
+            for starter in eligible
+            if (game := games[starter.player_id]) is not None
+            and (defence := defences.get(game.opponent_of(starter.pro_team_id)))
+        }
+        earlier = sorted({game.scoring_period for game in games.values() if game})
+        league, reads = await asyncio.gather(
+            read_league(espn, season=season, league_id=installation.league_id),
+            asyncio.gather(
+                *(
+                    read_players(
+                        espn,
+                        season=season,
+                        league_id=installation.league_id,
+                        scoring_period=then,
+                        player_ids=sorted(wanted),
+                        recent_results=FEWEST_RECENT_RESULTS,
+                    )
+                    for then in earlier
                 )
-                for then in earlier
-            )
+            ),
         )
         past = {
             read.scoring_period: {player.player_id: player for player in read.players}
             for read in reads
         }
+        rules = scoring(league.scoring_rules)
         for starter in eligible:
             found = backup_estimate(
                 starter,
                 mates[starter.player_id],
+                club=clubs[starter.player_id],
+                defences=defences,
                 season=season,
                 week=week,
                 nfl=names.nfl,
                 past=past,
+                rules=rules,
                 named=lambda player: _named_player(player, names),
             )
             if isinstance(found, str):
@@ -2984,19 +3003,25 @@ def build_server(
         out, always for the league's current week, `week`, whatever `weeks`
         names. ESPN's figure replaces it when it lands. The first entry's
         `replacement` is the club-mate ESPN projects next highest, `named_by`
-        `projection`. With `basis` `formula` the estimate comes from both
-        players' projections for their club's last game; with `already
-        promoted` the starter missed that game and the replacement's figure
-        for it, moved by how much of the work he had in it and how he scored,
-        is the estimate, never below his figure now, which is ESPN's for the
+        `projection`. With `basis` `model` a running back's, receiver's or
+        tight end's line is rebuilt from his club's lines and box score for
+        their last game and ESPN's lines for this week: he takes over the share
+        of the club's targets and carries ESPN has handed a promoted player, at
+        his own rates per touch, scored by this league's rules. With `basis`
+        `formula` the estimate comes from both players' projections for their
+        club's last game, for a quarterback or in a league scoring a stat the
+        rebuilt line leaves out; that formula was fitted on PPR scoring, so
+        another league's estimate from it is rougher. With `already promoted`
+        the starter missed that game and the replacement's figure for it,
+        moved by how much of the work he had in it and how he scored, is the
+        estimate. No estimate is below his figure now, which is ESPN's for the
         branch in which the starter plays. Where ESPN promoted the replacement
         named, its figure has landed from `low` to `high` eight times in ten.
         `doubt` is a sentence where ESPN may promote someone else instead, and
         then a second entry, `named_by` `last game`, may follow for the
         club-mate not ruled out who did more of the work in that game,
-        estimated the same way: the first is
-        the likelier, the second the fallback. The figures were fitted on PPR
-        scoring, so another league's estimate is rougher. `if_out_withheld` says why a player gets none:
+        estimated the same way: the first is the likelier, the second the
+        fallback. `if_out_withheld` says why a player gets none:
         kickers and defences get none, and nor does a player ESPN no longer
         projects, since its figures for his club-mates are then its own. This
         reads each club's last game week once.
