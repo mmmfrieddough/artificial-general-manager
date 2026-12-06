@@ -1594,17 +1594,16 @@ def build_server(
             for (team_id, position_id), players in pool.clubs.items()
             if position_id == 16 and players
         }
-        games = {
-            starter.player_id: last_game(starter.pro_team_id, week=week, nfl=names.nfl)
-            for starter in eligible
-        }
-        wanted = {player.player_id for club in clubs.values() for player in club} | {
-            defence.player_id
-            for starter in eligible
-            if (game := games[starter.player_id]) is not None
-            and (defence := defences.get(game.opponent_of(starter.pro_team_id)))
-        }
-        earlier = sorted({game.scoring_period for game in games.values() if game})
+        earlier = sorted(
+            {
+                game.scoring_period
+                for starter in eligible
+                if (game := last_game(starter.pro_team_id, week=week, nfl=names.nfl))
+            }
+        )
+        # The whole pool rather than the clubs' ids: a club's skill group and
+        # its opponents' defences, over every starter in doubt, run to hundreds
+        # of ids, more than one filter header is known to carry.
         league, reads = await asyncio.gather(
             read_league(espn, season=season, league_id=installation.league_id),
             asyncio.gather(
@@ -1614,7 +1613,7 @@ def build_server(
                         season=season,
                         league_id=installation.league_id,
                         scoring_period=then,
-                        player_ids=sorted(wanted),
+                        limit=None,
                         recent_results=FEWEST_RECENT_RESULTS,
                     )
                     for then in earlier
@@ -3009,9 +3008,10 @@ def build_server(
         of the club's targets and carries ESPN has handed a promoted player, at
         his own rates per touch, scored by this league's rules. With `basis`
         `formula` the estimate comes from both players' projections for their
-        club's last game, for a quarterback or in a league scoring a stat the
-        rebuilt line leaves out; that formula was fitted on PPR scoring, so
-        another league's estimate from it is rougher. With `already promoted`
+        club's last game, for a quarterback, where that game shows the club no
+        passer line, or in a league scoring a stat the rebuilt line leaves out;
+        that formula was fitted on PPR scoring, so another league's estimate
+        from it is rougher. With `already promoted`
         the starter missed that game and the replacement's figure for it,
         moved by how much of the work he had in it and how he scored, is the
         estimate. No estimate is below his figure now, which is ESPN's for the

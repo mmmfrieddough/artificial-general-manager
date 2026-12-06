@@ -15,13 +15,13 @@ The model behind ESPN's weekly projections has since been recovered (`docs/resea
 | Receiver | 0.81 against 1.01 | 1.05 against 1.26 |
 | Tight end | 0.71 against 0.91 | 0.87 against 1.10 |
 
-Because points are scored from the rebuilt line, the estimate needs no refit for a league scored differently.
+Because points are scored from the rebuilt line, the estimate itself needs no refit for a league scored differently.
 
 ## Decision
 
-For a running back, receiver or tight end in the first week of an absence, the estimate is the replacement's line rebuilt on ESPN's arithmetic. It is built from the club's lines and box score for its last game and ESPN's lines for the coming week as they stand before the ruling, scored by the league's own rules. Its range comes from the stand-ins' misses with each season left out.
+For a running back, receiver or tight end in the first week of an absence, the estimate is the replacement's line rebuilt on ESPN's arithmetic. It is built from the club's lines and box score for its last game and ESPN's lines for the coming week as they stand before the ruling, scored by the league's own rules. Its range comes from the stand-ins' misses in PPR, with each season left out.
 
-The fitted formula stays for a quarterback, where the rebuilt form only ties it, and for a league that scores a stat the rebuilt line does not carry. A later week of an absence keeps the promoted figure moved by how the game went, since the rebuilt form there needs ESPN's post-game update predicted first.
+The fitted formula stays for a quarterback, where the rebuilt form only ties it, for a club whose last game shows no passer line, and for a league that scores a stat the rebuilt line does not carry. A later week of an absence keeps the promoted figure moved by how the game went, since the rebuilt form there needs ESPN's post-game update predicted first.
 
 Everything else ADR 0106 decided stands. The estimate is labelled as this system's estimate of ESPN's coming figure, it is never below the replacement's figure for the branch in which the starter plays, and the tool refuses it once ESPN has re-projected the starter. No add, drop or trade rests on it while waiting for ESPN's figure is possible.
 

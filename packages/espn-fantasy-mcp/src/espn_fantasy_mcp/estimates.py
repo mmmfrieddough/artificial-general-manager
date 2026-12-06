@@ -319,8 +319,9 @@ def _modelled(
     rules: Mapping[int, Rule],
 ) -> BackupEstimate | None:
     """The replacement's figure from his line rebuilt on ESPN's arithmetic, or
-    nothing where his position has none, neither week has a passer line, or
-    the league scores a stat on his line the rebuilt one leaves out."""
+    nothing where his position has none, the club's last game has no passer
+    line, or the league scores a stat on his line the rebuilt one leaves
+    out."""
     coming_game = nfl.team_week(starter.pro_team_id, week).game
     if position not in STAND_INS or coming_game is None:
         return None
@@ -347,11 +348,7 @@ def _modelled(
         listed=_listed(club, season=season, week=week),
         points_allowed=_allowed(defence(coming_game), season=season, week=week),
     )
-    if not any(
-        line.stats.get(ATTEMPTS, 0.0) > 0
-        for weeks in (last, coming)
-        for line in weeks.listed.values()
-    ):
+    if not any(line.stats.get(ATTEMPTS, 0.0) > 0 for line in last.listed.values()):
         return None
     played: dict[int, Played] = {}
     for player in club:
@@ -379,12 +376,17 @@ def _modelled(
         replacement.default_position_id,
         LINEUP_SLOTS[replacement.default_position_id],
     )
-    now = replacement.pregame_projection(season=season, scoring_period=week)
+    shown = replacement.pregame_projection(season=season, scoring_period=week)
+    if shown is None and (then_read := seen.get(replacement.player_id)) is not None:
+        shown = then_read.pregame_projection(season=season, scoring_period=then)
     left_out = (
         {}
-        if now is None
-        else {stat: value for stat, value in now.components.items() if stat not in line}
+        if shown is None
+        else {
+            stat: value for stat, value in shown.components.items() if stat not in line
+        }
     )
+
     if any(
         score({stat: value}, rules, position_ids=ids)
         for stat, value in left_out.items()

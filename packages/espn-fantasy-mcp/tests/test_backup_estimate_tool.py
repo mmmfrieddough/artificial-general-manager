@@ -30,7 +30,6 @@ from test_player_tools import (
     find,
     freshness_read,
     player_filter,
-    player_requests,
     recorded,
     refusal,
     server,
@@ -232,10 +231,14 @@ def withheld(handler: MockHandler, player_id: int = STARTER, **asked: Any) -> st
 
 
 def past_reads(asked: list[httpx.Request]) -> list[httpx.Request]:
+    """The pool reads of weeks before the current one, which only an estimate
+    makes."""
     return [
         one
-        for one in player_requests(asked)
-        if not freshness_read(one) and int(one.url.params["scoringPeriodId"]) < WEEK
+        for one in asked
+        if one.url.params["view"] == "kona_player_info"
+        and not freshness_read(one)
+        and int(one.url.params["scoringPeriodId"]) < WEEK
     ]
 
 
@@ -301,7 +304,6 @@ def test_a_projected_starter_gets_what_his_backup_would_be_given_this_week() -> 
     }
     past = past_reads(asked)
     assert [int(one.url.params["scoringPeriodId"]) for one in past] == [4]
-    assert player_filter(past[0])["filterIds"] == {"value": [STARTER, BACKUP, THIRD]}
 
 
 @pytest.mark.usefixtures("configured")
@@ -693,9 +695,7 @@ def test_a_club_with_its_passer_line_gets_the_backups_line_rebuilt() -> None:
         pytest.approx(expected + 1.98),
     )
     (past,) = past_reads(asked)
-    assert player_filter(past)["filterIds"] == {
-        "value": sorted([PASSER, STARTER, BACKUP, THIRD, RECEIVER, KANSAS_CITY_DEFENCE])
-    }
+    assert "filterIds" not in player_filter(past)
 
 
 @pytest.mark.usefixtures("configured")
