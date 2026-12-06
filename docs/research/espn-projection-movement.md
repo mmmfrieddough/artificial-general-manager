@@ -12,8 +12,8 @@ remaining week's projection. Eight analyses ran independently on shared tables,
 and each analysis's headlines were re-derived from scratch by a separate check;
 where the two differ, the check's figure is used. A final pass reconciled the
 analyses and added the comparisons in §5's second table, §6 and §7, which were
-not independently re-derived. §8 comes from the log of `tools/projection-recorder`
-for October 3 to 26, 2026, and was not independently re-derived.
+not independently re-derived. §8 comes from the standalone projection recorder's
+log for October 3 to 26, 2026, and was not independently re-derived.
 
 **Scope:** How much ESPN's weekly projection moves through a season, how the
 top of the board turns over, how ESPN updates after a game, how far a week
@@ -340,7 +340,7 @@ week 15, a week 15 to 17 projection read in late October typically moves 2.5 to
 **Derived.** What the tilt follows. Each player-week's tilt, as a share of his
 level, was regressed on his opponent's fantasy points allowed per game to the
 player's position in 2025, from that season's results, and in 2026 to date,
-from the `positionAgainstOpponent` averages the recorder stores, which are the
+from the `positionAgainstOpponent` averages the recorder stored, which are the
 same figure in the league's own scoring and rebuild exactly from the season's
 results (`espn-read-capability-matrix.md` §11.3), each standardized across the
 32 teams by position, and on whether he was at home:

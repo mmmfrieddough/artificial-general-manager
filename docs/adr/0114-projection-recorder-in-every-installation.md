@@ -19,7 +19,7 @@ Every five minutes each of its sources reads on its own, with its own error hand
 
 Its liveness is the installation's: where a health collector runs, it alarms when no attempt has been recorded for six polls, or when a source has gone six polls without a successful read, and the recorder reports to no check of its own.
 
-The standalone recorder's record is not adopted, since this history keeps a format of its own. A one-time conversion carries that record into it once the recorder's sources are in place, all but the opponent ratings, which the history does not keep; the standalone recorder keeps polling until then.
+The standalone recorder's record is not adopted, since this history keeps a format of its own, and the standalone recorder is retired.
 
 The agent may read the recorded history when it asks for it: for a player it names, each recorded change to his weekly, season, and rest-of-season projections and to his injury status, dated by the poll that first saw it. This amends ADR 0011's rule that historical projections are not retained in agent context, and ADR 0012's that local state holds only a projection's latest value and the time a different one was first seen, since each installation now keeps the history beside them. The history enters no prompt unasked, and ADR 0011's rules against adjusting ESPN's projection and against projection-error histories in the agent's context are unchanged.
 
@@ -29,7 +29,7 @@ The agent may read the recorded history when it asks for it: for a player it nam
 - The record grows all season, about 200 megabytes over the first 67 days, and is kept whole rather than capped, since a cap would lose the record it exists to keep.
 - The history keeps no points. ESPN's stat lines are every league's, so the history the agent reads is scored by its own league's rules with the position recorded for the player then, which reproduces ESPN's projection for that league.
 - An installation records only while it runs. A machine that sleeps leaves gaps the polls show, and a dedicated host's record goes with it at teardown unless copied off.
-- The analysis of how projections move reads the standalone recorder's record until the conversion carries it over.
+- The analysis of how projections move reads an installation's history (`tools/projection-history`).
 
 ## Alternatives rejected
 

@@ -41,8 +41,8 @@ drop or trade on an estimate while waiting for ESPN is possible. It is always pr
 
 ## Consequences
 
-- Three weeks fixed the rates. The projection recorder's fitting script
-  refits them as weeks accumulate, and a richer model may earn its place with
+- Three weeks fixed the rates. The fitting script in `tools/projection-history`
+  refits them from an installation's history as weeks accumulate, and a richer model may earn its place with
   a season of data.
 - What remains of the miss is mostly news ESPN takes in during the same
   batches, an injury to the player or a teammate, which no reading of the game

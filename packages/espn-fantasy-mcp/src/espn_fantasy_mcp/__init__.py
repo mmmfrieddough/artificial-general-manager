@@ -444,13 +444,19 @@ def _player_history(
     rules: Mapping[int, Rule],
 ) -> PlayerHistory:
     mine = [detail for detail in details if detail.player_id == player_id]
+    # A history can hold a player's details from before it held his position.
+    first_position = next(
+        (detail.position_id for detail in mine if detail.position_id is not None), None
+    )
 
     def position_ids(attempt_id: int) -> tuple[int, ...]:
         # The position the record held for him when the projection was seen,
-        # for the league's rules that score a position apart. The search needs
-        # `details` oldest first.
+        # or else the first it held, for the league's rules that score a
+        # position apart. The search needs `details` oldest first.
         then = bisect_right(mine, attempt_id, key=lambda detail: detail.attempt_id)
         position_id = mine[then - 1].position_id if then else None
+        if position_id is None:
+            position_id = first_position
         if position_id is None:
             return ()
         return (position_id, LINEUP_SLOTS.get(position_id, position_id))
@@ -476,8 +482,7 @@ def _player_history(
         else sorted(set(weeks))
     )
     statuses: dict[datetime, str | None] = {}
-    # An unseen player compares as carrying no designation.
-    last: str | None = None
+    last: str | None | Literal["unseen"] = "unseen"
     for detail in mine:
         if detail.injury_status != last:
             statuses[_polled(detail.seen_at)] = detail.injury_status
@@ -3190,13 +3195,13 @@ def build_server(
         figure, which it has left unchanged for weeks at a time, and not the
         rest-of-season value `espn_get_projections` works out. A null figure
         is ESPN withdrawing the projection, which counts as zero. `statuses`
-        maps each change of ESPN's injury designation to the new one, null
-        where it carries none.
+        maps the first designation the recorder saw and each change after it
+        to the designation from then on, null where ESPN carries none.
 
         Each figure is the projected stat line ESPN publishes, which is the
         same in every league, scored by this league's rules with the position
-        the record held for the player then, which is how ESPN reaches this
-        league's projection too.
+        the record held for the player then, or else the first it held, which
+        is how ESPN reaches this league's projection too.
 
         The `weeks` argument narrows the weekly histories to the weeks named,
         each present even where nothing was recorded; left out, every week
@@ -3210,9 +3215,13 @@ def build_server(
         refused, saying how many it holds.
 
         A player the recorder never saw comes back empty, which is also what
-        an id ESPN does not know looks like. `recorded_since` is the
-        first poll this season and `last_polled` the latest. Nothing outside
-        them was observed, and both are null before the recorder has polled.
+        an id ESPN does not know looks like. `recorded_since` is when the
+        recorder's polling began this season and `last_polled` its latest
+        poll, and both are null before it has polled. Nothing after
+        `last_polled` was observed. A history can also hold figures seen
+        before polling began, so entries can predate `recorded_since`: each
+        was seen when it is dated, but how long it had stood and what it did
+        before the next entry went unobserved.
         """
         installation = read_installation()
         season = installation.season

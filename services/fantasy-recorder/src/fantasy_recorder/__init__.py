@@ -13,6 +13,7 @@ import sqlite3
 import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from espn_fantasy import ProjectionLine, read_season_state, read_template_projections
@@ -75,7 +76,8 @@ async def serve(
             except (UnknownSchema, OSError, sqlite3.Error) as failure:
                 _logger.warning("history unopened", extra={"detail": repr(failure)})
             else:
-                await _attempt(history, TEMPLATE, lambda: _read_template(reads))
+                for source, read in SOURCES.items():
+                    await _attempt(history, source, partial(read, reads))
             attempts += 1
             if polls is not None and attempts >= polls:
                 return
@@ -186,6 +188,12 @@ async def _read_template(reads: EspnHttpClient) -> Reading:
             ),
         ),
     )
+
+
+SOURCES: Mapping[str, Callable[[EspnHttpClient], Awaitable[Reading]]] = {
+    TEMPLATE: _read_template
+}
+"""Every source a poll reads."""
 
 
 def _spelled(value: Any) -> str | None:
