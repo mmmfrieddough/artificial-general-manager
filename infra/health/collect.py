@@ -22,6 +22,7 @@ from typing import Any
 from espn_fantasy.transport import CACHE_SOURCE
 from fantasy_events import POLL_INTERVAL
 from fantasy_recorder import SERVICE as RECORDER
+from fantasy_recorder import SOURCES as RECORDER_SOURCES
 from fantasy_state import POLL_INTERVAL as RECORDER_POLL_INTERVAL
 from fantasy_state import (
     SourceState,
@@ -125,7 +126,9 @@ class Espn:
 class Recorder:
     """`written_at` is the history file's own modification time, the floor a
     history with no attempt in it goes stale from, and `None` where there is no
-    history yet. `unreadable` is the collector's own failure to read it."""
+    history yet. `sources` are the recorder's own: a history can also hold
+    others that nothing will add to, such as a retired source's. `unreadable` is
+    the collector's own failure to read the history."""
 
     written_at: float | None
     sources: tuple[SourceState, ...] = ()
@@ -291,7 +294,10 @@ def read_recorder() -> Recorder:
     try:
         store = open_history(readonly=True)
         try:
-            return Recorder(written_at, store.sources())
+            return Recorder(
+                written_at,
+                tuple(s for s in store.sources() if s.source in RECORDER_SOURCES),
+            )
         finally:
             store.close()
     except sqlite3.Error as failure:

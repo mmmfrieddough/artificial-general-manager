@@ -3192,9 +3192,13 @@ def build_server(
         refused, saying how many it holds.
 
         A player the recorder never saw comes back empty, which is also what
-        an id ESPN does not know looks like. `recorded_since` is the
-        first poll this season and `last_polled` the latest. Nothing outside
-        them was observed, and both are null before the recorder has polled.
+        an id ESPN does not know looks like. `recorded_since` is when the
+        recorder's polling began this season and `last_polled` its latest
+        poll, and both are null before it has polled. Nothing after
+        `last_polled` was observed. A history can also hold figures seen
+        before polling began, so entries can predate `recorded_since`: each
+        was seen when it is dated, but how long it had stood and what it did
+        before the next entry went unobserved.
         """
         installation = read_installation()
         season = installation.season
