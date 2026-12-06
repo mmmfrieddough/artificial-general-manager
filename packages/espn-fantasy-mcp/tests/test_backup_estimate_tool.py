@@ -894,3 +894,52 @@ def test_a_quarterback_promoted_last_week_moves_with_how_his_game_went() -> None
     assert (out["estimate"], out["low"], out["high"]) == pytest.approx(
         (expected, expected + low, expected + high)
     )
+
+
+@pytest.mark.usefixtures("configured")
+def test_an_unreadable_history_leaves_the_quarterback_without_one() -> None:
+    handler = answering(quarterbacks(), scoring_items=PASSING)
+
+    def unreadable_seasons(request: httpx.Request) -> httpx.Response:
+        if freshness_read(request) and "filterIds" in player_filter(request):
+            return httpx.Response(200, json={"unexpected": True})
+        return handler(request)
+
+    out = estimate(unreadable_seasons, PASSER)
+
+    assert out["estimate"] == pytest.approx(rebuilt_passer(None))
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_returner_unprojected_last_week_keeps_this_weeks_returns() -> None:
+    # A kick-return touchdown chance on his line this week, which a ruling
+    # leaves as it is, scored by a league that pays for one.
+    returns = {
+        "statId": 101,
+        "points": 6.0,
+        "isReverseItem": False,
+        "pointsOverrides": {},
+    }
+    then = without(CLUB_LINES, BACKUP)
+    game = without(CLUB_GAME, BACKUP)
+
+    # Idle in that game, he is doubted beside the busier back.
+    out, _ = estimates(
+        answering(
+            club(then=then, game=game, extra={101: 0.03}), scoring_items=[*PPR, returns]
+        )
+    )
+
+    found = promoted_line(
+        Position.RB,
+        starter=STARTER,
+        named=BACKUP,
+        last=week_of(then, 21.0),
+        game=box(game),
+        coming=week_of(
+            {**CLUB_LINES_NOW, BACKUP: {**CLUB_LINES_NOW[BACKUP], 101: 0.03}}, 24.0
+        ),
+    )
+    assert found is not None and found[101] == pytest.approx(0.03)
+    rules = {**PPR_RULES, 101: ScoringRule(points=6.0)}
+    assert out["estimate"] == pytest.approx(score(found, rules, position_ids=(2, 2)))

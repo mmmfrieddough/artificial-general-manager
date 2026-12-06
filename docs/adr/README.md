@@ -119,7 +119,7 @@ A record that supersedes or amends an earlier one names it in its own status lin
 | [0103](0103-inactives-wake-nothing.md) | Game-day inactives wake nothing; the weekly report does | Accepted |
 | [0104](0104-polling-interval-paces-a-repeated-request.md) | ESPN's polling interval paces a repeated request, not the next page | Accepted |
 | [0105](0105-gpt-6-models.md) | The agent runs on GPT-6.1 Sol, and GPT-6 Luna writes the compaction summary | Accepted |
-| [0106](0106-estimates-of-espns-coming-figure.md) | Where ESPN's projection will land may be estimated for a change of role and for a branch ESPN has not priced; a competing forecast of the player stays prohibited | Accepted |
+| [0106](0106-estimates-of-espns-coming-figure.md) | Where ESPN's projection will land may be estimated for a change of role and for a branch ESPN has not priced; a competing forecast of the player stays prohibited | Accepted; amended by ADR 0115 |
 | [0107](0107-weekly-roster-pass.md) | The weekly roster pass composes skills that also run alone, and its only state is the claims pending at ESPN | Accepted |
 | [0108](0108-reordering-approved-claims.md) | Reordering waiver claims the owner already approved needs no further approval | Accepted |
 | [0109](0109-the-http-librarys-own-user-agent.md) | Every ESPN and NFL.com read sends the HTTP library's own `User-Agent` | Accepted; amends ADR 0023 and ADR 0093 |

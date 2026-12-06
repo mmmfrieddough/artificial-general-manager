@@ -236,6 +236,20 @@ OFFENCE = (1, 2, 3, 4)
 receivers and tight ends."""
 
 
+def was_projected(
+    player_id: int,
+    past: Mapping[int, Mapping[int, Player]],
+    *,
+    season: int,
+    week: int,
+) -> bool:
+    """Whether ESPN projected the player for `week`, as `past` read it."""
+    return (
+        _projected(past.get(week, {}).get(player_id), season=season, week=week)
+        is not None
+    )
+
+
 def played_for(player: Player, *, season: int, week: int) -> int:
     """The club `player` was on in `week`: his result's, which ESPN keeps even
     for a week he sat, and his club today where it has none."""
@@ -431,10 +445,6 @@ def backup_estimate(
             doubt=doubt,
         )
 
-    unsplit = (
-        f"his club's lines for its week {then} game show no passer line, without "
-        "which its touchdowns cannot be split"
-    )
     if _projected(seen.get(starter.player_id), season=season, week=then) is None:
         then_backup = seen.get(backup.player_id)
         if _projected(then_backup, season=season, week=then) is None:
@@ -457,7 +467,17 @@ def backup_estimate(
             line = later_line(
                 position, named=backup.player_id, last=last, game=played, coming=coming
             )
-            figure = unsplit if line is None else scored(backup, line)
+            if line is not None:
+                figure = scored(backup, line)
+            elif not any(
+                listed.stats.get(ATTEMPTS, 0.0) > 0 for listed in coming.listed.values()
+            ):
+                figure = f"his club's lines for week {week} show no passer line"
+            else:
+                figure = (
+                    f"ESPN gave {backup.name} no share of his club's targets or "
+                    f"carries for its week {then} game"
+                )
         if isinstance(figure, str):
             return figure
         return (estimate(backup, later_week(position, figure), "already promoted"),)
@@ -493,7 +513,10 @@ def backup_estimate(
                 game=played,
                 coming=coming,
             )
-            why = unsplit
+            why = (
+                f"his club's lines for its week {then} game show no passer line, "
+                "without which its touchdowns cannot be split"
+            )
         figure = why if line is None else scored(player, line)
         return figure if isinstance(figure, str) else first_week(position, figure)
 

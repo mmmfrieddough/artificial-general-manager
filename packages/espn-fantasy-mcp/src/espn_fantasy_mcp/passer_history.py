@@ -9,7 +9,7 @@ from espn_fantasy import (
     read_player_season,
     read_template_players,
 )
-from espn_fantasy.transport import EspnHttpClient
+from espn_fantasy.transport import EspnHttpClient, EspnTransportError
 from fantasy_engine import Position
 from fantasy_engine.promoted_line import ATTEMPTS, CARRIES, RUSHING_YARDS, Listed
 from fantasy_engine.promoted_passer import LEAD_PASSER, History, history, league
@@ -35,8 +35,32 @@ async def passer_history(
 ) -> History | None:
     """His history from the most recent week before `week` of `season` in
     which ESPN projected him a passer line of real volume, as far back as
-    2018, with his yards per carry stepped through this season's games up to
-    his club's last, in week `through`. Nothing where he has none."""
+    2018, his yards per carry stepped through his games since up to his
+    club's last, in week `through`, where that week is this season's. Nothing
+    where he has none, or where ESPN gives no usable answer, which leaves the
+    stand-ins their form for a replacement without one."""
+    try:
+        return await _search(
+            espn,
+            player_id=player_id,
+            season=season,
+            week=week,
+            through=through,
+            max_age=max_age,
+        )
+    except EspnTransportError:
+        return None
+
+
+async def _search(
+    espn: EspnHttpClient,
+    *,
+    player_id: int,
+    season: int,
+    week: int,
+    through: int,
+    max_age: float,
+) -> History | None:
     for year in range(season, FIRST_SEASON - 1, -1):
         record = await read_player_season(
             espn,
@@ -96,7 +120,11 @@ async def _history(
     week_league = league(lines.values())
     if week_league is None:
         return None
-    club = dict(lines.get(played_for(record, season=year, week=week), {}))
+    read = next(
+        (player for player in pool.players if player.player_id == record.player_id),
+        record,
+    )
+    club = dict(lines.get(played_for(read, season=year, week=week), {}))
     if record.player_id not in club:
         own = record.pregame_projection(season=year, scoring_period=week)
         assert own is not None

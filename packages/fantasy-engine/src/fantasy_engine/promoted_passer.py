@@ -53,7 +53,7 @@ YARDS_PER_CARRY_STEP = 0.012
 he gains in a game beyond his own rate."""
 
 # The replacement's inputs no line shows before the ruling, chosen and fitted
-# on ESPN's quarterback promotions from 2018 to 2026's week 12.
+# on ESPN's quarterback promotions.
 ATTEMPTS_FIT = (18.21283495137013, 0.45881157254482136)
 """His attempts: a + b × the starter's."""
 CLUB_TDS_FIT = (0.5357811589302829, 0.28058769554706386)
@@ -221,10 +221,11 @@ def history(
     games: Sequence[tuple[float, float]] = (),
 ) -> History:
     """His history from a week ESPN projected him with real volume: `club` is
-    every line of his club that week, his among them, `league` that week's,
-    and `games` his carries and rushing yards in each game of this season from
-    that one through his club's last in which ESPN had projected him carries
-    and he had one, which step his yards per carry."""
+    every line of his club that week, his among them, and `league` that
+    week's. Where that week is this season's, `games` are his carries and
+    rushing yards in each game from it through his club's last in which ESPN
+    had projected him carries and he had one, which step his yards per
+    carry."""
     stats = club[player].stats
     attempts, carries = stats[ATTEMPTS], stats.get(CARRIES, 0.0)
     yards_per_carry = stats.get(RUSHING_YARDS, 0.0) / carries if carries > 0 else None

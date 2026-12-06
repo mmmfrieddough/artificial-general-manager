@@ -49,9 +49,8 @@ RECEIVING_COUNTERS = ((47, 5), (48, 10), (49, 20), (50, 25), (51, 50))
 """(stat, divisor): ESPN's counters of each whole 5, 10, 20, 25, 50 or 100
 yards, which it serves as the floor of the projected total."""
 
-# Bonus stats as polynomials in the line's yards or carries, first downs as
-# linear forms of it, named as `tools/espn-projection-model/model.py` names
-# the constants it re-derives.
+# Bonus stats as polynomials in the line's yards or carries, and first downs
+# as linear forms of it.
 P15 = (0.004058196642, 9.209816477e-05, 2.933830576e-06)
 R_LONG = 0.6535
 P17 = (0.001623190648, -1.585779208e-05, 5.173408199e-08)
@@ -140,8 +139,7 @@ STAND_INS: Mapping[Position, tuple[StandIn, StandIn | None]] = {
     ),
 }
 """Targets, then carries, chosen and fitted by least absolute deviations on
-ESPN's promotions from 2018 to 2026's week 12. A receiver's or tight end's
-carry share stays his own."""
+ESPN's promotions. A receiver's or tight end's carry share stays his own."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -566,6 +564,7 @@ def promoted_line(
     )
 
     block = last.listed[named].stats if named in last.listed else {}
+    returns = coming.listed[named].stats if named in coming.listed else block
     rebuilt = {
         TARGETS: targets,
         RECEPTIONS: receptions,
@@ -580,7 +579,7 @@ def promoted_line(
         * _club_ratio(last, (starter, named), RECEIVING_TWO_POINT, RECEIVING_TDS),
     }
     rebuilt.update(_fumbles(block, own_position, carries, receptions))
-    rebuilt.update({stat: block[stat] for stat in UNMOVED if block.get(stat)})
+    rebuilt.update({stat: returns[stat] for stat in UNMOVED if returns.get(stat)})
     rebuilt[TWO_POINT] = (
         rebuilt.get(PASSING_TWO_POINT, 0.0)
         + rebuilt[RUSHING_TWO_POINT]
@@ -747,7 +746,7 @@ def _fumbles(
 TARGET_STEP, CARRY_STEP = 0.2, 0.4
 """How far ESPN moves a listed player's share of his club's targets, and a
 running back's of its designed rushes, toward his share of the game just
-played, chosen on ESPN's later weeks from 2018 to 2026's week 12."""
+played."""
 
 
 def _on_grid(raw: Mapping[int, float], total: float, step: float) -> dict[int, float]:
@@ -844,7 +843,7 @@ def later_line(
     carry_table = {
         player: 100 * line.stats[CARRIES] / rushes.base
         for player, line in last.listed.items()
-        if line.stats.get(CARRIES, 0.0) > 0 and player != last_passer
+        if line.stats.get(CARRIES, 0.0) > 0 and line.stats.get(ATTEMPTS, 0.0) <= 0
     }
     passer_share = 100 - sum(carry_table.values())
     coming_passers = [

@@ -133,6 +133,7 @@ from .estimates import (
     last_game,
     replacement,
     scoring,
+    was_projected,
     weekly_move,
     withheld,
 )
@@ -1614,7 +1615,7 @@ def build_server(
         # The whole pool rather than the clubs' ids: a club's skill group and
         # its opponents' defences, over every starter in doubt, run to hundreds
         # of ids, more than one filter header is known to carry.
-        league, reads, histories = await asyncio.gather(
+        league, reads = await asyncio.gather(
             read_league(espn, season=season, league_id=installation.league_id),
             asyncio.gather(
                 *(
@@ -1637,27 +1638,38 @@ def build_server(
                     for then in earlier
                 )
             ),
-            asyncio.gather(
-                *(
-                    passer_history(
-                        espn,
-                        player_id=quarterback.player_id,
-                        season=season,
-                        week=week,
-                        through=last_games[starter_id].scoring_period,
-                        max_age=SEASON_MAX_AGE,
-                    )
-                    for starter_id, quarterback in replaced.items()
-                )
-            ),
         )
         past = {
             read.scoring_period: {player.player_id: player for player in read.players}
             for read in reads
         }
+        # Only a first week of an absence reads a replacement's own history.
+        first_weeks = {
+            starter_id: quarterback
+            for starter_id, quarterback in replaced.items()
+            if was_projected(
+                starter_id,
+                past,
+                season=season,
+                week=last_games[starter_id].scoring_period,
+            )
+        }
+        histories = await asyncio.gather(
+            *(
+                passer_history(
+                    espn,
+                    player_id=quarterback.player_id,
+                    season=season,
+                    week=week,
+                    through=last_games[starter_id].scoring_period,
+                    max_age=SEASON_MAX_AGE,
+                )
+                for starter_id, quarterback in first_weeks.items()
+            )
+        )
         known = {
             quarterback.player_id: own
-            for quarterback, own in zip(replaced.values(), histories, strict=True)
+            for quarterback, own in zip(first_weeks.values(), histories, strict=True)
             if own is not None
         }
         rules = scoring(league.scoring_rules)
@@ -3043,17 +3055,19 @@ def build_server(
         out, always for the league's current week, `week`, whatever `weeks`
         names. ESPN's figure replaces it when it lands. The first entry's
         `replacement` is the club-mate ESPN projects next highest, `named_by`
-        `projection`. Every estimate is the replacement's line rebuilt on
-        ESPN's own arithmetic from his club's lines and box score for their
-        last game and ESPN's lines for this week, and scored by this league's
-        rules. With `basis` `rebuilt` the starter played that game: a running
-        back, receiver or tight end takes over the share of the club's targets
-        and carries ESPN hands a promoted player, at his own rates per touch,
-        and a quarterback takes the club's passing at the volume and rates
-        ESPN gives a promoted passer, from his own earlier starts where he has
-        any. With `already promoted` the starter missed that game, ESPN
-        promoted the replacement for it, and that promotion carries into this
-        week, moved by how the game went for him. No estimate is below his
+        `projection`. With `basis` `rebuilt` the starter played their club's
+        last game, and the replacement's line is rebuilt on ESPN's own
+        arithmetic from the club's lines and box score for it and ESPN's lines
+        for this week, scored by this league's rules: a running back, receiver
+        or tight end takes over the share of the club's targets and carries
+        ESPN hands a promoted player, at his own rates per touch, and a
+        quarterback takes the club's passing at the volume and rates ESPN
+        gives a promoted passer, from his own earlier starts where he has any.
+        With `already promoted` the starter missed that game and ESPN promoted
+        the replacement for it: a running back's, receiver's or tight end's
+        line is rebuilt the same way from that promotion, his shares moved
+        toward his shares of the game, and a quarterback's figure for it is
+        moved by how far his game beat it per touch. No estimate is below his
         figure now, which is ESPN's for the branch in which the starter plays.
         Where ESPN promoted the replacement named, its figure has landed from
         `low` to `high` eight times in ten, measured on PPR scoring, so in

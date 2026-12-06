@@ -356,3 +356,33 @@ def test_the_derived_stats_are_espns_from_the_line_alone(
     assert {stat: line.get(stat) for stat in served} == pytest.approx(
         served, rel=2e-3, abs=1e-6
     )
+
+
+def test_a_player_with_a_pass_attempt_holds_no_share_of_the_designed_rushes() -> None:
+    # A tight end with a token pass attempt and two carries is no carrier in
+    # the table, so the backs' shares stay as last week left them.
+    def back(carries: float) -> Listed:
+        return Listed(position=Position.RB, stats={CARRIES: carries})
+
+    gadget = Listed(
+        position=Position.TE, stats={ATTEMPTS: 0.5, CARRIES: 2.0, TARGETS: 3.0}
+    )
+    week = ClubWeek(
+        listed={
+            PASSER: PASSING,
+            NAMED: back(13.0),
+            BACK: back(7.0),
+            OTHER: gadget,
+            STARTER: receiver(Position.WR, 10.5),
+        },
+        points_allowed=None,
+    )
+    game = {
+        NAMED: Played(targets=0.0, carries=13.0, attempts=0.0),
+        BACK: Played(targets=0.0, carries=7.0, attempts=0.0),
+    }
+
+    line = later_line(Position.RB, named=NAMED, last=week, game=game, coming=week)
+    assert line is not None
+
+    assert line[CARRIES] == pytest.approx(13.0)

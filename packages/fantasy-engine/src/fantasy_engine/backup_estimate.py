@@ -21,8 +21,8 @@ FIRST_WEEK: Mapping[Position, tuple[float, float]] = {
 }
 """Where ESPN's figure landed around the estimate eight times in ten, as its
 figure minus the estimate in PPR points, when it promoted a starter's
-replacement for the first week of an absence, from 2018 to 2026's week 12,
-each season estimated on stand-ins chosen and fitted on the others."""
+replacement for the first week of an absence, each season estimated on
+stand-ins chosen and fitted on the others."""
 
 LATER_WEEK: Mapping[Position, tuple[float, float]] = {
     Position.QB: (-1.87, 2.07),
