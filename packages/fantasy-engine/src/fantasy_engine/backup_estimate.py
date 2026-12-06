@@ -1,89 +1,37 @@
 """Where ESPN's projection for the player it promotes can be expected to land
-once it rules a starter out.
+once it rules a starter out: the figure his line rebuilt on ESPN's arithmetic
+scores, and the range ESPN's own figure fell in around it.
 
 Until it rules on a starter who may sit, ESPN keeps his backup at a
 backup-role figure, so none of its figures covers the week in which he sits.
 These numbers estimate the figure ESPN gives the club-mate it promotes once it
-does, never what that player will score. The formulas here were fitted on
-ESPN's final pregame PPR projections for 2018 to 2025, from the starter's and
-backup's figures for their club's game before the absence, so a league scored
-differently gets a rougher estimate from them.
+does, never what that player will score.
 """
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from . import promoted_line
 from .position import Position
 
-
-@dataclass(frozen=True, slots=True)
-class Formula:
-    """ESPN's figure for the promoted player: `intercept`, plus `starter` per
-    point of the starter's figure for their club's last game, plus `backup` per
-    point of the backup's figure for it."""
-
-    intercept: float
-    starter: float
-    backup: float
-
-
-FORMULAS: Mapping[Position, Formula] = {
-    Position.QB: Formula(intercept=10.48, starter=0.227, backup=0.0),
-    Position.RB: Formula(intercept=5.31, starter=0.293, backup=0.482),
-    Position.WR: Formula(intercept=2.59, starter=0.203, backup=0.650),
-    Position.TE: Formula(intercept=2.65, starter=0.189, backup=0.613),
-}
-"""A backup quarterback's figure adds nothing, since ESPN carries token or no
-projections for one, and kickers and defences were not measured."""
-
-RANGES: Mapping[Position, tuple[float, float]] = {
-    Position.QB: (-2.4, 1.7),
-    Position.RB: (-3.1, 2.5),
-    Position.WR: (-2.2, 1.8),
-    Position.TE: (-1.9, 1.6),
+FIRST_WEEK: Mapping[Position, tuple[float, float]] = {
+    Position.QB: (-2.04, 2.23),
+    Position.RB: (-2.55, 1.79),
+    Position.WR: (-1.50, 1.51),
+    Position.TE: (-1.05, 1.20),
 }
 """Where ESPN's figure landed around the estimate eight times in ten, as its
-figure minus the estimate, when it promoted the club-mate the estimate was
-made for."""
+figure minus the estimate in PPR points, when it promoted a starter's
+replacement for the first week of an absence, from 2018 to 2026's week 12,
+each season estimated on stand-ins chosen and fitted on the others."""
 
-REPEAT_RANGES: Mapping[Position, tuple[float, float]] = {
-    Position.QB: (-2.3, 2.1),
-    Position.RB: (-3.5, 2.9),
-    Position.WR: (-2.3, 1.6),
-    Position.TE: (-1.9, 2.1),
+LATER_WEEK: Mapping[Position, tuple[float, float]] = {
+    Position.QB: (-1.87, 2.07),
+    Position.RB: (-1.67, 1.52),
+    Position.WR: (-1.34, 1.07),
+    Position.TE: (-0.90, 1.10),
 }
-"""The same around a backup's promoted figure from the week before, for the
-next week of the absence."""
-
-
-@dataclass(frozen=True, slots=True)
-class Usage:
-    """How far ESPN moves a promoted backup's figure for the next week of the
-    absence: `intercept`, plus `share` per unit by which his share of his
-    club's opportunities at the position in the promoted game beat the share
-    his projection for it gave him, plus `points` per point he scored over that
-    projection. Opportunities are carries and targets for a running back and
-    targets for a receiver or tight end."""
-
-    intercept: float
-    share: float
-    points: float
-
-
-USAGE: Mapping[Position, Usage] = {
-    Position.RB: Usage(intercept=-0.26, share=8.12, points=0.102),
-    Position.WR: Usage(intercept=-0.50, share=3.36, points=0.095),
-    Position.TE: Usage(intercept=0.07, share=0.97, points=0.120),
-}
-"""A quarterback's later week stays at his promoted figure."""
-
-USAGE_RANGES: Mapping[Position, tuple[float, float]] = {
-    Position.RB: (-2.0, 1.7),
-    Position.WR: (-1.3, 1.5),
-    Position.TE: (-1.8, 1.5),
-}
-"""The same as `REPEAT_RANGES`, around the figure `USAGE` has moved."""
+"""The same for a later week of the absence, carried on from ESPN's own
+promotion for the club's last game."""
 
 THIN_SHARE = 0.24
 """A running back number two's share of his club's backs' carries and targets
@@ -105,39 +53,9 @@ def _around(
     return BackupEstimate(estimate=estimate, low=estimate + low, high=estimate + high)
 
 
-def promoted(position: Position, *, starter: float, backup: float) -> BackupEstimate:
-    """The figure ESPN can be expected to give the backup once it rules the
-    starter out, from both players' figures for their club's last game."""
-    formula = FORMULAS[position]
-    return _around(
-        position,
-        formula.intercept + formula.starter * starter + formula.backup * backup,
-        RANGES,
-    )
+def first_week(position: Position, estimate: float) -> BackupEstimate:
+    return _around(position, estimate, FIRST_WEEK)
 
 
-def modelled(position: Position, estimate: float) -> BackupEstimate:
-    """The figure ESPN can be expected to give the backup, from his line
-    rebuilt on its arithmetic and scored by the league's rules."""
-    return _around(position, estimate, promoted_line.RANGES)
-
-
-def already_promoted(
-    position: Position,
-    *,
-    backup: float,
-    share_gap: float | None = None,
-    points_gap: float | None = None,
-) -> BackupEstimate:
-    """The same where the starter missed their club's last game: ESPN promoted
-    the backup then, and his figure for that game, moved by how the game went
-    for him where `USAGE` covers the position and both gaps are known, is the
-    estimate."""
-    usage = USAGE.get(position)
-    if usage is None or share_gap is None or points_gap is None:
-        return _around(position, backup, REPEAT_RANGES)
-    return _around(
-        position,
-        backup + usage.intercept + usage.share * share_gap + usage.points * points_gap,
-        USAGE_RANGES,
-    )
+def later_week(position: Position, estimate: float) -> BackupEstimate:
+    return _around(position, estimate, LATER_WEEK)

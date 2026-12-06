@@ -19,27 +19,52 @@ RUSHING_FUMBLES, RECEIVING_FUMBLES, FUMBLES = 66, 67, 68
 RUSHING_FUMBLES_LOST, RECEIVING_FUMBLES_LOST, FUMBLES_LOST = 70, 71, 72
 FUMBLE_TDS = 63
 
+GAMES = 210
+
 UNMOVED = (
     PASSING_YARDS,
     PASSING_TDS,
     PASSING_TWO_POINT,
     INTERCEPTIONS,
+    45,
+    46,
     93,
     101,
     102,
     103,
     104,
+    114,
+    115,
+    116,
+    117,
+    118,
+    119,
 )
-"""Passing by a skill player, returns and defensive touchdowns, which a ruling
-leaves as they were."""
+"""Passing by a skill player, his typed long receiving touchdowns, returns and
+defensive touchdowns, which a ruling leaves as they were."""
 
-YARD_COUNTERS = {
-    RUSHING_YARDS: ((27, 5), (28, 10), (29, 20), (30, 25), (31, 50)),
-    CARRIES: ((33, 5), (34, 10)),
-    RECEIVING_YARDS: ((47, 5), (48, 10), (49, 20), (50, 25), (51, 50)),
-}
-"""ESPN's counters of each whole 5, 10, 20, 25 or 50, which it serves as the
-floor of the projected total."""
+PASSING_COUNTERS = ((5, 5), (6, 10), (7, 20), (8, 25), (9, 50), (10, 100))
+RUSHING_COUNTERS = ((27, 5), (28, 10), (29, 20), (30, 25), (31, 50))
+RECEIVING_COUNTERS = ((47, 5), (48, 10), (49, 20), (50, 25), (51, 50))
+"""(stat, divisor): ESPN's counters of each whole 5, 10, 20, 25, 50 or 100
+yards, which it serves as the floor of the projected total."""
+
+# Bonus stats as polynomials in the line's yards or carries, first downs as
+# linear forms of it, named as `tools/espn-projection-model/model.py` names
+# the constants it re-derives.
+P15 = (0.004058196642, 9.209816477e-05, 2.933830576e-06)
+R_LONG = 0.6535
+P17 = (0.001623190648, -1.585779208e-05, 5.173408199e-08)
+R18 = 119.0 / 881.0
+P35 = (0.001833905229, 0.000016962086)
+R36 = 0.7
+P37 = (-7.39552e-06, 4.38678583e-05)
+R38 = 33.0 / 967.0
+P56 = (0.0006144058496, -4.172442101e-05, 1.9377817e-06, -1.156607727e-08)
+R57 = 3.0 / 97.0
+P211 = (0.26068828, 0.0234435, 0.4225055403, -0.2332760654)
+P212 = (0.12188175, 0.06075319, 0.03376532, 0.74550182)
+P213 = (0.227932975, 0.027576078, 0.408915593, -0.067630011)
 
 THETA = 0.1474
 YARDS_PER_TARGET_SLOPE = {
@@ -83,27 +108,40 @@ class StandIn:
 
 STAND_INS: Mapping[Position, tuple[StandIn, StandIn | None]] = {
     Position.RB: (
-        StandIn(intercept=2.5342, starter=0.2338, own=0.5594, game=0.1411),
-        StandIn(intercept=8.9874, starter=0.4390, own=0.5917, game=0.1289),
+        StandIn(
+            intercept=2.0366793597668664,
+            starter=0.26620783198162695,
+            own=0.5666517693121125,
+            game=0.14626998558633528,
+        ),
+        StandIn(
+            intercept=9.701614640957969,
+            starter=0.45010691248086154,
+            own=0.5970824844287386,
+            game=0.110066654766718,
+        ),
     ),
-    Position.WR: (StandIn(intercept=6.2051, starter=0.1966, own=0.5556), None),
+    Position.WR: (
+        StandIn(
+            intercept=6.661020418270613,
+            starter=0.13559304625107693,
+            own=0.6101695386383229,
+        ),
+        None,
+    ),
     Position.TE: (
-        StandIn(intercept=3.6664, starter=0.2119, own=0.3802, game=0.2676),
+        StandIn(
+            intercept=3.6198576856710933,
+            starter=0.22669611991303634,
+            own=0.38914762798030206,
+            game=0.24706056964262366,
+        ),
         None,
     ),
 }
-"""Targets, then carries, fitted by least absolute deviations on ESPN's
-promotions of 2018 to 2022. A receiver's or tight end's carry share stays his
-own."""
-
-RANGES: Mapping[Position, tuple[float, float]] = {
-    Position.RB: (-2.68, 1.98),
-    Position.WR: (-1.52, 1.51),
-    Position.TE: (-1.09, 1.18),
-}
-"""Where ESPN's figure landed around the rebuilt line eight times in ten, as
-its figure minus the estimate in PPR points, on its 2018 to 2022 promotions
-with each season's estimates made on the other four's stand-ins."""
+"""Targets, then carries, chosen and fitted by least absolute deviations on
+ESPN's promotions from 2018 to 2026's week 12. A receiver's or tight end's
+carry share stays his own."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,10 +271,25 @@ def _carry_bases(
     return found
 
 
-def carry_base(listed: Mapping[int, Listed]) -> float:
+@dataclass(frozen=True, slots=True)
+class DesignedRushes:
+    base: float
     """The club's designed rushes for the week: the base every carrier but the
     passer holds a typed share of, the passer's own designed share being what
     the others leave of a hundred and his scrambles the rest of his carries."""
+    scrambles: float | None
+    """The passer's scrambles per dropback, where the week's shares solve."""
+    designed: float | None
+    """The passer's own designed share, in percent, where they solve."""
+
+
+def designed_rushes(
+    listed: Mapping[int, Listed], *, designed: float | None = None
+) -> DesignedRushes:
+    """The club's designed rushes for the week, solved from its lines. Where
+    more than one base puts every carrier on the grid, the passer's designed
+    share as ESPN last typed it decides, where known, and the smaller one
+    otherwise."""
     others = [
         line.stats.get(CARRIES, 0.0)
         for line in listed.values()
@@ -246,7 +299,9 @@ def carry_base(listed: Mapping[int, Listed]) -> float:
         line.stats for line in listed.values() if line.stats.get(ATTEMPTS, 0.0) > 0
     ]
     passer = max(passers, key=lambda stats: stats.get(ATTEMPTS, 0.0), default=None)
-    fallback = sum(others) / CARRY_BASE_FALLBACK
+    fallback = DesignedRushes(
+        base=sum(others) / CARRY_BASE_FALLBACK, scrambles=None, designed=None
+    )
     if len(others) < 2:
         return fallback
     dropbacks = (
@@ -256,18 +311,53 @@ def carry_base(listed: Mapping[int, Listed]) -> float:
     candidates = []
     for base, shares, on in _carry_bases(others, math.ceil(0.6 * len(others))):
         typed = [round(2 * s) / 2 if o else float(round(s)) for s, o in zip(shares, on)]
-        designed = 100 - sum(typed)
-        if designed < -1e-9 or designed > 45:
+        share = 100 - sum(typed)
+        if share < -1e-9 or share > 45:
             continue
+        scrambles = None
         if dropbacks > 0:
-            scrambles = (passer_carries - designed / 100 * base) / dropbacks
+            scrambles = (passer_carries - share / 100 * base) / dropbacks
             if scrambles < -1e-9 or scrambles > 0.2:
                 continue
-        candidates.append(((-sum(on), abs(designed - round(designed)), designed), base))
+        candidates.append(
+            (
+                (
+                    -sum(on),
+                    abs(share - round(share)),
+                    0.0 if designed is None else abs(share - designed),
+                    share,
+                ),
+                DesignedRushes(base=base, scrambles=scrambles, designed=share),
+            )
+        )
     return (
         min(candidates, key=lambda candidate: candidate[0])[1]
         if candidates
         else fallback
+    )
+
+
+def carry_base(listed: Mapping[int, Listed]) -> float:
+    return designed_rushes(listed).base
+
+
+def _passer(listed: Mapping[int, Listed]) -> int | None:
+    passers = {
+        player: line.stats[ATTEMPTS]
+        for player, line in listed.items()
+        if line.stats.get(ATTEMPTS, 0.0) > 0
+    }
+    return max(passers, key=lambda player: passers[player], default=None)
+
+
+def _kept(last: ClubWeek, coming: ClubWeek, rushes: DesignedRushes) -> float | None:
+    """The passer's designed share from the last game's lines where the same
+    passer leads the coming week's, which ESPN keeps unless it retypes it."""
+    passer = _passer(last.listed)
+    return (
+        rushes.designed
+        if passer is not None and passer == _passer(coming.listed)
+        else None
     )
 
 
@@ -332,7 +422,8 @@ def promoted_line(
     last_targets = (
         sum(line.stats.get(TARGETS, 0.0) for line in last.listed.values()) or 1.0
     )
-    last_carries = carry_base(last.listed)
+    last_rushes = designed_rushes(last.listed)
+    last_carries = last_rushes.base
     target_shares = {
         player: 100 * line.stats.get(TARGETS, 0.0) / last_targets
         for player, line in last.listed.items()
@@ -344,7 +435,9 @@ def promoted_line(
         if line.stats.get(CARRIES, 0.0) > 0 and line.stats.get(ATTEMPTS, 0.0) <= 0
     }
     target_base = sum(line.stats.get(TARGETS, 0.0) for line in coming.listed.values())
-    rush_base = carry_base(coming.listed)
+    rush_base = designed_rushes(
+        coming.listed, designed=_kept(last, coming, last_rushes)
+    ).base
 
     game_targets, game_carries = _game_shares(named, game)
     own_targets = _stood_in(
@@ -494,14 +587,67 @@ def promoted_line(
         + rebuilt[RECEIVING_TWO_POINT]
     )
     rebuilt[TURNOVERS] = rebuilt[FUMBLES_LOST] + rebuilt.get(INTERCEPTIONS, 0.0)
-    rebuilt.update(
-        {
-            counter: float(math.floor(rebuilt[stat] / by + 1e-9))
-            for stat, counters in YARD_COUNTERS.items()
-            for counter, by in counters
-        }
-    )
+    if named in coming.listed and GAMES in coming.listed[named].stats:
+        rebuilt[GAMES] = coming.listed[named].stats[GAMES]
+    derive(rebuilt)
     return rebuilt
+
+
+def _poly(coefficients: Sequence[float], x: float) -> float:
+    """Powers 1, 2, ... of x, with no constant term."""
+    return sum(c * x ** (k + 1) for k, c in enumerate(coefficients))
+
+
+def _floor(x: float, by: float) -> float:
+    return float(math.floor(x / by + 1e-9))
+
+
+def _ratio(numerator: float, denominator: float) -> float:
+    return numerator / denominator if denominator else 0.0
+
+
+def derive(stats: dict[int, float]) -> None:
+    """Add the stats ESPN derives from a line's own: its counters, bonuses for
+    long touchdowns and big games, first downs, ratios and yards per game, for
+    a line that is targeted, passes or carries."""
+    games = stats.get(GAMES)
+    if stats.get(TARGETS, 0.0) > 0:
+        yards = stats.get(RECEIVING_YARDS, 0.0)
+        catches, tds = stats.get(RECEPTIONS, 0.0), stats.get(RECEIVING_TDS, 0.0)
+        stats[60] = _ratio(yards, catches)
+        if games:
+            stats[61] = yards / games
+        stats[213] = P213[0] * catches + P213[1] * yards + P213[2] * tds + P213[3]
+        stats[56] = _poly(P56, yards)
+        stats[57] = R57 * stats[56]
+        stats.update({counter: _floor(yards, by) for counter, by in RECEIVING_COUNTERS})
+    if stats.get(ATTEMPTS, 0.0) > 0:
+        attempts, completions = stats[ATTEMPTS], stats.get(COMPLETIONS, 0.0)
+        yards, tds = stats.get(PASSING_YARDS, 0.0), stats.get(PASSING_TDS, 0.0)
+        stats[2] = attempts - completions
+        stats[21] = completions / attempts
+        if games:
+            stats[22] = yards / games
+        stats[211] = P211[0] * completions + P211[1] * yards + P211[2] * tds + P211[3]
+        stats[15] = P15[0] + P15[1] * yards + P15[2] * yards * yards
+        stats[16] = R_LONG * stats[15]
+        stats[17] = _poly(P17, yards)
+        stats[18] = R18 * stats[17]
+        stats.update({counter: _floor(yards, by) for counter, by in PASSING_COUNTERS})
+        stats[11], stats[12] = _floor(completions, 5), _floor(completions, 10)
+    if stats.get(CARRIES, 0.0) > 0:
+        carries = stats[CARRIES]
+        yards, tds = stats.get(RUSHING_YARDS, 0.0), stats.get(RUSHING_TDS, 0.0)
+        stats.update({counter: _floor(yards, by) for counter, by in RUSHING_COUNTERS})
+        stats[33], stats[34] = _floor(carries, 5), _floor(carries, 10)
+        stats[35] = P35[0] * carries + P35[1] * carries * carries
+        stats[36] = R36 * stats[35]
+        stats[37] = P37[0] * yards + P37[1] * yards * yards
+        stats[38] = R38 * stats[37]
+        stats[39] = _ratio(yards, carries)
+        if games:
+            stats[40] = yards / games
+        stats[212] = P212[0] + P212[1] * carries + P212[2] * yards + P212[3] * tds
 
 
 def _defence_move(
@@ -596,3 +742,242 @@ def _fumbles(
         FUMBLES_LOST: rushing_lost + receiving_lost,
         FUMBLE_TDS: tds_per_fumble * (rushing + receiving),
     }
+
+
+TARGET_STEP, CARRY_STEP = 0.2, 0.4
+"""How far ESPN moves a listed player's share of his club's targets, and a
+running back's of its designed rushes, toward his share of the game just
+played, chosen on ESPN's later weeks from 2018 to 2026's week 12."""
+
+
+def _on_grid(raw: Mapping[int, float], total: float, step: float) -> dict[int, float]:
+    """`raw` scaled to `total` and rounded to multiples of `step` by largest
+    remainder, as ESPN types a table."""
+    kept = {player: max(share, 0.0) for player, share in raw.items()}
+    whole = sum(kept.values())
+    if whole <= 0:
+        return dict.fromkeys(raw, 0.0)
+    units = {player: share * total / whole / step for player, share in kept.items()}
+    counts = {player: math.floor(unit + 1e-9) for player, unit in units.items()}
+    short = round(total / step - sum(counts.values()))
+    for player in sorted(units, key=lambda player: counts[player] - units[player])[
+        : max(short, 0)
+    ]:
+        counts[player] += 1
+    return {player: count * step for player, count in counts.items()}
+
+
+def _carried(
+    player: int, last: ClubWeek, coming: ClubWeek, defence: float
+) -> tuple[_Rates, float] | None:
+    """His rates as the coming week stands, rate for rate: from his coming
+    line where it shows the rate, or else from his last line, his yards per
+    carry moved by `defence` and every other rate as his club-mates' moved;
+    with the targets his yards per target were read at."""
+    now = _rates(coming.listed[player]) if player in coming.listed else None
+    then = _rates(last.listed[player]) if player in last.listed else None
+    if now is None and then is None:
+        return None
+    pairs = [
+        (_rates(line), _rates(coming.listed[mate]))
+        for mate, line in last.listed.items()
+        if mate in coming.listed and mate != player
+    ]
+    found: dict[str, float | None] = {}
+    for name in _RATE_WEIGHTS:
+        rate = None if now is None else getattr(now, name)
+        if (
+            rate is None
+            and then is not None
+            and then.yards_per_carry is not None
+            and name == "yards_per_carry"
+        ):
+            rate = then.yards_per_carry + defence
+        elif rate is None and then is not None and getattr(then, name) is not None:
+            factors = [
+                getattr(after, name) / getattr(before, name)
+                for before, after in pairs
+                if getattr(before, name) and getattr(after, name) is not None
+            ]
+            rate = getattr(then, name) * (
+                statistics.median(factors) if factors else 1.0
+            )
+        found[name] = rate
+    source = now if now is not None and now.yards_per_target is not None else then
+    position = (now or then).position  # type: ignore[union-attr]
+    rates = _Rates(
+        position=position,
+        targets=0.0,
+        carries=0.0,
+        catch=found["catch"],
+        yards_per_target=found["yards_per_target"],
+        tds_per_target=found["tds_per_target"],
+        yards_per_carry=found["yards_per_carry"],
+        tds_per_carry=found["tds_per_carry"],
+    )
+    return rates, 0.0 if source is None else source.targets
+
+
+def later_line(
+    position: Position,
+    *,
+    named: int,
+    last: ClubWeek,
+    game: Mapping[int, Played],
+    coming: ClubWeek,
+) -> dict[int, float] | None:
+    """The coming week's line ESPN can be expected to give `named`, whom it
+    promoted for the club's last game, once it rules the starter out again:
+    the club's tables from that game's lines, each listed player's share
+    stepped toward his share of the game, on the club's totals and every
+    player's rates as ESPN shows them for the coming week before the ruling.
+    Nothing where `named` held no share last week, or the coming week shows no
+    passer line."""
+    last_targets = sum(line.stats.get(TARGETS, 0.0) for line in last.listed.values())
+    target_table = {
+        player: 100 * line.stats[TARGETS] / last_targets
+        for player, line in last.listed.items()
+        if line.stats.get(TARGETS, 0.0) > 0
+    }
+    rushes = designed_rushes(last.listed)
+    last_passer = _passer(last.listed)
+    carry_table = {
+        player: 100 * line.stats[CARRIES] / rushes.base
+        for player, line in last.listed.items()
+        if line.stats.get(CARRIES, 0.0) > 0 and player != last_passer
+    }
+    passer_share = 100 - sum(carry_table.values())
+    coming_passers = [
+        p for p, line in coming.listed.items() if line.stats.get(ATTEMPTS, 0.0) > 0
+    ]
+    if (named not in target_table and named not in carry_table) or not coming_passers:
+        return None
+
+    game_targets = sum(played.targets for played in game.values())
+    passers = {
+        p
+        for p, played in game.items()
+        if played.attempts > 0
+        and (p not in last.listed or last.listed[p].position is Position.QB)
+    } | ({last_passer} if last_passer is not None else set())
+    game_carries = sum(played.carries for p, played in game.items() if p not in passers)
+    scale = sum(carry_table.values()) / 100
+    targets_raw = {
+        player: share
+        + (
+            TARGET_STEP * (100 * game[player].targets / game_targets - share)
+            if player in game and game_targets > 0
+            else 0.0
+        )
+        for player, share in target_table.items()
+    }
+    carries_raw = {
+        player: share
+        + (
+            CARRY_STEP * (100 * game[player].carries / game_carries * scale - share)
+            if player in game
+            and game_carries > 0
+            and last.listed[player].position is Position.RB
+            else 0.0
+        )
+        for player, share in carry_table.items()
+    }
+    target_shares = _on_grid(targets_raw, 100.0, 1.0)
+    carry_shares = _on_grid(carries_raw, 100 - passer_share, 0.5)
+
+    defence = _defence_move(last, coming, game, (named,))
+    found = {
+        player: carried
+        for player in {*target_shares, *carry_shares}
+        if (carried := _carried(player, last, coming, defence)) is not None
+    }
+    if named not in found:
+        return None
+    target_base = sum(line.stats.get(TARGETS, 0.0) for line in coming.listed.values())
+    _, completions, passing_yards, passing_tds = _passing(coming.listed)
+
+    def volume(player: int) -> float:
+        return target_shares.get(player, 0.0) / 100 * target_base
+
+    caught = gained = scoring = 0.0
+    for player, (rates, targets_then) in found.items():
+        targets = volume(player)
+        if targets <= 0:
+            continue
+        slope = YARDS_PER_TARGET_SLOPE.get(rates.position, 0.0)
+        caught += targets * (rates.catch or 0.0)
+        gained += targets * (
+            (rates.yards_per_target or 0.0) + THETA * slope * (targets - targets_then)
+        )
+        scoring += targets * (rates.tds_per_target or 0.0)
+    mine, mine_targets_then = found[named]
+    targets = volume(named)
+    per_target = (mine.yards_per_target or 0.0) + THETA * YARDS_PER_TARGET_SLOPE.get(
+        mine.position, 0.0
+    ) * (targets - mine_targets_then)
+    receptions = (
+        completions * targets * (mine.catch or 0.0) / caught if caught > 0 else 0.0
+    )
+    receiving_yards = (
+        passing_yards * targets * per_target / gained if gained > 0 else 0.0
+    )
+    receiving_tds = (
+        passing_tds * targets * (mine.tds_per_target or 0.0) / scoring
+        if scoring > 0
+        else 0.0
+    )
+
+    rush_base = designed_rushes(
+        coming.listed, designed=_kept(last, coming, rushes)
+    ).base
+    coming_passer = max(coming_passers, key=lambda p: coming.listed[p].stats[ATTEMPTS])
+    carries = carry_shares.get(named, 0.0) / 100 * rush_base
+    rushing_yards = carries * (mine.yards_per_carry or 0.0)
+    rushing_tds = sum(
+        line.stats.get(RUSHING_TDS, 0.0) for line in coming.listed.values()
+    )
+    weighted = sum(
+        share / 100 * rush_base * (found[player][0].tds_per_carry or 0.0)
+        for player, share in carry_shares.items()
+        if player in found
+    )
+    passer_line = coming.listed[coming_passer]
+    passer_rates = _rates(passer_line)
+    weighted += passer_line.stats.get(CARRIES, 0.0) * (
+        passer_rates.tds_per_carry or 0.0
+    )
+    own_rushing_tds = (
+        rushing_tds * carries * (mine.tds_per_carry or 0.0) / weighted
+        if weighted > 0
+        else 0.0
+    )
+
+    block = (coming.listed.get(named) or last.listed[named]).stats
+    week = ClubWeek(listed={**last.listed, **coming.listed}, points_allowed=None)
+    rebuilt = {
+        TARGETS: targets,
+        RECEPTIONS: receptions,
+        RECEIVING_YARDS: receiving_yards,
+        RECEIVING_TDS: receiving_tds,
+        CARRIES: carries,
+        RUSHING_YARDS: rushing_yards,
+        RUSHING_TDS: own_rushing_tds,
+        RUSHING_TWO_POINT: own_rushing_tds
+        * _club_ratio(week, (named, *coming.listed), RUSHING_TWO_POINT, RUSHING_TDS),
+        RECEIVING_TWO_POINT: receiving_tds
+        * _club_ratio(
+            week, (named, *coming.listed), RECEIVING_TWO_POINT, RECEIVING_TDS
+        ),
+    }
+    rebuilt.update(_fumbles(block, mine.position, carries, receptions))
+    rebuilt.update({stat: block[stat] for stat in UNMOVED if block.get(stat)})
+    rebuilt[TWO_POINT] = (
+        rebuilt.get(PASSING_TWO_POINT, 0.0)
+        + rebuilt[RUSHING_TWO_POINT]
+        + rebuilt[RECEIVING_TWO_POINT]
+    )
+    rebuilt[TURNOVERS] = rebuilt[FUMBLES_LOST] + rebuilt.get(INTERCEPTIONS, 0.0)
+    if GAMES in block:
+        rebuilt[GAMES] = block[GAMES]
+    derive(rebuilt)
+    return rebuilt
