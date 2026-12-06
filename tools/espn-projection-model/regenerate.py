@@ -51,7 +51,7 @@ GROUPS = {
 def read_log(path, season, until):
     """A projection history's weekly changes for the season, in the order it
     kept them: (player id, week, points, club, stats, seen at), with nothing
-    for points and stats where ESPN withdrew the line.
+    for points and stats where ESPN published no line.
 
     A change is dated by the read that first saw it. Its club is the one kept
     with the player as of that read, or the first one kept where the history
