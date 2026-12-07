@@ -88,10 +88,13 @@ default budget leaves the turn completing normally with one Gateway log line
 behind it, `[hooks] before_prompt_build handler from agm-context failed`. The
 reference handler does not fail open: a `fantasy-reference` that fails or is
 missing from the Gateway's PATH leaves the notice instead, logged as
-`agm-context: no current fantasy reference this turn`. The health collector
-alarms on both lines (`infra/health/README.md`). The deploy's context probe
-checks only that the plugin added to the system prompt at all, which is what a
-Gateway that never starts the hooks fails (`infra/assembled-context/README.md`).
+`agm-context: no current fantasy reference this turn`. `outcomes.mjs` records
+every build, with its outcome and how long it took, and how many runs in a row
+each other handler has failed, under the runtime's state directory, and the
+health collector alarms on a run of failures from there
+(`infra/health/README.md`). The deploy's context probe checks only that the
+plugin added to the system prompt at all, which is what a Gateway that never
+starts the hooks fails (`infra/assembled-context/README.md`).
 
 **The agent reaches a module only by name.** It cannot list a directory, so the
 list in the deployed operating contract is its whole route. Given a name that is

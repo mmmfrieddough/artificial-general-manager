@@ -16,6 +16,7 @@ import urllib.request
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import takewhile
 from pathlib import Path
 from typing import Any
 
@@ -73,22 +74,19 @@ RUNNING = frozenset({"active", "activating", "reloading", "deactivating"})
 """Unit states that are not a failure. The two transitions are what a restart
 looks like for a few seconds, and a deploy restarts the gateway."""
 
-DROPPED_HANDLER = "handler from agm-context failed"
-"""What the gateway logs when one of the context plugin's handlers throws or
-overruns its time budget. The release carries on without that handler's
-result and records nothing else."""
+PLUGIN_RECORD = Path("agm-context") / "outcomes.json"
+"""Where the context plugin records what its handlers did, under the runtime's
+state directory. The plugin's `outcomes.mjs` writes the same path."""
 
-MISSING_REFERENCE = "agm-context: no current fantasy reference this turn"
-"""What the plugin logs when the reference could not be built and its notice
-went to the agent in its place."""
+BUILT = "built"
+"""The outcome the plugin records for a reference that reached its turn. Any
+other says why it did not."""
 
-PLUGIN_WINDOW = 3600.0
-"""Seconds one logged plugin failure keeps the check failing. Nothing marks a
-failure handled, so the alarm clears only by the failure aging out."""
-
-LOG_TAIL = 4 * 1024 * 1024
-"""Bytes read from the end of the gateway's log, many hours of its normal
-output, so the window above always falls inside them."""
+FAILING_RUNS = 3
+"""Failures in a row at which one of the context plugin's handlers counts as
+broken rather than unlucky. A single failure is a turn without what that
+handler adds, which the agent works around; the next success ends the run,
+however long it takes to come."""
 
 PING_URL_VARIABLE = "HEALTHCHECKS_PING_URL"
 PING_TIMEOUT = 10.0
@@ -172,14 +170,33 @@ class Tick:
 
 
 @dataclass(frozen=True)
-class PluginLog:
-    """When each logged plugin failure inside the window happened, from the
-    gateway's log at `path`. `unreadable` is the collector's own failure to
-    read the log."""
+class Build:
+    """One turn's reference: when it ended, how long it took against the stop the
+    plugin gave it, and whether it was built."""
 
-    path: Path
-    dropped: tuple[float, ...] = ()
-    missing: tuple[float, ...] = ()
+    at: float
+    seconds: float
+    limit: float
+    outcome: str
+
+
+@dataclass(frozen=True)
+class Handler:
+    """How many runs in a row a handler has failed, and when that last changed."""
+
+    failing: int
+    at: float
+
+
+@dataclass(frozen=True)
+class PluginRecord:
+    """What the context plugin recorded of its handlers: its latest reference
+    builds, oldest first, and every other handler that has failed. Empty where
+    the plugin has written nothing yet. `unreadable` is the collector's own
+    failure to read the record."""
+
+    builds: tuple[Build, ...] = ()
+    handlers: tuple[tuple[str, Handler], ...] = ()
     unreadable: str | None = None
 
 
@@ -196,7 +213,7 @@ class Facts:
     last_activity: float | None
     tick: Tick
     gateway_unit: str | None
-    plugin: PluginLog | None = None
+    plugin: PluginRecord = PluginRecord()
 
 
 class PingFailed(Exception):
@@ -312,47 +329,40 @@ def _agent_store(state_dir: Path) -> Path:
     return state_dir / "agents" / AGENT / "agent" / "openclaw-agent.sqlite"
 
 
-def _named_sessions(state_dir: Path) -> list[tuple[str, dict[str, Any]]]:
+def read_last_activity(state_dir: Path, config: Path | None) -> float | None:
+    """When a message last arrived on a channel for this agent to answer.
+
+    From the senders the runtime records against each session, not from a
+    session's own last interaction: a channel's messages share their session
+    with the wake, jobs and events, which touch that too but are no sender, and
+    the deploy's probe speaks as an operator rather than through a channel.
+    """
+    channels = read_channels(config)
     store = _agent_store(state_dir)
-    if not store.is_file():
-        return []
+    if not channels or not store.is_file():
+        return None
     try:
         connection = open_database(store, (), readonly=True)
         try:
             rows = connection.execute(
-                "select session_key, entry_json from session_nodes"
+                "select identity_namespace, last_prompted_at from session_participants"
             ).fetchall()
         finally:
             connection.close()
     except sqlite3.Error:
-        return []
-    named = []
-    for key, blob in rows:
+        return None
+    arrived = []
+    for namespace, prompted in rows:
         try:
-            entry = json.loads(blob)
+            sender = json.loads(namespace)
         except ValueError:
             continue
-        if isinstance(entry, dict):
-            named.append((key, entry))
-    return named
-
-
-def read_last_activity(state_dir: Path, config: Path | None) -> float | None:
-    """When a message last arrived on a channel for this agent to answer.
-
-    Channel sessions only. The deploy's probe writes this field on a session of
-    its own, so counting it would report the deployment talking to itself as
-    owner traffic.
-    """
-    prefixes = tuple(f"agent:{AGENT}:{channel}:" for channel in read_channels(config))
-    if not prefixes:
-        return None
-    arrived = [
-        entry["lastInteractionAt"]
-        for key, entry in _named_sessions(state_dir)
-        if key.startswith(prefixes)
-        and isinstance(entry.get("lastInteractionAt"), int | float)
-    ]
+        if (
+            isinstance(sender, dict)
+            and sender.get("pluginId") in channels
+            and isinstance(prompted, int | float)
+        ):
+            arrived.append(prompted)
     return max(arrived) / 1000.0 if arrived else None
 
 
@@ -495,32 +505,33 @@ def read_tick_interval(config: Path | None) -> float | None:
     return float(hours) * 3600 if isinstance(hours, int | float) else None
 
 
-def read_plugin_log(path: Path, now: float) -> PluginLog:
-    """The context plugin's failures the gateway logged inside the window. Each
-    line starts with its own ISO 8601 time."""
+def read_plugin_record(state_dir: Path) -> PluginRecord:
+    """What the context plugin recorded of its handlers. A record in a shape
+    this collector does not know reads as unreadable rather than as fewer
+    failures, since a dropped entry could hide a run of them."""
     try:
-        with path.open("rb") as log:
-            log.seek(max(0, log.seek(0, os.SEEK_END) - LOG_TAIL))
-            text = log.read().decode("utf-8", errors="replace")
-    except OSError as error:
-        return PluginLog(path, unreadable=error.strerror or type(error).__name__)
-    dropped: list[float] = []
-    missing: list[float] = []
-    for line in text.splitlines():
-        found = (
-            dropped
-            if DROPPED_HANDLER in line
-            else (missing if MISSING_REFERENCE in line else None)
+        payload = json.loads((state_dir / PLUGIN_RECORD).read_text(encoding="utf-8"))
+        return PluginRecord(
+            builds=tuple(
+                Build(
+                    float(build["at"]),
+                    float(build["seconds"]),
+                    float(build["limit"]),
+                    str(build["outcome"]),
+                )
+                for build in payload.get("builds", [])
+            ),
+            handlers=tuple(
+                (name, Handler(int(handler["failing"]), float(handler["at"])))
+                for name, handler in sorted(payload.get("handlers", {}).items())
+            ),
         )
-        if found is None:
-            continue
-        try:
-            at = datetime.fromisoformat(line.split(" ", 1)[0]).timestamp()
-        except ValueError:
-            continue
-        if now - at <= PLUGIN_WINDOW:
-            found.append(at)
-    return PluginLog(path, tuple(dropped), tuple(missing))
+    except FileNotFoundError:
+        return PluginRecord()
+    except OSError as error:
+        return PluginRecord(unreadable=error.strerror or type(error).__name__)
+    except (ValueError, LookupError, TypeError, AttributeError) as error:
+        return PluginRecord(unreadable=str(error) or type(error).__name__)
 
 
 def _agent_default(config: Path | None, key: str) -> Any:
@@ -535,7 +546,6 @@ def collect(
     units: Sequence[str],
     config: Path | None,
     gateway_unit: str | None,
-    gateway_log: Path | None = None,
 ) -> Facts:
     now = time.time()
     return Facts(
@@ -552,7 +562,7 @@ def collect(
         last_activity=read_last_activity(state_dir, config),
         tick=read_tick(state_dir, config),
         gateway_unit=gateway_unit,
-        plugin=None if gateway_log is None else read_plugin_log(gateway_log, now),
+        plugin=read_plugin_record(state_dir),
     )
 
 
@@ -670,33 +680,36 @@ def tick_failures(facts: Facts) -> list[str]:
 
 
 def plugin_failures(facts: Facts) -> list[str]:
-    """Turns the context plugin's content did not fully reach. What the log
-    says is not repeated: an error can carry what the body must not."""
+    """The context plugin's handlers that keep failing. The error itself stays
+    in the gateway's log: it can carry what the body must not."""
     plugin = facts.plugin
-    if plugin is None:
-        return []
-    remedy = f"read the gateway's log on the host at {plugin.path} for why"
     if plugin.unreadable is not None:
         return [
             (
-                f"the collector could not read the gateway's log"
-                f" ({plugin.unreadable}): check that {plugin.path} exists and the"
-                " gateway's user can read it, then redeploy"
+                f"the collector could not read the context plugin's record"
+                f" ({plugin.unreadable}): read its journal on the host with"
+                " journalctl -u agm-health.service, then redeploy"
             )
         ]
+    remedy = "read the gateway's log on the host for why"
     reasons = []
-    if plugin.dropped:
-        since = _duration(facts.collected_at - max(plugin.dropped))
+    unbuilt = list(
+        takewhile(lambda build: build.outcome != BUILT, reversed(plugin.builds))
+    )
+    if len(unbuilt) >= FAILING_RUNS:
+        latest = unbuilt[0]
+        since = _duration(facts.collected_at - latest.at)
         reasons.append(
-            f"a context plugin handler failed {len(plugin.dropped)} time(s) in the"
-            f" last hour, the latest {since} ago: {remedy}"
+            f"the fantasy reference was not built on the last {len(unbuilt)} turns,"
+            f" the latest {since} ago ({latest.outcome}): {remedy}"
         )
-    if plugin.missing:
-        since = _duration(facts.collected_at - max(plugin.missing))
-        reasons.append(
-            f"the fantasy reference could not be built for {len(plugin.missing)}"
-            f" turn(s) in the last hour, the latest {since} ago: {remedy}"
-        )
+    for name, handler in plugin.handlers:
+        if handler.failing >= FAILING_RUNS:
+            since = _duration(facts.collected_at - handler.at)
+            reasons.append(
+                f"the context plugin's {name} handler failed its last"
+                f" {handler.failing} runs, the latest {since} ago: {remedy}"
+            )
     return reasons
 
 
@@ -795,8 +808,7 @@ def render(facts: Facts, reasons: Sequence[str]) -> str:
     lines.append(_recorder_line(facts))
     lines.append(_credential_line(facts))
     lines.append(_tick_line(facts))
-    if facts.plugin is not None:
-        lines.append(_plugin_line(facts.plugin))
+    lines.extend(_plugin_lines(facts))
     if facts.last_activity is None:
         lines.append("agent: nothing the owner has not seen")
     else:
@@ -821,15 +833,33 @@ def _tick_line(facts: Facts) -> str:
     return f"tick: last run {since} ago, {status}, cadence {cadence}"
 
 
-def _plugin_line(plugin: PluginLog) -> str:
+def _plugin_lines(facts: Facts) -> list[str]:
+    plugin = facts.plugin
     if plugin.unreadable is not None:
-        return "plugin: gateway log unreadable"
-    if not plugin.dropped and not plugin.missing:
-        return "plugin: no failure in the last hour"
-    return (
-        f"plugin: {len(plugin.dropped)} failed handler(s),"
-        f" {len(plugin.missing)} missing reference(s) in the last hour"
-    )
+        return ["plugin: record unreadable"]
+    failing = [
+        f"{name} failed {handler.failing} run(s) in a row"
+        for name, handler in plugin.handlers
+        if handler.failing
+    ]
+    return [
+        _reference_line(facts),
+        f"plugin: {'; '.join(failing) or 'no handler failing'}",
+    ]
+
+
+def _reference_line(facts: Facts) -> str:
+    builds = facts.plugin.builds
+    if not builds:
+        return "reference: no build recorded"
+    latest = builds[-1]
+    since = _duration(facts.collected_at - latest.at)
+    took = f"{latest.seconds:.1f}s of {latest.limit:.0f}s"
+    unbuilt = sum(build.outcome != BUILT for build in builds)
+    tally = f"{unbuilt} of the last {len(builds)} not built"
+    if latest.outcome == BUILT:
+        return f"reference: built {since} ago in {took}, {tally}"
+    return f"reference: {latest.outcome} {since} ago after {took}, {tally}"
 
 
 def _credential_line(facts: Facts) -> str:
@@ -946,7 +976,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--state-dir",
         type=Path,
         required=True,
-        help="the runtime's state directory, where its session index sits",
+        help="the runtime's state directory, where its session index and the"
+        " context plugin's record sit",
     )
     parser.add_argument(
         "--unit",
@@ -964,12 +995,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="the unit whose start the wake is given an interval from",
     )
     parser.add_argument(
-        "--gateway-log",
-        type=Path,
-        help="the gateway's own output, which the context plugin's failures are"
-        " read from",
-    )
-    parser.add_argument(
         "--no-ping", action="store_true", help="print the status and push nothing"
     )
     args = parser.parse_args(argv)
@@ -979,7 +1004,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         units=args.unit,
         config=args.config,
         gateway_unit=args.gateway_unit,
-        gateway_log=args.gateway_log,
     )
     reasons = failures(facts)
     body = render(facts, reasons)
