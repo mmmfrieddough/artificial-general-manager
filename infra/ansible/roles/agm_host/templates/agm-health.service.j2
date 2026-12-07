@@ -18,7 +18,6 @@ ExecStart={{ agm_source_dir }}/.venv/bin/python3 {{ agm_source_dir }}/infra/heal
     --state-dir {{ agm_state_dir }} \
     --config {{ agm_config_dir }}/openclaw.json \
     --gateway-unit {{ agm_gateway_unit }} \
-    --gateway-log {{ agm_state_dir }}/logs/gateway.log \
 {% for unit in agm_units %}
     --unit {{ unit }}{{ ' \\' if not loop.last }}
 {% endfor %}

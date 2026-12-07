@@ -32,10 +32,15 @@ rather than minutes.
 
 It is a handler of its own because the release times handlers out separately
 and drops only the one that overran. The renderer gives its sources ten seconds
-and shows what has not answered from what was stored, and the handler stops a
-render a second short of the release's fifteen. A render that is stopped or
-fails leaves a notice in place of the reference, telling the agent to read
-league state with its tools, and a Gateway log line naming why.
+and shows what has not answered from what was stored. The handler asks the
+release for thirty seconds rather than its default fifteen, since on a small
+host starting the renderer and reading back what was stored add several seconds
+to those ten, and stops a render a second short of the thirty. A render that is
+stopped or fails leaves a notice in place of the reference, telling the agent to
+read league state with its tools, and a Gateway log line naming why. A render
+past fifteen seconds holds its turn that long, and the release waits only
+fifteen for an aborted run to stop, so an owner's `/compact` sent meanwhile is
+refused and has to be sent again.
 
 The block arrives with system-prompt authority, so the fence the renderer
 writes around it is the only thing marking it as data. The release's own
@@ -88,10 +93,13 @@ default budget leaves the turn completing normally with one Gateway log line
 behind it, `[hooks] before_prompt_build handler from agm-context failed`. The
 reference handler does not fail open: a `fantasy-reference` that fails or is
 missing from the Gateway's PATH leaves the notice instead, logged as
-`agm-context: no current fantasy reference this turn`. The health collector
-alarms on both lines (`infra/health/README.md`). The deploy's context probe
-checks only that the plugin added to the system prompt at all, which is what a
-Gateway that never starts the hooks fails (`infra/assembled-context/README.md`).
+`agm-context: no current fantasy reference this turn`. `outcomes.mjs` records
+every build, with its outcome and how long it took, and how many runs in a row
+each other handler has failed, under the runtime's state directory, and the
+health collector alarms on a run of failures from there
+(`infra/health/README.md`). The deploy's context probe checks only that the
+plugin added to the system prompt at all, which is what a Gateway that never
+starts the hooks fails (`infra/assembled-context/README.md`).
 
 **The agent reaches a module only by name.** It cannot list a directory, so the
 list in the deployed operating contract is its whole route. Given a name that is

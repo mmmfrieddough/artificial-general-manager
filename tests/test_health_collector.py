@@ -8,7 +8,6 @@ import json
 import os
 import sqlite3
 import threading
-from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import ModuleType
@@ -220,23 +219,38 @@ def test_the_cadence_is_read_from_the_configuration_that_sets_it(
     assert collect.read_tick_interval(tmp_path / "absent.json") is None
 
 
-def _sessions(tmp_path: Path, index: dict[str, Any]) -> Path:
-    """The runtime's session rows as it lays them out, keyed as it keys them."""
+def _participants(tmp_path: Path, *senders: tuple[dict[str, Any], float]) -> Path:
+    """The runtime's record of who prompted a session, as it lays it out: the
+    sender's identity without its id, and the time of its latest message."""
     state_dir = tmp_path / "state"
     agent = state_dir / "agents" / "main" / "agent"
     agent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(agent / "openclaw-agent.sqlite")
     connection.execute(
-        "create table session_nodes (session_key text primary key,"
-        " current_session_id text not null, entry_json text not null)"
+        "create table session_participants (session_key text not null,"
+        " identity_namespace text not null, actor_id text not null,"
+        " contribution_count integer not null, first_prompted_at integer,"
+        " last_prompted_at integer)"
     )
     connection.executemany(
-        "insert into session_nodes values (?, ?, ?)",
-        [(key, key, json.dumps(entry)) for key, entry in index.items()],
+        "insert into session_participants values (?, ?, ?, 1, ?, ?)",
+        [
+            ("agent:main:main", json.dumps(sender), str(n), at * 1000, at * 1000)
+            for n, (sender, at) in enumerate(senders)
+        ],
     )
     connection.commit()
     connection.close()
     return state_dir
+
+
+def _sender(channel: str | None, kind: str) -> dict[str, Any]:
+    return {
+        "type": "observation",
+        "pluginId": channel,
+        "accountId": None,
+        "senderKind": kind,
+    }
 
 
 def _scheduler(tmp_path: Path, jobs: dict[str, Any]) -> Path:
@@ -313,25 +327,24 @@ def test_the_collectors_own_failure_to_read_the_wake_is_not_an_overdue_wake(
     )
 
 
-def test_the_owner_turn_line_counts_channel_sessions_and_nothing_else(
+def test_the_owner_turn_line_counts_channel_senders_and_nothing_else(
     collect: ModuleType, tmp_path: Path
 ) -> None:
-    """Counting the sessions the deployment writes to itself leaves this line
-    unable to read older than one wake cadence, however long the owner has gone
-    unanswered."""
-    state_dir = _sessions(
+    """The owner's channel shares its session with the wake, jobs and events,
+    so the session's own last interaction is theirs as often as the owner's.
+    Counting it would leave this line unable to read older than one cadence,
+    however long the owner has gone quiet."""
+    state_dir = _participants(
         tmp_path,
-        {
-            "agent:main:deploy-20260909-235951": {
-                "lastInteractionAt": (NOW - 80) * 1000
-            },
-            "agent:main:telegram:1": {"lastInteractionAt": (NOW - 900) * 1000},
-        },
+        (_sender("telegram", "human"), NOW - 900),
+        # The deploy's probe, and a development checkout's own messages.
+        (_sender(None, "unknown"), NOW - 80),
+        (_sender("slack", "human"), NOW - 60),
     )
 
     assert collect.read_last_activity(state_dir, _config(tmp_path)) == NOW - 900
     # The channels come from the configuration rather than a list kept here, so
-    # without one there is no way to tell a channel session from an internal.
+    # without one there is no way to tell a channel's sender from any other.
     assert collect.read_last_activity(state_dir, None) is None
 
 
@@ -820,80 +833,121 @@ def test_a_push_that_did_not_arrive_reports_why_and_never_the_url(
     assert CHECK_PATH[1:] not in str(malformed.value)
 
 
-def _log(tmp_path: Path, *lines: tuple[float, str]) -> Path:
-    """Gateway output as the host's unit appends it: each line its own time."""
-    path = tmp_path / "gateway.log"
-    path.write_text(
-        "".join(
-            f"{datetime.fromtimestamp(at, UTC).isoformat()} {text}\n"
-            for at, text in lines
-        ),
-        encoding="utf-8",
-    )
-    return path
+def _record(state_dir: Path, record: dict[str, Any]) -> None:
+    """The context plugin's record, where it keeps it under the runtime's state
+    directory."""
+    path = state_dir / "agm-context" / "outcomes.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record), encoding="utf-8")
 
 
-def test_plugin_failures_the_gateway_logged_this_hour_are_alarmed_on(
-    collect: ModuleType, tmp_path: Path
+def _build(ago: float, outcome: str = "built", seconds: float = 12.6) -> dict[str, Any]:
+    return {"at": NOW - ago, "seconds": seconds, "limit": 29, "outcome": outcome}
+
+
+def test_a_reference_that_keeps_failing_pages_until_the_next_one_is_built(
+    collect: ModuleType, home: None, tmp_path: Path
 ) -> None:
-    dropped = (
-        "[plugins] [hooks] before_prompt_build handler from agm-context failed:"
-        " EISDIR: illegal operation on a directory, read"
+    failing = [
+        _build(7200),
+        _build(600, "timed out", 29.0),
+        _build(400, "failed", 0.4),
+        _build(300, "timed out", 29.0),
+    ]
+    _record(tmp_path, {"builds": failing})
+    facts = _facts(collect, plugin=collect.read_plugin_record(tmp_path))
+
+    reasons = collect.failures(facts)
+
+    assert reasons == [
+        (
+            "the fantasy reference was not built on the last 3 turns, the latest"
+            " 5m ago (timed out): read the gateway's log on the host for why"
+        )
+    ]
+    assert (
+        "reference: timed out 5m ago after 29.0s of 29s, 3 of the last 4 not built"
+        in collect.render(facts, reasons)
     )
-    missing = (
-        "[plugins] agm-context: no current fantasy reference this turn, failed:"
-        " spawn fantasy-reference ENOENT"
+    hours_later = _facts(collect, collected_at=NOW + 12 * 3600, plugin=facts.plugin)
+    assert len(collect.plugin_failures(hours_later)) == 1
+
+    _record(tmp_path, {"builds": failing[:3]})
+    assert (
+        collect.failures(_facts(collect, plugin=collect.read_plugin_record(tmp_path)))
+        == []
     )
-    log = _log(
+
+    _record(tmp_path, {"builds": [*failing, _build(60)]})
+    built = _facts(collect, plugin=collect.read_plugin_record(tmp_path))
+    assert collect.failures(built) == []
+    assert (
+        "reference: built 1m ago in 12.6s of 29s, 3 of the last 5 not built"
+        in collect.render(built, [])
+    )
+
+
+def test_a_handler_that_keeps_failing_pages_until_it_runs_again(
+    collect: ModuleType, home: None, tmp_path: Path
+) -> None:
+    _record(
         tmp_path,
-        (NOW - 7200, "[plugins] agm-context: no current fantasy reference this turn"),
-        (NOW - 600, dropped),
-        (NOW - 300, missing),
-        (NOW - 200, "[gateway] ready"),
+        {
+            "handlers": {
+                "approvals": {"failing": 3, "at": NOW - 120},
+                "cookie masking": {"failing": 1, "at": NOW - 60},
+                "wake": {"failing": 0, "at": NOW - 30},
+            }
+        },
     )
-    facts = _facts(collect, plugin=collect.read_plugin_log(log, NOW))
+    facts = _facts(collect, plugin=collect.read_plugin_record(tmp_path))
 
     reasons = collect.failures(facts)
     body = collect.render(facts, reasons)
 
-    remedy = f"read the gateway's log on the host at {log} for why"
     assert reasons == [
         (
-            "a context plugin handler failed 1 time(s) in the last hour, the"
-            f" latest 10m ago: {remedy}"
-        ),
-        (
-            "the fantasy reference could not be built for 1 turn(s) in the last"
-            f" hour, the latest 5m ago: {remedy}"
-        ),
+            "the context plugin's approvals handler failed its last 3 runs, the"
+            " latest 2m ago: read the gateway's log on the host for why"
+        )
     ]
-    assert "plugin: 1 failed handler(s), 1 missing reference(s)" in body
-    assert "ENOENT" not in body and "EISDIR" not in body
+    assert (
+        "plugin: approvals failed 3 run(s) in a row;"
+        " cookie masking failed 1 run(s) in a row"
+    ) in body
+    assert "reference: no build recorded" in body
 
 
-def test_a_quiet_hour_and_an_unread_log_say_so(
-    collect: ModuleType, tmp_path: Path
-) -> None:
-    quiet = _log(tmp_path, (NOW - 60, "[gateway] ready"))
-    facts = _facts(collect, plugin=collect.read_plugin_log(quiet, NOW))
-    assert collect.failures(facts) == []
-    assert "plugin: no failure in the last hour" in collect.render(facts, [])
-
-    missing = collect.read_plugin_log(tmp_path / "absent.log", NOW)
-    reasons = collect.failures(_facts(collect, plugin=missing))
-    assert len(reasons) == 1
-    assert reasons[0].startswith("the collector could not read the gateway's log")
-
-
-def test_the_gateway_log_named_on_the_command_line_is_the_one_read(
+def test_no_record_yet_is_quiet_and_an_unreadable_one_is_its_own_failure(
     collect: ModuleType, home: None, tmp_path: Path
 ) -> None:
-    """Without the log there is no plugin line and no plugin alarm, so an
-    argument that stopped reaching the facts would read as a quiet hour."""
-    log = _log(tmp_path, (NOW, "[gateway] ready"))
+    quiet = _facts(collect, plugin=collect.read_plugin_record(tmp_path))
+    assert collect.failures(quiet) == []
+    assert "plugin: no handler failing" in collect.render(quiet, [])
+
+    (tmp_path / "agm-context").mkdir()
+    (tmp_path / "agm-context" / "outcomes.json").write_text("{", encoding="utf-8")
+    unreadable = _facts(collect, plugin=collect.read_plugin_record(tmp_path))
+
+    reasons = collect.failures(unreadable)
+
+    assert len(reasons) == 1
+    assert reasons[0].startswith("the collector could not read the context plugin's")
+    assert "plugin: record unreadable" in collect.render(unreadable, reasons)
+
+    _record(tmp_path, {"builds": [{"at": NOW - 60, "outcome": "timed out"}]})
+    assert collect.read_plugin_record(tmp_path).unreadable is not None
+
+
+def test_the_record_is_read_from_the_runtimes_state_directory(
+    collect: ModuleType, home: None, tmp_path: Path
+) -> None:
+    """Without the record there is no plugin alarm, so a state directory that
+    stopped reaching the facts would read as a deployment with no turns."""
+    _record(tmp_path, {"builds": [_build(60)]})
 
     facts = collect.collect(
-        state_dir=tmp_path, units=[], config=None, gateway_unit=None, gateway_log=log
+        state_dir=tmp_path, units=[], config=None, gateway_unit=None
     )
 
-    assert facts.plugin is not None and facts.plugin.path == log
+    assert [build.outcome for build in facts.plugin.builds] == ["built"]

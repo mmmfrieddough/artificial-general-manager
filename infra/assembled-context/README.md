@@ -67,8 +67,8 @@ a file's own headings are indistinguishable from the one delimiting it.
   blocks arrived is not read here: the record keeps the prompt's length and
   not its text, and a length cannot say which of several blocks of varying
   size is missing. A turn that loses one handler's block, or whose reference
-  could not be built, is logged by the gateway, and the health collector
-  alarms on those lines (`infra/health/README.md`).
+  could not be built, is recorded by the plugin, and the health collector
+  alarms when that keeps happening (`infra/health/README.md`).
 
 - **The measured total sits within the route's prompt budget**, which is the
   budget minus the reserve the runtime applies before compaction. The release

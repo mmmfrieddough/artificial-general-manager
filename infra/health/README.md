@@ -27,10 +27,10 @@ that layout.
 | whether a league is bound with a credential pair | the ESPN profile names a league and the credential file is there. The pair is never opened; its presence is the only fact needed |
 | last successful ESPN read per dataset | `cached_reads.retrieved_at` in the read cache, opened read-only. Both a new document and one ESPN confirmed still stands stamp the row |
 | where each of the recorder's sources stands | `attempts` in the recorder's history, opened read-only: for each source the recorder reads, its first and latest attempts and its latest successful read. Any other source the history holds, such as a retired one, is left out. Where there is no attempt, the history file's own modification time stands in, since nothing but the recorder writes that file |
-| last owner or channel turn | the newest `lastInteractionAt` across the sessions of the channels the configuration enables, which is when a message last arrived on one. The deploy's probe writes that field on a session of its own, so counting it would report the deployment talking to itself as owner traffic |
+| last owner or channel turn | the newest `last_prompted_at` among the senders the runtime records against each session, counting only a sender that arrived through a channel the configuration enables. A session's own `lastInteractionAt` will not do: the owner's channel shares its session with the wake, jobs and events, which move that too, while an injection is no sender and the deploy's probe speaks as an operator |
 | the reconciliation wake's last run | `lastRunAtMs` and `lastRunStatus` in the state of the scheduler's job declared as `agm.wake`, which the runtime keeps in the same shared state as the auth profiles, opened read-only. The scheduler records the run itself, so nothing on the agent's path reports it |
 | whether the agent holds a model credential, and when it expires | the `provider` and `expires` of the matching profile in the runtime's shared auth store, which it keeps as one row of its shared state, opened read-only. The token material beside them is never read |
-| the context plugin's failures | lines in the last hour of the gateway's own output, the file named by `--gateway-log`, where the release reports a plugin handler it dropped and the plugin reports a reference it could not build. Only their times are kept |
+| what the context plugin's handlers did | the record the plugin keeps under the runtime's state directory: its latest twenty reference builds, each with when it ended, how long it took, the stop it was given, and whether it was built, and how many runs in a row each other handler has failed. Nothing else records either, since the release runs a turn without a handler that failed |
 | the wake's cadence and the model's provider | `plugins.entries.agm-context.config.wakeEveryHours` and the provider half of `agents.defaults.model`, in the configuration named by `--config`, so neither alarm is measured against a second copy of the value |
 
 ## What it alarms on
@@ -51,9 +51,9 @@ quiet: quiet is normal on a bye and in February.
 | the reconciliation wake is overdue | an hour past its configured cadence, measured from the later of its last run the scheduler recorded as `ok` and the gateway's own start | read the gateway's journal, then restart it or redeploy |
 | the collector cannot read the wake's run record | any error opening or querying it | read the collector's journal, then redeploy |
 | the agent holds no model credential | no profile for the configured provider, or no auth store, once a wake has been owed since the gateway started. The deploy adopts the seed while the gateway is stopped, and its probe turn is what reports a seed it could not adopt, so this waits rather than repeating that report | redeploy, which seeds one; if it stays absent, replace `CODEX_AUTH_JSON` and deploy again |
-| a context plugin handler failed | the gateway logged one in the last hour. A handler building the prompt that fails leaves that turn without what it adds, and the release writes nothing else about it | read the gateway's log for which and why, then fix what it names |
-| the fantasy reference could not be built | the plugin logged its notice in the last hour, which the agent received in place of the reference | read the gateway's log for why |
-| the collector cannot read the gateway's log | any error opening it | check the path the timer passes and that the gateway's user can read it, then redeploy |
+| the fantasy reference was not built | its last three builds were not, each turn receiving the plugin's notice in its place. The next build clears it | read the gateway's log on the host for why: `logs/gateway.log` under the runtime's state directory, which the gateway's unit appends to, not its journal |
+| a context plugin handler keeps failing | its last three runs threw. A handler building the prompt that fails leaves that turn without what it adds. The next run that does not clears it | read the same log for which and why, then fix what it names |
+| the collector cannot read the plugin's record | any error opening or parsing it. Not while the plugin has recorded nothing yet, which reads as no build recorded | read the collector's journal, then redeploy |
 | the collector cannot read the auth store | any error opening or querying it | read the collector's journal, then redeploy. Never the remedy above: the credential may be perfectly good |
 | the model credential is not being renewed | its stored expiry is past the same deadline, measured from the later of that expiry and the gateway's own start | read the gateway's journal for the refresh failure, then replace `CODEX_AUTH_JSON`, remove the stored profile as `infra/README.md` describes, and deploy again |
 
@@ -100,12 +100,15 @@ question each of them is really asking is whether a turn should have happened by
 now, which is the question the cadence already answers. A second window here
 would be a copy of the cadence that nothing keeps in step with it.
 
-The plugin alarms read the gateway's log because nothing else records those
-failures: the release survives a plugin handler that throws or overruns by
-running the turn without it, and the agent answers as usual. One failure pages,
-and the alarm clears itself an hour after the last one, since there is no
-owner action that marks it handled. Only the failure's time reaches the body:
-the log's own text can carry what the body must not.
+The plugin alarms read the plugin's own record because nothing else records
+those failures: the release survives a plugin handler that throws by running
+the turn without it, and the agent answers as usual. A single failure is a
+degraded turn, which the agent works around, so it is carried in the body and
+not alarmed; three in a row is a handler that is broken. The alarm holds until
+the next run succeeds, and nothing ages out of it, so a quiet stretch with no
+turns neither clears a broken handler nor raises one. Only the outcome reaches
+the body: why is in the gateway's log, whose text can carry what the body must
+not.
 
 The owner-or-channel turn line is carried but never alarmed: those turns follow
 the owner and have no promised cadence, so any window wide enough to avoid a
@@ -129,7 +132,8 @@ espn: bound, last read 2m ago; league 2m, teams 2m, transactions 2m
 recorder: template read 3m ago
 model: openai, renews in 8d 3h
 tick: last run 1h 47m ago, ok, cadence 6h 0m
-plugin: no failure in the last hour
+reference: built 4m ago in 9.8s of 29s, 1 of the last 20 not built
+plugin: no handler failing
 agent: last owner or channel turn 3h 12m ago
 collected: 2026-09-06T14:00:00Z
 ```
@@ -147,8 +151,8 @@ it does.
 ## Running it
 
 The timer runs it with the runtime's state directory, the installed
-configuration, the gateway's unit name and the file its output is appended to,
-and one `--unit` for each unit the role installs; `systemctl cat agm-health.service` on the host shows the line. It prints the body, which the journal keeps, and pushes it
+configuration, the gateway's unit name, and one `--unit` for each unit the role
+installs; `systemctl cat agm-health.service` on the host shows the line. It prints the body, which the journal keeps, and pushes it
 once: to the check's own URL when nothing is failing, to its `/fail`
 otherwise. It exits 1 when the push did not arrive and 2 when no ping URL was
 in the environment. A lost push is what the check's grace is for, so nothing
@@ -167,5 +171,4 @@ With no `--unit` it asks systemd nothing, so that runs anywhere. With no
 `--config` no wake, no model, and no channel is configured as far as it knows,
 so all three go unreported and unalarmed rather than reading as missing. The
 credential alarm in particular would otherwise print a remedy that removes a
-working credential, for a flag that is optional. With no `--gateway-log` it
-reads no log, and neither plugin alarm nor the `plugin:` line appears.
+working credential, for a flag that is optional.
