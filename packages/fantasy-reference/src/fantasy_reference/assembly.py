@@ -61,6 +61,7 @@ from fantasy_data import (
 )
 from fantasy_engine import (
     PeriodResult,
+    SeasonOdds,
     Starter,
     WeekGame,
     WinChance,
@@ -72,21 +73,21 @@ from fantasy_engine import (
 from fantasy_state import (
     CACHE_LIFETIME,
     POSITIONS,
+    PROJECTION_AGE,
+    SEASON_RUNS,
+    SEASON_SEED,
     Installation,
     Participation,
+    SeasonReads,
     SqliteProjectionObservations,
     espn_availability,
     espn_participation,
-)
-
-from .season import (
-    SEASON_RUNS,
-    SEASON_SEED,
-    SeasonOutlook,
-    build_season,
+    read_week_projections,
+    season_stages,
     season_weeks,
     unsupported,
 )
+
 from .tape import WINDOW, Tape, material, window_start
 
 PLAYER_FIGURES = "player figures"
@@ -182,6 +183,13 @@ class RecentSurprises:
     scoring_period: int
     above: tuple[Surprise, ...]
     below: tuple[Surprise, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SeasonOutlook:
+    odds: SeasonOdds | None
+    unavailable: str | None
+    """Why there are no odds this turn, and nothing where there are."""
 
 
 @dataclass(frozen=True)
@@ -624,13 +632,7 @@ async def _season(
     rosters: Sequence[Roster] | None,
     now: datetime,
 ) -> SeasonOutlook:
-    """Played out from every roster and every remaining week's projections.
-
-    A week after this one is read at the age the league's rules are, since ESPN
-    moves those projections in batches rather than minute by minute. Every
-    rostered player is asked for by pool status rather than by id, so a roster
-    move elsewhere in the league leaves those reads where they were.
-    """
+    """Played out from every roster and every remaining week's projections."""
     refused = unsupported(league)
     if refused is not None:
         return SeasonOutlook(None, refused)
@@ -642,16 +644,14 @@ async def _season(
             notes,
             deadline,
             f"{SEASON_PROJECTIONS}, scoring period {week}",
-            lambda age: read_players(
+            lambda age: read_week_projections(
                 http,
                 season=installation.season,
                 league_id=installation.league_id,
-                scoring_period=week,
-                pool_statuses=("ONTEAM",),
-                limit=None,
+                week=week,
                 max_age=age,
             ),
-            LEAGUE_RULES,
+            PROJECTION_AGE,
         )
 
     weeks = season_weeks(schedule, current_week=league.current_scoring_period)
@@ -668,16 +668,18 @@ async def _season(
     if asyncio.get_running_loop().time() > deadline:
         return SeasonOutlook(None, OUT_OF_TIME)
     try:
-        season = build_season(
-            league=league,
-            schedule=schedule,
-            teams=teams,
-            rosters=rosters,
-            figures=figures,
-            nfl=nfl,
-            now=now,
+        stages = season_stages(
+            SeasonReads(
+                league=league,
+                schedule=schedule,
+                teams=teams,
+                rosters=rosters,
+                figures=figures,
+                nfl=nfl,
+                now=now,
+            )
         )
-        odds = season_odds(season, runs=SEASON_RUNS, seed=SEASON_SEED)
+        odds = season_odds(stages.season, runs=SEASON_RUNS, seed=SEASON_SEED)
     except ValueError as failure:
         return SeasonOutlook(None, str(failure))
     return SeasonOutlook(odds, None)

@@ -14,6 +14,7 @@ from fantasy_engine import (
     Result,
     Season,
     Starter,
+    TeamOdds,
     TeamScore,
     Winner,
     lineup_score,
@@ -281,6 +282,100 @@ def test_reseeding_sends_the_top_seed_against_the_lowest_left() -> None:
 def test_a_bracket_the_playoff_periods_do_not_fit_is_refused() -> None:
     with pytest.raises(ValueError, match="plays 2 rounds"):
         season_odds(four_teams(playoff_periods=[SEMIFINAL]), runs=1, seed=0)
+
+
+def by_id(season: Season, runs: int = 500) -> dict[int, TeamOdds]:
+    return {team.team_id: team for team in season_odds(season, runs=runs, seed=3).teams}
+
+
+def test_a_matchup_set_at_its_own_chance_plays_out_as_though_nothing_were_set() -> None:
+    unset = by_id(four_teams())
+    natural = by_id(four_teams(chances={(LAST_WEEK, 1): beats(LAST_WEEK, 1, 2)}))
+
+    for team, odds in unset.items():
+        same = natural[team]
+        assert (odds.finish, odds.wins, odds.advanced) == (
+            same.finish,
+            same.wins,
+            same.advanced,
+        )
+        assert odds.points_for == pytest.approx(same.points_for)
+
+
+def test_a_matchup_set_to_a_result_always_goes_that_way() -> None:
+    odds = by_id(four_teams(chances={(LAST_WEEK, 2): 1.0}))
+
+    assert odds[1].wins == ((3.0, 1.0),)
+    assert odds[2].wins == ((3.0, 1.0),)
+
+
+def test_a_set_chance_is_how_often_the_matchup_goes_that_way() -> None:
+    odds = by_id(four_teams(chances={(LAST_WEEK, 4): 0.7}), runs=4_000)
+
+    # Team 4 has won nothing, so a win is the set matchup.
+    assert dict(odds[4].wins)[1.0] == pytest.approx(0.7, abs=0.03)
+
+
+def test_a_result_set_against_the_scores_carries_the_points_with_it() -> None:
+    """Points for decides a tie for a seed, so the side set to win scores more
+    than its luck alone gave it. With equal spreads the two sides' total is
+    what the result says nothing about, and it stays as drawn."""
+    unset = by_id(four_teams(), runs=2_000)
+    upset = by_id(four_teams(chances={(LAST_WEEK, 2): 1.0}), runs=2_000)
+
+    assert upset[2].points_for > unset[2].points_for
+    assert upset[1].points_for < unset[1].points_for
+    assert upset[1].points_for + upset[2].points_for == pytest.approx(
+        unset[1].points_for + unset[2].points_for
+    )
+
+
+def test_a_playoff_chance_holds_in_whichever_matchup_the_team_plays() -> None:
+    """The top seed has the bye, so set to win the final it takes every title."""
+    assert by_id(four_teams(chances={(FINAL, 1): 1.0}))[1].title == 1.0
+
+
+def test_two_set_chances_for_one_matchup_have_to_agree() -> None:
+    with pytest.raises(ValueError, match="do not add up to 1"):
+        season_odds(
+            four_teams(chances={(LAST_WEEK, 1): 0.7, (LAST_WEEK, 2): 0.7}),
+            runs=1,
+            seed=0,
+        )
+
+
+def test_two_set_chances_that_meet_in_the_playoffs_have_to_agree() -> None:
+    """Seeds 2 and 3 are teams 2 and 3, which meet in the semifinal."""
+    with pytest.raises(ValueError, match="do not add up to 1"):
+        season_odds(
+            four_teams(chances={(SEMIFINAL, 2): 0.8, (SEMIFINAL, 3): 0.8}),
+            runs=50,
+            seed=0,
+        )
+
+
+def test_every_place_and_round_adds_up_across_the_league() -> None:
+    odds = by_id(four_teams())
+
+    for place in range(len(odds)):
+        assert sum(team.finish[place] for team in odds.values()) == pytest.approx(1.0)
+    for team in odds.values():
+        assert sum(team.finish) == pytest.approx(1.0)
+        assert team.playoffs == pytest.approx(sum(team.finish[:3]))
+        assert team.bye == team.finish[0]
+        assert team.advanced[-1] == team.title
+        for opponents in team.opponents:
+            assert all(opponent.beaten <= opponent.met for opponent in opponents)
+
+
+def test_the_top_seed_comes_through_its_bye_to_meet_the_semifinal_s_winner() -> None:
+    top = by_id(four_teams())[1]
+
+    assert top.advanced[0] == 1.0
+    assert top.opponents[0] == ()
+    met = {opponent.team_id: opponent.met for opponent in top.opponents[1]}
+    assert met.keys() == {2, 3}
+    assert sum(met.values()) == pytest.approx(1.0)
 
 
 def test_a_lineup_s_spread_leaves_out_a_starter_projected_for_nothing() -> None:

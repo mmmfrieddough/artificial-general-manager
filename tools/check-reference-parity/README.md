@@ -38,6 +38,7 @@ exported name.
 | Package | Read as |
 | --- | --- |
 | `packages/fantasy-reference/src/fantasy_reference` | what the reference renders from |
+| `packages/fantasy-state/src/fantasy_state/season_model.py` | what the reference plays the season out from |
 | `packages/espn-fantasy-mcp/src/espn_fantasy_mcp` | what the agent can ask ESPN for |
 | `packages/fantasy-data-mcp/src/fantasy_data_mcp` | what the agent can ask the data source for |
 | `packages/fantasy-tools-mcp/src/fantasy_tools_mcp` | what the agent can ask to have calculated |

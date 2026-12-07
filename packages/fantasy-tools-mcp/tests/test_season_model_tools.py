@@ -1,0 +1,214 @@
+"""The agent weighs a move or a hypothetical on what the season model returns,
+so an override that lands in the wrong stage, or detail that describes a
+different run, misleads it without any sign."""
+
+from pathlib import Path
+from typing import Any
+
+import anyio
+import fantasy_tools_mcp
+import league_fixture
+import pytest
+from fantasy_tools_mcp import build_server
+from league_fixture import OTHER_TEAM_ID, PERIOD, TEAM_ID, connection, games_feed
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp.types import CallToolResult
+
+TOOL = "fantasy_run_season_model"
+FINAL = 15
+LISTED_SCHEDULE = league_fixture.schedule_body
+
+
+def schedule_with_final() -> dict[str, Any]:
+    """The fixture's one listed matchup, with a final after the fourteen-week
+    regular season so the two-team bracket has a round to play."""
+    body = LISTED_SCHEDULE()
+    body["settings"]["scheduleSettings"]["matchupPeriods"][str(FINAL)] = [FINAL]
+    return body
+
+
+@pytest.fixture
+def configured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    league_fixture.install(tmp_path, monkeypatch)
+    monkeypatch.setattr(league_fixture, "schedule_body", schedule_with_final)
+
+
+def server() -> Any:
+    return build_server(connection(), games_feed())
+
+
+def call(**arguments: Any) -> Any:
+    result = anyio.run(server().call_tool, TOOL, arguments)
+    assert isinstance(result, CallToolResult)
+    assert not result.is_error, result.content
+    return result.structured_content
+
+
+def refusal(**arguments: Any) -> str:
+    with pytest.raises(ToolError) as refused:
+        anyio.run(server().call_tool, TOOL, arguments)
+    return str(refused.value)
+
+
+def weekly(season_points: float) -> float:
+    """Every weekly projection in the fixture is the season figure over 17."""
+    return season_points / 17
+
+
+@pytest.mark.usefixtures("configured")
+def test_with_nothing_set_every_team_gets_its_odds_and_their_sampling_error() -> None:
+    report = call()
+
+    assert (report["runs"], report["seed"]) == (2_000, 0)
+    teams = {row["team_id"]: row for row in report["teams"]}
+    assert teams.keys() == {TEAM_ID, OTHER_TEAM_ID}
+    # Both teams of two make a two-team bracket, so there is nothing to sample.
+    assert all(
+        row["playoffs"] == {"chance": 1.0, "error": 0.0} for row in teams.values()
+    )
+    assert sum(row["title"]["chance"] for row in teams.values()) == pytest.approx(1.0)
+    assert teams[TEAM_ID]["title"]["error"] > 0
+    assert teams[TEAM_ID]["name"]
+    assert report["left_out"]
+    assert report["players"] is None and report["games"] is None
+
+
+@pytest.mark.usefixtures("configured")
+def test_stopping_at_the_games_returns_each_matchup_without_playing_the_season() -> (
+    None
+):
+    report = call(through="games")
+
+    assert report["runs"] is None
+    assert [(row["team_id"], row["title"]) for row in report["teams"]] == [
+        (TEAM_ID, None),
+        (OTHER_TEAM_ID, None),
+    ]
+    (game,) = report["games"]
+    assert (game["home_team_id"], game["away_team_id"]) == (TEAM_ID, OTHER_TEAM_ID)
+    assert game["home_expected"] == pytest.approx(
+        round(weekly(300.0) + weekly(200.0) + weekly(150.0), 1)
+    )
+    assert game["away_expected"] == pytest.approx(
+        round(weekly(290.0) + weekly(195.0) + weekly(185.0), 1)
+    )
+    assert 0.0 < game["home_win_chance"] < 0.5
+    assert not game["set"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_matchup_set_to_a_result_decides_the_seeding_it_carries() -> None:
+    report = call(
+        matchups=[
+            {"team_id": OTHER_TEAM_ID, "matchup_period": PERIOD, "win_chance": 1.0}
+        ],
+        detail=["season", "games"],
+    )
+
+    season = {row["team_id"]: row for row in report["season"]}
+    assert season[OTHER_TEAM_ID]["finish"][0] == {"chance": 1.0, "error": 0.0}
+    assert season[OTHER_TEAM_ID]["wins"] == [
+        {"wins": 1.0, "chance": {"chance": 1.0, "error": 0.0}}
+    ]
+    (game,) = report["games"]
+    assert (game["home_win_chance"], game["set"]) == (0.0, True)
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_set_projection_reaches_that_week_s_lineup_alone() -> None:
+    report = call(
+        projections=[{"player_id": 103, "points": 30.0, "weeks": [5]}],
+        detail=["players", "lineups"],
+        weeks=[5, 7],
+    )
+
+    rows = {(row["player_id"], row["week"]): row for row in report["players"]}
+    assert rows[(103, 5)]["projection"] == 30.0
+    assert rows[(103, 5)]["projection_set"]
+    assert rows[(103, 7)]["projection"] == pytest.approx(weekly(150.0))
+    assert rows[(103, 5)]["name"] == "Player 103"
+    lineups = {row["week"]: row for row in report["lineups"]}
+    assert lineups[5]["expected"] == pytest.approx(
+        round(weekly(300.0) + weekly(200.0) + 30.0, 1)
+    )
+    assert set(lineups[5]["starters"]) == {101, 102, 103}
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_player_set_to_sit_gives_up_his_seat_and_a_bye_scores_nothing() -> None:
+    report = call(
+        statuses=[{"player_id": 101, "plays": False, "weeks": [5]}],
+        detail=["players"],
+        weeks=[5, 6, 7],
+    )
+
+    rows = {(row["player_id"], row["week"]): row for row in report["players"]}
+    assert (rows[(101, 5)]["sits"], rows[(101, 5)]["started"]) == ("set", False)
+    assert rows[(101, 5)]["spread"] == 0.0
+    # Kansas City's bye.
+    assert rows[(101, 6)]["sits"] == "no game"
+    assert (rows[(101, 7)]["sits"], rows[(101, 7)]["started"]) == (None, True)
+    assert rows[(101, 7)]["spread"] > 0
+
+
+@pytest.mark.usefixtures("configured")
+def test_a_team_s_path_is_who_it_meets_in_each_playoff_round() -> None:
+    report = call(detail=["paths"])
+
+    teams = {row["team_id"]: row for row in report["teams"]}
+    (path,) = report["paths"]
+    assert (path["team_id"], path["matchup_period"]) == (TEAM_ID, FINAL)
+    (opponent,) = path["opponents"]
+    assert opponent["team_id"] == OTHER_TEAM_ID
+    assert opponent["met"]["chance"] == 1.0
+    assert opponent["win_if_met"]["chance"] == teams[TEAM_ID]["title"]["chance"]
+
+
+@pytest.mark.usefixtures("configured")
+def test_one_seed_and_run_count_give_the_same_answer() -> None:
+    assert call(runs=500, seed=4) == call(runs=500, seed=4)
+
+
+@pytest.mark.usefixtures("configured")
+@pytest.mark.parametrize(
+    ("arguments", "said"),
+    [
+        ({"projections": [{"player_id": 999, "points": 9.0}]}, "player 999 is on no"),
+        ({"detail": ["players"], "weeks": [3]}, "week 3 is not one the model"),
+        ({"team_ids": [7]}, "team 7 is not in this league"),
+        (
+            {"matchups": [{"team_id": TEAM_ID, "matchup_period": 9, "win_chance": 1}]},
+            "no matchup still to be played",
+        ),
+        (
+            {
+                "statuses": [
+                    {"player_id": 101, "plays": False, "weeks": [5]},
+                    {"player_id": 101, "plays": True, "weeks": [5]},
+                ]
+            },
+            "is set more than once",
+        ),
+        (
+            {
+                "matchups": [
+                    {"team_id": TEAM_ID, "matchup_period": PERIOD, "win_chance": 2}
+                ]
+            },
+            "less than or equal to 1",
+        ),
+    ],
+)
+def test_a_question_the_model_cannot_answer_is_refused_saying_why(
+    arguments: dict[str, Any], said: str
+) -> None:
+    assert said in refusal(**arguments)
+
+
+@pytest.mark.usefixtures("configured")
+def test_players_detail_past_what_one_result_holds_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(fantasy_tools_mcp, "MAX_PLAYER_ROWS", 5)
+
+    assert "runs to 6 rows" in refusal(detail=["players"])

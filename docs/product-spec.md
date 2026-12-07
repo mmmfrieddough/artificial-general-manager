@@ -836,6 +836,7 @@ fantasy_evaluate_trade
 fantasy_enumerate_trade_packages
 fantasy_calculate_roster_surplus
 fantasy_calculate_win_chance
+fantasy_run_season_model
 fantasy_validate_transaction
 ```
 

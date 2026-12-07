@@ -115,6 +115,7 @@ from .schedule_strength import (
 from .season_odds import (
     SEASON_ODDS_FORMULA_VERSION,
     Fixture,
+    PlayoffOpponent,
     Result,
     Season,
     SeasonOdds,
@@ -122,6 +123,7 @@ from .season_odds import (
     TeamScore,
     Winner,
     lineup_score,
+    matchup_chance,
     season_odds,
 )
 from .starter_line import (
@@ -237,6 +239,7 @@ __all__ = [
     "PlayerCost",
     "PlayerGame",
     "PlayerLock",
+    "PlayoffOpponent",
     "PoolRanking",
     "PoolValue",
     "Position",
@@ -311,6 +314,7 @@ __all__ = [
     "largest_surprises",
     "lineup_score",
     "lineup_spread",
+    "matchup_chance",
     "normalized_name",
     "optimize_current_lineup",
     "out_of_bye_race",
