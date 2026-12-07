@@ -1865,8 +1865,8 @@ def build_server(
         waivers: the budget and minimum bid stay filled even where
         `uses_acquisition_budget` is false. `waiver_hours` is a duration, and
         `espn_get_league_overview` reports the next waiver run. A claiming
-        team drops to last either way; `waiver_order_reset` also rebuilds the
-        order from reverse playoff seeding each week.
+        team drops to last either way; where `waiver_order_reset` is true, the
+        order is also rebuilt from reverse playoff seeding each week.
         `matchup_limit_per_scoring_period` says whether an acquisition cap is
         spent per week or per matchup. `locks_teams_not_eligible_for_place`
         is the place behind the playoff transaction lock, null where none.
@@ -2732,22 +2732,24 @@ def build_server(
     ) -> PlayerList:
         """The league's players list, filtered and sorted.
 
-        What answers who is the best available at a position, who sits on
-        waivers, and which id belongs to a name. `espn_get_player` is one
-        player's card, and `espn_get_projections` other weeks.
+        Who is the best available at a position, who is on waivers, and which
+        id a name belongs to. `espn_get_player` is one player's card, and
+        `espn_get_projections` other weeks.
 
         A `status` of `free agent` is added outright and `waivers` claimed, at
         the run `waiver_clears_at` names.
 
         `rest_of_season` reads each week to the league's last against his
         position's starter line. `games` leaves out a bye, a game already
-        kicked off, and a week ESPN projects at nothing or under a tenth of his
-        typical one. `line_gap` is his average distance from the line per game.
+        kicked off, and a week projected under a tenth of his typical one.
+        `line_gap` is his average gap to the line per game.
         `points_above_line` sums what each week projects above the line, a week
         below adding nothing, and `expected_points_above_line` discounts that
         at his position's measured rate of games missed.
 
         An absent `injury` and a `game` of `not_published` are unknown.
+        `percent_owned` is the market's view, not a forecast, and
+        `age_seconds` above zero a figure ESPN has not confirmed now.
 
         `freshness` is this system's judgement, not ESPN's, of whether
         `projected_points` has taken in his latest game, and a kicker has his
@@ -2894,7 +2896,7 @@ def build_server(
         this league's scoring.
 
         For when one player's detail matters. `status`, `waiver_clears_at`,
-        `percent_owned`, `injury`, `rest_of_season`,
+        `percent_owned`, `injury`, `rest_of_season`, `age_seconds`,
         `rest_of_season_freshness` and `freshness` read as `espn_find_players`
         describes them.
 
@@ -3203,14 +3205,15 @@ def build_server(
         dated by the first poll that saw it. A change first seen at the end of
         one of the `gaps`, stretches without a poll, may have come at any point
         in it. Each history maps times, oldest first, to the figure from then
-        on, and its first entry may have stood before it was seen.
+        on, and its first entry may have stood before it was seen. A null in
+        `statuses` is ESPN carrying no designation.
 
         `weeks` maps each week to ESPN's projection, a null counting as zero.
-        `season` totals the weeks still to come, so it falls as each is played.
+        `season` totals the weeks still to come.
         `rest_of_season` is ESPN's own figure, often unchanged for weeks, not
         the value `espn_get_projections` works out.
 
-        A player never recorded comes back empty, as does an unknown id.
+        An unrecorded player or an unknown id comes back empty.
         **`recorded_since` is when polling began this season**, and nothing
         after `last_polled` was observed; both are null before any poll.
         Entries can predate `recorded_since`: each was seen when it is dated,
