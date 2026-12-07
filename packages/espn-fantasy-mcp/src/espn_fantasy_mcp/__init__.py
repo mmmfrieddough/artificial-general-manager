@@ -3243,7 +3243,7 @@ def build_server(
         as each is played. `rest_of_season` is ESPN's own rest-of-season
         figure, which it has left unchanged for weeks at a time, and not the
         rest-of-season value `espn_get_projections` works out. A null figure
-        is ESPN withdrawing the projection, which counts as zero. `statuses`
+        is ESPN publishing no projection, which counts as zero. `statuses`
         maps the first designation the recorder saw and each change after it
         to the designation from then on, null where ESPN carries none.
 

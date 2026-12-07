@@ -47,10 +47,10 @@ def rows(path: Path, sql: str) -> list[tuple[Any, ...]]:
         return connection.execute(sql).fetchall()
 
 
-def test_keeps_a_row_only_where_a_value_changed(tmp_path: Path) -> None:
+def test_keeps_a_row_only_for_a_first_value_and_each_change(tmp_path: Path) -> None:
     path = tmp_path / "history.sqlite3"
     log = open_history_store(path)
-    assert read(log, 1.0, week(10, 4, '{"53":5}'), week(11, 4, None)) == 1
+    assert read(log, 1.0, week(10, 4, '{"53":5}'), week(11, 4, None)) == 2
     assert read(log, 2.0, week(10, 4, '{"53":5}'), week(11, 4, None)) == 0
     assert read(log, 3.0, week(10, 4, '{"53":6}'), week(11, 4, '{"53":1}')) == 2
     assert read(log, 4.0, week(10, 4, None), week(11, 4, '{"53":1}')) == 1
@@ -62,6 +62,7 @@ def test_keeps_a_row_only_where_a_value_changed(tmp_path: Path) -> None:
 
     assert rows(path, "SELECT attempt_id, player_id, stats FROM projections") == [
         (1, 10, '{"53":5}'),
+        (1, 11, None),
         (3, 10, '{"53":6}'),
         (3, 11, '{"53":1}'),
         (4, 10, None),

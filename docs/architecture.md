@@ -741,8 +741,8 @@ Responsibilities:
 - every five minutes, read each source on its own, with its own error
   handling, so one failing never stops another;
 - keep every attempt, as read or failed, and each value a read gave where it
-  differs from the last kept for it, with the attempt that first saw it,
-  exactly as the source gave it;
+  is the first for its key or differs from the last kept for it, with the
+  attempt that first saw it, exactly as the source gave it;
 - from ESPN's PPR league template, with no login, read each player's projected
   stat lines for every week from the current one to the last projected, for
   the season and for the rest of the season, his details, and ESPN's ownership

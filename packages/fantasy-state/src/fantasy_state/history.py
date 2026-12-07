@@ -134,7 +134,7 @@ class ProjectionChange:
 
     stats: Mapping[int, float] | None
     """The projected stat line by ESPN stat id, the same in every league, and
-    nothing where ESPN withdrew the projection."""
+    nothing where ESPN published no projection."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,15 +192,15 @@ class SqliteHistory:
         entries: int | None = None,
         facts: Iterable[Fact] = (),
     ) -> int:
-        """Keep the attempt, and each fact whose values differ from the last
-        kept for its key, returning how many facts were kept. A key never seen
-        compares as nothing, so one first seen with nothing keeps no row."""
+        """Keep the attempt, and each fact that is its key's first or whose
+        values differ from the last kept for its key, returning how many facts
+        were kept. A first fact that found nothing is kept too, so a read that
+        found nothing for a key is told apart from no read of it."""
         self._load()
         changed = [
             fact
             for fact in facts
-            if self._latest[fact.table].get(fact.key, (None,) * len(fact.values))
-            != fact.values
+            if self._latest[fact.table].get(fact.key) != fact.values
         ]
         with self._connection:
             self._connection.execute("BEGIN")
