@@ -1,8 +1,10 @@
 // The current fantasy reference for one turn, or a notice standing in for it.
 
 // How long the release waits for the handler. Past it, the release drops the
-// handler's whole result and the turn carries nothing in its place.
-export const REFERENCE_BUDGET_MS = 15_000;
+// handler's whole result and the turn carries nothing in its place. The
+// renderer bounds its own reads, so this is headroom for a slow host rather
+// than a target.
+export const REFERENCE_BUDGET_MS = 30_000;
 
 // Time left to report a render that was stopped, before the release stops
 // waiting. A render stopped this way is not left calling ESPN.

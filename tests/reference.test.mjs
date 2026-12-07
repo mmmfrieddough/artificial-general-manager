@@ -2,9 +2,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import plugin from "../openclaw/plugin/index.mjs";
 import { REFERENCE_BUDGET_MS, referenceContext, unavailable } from "../openclaw/plugin/reference.mjs";
 
 const quiet = { warn() {} };
+
+test("the release is asked to wait for the reference as long as its budget", () => {
+  const registered = [];
+  plugin.register({
+    rootDir: ".",
+    logger: quiet,
+    pluginConfig: {},
+    on: (event, _handler, options) => registered.push([event, options?.timeoutMs]),
+    registerService() {},
+    registerTool() {},
+  });
+  assert.deepEqual(
+    registered.filter(([, timeoutMs]) => timeoutMs !== undefined),
+    [["before_prompt_build", REFERENCE_BUDGET_MS]],
+  );
+});
 
 test("the renderer's output is the reference", async () => {
   assert.equal(await referenceContext(async () => ({ stdout: "LEAGUE\n" }), quiet), "LEAGUE\n");

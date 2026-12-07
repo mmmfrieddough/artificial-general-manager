@@ -118,8 +118,9 @@ megabytes of it. Who holds each player is read with the turn's own figures."""
 
 BUDGET = 10.0
 """Seconds the sources are given before whatever has not answered is shown from
-what was stored, or left out. The process running this is stopped at fourteen,
-and starting it and rendering take part of the rest."""
+what was stored, or left out. The plugin running this stops it at a longer
+budget of its own, which has to leave room for starting it, reading back what
+was stored, and rendering on top of this."""
 
 STORED_GRACE = 1.0
 """Seconds past the budget allowed, across the whole turn, for answers already

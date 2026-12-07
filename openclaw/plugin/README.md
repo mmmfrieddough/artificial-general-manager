@@ -32,10 +32,15 @@ rather than minutes.
 
 It is a handler of its own because the release times handlers out separately
 and drops only the one that overran. The renderer gives its sources ten seconds
-and shows what has not answered from what was stored, and the handler stops a
-render a second short of the release's fifteen. A render that is stopped or
-fails leaves a notice in place of the reference, telling the agent to read
-league state with its tools, and a Gateway log line naming why.
+and shows what has not answered from what was stored. The handler asks the
+release for thirty seconds rather than its default fifteen, since on a small
+host starting the renderer and reading back what was stored add several seconds
+to those ten, and stops a render a second short of the thirty. A render that is
+stopped or fails leaves a notice in place of the reference, telling the agent to
+read league state with its tools, and a Gateway log line naming why. A render
+past fifteen seconds holds its turn that long, and the release waits only
+fifteen for an aborted run to stop, so an owner's `/compact` sent meanwhile is
+refused and has to be sent again.
 
 The block arrives with system-prompt authority, so the fence the renderer
 writes around it is the only thing marking it as data. The release's own
