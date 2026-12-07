@@ -1114,6 +1114,14 @@ there, and a designation ESPN does not publish settles nothing either way."""
 
 DEFAULT_HORIZON_WEEKS = 4
 MAX_HORIZON_WEEKS = 8
+HORIZON = f"How many weeks to look ahead, from 1 to {MAX_HORIZON_WEEKS}."
+
+TeamId = Annotated[
+    int | None,
+    Field(
+        description="The team, by the `team_id` on its standings row; yours where omitted."
+    ),
+]
 DEFAULT_RANKING_LIMIT = 5
 """Players per position rather than in total: the answer covers every position
 so that narrowing it is the caller's choice rather than a cut's side effect."""
@@ -3162,15 +3170,7 @@ def build_server(
 
     @server.tool()
     async def fantasy_calculate_roster_surplus(
-        team_id: Annotated[
-            int | None,
-            Field(
-                description=(
-                    "The team, by the `team_id` on its standings row; yours where"
-                    " omitted."
-                ),
-            ),
-        ] = None,
+        team_id: TeamId = None,
     ) -> RosterSurplusReport:
         """What each player on a roster is worth to the lineup holding him.
 
@@ -3315,15 +3315,7 @@ def build_server(
 
     @server.tool()
     async def fantasy_calculate_win_chance(
-        team_id: Annotated[
-            int | None,
-            Field(
-                description=(
-                    "The team, by the `team_id` on its standings row; yours where"
-                    " omitted."
-                ),
-            ),
-        ] = None,
+        team_id: TeamId = None,
         starters: Annotated[
             Sequence[int] | None,
             Field(
@@ -3459,10 +3451,7 @@ def build_server(
         weeks: Annotated[
             int,
             Field(
-                description=(
-                    "How many weeks ahead thinness and `exposure` are read over,"
-                    " from one to eight."
-                ),
+                description=f"{HORIZON} Thinness and `exposure` are read over it.",
             ),
         ] = DEFAULT_HORIZON_WEEKS,
     ) -> PackageSearchReport:
@@ -3632,19 +3621,11 @@ def build_server(
 
     @server.tool()
     async def fantasy_calculate_coverage_horizon(
-        team_id: Annotated[
-            int | None,
-            Field(
-                description=(
-                    "The team, by the `team_id` on its standings row; yours where"
-                    " omitted."
-                ),
-            ),
-        ] = None,
+        team_id: TeamId = None,
         weeks: Annotated[
             int,
             Field(
-                description="How many weeks to look ahead, from one to eight.",
+                description=HORIZON,
             ),
         ] = DEFAULT_HORIZON_WEEKS,
     ) -> CoverageHorizon:
@@ -3694,8 +3675,7 @@ def build_server(
             int,
             Field(
                 description=(
-                    "How many weeks to look ahead, from one to eight. A nonzero"
-                    " `truncated` is answered by a shorter horizon."
+                    f"{HORIZON} A nonzero `truncated` is answered by a shorter one."
                 ),
             ),
         ] = DEFAULT_HORIZON_WEEKS,

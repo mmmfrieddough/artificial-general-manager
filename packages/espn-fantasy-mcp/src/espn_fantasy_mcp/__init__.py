@@ -286,6 +286,27 @@ class PlayerWeek:
 
 type PlayerPool = Literal["available", "rostered", "all"]
 type PlayerSort = Literal["above_line", "line_gap", "week", "owned"]
+OfferId = Annotated[
+    str,
+    Field(
+        description="The offer's own id, as `espn_get_pending_transactions` reports it."
+    ),
+]
+PlayerOnWaivers = Annotated[
+    int,
+    Field(
+        description="A player whose `status` is `waivers`, as `espn_find_players` reports him."
+    ),
+]
+RosteredPlayer = Annotated[
+    int,
+    Field(
+        description=(
+            "A player on your roster, checked against it as it stands when this"
+            " runs; one it does not hold is refused."
+        )
+    ),
+]
 
 IN_DOUBT: frozenset[str] = frozenset(("QUESTIONABLE", "DOUBTFUL", "OUT"))
 """ESPN's designations for a starter who may sit. It reverts last week's Out to
@@ -3294,19 +3315,10 @@ def build_server(
         and is refused here instead.
 
         It is submitted once and touches nothing but this team's own list.
-        Four outcomes come back and they ask different things of you:
-
-        `accepted`: ESPN stored the list and said so, and `board` is what it
-        stored.
-        `refused`: it did not land, and the list is as it was. `reason` names
-        the condition, and it is the only thing that does: one status covers
-        both a draft still to come and a draft already over.
-        `unacknowledged`: it may have landed. Settle it by reading the board
-        back, never by sending it again.
-        `not_submitted`: it never reached ESPN, and it is the only outcome a
-        resend is safe for. `reason` is the write mode where this installation
-        permits no writes and `cooling_down` where the adapter is holding back
-        from ESPN.
+        `board` on `accepted` is what ESPN stored. On `refused`, `reason` is
+        the only thing that names the condition: one status covers both a
+        draft still to come and a draft already over. Read the board back
+        after `unacknowledged`.
         """
         installation = read_installation()
         return await submit_draft_board(
@@ -3523,14 +3535,7 @@ def build_server(
 
     @server.tool()
     async def espn_accept_trade(
-        transaction_id: Annotated[
-            str,
-            Field(
-                description=(
-                    "The offer's own id, as `espn_get_pending_transactions` reports it."
-                ),
-            ),
-        ],
+        transaction_id: OfferId,
     ) -> TradeResult:
         """Accept an offer another team made to this one.
 
@@ -3558,14 +3563,7 @@ def build_server(
 
     @server.tool()
     async def espn_reject_trade(
-        transaction_id: Annotated[
-            str,
-            Field(
-                description=(
-                    "The offer's own id, as `espn_get_pending_transactions` reports it."
-                ),
-            ),
-        ],
+        transaction_id: OfferId,
     ) -> TradeResult:
         """Decline an offer another team made to this one.
 
@@ -3646,15 +3644,7 @@ def build_server(
 
     @server.tool()
     async def espn_drop_player(
-        player_id: Annotated[
-            int,
-            Field(
-                description=(
-                    "A player on your roster, checked against it as it stands"
-                    " when this runs; one it does not hold is refused."
-                ),
-            ),
-        ],
+        player_id: RosteredPlayer,
     ) -> AcquisitionResult:
         """Release a player from your roster, adding nobody in his place.
 
@@ -3681,15 +3671,7 @@ def build_server(
                 ),
             ),
         ],
-        drop_player_id: Annotated[
-            int,
-            Field(
-                description=(
-                    "A player on your roster, checked against it as it stands"
-                    " when this runs; one it does not hold is refused."
-                ),
-            ),
-        ],
+        drop_player_id: RosteredPlayer,
     ) -> AcquisitionResult:
         """Add a free agent and release a player from your roster as one move.
 
@@ -3714,15 +3696,7 @@ def build_server(
 
     @server.tool()
     async def espn_submit_waiver_claim(
-        player_id: Annotated[
-            int,
-            Field(
-                description=(
-                    "A player whose `status` is `waivers`, as `espn_find_players`"
-                    " reports him."
-                ),
-            ),
-        ],
+        player_id: PlayerOnWaivers,
         drop_player_id: Annotated[
             int | None,
             Field(
@@ -3756,15 +3730,7 @@ def build_server(
 
     @server.tool()
     async def espn_submit_faab_claim(
-        player_id: Annotated[
-            int,
-            Field(
-                description=(
-                    "A player whose `status` is `waivers`, as `espn_find_players`"
-                    " reports him."
-                ),
-            ),
-        ],
+        player_id: PlayerOnWaivers,
         bid: Annotated[
             int,
             Field(

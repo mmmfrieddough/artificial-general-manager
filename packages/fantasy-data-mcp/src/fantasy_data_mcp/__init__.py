@@ -129,6 +129,18 @@ class HeadlinesView:
     headlines: tuple[HeadlineItem, ...]
 
 
+SeasonWeek = Annotated[
+    int,
+    Field(
+        ge=FIRST_WEEK,
+        le=FINAL_WEEK,
+        description=(
+            "An NFL week of the season this installation is bound to; no other"
+            " season is reachable."
+        ),
+    ),
+]
+
 type Club = Annotated[str, Field(pattern=r"^[A-Za-z]{2,3}$")]
 """An NFL abbreviation, which is also a path segment in the provider's address,
 so nothing but letters reaches it."""
@@ -194,17 +206,7 @@ def build_server(
                 ),
             ),
         ],
-        week: Annotated[
-            int,
-            Field(
-                ge=FIRST_WEEK,
-                le=FINAL_WEEK,
-                description=(
-                    "An NFL week of the season this installation is bound to; no"
-                    " other season is reachable."
-                ),
-            ),
-        ],
+        week: SeasonWeek,
     ) -> InjuryReportView:
         """What the clubs officially reported about these players this week:
         the latest filing only, so a player has at most one row and there is no
@@ -250,14 +252,7 @@ def build_server(
                 ),
             ),
         ],
-        week: Annotated[
-            int,
-            Field(
-                ge=FIRST_WEEK,
-                le=FINAL_WEEK,
-                description="An NFL week of the season this installation is bound to.",
-            ),
-        ],
+        week: SeasonWeek,
     ) -> InactivesView:
         """Which players a club has declared it will not dress for its game.
 
