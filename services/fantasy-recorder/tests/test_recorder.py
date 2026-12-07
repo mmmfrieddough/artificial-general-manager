@@ -8,6 +8,7 @@ import logging
 import os
 import signal
 import sqlite3
+import time
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
@@ -34,6 +35,7 @@ from fantasy_state import (
     history_path,
     install_credentials,
     install_profile,
+    open_history,
     read_credentials,
 )
 
@@ -463,3 +465,23 @@ async def test_a_failed_simulation_read_waits_its_turn_like_any_other() -> None:
         ("failed", "unreadable"),
         ("failed", "transport"),
     ]
+
+
+async def test_a_restart_keeps_each_sources_pace() -> None:
+    """Otherwise every restart, and every pass of a crash loop, reads the
+    simulation again at once with the installation's login."""
+    bind()
+    history = open_history()
+    for source, ago in ((SIMULATION, 3600), (TEMPLATE, 2 * POLL_INTERVAL)):
+        history.record_attempt(
+            source=source,
+            started_at=time.time() - ago,
+            finished_at=time.time() - ago,
+            outcome="read",
+        )
+    history.close()
+    espn = Espn(week=14, templates=[{"players": []}])
+    await run(espn)
+
+    assert espn.to(LEAGUE_PATH) == []
+    assert len(espn.to(TEMPLATE_PATH)) == 1

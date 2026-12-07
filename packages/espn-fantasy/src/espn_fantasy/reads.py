@@ -493,19 +493,13 @@ def _template_player(player: Mapping[str, Any]) -> TemplatePlayer:
     )
 
 
-type SimulationResults = Mapping[str, Any]
-"""One team's results from a run of ESPN's season simulation as ESPN sent them:
-its shares of the seasons won, reaching the playoffs, with a bye and winning its
-division, and its most likely final record."""
-
-
 @dataclass(frozen=True, slots=True)
 class SimulationRun:
     run_at: float
     """When ESPN ran it."""
 
-    teams: Mapping[int, SimulationResults]
-    """By team id."""
+    teams: Mapping[int, Mapping[str, Any]]
+    """Each team's results as ESPN sent them, by team id."""
 
 
 @dataclass(frozen=True, slots=True)

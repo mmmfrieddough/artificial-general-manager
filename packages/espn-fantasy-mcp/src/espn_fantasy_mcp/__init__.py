@@ -445,20 +445,27 @@ def _polled(at: float) -> datetime:
     return datetime.fromtimestamp(int(at), UTC)
 
 
+def _changed[T](entries: Iterable[tuple[float, T]]) -> dict[datetime, T]:
+    """Each value that differs from the one before it, by when it was seen,
+    since the record keeps a value again wherever anything beside it moved."""
+    moved: dict[datetime, T] = {}
+    last: T | Literal["unseen"] = "unseen"
+    for at, value in entries:
+        if value != last:
+            moved[_polled(at)] = last = value
+    return moved
+
+
 def _shown(
     figures: Iterable[tuple[float, float | None]],
 ) -> dict[datetime, float | None]:
     """Each change that moves the figure to the two places ESPN shows it. ESPN
     often revises a stat behind a projection without moving the league's
     points that far, and the record keeps every such revision."""
-    shown: dict[datetime, float | None] = {}
-    last: float | None | Literal["unseen"] = "unseen"
-    for seen_at, points in figures:
-        figure = None if points is None else round(points, 2)
-        if figure != last:
-            shown[_polled(seen_at)] = figure
-            last = figure
-    return shown
+    return _changed(
+        (seen_at, None if points is None else round(points, 2))
+        for seen_at, points in figures
+    )
 
 
 def _player_history(
@@ -506,18 +513,12 @@ def _player_history(
         if weeks is None
         else sorted(set(weeks))
     )
-    statuses: dict[datetime, str | None] = {}
-    last: str | None | Literal["unseen"] = "unseen"
-    for detail in mine:
-        if detail.injury_status != last:
-            statuses[_polled(detail.seen_at)] = detail.injury_status
-            last = detail.injury_status
     return PlayerHistory(
         player_id=player_id,
         weeks={week: _shown(by_split.get((WEEK, week), ())) for week in shown},
         season=_shown(by_split.get((SEASON, None), ())),
         rest_of_season=_shown(by_split.get((REST_OF_SEASON, None), ())),
-        statuses=statuses,
+        statuses=_changed((detail.seen_at, detail.injury_status) for detail in mine),
     )
 
 
@@ -525,7 +526,7 @@ def _team_simulation(
     team_id: int, changes: Iterable[SimulationChange]
 ) -> TeamSimulationHistory:
     draft_day: SimulationOdds | None = None
-    runs: list[tuple[datetime, SimulationOdds]] = []
+    runs: list[tuple[float, SimulationOdds]] = []
     for change in changes:
         if change.team_id != team_id:
             continue
@@ -540,24 +541,13 @@ def _team_simulation(
         if change.run == DRAFT_DAY:
             draft_day = odds
         else:
-            runs.append((datetime.fromtimestamp(int(change.run_at), UTC), odds))
-
-    def moves(figure: Callable[[SimulationOdds], float]) -> dict[datetime, float]:
-        """Each run that moved the figure, since a settled one repeats run after
-        run."""
-        kept: dict[datetime, float] = {}
-        last: float | None = None
-        for ran_at, odds in runs:
-            if figure(odds) != last:
-                kept[ran_at] = last = figure(odds)
-        return kept
-
+            runs.append((change.run_at, odds))
     return TeamSimulationHistory(
         team_id=team_id,
         draft_day=draft_day,
-        title_chance=moves(lambda odds: odds.title_chance),
-        bye_chance=moves(lambda odds: odds.bye_chance),
-        playoff_chance=moves(lambda odds: odds.playoff_chance),
+        title_chance=_changed((at, odds.title_chance) for at, odds in runs),
+        bye_chance=_changed((at, odds.bye_chance) for at, odds in runs),
+        playoff_chance=_changed((at, odds.playoff_chance) for at, odds in runs),
     )
 
 

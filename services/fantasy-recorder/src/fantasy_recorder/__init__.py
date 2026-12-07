@@ -85,8 +85,9 @@ async def serve(
     checking."""
     anonymous_reads, member_reads = anonymous(), logged_in()
     history: SqliteHistory | None = None
-    # Polls since each source's last attempt, so each reads on the first.
-    since_read = dict.fromkeys(SOURCES, math.inf)
+    # Polls since each source's last attempt, taken from the history once it
+    # opens so that a restart keeps each source's pace.
+    since_attempt = dict.fromkeys(SOURCES, math.inf)
     attempts = 0
     try:
         while True:
@@ -95,19 +96,25 @@ async def serve(
                 # cannot open would otherwise take the process with it.
                 if history is None:
                     history = open_history()
+                    since_attempt |= {
+                        state.source: (time.time() - state.latest) // POLL_INTERVAL
+                        for state in history.sources()
+                        if state.source in SOURCES
+                    }
             except (UnknownSchema, OSError, sqlite3.Error) as failure:
                 _logger.warning("history unopened", extra={"detail": repr(failure)})
             else:
                 for name, source in SOURCES.items():
-                    if since_read[name] * POLL_INTERVAL < source.every:
+                    if since_attempt[name] * POLL_INTERVAL < source.every:
                         continue
                     reads = member_reads if source.logged_in else anonymous_reads
                     if await _attempt(history, name, partial(source.read, reads)):
-                        since_read[name] = 0
+                        since_attempt[name] = 0
             attempts += 1
             if polls is not None and attempts >= polls:
                 return
-            since_read = {name: count + 1 for name, count in since_read.items()}
+            for name in since_attempt:
+                since_attempt[name] += 1
             await sleep(POLL_INTERVAL)
     finally:
         await anonymous_reads.aclose()
