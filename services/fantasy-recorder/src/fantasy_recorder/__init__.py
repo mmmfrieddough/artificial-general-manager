@@ -1,13 +1,14 @@
 """The installation's recorder.
 
-Each source reads on its own, every poll, and every attempt is kept in the
-installation's history whatever came of it.
+Each source reads on its own and as often as it needs, and every attempt is
+kept in the installation's history whatever came of it.
 """
 
 import asyncio
 import contextlib
 import json
 import logging
+import math
 import signal
 import sqlite3
 import time
@@ -16,23 +17,36 @@ from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
-from espn_fantasy import ProjectionLine, read_season_state, read_template_projections
+from espn_fantasy import (
+    ProjectionLine,
+    SimulationRun,
+    read_season_simulation,
+    read_season_state,
+    read_template_projections,
+)
 from espn_fantasy.transport import (
     EspnHttpClient,
     EspnTransportError,
     EspnUnreadableError,
 )
 from fantasy_state import (
+    CURRENT,
+    DRAFT_DAY,
     POLL_INTERVAL,
     REST_OF_SEASON,
     SEASON,
+    SIMULATION,
     TEMPLATE,
     WEEK,
     Fact,
+    NotConfigured,
+    Run,
     Split,
     SqliteHistory,
     UnknownSchema,
     open_history,
+    read_credentials,
+    read_installation,
 )
 from fantasy_telemetry import configure, log_file
 
@@ -55,16 +69,24 @@ def _anonymous() -> EspnHttpClient:
     return EspnHttpClient(credentials=None)
 
 
+def _logged_in() -> EspnHttpClient:
+    # Not through the cache either, since a simulation read is megabytes too.
+    return EspnHttpClient(credentials=read_credentials)
+
+
 async def serve(
     *,
     anonymous: Callable[[], EspnHttpClient] = _anonymous,
+    logged_in: Callable[[], EspnHttpClient] = _logged_in,
     polls: int | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> None:
     """Poll until the process is stopped, or `polls` times where a caller is
     checking."""
-    reads = anonymous()
+    anonymous_reads, member_reads = anonymous(), logged_in()
     history: SqliteHistory | None = None
+    # Polls since each source's last successful read, so each reads on the first.
+    since_read = dict.fromkeys(SOURCES, math.inf)
     attempts = 0
     try:
         while True:
@@ -76,27 +98,37 @@ async def serve(
             except (UnknownSchema, OSError, sqlite3.Error) as failure:
                 _logger.warning("history unopened", extra={"detail": repr(failure)})
             else:
-                for source, read in SOURCES.items():
-                    await _attempt(history, source, partial(read, reads))
+                for name, source in SOURCES.items():
+                    if since_read[name] * POLL_INTERVAL < source.every:
+                        continue
+                    reads = member_reads if source.logged_in else anonymous_reads
+                    if await _attempt(history, name, partial(source.read, reads)):
+                        since_read[name] = 0
             attempts += 1
             if polls is not None and attempts >= polls:
                 return
+            since_read = {name: count + 1 for name, count in since_read.items()}
             await sleep(POLL_INTERVAL)
     finally:
-        await reads.aclose()
+        await anonymous_reads.aclose()
+        await member_reads.aclose()
         if history is not None:
             history.close()
 
 
 async def _attempt(
     history: SqliteHistory, source: str, read: Callable[[], Awaitable[Reading]]
-) -> None:
-    """Read one source and keep the attempt, whatever came of it."""
+) -> bool:
+    """Read one source and keep the attempt, whatever came of it, returning
+    whether a read was kept. A source with no league or login to read with makes
+    no attempt."""
     started_at = time.time()
     reading: Reading | None = None
     outcome: dict[str, Any]
     try:
         reading = await read()
+    except NotConfigured:
+        return False
     except Exception as failure:
         # Whatever it is, so that a failed read never stops the polling.
         _logger.warning(
@@ -132,6 +164,7 @@ async def _attempt(
                 "changed": changed,
             },
         )
+    return reading is not None and changed is not None
 
 
 def _failure(failure: Exception) -> str:
@@ -190,10 +223,56 @@ async def _read_template(reads: EspnHttpClient) -> Reading:
     )
 
 
-SOURCES: Mapping[str, Callable[[EspnHttpClient], Awaitable[Reading]]] = {
-    TEMPLATE: _read_template
+async def _read_simulation(reads: EspnHttpClient) -> Reading:
+    installation = read_installation()
+    season, league_id = installation.season, installation.league_id
+    simulation = await read_season_simulation(reads, season=season, league_id=league_id)
+    runs: dict[Run, SimulationRun] = {
+        run: simulated
+        for run, simulated in (
+            (CURRENT, simulation.current),
+            (DRAFT_DAY, simulation.draft_day),
+        )
+        if simulated is not None
+    }
+    facts = tuple(
+        Fact(
+            "simulations",
+            (season, league_id, team_id, run),
+            (simulated.run_at, _spelled(results)),
+        )
+        for run, simulated in runs.items()
+        for team_id, results in simulated.teams.items()
+    )
+    return Reading(
+        season=season,
+        scope={"league_id": league_id, "runs": list(runs)},
+        entries=len(facts),
+        facts=facts,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Source:
+    read: Callable[[EspnHttpClient], Awaitable[Reading]]
+    every: int
+    """Seconds between its reads, a whole number of polls. A failed read is
+    tried again at the next poll."""
+
+    logged_in: bool = False
+    """Whether it reads with the installation's login."""
+
+
+SIMULATION_EVERY = 3 * 3600
+"""ESPN reruns its simulation each night and after some changes during the day,
+and each read is megabytes, so this sees each run within three hours at eight
+reads a day."""
+
+SOURCES: Mapping[str, Source] = {
+    TEMPLATE: Source(_read_template, every=POLL_INTERVAL),
+    SIMULATION: Source(_read_simulation, every=SIMULATION_EVERY, logged_in=True),
 }
-"""Every source a poll reads."""
+"""Every source the recorder reads."""
 
 
 def _spelled(value: Any) -> str | None:

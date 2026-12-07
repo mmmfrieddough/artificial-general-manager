@@ -52,8 +52,12 @@ STALE_AFTER = 6 * POLL_INTERVAL
 failing to work: six polls lost in a row rather than one slow one."""
 
 UNRECORDED_AFTER = 6 * RECORDER_POLL_INTERVAL
-"""Seconds without a recorded attempt, or without a successful read of a source,
-past which the recorder has stopped recording, by the same measure."""
+"""Seconds without a recorded attempt past which the recorder has stopped
+recording, by the same measure."""
+
+MISSED_READS = 6
+"""Reads in a row a recorder source can miss before it is alarmed on, by the same
+measure, counted in its own reads since the sources read at different paces."""
 
 TICK_GRACE = 3600.0
 """Seconds past the reconciliation cadence before a wake that should have run
@@ -625,7 +629,7 @@ def recorder_failures(facts: Facts) -> list[str]:
     reasons = []
     for source in recorder.sources:
         age = facts.collected_at - (source.last_read or source.first)
-        if age <= UNRECORDED_AFTER:
+        if age <= MISSED_READS * RECORDER_SOURCES[source.source].every:
             continue
         reasons.append(
             f"no {source.source} read has succeeded in {_duration(age)}: {remedy}"

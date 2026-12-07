@@ -39,6 +39,26 @@ class PlayoffSimulation:
     """The final regular-season record ESPN's simulation lands on most often."""
 
 
+@dataclass(frozen=True, slots=True)
+class SimulationOdds:
+    """A team's shares of the seasons one run of ESPN's simulation played out,
+    each from 0 to 1."""
+
+    title_chance: float
+    bye_chance: float
+    playoff_chance: float
+
+
+def simulation_odds(results: Mapping[str, Any]) -> SimulationOdds:
+    """The odds in one team's results from a run of ESPN's season simulation,
+    as ESPN sent them."""
+    return SimulationOdds(
+        title_chance=results["championPct"],
+        bye_chance=results["playoffByePct"],
+        playoff_chance=results["playoffPct"],
+    )
+
+
 @dataclass(frozen=True)
 class Team:
     team_id: int

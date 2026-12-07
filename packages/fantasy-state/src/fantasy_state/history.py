@@ -25,6 +25,14 @@ TEMPLATE = "template"
 """The source reading ESPN's PPR league template, with no login: every
 player's projections, details and ownership."""
 
+SIMULATION = "simulation"
+"""The source reading ESPN's simulation of the bound league's season, with the
+installation's login: each team's results from the latest run and the draft's."""
+
+type Run = Literal["current", "draft_day"]
+CURRENT: Run = "current"
+DRAFT_DAY: Run = "draft_day"
+
 type Split = Literal["week", "season", "rest_of_season"]
 WEEK: Split = "week"
 SEASON: Split = "season"
@@ -89,6 +97,23 @@ MIGRATIONS = (
         """,
         "CREATE INDEX ownership_player ON ownership (season, player_id, attempt_id)",
     ),
+    (
+        """
+        CREATE TABLE simulations (
+            attempt_id INTEGER NOT NULL,
+            season     INTEGER NOT NULL,
+            league_id  INTEGER NOT NULL,
+            team_id    INTEGER NOT NULL,
+            run        TEXT NOT NULL,
+            run_at     REAL,
+            results    TEXT
+        )
+        """,
+        """
+        CREATE INDEX simulations_team
+            ON simulations (season, league_id, team_id, run, attempt_id)
+        """,
+    ),
 )
 
 TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
@@ -105,6 +130,7 @@ TABLES: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ),
     ),
     "ownership": (("season", "player_id"), ("ownership",)),
+    "simulations": (("season", "league_id", "team_id", "run"), ("run_at", "results")),
 }
 """Each table's key, and the values kept for it. Every key holds the season,
 so a season's first read keeps everything it sees afresh, and what stood at a
@@ -144,6 +170,17 @@ class PlayerChange:
     seen_at: float
     position_id: int | None
     injury_status: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class SimulationChange:
+    team_id: int
+    run: Run
+    run_at: float
+    """When ESPN ran it."""
+
+    results: Mapping[str, Any]
+    """The team's results from the run, as ESPN sent them."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -278,6 +315,23 @@ class SqliteHistory:
                 f" WHERE p.season = ? AND p.player_id IN ({marks})"
                 " ORDER BY p.attempt_id, p.rowid",
                 (season, *wanted),
+            )
+        )
+
+    def simulation_changes(
+        self, *, season: int, league_id: int, team_ids: Iterable[int]
+    ) -> tuple[SimulationChange, ...]:
+        """Each run kept for these teams of the league this season, oldest
+        first."""
+        wanted = sorted(set(team_ids))
+        marks = ", ".join("?" * len(wanted))
+        return tuple(
+            SimulationChange(team_id, run, run_at, json.loads(results))
+            for team_id, run, run_at, results in self._connection.execute(
+                "SELECT team_id, run, run_at, results FROM simulations"
+                f" WHERE season = ? AND league_id = ? AND team_id IN ({marks})"
+                " ORDER BY attempt_id, rowid",
+                (season, league_id, *wanted),
             )
         )
 
