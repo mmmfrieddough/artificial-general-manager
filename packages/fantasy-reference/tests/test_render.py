@@ -1282,6 +1282,19 @@ def test_no_outlook_is_explained_where_espn_sent_none() -> None:
     assert "ESPN clinch" not in render(snapshot())
 
 
+def test_a_team_espn_has_locked_from_transactions_reads_so_in_the_standings() -> None:
+    turn = snapshot()
+    assert turn.teams is not None
+    first, second = turn.teams
+    locked = replace(turn, teams=(replace(first, transaction_locked=True), second))
+
+    text = render(locked)
+
+    assert _yours(text)["Transaction lock"] == "on"
+    assert _theirs(text)["Transaction lock"] == "none"
+    assert "Transaction lock" not in _section(render(turn), "STANDINGS")
+
+
 def _bye_race(*, playoff_teams: int, scoring_type: str = "H2H_POINTS") -> str:
     """The owner's team has lost all five settled meetings with the other, and
     two are left to play.

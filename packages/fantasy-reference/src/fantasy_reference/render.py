@@ -359,6 +359,7 @@ def _standing_row(
         "Division": None if division is None else _text(division),
         "Division W-L-T": (None if division is None else _record(team.division_record)),
         "ESPN clinch": None if outlook is None else outlook.clinch,
+        "Transaction lock": "on" if team.transaction_locked else None,
         "Playoff chance": None if outlook is None else _chance(outlook.playoff_chance),
         "Most likely final": (
             None if outlook is None else _record(outlook.likely_record)
