@@ -204,8 +204,7 @@ class StandingsRules:
     playoff_reseed: bool
     consolation_ladder: bool
     """Whether the teams that miss the playoffs play a consolation ladder
-    through the playoff weeks. ESPN stores the opposite, as the ladder being
-    disabled."""
+    through the playoff weeks."""
 
 
 @dataclass(frozen=True, slots=True)
