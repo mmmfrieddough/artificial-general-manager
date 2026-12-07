@@ -8,6 +8,7 @@ import logging
 import os
 import signal
 import sqlite3
+import time
 from collections.abc import Callable
 from contextlib import closing
 from pathlib import Path
@@ -16,24 +17,36 @@ from typing import Any
 import fantasy_recorder
 import httpx
 import pytest
+from espn_fantasy import CredentialProvider, EspnCredentials
 from espn_fantasy.transport import EspnHttpClient, TransportPolicy
-from fantasy_recorder import serve
+from fantasy_recorder import SIMULATION_EVERY, serve
 from fantasy_state import (
+    CURRENT,
+    DRAFT_DAY,
     HISTORY_PATH_VARIABLE,
     POLL_INTERVAL,
     REST_OF_SEASON,
     SEASON,
+    SIMULATION,
     STATE_DIR_VARIABLE,
     TEMPLATE,
     WEEK,
+    Installation,
     history_path,
+    install_credentials,
+    install_profile,
+    open_history,
+    read_credentials,
 )
 
 pytestmark = pytest.mark.anyio
 
 YEAR = 2026
+LEAGUE = 9998887
+SWID = "{AAAABBBB-CCCC-DDDD-EEEE-FFFFFFFFFFFF}"
 GAME_PATH = "/apis/v3/games/ffl"
 TEMPLATE_PATH = f"{GAME_PATH}/seasons/{YEAR}/segments/0/leaguedefaults/3"
+LEAGUE_PATH = f"{GAME_PATH}/seasons/{YEAR}/segments/0/leagues/{LEAGUE}"
 OWNED = {"percentOwned": 99.6, "percentStarted": 97.1, "percentChange": 0.02}
 
 
@@ -75,14 +88,22 @@ def player(
 
 
 class Espn:
-    """The game endpoint and the league template.
+    """The game endpoint, the league template and the league.
 
-    Each template read takes the next of `templates`, a body or a status.
+    Each template read takes the next of `templates`, and each league read the
+    next of `simulations`, a body or a status.
     """
 
-    def __init__(self, *, week: int, templates: list[dict[str, Any] | int]) -> None:
+    def __init__(
+        self,
+        *,
+        week: int,
+        templates: list[dict[str, Any] | int],
+        simulations: list[dict[str, Any] | int] | None = None,
+    ) -> None:
         self.week = week
         self.templates = templates
+        self.simulations = simulations or []
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -98,8 +119,9 @@ class Espn:
                     }
                 },
             )
-        if path == TEMPLATE_PATH:
-            body = self.templates.pop(0)
+        queued = {TEMPLATE_PATH: self.templates, LEAGUE_PATH: self.simulations}
+        if path in queued:
+            body = queued[path].pop(0)
             if isinstance(body, int):
                 return httpx.Response(body)
             return httpx.Response(200, json=body)
@@ -109,11 +131,14 @@ class Espn:
         return [request for request in self.requests if request.url.path == path]
 
 
-def connect(espn: Espn) -> Callable[[], EspnHttpClient]:
+def connect(
+    espn: Espn, credentials: CredentialProvider | None = None
+) -> Callable[[], EspnHttpClient]:
     return lambda: EspnHttpClient(
-        credentials=None,
-        # No retry, so each queued template answers one poll.
-        policy=TransportPolicy(max_attempts=1),
+        credentials=credentials,
+        # No retry, so each queued answer answers one poll, and a burst no
+        # test's polls outrun, so none waits on the rate.
+        policy=TransportPolicy(max_attempts=1, burst_requests=100),
         transport=httpx.MockTransport(espn),
     )
 
@@ -125,8 +150,31 @@ async def run(espn: Espn, *, polls: int = 1) -> list[float]:
     async def sleep(seconds: float) -> None:
         waited.append(seconds)
 
-    await serve(anonymous=connect(espn), polls=polls, sleep=sleep)
+    await serve(
+        anonymous=connect(espn),
+        logged_in=connect(espn, read_credentials),
+        polls=polls,
+        sleep=sleep,
+    )
     return waited
+
+
+def bind() -> None:
+    install_profile(Installation(season=YEAR, league_id=LEAGUE, team_id=1))
+    install_credentials(EspnCredentials(swid=SWID, espn_s2="secret"))
+
+
+def simulated(run_at: int, *titles: float) -> dict[str, Any]:
+    """A run as ESPN sends it, at `run_at` milliseconds, with each team's title
+    share in team id order."""
+    return {
+        "creationInfo": {"date": run_at},
+        "simulationCount": 4000.0,
+        "teams": [
+            {"id": team, "championPct": title, "playoffByePct": 0.0, "playoffPct": 1.0}
+            for team, title in enumerate(titles, start=1)
+        ],
+    }
 
 
 def warnings(caplog: pytest.LogCaptureFixture) -> list[tuple[str, str | None]]:
@@ -306,3 +354,134 @@ async def test_a_stop_closes_the_history_and_leaves_no_log_beside_it(
 
     assert (10, WEEK, '{"53":4.0}') in rows("projections", "player_id, split, stats")
     assert not Path(f"{history_path()}-wal").exists()
+
+
+async def test_a_bound_league_s_simulation_is_read_with_the_login_every_few_hours() -> (
+    None
+):
+    bind()
+    every = SIMULATION_EVERY // POLL_INTERVAL
+    draft_day = simulated(1792303398650, 0.5, 0.5)
+    espn = Espn(
+        week=14,
+        templates=[{"players": []} for _ in range(every + 1)],
+        simulations=[
+            {
+                "scheduleSimulations": {
+                    "currentResults": simulated(1796546437040, 0.32, 0.68),
+                    "draftDayResults": draft_day,
+                }
+            },
+            {
+                "scheduleSimulations": {
+                    "currentResults": simulated(1796589000000, 0.32, 0.68),
+                    "draftDayResults": draft_day,
+                }
+            },
+        ],
+    )
+    await run(espn, polls=every + 1)
+
+    first, _ = espn.to(LEAGUE_PATH)
+    assert dict(first.url.params) == {"view": "allon"}
+    assert f"SWID={SWID}" in first.headers["cookie"]
+    assert len(espn.to(TEMPLATE_PATH)) == every + 1
+    # The draft's run is kept once, and each later run whatever its figures.
+    assert rows("simulations", "attempt_id, team_id, run, run_at, results") == [
+        (
+            2,
+            1,
+            CURRENT,
+            1796546437.04,
+            '{"championPct":0.32,"id":1,"playoffByePct":0.0,"playoffPct":1.0}',
+        ),
+        (
+            2,
+            2,
+            CURRENT,
+            1796546437.04,
+            '{"championPct":0.68,"id":2,"playoffByePct":0.0,"playoffPct":1.0}',
+        ),
+        (
+            2,
+            1,
+            DRAFT_DAY,
+            1792303398.65,
+            '{"championPct":0.5,"id":1,"playoffByePct":0.0,"playoffPct":1.0}',
+        ),
+        (
+            2,
+            2,
+            DRAFT_DAY,
+            1792303398.65,
+            '{"championPct":0.5,"id":2,"playoffByePct":0.0,"playoffPct":1.0}',
+        ),
+        # Each poll between kept only a template attempt.
+        (
+            every + 3,
+            1,
+            CURRENT,
+            1796589000.0,
+            '{"championPct":0.32,"id":1,"playoffByePct":0.0,"playoffPct":1.0}',
+        ),
+        (
+            every + 3,
+            2,
+            CURRENT,
+            1796589000.0,
+            '{"championPct":0.68,"id":2,"playoffByePct":0.0,"playoffPct":1.0}',
+        ),
+    ]
+    scope = json.dumps({"league_id": LEAGUE, "runs": [CURRENT, DRAFT_DAY]})
+    assert attempts(SIMULATION) == [
+        ("read", None, YEAR, scope, 4, 4),
+        ("read", None, YEAR, scope, 4, 2),
+    ]
+
+
+async def test_no_league_makes_no_simulation_attempt() -> None:
+    espn = Espn(week=14, templates=[{"players": []}])
+    await run(espn)
+
+    assert espn.to(LEAGUE_PATH) == []
+    assert attempts(SIMULATION) == []
+    assert len(attempts(TEMPLATE)) == 1
+
+
+async def test_a_failed_simulation_read_waits_its_turn_like_any_other() -> None:
+    """Retried every poll, a body that downloads but cannot be read would cost
+    megabytes every five minutes until ESPN changed it back."""
+    bind()
+    every = SIMULATION_EVERY // POLL_INTERVAL
+    espn = Espn(
+        week=14,
+        templates=[{"players": []} for _ in range(every + 1)],
+        # A run with no time ESPN ran it, which the read cannot keep.
+        simulations=[{"scheduleSimulations": {"currentResults": {"teams": []}}}, 503],
+    )
+    await run(espn, polls=every + 1)
+
+    assert [(outcome, failure) for outcome, failure, *_ in attempts(SIMULATION)] == [
+        ("failed", "unreadable"),
+        ("failed", "transport"),
+    ]
+
+
+async def test_a_restart_keeps_each_sources_pace() -> None:
+    """Otherwise every restart, and every pass of a crash loop, reads the
+    simulation again at once with the installation's login."""
+    bind()
+    history = open_history()
+    for source, ago in ((SIMULATION, 3600), (TEMPLATE, 2 * POLL_INTERVAL)):
+        history.record_attempt(
+            source=source,
+            started_at=time.time() - ago,
+            finished_at=time.time() - ago,
+            outcome="read",
+        )
+    history.close()
+    espn = Espn(week=14, templates=[{"players": []}])
+    await run(espn)
+
+    assert espn.to(LEAGUE_PATH) == []
+    assert len(espn.to(TEMPLATE_PATH)) == 1

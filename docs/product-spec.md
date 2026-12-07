@@ -489,6 +489,7 @@ espn_find_players
 espn_get_player
 espn_get_projections
 espn_get_projection_history
+espn_get_simulation_history
 espn_get_recent_activity
 espn_get_league_activity
 espn_get_pending_transactions

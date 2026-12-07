@@ -6,11 +6,16 @@ import httpx
 import pytest
 from conftest import FakeClock, build_client
 from espn_fantasy import (
+    SeasonSimulation,
     SeasonState,
+    SimulationOdds,
+    SimulationRun,
     TemplatePlayer,
     read_league_schedule,
+    read_season_simulation,
     read_season_state,
     read_template_projections,
+    simulation_odds,
 )
 from espn_fantasy.transport import EspnUnavailableError
 
@@ -143,3 +148,61 @@ async def test_the_season_state_comes_back_as_espn_sent_it() -> None:
         await http.aclose()
 
     assert state == SeasonState(season=2026, scoring_period=14)
+
+
+async def test_the_season_simulation_comes_back_run_by_run_as_espn_sent_it() -> None:
+    seen: list[httpx.Request] = []
+    # Trimmed from a test league's `allon`.
+    leader = {"id": 1, "championPct": 0.3205, "playoffByePct": 0.0, "playoffPct": 1.0}
+    trailer = {"id": 2, "championPct": 0.0, "playoffByePct": 0.0, "playoffPct": 0.0}
+    answers = [
+        {
+            "scheduleSimulations": {
+                "currentResults": {
+                    "creationInfo": {"date": 1796546437040},
+                    "simulationCount": 4000.0,
+                    "teams": [leader, trailer],
+                },
+                "draftDayResults": {
+                    "creationInfo": {"date": 1792303398650},
+                    "simulationCount": 4000.0,
+                    "teams": [leader],
+                },
+            }
+        },
+        # A league ESPN has not simulated yet.
+        {"teams": []},
+        # A team whose odds cannot be read.
+        {
+            "scheduleSimulations": {
+                "currentResults": {
+                    "creationInfo": {"date": 1796546437040},
+                    "teams": [{"id": 1, "championPct": 0.3205}],
+                }
+            }
+        },
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json=answers.pop(0))
+
+    http = build_client(handler, clock=FakeClock())
+    try:
+        simulated = await read_season_simulation(http, season=2026, league_id=9998887)
+        unsimulated = await read_season_simulation(http, season=2026, league_id=9998887)
+        with pytest.raises(EspnUnavailableError):
+            await read_season_simulation(http, season=2026, league_id=9998887)
+    finally:
+        await http.aclose()
+
+    assert seen[0].url.params.get_list("view") == ["allon"]
+    assert "/seasons/2026/segments/0/leagues/9998887" in seen[0].url.path
+    assert simulated == SeasonSimulation(
+        current=SimulationRun(run_at=1796546437.04, teams={1: leader, 2: trailer}),
+        draft_day=SimulationRun(run_at=1792303398.65, teams={1: leader}),
+    )
+    assert unsimulated == SeasonSimulation(current=None, draft_day=None)
+    assert simulation_odds(leader) == SimulationOdds(
+        title_chance=0.3205, bye_chance=0.0, playoff_chance=1.0
+    )

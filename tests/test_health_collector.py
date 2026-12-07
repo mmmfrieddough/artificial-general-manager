@@ -17,7 +17,9 @@ from typing import Any, ClassVar
 import pytest
 from espn_fantasy import EspnCredentials
 from espn_fantasy.transport import CacheKey
+from fantasy_recorder import SOURCES
 from fantasy_state import (
+    SIMULATION,
     TEMPLATE,
     Installation,
     history_path,
@@ -614,15 +616,14 @@ def test_a_recorder_that_stopped_is_alarmed_on_once(
 
 
 def test_a_source_whose_reads_keep_failing_is_alarmed_on_alone(
-    collect: ModuleType, home: None, monkeypatch: pytest.MonkeyPatch
+    collect: ModuleType, home: None
 ) -> None:
     """Its failed attempts are still recorded, so the recorder looks alive, and
     another source reading meanwhile covers nothing for it."""
-    monkeypatch.setattr(collect, "RECORDER_SOURCES", (TEMPLATE, "other"))
     _history(
         (TEMPLATE, "read", NOW - 3 * 3600),
         (TEMPLATE, "failed", NOW - 2 * 3600),
-        ("other", "read", NOW - 60),
+        (SIMULATION, "read", NOW - 60),
         (TEMPLATE, "failed", NOW - 60),
         written_at=NOW - 60,
     )
@@ -637,9 +638,33 @@ def test_a_source_whose_reads_keep_failing_is_alarmed_on_alone(
             " it or redeploy"
         )
     ]
-    assert "recorder: other read 1m ago, template read 3h 0m ago" in (
+    assert "recorder: simulation read 1m ago, template read 3h 0m ago" in (
         collect.render(facts, reasons)
     )
+
+
+def test_a_source_read_every_few_hours_is_alarmed_on_after_six_of_its_own_reads(
+    collect: ModuleType, home: None
+) -> None:
+    """Six of the template's polls would alarm on every stretch between two of
+    its reads."""
+    every = SOURCES[SIMULATION].every
+    _history(
+        (SIMULATION, "read", NOW - 5 * every),
+        (TEMPLATE, "read", NOW - 60),
+        written_at=NOW - 60,
+    )
+    assert collect.failures(_facts(collect)) == []
+
+    _history((TEMPLATE, "read", NOW + every), written_at=NOW + every)
+    later = _facts(collect, collected_at=NOW + every + 60)
+    assert collect.failures(later) == [
+        (
+            "no simulation read has succeeded in 18h 1m: read fantasy-recorder's"
+            f" log on the host at {log_file('fantasy-recorder')} for why, then"
+            " restart it or redeploy"
+        )
+    ]
 
 
 def test_a_source_never_read_goes_stale_from_its_first_attempt(

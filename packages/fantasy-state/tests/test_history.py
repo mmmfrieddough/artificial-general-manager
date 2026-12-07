@@ -7,13 +7,18 @@ from typing import Any
 
 import pytest
 from fantasy_state import (
+    CURRENT,
+    DRAFT_DAY,
     REST_OF_SEASON,
     SEASON,
+    SIMULATION,
     TEMPLATE,
     WEEK,
     Fact,
     PlayerChange,
     ProjectionChange,
+    Run,
+    SimulationChange,
     SourceState,
     SqliteHistory,
     open_history_store,
@@ -152,6 +157,45 @@ def test_reads_each_players_changes_in_the_order_they_came(tmp_path: Path) -> No
     read(log, 900.0, week(10, 4, None))
     assert log.gaps(source=TEMPLATE, season=2026, longer_than=600.0) == ((2.0, 900.0),)
     assert log.gaps(source=TEMPLATE, season=2026, longer_than=1000.0) == ()
+
+
+def test_keeps_each_run_of_a_teams_simulation_once(tmp_path: Path) -> None:
+    log = open_history_store(tmp_path / "history.sqlite3")
+
+    def simulated(league: int, team: int, run: Run, at: float, title: float) -> Fact:
+        return Fact(
+            "simulations", (2026, league, team, run), (at, f'{{"championPct":{title}}}')
+        )
+
+    def reading(at: float, *facts: Fact) -> int:
+        return log.record_attempt(
+            source=SIMULATION,
+            started_at=at,
+            finished_at=at,
+            outcome="read",
+            season=2026,
+            facts=facts,
+        )
+
+    first = (
+        simulated(7, 1, CURRENT, 100.0, 0.3),
+        simulated(7, 1, DRAFT_DAY, 10.0, 0.1),
+        simulated(7, 2, CURRENT, 100.0, 0.7),
+    )
+    assert reading(1.0, *first) == 3
+    assert reading(2.0, *first) == 0
+    # A new run is kept even where a team's results repeat the last.
+    again = simulated(7, 1, CURRENT, 200.0, 0.3)
+    assert reading(3.0, again, simulated(7, 1, DRAFT_DAY, 10.0, 0.1)) == 1
+    # Another league's team of the same id is a key of its own.
+    assert reading(4.0, simulated(8, 1, CURRENT, 200.0, 0.5)) == 1
+
+    assert log.simulation_changes(season=2026, league_id=7, team_ids=[1]) == (
+        SimulationChange(1, CURRENT, 100.0, {"championPct": 0.3}),
+        SimulationChange(1, DRAFT_DAY, 10.0, {"championPct": 0.1}),
+        SimulationChange(1, CURRENT, 200.0, {"championPct": 0.3}),
+    )
+    assert log.simulation_changes(season=2025, league_id=7, team_ids=[1]) == ()
 
 
 def test_each_source_says_when_it_was_first_tried_and_last_read(

@@ -24,7 +24,7 @@ from .matchups import (
 from .nfl_games import NflSeasonSchedule, parse_nfl_season_schedule
 from .players import Player, parse_players, player_stat_filter
 from .rosters import Roster, parse_roster, parse_rosters
-from .teams import Team, parse_teams
+from .teams import Team, parse_teams, simulation_odds
 from .transactions import (
     Transaction,
     parse_pending_transactions,
@@ -46,6 +46,7 @@ PENDING_TRANSACTIONS = "pending_transactions"
 PLAYERS = "players"
 ROSTER = "roster"
 ROSTERS = "rosters"
+SEASON_SIMULATION = "season_simulation"
 SEASON_STATE = "season_state"
 TEAMS = "teams"
 TEMPLATE_PROJECTIONS = "template_projections"
@@ -489,6 +490,60 @@ def _template_player(player: Mapping[str, Any]) -> TemplatePlayer:
         # ESPN sends milliseconds.
         last_news_at=None if news is None else news / 1000,
         ownership=player.get("ownership"),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class SimulationRun:
+    run_at: float
+    teams: Mapping[int, Mapping[str, Any]]
+    """Each team's results as ESPN sent them, by team id."""
+
+
+@dataclass(frozen=True, slots=True)
+class SeasonSimulation:
+    """ESPN's own simulation of the league's season, playoffs included."""
+
+    current: SimulationRun | None
+    """The latest run, and nothing where ESPN sent none."""
+
+    draft_day: SimulationRun | None
+    """The run made at the league's draft, which stands unchanged beside it."""
+
+
+async def read_season_simulation(
+    http: EspnHttpClient, *, season: int, league_id: int
+) -> SeasonSimulation:
+    """ESPN's season simulation, which only the league's widest view carries,
+    megabytes of it. A private league serves it only to a member."""
+    answer = await http.get_json(
+        operation=SEASON_SIMULATION,
+        url=_league_url(season, league_id),
+        params={"view": "allon"},
+    )
+
+    def parse(payload: Any) -> SeasonSimulation:
+        runs = payload.get("scheduleSimulations") or {}
+        return SeasonSimulation(
+            current=_simulation_run(runs.get("currentResults")),
+            draft_day=_simulation_run(runs.get("draftDayResults")),
+        )
+
+    return _parsed(SEASON_SIMULATION, answer.payload, parse)
+
+
+def _simulation_run(run: Any) -> SimulationRun | None:
+    if not run:
+        return None
+    teams = {team["id"]: team for team in run["teams"]}
+    # Here, so a run whose odds cannot be read fails the read rather than being
+    # kept for every later reader to fail on.
+    for results in teams.values():
+        simulation_odds(results)
+    return SimulationRun(
+        # ESPN sends milliseconds.
+        run_at=run["creationInfo"]["date"] / 1000,
+        teams=teams,
     )
 
 

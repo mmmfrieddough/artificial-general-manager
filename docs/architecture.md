@@ -738,23 +738,27 @@ Responsibilities:
 
 - import and call `espn-fantasy` and `fantasy-state` directly; it does not
   call MCP;
-- every five minutes, read each source on its own, with its own error
-  handling, so one failing never stops another;
+- read each source on its own, at its own pace, with its own error handling,
+  so one failing never stops another;
 - keep every attempt, as read or failed, and each value a read gave where it
   is the first for its key or differs from the last kept for it, with the
   attempt that first saw it, exactly as the source gave it;
-- from ESPN's PPR league template, with no login, read each player's projected
-  stat lines for every week from the current one to the last projected, for
-  the season and for the rest of the season, his details, and ESPN's ownership
-  across every league; and
-- read through the shared HTTP adapter with no read cache, so every poll asks
+- every five minutes, from ESPN's PPR league template, with no login, read
+  each player's projected stat lines for every week from the current one to
+  the last projected, for the season and for the rest of the season, his
+  details, and ESPN's ownership across every league;
+- every three hours, for the bound league, with the installation's login, read
+  ESPN's season simulation: each team's results from the latest run and from
+  the draft's, with when ESPN ran each; and
+- read through the shared HTTP adapter with no read cache, so every read asks
   ESPN and nothing it reads reaches `observations` (§6.3).
 
 It polls from the moment an installation starts, bound or not, since the
-template needs no league. A failed read is kept as a failed attempt and logged,
-and the next poll runs on schedule. It pings no check of its own: the health
-collector reads each source's attempts from the history (§10.4), and ESPN
-Fantasy MCP reads the same history for the agent.
+template needs no league, and the simulation waits for one. A failed read is
+kept as a failed attempt and logged, and the source is read again at its next
+turn. It pings no check of its own: the health collector reads each source's
+attempts from the history (§10.4), and ESPN Fantasy MCP reads the same history
+for the agent.
 
 ## 4. Package and process topology
 
@@ -820,7 +824,8 @@ starts with it; before connection setup it remains idle rather than polling
 without a league or credentials. Once it delivers anything, its injections name
 their delivery channel and recipient. `fantasy-recorder.service` is installed
 and starts the same way, but polls from the start, since the template it reads
-needs no league or credentials. Shared server
+needs no league or credentials, and reads ESPN's season simulation once a league
+is bound. Shared server
 scaffolding is encouraged so long as the services retain distinct tool
 namespaces and responsibilities.
 
@@ -1286,7 +1291,8 @@ question about a week that has passed are not. The logical model includes:
   on it and it must not be what fills a disk.
 - the history: every attempt each of Fantasy Recorder's sources made, and
   each value a source gave where it changed: a player's projected stat lines,
-  his details and his ownership (§3.17).
+  his details and his ownership, and each team's results from ESPN's season
+  simulation (§3.17).
   It is a file of its own, written only by the recorder and read by ESPN
   Fantasy MCP and the health collector. It belongs with the durable half and is
   not capped: it grows all season, about 200 MB in a season's first 67 days,
@@ -1696,11 +1702,11 @@ keys.
 The selected NFL.com and ESPN general NFL sources require no provider key, so
 they add egress and untrusted-input boundaries but no deployment secret.
 
-- The ESPN stdio child and Fantasy Events both require the same protected
-  mutable credential bundle because each calls the shared library in its own
-  process. Reference preparation also requires narrowly scoped access when it
-  performs an ESPN refresh. Fantasy Data, Fantasy Tools, and unrelated
-  services cannot read ESPN credentials.
+- The ESPN stdio child, Fantasy Events, and Fantasy Recorder each require the
+  same protected mutable credential bundle because each calls the shared
+  library in its own process. Reference preparation also requires narrowly
+  scoped access when it performs an ESPN refresh. Fantasy Data, Fantasy Tools,
+  and unrelated services cannot read ESPN credentials.
 - Fantasy Data MCP, Events, and reference preparation receive only the
   provider credentials required by their released non-ESPN-Fantasy sources.
   ESPN Fantasy MCP and Fantasy Tools cannot read those keys without a concrete

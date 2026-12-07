@@ -57,7 +57,9 @@ from .reads import (
     HeldFeed,
     PlayerRead,
     ProjectionLine,
+    SeasonSimulation,
     SeasonState,
+    SimulationRun,
     TemplatePlayer,
     TemplateProjections,
     read_activity_since,
@@ -74,6 +76,7 @@ from .reads import (
     read_recent_activity,
     read_roster,
     read_rosters,
+    read_season_simulation,
     read_season_state,
     read_teams,
     read_template_players,
@@ -82,7 +85,14 @@ from .reads import (
 )
 from .rosters import Roster, RosterEntry
 from .stats import STAT_NAMES, stat_name
-from .teams import PlayoffSimulation, Team, TeamRecord, WinLoss
+from .teams import (
+    PlayoffSimulation,
+    SimulationOdds,
+    Team,
+    TeamRecord,
+    WinLoss,
+    simulation_odds,
+)
 from .transactions import (
     DRAFT_PICK,
     EXECUTED,
@@ -177,7 +187,10 @@ __all__ = [
     "RosterMove",
     "RosterStructure",
     "ScoringRule",
+    "SeasonSimulation",
     "SeasonState",
+    "SimulationOdds",
+    "SimulationRun",
     "StandingsRules",
     "StatHorizon",
     "StatKind",
@@ -233,6 +246,7 @@ __all__ = [
     "read_recent_activity",
     "read_roster",
     "read_rosters",
+    "read_season_simulation",
     "read_season_state",
     "read_teams",
     "read_template_players",
@@ -240,6 +254,7 @@ __all__ = [
     "read_transactions",
     "replace_json",
     "resolutions",
+    "simulation_odds",
     "slot_name",
     "staged_credentials",
     "stat_name",

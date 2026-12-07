@@ -42,6 +42,7 @@ from espn_fantasy import (
     RosterEntry,
     RosterStructure,
     ScoringRule,
+    SimulationOdds,
     StandingsRules,
     StatLine,
     Team,
@@ -71,6 +72,7 @@ from espn_fantasy import (
     read_teams,
     read_template_players,
     read_transactions,
+    simulation_odds,
     slot_name,
     staged_credentials,
     stat_name,
@@ -97,9 +99,11 @@ from fantasy_engine.scoring import ScoringRule as Rule
 from fantasy_engine.scoring import score
 from fantasy_mcp import NamedPlayer, Server
 from fantasy_state import (
+    DRAFT_DAY,
     POLL_INTERVAL,
     REST_OF_SEASON,
     SEASON,
+    SIMULATION,
     TEMPLATE,
     WEEK,
     Installation,
@@ -107,6 +111,7 @@ from fantasy_state import (
     PlayerChange,
     ProjectionChange,
     ProjectionSnapshot,
+    SimulationChange,
     SqliteProjectionSnapshots,
     UnknownSchema,
     bind_league,
@@ -428,6 +433,22 @@ class ProjectionHistory:
     players: tuple[PlayerHistory, ...]
 
 
+@dataclass(frozen=True)
+class TeamSimulationHistory:
+    team_id: int
+    draft_day: SimulationOdds | None
+    title_chance: Mapping[datetime, float]
+    bye_chance: Mapping[datetime, float]
+    playoff_chance: Mapping[datetime, float]
+
+
+@dataclass(frozen=True)
+class SimulationHistory:
+    recorded_since: datetime | None
+    last_read: datetime | None
+    teams: tuple[TeamSimulationHistory, ...]
+
+
 GAP = 3 * POLL_INTERVAL
 """Two polls missed in a row, since polls run a little more than an interval
 apart: one failed read is ordinary and dates a change no worse than ten
@@ -436,7 +457,7 @@ it."""
 
 
 MAX_HISTORY_CHANGES = 1000
-"""The most changes one projection history returns. A change runs to about 50
+"""The most changes one history returns. A change runs to at most about 50
 characters as the runtime renders it, and the runtime cuts a result at 64,000."""
 
 
@@ -445,20 +466,27 @@ def _polled(at: float) -> datetime:
     return datetime.fromtimestamp(int(at), UTC)
 
 
+def _changed[T](entries: Iterable[tuple[float, T]]) -> dict[datetime, T]:
+    """Each value that differs from the one before it, since the record keeps a
+    value again wherever anything beside it moved."""
+    moved: dict[datetime, T] = {}
+    last: T | Literal["unseen"] = "unseen"
+    for at, value in entries:
+        if value != last:
+            moved[_polled(at)] = last = value
+    return moved
+
+
 def _shown(
     figures: Iterable[tuple[float, float | None]],
 ) -> dict[datetime, float | None]:
     """Each change that moves the figure to the two places ESPN shows it. ESPN
     often revises a stat behind a projection without moving the league's
     points that far, and the record keeps every such revision."""
-    shown: dict[datetime, float | None] = {}
-    last: float | None | Literal["unseen"] = "unseen"
-    for seen_at, points in figures:
-        figure = None if points is None else round(points, 2)
-        if figure != last:
-            shown[_polled(seen_at)] = figure
-            last = figure
-    return shown
+    return _changed(
+        (seen_at, None if points is None else round(points, 2))
+        for seen_at, points in figures
+    )
 
 
 def _player_history(
@@ -506,18 +534,41 @@ def _player_history(
         if weeks is None
         else sorted(set(weeks))
     )
-    statuses: dict[datetime, str | None] = {}
-    last: str | None | Literal["unseen"] = "unseen"
-    for detail in mine:
-        if detail.injury_status != last:
-            statuses[_polled(detail.seen_at)] = detail.injury_status
-            last = detail.injury_status
     return PlayerHistory(
         player_id=player_id,
         weeks={week: _shown(by_split.get((WEEK, week), ())) for week in shown},
         season=_shown(by_split.get((SEASON, None), ())),
         rest_of_season=_shown(by_split.get((REST_OF_SEASON, None), ())),
-        statuses=statuses,
+        statuses=_changed((detail.seen_at, detail.injury_status) for detail in mine),
+    )
+
+
+def _team_simulation(
+    team_id: int, changes: Iterable[SimulationChange]
+) -> TeamSimulationHistory:
+    draft_day: SimulationOdds | None = None
+    runs: list[tuple[float, SimulationOdds]] = []
+    for change in changes:
+        if change.team_id != team_id:
+            continue
+        exact = simulation_odds(change.results)
+        # ESPN's 4,000 seasons pin a chance down no closer than about a point,
+        # so a finer move between runs is chance.
+        odds = SimulationOdds(
+            title_chance=round(exact.title_chance, 2),
+            bye_chance=round(exact.bye_chance, 2),
+            playoff_chance=round(exact.playoff_chance, 2),
+        )
+        if change.run == DRAFT_DAY:
+            draft_day = odds
+        else:
+            runs.append((change.run_at, odds))
+    return TeamSimulationHistory(
+        team_id=team_id,
+        draft_day=draft_day,
+        title_chance=_changed((at, odds.title_chance) for at, odds in runs),
+        bye_chance=_changed((at, odds.bye_chance) for at, odds in runs),
+        playoff_chance=_changed((at, odds.playoff_chance) for at, odds in runs),
     )
 
 
@@ -3302,6 +3353,64 @@ def build_server(
                 if _polled(end) in entered
             ),
             players=players,
+        )
+
+    @server.tool()
+    async def espn_get_simulation_history(
+        team_ids: Annotated[
+            Sequence[int] | None,
+            Field(
+                min_length=1,
+                max_length=4,
+                description="The teams to read, by `team_id`; yours where omitted.",
+            ),
+        ] = None,
+    ) -> SimulationHistory:
+        """ESPN's own simulation of this league's season, as this installation
+        recorded it: each team's chance of the title, a first-round bye and the
+        playoffs, run by run.
+
+        What answers what ESPN gives a team, to set beside the season odds, and
+        how ESPN's figures moved. ESPN plays the rest of the season out 4,000
+        times each night and after some changes during the day, so its chances
+        also shift a little between runs by chance. They are a check, not a
+        target.
+
+        Each history maps when ESPN made a run to the figure from then on, from
+        0 to 1 to the whole percent, kept only where it moved. `draft_day` is
+        ESPN's run at the draft. The recorder reads every three hours while the
+        installation runs, so a run ESPN replaced in between is missing.
+        `recorded_since` is its first read this season and `last_read` its
+        latest, both null before one. A team it never saw comes back empty. A
+        call returning more than 1,000 changes is refused, saying how many it
+        holds.
+        """
+        installation = read_installation()
+        season = installation.season
+        ids = list(dict.fromkeys(team_ids or (installation.team_id,)))
+        read: tuple[float, float] | None = None
+        changes: tuple[SimulationChange, ...] = ()
+        if history_path().exists():
+            with closing(open_history(readonly=True)) as history:
+                read = history.read_between(source=SIMULATION, season=season)
+                changes = history.simulation_changes(
+                    season=season, league_id=installation.league_id, team_ids=ids
+                )
+        teams = tuple(_team_simulation(team_id, changes) for team_id in ids)
+        held = sum(
+            len(team.title_chance) + len(team.bye_chance) + len(team.playoff_chance)
+            for team in teams
+        )
+        if held > MAX_HISTORY_CHANGES:
+            raise ValueError(
+                f"these teams' history holds {held} changes, more than the "
+                f"{MAX_HISTORY_CHANGES} one call returns"
+                + ("; name fewer teams" if len(ids) > 1 else "")
+            )
+        return SimulationHistory(
+            recorded_since=None if read is None else _polled(read[0]),
+            last_read=None if read is None else _polled(read[1]),
+            teams=teams,
         )
 
     @server.tool()
