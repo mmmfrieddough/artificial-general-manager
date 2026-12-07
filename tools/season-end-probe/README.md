@@ -80,13 +80,28 @@ ORDER BY day, kind;
 
 and a team's standing at the time of a write is its latest `teams` row before it.
 
-## The league
+## The leagues
 
-It runs in `AGM Test League 4`: 12 teams, six of them in the playoffs, which
-are weeks 15 to 17. Its rosters are churned daily. Its trade deadline was moved
-as late as ESPN accepts, so that an offer is refused for the team's state or
-not at all. The league is held in the pool by a checkout kept for the purpose,
-`agm-worktrees/season-end-probe-league`; removing that checkout gives it back.
+Two instances run, one per league, the same in everything but the league and
+its playoff transaction lock.
+
+`AGM Test League 4`: 12 teams, six of them in the playoffs, which are weeks 15
+to 17, with ESPN's default of no transaction lock. Its rosters are churned
+daily. Its trade deadline was moved as late as ESPN accepts, so that an offer
+is refused for the team's state or not at all. The league is held in the pool
+by a checkout kept for the purpose, `agm-worktrees/season-end-probe-league`;
+removing that checkout gives it back. Issue #582 reads its record.
+
+`AGM Playoff Test: Lock` (league `352282561`): eight teams, six of them in the
+playoffs in weeks 15 to 17, with Lock Transactions for Eliminated Teams During
+Playoffs on and Lock Teams Not Eligible for 3rd Place, and the same trade
+deadline. It is outside the pool, so no checkout claims it. The commissioner
+holds seven of its teams and the manager one, since the third account is at
+ESPN's limit of 25 teams and owns none, which is why each account's history is
+read only where it holds a team. Its instance is the unit
+`season-end-probe-lock`, run from `~/season-end-probe-lock/`. Issue #637 reads
+its record, with what `docs/research/espn-playoff-brackets.md` §5 set it up
+for.
 
 ## Running it as a service
 
@@ -111,6 +126,8 @@ WantedBy=default.target
 
 `env` holds `LEAGUE=`, the six `AGM_TEST_*` cookie variables, and `PING_URL=`,
 the ping URL of a Healthchecks check with a five-minute period and a
-fifteen-minute grace. It pings after every poll that read the league as all
-three accounts, except while a day's moves are being retried, and after a day
-that ended with a team unfinished, until a day ends clean.
+fifteen-minute grace. It pings after every poll that read the league as every
+account holding a team in it, except while a day's moves are being retried, and
+after a day that ended with a team unfinished, until a day ends clean. The
+second instance's unit, env and check are the same with `season-end-probe-lock`
+in place of `season-end-probe`.

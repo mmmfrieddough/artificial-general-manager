@@ -275,10 +275,11 @@ def observe(league: League) -> dict[str, Any]:
     )
     db.commit()
     # A pending claim or offer is listed only to the accounts party to it, and
-    # an outcome can land in a later scoring period than what it answers.
+    # an outcome can land in a later scoring period than what it answers. An
+    # account holding no team in a private league is refused the read.
     period = state["scoringPeriodId"]
     outcomes = {}
-    for account in ACCOUNTS:
+    for account in sorted(set(league.owners(state).values())):
         for wanted in (period - 1, period):
             records = league.get(
                 f"?view=mTransactions2&scoringPeriodId={wanted}", account=account
